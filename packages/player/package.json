@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@be-music/audio-renderer": "workspace:*",
+    "@be-music/chart": "workspace:*",
     "@be-music/json": "workspace:*",
     "@be-music/parser": "workspace:*",
     "@be-music/utils": "workspace:*",
