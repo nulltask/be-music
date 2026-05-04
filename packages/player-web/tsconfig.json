@@ -12,6 +12,7 @@
     { "path": "../audio-renderer" },
     { "path": "../chart" },
     { "path": "../json" },
+    { "path": "../lr2-skin" },
     { "path": "../parser" },
     { "path": "../player" },
     { "path": "../utils" }
