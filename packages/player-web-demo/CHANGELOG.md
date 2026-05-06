@@ -1,5 +1,12 @@
 # @be-music/player-web-demo
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [60df93c]
+  - @be-music/player-web@0.3.1
+
 ## 0.2.1
 
 ### Patch Changes
