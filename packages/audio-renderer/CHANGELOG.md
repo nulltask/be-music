@@ -1,5 +1,13 @@
 # @be-music/audio-renderer
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [09f8a2b]
+  - @be-music/chart@0.3.0
+  - @be-music/parser@0.2.1
+
 ## 0.2.0
 
 ### Minor Changes
