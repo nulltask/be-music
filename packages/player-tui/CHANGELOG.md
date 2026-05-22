@@ -1,5 +1,19 @@
 # @be-music/player
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [5b3f2f6]
+- Updated dependencies [a79b631]
+- Updated dependencies [1c2acc4]
+  - @be-music/player@0.4.1
+  - @be-music/utils@0.2.1
+  - @be-music/audio-renderer@0.2.2
+  - @be-music/json@0.2.1
+  - @be-music/parser@0.2.2
+  - @be-music/chart@0.3.1
+
 ## 0.2.3
 
 ### Patch Changes
