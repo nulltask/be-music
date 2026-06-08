@@ -1,5 +1,12 @@
 # @be-music/player
 
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [4f07cfa]
+  - @be-music/player@0.4.3
+
 ## 0.2.5
 
 ### Patch Changes
