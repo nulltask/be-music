@@ -1,5 +1,33 @@
 # @be-music/player-web
 
+## 0.6.2
+
+### Patch Changes
+
+- 3bb8a90: Match the LR2 groove gauge bar rendering: remove the peak-hold / afterimage bead (LR2 has none — the bar tracks only the live value) and suppress the green clear-zone split for survival gauges (HARD / DEATH render the whole bar red in LR2, since they have no 80% clear border). GROOVE / EASY keep the green ≥80% zone. The per-bead cell selection is now the pure, tested `resolveGrooveGaugeBeads` helper.
+- 8e240fe: `#xxx97` / `#xxx98` dynamic volume changes in the WebAudio session now apply only to voices triggered after the event, matching the documented semantics and the Node engine. Previously the web runtime wrote the new gain onto the shared bus mixers, retroactively changing the volume of already-playing voices.
+- Updated dependencies [d235d3d]
+- Updated dependencies [a063a01]
+- Updated dependencies [68f83fb]
+- Updated dependencies [bbb99c4]
+- Updated dependencies [625fb70]
+- Updated dependencies [7610ac7]
+- Updated dependencies [6f63485]
+- Updated dependencies [ab4e82d]
+- Updated dependencies [2184497]
+- Updated dependencies [0188031]
+- Updated dependencies [cf83cbc]
+- Updated dependencies [4149806]
+- Updated dependencies [2184497]
+  - @be-music/parser@0.2.3
+  - @be-music/json@0.2.2
+  - @be-music/player@0.5.0
+  - @be-music/audio-renderer@0.2.3
+  - @be-music/utils@0.3.0
+  - @be-music/chart@0.3.2
+  - @be-music/lr2-skin@0.1.4
+  - @be-music/beatoraja-skin@0.1.2
+
 ## 0.6.1
 
 ### Patch Changes
