@@ -1,5 +1,20 @@
 # @be-music/editor
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [d235d3d]
+- Updated dependencies [a063a01]
+- Updated dependencies [68f83fb]
+- Updated dependencies [4149806]
+- Updated dependencies [2184497]
+  - @be-music/parser@0.2.3
+  - @be-music/json@0.2.2
+  - @be-music/stringifier@0.3.1
+  - @be-music/utils@0.3.0
+  - @be-music/chart@0.3.2
+
 ## 0.2.2
 
 ### Patch Changes
