@@ -1,5 +1,35 @@
 # @be-music/player-web-demo
 
+## 0.4.0
+
+### Minor Changes
+
+- The demo's Debug Menu gains controls for the new player features, and the page is easier to use full screen.
+  
+  - A built-in skin picker (Synesthesia by default), a _Skin effects_ level, and an _Add skin_ folder that adds the optional Lattice skin or a skin module from a URL (after a trust prompt); every registered skin's fonts are preloaded so its first frames don't fall back to another face.
+  - Volume and compressor sections: master, keysound, and BGM volume, plus live tuning of the key, BGM, master, and legacy compressors.
+  - Double-clicking the canvas toggles fullscreen, and the help button sits centred along the bottom edge.
+
+### Patch Changes
+
+- Updated dependencies [de33ab3]
+- Updated dependencies [0bc5f3e]
+- Updated dependencies [c7b8167]
+- Updated dependencies [6c56caa]
+- Updated dependencies [31888c0]
+- Updated dependencies [b20fc95]
+- Updated dependencies [8189111]
+- Updated dependencies [b20fc95]
+- Updated dependencies [e602330]
+- Updated dependencies [465ea3b]
+- Updated dependencies [7df86f6]
+- Updated dependencies [fe13e85]
+- Updated dependencies [e7ff096]
+- Updated dependencies [7406456]
+  - @be-music/player-web@0.8.0
+  - @be-music/lr2-skin@0.1.6
+  - @be-music/beatoraja-skin@0.2.0
+
 ## 0.3.2
 
 ### Patch Changes
