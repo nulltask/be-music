@@ -1,5 +1,13 @@
 # @be-music/editor
 
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [e8309e8]
+- Updated dependencies [e66385e]
+  - @be-music/stringifier@0.3.3
+
 ## 0.2.4
 
 ### Patch Changes

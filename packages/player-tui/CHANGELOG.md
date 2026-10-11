@@ -1,5 +1,13 @@
 # @be-music/player-tui
 
+## 0.5.1
+
+### Patch Changes
+
+- 7695326: Fix `bms-playlog` rejecting `--` with "unknown option '--'", which broke `pnpm playlog -- <file>`. `--` now ends the options, and every argument after it is read as a file.
+- Updated dependencies [d1a5a66]
+  - @be-music/player@0.8.0
+
 ## 0.5.0
 
 ### Minor Changes
