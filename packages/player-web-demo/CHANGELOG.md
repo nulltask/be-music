@@ -1,5 +1,40 @@
 # @be-music/player-web-demo
 
+## 0.5.0
+
+### Minor Changes
+
+- The demo now plays on phones and tablets: touch-first devices default the skin effects to Reduced, play with the touch layout (Debug Menu "Play layout": Auto / Desktop / Touch), show pause and quit buttons during play, ask for fullscreen and landscape on a phone's first tap, and block pinch zoom and double-tap fullscreen during play. The Help button and search box no longer sit on top of the play screen.
+  
+  Be-music skins get more from the demo:
+  
+  - A Skin settings folder in the Debug Menu, built from the active skin's settings schema; values are stored per skin and apply at once, with a reset button.
+  - A skin's decide screen is shown between select and play when the skin defines one.
+  - A best record per chart (lamp, EX score, max combo, fewest misses, play count) is kept in localStorage and handed to the select skin.
+  
+  Play-history auto-save is now off by default.
+
+### Patch Changes
+
+- 71af7d4: Large folder drops reach the song list faster because the demo now hands song-bundle files to the collection loader unopened and only opens theme files before mounting a theme.
+- e47c855: Phones held upright no longer get the rotate prompt on screens drawn on the skin's portrait stage (Synesthesia), only where the screen stays landscape (other skins, double play, 24 / 48 KEY). During play the collapsed Debug Menu shrinks to its chevron, so it stays off the skin's header.
+- Updated dependencies [74d38d0]
+- Updated dependencies [149b7ae]
+- Updated dependencies [a444908]
+- Updated dependencies [71af7d4]
+- Updated dependencies [f32bf8f]
+- Updated dependencies [b31951f]
+- Updated dependencies [560be1d]
+- Updated dependencies [6cdd157]
+- Updated dependencies [3f44a11]
+- Updated dependencies [485a09f]
+- Updated dependencies [b215469]
+- Updated dependencies [f6956fe]
+- Updated dependencies [75da836]
+- Updated dependencies [51ac6fb]
+- Updated dependencies [1d88cc7]
+  - @be-music/player-web@0.9.0
+
 ## 0.4.0
 
 ### Minor Changes
