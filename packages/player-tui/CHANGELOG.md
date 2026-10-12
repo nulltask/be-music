@@ -1,5 +1,51 @@
 # @be-music/player-tui
 
+## 0.5.1
+
+### Patch Changes
+
+- 7695326: Fix `bms-playlog` rejecting `--` with "unknown option '--'", which broke `pnpm playlog -- <file>`. `--` now ends the options, and every argument after it is read as a file.
+- Updated dependencies [d1a5a66]
+  - @be-music/player@0.8.0
+
+## 0.5.0
+
+### Minor Changes
+
+- e72aa0c: Add `--ruleset` and `--gauge` to `bms-player`.
+  
+  `--ruleset <lr2|beatoraja|iidx>` picks the compat ruleset the engine judges under (default `lr2`) and
+  `--gauge <GROOVE|EASY|HARD|DEATH>` picks the gauge (default `GROOVE`, mapped onto each ruleset's own line-up).
+  Unknown values are rejected with the list of accepted ones rather than silently falling back. The TUI result block
+  prints the SCORE line only for rulesets that define a money score, and now also prints the empty-POOR count.
+
+### Patch Changes
+
+- 465ea3b: Shorten the default POOR / miss BGA display window from 2000 ms to 500 ms, matching real LR2.
+  
+  LR2 ships `<poorbga>500</poorbga>` in its `config.xml` and its changelog documents 500 ms as the
+  miss-BGA default, so the previous 2-second window held the miss layer four times longer than LR2.
+  `DEFAULT_POOR_BGA_DISPLAY_SECONDS` is shared by the TUI compositor and the web LR2 scene, so both
+  runtimes pick up the corrected timing.
+- Updated dependencies [b20fc95]
+- Updated dependencies [31888c0]
+- Updated dependencies [d5a3d9b]
+- Updated dependencies [b20fc95]
+- Updated dependencies [e602330]
+- Updated dependencies [465ea3b]
+- Updated dependencies [face15a]
+- Updated dependencies [7406456]
+- Updated dependencies [e09a469]
+- Updated dependencies [164cad5]
+- Updated dependencies [265e69a]
+- Updated dependencies [02ed590]
+- Updated dependencies [50f4067]
+- Updated dependencies [af6e92b]
+  - @be-music/chart@0.4.0
+  - @be-music/player@0.7.0
+  - @be-music/audio-renderer@0.2.4
+  - @be-music/parser@0.2.4
+
 ## 0.4.0
 
 ### Minor Changes
