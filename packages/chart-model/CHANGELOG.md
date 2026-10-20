@@ -1,5 +1,18 @@
 # @be-music/chart-model
 
+## 0.6.0
+
+### Minor Changes
+
+- 7ecbda2: Rename the package from `@be-music/chart` to `@be-music/chart-model` to identify its role consistently. Update imports and package filters to the new name.
+
+### Patch Changes
+
+- Updated dependencies [7ecbda2]
+- Updated dependencies [7ecbda2]
+  - @be-music/chart-source@0.4.0
+  - @be-music/shared-utils@0.5.0
+
 ## 0.5.0
 
 ### Minor Changes
