@@ -14,12 +14,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [9e0647e]
-- Updated dependencies [9f83406]
-- Updated dependencies [8a6ffa4]
-- Updated dependencies [aea3670]
-- Updated dependencies [d50aba4]
-- Updated dependencies [33d8d93]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [04deb2a]
-  - @be-music/player-skin-sdk@0.5.0
+- Updated dependencies: `@be-music/player-skin-sdk@0.5.0`

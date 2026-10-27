@@ -17,54 +17,7 @@
 ### Patch Changes
 
 - 33d8d93: A RANDOM MIX bar reads `draw a course` with an `RND` badge in the select list, and a course folder's count leaves it out, as it does the NEW COURSE bar.
-- Updated dependencies [c9cd278]
-- Updated dependencies [54981cd]
-- Updated dependencies [a0c2133]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [9f83406]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [908800a]
-- Updated dependencies [a22630d]
-- Updated dependencies [b02125e]
-- Updated dependencies [a252944]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [eac5f28]
-- Updated dependencies [04deb2a]
-  - @be-music/player-engine@0.11.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/player-scene-model@0.3.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
@@ -76,14 +29,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/player-scene-model@0.2.0
+- Updated dependencies: `@be-music/chart-model@0.6.0`, `@be-music/chart-source@0.4.0`, `@be-music/player-engine@0.10.0`, `@be-music/player-scene-model@0.2.0`
 
 ## 0.3.0
 
@@ -100,11 +46,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/player-engine@0.9.0
-  - @be-music/player-scene-model@0.1.0
+- Updated dependencies: `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/player-engine@0.9.0`, `@be-music/player-scene-model@0.1.0`
 ## 0.2.0
 
 ### Minor Changes
@@ -132,8 +74,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [d1a5a66]
-  - @be-music/player-engine@0.8.0
+- Updated dependencies: `@be-music/player-engine@0.8.0`
 
 ## 0.1.0
 
@@ -148,20 +89,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [b20fc95]
-- Updated dependencies [31888c0]
-- Updated dependencies [d5a3d9b]
-- Updated dependencies [b20fc95]
-- Updated dependencies [e602330]
-- Updated dependencies [465ea3b]
-- Updated dependencies [face15a]
-- Updated dependencies [7406456]
-- Updated dependencies [e09a469]
-- Updated dependencies [164cad5]
-- Updated dependencies [265e69a]
-- Updated dependencies [02ed590]
-- Updated dependencies [50f4067]
-- Updated dependencies [af6e92b]
-  - @be-music/chart-model@0.4.0
-  - @be-music/player-engine@0.7.0
-  - @be-music/chart-audio-renderer@0.2.4
+- Updated dependencies: `@be-music/chart-model@0.4.0`, `@be-music/player-engine@0.7.0`, `@be-music/chart-audio-renderer@0.2.4`

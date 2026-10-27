@@ -8,5 +8,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [087b585]
-  - @be-music/player-ui@0.2.0
+- Updated dependencies: `@be-music/player-ui@0.2.0`

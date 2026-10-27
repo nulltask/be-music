@@ -62,92 +62,7 @@
 - eac5f28: S-RANDOM no longer places new notes inside held long notes. Select the active judge ruleset's arrangement constraints, preserve both LN endpoints and mode/side boundaries, and continue recording final channels for unchanged replay playback.
 - 818702e: Synesthesia projects its point clouds, bomb grains, light rivers and manta schools without allocating per point: rotation bases are computed once per object or frame and each point is written into a reused result, so the play loop spends less time per frame and produces far less garbage.
 - 75aa2ef: Update mediabunny to the latest release.
-- Updated dependencies [b56b8dc]
-- Updated dependencies [c9cd278]
-- Updated dependencies [22a24ff]
-- Updated dependencies [77c3255]
-- Updated dependencies [bc66e1b]
-- Updated dependencies [94911ea]
-- Updated dependencies [3844df0]
-- Updated dependencies [54981cd]
-- Updated dependencies [08820b0]
-- Updated dependencies [a0c2133]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [c05c4ac]
-- Updated dependencies [d85f336]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9e0647e]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [9f83406]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [908800a]
-- Updated dependencies [a22630d]
-- Updated dependencies [b02125e]
-- Updated dependencies [a252944]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [9f83406]
-- Updated dependencies [8a6ffa4]
-- Updated dependencies [aea3670]
-- Updated dependencies [d50aba4]
-- Updated dependencies [33d8d93]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [087b585]
-- Updated dependencies [eac5f28]
-- Updated dependencies [04deb2a]
-- Updated dependencies [02915a8]
-- Updated dependencies [6c4364b]
-- Updated dependencies [b02125e]
-- Updated dependencies [cbdf342]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [ee73340]
-- Updated dependencies [9f83406]
-- Updated dependencies [6c4364b]
-- Updated dependencies [2539f4d]
-- Updated dependencies [488b4b7]
-- Updated dependencies [29b5c96]
-- Updated dependencies [9cd50d4]
-- Updated dependencies [b18d5f8]
-- Updated dependencies [04deb2a]
-  - @be-music/skin-beatoraja@0.5.0
-  - @be-music/player-engine@0.11.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-parser@0.5.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/player-scene-model@0.3.0
-  - @be-music/skin-lr2@0.4.0
-  - @be-music/player-skin-sdk@0.5.0
-  - @be-music/player-ui@0.2.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.5.0`, `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-parser@0.5.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/skin-lr2@0.4.0`, `@be-music/player-skin-sdk@0.5.0`, `@be-music/player-ui@0.2.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.11.0
 
@@ -159,24 +74,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [eee170f]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-  - @be-music/skin-beatoraja@0.4.0
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-parser@0.4.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/skin-lr2@0.3.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/player-scene-model@0.2.0
-  - @be-music/shared-utils@0.5.0
-  - @be-music/player-skin-sdk@0.4.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.4.0`, `@be-music/chart-model@0.6.0`, `@be-music/chart-parser@0.4.0`, `@be-music/chart-source@0.4.0`, `@be-music/skin-lr2@0.3.0`, `@be-music/player-engine@0.10.0`, `@be-music/player-scene-model@0.2.0`, `@be-music/shared-utils@0.5.0`, `@be-music/player-skin-sdk@0.4.0`
 
 ## 0.10.0
 
@@ -197,16 +95,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/skin-beatoraja@0.3.0
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/skin-lr2@0.2.0
-  - @be-music/chart-parser@0.3.0
-  - @be-music/player-engine@0.9.0
-  - @be-music/player-scene-model@0.1.0
-  - @be-music/player-skin-sdk@0.3.0
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.3.0`, `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/skin-lr2@0.2.0`, `@be-music/chart-parser@0.3.0`, `@be-music/player-engine@0.9.0`, `@be-music/player-scene-model@0.1.0`, `@be-music/player-skin-sdk@0.3.0`, `@be-music/shared-utils@0.4.0`
 ## 0.9.0
 
 ### Minor Changes
@@ -281,14 +170,7 @@
   
   - The 100-combo cut-in no longer covers the bottom HUD when there is no BGA monitor (the landscape touch layout, 48 KEY): it plays in the side column under the judgement tally.
   - The play header keeps its top corners clear for the host's controls, so a touch pause button no longer covers the PLAY label and a menu tab no longer covers the ruleset label.
-- Updated dependencies [d1a5a66]
-- Updated dependencies [485a09f]
-- Updated dependencies [f32bf8f]
-- Updated dependencies [560be1d]
-- Updated dependencies [79136f0]
-- Updated dependencies [b681ef1]
-  - @be-music/player-engine@0.8.0
-  - @be-music/player-skin-sdk@0.2.0
+- Updated dependencies: `@be-music/player-engine@0.8.0`, `@be-music/player-skin-sdk@0.2.0`
 
 ## 0.8.0
 
@@ -410,29 +292,7 @@
 - fe13e85: Fix gameplay recordings dropping below 60 fps.
   
   `captureStream(fps)` samples the canvas on its own timer, which drifts against the render loop: a 60 fps capture of a 60 fps scene measured about 54 fps, with regular one-frame gaps. The recorder now captures with frame rate 0 and requests a frame on every animation frame (thinned to the `fps` option), so it takes exactly the frames the scene painted — measured at 60.0 fps with no gaps. Browsers without `requestFrame` keep the timer-driven capture.
-- Updated dependencies [b20fc95]
-- Updated dependencies [31888c0]
-- Updated dependencies [b20fc95]
-- Updated dependencies [d5a3d9b]
-- Updated dependencies [b20fc95]
-- Updated dependencies [e602330]
-- Updated dependencies [465ea3b]
-- Updated dependencies [face15a]
-- Updated dependencies [7406456]
-- Updated dependencies [e09a469]
-- Updated dependencies [164cad5]
-- Updated dependencies [265e69a]
-- Updated dependencies [02ed590]
-- Updated dependencies [50f4067]
-- Updated dependencies [af6e92b]
-- Updated dependencies [add5d2f]
-  - @be-music/chart-model@0.4.0
-  - @be-music/player-engine@0.7.0
-  - @be-music/skin-lr2@0.1.6
-  - @be-music/skin-beatoraja@0.2.0
-  - @be-music/player-skin-sdk@0.1.0
-  - @be-music/chart-audio-renderer@0.2.4
-  - @be-music/chart-parser@0.2.4
+- Updated dependencies: `@be-music/chart-model@0.4.0`, `@be-music/player-engine@0.7.0`, `@be-music/skin-lr2@0.1.6`, `@be-music/skin-beatoraja@0.2.0`, `@be-music/player-skin-sdk@0.1.0`, `@be-music/chart-audio-renderer@0.2.4`, `@be-music/chart-parser@0.2.4`
 
 ## 0.7.0
 
@@ -445,11 +305,7 @@
 ### Patch Changes
 
 - Emit declaration-compatible types for the beatoraja theme's playable-variant constant so consumers building under `isolatedDeclarations` no longer fail on the inferred `as const satisfies ...` type.
-- Updated dependencies
-- Updated dependencies
-- Updated dependencies [fcba631]
-  - @be-music/skin-lr2@0.1.5
-  - @be-music/player-engine@0.6.0
+- Updated dependencies: `@be-music/skin-lr2@0.1.5`, `@be-music/player-engine@0.6.0`
 
 ## 0.6.2
 
@@ -457,27 +313,7 @@
 
 - 3bb8a90: Match the LR2 groove gauge bar rendering: remove the peak-hold / afterimage bead (LR2 has none — the bar tracks only the live value) and suppress the green clear-zone split for survival gauges (HARD / DEATH render the whole bar red in LR2, since they have no 80% clear border). GROOVE / EASY keep the green ≥80% zone. The per-bead cell selection is now the pure, tested `resolveGrooveGaugeBeads` helper.
 - 8e240fe: `#xxx97` / `#xxx98` dynamic volume changes in the WebAudio session now apply only to voices triggered after the event, matching the documented semantics and the Node engine. Previously the web runtime wrote the new gain onto the shared bus mixers, retroactively changing the volume of already-playing voices.
-- Updated dependencies [d235d3d]
-- Updated dependencies [a063a01]
-- Updated dependencies [68f83fb]
-- Updated dependencies [bbb99c4]
-- Updated dependencies [625fb70]
-- Updated dependencies [7610ac7]
-- Updated dependencies [6f63485]
-- Updated dependencies [ab4e82d]
-- Updated dependencies [2184497]
-- Updated dependencies [0188031]
-- Updated dependencies [cf83cbc]
-- Updated dependencies [4149806]
-- Updated dependencies [2184497]
-  - @be-music/chart-parser@0.2.3
-  - @be-music/chart-source@0.2.2
-  - @be-music/player-engine@0.5.0
-  - @be-music/chart-audio-renderer@0.2.3
-  - @be-music/shared-utils@0.3.0
-  - @be-music/chart-model@0.3.2
-  - @be-music/skin-lr2@0.1.4
-  - @be-music/skin-beatoraja@0.1.2
+- Updated dependencies: `@be-music/chart-parser@0.2.3`, `@be-music/chart-source@0.2.2`, `@be-music/player-engine@0.5.0`, `@be-music/chart-audio-renderer@0.2.3`, `@be-music/shared-utils@0.3.0`, `@be-music/chart-model@0.3.2`, `@be-music/skin-lr2@0.1.4`, `@be-music/skin-beatoraja@0.1.2`
 
 ## 0.6.1
 
@@ -491,8 +327,7 @@
   - Rebalanced the Web Audio bus gain staging: a -3 dB input trim ahead of the per-bus / master compressors with a matching +3 dB makeup after, plus retuned compressor params (higher thresholds, gentler ratios, softer knees), so hot source files keep headroom and the compressors act on real overloads instead of smashing normal hits. `off` mode still bypasses trim, compressors, and makeup.
   - Bump pixi.js to 8.19.0.
 
-- Updated dependencies [4f07cfa]
-  - @be-music/player-engine@0.4.3
+- Updated dependencies: `@be-music/player-engine@0.4.3`
 
 ## 0.6.0
 
@@ -508,8 +343,7 @@
 
 - 63e7f81: Bump `fflate` from 0.8.2 to 0.8.3.
 - 63e7f81: Cap beatoraja texture decoding at four concurrent jobs through `runWithConcurrency` instead of dispatching every asset in parallel via `Promise.all`. Themes that ship hundreds of bitmaps (the LITONE families, several Hi-Speed packs) used to allocate every decoded `ImageBitmap` plus its backing `ArrayBuffer` at the same time, peaking gameplay heap by several hundred MB before the GC could reclaim the input buffers. The bounded scheduler keeps memory pressure proportional to the worker count.
-- Updated dependencies [63e7f81]
-  - @be-music/player-engine@0.4.2
+- Updated dependencies: `@be-music/player-engine@0.4.2`
 
 ## 0.5.0
 
@@ -534,20 +368,7 @@
 - 5b3f2f6: Serialize BGA video FFmpeg transcodes through a single-flight queue so charts that reference several `.mpg` / `.avi` BGAs no longer launch parallel `ffmpeg.wasm` workers and exhaust browser memory.
 - 5b3f2f6: Yield to macrotasks while parsing a large chart so the page stays responsive (loading overlay animation, scrollbar, click handlers) and the browser doesn't flag the tab as unresponsive on multi-MB BMS / BMSON files.
 - 5b3f2f6: Precompute `sortedChromeEntries` (tagged union over image / number / text / button / onMouse / slider) once per LR2 select-scene skin reference. The previous render path merged six arrays into `work[]` and called `.sort()` every frame; the underlying skin is frozen after parse so the order is static. Per-frame visibility (op gating, panel-open gating, DST keyframe evaluation) still happens during the switch dispatch — only the merge / sort step is hoisted out.
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [a79b631]
-- Updated dependencies [1c2acc4]
-  - @be-music/skin-lr2@0.1.3
-  - @be-music/skin-beatoraja@0.1.1
-  - @be-music/player-engine@0.4.1
-  - @be-music/shared-utils@0.2.1
-  - @be-music/chart-audio-renderer@0.2.2
-  - @be-music/chart-source@0.2.1
-  - @be-music/chart-parser@0.2.2
-  - @be-music/chart-model@0.3.1
+- Updated dependencies: `@be-music/skin-lr2@0.1.3`, `@be-music/skin-beatoraja@0.1.1`, `@be-music/player-engine@0.4.1`, `@be-music/shared-utils@0.2.1`, `@be-music/chart-audio-renderer@0.2.2`, `@be-music/chart-source@0.2.1`, `@be-music/chart-parser@0.2.2`, `@be-music/chart-model@0.3.1`
 
 ## 0.4.0
 
@@ -563,13 +384,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [09f8a2b]
-  - @be-music/skin-beatoraja@0.1.0
-  - @be-music/chart-model@0.3.0
-  - @be-music/player-engine@0.4.0
-  - @be-music/skin-lr2@0.1.2
-  - @be-music/chart-audio-renderer@0.2.1
-  - @be-music/chart-parser@0.2.1
+- Updated dependencies: `@be-music/skin-beatoraja@0.1.0`, `@be-music/chart-model@0.3.0`, `@be-music/player-engine@0.4.0`, `@be-music/skin-lr2@0.1.2`, `@be-music/chart-audio-renderer@0.2.1`, `@be-music/chart-parser@0.2.1`
 
 ## 0.3.1
 
@@ -580,8 +395,7 @@
   - AUTO LN lane laser no longer fades out ~150 ms into the sustain: `hold-lane-until-beat` now keeps the lane in `pressedChannels` so the same-tick `flash-lane` auto-release is skipped.
   - MANUAL LN-hold effects (sustain glow / hold sparkles) now show: the renderer starts the LR2 LN-hold timer (70..89) for every LN start and fades it at the tail.
 
-- Updated dependencies [60df93c]
-  - @be-music/player-engine@0.3.1
+- Updated dependencies: `@be-music/player-engine@0.3.1`
 
 ## 0.3.0
 
@@ -593,8 +407,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [a74533c]
-  - @be-music/player-engine@0.3.0
+- Updated dependencies: `@be-music/player-engine@0.3.0`
 
 ## 0.2.0
 
@@ -618,16 +431,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [2e34f19]
-- Updated dependencies [2e34f19]
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-- Updated dependencies [e0ac739]
-  - @be-music/chart-parser@0.2.0
-  - @be-music/chart-model@0.2.0
-  - @be-music/player-engine@0.2.0
-  - @be-music/chart-audio-renderer@0.2.0
-  - @be-music/chart-source@0.2.0
-  - @be-music/shared-utils@0.2.0
-  - @be-music/skin-lr2@0.1.1
+- Updated dependencies: `@be-music/chart-parser@0.2.0`, `@be-music/chart-model@0.2.0`, `@be-music/player-engine@0.2.0`, `@be-music/chart-audio-renderer@0.2.0`, `@be-music/chart-source@0.2.0`, `@be-music/shared-utils@0.2.0`, `@be-music/skin-lr2@0.1.1`
