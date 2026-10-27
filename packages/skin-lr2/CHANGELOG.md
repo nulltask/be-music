@@ -1,5 +1,74 @@
 # @be-music/skin-lr2
 
+## 0.4.0
+
+### Minor Changes
+
+- c05c4ac: Add optional per-side judgments to LR2 play frames and expose the judgment display conditions used by colored lasers. Preserve the first destination row's controls so later zeroes do not restart intro animations, and prefer the matching SP/DP layout when a key mode is unavailable.
+- d85f336: Support resource-slot inheritance for IMAGE/LR2FONT CONTINUE and indexed HD/FHD resolution declarations. Correct the 14KEY/9KEY skin type mapping, honor the selected skin’s key-mode conditions, and resolve standalone theme assets by their longest matching directory suffix so same-named Play and Result textures or fonts are not confused.
+- 6c4364b: Expose the stage-failure sound through `systemSounds.playStop`, resolving sound-set `#STOP` paths with the stock `playstop` fallback.
+- 2539f4d: LR2's judge timing on the select panel: button 74 (`LR2_BUTTON.JUDGE_TIMING`) steps it by 1 ms within ±99 (`stepLR2JudgeTiming`, `LR2_JUDGE_TIMING_LIMIT_MS`), button 75 (`LR2_BUTTON.JUDGE_AUTO_ADJUST`) cycles OFF, ON and SILENT (`LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE`) and draws that cell, text 80 labels the setting instead of always reading OFF, and number 12 shows the judge timing on the select screen and, from the frame's `judgeTimingMs`, during play instead of 0 (#777).
+- 488b4b7: Render an externally selected EX-HARD gauge with the red survival presentation and a valid original sprite cell.
+  
+  Use the original EASY sprite cell and normal gauge presentation for externally selected ASSIST EASY.
+  
+  Show LR2 BATTLE on LR2 skins: the select screen's BATTLE button and label, the 2P player's numbers, ranks, gauge ranges and groove gauge, the battle and EXTRA MODE ops, key-mode ops that follow the source chart, and the BATTLE play skins (`#INFORMATION` types 12 and 13).
+- 29b5c96: Support LR2's RANDOM MIX select buttons 260-266 and texts 190-196: `resolveLR2CourseMakerAction` maps the buttons to a `random-mix` action, `resolveLR2RandomMixButtonState` draws them at the value they edit, and `resolveLR2RandomMixText` / `formatLR2RandomMixSetting` write the settings as LR2 does (`OFF`, `NO LIMIT`, `LEVEL n`, `+- nBPM`, `n BPM`, `RANDOM`, `n STAGE`). A RANDOM MIX bar draws bar body 9, falling back to the course body.
+- 9cd50d4: Light REPLAY PLAYING (op 84) instead of REPLAY OFF (op 82) on the play screen of a replay (`LR2PlaySetup.replay`) and on the result of one (`PlayResult.fromReplay`), as LR2 keeps its replay status on through the results.
+- b18d5f8: `resolveLR2PlayTimers` takes a `seek` moment: it stops the timers the judgments and the lanes started (gauge rise and full gauge, judgements, full combo, the bomb, long-note hold, key-on and key-off banks) and keeps the scene's, running the full-gauge timer again when the gauge is full at the second sought, so a play screen sought to another second no longer shows the judge plates, bombs and lane beams of the old position.
+
+### Patch Changes
+
+- 9f83406: Use the renamed That-Which-Must-Not-Be-Named rank helpers when resolving play and result skin state.
+- Updated dependencies [c9cd278]
+- Updated dependencies [54981cd]
+- Updated dependencies [a0c2133]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [d50aba4]
+- Updated dependencies [044639f]
+- Updated dependencies [6903059]
+- Updated dependencies [aea3670]
+- Updated dependencies [5a02c84]
+- Updated dependencies [5a02c84]
+- Updated dependencies [8c5f5a2]
+- Updated dependencies [5e62b9b]
+- Updated dependencies [7866295]
+- Updated dependencies [6fa3e7f]
+- Updated dependencies [1a2fe47]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [6859fe3]
+- Updated dependencies [aeab492]
+- Updated dependencies [e672fc3]
+- Updated dependencies [3a3ef79]
+- Updated dependencies [96c33a6]
+- Updated dependencies [a3717ad]
+- Updated dependencies [a22630d]
+- Updated dependencies [3508315]
+- Updated dependencies [d50aba4]
+- Updated dependencies [2314803]
+- Updated dependencies [2e5a4bc]
+- Updated dependencies [087b585]
+- Updated dependencies [087b585]
+- Updated dependencies [9586509]
+- Updated dependencies [9f83406]
+- Updated dependencies [3a3ef79]
+- Updated dependencies [6c4364b]
+- Updated dependencies [908800a]
+- Updated dependencies [a22630d]
+- Updated dependencies [b02125e]
+- Updated dependencies [a252944]
+- Updated dependencies [94f9c9e]
+- Updated dependencies [087b585]
+- Updated dependencies [eac5f28]
+- Updated dependencies [04deb2a]
+  - @be-music/player-engine@0.11.0
+  - @be-music/chart-model@0.7.0
+  - @be-music/chart-source@0.5.0
+  - @be-music/player-scene-model@0.3.0
+  - @be-music/shared-utils@0.6.0
+
 ## 0.3.0
 
 ### Minor Changes
@@ -47,7 +116,7 @@
 
 - b20fc95: Pick a play skin for 24-key charts instead of returning nothing.
   
-  LR2 never shipped a keyboard-mode skin, so `pickLr2PlaySkin` now maps the `'24'` / `'48'` chart variants onto the SP / DP IIDX fallback chains (`play_7` first for 24 keys, `play_14` first for 48). The mounted skin supplies the frame, gauge, and judge graphics while the 24 lanes themselves render through the host's fallback playfield.
+  LR2 never shipped a keyboard-mode skin, so `pickLr2PlaySkin` now maps the `'24'` / `'48'` chart variants onto the SP / DP That-Which-Must-Not-Be-Named fallback chains (`play_7` first for 24 keys, `play_14` first for 48). The mounted skin supplies the frame, gauge, and judge graphics while the 24 lanes themselves render through the host's fallback playfield.
 - Updated dependencies [b20fc95]
   - @be-music/chart-model@0.4.0
 

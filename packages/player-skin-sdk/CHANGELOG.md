@@ -1,5 +1,71 @@
 # @be-music/player-skin-sdk
 
+## 0.5.0
+
+### Minor Changes
+
+- 9e0647e: Allow `BeMusicSkin` to mount native DOM select, decide and result screens and a DOM gameplay screen alongside Canvas surfaces, with DOM frame, action and lifecycle contracts and validated screen factories. DOM gameplay frames carry the stage geometry (playfield bounds per input layout, and the BGA rect in `layout`) so native HUDs can avoid the lanes, and DOM skins get the shared gameplay HUD runtime, play options, course context and full immutable play state.
+  A skin that sets `gameplay.drawsOnDOM` draws the playfield in its DOM gameplay screen: it receives every `BeMusicGameplayFrame` through the screen's `drawPlayfield(frame)` (`BeMusicDOMGameplayScreen`) and needs no Canvas surface for gameplay. Validation reports `drawsOnDOM` without a `dom.gameplay` screen.
+  DOM gameplay screens can seek through `BeMusicDOMGameplayActions.seek(seconds)` and `BeMusicDOMGameplayFrame.seekable`.
+- 9f83406: Rename the That-Which-Must-Not-Be-Named lane geometry constants and helper to use `____` in their exported names.
+- 8a6ffa4: A stage can be fluid: `BeMusicStage.resize(size)` lets a skin lay its stage out at the screen's aspect ratio instead of being letterboxed into it. `resolveBeMusicStage` resizes a fluid stage to the screen, keeping its 480 px short side, and the new `resolveFluidStageSize` and `resolveFluidStage` expose that sizing. Stages without `resize` keep their fixed size.
+- aea3670: Add a two-player play's 2P player to the gameplay runtime and DOM frame (`runtime.secondPlayer`, `state2P`), the floating hi-speed flag, per-side LIFT and note opacity for CONSTANT, so skins can draw them.
+- d50aba4: Expose optional `poorOverlays` on BGA frames so skins can render `#POORBGA 1` over the normal layers.
+- 3a3ef79: `BeMusicDOMSelectFrame` carries `searchError`, why the chart filter expression searched for does not parse, for a DOM select screen to show.
+- 04deb2a: Export the shared `clamp` helper so skins can reuse numeric bounds through the SDK without importing player internals or extra utility packages.
+
+### Patch Changes
+
+- 33d8d93: A RANDOM MIX bar reads `draw a course` with an `RND` badge in the select list, and a course folder's count leaves it out, as it does the NEW COURSE bar.
+- Updated dependencies [c9cd278]
+- Updated dependencies [54981cd]
+- Updated dependencies [a0c2133]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [d50aba4]
+- Updated dependencies [044639f]
+- Updated dependencies [6903059]
+- Updated dependencies [aea3670]
+- Updated dependencies [5a02c84]
+- Updated dependencies [5a02c84]
+- Updated dependencies [8c5f5a2]
+- Updated dependencies [5e62b9b]
+- Updated dependencies [7866295]
+- Updated dependencies [6fa3e7f]
+- Updated dependencies [1a2fe47]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [6859fe3]
+- Updated dependencies [aeab492]
+- Updated dependencies [e672fc3]
+- Updated dependencies [3a3ef79]
+- Updated dependencies [96c33a6]
+- Updated dependencies [a3717ad]
+- Updated dependencies [a22630d]
+- Updated dependencies [3508315]
+- Updated dependencies [d50aba4]
+- Updated dependencies [2314803]
+- Updated dependencies [2e5a4bc]
+- Updated dependencies [087b585]
+- Updated dependencies [087b585]
+- Updated dependencies [9586509]
+- Updated dependencies [9f83406]
+- Updated dependencies [3a3ef79]
+- Updated dependencies [6c4364b]
+- Updated dependencies [908800a]
+- Updated dependencies [a22630d]
+- Updated dependencies [b02125e]
+- Updated dependencies [a252944]
+- Updated dependencies [94f9c9e]
+- Updated dependencies [087b585]
+- Updated dependencies [eac5f28]
+- Updated dependencies [04deb2a]
+  - @be-music/player-engine@0.11.0
+  - @be-music/chart-model@0.7.0
+  - @be-music/chart-source@0.5.0
+  - @be-music/player-scene-model@0.3.0
+  - @be-music/shared-utils@0.6.0
+
 ## 0.4.0
 
 ### Minor Changes
@@ -76,7 +142,7 @@
 - add5d2f: Add `@be-music/player-skin-sdk`, the package be-music skins for the browser player are written against. It imports no rendering framework: the player hands a skin a canvas and plain per-frame data, and the skin draws with whatever it brings (the Canvas 2D API, raw WebGL / WebGPU, PixiJS, three.js, …).
   
   - Skin contract: `BeMusicSkin` and its surface and frame types (gameplay, select, result), `defineBeMusicSkin`, `validateBeMusicSkin`, and `BE_MUSIC_SKIN_API_VERSION`. A skin declares its metadata (id, semantic version, author), the canvas context it wants, optional `setup` / `teardown` hooks for its own renderer, and one `draw` per screen.
-  - Stage and layout: `wideStage` and its BGA placement, `resolveGameplayLayout`, `resolveLaneRuns`, the lane geometry the player lays lanes out with (IIDX lane widths, the double-play gap, keyboard modes), and `resolveBeMusicLaneKind`.
+  - Stage and layout: `wideStage` and its BGA placement, `resolveGameplayLayout`, `resolveLaneRuns`, the lane geometry the player lays lanes out with (That-Which-Must-Not-Be-Named lane widths, the double-play gap, keyboard modes), and `resolveBeMusicLaneKind`.
   - Play state and sound: judgement words, moments (count-in, combo milestones, the clear line, full combo, combo break), effect levels, the loading caption, and `audioDrive` / `bandLevel` over the `BeMusicAudioFrame` analysis.
   - Song and result facts: the song entry types, select-row facts, result lamp and track rows, plus tabular figure layout and motion helpers.
 
