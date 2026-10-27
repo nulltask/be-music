@@ -1,5 +1,60 @@
 # @be-music/player-terminal
 
+## 0.8.0
+
+### Minor Changes
+
+- 1bb0d6c: Add `--no-end-on-failure`, which keeps judging to the end of the chart after a survival gauge empties instead of ending the play there, for practice.
+
+### Patch Changes
+
+- 9f83406: Use `____` for the That-Which-Must-Not-Be-Named ruleset CLI argument and `????` in replay comparison reports.
+- d50aba4: Honor POOR BGA overlay and hidden modes in ANSI and Kitty rendering. Preserve PNG transparency for overlays and keep the normal BGA cache intact when POOR display is disabled.
+- Updated dependencies [c9cd278]
+- Updated dependencies [54981cd]
+- Updated dependencies [a0c2133]
+- Updated dependencies [6903059]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [d50aba4]
+- Updated dependencies [044639f]
+- Updated dependencies [6903059]
+- Updated dependencies [aea3670]
+- Updated dependencies [6903059]
+- Updated dependencies [aea3670]
+- Updated dependencies [5a02c84]
+- Updated dependencies [8c5f5a2]
+- Updated dependencies [5e62b9b]
+- Updated dependencies [7866295]
+- Updated dependencies [6fa3e7f]
+- Updated dependencies [1a2fe47]
+- Updated dependencies [5e62b9b]
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [6859fe3]
+- Updated dependencies [aeab492]
+- Updated dependencies [e672fc3]
+- Updated dependencies [3a3ef79]
+- Updated dependencies [96c33a6]
+- Updated dependencies [a3717ad]
+- Updated dependencies [a22630d]
+- Updated dependencies [3508315]
+- Updated dependencies [d50aba4]
+- Updated dependencies [2314803]
+- Updated dependencies [2e5a4bc]
+- Updated dependencies [087b585]
+- Updated dependencies [087b585]
+- Updated dependencies [9586509]
+- Updated dependencies [eac5f28]
+- Updated dependencies [04deb2a]
+  - @be-music/player-engine@0.11.0
+  - @be-music/chart-audio-renderer@0.4.1
+  - @be-music/chart-model@0.7.0
+  - @be-music/chart-parser@0.5.0
+  - @be-music/chart-source@0.5.0
+  - @be-music/player-node-audio@0.2.0
+  - @be-music/shared-utils@0.6.0
+
 ## 0.7.0
 
 ### Minor Changes

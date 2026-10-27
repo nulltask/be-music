@@ -1,5 +1,25 @@
 # @be-music/chart-parser
 
+## 0.5.0
+
+### Minor Changes
+
+- aea3670: Add `parseBMSBytes` and keep the leading bytes of each `#WAV` file name (`bms.wavNameBytePrefixes`), by which LR2 groups a chart's sounds into families for EXTRA MODE and SP TO DP.
+
+### Patch Changes
+
+- 6903059: Preserve extended bmson resource keys, source-audio slice coordinates and explicit TOTAL units when reading Be-Music JSON for stitched NONSTOP charts.
+- Updated dependencies [9f83406]
+- Updated dependencies [6903059]
+- Updated dependencies [d50aba4]
+- Updated dependencies [044639f]
+- Updated dependencies [6903059]
+- Updated dependencies [aea3670]
+- Updated dependencies [04deb2a]
+  - @be-music/chart-model@0.7.0
+  - @be-music/chart-source@0.5.0
+  - @be-music/shared-utils@0.6.0
+
 ## 0.4.0
 
 ### Minor Changes
