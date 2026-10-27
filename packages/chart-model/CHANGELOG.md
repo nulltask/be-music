@@ -11,11 +11,7 @@
 
 - 9f83406: Use `____` in internal names for the That-Which-Must-Not-Be-Named lane layouts and mode detection.
 - 044639f: `computeChartFingerprint` is faster on `#RANDOM` / `#SWITCH` charts (about 40% on the heaviest, `_random_s4.bms` 118 → 72 ms), with byte-identical fingerprints: outcomes that change only events reuse the notes already resolved for a lane with the same events, the lane buckets merge in order instead of being re-sorted, and the diff against the top-level content finds the shared runs by comparing fields instead of keying every note. Checked against every chart of a 5,537-chart collection and 400 generated control-flow charts.
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [04deb2a]
-  - @be-music/chart-source@0.5.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/chart-source@0.5.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.6.0
 
@@ -25,10 +21,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-  - @be-music/chart-source@0.4.0
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/chart-source@0.4.0`, `@be-music/shared-utils@0.5.0`
 
 ## 0.5.0
 
@@ -48,9 +41,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/chart-source@0.3.0
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/chart-source@0.3.0`, `@be-music/shared-utils@0.4.0`
 ## 0.4.0
 
 ### Minor Changes
@@ -65,8 +56,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [a063a01]
-  - @be-music/chart-source@0.2.2
+- Updated dependencies: `@be-music/chart-source@0.2.2`
 
 ## 0.3.1
 
@@ -91,8 +81,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-  - @be-music/chart-source@0.2.0
+- Updated dependencies: `@be-music/chart-source@0.2.0`
 
 ## 0.1.0
 
@@ -102,5 +91,4 @@
 
 ### Patch Changes
 
-- Updated dependencies
-  - @be-music/chart-source@0.1.0
+- Updated dependencies: `@be-music/chart-source@0.1.0`

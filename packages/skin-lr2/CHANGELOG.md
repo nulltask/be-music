@@ -20,54 +20,7 @@
 ### Patch Changes
 
 - 9f83406: Use the renamed That-Which-Must-Not-Be-Named rank helpers when resolving play and result skin state.
-- Updated dependencies [c9cd278]
-- Updated dependencies [54981cd]
-- Updated dependencies [a0c2133]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [9f83406]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [908800a]
-- Updated dependencies [a22630d]
-- Updated dependencies [b02125e]
-- Updated dependencies [a252944]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [eac5f28]
-- Updated dependencies [04deb2a]
-  - @be-music/player-engine@0.11.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/player-scene-model@0.3.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.3.0
 
@@ -79,16 +32,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [7ecbda2]
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/player-scene-model@0.2.0
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/chart-model@0.6.0`, `@be-music/chart-source@0.4.0`, `@be-music/player-engine@0.10.0`, `@be-music/player-scene-model@0.2.0`, `@be-music/shared-utils@0.5.0`
 
 ## 0.2.0
 
@@ -104,12 +48,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/player-engine@0.9.0
-  - @be-music/player-scene-model@0.1.0
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/player-engine@0.9.0`, `@be-music/player-scene-model@0.1.0`, `@be-music/shared-utils@0.4.0`
 ## 0.1.6
 
 ### Patch Changes
@@ -117,8 +56,7 @@
 - b20fc95: Pick a play skin for 24-key charts instead of returning nothing.
   
   LR2 never shipped a keyboard-mode skin, so `pickLr2PlaySkin` now maps the `'24'` / `'48'` chart variants onto the SP / DP That-Which-Must-Not-Be-Named fallback chains (`play_7` first for 24 keys, `play_14` first for 48). The mounted skin supplies the frame, gauge, and judge graphics while the 24 lanes themselves render through the host's fallback playfield.
-- Updated dependencies [b20fc95]
-  - @be-music/chart-model@0.4.0
+- Updated dependencies: `@be-music/chart-model@0.4.0`
 
 ## 0.1.5
 
@@ -130,11 +68,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [a063a01]
-- Updated dependencies [2184497]
-  - @be-music/chart-source@0.2.2
-  - @be-music/shared-utils@0.3.0
-  - @be-music/chart-model@0.3.2
+- Updated dependencies: `@be-music/chart-source@0.2.2`, `@be-music/shared-utils@0.3.0`, `@be-music/chart-model@0.3.2`
 
 ## 0.1.3
 
@@ -148,28 +82,19 @@
   Fixes the LR2 default `decide.lr2skin` regression where slide-out keyframes flying elements off the right side dragged the detected canvas up to 1920×1080 and shrunk the on-screen chrome into the top-left quadrant.
 
 - 5b3f2f6: Cache a `BasenameIndex` per source map (WeakMap-keyed) bucketed by lowercase basename, with parent / grandparent path slices precomputed so `resolveLr2IncludePath` / `resolveLr2AssetBytes`'s suffix-match comparisons don't re-lower on every call. The LR2 default theme ships hundreds of files; the previous `[...sourceFiles.keys()].find(...)` pattern dominated theme load + every per-frame `#CUSTOMFILE` resolve.
-- Updated dependencies [1c2acc4]
-  - @be-music/shared-utils@0.2.1
-  - @be-music/chart-source@0.2.1
-  - @be-music/chart-model@0.3.1
+- Updated dependencies: `@be-music/shared-utils@0.2.1`, `@be-music/chart-source@0.2.1`, `@be-music/chart-model@0.3.1`
 
 ## 0.1.2
 
 ### Patch Changes
 
-- Updated dependencies [09f8a2b]
-  - @be-music/chart-model@0.3.0
+- Updated dependencies: `@be-music/chart-model@0.3.0`
 
 ## 0.1.1
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-- Updated dependencies [e0ac739]
-  - @be-music/chart-model@0.2.0
-  - @be-music/chart-source@0.2.0
-  - @be-music/shared-utils@0.2.0
+- Updated dependencies: `@be-music/chart-model@0.2.0`, `@be-music/chart-source@0.2.0`, `@be-music/shared-utils@0.2.0`
 
 ## 0.1.0
 
@@ -179,6 +104,4 @@
 
 ### Patch Changes
 
-- Updated dependencies
-  - @be-music/chart-source@0.1.0
-  - @be-music/shared-utils@0.1.0
+- Updated dependencies: `@be-music/chart-source@0.1.0`, `@be-music/shared-utils@0.1.0`

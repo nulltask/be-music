@@ -9,8 +9,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [04deb2a]
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
@@ -20,8 +19,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/shared-utils@0.5.0`
 
 ## 0.3.0
 
@@ -37,22 +35,19 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/shared-utils@0.4.0`
 ## 0.2.2
 
 ### Patch Changes
 
 - a063a01: The IR preserves beatoraja bmson long-note type extensions: `info.ln_type` and per-note `t` (1: LN, 2: CN, 3: HCN).
-- Updated dependencies [2184497]
-  - @be-music/shared-utils@0.3.0
+- Updated dependencies: `@be-music/shared-utils@0.3.0`
 
 ## 0.2.1
 
 ### Patch Changes
 
-- Updated dependencies [1c2acc4]
-  - @be-music/shared-utils@0.2.1
+- Updated dependencies: `@be-music/shared-utils@0.2.1`
 
 ## 0.2.0
 
@@ -62,10 +57,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-- Updated dependencies [e0ac739]
-  - @be-music/shared-utils@0.2.0
+- Updated dependencies: `@be-music/shared-utils@0.2.0`
 
 ## 0.1.0
 
@@ -75,5 +67,4 @@
 
 ### Patch Changes
 
-- Updated dependencies
-  - @be-music/shared-utils@0.1.0
+- Updated dependencies: `@be-music/shared-utils@0.1.0`
