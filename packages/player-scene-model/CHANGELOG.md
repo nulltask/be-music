@@ -1,5 +1,18 @@
 # @be-music/player-scene-model
 
+## 0.4.0
+
+### Minor Changes
+
+- 47d7230: Preserve declared generic bmson play variants and key counts in the library even when only a few keys contain notes.
+- 49713a3: Add compulsory chart hi-speed state that bypasses user limits and temporarily overrides user, course and replay speed controls. Preserve the underlying user view for exact restoration and separate replay recording.
+- c203c14: Expose the bmson zero-total policy in shared play options, with validated choices and a beatoraja-compatible default.
+- 1a08c65: Offer AUTO and COUPLE battle selections while retaining OFF as the compatibility default.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/player-engine@0.12.0`, `@be-music/chart-source@0.6.0`, `@be-music/shared-utils@0.7.0`
+
 ## 0.3.0
 
 ### Minor Changes
@@ -28,43 +41,7 @@
 
 - 9f83406: Resolve course results using the `____` identifier for the That-Which-Must-Not-Be-Named ruleset.
 - a22630d: LR2 full combos now show a cleared result even below the gauge border, keeping the result verdict consistent with its FULL COMBO lamp.
-- Updated dependencies [c9cd278]
-- Updated dependencies [54981cd]
-- Updated dependencies [a0c2133]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [eac5f28]
-- Updated dependencies [04deb2a]
-  - @be-music/player-engine@0.11.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-source@0.5.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.2.0
 
@@ -76,12 +53,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/player-engine@0.10.0
+- Updated dependencies: `@be-music/chart-model@0.6.0`, `@be-music/chart-source@0.4.0`, `@be-music/player-engine@0.10.0`
 
 ## 0.1.0
 
@@ -97,7 +69,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/player-engine@0.9.0
+- Updated dependencies: `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/player-engine@0.9.0`

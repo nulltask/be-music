@@ -1,5 +1,11 @@
 # @be-music/skin-beatoraja
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-engine@0.12.0`, `@be-music/shared-utils@0.7.0`, `@be-music/player-scene-model@0.4.0`, `@be-music/skin-lr2@0.5.0`
+
 ## 0.5.0
 
 ### Minor Changes
@@ -21,56 +27,7 @@
 - 77c3255: Stop the GAUGE_MAX timer when the gauge drops below its actual maximum and restart it on each return to full, so skin effects follow the current gauge instead of remaining active for the rest of the play.
 - 3844df0: Restore delayed Lua draw predicates such as WMII_FHD lasers and key flashes by exposing `os.clock()` in seconds from the host-provided scene clock.
 - cbdf342: JSON skins load faster: `relaxBeatorajaJSON` copies the untouched runs between its edits as slices instead of rebuilding the text one character at a time, and returns well-formed JSON unchanged, about 2.3× faster on the bundled play skin.
-- Updated dependencies [c9cd278]
-- Updated dependencies [54981cd]
-- Updated dependencies [a0c2133]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [c05c4ac]
-- Updated dependencies [d85f336]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [9f83406]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [908800a]
-- Updated dependencies [a22630d]
-- Updated dependencies [b02125e]
-- Updated dependencies [a252944]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [eac5f28]
-- Updated dependencies [04deb2a]
-- Updated dependencies [9f83406]
-- Updated dependencies [6c4364b]
-- Updated dependencies [2539f4d]
-- Updated dependencies [488b4b7]
-- Updated dependencies [29b5c96]
-- Updated dependencies [9cd50d4]
-- Updated dependencies [b18d5f8]
-  - @be-music/player-engine@0.11.0
-  - @be-music/player-scene-model@0.3.0
-  - @be-music/skin-lr2@0.4.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/skin-lr2@0.4.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
@@ -82,14 +39,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [7ecbda2]
-  - @be-music/skin-lr2@0.3.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/player-scene-model@0.2.0
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/skin-lr2@0.3.0`, `@be-music/player-engine@0.10.0`, `@be-music/player-scene-model@0.2.0`, `@be-music/shared-utils@0.5.0`
 
 ## 0.3.0
 
@@ -106,11 +56,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/skin-lr2@0.2.0
-  - @be-music/player-engine@0.9.0
-  - @be-music/player-scene-model@0.1.0
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/skin-lr2@0.2.0`, `@be-music/player-engine@0.9.0`, `@be-music/player-scene-model@0.1.0`, `@be-music/shared-utils@0.4.0`
 ## 0.2.0
 
 ### Minor Changes
@@ -138,16 +84,14 @@
 
 ### Patch Changes
 
-- Updated dependencies [2184497]
-  - @be-music/shared-utils@0.3.0
+- Updated dependencies: `@be-music/shared-utils@0.3.0`
 
 ## 0.1.1
 
 ### Patch Changes
 
 - 5b3f2f6: Cache a `BeatorajaPathIndex` per source map (WeakMap-keyed) that groups files by lowercased parent directory. `expandBeatorajaWildcard` used to walk every key in the source map and re-run `path.toLowerCase()` + `lastIndexOf('/')` per call — once per `source[]` entry in `bundleBeatorajaSources`. Now resolves in `O(filesInTargetDir)` via the precomputed directory bucket. `describeMissingWildcardDirectory` shares the same index instead of running two more full scans.
-- Updated dependencies [1c2acc4]
-  - @be-music/shared-utils@0.2.1
+- Updated dependencies: `@be-music/shared-utils@0.2.1`
 
 ## 0.1.0
 

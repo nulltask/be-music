@@ -1,5 +1,24 @@
 # @be-music/chart-parser
 
+## 0.6.0
+
+### Minor Changes
+
+- 722e165: Read boolean bmson up fields and retain them through Be-Music JSON so consumers can distinguish LN end sounds from ordinary taps.
+- 47adde0: Read and preserve bmson info.title_image, including through Be-Music JSON normalization.
+- 349c0ee: Preserve beatoraja bmson BGA sequences, end markers and conditional image sets through raw input and Be-Music JSON normalization, including events with no ordinary image id, which keep the id absent instead of reading it as `0`.
+- 024c493: Preserve nonexecuted bmson fields on valid normalized root, info, channel, note, timing and BGA nodes, including hidden-note damage, through Be-Music JSON without changing playback semantics.
+
+### Patch Changes
+
+- 9b21498: Reject null, malformed and unsupported bmson versions before interpreting chart data, and support stable 1.0.0 with optional SemVer build metadata. Read a missing-version legacy v0.21 chart by converting its fields and timing as Bemuse does, instead of treating it as the modern format; a missing version on a chart with only 1.0.0 fields is rejected as ambiguous.
+- 16ea493: Retain every bmson sound, key and mine channel and every distinct BPM, STOP and SCROLL value beyond the two-character BMS key capacity; preserve long keys through Be-Music JSON reloads.
+- 559ba5d: Read nanasi `#EXBPMxx` as an alias of `#BPMxx`. Channel `08` tempo changes that only `#EXBPMxx` defined were dropped as undefined references, so such charts kept the previous tempo. The alias is stored and written back as `#BPMxx`, follows the file-order rule for its index and applies inside control-flow branches; Be-Music JSON that kept it in `metadata.extras` migrates into `resources.bpm` unless `#BPMxx` defines the index.
+- d7ded15: Validate and preserve optional intrinsic sample gain through Be-Music JSON round trips, including case-sensitive base-62 slot ids.
+- 646852f: Preserve repeated OPTION declarations and their vendor arguments instead of retaining only the last line. Resolve conditional and unconditional declarations in original order, and retain the ordered program through Be-Music JSON.
+- 47d7230: Use the shared generic lane table for `generic-Nkeys` bmson with 1–70 keys. Out-of-range or malformed `generic-` hints are read as unknown hints (`beat-7k` where the lanes fit, as beatoraja does) instead of clamping them or routing extra columns into unrelated channel families.
+- Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/chart-source@0.6.0`, `@be-music/shared-utils@0.7.0`
+
 ## 0.5.0
 
 ### Minor Changes
@@ -9,16 +28,7 @@
 ### Patch Changes
 
 - 6903059: Preserve extended bmson resource keys, source-audio slice coordinates and explicit TOTAL units when reading Be-Music JSON for stitched NONSTOP charts.
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [04deb2a]
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/chart-model@0.7.0`, `@be-music/chart-source@0.5.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
@@ -28,12 +38,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/chart-model@0.6.0`, `@be-music/chart-source@0.4.0`, `@be-music/shared-utils@0.5.0`
 
 ## 0.3.0
 
@@ -52,16 +57,12 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/shared-utils@0.4.0`
 ## 0.2.4
 
 ### Patch Changes
 
-- Updated dependencies [b20fc95]
-  - @be-music/chart-model@0.4.0
+- Updated dependencies: `@be-music/chart-model@0.4.0`
 
 ## 0.2.3
 
@@ -71,27 +72,19 @@
 - a063a01: Preserve beatoraja bmson long-note type extensions in the IR: `info.ln_type` and per-note `t` (1: LN, 2: CN, 3: HCN).
 - 68f83fb: Accept the real-world control-flow spelling variants `#END IF`, bare `#END`, and `#ELSE IF n` as `#ENDIF` / `#ELSEIF n`. Previously such charts left the `#IF` block unterminated, so a non-matching `#RANDOM` roll silently dropped every line after the misspelled directive.
 - 4149806: BMS object data lines (`#mmmcc:data`) are now truncated at the first whitespace character. Trailing text no longer fabricates note events (e.g. `junk` becoming `JU`/`NK` objects) or inflates the position denominator of the legitimate tokens before it.
-- Updated dependencies [a063a01]
-- Updated dependencies [2184497]
-  - @be-music/chart-source@0.2.2
-  - @be-music/shared-utils@0.3.0
-  - @be-music/chart-model@0.3.2
+- Updated dependencies: `@be-music/chart-source@0.2.2`, `@be-music/shared-utils@0.3.0`, `@be-music/chart-model@0.3.2`
 
 ## 0.2.2
 
 ### Patch Changes
 
-- Updated dependencies [1c2acc4]
-  - @be-music/shared-utils@0.2.1
-  - @be-music/chart-source@0.2.1
-  - @be-music/chart-model@0.3.1
+- Updated dependencies: `@be-music/shared-utils@0.2.1`, `@be-music/chart-source@0.2.1`, `@be-music/chart-model@0.3.1`
 
 ## 0.2.1
 
 ### Patch Changes
 
-- Updated dependencies [09f8a2b]
-  - @be-music/chart-model@0.3.0
+- Updated dependencies: `@be-music/chart-model@0.3.0`
 
 ## 0.2.0
 
@@ -101,12 +94,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-- Updated dependencies [e0ac739]
-  - @be-music/chart-model@0.2.0
-  - @be-music/chart-source@0.2.0
-  - @be-music/shared-utils@0.2.0
+- Updated dependencies: `@be-music/chart-model@0.2.0`, `@be-music/chart-source@0.2.0`, `@be-music/shared-utils@0.2.0`
 
 ## 0.1.0
 
@@ -116,7 +104,4 @@
 
 ### Patch Changes
 
-- Updated dependencies
-  - @be-music/chart-model@0.1.0
-  - @be-music/chart-source@0.1.0
-  - @be-music/shared-utils@0.1.0
+- Updated dependencies: `@be-music/chart-model@0.1.0`, `@be-music/chart-source@0.1.0`, `@be-music/shared-utils@0.1.0`

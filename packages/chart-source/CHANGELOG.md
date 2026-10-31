@@ -1,5 +1,20 @@
 # @be-music/chart-source
 
+## 0.6.0
+
+### Minor Changes
+
+- 722e165: Preserve the beatoraja bmson up field on source notes and events so LN end keysounds survive document and JSON round trips.
+- 47adde0: Represent bmson pre-play title artwork separately from loading and background images with titleImage metadata.
+- 349c0ee: Represent bmson BGA sequences and conditional event metadata, and deep-clone sequence frames and image-set arrays so edits do not mutate the source chart. `BmsonBGAEvent.id` is now optional so an `id_set`-only event keeps its omitted id.
+- 024c493: Retain opaque bmson node annotations with independently cloned JSON fields, channel ownership and barline metadata. Export helpers for finite JSON copying and scope-specific reserved-key filtering. A value nested deeper than 256 levels is dropped like any other invalid annotation.
+- d7ded15: Add optional resources.wavGain for intrinsic per-slot linear gain, retaining exact composed audio levels through independent chart clones without changing older JSON defaults.
+- 646852f: Retain complete ordered chart option declarations in optional `bms.options` and mark whole-file OPTION programs in control flow. Deep cloning owns the declaration list; the legacy last-value alias remains available.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/shared-utils@0.7.0`
+
 ## 0.5.0
 
 ### Minor Changes
@@ -9,8 +24,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [04deb2a]
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
@@ -20,8 +34,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [7ecbda2]
-  - @be-music/shared-utils@0.5.0
+- Updated dependencies: `@be-music/shared-utils@0.5.0`
 
 ## 0.3.0
 
@@ -37,22 +50,19 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/shared-utils@0.4.0
+- Updated dependencies: `@be-music/shared-utils@0.4.0`
 ## 0.2.2
 
 ### Patch Changes
 
 - a063a01: The IR preserves beatoraja bmson long-note type extensions: `info.ln_type` and per-note `t` (1: LN, 2: CN, 3: HCN).
-- Updated dependencies [2184497]
-  - @be-music/shared-utils@0.3.0
+- Updated dependencies: `@be-music/shared-utils@0.3.0`
 
 ## 0.2.1
 
 ### Patch Changes
 
-- Updated dependencies [1c2acc4]
-  - @be-music/shared-utils@0.2.1
+- Updated dependencies: `@be-music/shared-utils@0.2.1`
 
 ## 0.2.0
 
@@ -62,10 +72,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-- Updated dependencies [e0ac739]
-  - @be-music/shared-utils@0.2.0
+- Updated dependencies: `@be-music/shared-utils@0.2.0`
 
 ## 0.1.0
 
@@ -75,5 +82,4 @@
 
 ### Patch Changes
 
-- Updated dependencies
-  - @be-music/shared-utils@0.1.0
+- Updated dependencies: `@be-music/shared-utils@0.1.0`

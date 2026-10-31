@@ -1,5 +1,15 @@
 # @be-music/app-play
 
+## 0.8.0
+
+### Minor Changes
+
+- 038d340: The embed can now let the viewer play a chart instead of only previewing it: add `mode=play` to `/embed/?track=…` to play with the default lane keys, judged as a normal play without seeking. While playing, M and F are lanes, so the mute and full-screen shortcuts apply only before the play starts. `mode=preview` or no `mode` keeps the AUTO preview. Neither mode records a replay or score.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/player-browser@0.13.0`, `@be-music/player-engine@0.12.0`, `@be-music/chart-parser@0.6.0`, `@be-music/chart-source@0.6.0`, `@be-music/shared-utils@0.7.0`, `@be-music/player-skin-sdk@0.6.0`, `@be-music/player-scene-model@0.4.0`, `@be-music/skin-lr2@0.5.0`, `@be-music/skin-beatoraja@0.5.1`
+
 ## 0.7.0
 
 ### Minor Changes
@@ -47,132 +57,7 @@
 - e3f39cc: Keep bulk chart imports, ZIP expansion, and WSOLA time stretching off the main thread. Add a persistent Debug Panel CPU worker setting, defaulting to half the browser-reported logical CPU count, rounded down with a minimum of one.
   
   Add a persistent Tempo enable switch that bypasses the saved percentage when off, and make WSOLA the default and first keep-pitch algorithm.
-- Updated dependencies [b56b8dc]
-- Updated dependencies [c9cd278]
-- Updated dependencies [22a24ff]
-- Updated dependencies [77c3255]
-- Updated dependencies [bc66e1b]
-- Updated dependencies [94911ea]
-- Updated dependencies [3844df0]
-- Updated dependencies [08820b0]
-- Updated dependencies [54981cd]
-- Updated dependencies [08820b0]
-- Updated dependencies [94911ea]
-- Updated dependencies [a0c2133]
-- Updated dependencies [b56b8dc]
-- Updated dependencies [e3f39cc]
-- Updated dependencies [a41a3f3]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [6903059]
-- Updated dependencies [aea3670]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [5a02c84]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [c05c4ac]
-- Updated dependencies [d85f336]
-- Updated dependencies [7866295]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9e0647e]
-- Updated dependencies [9f83406]
-- Updated dependencies [ac49b71]
-- Updated dependencies [e5d792f]
-- Updated dependencies [6903059]
-- Updated dependencies [2635ca4]
-- Updated dependencies [6c403cf]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [e273c28]
-- Updated dependencies [69c866b]
-- Updated dependencies [ec36dcc]
-- Updated dependencies [c05c4ac]
-- Updated dependencies [d85f336]
-- Updated dependencies [087b585]
-- Updated dependencies [a24ea06]
-- Updated dependencies [3d69d0c]
-- Updated dependencies [03e519f]
-- Updated dependencies [b02125e]
-- Updated dependencies [d50aba4]
-- Updated dependencies [ae0ef27]
-- Updated dependencies [25d98d1]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [cbdf342]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [9f83406]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [6c4364b]
-- Updated dependencies [908800a]
-- Updated dependencies [a22630d]
-- Updated dependencies [b02125e]
-- Updated dependencies [a252944]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [087b585]
-- Updated dependencies [9f83406]
-- Updated dependencies [8a6ffa4]
-- Updated dependencies [aea3670]
-- Updated dependencies [d50aba4]
-- Updated dependencies [33d8d93]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [1fbfd93]
-- Updated dependencies [cffc1a2]
-- Updated dependencies [eac5f28]
-- Updated dependencies [cdb3d45]
-- Updated dependencies [6665093]
-- Updated dependencies [8eb12ae]
-- Updated dependencies [04deb2a]
-- Updated dependencies [02915a8]
-- Updated dependencies [6c4364b]
-- Updated dependencies [b02125e]
-- Updated dependencies [cbdf342]
-- Updated dependencies [94f9c9e]
-- Updated dependencies [ee73340]
-- Updated dependencies [9f83406]
-- Updated dependencies [6c4364b]
-- Updated dependencies [2539f4d]
-- Updated dependencies [488b4b7]
-- Updated dependencies [29b5c96]
-- Updated dependencies [9cd50d4]
-- Updated dependencies [b18d5f8]
-- Updated dependencies [04deb2a]
-- Updated dependencies [eac5f28]
-- Updated dependencies [818702e]
-- Updated dependencies [75aa2ef]
-  - @be-music/skin-beatoraja@0.5.0
-  - @be-music/player-engine@0.11.0
-  - @be-music/player-browser@0.12.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/chart-parser@0.5.0
-  - @be-music/chart-source@0.5.0
-  - @be-music/player-scene-model@0.3.0
-  - @be-music/skin-lr2@0.4.0
-  - @be-music/player-skin-sdk@0.5.0
-  - @be-music/service-web-theme@0.3.0
-  - @be-music/shared-utils@0.6.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.5.0`, `@be-music/player-engine@0.11.0`, `@be-music/player-browser@0.12.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-parser@0.5.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/skin-lr2@0.4.0`, `@be-music/player-skin-sdk@0.5.0`, `@be-music/service-web-theme@0.3.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.6.1
 
@@ -184,26 +69,7 @@
 - eee170f: Use chart-based navigation, image, and best-record names, and replay terminology for saved recording data and controls. Update the test hook to expose chart bars and chart counts consistently.
   
   Align help, course messages, loading statuses, and replay controls with the chart and replay vocabulary.
-- Updated dependencies [eee170f]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [eee170f]
-- Updated dependencies [e5f265d]
-  - @be-music/skin-beatoraja@0.4.0
-  - @be-music/chart-model@0.6.0
-  - @be-music/chart-parser@0.4.0
-  - @be-music/chart-source@0.4.0
-  - @be-music/skin-lr2@0.3.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/player-browser@0.11.0
-  - @be-music/player-scene-model@0.2.0
-  - @be-music/player-skin-sdk@0.4.0
-  - @be-music/service-web-theme@0.2.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.4.0`, `@be-music/chart-model@0.6.0`, `@be-music/chart-parser@0.4.0`, `@be-music/chart-source@0.4.0`, `@be-music/skin-lr2@0.3.0`, `@be-music/player-engine@0.10.0`, `@be-music/player-browser@0.11.0`, `@be-music/player-scene-model@0.2.0`, `@be-music/player-skin-sdk@0.4.0`, `@be-music/service-web-theme@0.2.0`
 
 ## 0.6.0
 
@@ -222,16 +88,7 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/skin-beatoraja@0.3.0
-  - @be-music/chart-model@0.5.0
-  - @be-music/chart-source@0.3.0
-  - @be-music/skin-lr2@0.2.0
-  - @be-music/chart-parser@0.3.0
-  - @be-music/player-engine@0.9.0
-  - @be-music/player-browser@0.10.0
-  - @be-music/player-scene-model@0.1.0
-  - @be-music/player-skin-sdk@0.3.0
+- Updated dependencies: `@be-music/skin-beatoraja@0.3.0`, `@be-music/chart-model@0.5.0`, `@be-music/chart-source@0.3.0`, `@be-music/skin-lr2@0.2.0`, `@be-music/chart-parser@0.3.0`, `@be-music/player-engine@0.9.0`, `@be-music/player-browser@0.10.0`, `@be-music/player-scene-model@0.1.0`, `@be-music/player-skin-sdk@0.3.0`
 ## 0.5.0
 
 ### Minor Changes
@@ -250,22 +107,7 @@
 
 - 71af7d4: Large folder drops reach the song list faster because the demo now hands song-bundle files to the collection loader unopened and only opens theme files before mounting a theme.
 - e47c855: Phones held upright no longer get the rotate prompt on screens drawn on the skin's portrait stage (Synesthesia), only where the screen stays landscape (other skins, double play, 24 / 48 KEY). During play the collapsed Debug Menu shrinks to its chevron, so it stays off the skin's header.
-- Updated dependencies [74d38d0]
-- Updated dependencies [149b7ae]
-- Updated dependencies [a444908]
-- Updated dependencies [71af7d4]
-- Updated dependencies [f32bf8f]
-- Updated dependencies [b31951f]
-- Updated dependencies [560be1d]
-- Updated dependencies [6cdd157]
-- Updated dependencies [3f44a11]
-- Updated dependencies [485a09f]
-- Updated dependencies [b215469]
-- Updated dependencies [f6956fe]
-- Updated dependencies [75da836]
-- Updated dependencies [51ac6fb]
-- Updated dependencies [1d88cc7]
-  - @be-music/player-browser@0.9.0
+- Updated dependencies: `@be-music/player-browser@0.9.0`
 
 ## 0.4.0
 
@@ -279,43 +121,19 @@
 
 ### Patch Changes
 
-- Updated dependencies [de33ab3]
-- Updated dependencies [0bc5f3e]
-- Updated dependencies [c7b8167]
-- Updated dependencies [6c56caa]
-- Updated dependencies [31888c0]
-- Updated dependencies [b20fc95]
-- Updated dependencies [8189111]
-- Updated dependencies [b20fc95]
-- Updated dependencies [e602330]
-- Updated dependencies [465ea3b]
-- Updated dependencies [7df86f6]
-- Updated dependencies [fe13e85]
-- Updated dependencies [e7ff096]
-- Updated dependencies [7406456]
-  - @be-music/player-browser@0.8.0
-  - @be-music/skin-lr2@0.1.6
-  - @be-music/skin-beatoraja@0.2.0
+- Updated dependencies: `@be-music/player-browser@0.8.0`, `@be-music/skin-lr2@0.1.6`, `@be-music/skin-beatoraja@0.2.0`
 
 ## 0.3.2
 
 ### Patch Changes
 
-- Updated dependencies
-- Updated dependencies
-- Updated dependencies [fcba631]
-  - @be-music/skin-lr2@0.1.5
-  - @be-music/player-browser@0.7.0
+- Updated dependencies: `@be-music/skin-lr2@0.1.5`, `@be-music/player-browser@0.7.0`
 
 ## 0.3.1
 
 ### Patch Changes
 
-- Updated dependencies [3bb8a90]
-- Updated dependencies [8e240fe]
-  - @be-music/player-browser@0.6.2
-  - @be-music/skin-lr2@0.1.4
-  - @be-music/skin-beatoraja@0.1.2
+- Updated dependencies: `@be-music/player-browser@0.6.2`, `@be-music/skin-lr2@0.1.4`, `@be-music/skin-beatoraja@0.1.2`
 
 ## 0.3.0
 
@@ -329,58 +147,27 @@
 
 ### Patch Changes
 
-- Updated dependencies [4f07cfa]
-  - @be-music/player-browser@0.6.1
+- Updated dependencies: `@be-music/player-browser@0.6.1`
 
 ## 0.2.7
 
 ### Patch Changes
 
 - cd933ce: Update the demo shell for the rearranged default gameplay layout (`index.html` / `styles.css`) and follow the new chrome-injection seam in `main.ts`.
-- Updated dependencies [cd933ce]
-  - @be-music/player-browser@0.6.0
+- Updated dependencies: `@be-music/player-browser@0.6.0`
 
 ## 0.2.6
 
 ### Patch Changes
 
-- Updated dependencies [63e7f81]
-- Updated dependencies [63e7f81]
-  - @be-music/player-browser@0.5.1
+- Updated dependencies: `@be-music/player-browser@0.5.1`
 
 ## 0.2.5
 
 ### Patch Changes
 
 - 5b3f2f6: `discoverLr2Themes` scopes its return to `LR2files/Theme/<name>/`, which dropped shared `LR2files/` siblings (`WallPaper/`, `Bgm/`, `Sound/`, …) from the file list handed to the skin loader. The LR2 default select skin references its backdrop via the wildcard `LR2files/WallPaper/Select/*.bmp`; without the siblings the lookup failed and the select scene painted black. Union the theme's own files with all other files under `LR2files/` that aren't part of any other theme subtree, so wildcard `#CUSTOMFILE` assets resolve as before.
-- Updated dependencies [0d5083e]
-- Updated dependencies [66c8da4]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [09c5448]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [a4f55a9]
-- Updated dependencies [636d041]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [5b3f2f6]
-- Updated dependencies [8454d1e]
-- Updated dependencies [1c2acc4]
-  - @be-music/player-browser@0.5.0
-  - @be-music/skin-lr2@0.1.3
-  - @be-music/skin-beatoraja@0.1.1
+- Updated dependencies: `@be-music/player-browser@0.5.0`, `@be-music/skin-lr2@0.1.3`, `@be-music/skin-beatoraja@0.1.1`
 
 ## 0.2.4
 
@@ -394,24 +181,19 @@
 
 - 09f8a2b: Add a beatoraja-theme path alongside LR2 themes: a "Beatoraja preview" folder in the debug menu, a variant dropdown (`7` / `5` / `14` / `10` / `9`), and an "Open preview" button that mounts `BeatorajaPlaySkinPreviewScene`. Texture caches are memoized per entry path, and skin-options panel state persists across mid-edit `replaceSkin` round-trips.
 
-- Updated dependencies [09f8a2b]
-  - @be-music/skin-beatoraja@0.1.0
-  - @be-music/player-browser@0.4.0
-  - @be-music/skin-lr2@0.1.2
+- Updated dependencies: `@be-music/skin-beatoraja@0.1.0`, `@be-music/player-browser@0.4.0`, `@be-music/skin-lr2@0.1.2`
 
 ## 0.2.2
 
 ### Patch Changes
 
-- Updated dependencies [60df93c]
-  - @be-music/player-browser@0.3.1
+- Updated dependencies: `@be-music/player-browser@0.3.1`
 
 ## 0.2.1
 
 ### Patch Changes
 
-- Updated dependencies [a74533c]
-  - @be-music/player-browser@0.3.0
+- Updated dependencies: `@be-music/player-browser@0.3.0`
 
 ## 0.2.0
 
@@ -423,7 +205,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [2e34f19]
-- Updated dependencies [e0ac739]
-  - @be-music/player-browser@0.2.0
-  - @be-music/skin-lr2@0.1.1
+- Updated dependencies: `@be-music/player-browser@0.2.0`, `@be-music/skin-lr2@0.1.1`

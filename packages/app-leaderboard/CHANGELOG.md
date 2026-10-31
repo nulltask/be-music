@@ -1,5 +1,15 @@
 # @be-music/app-leaderboard
 
+## 0.4.0
+
+### Minor Changes
+
+- c11ce79: Update pages in place instead of loading a new page: the filter switches, the chart page's file choice and the ruleset menu now fetch the page with htmx 4 and morph only the page body and the header, so the scroll position and focus stay, the switch slides over and the body dims only while a slow answer loads. Filter URLs still go into the history, and Back restores them in place. Signing out, hiding or showing a play and saving the profile or icon update the page the same way instead of reloading it. Without the client script the links work as before.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/player-engine@0.12.0`, `@be-music/shared-utils@0.7.0`
+
 ## 0.3.0
 
 ### Minor Changes
@@ -14,46 +24,7 @@
 - 264ac0f: A play's BP now counts the notes it never judged because it failed or was given up mid-way, under every ruleset, so a play that dies early no longer lowers a player's fewest BP. A single play given up with ESC is accepted and ranked as a failed play instead of being refused as `aborted`. BP stored before this change is left as it was.
 - cdb3d45: Use the shared service footer on the Leaderboard, and keep About, Help, the API, GitHub and the beta notice in this site's own row.
 - a22630d: Correct stored LR2 full-combo lamps and recompute best-lamp references from visible scores, preserving other rulesets, gauge measurements, EX scores and BP.
-- Updated dependencies [c9cd278]
-- Updated dependencies [54981cd]
-- Updated dependencies [a0c2133]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [d50aba4]
-- Updated dependencies [044639f]
-- Updated dependencies [5a02c84]
-- Updated dependencies [8c5f5a2]
-- Updated dependencies [5e62b9b]
-- Updated dependencies [7866295]
-- Updated dependencies [6fa3e7f]
-- Updated dependencies [1a2fe47]
-- Updated dependencies [9f83406]
-- Updated dependencies [6903059]
-- Updated dependencies [6859fe3]
-- Updated dependencies [aeab492]
-- Updated dependencies [e672fc3]
-- Updated dependencies [3a3ef79]
-- Updated dependencies [96c33a6]
-- Updated dependencies [a3717ad]
-- Updated dependencies [a22630d]
-- Updated dependencies [3508315]
-- Updated dependencies [d50aba4]
-- Updated dependencies [2314803]
-- Updated dependencies [2e5a4bc]
-- Updated dependencies [087b585]
-- Updated dependencies [087b585]
-- Updated dependencies [9586509]
-- Updated dependencies [eac5f28]
-- Updated dependencies [cdb3d45]
-- Updated dependencies [6665093]
-- Updated dependencies [8eb12ae]
-- Updated dependencies [04deb2a]
-- Updated dependencies [75aa2ef]
-  - @be-music/player-engine@0.11.0
-  - @be-music/chart-model@0.7.0
-  - @be-music/service-web-theme@0.3.0
-  - @be-music/shared-utils@0.6.0
-  - @be-music/service-auth-client@0.1.2
+- Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/service-web-theme@0.3.0`, `@be-music/shared-utils@0.6.0`, `@be-music/service-auth-client@0.1.2`
 
 ## 0.2.0
 
@@ -69,14 +40,7 @@
 
 - 5365a67: Automatically reuse an existing Accounts login when opening Leaderboard pages, without requiring a separate sign-in click.
 - e5f265d: Display the fixed build timestamp and source revision in the service footer.
-- Updated dependencies [5365a67]
-- Updated dependencies [7ecbda2]
-- Updated dependencies [eee170f]
-- Updated dependencies [e5f265d]
-  - @be-music/service-auth-client@0.1.1
-  - @be-music/chart-model@0.6.0
-  - @be-music/player-engine@0.10.0
-  - @be-music/service-web-theme@0.2.0
+- Updated dependencies: `@be-music/service-auth-client@0.1.1`, `@be-music/chart-model@0.6.0`, `@be-music/player-engine@0.10.0`, `@be-music/service-web-theme@0.2.0`
 
 ## 0.1.0
 
@@ -94,7 +58,4 @@
 
 ### Patch Changes
 
-- Updated dependencies [4860ab3]
-  - @be-music/service-auth-client@0.1.0
-  - @be-music/chart-model@0.5.0
-  - @be-music/player-engine@0.9.0
+- Updated dependencies: `@be-music/service-auth-client@0.1.0`, `@be-music/chart-model@0.5.0`, `@be-music/player-engine@0.9.0`
