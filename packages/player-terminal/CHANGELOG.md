@@ -1,5 +1,35 @@
 # @be-music/player-terminal
 
+## 0.9.0
+
+### Minor Changes
+
+- 47d7230: Display generic bmson note columns and input labels with normal white-key styling, including storage channels otherwise used for scratch and FREE ZONE. Preserve F1–F24 press, repeat and release across kitty functional encodings and Win32 input mode.
+- 49713a3: Apply exact chart-authored HI-SPEED to terminal note spacing and readouts. Extend `resolveVisibleBeatsForTUIGrid` with authored mode, preserving the full native range while keeping user-mode limits unchanged.
+- e3927b6: Render engine-driven bmson BGA sequence frames through ANSI and Kitty, loading all referenced alternatives and preserving source alpha, frame clocks and authored sequence lifetimes beyond the ordinary POOR window. Forward NONSTOP program sidecars through Node workers and apply FIT movie clocks to stage-owned resources.
+- c203c14: Add --bmson-total-mode spec to disable recovery for bmson percentage TOTAL 0 while preserving the existing default.
+- 759aaa6: Apply EXBMP transparent-color keys to opaque video frames before cropping and resizing. Preserve unselected black pixels and native borders across base, both overlays, POOR and implicit BMP00, including later streaming frames and resize/seek cache changes.
+- 7465b29: Apply independent BGA opacity channels `0B`–`0E` to base, both overlays and POOR in ANSI and Kitty output. Blend over lower layers or the black canvas, refresh static-image caches on opacity changes, and restore the correct state after seeking or resizing. Allow renderer callers to supply precomputed opacity timelines.
+- 4e3f7bd: Render engine-selected SWBGA frames in ANSI and Kitty output, including BMP00, placed aliases, EXBMP resources and keyed video frames. Accept optional input-bound frame state in the renderer, preserve normal BGA resources and restore the underlying planes after release or expiry.
+- a5b31b8: Accept host-remapped NONSTOP SWBGA selections in the BGA loader and carry them through Node UI workers. Render stage frames with the FIT source-video rate and restore normal BGA when the animation ends.
+- a3cece7: Renderer source frames accept optional per-pixel alpha coverage. Semi-transparent PNG and encoded-alpha BMP BGA pixels now blend with lower planes instead of becoming opaque or disappearing. Preserve source coverage through EXBMP keying, sub-region crops, nearest/Lanczos scaling and worker transfers, combine it with plane opacity and tint, and flatten the final result against the BGA background for ANSI and Kitty. Filter associated RGB during resizing to avoid transparent-color fringes. A 32-bit BMP whose alpha bytes are all zero stays opaque, as browsers decode it.
+
+### Patch Changes
+
+- 5fddfe5: Load bmson BGA header filenames for base, layer and POOR images and videos instead of looking them up as BMS BMP slots.
+- 88850ae: Display chart text in a dedicated terminal row, clearing replaced selections and preventing embedded control characters from changing the screen layout.
+  
+  Forward structured NONSTOP text programs through gameplay-worker play options; the terminal displays the engine’s selected stage text.
+- f67b030: Carry host-compiled NONSTOP option diagnostics through gameplay-worker options alongside the effective display program, retaining stage and source-time provenance.
+- be1748b: Keep long sub-region source ids in internal mixed-NONSTOP bmson charts instead of truncating them to a different resource.
+- e3d76e7: Apply channel-scoped BGA RGB multipliers and shared alpha controls in ANSI and Kitty output. Include color changes in render caches and preserve the source frame through POOR composition, resizing and backward seeks.
+- c97dc3a: Render `#BGAxx` sub-region cues on base, both overlays and POOR instead of displaying missing-resource frames. Crop original image/video coordinates before fitting the BMS canvas, preserve authored placement and transparency, and apply the crop to streamed video frames without shifting coordinates through automatic black-border removal.
+- db72895: Apply EXBMP transparent-color keys to native still-image pixels before resizing and sub-region cropping. Preserve unkeyed black pixels, distinguish encoded alpha from inserted RGBA bytes and separate caches for different keys of the same image, including implicit POOR and stitched resources. Expand indexed PNG palettes, packed grayscale and encoded PNG transparency before keying.
+- 1c5855f: Load BGA images declared only through `#EXBMPxx`, including the implicit POOR image in slot `00`, instead of displaying a missing-resource frame. Preserve explicit `#BMPxx` filenames when both declarations exist.
+- c9513f1: Keep image pixel buffers intact when worker conversion fails, so fallback BGA conversion displays the original colors instead of a black image.
+- ad651ec: Decode BGA codecs supported by the bundled LibAV build, including HEVC and VP9/WebM, instead of rejecting every codec except MPEG-1, H.264 and MJPEG. Stop the loading pass after its first converted frame.
+- Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/player-engine@0.12.0`, `@be-music/chart-parser@0.6.0`, `@be-music/chart-audio-renderer@0.5.0`, `@be-music/chart-source@0.6.0`, `@be-music/player-node-audio@0.2.1`, `@be-music/shared-utils@0.7.0`
+
 ## 0.8.0
 
 ### Minor Changes
