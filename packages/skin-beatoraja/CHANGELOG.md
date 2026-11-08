@@ -10,21 +10,21 @@
 
 ### Patch Changes
 
-- fcd7ee2: The decide screen lights the difficulty ops of the difficulty a chart's names, else its note count, suggest when it has no `#DIFFICULTY`.
+- b1d7637: The decide screen lights the difficulty ops of the difficulty a chart's names, else its note count, suggest when it has no `#DIFFICULTY`.
 - Updated dependencies: `@be-music/skin-lr2@0.7.2`, `@be-music/player-engine@0.16.0`, `@be-music/player-scene-model@0.8.0`
 
 ## 0.7.1
 
 ### Patch Changes
 
-- f8d5ad7: The result ops lit neither autoplay op. They now light `AUTOPLAY_ON` for a full AUTO play's result and `AUTOPLAY_OFF` otherwise, as beatoraja's `OPTION_AUTOPLAYON` reads the play mode on the result screen too.
+- 0e9771e: The result ops lit neither autoplay op. They now light `AUTOPLAY_ON` for a full AUTO play's result and `AUTOPLAY_OFF` otherwise, as beatoraja's `OPTION_AUTOPLAYON` reads the play mode on the result screen too.
 - Updated dependencies: `@be-music/player-engine@0.15.1`, `@be-music/player-scene-model@0.7.0`, `@be-music/skin-lr2@0.7.1`
 
 ## 0.7.0
 
 ### Minor Changes
 
-- 4ef77fe: Recognize JSON skins when a theme folder is opened directly without a `skin/` ancestor, while ignoring unrelated settings files. Match LuaJ module loading for missing, nil-returning, false-returning, and recursive modules, and execute `dofile` on every call with all of its return values so skin fallback logic and repeated layout scripts behave as authored.
+- c73abd8: Recognize JSON skins when a theme folder is opened directly without a `skin/` ancestor, while ignoring unrelated settings files. Match LuaJ module loading for missing, nil-returning, false-returning, and recursive modules, and execute `dofile` on every call with all of its return values so skin fallback logic and repeated layout scripts behave as authored.
 
   Correct LIFT and HIDDEN+ offsets in skin coordinates and supply the lane-cover offset so decorations and cover readouts move in the direction authored by the skin. Respect the LIFT enable switch when computing those offsets.
 
@@ -44,13 +44,13 @@
 
 ### Minor Changes
 
-- 73d3352: A play skin's judgment and combo display can now be hidden: every `judge[]` image and combo digit is gated on a new synthetic op, `BEATORAJA_OP.JUDGE_DISPLAY_HIDDEN`, which `resolveBeatorajaJudgeDisplayOps` lights while the play runs LR2 SILENT automatic judge timing (LR2 shows no NOWJUDGE / NOWCOMBO there) and, with its new optional `chartHidesJudge` flag, for a chart's HIDJUDGE. `resolveBeatorajaJudgeEffect` takes an optional `{ bombs: false }` that leaves out the bomb timers for a chart's DARK2.
-- f2eef87: `BeatorajaPlayNumberInput.targetEXScore` feeds numbers 121-123 (target score, its rate and the digits after the dot over the chart's notes), which read 0 without one.
+- 2f9c7ec: A play skin's judgment and combo display can now be hidden: every `judge[]` image and combo digit is gated on a new synthetic op, `BEATORAJA_OP.JUDGE_DISPLAY_HIDDEN`, which `resolveBeatorajaJudgeDisplayOps` lights while the play runs LR2 SILENT automatic judge timing (LR2 shows no NOWJUDGE / NOWCOMBO there) and, with its new optional `chartHidesJudge` flag, for a chart's HIDJUDGE. `resolveBeatorajaJudgeEffect` takes an optional `{ bombs: false }` that leaves out the bomb timers for a chart's DARK2.
+- 56a1709: `BeatorajaPlayNumberInput.targetEXScore` feeds numbers 121-123 (target score, its rate and the digits after the dot over the chart's notes), which read 0 without one.
 
 ### Patch Changes
 
-- 7745399: LIGHT ASSIST EASY lights clear-lamp op 1101 and reads clear index 3, and ASSIST EASY lights op 1100 and reads index 2, as beatoraja's `ClearType` numbers them. Before, the ASSIST EASY gauge's clear lit op 1100.
-- 53f6be0: The lane option buttons (42 / 43) step beatoraja's own RANDOM, S-RANDOM and CONVERGE and `optiondp` (54) its own BATTLE, and another source's value shows on the slot of its bare name (ADR 0019).
+- f2de2f7: LIGHT ASSIST EASY lights clear-lamp op 1101 and reads clear index 3, and ASSIST EASY lights op 1100 and reads index 2, as beatoraja's `ClearType` numbers them. Before, the ASSIST EASY gauge's clear lit op 1100.
+- 0e7cb5f: The lane option buttons (42 / 43) step beatoraja's own RANDOM, S-RANDOM and CONVERGE and `optiondp` (54) its own BATTLE, and another source's value shows on the slot of its bare name (ADR 0019).
 - Updated dependencies: `@be-music/player-engine@0.13.0`, `@be-music/player-scene-model@0.5.0`, `@be-music/skin-lr2@0.6.0`
 
 ## 0.5.1
@@ -63,30 +63,30 @@
 
 ### Minor Changes
 
-- b56b8dc: Add HCN timer ID helpers and deterministic score, HCN, and POMYU character timer transitions so skins can animate rank thresholds, changing holds, character reactions, and music completion.
-- 22a24ff: Carry optional emptyPoor counts in score inputs and judgedPoor in result facts. Show MISS and combined miss numbers separately from note POORs, avoiding double counting when an LR2 result folds empty POORs into its displayed count.
-- bc66e1b: Add resolveBeatorajaGaugeTypeOps and use it for play and result gauge-frame conditions. HARD and course survival gauges now select the hard frame, and the EX condition follows beatoraja’s gauge classes, including EASY and ASSIST-EASY.
-- 94911ea: Expose the skin's loading timing fields in typed headers and retain them during Lua header extraction so the browser can honor authored loading and READY intervals.
-- 08820b0: Add resolveBeatorajaOptionIndex for shared LN mode, HS-FIX and clear-lamp image indices so image refs and Lua event_index display the same selected options and records.
-- 02915a8: Add `BEATORAJA_OP.CONSTANT` (400) and `resolveBeatorajaConstantOps`, which lights it while the player's Visual CONSTANT setting is on, as beatoraja's `BooleanPropertyFactory` does.
-- 6c4364b: Discover the optional `playStop` system sound in dropped themes.
-- b02125e: Add `resolveBeatorajaOptionButton` and `resolveBeatorajaPlayOptionIndex`: the select screen's option buttons step the play options and their labels read them, as beatoraja does. The RANDOM 1P / 2P buttons (42 / 43) step through beatoraja 0.8.9's ten lane options in its order for the play mode passed in (`BeatorajaOptionButtonMode`: `Random.OPTION_GENERAL`, or `Random.OPTION_PMS` for PMS), and the automatic display-timing button (75) switches the automatic judge-timing mode between OFF and beatoraja's calibration, reading LR2's modes as off (#777).
+- 0222566: Add HCN timer ID helpers and deterministic score, HCN, and POMYU character timer transitions so skins can animate rank thresholds, changing holds, character reactions, and music completion.
+- 4b662ac: Carry optional emptyPoor counts in score inputs and judgedPoor in result facts. Show MISS and combined miss numbers separately from note POORs, avoiding double counting when an LR2 result folds empty POORs into its displayed count.
+- 96379ce: Add resolveBeatorajaGaugeTypeOps and use it for play and result gauge-frame conditions. HARD and course survival gauges now select the hard frame, and the EX condition follows beatoraja’s gauge classes, including EASY and ASSIST-EASY.
+- 406542d: Expose the skin's loading timing fields in typed headers and retain them during Lua header extraction so the browser can honor authored loading and READY intervals.
+- 84ed176: Add resolveBeatorajaOptionIndex for shared LN mode, HS-FIX and clear-lamp image indices so image refs and Lua event_index display the same selected options and records.
+- 2e36e77: Add `BEATORAJA_OP.CONSTANT` (400) and `resolveBeatorajaConstantOps`, which lights it while the player's Visual CONSTANT setting is on, as beatoraja's `BooleanPropertyFactory` does.
+- ef7acdf: Discover the optional `playStop` system sound in dropped themes.
+- e6ae625: Add `resolveBeatorajaOptionButton` and `resolveBeatorajaPlayOptionIndex`: the select screen's option buttons step the play options and their labels read them, as beatoraja does. The RANDOM 1P / 2P buttons (42 / 43) step through beatoraja 0.8.9's ten lane options in its order for the play mode passed in (`BeatorajaOptionButtonMode`: `Random.OPTION_GENERAL`, or `Random.OPTION_PMS` for PMS), and the automatic display-timing button (75) switches the automatic judge-timing mode between OFF and beatoraja's calibration, reading LR2's modes as off (#777).
   Report START BPM HS-FIX with beatoraja's original option index, show the judge display timing on number 12, and show the player's LN MODE on the LNMODE image where the chart leaves its long-note mode undefined.
-- 94f9c9e: Resolve beatoraja's replay slot ops (196-198, 1196-1208) on the select and result screens and the replay buttons (19, 316-318), and pick a theme's `resultclose` / `course_close` sounds instead of taking `resultclose.wav` as the generic result jingle.
-- ee73340: New `resolveBeatorajaSeekTimers`: the timers a play skin changes when the play seeks — every running timer but the scene's stops, the rhythm timer starts again, and the full gauge and each side's end of the notes start once when the second sought is past them.
+- 9f91b58: Resolve beatoraja's replay slot ops (196-198, 1196-1208) on the select and result screens and the replay buttons (19, 316-318), and pick a theme's `resultclose` / `course_close` sounds instead of taking `resultclose.wav` as the generic result jingle.
+- b577f31: New `resolveBeatorajaSeekTimers`: the timers a play skin changes when the play seeks — every running timer but the scene's stops, the rhythm timer starts again, and the full gauge and each side's end of the notes start once when the second sought is past them.
 
 ### Patch Changes
 
-- 77c3255: Stop the GAUGE_MAX timer when the gauge drops below its actual maximum and restart it on each return to full, so skin effects follow the current gauge instead of remaining active for the rest of the play.
-- 3844df0: Restore delayed Lua draw predicates such as WMII_FHD lasers and key flashes by exposing `os.clock()` in seconds from the host-provided scene clock.
-- cbdf342: JSON skins load faster: `relaxBeatorajaJSON` copies the untouched runs between its edits as slices instead of rebuilding the text one character at a time, and returns well-formed JSON unchanged, about 2.3× faster on the bundled play skin.
+- 6b2c5f1: Stop the GAUGE_MAX timer when the gauge drops below its actual maximum and restart it on each return to full, so skin effects follow the current gauge instead of remaining active for the rest of the play.
+- 712ac9e: Restore delayed Lua draw predicates such as WMII_FHD lasers and key flashes by exposing `os.clock()` in seconds from the host-provided scene clock.
+- 56feee0: JSON skins load faster: `relaxBeatorajaJSON` copies the untouched runs between its edits as slices instead of rebuilding the text one character at a time, and returns well-formed JSON unchanged, about 2.3× faster on the bundled play skin.
 - Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/player-scene-model@0.3.0`, `@be-music/skin-lr2@0.4.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.4.0
 
 ### Minor Changes
 
-- eee170f: Use `BeatorajaChartTextInput`, `resolveBeatorajaChartText`, and chart fields for scene text inputs. Adopt canonical replay and judgment models while preserving beatoraja format keys and operation identifiers.
+- bae00ea: Use `BeatorajaChartTextInput`, `resolveBeatorajaChartText`, and chart fields for scene text inputs. Adopt canonical replay and judgment models while preserving beatoraja format keys and operation identifiers.
   
   Rename the package from `@be-music/beatoraja-skin` to `@be-music/skin-beatoraja` to identify its role consistently. Update imports and package filters to the new name.
 
@@ -98,7 +98,7 @@
 
 ### Minor Changes
 
-- 4860ab3: Provide `@be-music/skin-beatoraja/scene` with deterministic resolvers for select, decide, play, result and course screens, including numbers, text, options, timers, graphs, offsets and system sounds.
+- dfc7a17: Provide `@be-music/skin-beatoraja/scene` with deterministic resolvers for select, decide, play, result and course screens, including numbers, text, options, timers, graphs, offsets and system sounds.
   
   - Extend named skin IDs for course constraints, stages, random-course bars, folder statistics and note density.
   - Resolve skin fallback consistently across That-Which-Must-Not-Be-Named, PMS and keyboard modes, and expose the selected fallback variant.

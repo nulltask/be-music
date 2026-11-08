@@ -10,7 +10,7 @@
 
 ### Patch Changes
 
-- 8f120c7: The fast clone path requires `bms.songText`, so a chart from before it is normalized on the slow path.
+- 9d95cea: The fast clone path requires `bms.songText`, so a chart from before it is normalized on the slow path.
 - Updated dependencies: `@be-music/chart-model@0.9.0`, `@be-music/chart-parser@0.7.0`, `@be-music/chart-source@0.7.0`, `@be-music/chart-writer@0.6.1`
 
 ## 0.4.2
@@ -29,7 +29,7 @@
 
 ### Minor Changes
 
-- 7ecbda2: Rename the package from `@be-music/editor` to `@be-music/chart-editor` to identify its role consistently. Update imports and package filters to the new name.
+- 309c336: Rename the package from `@be-music/editor` to `@be-music/chart-editor` to identify its role consistently. Update imports and package filters to the new name.
 
 ### Patch Changes
 
@@ -39,7 +39,7 @@
 
 ### Minor Changes
 
-- 4860ab3: Use the canonical Be-Music JSON types and keys. Rename the JSON file helpers to `loadJSONFile`, `saveJSONFile` and `createBlankJSON`; update callers of the former names.
+- dfc7a17: Use the canonical Be-Music JSON types and keys. Rename the JSON file helpers to `loadJSONFile`, `saveJSONFile` and `createBlankJSON`; update callers of the former names.
 
 ### Patch Changes
 
