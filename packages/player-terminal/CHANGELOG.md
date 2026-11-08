@@ -10,7 +10,7 @@
 
 ### Patch Changes
 
-- fcd7ee2: Charts without `#DIFFICULTY` are listed, sorted and filtered under the difficulty their names suggest, else their note count gives, and the DIFF column marks it as estimated (`3?` from the names, `3??` from the note count). The estimate is not kept in the chart cache, so cached charts pick it up too.
+- b1d7637: Charts without `#DIFFICULTY` are listed, sorted and filtered under the difficulty their names suggest, else their note count gives, and the DIFF column marks it as estimated (`3?` from the names, `3??` from the note count). The estimate is not kept in the chart cache, so cached charts pick it up too.
 - Updated dependencies: `@be-music/player-engine@0.16.0`, `@be-music/player-node-audio@0.2.6`
 
 ## 0.9.4
@@ -35,58 +35,58 @@
 
 ### Patch Changes
 
-- c92f6ac: A keyed, `#BGA`-cropped or resized video kept a transformed copy of every frame it had decoded, one per transform, so long movies held several copies. Mapped videos now transform a frame when it is shown and keep only the eight most recent.
-- b214265: The terminal grid applies chart-authored display options: CHANGE-HS and the Y waves move notes along the lane, notes a HIDDEN option makes less than half opaque are hidden, REVERSE flips the grid so the judge row is on top, HIDJUDGE blanks the judge line, and DARK hides the BGA. The sprite-only CRAZY effects and M-SUDDEN have no grid form and are not drawn.
-- e54ec2e: `bms-replay` no longer stops on a replay a ruleset cannot read: it prints that ruleset as not simulated with the reason, and marks a result judged only up to the played run's failure as TRUNCATED.
+- 2fcf214: A keyed, `#BGA`-cropped or resized video kept a transformed copy of every frame it had decoded, one per transform, so long movies held several copies. Mapped videos now transform a frame when it is shown and keep only the eight most recent.
+- ec09caa: The terminal grid applies chart-authored display options: CHANGE-HS and the Y waves move notes along the lane, notes a HIDDEN option makes less than half opaque are hidden, REVERSE flips the grid so the judge row is on top, HIDJUDGE blanks the judge line, and DARK hides the BGA. The sprite-only CRAZY effects and M-SUDDEN have no grid form and are not drawn.
+- 85968ca: `bms-replay` no longer stops on a replay a ruleset cannot read: it prints that ruleset as not simulated with the reason, and marks a result judged only up to the played run's failure as TRUNCATED.
 - Updated dependencies: `@be-music/chart-model@0.9.0`, `@be-music/chart-parser@0.7.0`, `@be-music/chart-source@0.7.0`, `@be-music/player-engine@0.13.0`, `@be-music/chart-audio-renderer@0.5.1`, `@be-music/player-node-audio@0.2.2`
 
 ## 0.9.0
 
 ### Minor Changes
 
-- 47d7230: Display generic bmson note columns and input labels with normal white-key styling, including storage channels otherwise used for scratch and FREE ZONE. Preserve F1–F24 press, repeat and release across kitty functional encodings and Win32 input mode.
-- 49713a3: Apply exact chart-authored HI-SPEED to terminal note spacing and readouts. Extend `resolveVisibleBeatsForTUIGrid` with authored mode, preserving the full native range while keeping user-mode limits unchanged.
-- e3927b6: Render engine-driven bmson BGA sequence frames through ANSI and Kitty, loading all referenced alternatives and preserving source alpha, frame clocks and authored sequence lifetimes beyond the ordinary POOR window. Forward NONSTOP program sidecars through Node workers and apply FIT movie clocks to stage-owned resources.
-- c203c14: Add --bmson-total-mode spec to disable recovery for bmson percentage TOTAL 0 while preserving the existing default.
-- 759aaa6: Apply EXBMP transparent-color keys to opaque video frames before cropping and resizing. Preserve unselected black pixels and native borders across base, both overlays, POOR and implicit BMP00, including later streaming frames and resize/seek cache changes.
-- 7465b29: Apply independent BGA opacity channels `0B`–`0E` to base, both overlays and POOR in ANSI and Kitty output. Blend over lower layers or the black canvas, refresh static-image caches on opacity changes, and restore the correct state after seeking or resizing. Allow renderer callers to supply precomputed opacity timelines.
-- 4e3f7bd: Render engine-selected SWBGA frames in ANSI and Kitty output, including BMP00, placed aliases, EXBMP resources and keyed video frames. Accept optional input-bound frame state in the renderer, preserve normal BGA resources and restore the underlying planes after release or expiry.
-- a5b31b8: Accept host-remapped NONSTOP SWBGA selections in the BGA loader and carry them through Node UI workers. Render stage frames with the FIT source-video rate and restore normal BGA when the animation ends.
-- a3cece7: Renderer source frames accept optional per-pixel alpha coverage. Semi-transparent PNG and encoded-alpha BMP BGA pixels now blend with lower planes instead of becoming opaque or disappearing. Preserve source coverage through EXBMP keying, sub-region crops, nearest/Lanczos scaling and worker transfers, combine it with plane opacity and tint, and flatten the final result against the BGA background for ANSI and Kitty. Filter associated RGB during resizing to avoid transparent-color fringes. A 32-bit BMP whose alpha bytes are all zero stays opaque, as browsers decode it.
+- 7296a08: Display generic bmson note columns and input labels with normal white-key styling, including storage channels otherwise used for scratch and FREE ZONE. Preserve F1–F24 press, repeat and release across kitty functional encodings and Win32 input mode.
+- 130d6c6: Apply exact chart-authored HI-SPEED to terminal note spacing and readouts. Extend `resolveVisibleBeatsForTUIGrid` with authored mode, preserving the full native range while keeping user-mode limits unchanged.
+- 5577df5: Render engine-driven bmson BGA sequence frames through ANSI and Kitty, loading all referenced alternatives and preserving source alpha, frame clocks and authored sequence lifetimes beyond the ordinary POOR window. Forward NONSTOP program sidecars through Node workers and apply FIT movie clocks to stage-owned resources.
+- 0f76f24: Add --bmson-total-mode spec to disable recovery for bmson percentage TOTAL 0 while preserving the existing default.
+- f0ee4a0: Apply EXBMP transparent-color keys to opaque video frames before cropping and resizing. Preserve unselected black pixels and native borders across base, both overlays, POOR and implicit BMP00, including later streaming frames and resize/seek cache changes.
+- 5c36da2: Apply independent BGA opacity channels `0B`–`0E` to base, both overlays and POOR in ANSI and Kitty output. Blend over lower layers or the black canvas, refresh static-image caches on opacity changes, and restore the correct state after seeking or resizing. Allow renderer callers to supply precomputed opacity timelines.
+- 47c96f2: Render engine-selected SWBGA frames in ANSI and Kitty output, including BMP00, placed aliases, EXBMP resources and keyed video frames. Accept optional input-bound frame state in the renderer, preserve normal BGA resources and restore the underlying planes after release or expiry.
+- 8e5d01a: Accept host-remapped NONSTOP SWBGA selections in the BGA loader and carry them through Node UI workers. Render stage frames with the FIT source-video rate and restore normal BGA when the animation ends.
+- 113ba4b: Renderer source frames accept optional per-pixel alpha coverage. Semi-transparent PNG and encoded-alpha BMP BGA pixels now blend with lower planes instead of becoming opaque or disappearing. Preserve source coverage through EXBMP keying, sub-region crops, nearest/Lanczos scaling and worker transfers, combine it with plane opacity and tint, and flatten the final result against the BGA background for ANSI and Kitty. Filter associated RGB during resizing to avoid transparent-color fringes. A 32-bit BMP whose alpha bytes are all zero stays opaque, as browsers decode it.
 
 ### Patch Changes
 
-- 5fddfe5: Load bmson BGA header filenames for base, layer and POOR images and videos instead of looking them up as BMS BMP slots.
-- 88850ae: Display chart text in a dedicated terminal row, clearing replaced selections and preventing embedded control characters from changing the screen layout.
+- fa3ab69: Load bmson BGA header filenames for base, layer and POOR images and videos instead of looking them up as BMS BMP slots.
+- d05f3a8: Display chart text in a dedicated terminal row, clearing replaced selections and preventing embedded control characters from changing the screen layout.
   
   Forward structured NONSTOP text programs through gameplay-worker play options; the terminal displays the engine’s selected stage text.
-- f67b030: Carry host-compiled NONSTOP option diagnostics through gameplay-worker options alongside the effective display program, retaining stage and source-time provenance.
-- be1748b: Keep long sub-region source ids in internal mixed-NONSTOP bmson charts instead of truncating them to a different resource.
-- e3d76e7: Apply channel-scoped BGA RGB multipliers and shared alpha controls in ANSI and Kitty output. Include color changes in render caches and preserve the source frame through POOR composition, resizing and backward seeks.
-- c97dc3a: Render `#BGAxx` sub-region cues on base, both overlays and POOR instead of displaying missing-resource frames. Crop original image/video coordinates before fitting the BMS canvas, preserve authored placement and transparency, and apply the crop to streamed video frames without shifting coordinates through automatic black-border removal.
-- db72895: Apply EXBMP transparent-color keys to native still-image pixels before resizing and sub-region cropping. Preserve unkeyed black pixels, distinguish encoded alpha from inserted RGBA bytes and separate caches for different keys of the same image, including implicit POOR and stitched resources. Expand indexed PNG palettes, packed grayscale and encoded PNG transparency before keying.
-- 1c5855f: Load BGA images declared only through `#EXBMPxx`, including the implicit POOR image in slot `00`, instead of displaying a missing-resource frame. Preserve explicit `#BMPxx` filenames when both declarations exist.
-- c9513f1: Keep image pixel buffers intact when worker conversion fails, so fallback BGA conversion displays the original colors instead of a black image.
-- ad651ec: Decode BGA codecs supported by the bundled LibAV build, including HEVC and VP9/WebM, instead of rejecting every codec except MPEG-1, H.264 and MJPEG. Stop the loading pass after its first converted frame.
+- be2109c: Carry host-compiled NONSTOP option diagnostics through gameplay-worker options alongside the effective display program, retaining stage and source-time provenance.
+- b78239d: Keep long sub-region source ids in internal mixed-NONSTOP bmson charts instead of truncating them to a different resource.
+- fed8970: Apply channel-scoped BGA RGB multipliers and shared alpha controls in ANSI and Kitty output. Include color changes in render caches and preserve the source frame through POOR composition, resizing and backward seeks.
+- c39e414: Render `#BGAxx` sub-region cues on base, both overlays and POOR instead of displaying missing-resource frames. Crop original image/video coordinates before fitting the BMS canvas, preserve authored placement and transparency, and apply the crop to streamed video frames without shifting coordinates through automatic black-border removal.
+- effafbc: Apply EXBMP transparent-color keys to native still-image pixels before resizing and sub-region cropping. Preserve unkeyed black pixels, distinguish encoded alpha from inserted RGBA bytes and separate caches for different keys of the same image, including implicit POOR and stitched resources. Expand indexed PNG palettes, packed grayscale and encoded PNG transparency before keying.
+- a4247af: Load BGA images declared only through `#EXBMPxx`, including the implicit POOR image in slot `00`, instead of displaying a missing-resource frame. Preserve explicit `#BMPxx` filenames when both declarations exist.
+- 291655b: Keep image pixel buffers intact when worker conversion fails, so fallback BGA conversion displays the original colors instead of a black image.
+- 70720a0: Decode BGA codecs supported by the bundled LibAV build, including HEVC and VP9/WebM, instead of rejecting every codec except MPEG-1, H.264 and MJPEG. Stop the loading pass after its first converted frame.
 - Updated dependencies: `@be-music/chart-model@0.8.0`, `@be-music/player-engine@0.12.0`, `@be-music/chart-parser@0.6.0`, `@be-music/chart-audio-renderer@0.5.0`, `@be-music/chart-source@0.6.0`, `@be-music/player-node-audio@0.2.1`, `@be-music/shared-utils@0.7.0`
 
 ## 0.8.0
 
 ### Minor Changes
 
-- 1bb0d6c: Add `--no-end-on-failure`, which keeps judging to the end of the chart after a survival gauge empties instead of ending the play there, for practice.
+- 570f117: Add `--no-end-on-failure`, which keeps judging to the end of the chart after a survival gauge empties instead of ending the play there, for practice.
 
 ### Patch Changes
 
-- 9f83406: Use `____` for the That-Which-Must-Not-Be-Named ruleset CLI argument and `????` in replay comparison reports.
-- d50aba4: Honor POOR BGA overlay and hidden modes in ANSI and Kitty rendering. Preserve PNG transparency for overlays and keep the normal BGA cache intact when POOR display is disabled.
+- 7e0797c: Use `____` for the That-Which-Must-Not-Be-Named ruleset CLI argument and `????` in replay comparison reports.
+- e929109: Honor POOR BGA overlay and hidden modes in ANSI and Kitty rendering. Preserve PNG transparency for overlays and keep the normal BGA cache intact when POOR display is disabled.
 - Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-audio-renderer@0.4.1`, `@be-music/chart-model@0.7.0`, `@be-music/chart-parser@0.5.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-node-audio@0.2.0`, `@be-music/shared-utils@0.6.0`
 
 ## 0.7.0
 
 ### Minor Changes
 
-- eee170f: Rename the replay inspection command to `bms-replay` and the recording APIs and modules to replay terminology. Adopt canonical chart and judgment types; the previous command and API spellings are removed.
+- bae00ea: Rename the replay inspection command to `bms-replay` and the recording APIs and modules to replay terminology. Adopt canonical chart and judgment types; the previous command and API spellings are removed.
   
   Rename the package from `@be-music/player-tui` to `@be-music/player-terminal` to identify its role consistently. Update imports and package filters to the new name.
 
@@ -98,7 +98,7 @@
 
 ### Minor Changes
 
-- 4860ab3: Keep terminal playback, audio previews and chart summaries consistent with the shared chart and player rules.
+- dfc7a17: Keep terminal playback, audio previews and chart summaries consistent with the shared chart and player rules.
   
   - Resolve RANDOM/SWITCH outcomes once for both rendered audio and playback.
   - Use the shared lane-mode and scored-note rules, including PMS, FREE ZONE and keyboard modes.
