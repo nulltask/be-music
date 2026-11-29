@@ -1,5 +1,11 @@
 # @be-music/player-terminal
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-audio-renderer@0.5.5`, `@be-music/player-node-audio@0.2.10`, `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`
+
 ## 0.10.0
 
 ### Minor Changes

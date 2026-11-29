@@ -1,5 +1,11 @@
 # @be-music/app-leaderboard
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-avatar@0.1.0`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`
+
 ## 0.6.0
 
 ### Minor Changes

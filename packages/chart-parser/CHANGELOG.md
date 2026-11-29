@@ -1,5 +1,13 @@
 # @be-music/chart-parser
 
+## 0.8.1
+
+### Patch Changes
+
+- 8160de2: Read BMS STOP definitions as decimal integers and preserve negative initial BPM headers as LR2 does.
+- 2a23cb1: Sort parsed events measure by measure, and look up a bmson note's bar line from the previous note's before searching, which shortens parsing a large bmson chart.
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`
+
 ## 0.8.0
 
 ### Minor Changes
