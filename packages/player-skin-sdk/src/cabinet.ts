@@ -45,9 +45,12 @@ export interface CabinetLayout {
   /** The play tempo, under the BPM. */
   tempo: BeMusicRect;
   /**
-   * True for a double-play field centred on the stage ({@link cabinetStage}'s `doublePlayCenterX`): the stage band, the
-   * chart, the BGA and the judgement panel take the left column, the graph and the tempo the right one, and the score,
-   * the gauge, the hi-speed and the BPM sit under the lanes. The chart panel is then a narrow stack.
+   * True when the chart panel is a narrow stack beside a field of two banks. On the 16:9 {@link cabinetStage}, a
+   * double-play field centred on the stage (its `doublePlayCenterX`): the stage band, the chart, the BGA and the
+   * judgement panel take the left column, the graph and the tempo the right one, and the score, the gauge, the hi-speed
+   * and the BPM sit under the lanes. On a {@link narrowCabinetStage}, double play and two players alike, with the banks
+   * at the stage's edges and the stage band, the chart, the BGA and the judgement panel in the column between them (see
+   * {@link isSplitPlayfield}).
    */
   doublePlay: boolean;
   /** The box between the two sides' keys, for the gauge they share; double play only. */
@@ -78,11 +81,14 @@ function playRight(playfieldRight: number): number {
   return Math.max(playfieldRight + 8, STAGE_MARGIN + MIN_PLAY_WIDTH);
 }
 
-/** The right-hand column's left edge, and whether the graph sits between it and the play area. */
-function infoColumn(playfieldRight: number): { left: number; graph: boolean } {
+/**
+ * The right-hand column's left edge on a stage `stageWidth` wide, and whether the graph sits between it and the play
+ * area.
+ */
+function infoColumn(playfieldRight: number, stageWidth: number): { left: number; graph: boolean } {
   const right = playRight(playfieldRight);
   const withGraph = right + GAP + GRAPH_WIDTH + GAP;
-  if (STAGE_WIDTH - STAGE_MARGIN - withGraph >= MIN_INFO_WIDTH) return { left: withGraph, graph: true };
+  if (stageWidth - STAGE_MARGIN - withGraph >= MIN_INFO_WIDTH) return { left: withGraph, graph: true };
   return { left: right + GAP, graph: false };
 }
 
@@ -91,6 +97,63 @@ function infoColumn(playfieldRight: number): { left: number; graph: boolean } {
  * hi-speed, keep this width when a 5-key bank is narrower, so the two key counts share one arrangement.
  */
 const TWO_PLAYER_BANK_WIDTH = 194;
+
+/**
+ * Gap between the 1P and 2P banks from which a field counts as split ({@link isSplitPlayfield}): wider than double play's
+ * joint field keeps (60 px), narrower than any monitor between the banks.
+ */
+const SPLIT_GAP = 120;
+
+/**
+ * Whether `playfield`'s 1P and 2P banks stand at the stage's edges with the monitor between them: two players on the
+ * {@link cabinetStage}, and double play or two players on a {@link narrowCabinetStage}. Skins draw such banks (their
+ * wells, frames and key strips) one by one, so nothing crosses the monitor.
+ */
+export function isSplitPlayfield(playfield: Pick<BeMusicGameplayLayout['playfield'], 'sides'>): boolean {
+  const one = playfield.sides['1P'];
+  const two = playfield.sides['2P'];
+  return one !== undefined && two !== undefined && two.left - one.right >= SPLIT_GAP;
+}
+
+/**
+ * Widest a single-play field gets on a {@link narrowCabinetStage} (9 KEY): a wider one there is split double play or two
+ * players, whose monitor sits between the banks.
+ */
+const NARROW_SINGLE_PLAY_MAX_WIDTH = 2 * TWO_PLAYER_BANK_WIDTH;
+
+/** Top of the stacked chart panel in the centre column of a split field on a narrow stage. */
+const SPLIT_CHART_TOP = 8 + 22 + 6 + 22 + 6;
+/** Largest the monitor gets in that column. */
+const SPLIT_BGA_MAX = 190;
+/**
+ * Two players' panels at the foot of that column, top to bottom: the judgement panel (at least this tall), the BPM and
+ * the tempo, each the column's width.
+ */
+const SPLIT_JUDGE_MIN_H = 92;
+const SPLIT_BPM_H = 40;
+const SPLIT_TEMPO_H = 28;
+
+/** The centre column between split banks from `playfieldLeft` to `playfieldRight`, clear of each 7-key bank. */
+function splitColumn(playfieldLeft: number, playfieldRight: number): { x: number; w: number } {
+  const x = playfieldLeft + TWO_PLAYER_BANK_WIDTH + 16;
+  return { x, w: playfieldRight - TWO_PLAYER_BANK_WIDTH - 16 - x };
+}
+
+/**
+ * The monitor at the top of the centre column of a split field on a narrow stage, under the chart panel; for two
+ * players, small enough to leave their judgement, BPM and tempo panels room under it.
+ */
+function splitBGARect(playfieldLeft: number, playfieldRight: number, twoPlayer: boolean): BeMusicRect {
+  const column = splitColumn(playfieldLeft, playfieldRight);
+  const y = SPLIT_CHART_TOP + DP_CHART_H + DP_GAP;
+  const room = twoPlayer
+    ? STAGE_HEIGHT - 16 - SPLIT_TEMPO_H - SPLIT_BPM_H - SPLIT_JUDGE_MIN_H - 3 * DP_GAP - y
+    : SPLIT_BGA_MAX;
+  const size = Math.min(column.w, SPLIT_BGA_MAX, room);
+  return size >= MIN_BGA_SIZE
+    ? { x: Math.round(column.x + (column.w - size) / 2), y, w: size, h: size }
+    : { x: column.x, y, w: 0, h: 0 };
+}
 
 /** Lanes starting this far right of the margin were centred for double play. */
 const CENTRED_LEFT = 120;
@@ -112,15 +175,20 @@ function leftColumn(playfieldLeft: number): { x: number; w: number } {
 }
 
 /**
- * The BGA square for lanes from `playfieldLeft` to `playfieldRight`: as large as the right-hand column's width and the
- * band between the players and the bottom panels allow, centred in the column; for a double-play field centred on the
- * stage, at the top of the left column under the chart. Independent players use the square between their banks. Too small a square gives an empty rect, so the play has no BGA.
+ * The BGA square for lanes from `playfieldLeft` to `playfieldRight` on a stage `stageWidth` wide: as large as the
+ * right-hand column's width and the band between the players and the bottom panels allow, centred in the column; for a
+ * double-play field centred on the stage, at the top of the left column under the chart. Independent players use the
+ * square between their banks. Too small a square gives an empty rect, so the play has no BGA.
  */
 export function resolveCabinetBGARect(
   playfieldRight: number,
   playfieldLeft: number = STAGE_MARGIN,
   twoPlayer = false,
+  stageWidth: number = STAGE_WIDTH,
 ): BeMusicRect {
+  if (stageWidth < STAGE_WIDTH && (twoPlayer || playfieldRight - playfieldLeft > NARROW_SINGLE_PLAY_MAX_WIDTH)) {
+    return splitBGARect(playfieldLeft, playfieldRight, twoPlayer);
+  }
   if (twoPlayer) {
     // Keep the same monitor in 5-key and 7-key play; the adjacent graph and judge panel use the remaining centre.
     const centerLeft = playfieldLeft + TWO_PLAYER_BANK_WIDTH + 16;
@@ -136,8 +204,8 @@ export function resolveCabinetBGARect(
       ? { x: Math.round(column.x + (column.w - size) / 2), y: top, w: size, h: size }
       : { x: column.x, y: top, w: 0, h: 0 };
   }
-  const { left } = infoColumn(playfieldRight);
-  const width = STAGE_WIDTH - STAGE_MARGIN - left;
+  const { left } = infoColumn(playfieldRight, stageWidth);
+  const width = stageWidth - STAGE_MARGIN - left;
   const fit = Math.min(width, PANELS_TOP - GAP - BGA_TOP);
   const size = fit >= MIN_BGA_SIZE ? fit : 0;
   return { x: Math.round(left + (width - size) / 2), y: BGA_TOP, w: size, h: size };
@@ -162,9 +230,68 @@ export const cabinetStage: BeMusicStage = {
   fitBGAVideoAspect: true,
 };
 
-/** The {@link CabinetLayout} of a landscape gameplay `layout` on the {@link cabinetStage}. */
-export function resolveCabinetLayout(layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'>): CabinetLayout {
+/**
+ * Narrowest and widest the {@link narrowCabinetStage} gets: 640 px is the 4:3 canvas of LR2 at the stage's 480 px
+ * height, and from 16:9 on the {@link cabinetStage} takes over.
+ */
+export const NARROW_STAGE_MIN_WIDTH = 640;
+export const NARROW_STAGE_MAX_WIDTH = STAGE_WIDTH;
+
+const narrowCabinetStages = new Map<number, BeMusicStage>();
+
+/**
+ * The {@link narrowCabinetStage} at `width` design px (held between {@link NARROW_STAGE_MIN_WIDTH} and
+ * {@link NARROW_STAGE_MAX_WIDTH}). The same width always gives the same object, since hosts cache lane layouts by stage
+ * identity.
+ */
+export function resolveNarrowCabinetStage(width: number): BeMusicStage {
+  const clamped = Math.round(
+    Math.min(NARROW_STAGE_MAX_WIDTH, Math.max(NARROW_STAGE_MIN_WIDTH, Number.isFinite(width) ? width : 0)),
+  );
+  const cached = narrowCabinetStages.get(clamped);
+  if (cached) return cached;
+  const stage: BeMusicStage = {
+    width: clamped,
+    height: STAGE_HEIGHT,
+    playfield: {
+      standard: {
+        top: PLAYFIELD.y,
+        judgementY: PLAYFIELD.judgementY + 12,
+        twoPlayerSideInset: 33,
+        doublePlaySideInset: 33,
+      },
+    },
+    resolveBGARect: (playfieldRight, playfieldLeft, twoPlayer) =>
+      resolveCabinetBGARect(playfieldRight, playfieldLeft, twoPlayer, clamped),
+    fitBGAVideoAspect: true,
+    resize: (size) => resolveNarrowCabinetStage(size.width),
+  };
+  narrowCabinetStages.set(clamped, stage);
+  return stage;
+}
+
+/**
+ * The cabinet layout for landscape screens nearer 4:3 than 16:9 (a tablet): the {@link cabinetStage}'s lanes, HUD and
+ * height on a stage that follows the screen's width from 640 px (4:3) up to 854 px, so a tablet shows the desktop play
+ * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph gives way first.
+ * Double play and two players put their banks at the stage's edges, as LR2's 4:3 double play does, with the monitor
+ * between them. Gameplay only, and not the keyboard modes (see `supportsNarrowLayout`); declared as
+ * `BeMusicSkin.narrowStage`.
+ */
+export const narrowCabinetStage: BeMusicStage = resolveNarrowCabinetStage(NARROW_STAGE_MIN_WIDTH);
+
+/**
+ * The {@link CabinetLayout} of a landscape gameplay `layout` on the {@link cabinetStage} or a
+ * {@link narrowCabinetStage} (`layout.stage`, the 854 px stage when omitted).
+ */
+export function resolveCabinetLayout(
+  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & { readonly stage?: { readonly width: number } },
+): CabinetLayout {
   const { playfield } = layout;
+  const stageWidth = layout.stage?.width ?? STAGE_WIDTH;
+  if (stageWidth < STAGE_WIDTH && isSplitPlayfield(playfield)) {
+    return resolveNarrowSplitCabinet(playfield, layout.twoPlayer === true);
+  }
   if (layout.twoPlayer && playfield.sides['1P'] && playfield.sides['2P']) return resolveTwoPlayerCabinet(playfield);
   if (isCentred(playfield.left)) return resolveDoublePlayCabinet(playfield);
   const right = playRight(playfield.right);
@@ -176,8 +303,8 @@ export function resolveCabinetLayout(layout: Pick<BeMusicGameplayLayout, 'playfi
   // The score and the hi-speed sit inside the play area's frame, as the gauge does.
   const scoreH = play.y + play.h - 4 - scoreY;
   const scoreW = Math.round((play.w - 8 - GAP) * 0.58);
-  const { left, graph } = infoColumn(playfield.right);
-  const infoRight = STAGE_WIDTH - STAGE_MARGIN;
+  const { left, graph } = infoColumn(playfield.right, stageWidth);
+  const infoRight = stageWidth - STAGE_MARGIN;
   const infoW = infoRight - left;
   const judgeW = Math.round((infoW - GAP) * 0.55);
   const sideW = infoW - GAP - judgeW;
@@ -203,7 +330,7 @@ export function resolveCabinetLayout(layout: Pick<BeMusicGameplayLayout, 'playfi
       : {}),
     stage: { x: left, y: 8, w: infoW, h: 22 },
     players: { x: left, y: 30 + GAP, w: infoW, h: BGA_TOP - GAP - (30 + GAP) },
-    bga: resolveCabinetBGARect(playfield.right),
+    bga: resolveCabinetBGARect(playfield.right, STAGE_MARGIN, false, stageWidth),
     judge: { x: left, y: PANELS_TOP, w: judgeW, h: STAGE_HEIGHT - 16 - PANELS_TOP },
     bpm: { x: left + judgeW + GAP, y: PANELS_TOP, w: sideW, h: 64 },
     tempo: { x: left + judgeW + GAP, y: PANELS_TOP + 64 + 8, w: sideW, h: STAGE_HEIGHT - 16 - PANELS_TOP - 72 },
@@ -323,6 +450,61 @@ function resolveTwoPlayerCabinet(playfield: BeMusicGameplayLayout['playfield']):
     bpm: { x: infoX, y: 428, w: bpmW, h: 36 },
     tempo: { x: infoX + bpmW + GAP, y: 428, w: infoW - bpmW - GAP, h: 36 },
     doublePlay: false,
+  };
+}
+
+/**
+ * A split field on a narrow stage: each bank's gauge, score and hi-speed under it as for two players (the stage is too
+ * narrow for the score graph), and between the banks one column of the stage band, the controls, the chart, the
+ * monitor and the judgement panel. Two players keep the BPM and the tempo at the foot of that column; double play,
+ * with no second player's figures, puts them under the 2P bank instead.
+ */
+function resolveNarrowSplitCabinet(playfield: BeMusicGameplayLayout['playfield'], twoPlayer: boolean): CabinetLayout {
+  const one = playfield.sides['1P']!;
+  const two = playfield.sides['2P']!;
+  const column = splitColumn(playfield.left, playfield.right);
+  const bottom = STAGE_HEIGHT - 16;
+  const keysY = playfield.judgementY + 2;
+  const gaugeY = keysY + 28 + 24;
+  const figuresWidth = Math.max(one.right - one.left, two.right - two.left, TWO_PLAYER_BANK_WIDTH);
+  const scoreWidth = Math.round((figuresWidth - GAP) * 0.62);
+  const score = { x: one.left, y: gaugeY + 20, w: scoreWidth, h: bottom - gaugeY - 20 };
+  const hiSpeed = { ...score, x: score.x + score.w + GAP, w: figuresWidth - score.w - GAP };
+  const secondLeft = two.right - figuresWidth;
+  const bga = splitBGARect(playfield.left, playfield.right, twoPlayer);
+  const judgeY = bga.y + Math.max(bga.h, MIN_BGA_SIZE) + DP_GAP;
+  const figuresTop = keysY + 28 + 12;
+  const tempo = twoPlayer
+    ? { ...column, y: bottom - SPLIT_TEMPO_H, h: SPLIT_TEMPO_H }
+    : { x: secondLeft, y: bottom - 36, w: figuresWidth, h: 36 };
+  const bpm = twoPlayer
+    ? { ...column, y: tempo.y - DP_GAP - SPLIT_BPM_H, h: SPLIT_BPM_H }
+    : { x: secondLeft, y: figuresTop, w: figuresWidth, h: tempo.y - DP_GAP - figuresTop };
+  return {
+    play: { x: one.left - 8, y: playfield.top, w: figuresWidth + 16, h: bottom - playfield.top },
+    progress: { x: one.left - 7, y: playfield.top + 4, w: 4, h: playfield.judgementY - playfield.top - 8 },
+    keys: { x: one.left, y: keysY, w: two.right - one.left, h: 28 },
+    gauge: { x: one.left, y: gaugeY, w: figuresWidth, h: 12 },
+    gaugeLabelY: (keysY + 28 + gaugeY) / 2,
+    score,
+    hiSpeed,
+    ...(twoPlayer
+      ? {
+          secondSide: {
+            gauge: { x: secondLeft, y: gaugeY, w: figuresWidth, h: 12 },
+            score: { ...score, x: secondLeft },
+            hiSpeed: { ...hiSpeed, x: secondLeft + scoreWidth + GAP },
+          },
+        }
+      : {}),
+    stage: { ...column, y: 8, h: 22 },
+    controls: { ...column, y: 8 + 22 + 6, h: 22 },
+    players: { ...column, y: SPLIT_CHART_TOP, h: DP_CHART_H },
+    bga,
+    judge: { ...column, y: judgeY, h: (twoPlayer ? bpm.y - DP_GAP : bottom) - judgeY },
+    bpm,
+    tempo,
+    doublePlay: true,
   };
 }
 
