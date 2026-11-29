@@ -69,6 +69,13 @@ export interface BeMusicSkin<K extends BeMusicSurfaceContextKind = BeMusicSurfac
    * {@link stage}, scaled down to fit a portrait screen. Pick between the two with `resolveBeMusicStage`.
    */
   readonly portraitStage?: BeMusicStage;
+  /**
+   * Design canvas for gameplay on landscape screens nearer 4:3 than 16:9 (a tablet), e.g. the fluid
+   * `narrowCabinetStage`. Hosts play on it in the standard layout while the screen's aspect ratio is under
+   * `NARROW_STAGE_MAX_ASPECT` and the chart fits it (see `supportsNarrowLayout`); the touch layout, the other screens
+   * and the play modes it does not fit stay on {@link stage}. Pick between the stages with `resolveBeMusicStage`.
+   */
+  readonly narrowStage?: BeMusicStage;
   /** Which canvas context the player creates for each surface. */
   readonly context: K;
   /** Attributes passed to `canvas.getContext` (e.g. `{ alpha: true }`, `{ antialias: true, stencil: true }`). */
@@ -164,6 +171,11 @@ export interface BeMusicStage {
         readonly doublePlayCenterX?: number;
         /** Places independent players at opposite edges, leaving the monitor between them. */
         readonly twoPlayerSideInset?: number;
+        /**
+         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them,
+         * as on a stage too narrow for a centred field. Takes the place of `doublePlayCenterX`.
+         */
+        readonly doublePlaySideInset?: number;
       }
     >
   >;
@@ -982,6 +994,8 @@ export interface BeMusicResultFrame {
 }
 
 export interface BeMusicResultSkin<K extends BeMusicSurfaceContextKind = BeMusicSurfaceContextKind> {
+  /** Milliseconds until the entrance animation settles, for video capture. */
+  readonly entranceMs?: number;
   /** Draws one result frame. Called every frame while the result screen is shown. */
   draw(surface: BeMusicSurface<K>, frame: BeMusicResultFrame): void;
 }

@@ -350,7 +350,7 @@ beatoraja は読みません [V]。Be-Music は IR に保持しますが適用�
 - **de jure** cmds はプレイヤーごとに再生できるコンテナを挙げる（[`#BMPXX-VIDEO-FILE-DEFINING-TO-BMP`][cmds-video]）。差し替えについては記述なし
 - **LR2** ほかの動画の拡張子は試さない。見つからない動画は `.png` / `.jpg` / `.bmp` として探す [R]（[LR2f.cpp L14607-L14673][olr2-find-image]）
 - **beatoraja** 書かれた名前を最初には試さない：`.mp4`、`.m4v`、`.wmv`、`.webm`、`.mpg`、`.mpeg`、`.m1v`、`.m2v`、`.avi` の順で最初に見つかったもの。見つからない動画は画像にも置き換わる [V]（[BGAProcessor L135-L192][b-bga-lookup]、[VideoFormat L7-L13][b-video]）
-- **Be-Music** 書かれた名前、次に `.mp4`、`.webm`、`.m4v`、`.mov`、`.mpg`、`.mpeg`、`.wmv`、`.avi`、`.mkv`（ブラウザがそのまま再生できるコンテナが先）。譜面のフォルダと親フォルダのどちらにも動画がなければ、同じ名前の静止画（`.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`）を探す（[`collection.ts`][bm-collection] `resolveChartBGAAsset`）
+- **Be-Music** 書かれた名前、次に `.mp4`、`.webm`、`.m4v`、`.mov`、`.mpg`、`.mpeg`、`.wmv`、`.avi`、`.mkv`（ブラウザがそのまま再生できるコンテナが先）。書かれたコンテナがブラウザでそのまま再生できない（`.mp4`、`.webm`、`.m4v` 以外の）ときは、同じ名前の `.mp4`、`.webm`、`.m4v` を書かれた名前より先に試し、パックの再エンコード版を ffmpeg.wasm で変換せずに再生する。これは Be-Music の方針で、書かれた名前より先に `.mp4` を探す beatoraja に近い。譜面のフォルダと親フォルダのどちらにも動画がなければ、同じ名前の静止画（`.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`）を探す（[`collection.ts`][bm-collection] `resolveChartBGAAsset`）
 
 **`#STAGEFILE`、`#BANNER`、`#BACKBMP`**
 

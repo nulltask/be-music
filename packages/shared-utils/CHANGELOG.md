@@ -1,5 +1,11 @@
 # @be-music/shared-utils
 
+## 0.8.1
+
+### Patch Changes
+
+- 8d8fa1f: Fix CLI path resolution for relative paths containing parent segments in Node.js ESM.
+
 ## 0.8.0
 
 ### Minor Changes

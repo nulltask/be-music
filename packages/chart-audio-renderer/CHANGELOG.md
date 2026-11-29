@@ -1,5 +1,12 @@
 # @be-music/chart-audio-renderer
 
+## 0.5.5
+
+### Patch Changes
+
+- c22a19f: Use the shared audio sample loader for offline rendering and retain the existing single-sample API.
+- Updated dependencies: `@be-music/audio-sample@0.1.0`, `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`
+
 ## 0.5.4
 
 ### Patch Changes

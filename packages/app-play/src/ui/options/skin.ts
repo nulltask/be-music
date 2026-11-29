@@ -85,7 +85,7 @@ export function buildSkinFolder(this: OptionsDialog): void {
     'WebGL 2': 'webgl',
     WebGPU: 'webgpu',
   }).on('change', ({ value: renderer }) => storeRenderer(renderer));
-  // Auto picks the touch layout on phones / tablets; applies from the next play.
+  // Auto picks the touch layout on phones and the desktop one elsewhere; applies from the next play.
   selectBinding(this.place('playLayout'), this.guiState, 'playLayout', 'Play layout', {
     Auto: 'auto',
     Desktop: 'standard',

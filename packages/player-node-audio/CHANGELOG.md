@@ -1,5 +1,12 @@
 # @be-music/player-node-audio
 
+## 0.2.10
+
+### Patch Changes
+
+- c22a19f: Decode keysounds directly through the audio sample package so Node playback no longer requires the offline chart renderer.
+- Updated dependencies: `@be-music/audio-sample@0.1.0`, `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`
+
 ## 0.2.9
 
 ### Patch Changes

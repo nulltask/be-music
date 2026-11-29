@@ -52,6 +52,8 @@ What the index says about a song beyond its charts goes onto the parsed charts (
 | `replaygain`                                  | Sound volume `10^((gain + 4) / 20)`, `-12.2 dB` when missing or not `"<n> dB"`                  | The same gain, multiplied into the chart's `#VOLWAV` gain (kept inside `0 < n < 200`); Options → "Bemuse ReplayGain" turns it off |
 | `preview_start`                               | Not used by the player (used when the preview file is made)                                     | Not used                                                                                                                          |
 
+A song may serve neither the files its chart's BGA names nor a video, so none of the chart's BGA loads. The built-in skins then show SOUND ONLY in the monitor instead of a black square. An LR2 skin still reads the chart's BGA declaration for its HAS_BGA op (170).
+
 ## Format overview
 
 - Music Server index: `index.json`

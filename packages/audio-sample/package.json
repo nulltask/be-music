@@ -1,6 +1,6 @@
 {
   "name": "@be-music/audio-sample",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Resolve and decode individual chart audio samples",
   "license": "MIT",
   "files": [

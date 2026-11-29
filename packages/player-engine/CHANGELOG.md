@@ -1,5 +1,13 @@
 # @be-music/player-engine
 
+## 0.19.1
+
+### Patch Changes
+
+- fae1c2d: Finish a reversed stage automatically when the reversing update exhausts LR2's internal event queue or passes the song deadline. Record that completion for replay playback.
+- 1b03794: Mirror judging and drawing from the update that activates negative BPM, record it for replay, and wait for stage exit after reversal.
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`
+
 ## 0.19.0
 
 ### Minor Changes
