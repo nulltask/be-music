@@ -350,7 +350,7 @@ No specification fixes how a player searches. cmds ([`#WAVXX-ALTERNATIVE-SEARCH`
 - **De jure** cmds lists the containers each player plays ([`#BMPXX-VIDEO-FILE-DEFINING-TO-BMP`][cmds-video]); nothing on substitution.
 - **LR2** No other video extension is tried; a missing video is searched as `.png` / `.jpg` / `.bmp` [R] ([LR2f.cpp L14607-L14673][olr2-find-image])
 - **beatoraja** The written name is not tried first: `.mp4`, `.m4v`, `.wmv`, `.webm`, `.mpg`, `.mpeg`, `.m1v`, `.m2v`, `.avi`, first found wins; a missing video falls back to the images [V] ([BGAProcessor L135-L192][b-bga-lookup], [VideoFormat L7-L13][b-video])
-- **Be-Music** As written, then `.mp4`, `.webm`, `.m4v`, `.mov`, `.mpg`, `.mpeg`, `.wmv`, `.avi`, `.mkv` (browser-native containers first); then, when no video is found in the chart's folder or its parent, the same name as a still image (`.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`) ([`collection.ts`][bm-collection] `resolveChartBGAAsset`)
+- **Be-Music** As written, then `.mp4`, `.webm`, `.m4v`, `.mov`, `.mpg`, `.mpeg`, `.wmv`, `.avi`, `.mkv` (browser-native containers first). When the written container is not browser-native (anything but `.mp4`, `.webm`, `.m4v`), a `.mp4`, `.webm` or `.m4v` of the same name is tried before it, so a pack's re-encode plays without an ffmpeg.wasm transcode: a Be-Music policy, close to beatoraja, which also tries `.mp4` before the written name. Then, when no video is found in the chart's folder or its parent, the same name as a still image (`.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`) ([`collection.ts`][bm-collection] `resolveChartBGAAsset`)
 
 **`#STAGEFILE`, `#BANNER`, `#BACKBMP`**
 

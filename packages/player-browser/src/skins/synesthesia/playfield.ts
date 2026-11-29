@@ -76,16 +76,19 @@ export const SYNESTHESIA_BOMB_DURATION_MS = 620;
 /** Share of the bomb's life (`t`) the lock-on's centre cross shows for. */
 const BOMB_CROSS_SPAN = 0.3;
 
+/** How long the bombs' centre cross takes to turn once, in ms. */
+const BOMB_CROSS_TURN_MS = 1200;
+
 /**
- * Angle in radians of the bomb's centre cross at bomb life `t` (0..1), in screen space where y points down, so the
- * negative result turns it counter-clockwise on screen. It makes a quarter turn over the cross's span, quick at first
- * and settling as the reticle locks, so it ends square again just before it vanishes. Below full effects
- * (`amount < 1`) the cross holds still.
+ * Angle in radians of the bombs' centre cross at `nowMs`, in screen space where y points down, so the negative result
+ * turns it counter-clockwise on screen. The cross turns all the time, shown or not, once every
+ * {@link BOMB_CROSS_TURN_MS}: a bomb shows it at the angle it has reached, and every bomb on screen shares it. Below
+ * full effects (`amount < 1`) the cross holds still.
  */
-export function synesthesiaBombCrossAngle(t: number, amount: number): number {
-  if (amount < 1) return 0;
-  const progress = Math.max(0, Math.min(1, t / BOMB_CROSS_SPAN));
-  return -(Math.PI / 2) * (1 - (1 - progress) ** 3);
+export function synesthesiaBombCrossAngle(nowMs: number, amount: number): number {
+  if (amount < 1 || !Number.isFinite(nowMs)) return 0;
+  const turns = (((nowMs % BOMB_CROSS_TURN_MS) + BOMB_CROSS_TURN_MS) % BOMB_CROSS_TURN_MS) / BOMB_CROSS_TURN_MS;
+  return -2 * Math.PI * turns;
 }
 
 export function renderSynesthesiaLanes({
@@ -437,7 +440,7 @@ export function renderSynesthesiaBombs({
     BURST_SKIRT_FRAME_BUDGET * multiplier,
   );
   for (const bomb of bombs) {
-    renderBomb(pool, bomb, tier, crowd, profile.amount, grains, skirt);
+    renderBomb(pool, bomb, tier, crowd, profile.amount, grains, skirt, nowMs);
   }
 }
 
@@ -544,6 +547,7 @@ function renderBomb(
   amount: number,
   grains: number,
   skirt: number,
+  nowMs: number,
 ): void {
   const t = Math.max(0, Math.min(1, bomb.elapsedMs / SYNESTHESIA_BOMB_DURATION_MS));
   if (t >= 1) return;
@@ -695,7 +699,7 @@ function renderBomb(
       arm: size * 0.3,
       width: 1.25,
       cross: t < BOMB_CROSS_SPAN,
-      crossAngle: synesthesiaBombCrossAngle(t, amount),
+      crossAngle: synesthesiaBombCrossAngle(nowMs, amount),
     });
   }
   const streakAlpha = amount < 1 ? 0 : fade ** 2.5;

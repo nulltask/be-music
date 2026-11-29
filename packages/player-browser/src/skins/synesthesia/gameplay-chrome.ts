@@ -83,6 +83,7 @@ import {
   effectProfile,
   hash01,
   impulse,
+  isSplitPlayfield,
   resolveJudgeWordY,
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
@@ -371,7 +372,7 @@ export function renderSynesthesiaChrome({
   const cabinet = !portrait && layout.mode === 'standard';
   const wellTop = portrait ? layout.playfield.top - 2 : 0;
   const wellBottom = portrait ? layout.stage.height : cabinet ? cabinetWellBottom(layout) : PLAYFIELD_FRAME_BOTTOM;
-  if (layout.twoPlayer && cabinet) {
+  if (cabinet && isSplitPlayfield(layout.playfield)) {
     for (const side of Object.values(layout.playfield.sides)) {
       if (side) drawPlayfieldWell(panels, side.left, side.right, wellTop, wellBottom, accent);
     }

@@ -1,5 +1,11 @@
 # @be-music/chart-editor
 
+## 0.4.7
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-writer@0.7.1`, `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`
+
 ## 0.4.6
 
 ### Patch Changes
