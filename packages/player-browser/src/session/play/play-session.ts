@@ -72,7 +72,14 @@ import {
   trackPlayKey,
   togglePause,
 } from './play-input.ts';
-import { decodePlayAudio, disposeBGAVideos, disposePlayAudio, openPlayAudio, prepareBGA } from './play-media.ts';
+import {
+  decodePlayAudio,
+  disposeBGAVideos,
+  disposePlayAudio,
+  hasLoadedBGA,
+  openPlayAudio,
+  prepareBGA,
+} from './play-media.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -243,6 +250,7 @@ export class PlaySession extends PlaySessionState {
       this.loadProgress = 0.7 + 0.25 * fraction;
     }).catch((error) => {
       log.warn('BGA preload failed; continuing without it', error);
+      this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
     });
     // The ghost's replay is read and simulated while the BGA loads; the chart waits for both.
     return Promise.all([this.bgaReadyPromise, prepareGhost(this)]).then(() => undefined);
@@ -686,6 +694,7 @@ export class PlaySession extends PlaySessionState {
     this.poorBGAFallbackKey = undefined;
     this.poorBGAFallbackUntilSeconds = Number.POSITIVE_INFINITY;
     this.hasBGA = false;
+    this.bgaMissing = false;
     this.bgaReadyPromise = undefined;
     this.assetsReadyPromise = undefined;
     this.ghost = undefined;
