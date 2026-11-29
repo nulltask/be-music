@@ -51,6 +51,7 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   const pace = resolveScorePace(runtime);
   if (cabinet.graph) drawGraph(ctx, cabinet.graph, pace, runtime);
   drawStage(ctx, cabinet.stage, resolveStageLabel(runtime.course, runtime.practice), nowMs);
+  if (cabinet.controls) drawControls(ctx, cabinet.controls, runtime);
   if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs);
   else drawPlayers(ctx, cabinet.players, runtime, nowMs);
   if (cabinet.secondSide && runtime.secondPlayer) {
@@ -291,6 +292,31 @@ function drawStage(ctx: CanvasRenderingContext2D, rect: BeMusicRect, label: stri
     maxWidth: rect.w - 16,
     nowMs,
   });
+}
+
+/**
+ * The band beside or under the stage band that a narrow stage band has no room for (double play, two players): the
+ * play mode on the left, as the other layouts' header shows it, and the judge ruleset on the right.
+ */
+function drawControls(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: BeMusicGameplayRuntime): void {
+  panel(ctx, rect);
+  const y = rect.y + rect.h / 2;
+  text(ctx, runtime.autoplay ? 'AUTO PLAY' : 'PLAY', rect.x + 8, y, {
+    size: 10,
+    weight: 800,
+    color: ACCENT,
+    maxWidth: rect.w / 2 - 8,
+  });
+  const ruleset = runtime.rulesetLabel?.toUpperCase();
+  if (ruleset) {
+    text(ctx, ruleset, rect.x + rect.w - 8, y, {
+      size: 9,
+      weight: 700,
+      color: MUTED,
+      align: 'right',
+      maxWidth: rect.w / 2 - 16,
+    });
+  }
 }
 
 /** 1P's plate (name, difficulty, level), the title and artist, and 2P's plate in a two-player play. */
