@@ -819,11 +819,11 @@ importers:
         version: link:../player-ui
       '@lit/react':
         specifier: ^1.0.8
-        version: 1.0.8(@types/react@19.3.0)
+        version: 1.0.8(@types/react@19.3.3)
     devDependencies:
       '@types/react':
-        specifier: ^19.2.14
-        version: 19.3.0
+        specifier: ^19.3.3
+        version: 19.3.3
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2897,8 +2897,8 @@ packages:
   '@types/node@26.6.5':
     resolution: {integrity: sha512-uMzsv9stDdofIZBx4UGh4Z9ZgXnGC9seRDscilBcTHAeOFk67MZg/k9bWVfO+bk4qZmG+l52hRnLwUiH2LnJTg==}
 
-  '@types/react@19.3.0':
-    resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
+  '@types/react@19.3.3':
+    resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -5143,9 +5143,9 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.5
 
-  '@lit/react@1.0.8(@types/react@19.3.0)':
+  '@lit/react@1.0.8(@types/react@19.3.3)':
     dependencies:
-      '@types/react': 19.3.0
+      '@types/react': 19.3.3
 
   '@lit/reactive-element@2.1.2':
     dependencies:
@@ -5907,7 +5907,7 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
-  '@types/react@19.3.0':
+  '@types/react@19.3.3':
     dependencies:
       csstype: 3.2.4
 
