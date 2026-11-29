@@ -1,5 +1,44 @@
 # @be-music/player-browser
 
+## 0.21.0
+
+### Minor Changes
+
+- 6bc1a80: Add `PlaySessionOptions.bgaTranscodeQuality` (`low`, `standard`, `high`, `very-high`): how much bitrate a BGA video transcode spends, on every path (libx264's `-crf`, the WebCodecs encoders' bitrate). `standard` keeps the bitrates transcodes had.
+- e818eb2: Keep the stage capture running through the result and fade the capture canvas to black without fading the live screen.
+- 5efb347: BPM GUIDE labels no longer run off the right edge of the lanes: they sit right-aligned above their line, shrink to fit narrow lanes, and changes that share a beat stack in a callout: right-aligned rows, the shortest at the top, joined to the line by a slanted leader with a tick to each label. The built-in skins draw them in their own type and colours, every label puts a space before its number (`BPM 200`, beatoraja's `BPM200`), and its digits are tabular, so a number keeps its place. BPM GUIDE can also label `#SCROLL` and `#SPEED` changes, and the labels show by kind: the BPM labels follow `bpmGuide`, and `PlaySessionOptions.bpmGuideKinds` with `PlayScene.setBPMGuideKinds` turn the STOP, SCROLL and SPEED labels on live during a play, whether or not `bpmGuide` is on (`resolveShownGuideKinds`). Without `bpmGuideKinds`, STOPs follow `bpmGuide` as beatoraja's guide draws them.
+- be60b21: Add recording quality: `RecordingQuality` (`low`, `standard`, `high`, `very-high`), `RECORDING_QUALITIES`, `DEFAULT_RECORDING_QUALITY`, `describeRecordingQuality` and `resolveRecordingBitrates`, which scales the video bitrate by the canvas size and frame rate (within 1–80 Mbps) and picks the audio bitrate. `PlayScene.startRecording` takes a `quality`; `standard` keeps the bitrates recordings had (about 5.5 Mbps of video at 1280×720 and 192 kbps of audio).
+- 1075e93: Remove `PlaySessionOptions.judgedNoteDisplay` and `PlayScene.setJudgedNoteDisplay`: a judged note always stays until its time, as in LR2 and beatoraja.
+- 756f27b: Add footer shortcuts for play options and a PRACTICE button to Synesthesia's chart select screen. Step options in either direction or reset them individually. Show chart banners at the card’s full content width in landscape, and let the lane cover arrows repeat while held during gameplay. Hosts can handle practice requests through the optional select session callback.
+
+### Patch Changes
+
+- 0e069e9: Resize the built-in BGA monitor during NOW LOADING to fit the first video, even when the chart opens with a still image. Keep the monitor width steady when BGA cues change. The resize is shorter with reduced effects and skipped with effects off.
+- e5aa821: Show chart preparation progress in the Synesthesia and Plain gameplay loading bars while audio and BGA assets load, including keep-pitch audio processing and video conversion.
+- 04956c9: Show SOUND ONLY in the built-in skins' BGA monitor when a chart names a BGA but none of its images or videos loads, such as a Bemuse server's song whose package holds no BGA and serves no video. The monitor used to stay black. An LR2 skin's HAS_BGA op still follows the chart's BGA declaration.
+- 826efa2: Reduce the gap above the quick options in landscape Synesthesia and show one more chart row on the standard stage.
+- fbb1733: Reduce gameplay frame allocations by batching Synesthesia particles and gauge quads, reusing HUD styles and skin sprite data, and polling gamepads only while a mapped controller is connected.
+- 3bf03d9: The judge detail's milliseconds on the Plain and Synesthesia skins keep their place from hit to hit: the digits are drawn in fixed-width cells (tabular figures).
+- 227d15a: Paint the SUDDEN+, HIDDEN+ and LIFT covers opaque instead of 92 % black, with faint diagonal stripes that move with each cover's inner edge, in the skin's `gameplay.laneCover` look: Synesthesia's ember on deep space, Plain's grey on ink, and black with grey stripes for LR2 skins and skins that give none.
+- 1b03794: Use the recorded reversal activation for browser playback and reverse scrolling.
+- a71a561: Plain draws its bombs over the keys and the HUD, so a bomb's ring no longer loses its lower half behind the keys under the judgement line.
+- ecb1b24: Show PLAY and AUTO on the Plain select screen while the cursor is on a folder, drawn faint and taking no click, as on Synesthesia: they start nothing there. They used to disappear.
+- 189f406: Play a browser-native BGA video (`.mp4`, `.webm`, `.m4v`) when a chart names a container the browser cannot play (`.mpg`, `.wmv`, `.avi`, ...) and a file of the same name in a native container sits beside it, so the video starts without an ffmpeg.wasm transcode. A chart that names a native container, or a pack with no native copy, plays the declared file as before.
+- f41a901: Show the result screen when the player exits after a negative BPM reverses the chart, including when notes remain unjudged.
+  
+  Honor recorded automatic completion on replay and use decoded sample lengths for the autoplay song deadline.
+- 0c8bb34: Keep unavailable Bemuse server folders visible and dim their bars in the select screen until their charts can be opened.
+- 8d0a1ae: Synesthesia's bomb reticle cross now turns on a steady clock, once every 1.2 seconds, whether or not a bomb shows it: each bomb catches it at the angle it has reached, and bombs on screen together share it. It used to start upright with every bomb and make its own eased quarter turn.
+- 54e7a88: Center Synesthesia's 100-combo milestones on the BGA monitor in every layout that has one. A dark text outline keeps the count readable over bright video. Enable the effect in Synesthesia's skin settings, where it starts off.
+- 8bb3272: Distinguish Bemuse servers, difficulty tables, folders, and course types in the Synesthesia select list with icons and labels. Chart rows keep their difficulty level at the leading edge.
+- f3e7903: Draw PLAY and AUTO faint and take no click on the Synesthesia select screen while the cursor is on a folder, as PRACTICE is without a chart: they start nothing there.
+- 0b1107d: Play the Synesthesia and Plain skins on the narrow cabinet stage on tablet-shaped screens, so a 4:3 iPad shows the desktop play screen without letterbox bars. Double play and BATTLE put the 1P and 2P banks at the screen's edges with the BGA between them.
+  
+  Plain now shows the play mode and the judge ruleset in the band beside the stage band in double play and BATTLE, which it left empty.
+  
+  Plain sets a short judgement panel's counts (two players, about 92 px tall) in a grid of three columns and two rows, each name over its count, instead of six crowded rows.
+- Updated dependencies: `@be-music/player-skin-sdk@0.14.0`, `@be-music/player-ui@0.10.1`, `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/player-scene-model@0.11.0`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`, `@be-music/skin-lr2@0.7.6`, `@be-music/skin-beatoraja@0.8.2`
+
 ## 0.20.0
 
 ### Minor Changes
