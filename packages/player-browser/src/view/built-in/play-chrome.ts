@@ -260,8 +260,11 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
     autoplay: ctx.options.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
-    // The camera fills the BGA frame even on a chart without a BGA.
-    hasBGA: ctx.play.hasBGA || ctx.play.bgaCamera !== undefined || ctx.play.lrxBGA !== undefined,
+    // The camera fills the BGA frame even on a chart without a BGA; a BGA none of whose files loaded shows as none.
+    hasBGA:
+      (ctx.play.hasBGA && ctx.play.bgaMissing !== true) ||
+      ctx.play.bgaCamera !== undefined ||
+      ctx.play.lrxBGA !== undefined,
     nowMs,
     progressRatio: chartLengthSeconds > 0 ? Math.max(0, Math.min(1, seconds / chartLengthSeconds)) : 0,
     // The beat this frame already worked out for the same `seconds`.
