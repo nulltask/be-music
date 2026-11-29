@@ -85,6 +85,20 @@ test('leaves out a best record of zero and what a frame does not carry', () => {
   expect(resolveSkinlessGameplayChromeRuntime(chromeContext()).random1P).toBeUndefined();
 });
 
+test('shows a BGA none of whose files loaded as no BGA, so the monitor reads SOUND ONLY', () => {
+  const runtimeWith = (play: Record<string, unknown>) => {
+    const ctx = chromeContext();
+    Object.assign((ctx as unknown as { play: Record<string, unknown> }).play, play);
+    return resolveSkinlessGameplayChromeRuntime(ctx).hasBGA;
+  };
+  expect(runtimeWith({ hasBGA: true })).toBe(true);
+  expect(runtimeWith({ hasBGA: true, bgaMissing: false })).toBe(true);
+  expect(runtimeWith({ hasBGA: true, bgaMissing: true })).toBe(false);
+  expect(runtimeWith({ hasBGA: false })).toBe(false);
+  // The camera fills the frame whatever the chart's BGA did.
+  expect(runtimeWith({ hasBGA: true, bgaMissing: true, bgaCamera: {} })).toBe(true);
+});
+
 test('forwards a draw-local runtime without resolving or mutating it again', () => {
   const pool = () => ({ begin: vi.fn(), end: vi.fn() });
   const ctx = {

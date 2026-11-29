@@ -156,6 +156,8 @@ export interface PlayfieldRuntime {
   /** The replay ghost’s lane bank, when presented beside the live play. */
   readonly ghostSide?: '2P';
   readonly hasBGA: boolean;
+  /** The chart names a BGA, but none of its files loaded: the built-in skins' monitor shows SOUND ONLY. */
+  readonly bgaMissing?: boolean;
   /** The camera shown in the BGA frame in place of the chart's BGA (`PlayScene.setBGACamera`), when one is. */
   readonly bgaCamera?: BGAFeed | undefined;
   /** An LRX chart's composited BGA (`media/lrx-bga-compositor.ts`), shown when no camera is. */
