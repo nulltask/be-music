@@ -82,7 +82,7 @@ describe('resolvePlayLayoutMode', () => {
   test('auto follows the device', () => {
     expect(resolvePlayLayoutMode('auto', resolveDeviceProfile(desktop))).toBe('standard');
     expect(resolvePlayLayoutMode('auto', resolveDeviceProfile(phone))).toBe('touch');
-    expect(resolvePlayLayoutMode('auto', resolveDeviceProfile(tablet))).toBe('touch');
+    expect(resolvePlayLayoutMode('auto', resolveDeviceProfile(tablet))).toBe('standard');
   });
 
   test('an explicit pick wins on any device', () => {

@@ -77,7 +77,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * 1.5× until picked. Persisted in `localStorage`.
    */
   renderResolution: number;
-  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones / tablets). Persisted in `localStorage`. */
+  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones, desktop elsewhere). Persisted in `localStorage`. */
   playLayout: 'auto' | 'standard' | 'touch';
   /** Renderer: WebGL 2 (the default) or WebGPU. Persisted in `localStorage`; takes effect on the next load. */
   renderer: 'webgl' | 'webgpu';
@@ -87,6 +87,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * holds focus.
    */
   autoPauseOnBlur: boolean;
+  showFPS: boolean;
   /** Master volume in percent (0..100) over every sound the player makes, applied live and remembered across reloads. */
   masterVolume: number;
   /** Silence every sound while retaining the master volume setting. Persisted in localStorage. */
@@ -130,6 +131,8 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * would blow the memory budget — the transcode then silently falls back to the ffmpeg encode path.
    */
   bgaUseWebCodecs: boolean;
+  /** "Quality" of the BGA video transcode: the bitrate it spends (`low`, `standard`, `high`, `very-high`). */
+  bgaTranscodeQuality: import('@be-music/player-browser/recording').RecordingQuality;
   /**
    * Debug overlay — when true, every invisible / keysound note the chart authors on channels `3x` / `4x` paints as the
    * 9-keys POP green note (or a flat green bar fallback) in its assigned playable lane during gameplay. Useful for
@@ -141,15 +144,12 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   showInvisibleNotes: boolean;
   /**
-   * Single-note visibility after a judgement lands.
-   *
-   * - `'KEEP_SCROLLING'` (default) — a judged note stays until its own time, so one hit early keeps scrolling down to
-   *   the judgement line, as in LR2 and beatoraja.
-   * - `'HIDE'` — a judged note disappears the moment it is judged.
-   *
-   * Long notes are unaffected — they stay until their end.
+   * Guide: STOP, SCROLL and SPEED: labels on STOPs and on Be-Music's `#SCROLL` and `#SPEED` changes. Viewing
+   * preferences, live during a play; they change no record or replay. Guide: BPM is the play option `bpmGuide`.
    */
-  judgedNoteDisplay: 'KEEP_SCROLLING' | 'HIDE';
+  guideStop: boolean;
+  guideScroll: boolean;
+  guideSpeed: boolean;
   /**
    * The replay ghost shown with the play (`services/ghost.ts`): `'OFF'` (default), or the replay it plays — `'OWN_BEST'`
    * (the player's best on the chart), a replay slot, the Leaderboard's top run, or a picked replay file. Latched at song
@@ -395,8 +395,12 @@ export interface PlayerGUIState extends PlayTempoSettings {
   openFiles: () => void;
   /** "Video format": the container and codec of recordings, as `mp4/avc` / `webm/vp9` (`recording-format-choice.ts`). */
   recordingFormat: string;
-  /** Triggered by clicking the GUI's record toggle. */
-  record: () => void;
+  /** "Video quality": the bitrates recordings are made at (`low`, `standard`, `high`, `very-high`). */
+  recordingQuality: import('@be-music/player-browser/recording').RecordingQuality;
+  /** Automatically records each play and its result. */
+  recordGameplay: boolean;
+  /** Seconds of recorded result after the entrance animation. */
+  recordingResultSeconds: number;
   /** Triggered by clicking the GUI's "Screenshot" button. Captures the Pixi stage at its native size. */
   screenshot: () => void;
 }

@@ -1,7 +1,9 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
+import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
 import { playerText } from '../player-copy.ts';
+import { readStoredSelectPosition, storeSelectPosition } from '../select-position-storage.ts';
 import { BGACameraService } from '../services/bga-camera.ts';
 import { requestPlayerWindowClose } from '../ui/close-window.ts';
 import { DialogPauseController } from '../ui/dialog-pause.ts';
@@ -44,7 +46,7 @@ import { showPlayOptionMismatch } from '../ui/play-option-mismatch.ts';
 import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
-import { captureScreenshot, finalizeRecordingIfActive, toggleRecording } from '../recording-controller.ts';
+import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
 import type { PlayerGUIState, PlayerScene, PlayerWebElements, SkinFamilyOverride } from '../types.ts';
 import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
@@ -110,14 +112,12 @@ export class PlayerWebApp {
   private readonly fpsOverlay = createFpsOverlay(
     document.querySelector<HTMLElement>('#fps-overlay') ?? document.createElement('div'),
   );
-  private readonly chartDiagnostics = createChartDiagnosticsPanel(
-    document.querySelector<HTMLElement>('#chart-diagnostics') ?? document.createElement('div'),
-  );
+  private readonly chartDiagnostics = createChartDiagnosticsPanel();
   /** Mounting {@link sceneHost} on the page, started as the first scene shows (`mountStage`). */
   private stageMount: Promise<void> | undefined;
   /**
-   * The one owner of the scene on the stage (ADR 0006): every transition finalizes a video recording in progress, hands
-   * the stage to the next scene (the one showing exits as it enters) and then disposes the scene that left, unless it is
+   * The scene router (ADR 0006) hands the stage to the next scene (the one showing exits as it enters) and disposes
+   * the scene that left once its recording finishes, unless it is
    * the select scene, which it keeps across a decide, play and result. Transitions run one at a time, and a scene made
    * for a navigation a newer one replaced is disposed instead of shown.
    */
@@ -127,6 +127,8 @@ export class PlayerWebApp {
         if (role === 'decide' || role === 'play') this.library.pauseBackgroundRefresh();
         await this.mountStage();
         this.chartDiagnostics.show();
+        // The dock shows only the panels that belong to the screen coming in (`ui/auxiliary-dock.ts`).
+        setAuxiliaryDockScreen(role ?? 'start');
         await this.sceneHost.setScene(scene);
         // The quick options belong to choosing a chart and playing it.
         this.optionsDialog?.setQuickOptionsShown(role === 'select' || role === 'play');
@@ -137,7 +139,10 @@ export class PlayerWebApp {
         this.replaySlotsPanel.hide();
       },
     },
-    recorder: { finalize: () => finalizeRecordingIfActive(this.recording.deps()) },
+    recorder: {
+      finalize: () => finalizeRecordingIfActive(this.recording.deps()),
+      prepareResult: (play) => this.recording.prepareResult(play.recording),
+    },
     // A navigation the scenes did not ask for (a drop, a skin or theme change, files or a replay loaded) ends the
     // course run, so the next single play is not taken for its next stage.
     onInterrupt: () => {
@@ -234,7 +239,7 @@ export class PlayerWebApp {
   private compressorMode: 'split' | 'legacy' = 'split';
   /**
    * GUI state object the Tweakpane controllers read / write. Held on the instance so the GUI build code and the runtime
-   * handlers (`toggleRecording` etc.) share a single source of truth — programmatic updates go through `state.foo = …`
+   * handlers share a single source of truth — programmatic updates go through `state.foo = …`
    * + `controller.updateDisplay()`.
    */
   private readonly guiState: PlayerGUIState;
@@ -316,9 +321,6 @@ export class PlayerWebApp {
       actions: {
         openFolder: () => void this.dropTarget.openFolder(),
         openFiles: () => this.elements.filesInput.click(),
-        record: () => {
-          void toggleRecording(this.recording.deps());
-        },
         screenshot: () => {
           void captureScreenshot(this.recording.deps());
         },
@@ -331,10 +333,10 @@ export class PlayerWebApp {
     });
     this.recording = new RecordingService({
       sceneHost: this.sceneHost,
-      recordController: () => this.optionsDialog.recordController,
       activeGameplay: () => this.gameplayView?.recording,
       settings: this.guiState,
       setStatus: (text) => this.status.set(text),
+      setRecordingSettingsLocked: (locked) => this.optionsDialog.setRecordingSettingsLocked(locked),
     });
     // Every sound plays through the master volume; start from the remembered level and mute state.
     setMasterVolume(this.guiState.muted ? 0 : this.guiState.masterVolume / 100);
@@ -485,6 +487,7 @@ export class PlayerWebApp {
       unlockReplayOptions: () => this.unlockReplayOptions(),
     });
     this.optionsDialog = new OptionsDialog(this.optionsDialogDeps());
+    this.fpsOverlay.setShown(this.guiState.showFPS);
     this.beatorajaSkinOptions = new BeatorajaSkinOptionsPanel(this.beatorajaSkinOptionsDeps());
     this.selectRoute = new SelectRoute({
       controls: () => controlSettingsOf(this.guiState),
@@ -528,16 +531,15 @@ export class PlayerWebApp {
             this.optionsDialog.refreshPlayOptionControllers();
           },
           tempo: () => ({
-            percent: this.guiState.tempoEnabled ? this.guiState.tempoPercent : 0,
+            enabled: this.guiState.tempoEnabled,
+            percent: this.guiState.tempoPercent,
             pitchMode: this.guiState.tempoPitchMode,
             stretchAlgorithm: this.guiState.tempoStretchAlgorithm,
           }),
-          // As the Options dialog's Tempo page: a tempo other than 0 turns the tempo on; kept and saved.
-          setTempo: ({ percent, pitchMode }) => {
-            if (percent !== undefined) {
-              this.guiState.tempoPercent = percent;
-              this.guiState.tempoEnabled = percent !== 0;
-            }
+          // As the Options dialog's Tempo page, its Enabled switch included; kept and saved.
+          setTempo: ({ enabled, percent, pitchMode }) => {
+            if (enabled !== undefined) this.guiState.tempoEnabled = enabled;
+            if (percent !== undefined) this.guiState.tempoPercent = percent;
             if (pitchMode !== undefined) this.guiState.tempoPitchMode = pitchMode;
             storePlayTempoSettings(this.guiState);
             this.optionsDialog.refreshPlayOptionControllers();
@@ -643,6 +645,7 @@ export class PlayerWebApp {
       testHook: this.testHook,
       recordingDeps: () => this.recording.deps(),
       setRecordingFilenameBase: (base) => this.recording.setFilenameBase(base),
+      setStatus: (text) => this.status.set(text),
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
       unlockReplayOptions: () => this.unlockReplayOptions(),
@@ -682,6 +685,7 @@ export class PlayerWebApp {
       settings: this.guiState,
       ghostReplayFile: this.ghostReplayFile,
       sceneHost: this.sceneHost,
+      showFPSOverlay: (shown) => this.fpsOverlay.setShown(shown),
       silentMode: this.silentMode,
       bgaCamera: this.bgaCamera,
       leaderboard: this.leaderboard,
@@ -791,11 +795,20 @@ export class PlayerWebApp {
       await this.library
         .finishStartupCache()
         .catch((error: unknown) => console.warn('Library cache setup failed', error));
+      // The first screen opens where the last visit left, over the library the caches listed.
+      this.lastSelectNavigation ??= readStoredSelectPosition();
       await this.showSelect();
       startRefresh();
     });
     // A page put away (closed, or into the back/forward cache) keeps no decoded samples for a retry.
     window.addEventListener('pagehide', () => this.audio.chartSamples.release());
+    // The select screen's position, for the next visit: kept as the page is put away or hidden (a mobile browser may
+    // discard a hidden page without a pagehide). A place a drop or a play set for the next showing wins over the screen's.
+    const keepSelectPosition = () => storeSelectPosition(this.lastSelectNavigation ?? this.selectView?.snapshot());
+    window.addEventListener('pagehide', keepSelectPosition);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') keepSelectPosition();
+    });
 
     // The Options dialog's file pickers, and files dragged onto the page.
     this.dropTarget.wire();
@@ -839,7 +852,10 @@ export class PlayerWebApp {
         openHelpModal();
       } else if (actions.is('global.fps', event)) {
         event.preventDefault();
-        this.fpsOverlay.toggle();
+        this.guiState.showFPS = !this.guiState.showFPS;
+        this.fpsOverlay.setShown(this.guiState.showFPS);
+        this.optionsDialog.fpsOverlayController?.refresh();
+        this.optionsDialog.scheduleSettingsSave();
       } else if (actions.is('global.fullscreen', event)) {
         event.preventDefault();
         void toggleFullscreen(playerFullscreenElement(document));

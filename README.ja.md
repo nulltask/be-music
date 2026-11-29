@@ -58,6 +58,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/shared-utils`](./packages/shared-utils/README.ja.md): 全パッケージで再利用する汎用ユーティリティ。browser-safe な core helper と Node 向け helper は狭い subpath export で分けています
 - [`@be-music/chart-parser`](./packages/chart-parser/README.ja.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON のパーサ
 - [`@be-music/chart-writer`](./packages/chart-writer/README.ja.md): JSON から `.bms` / `.bmson` への文字列化
+- [`@be-music/audio-sample`](./packages/audio-sample/README.ja.md) は譜面の音声サンプルを解決し、ステレオ PCM に変換します。
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.ja.md): 譜面をレンダリングして `.wav` / `.aiff` を出力
 - [`@be-music/player-engine`](./packages/player-engine/README.ja.md): 規則と再生 engine を共有する package。1 つのプレイループ（手動・AUTO・リプレイ）、判定、score、gauge とクリアランプ、自己ベスト、コースの実行と NONSTOP、リプレイの形式、ホストが差し込む runtime 契約
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.ja.md): Node 用の音声セッション、サンプルデコード、PCM 出力を提供するホストアダプター
@@ -72,6 +73,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/app-leaderboard`](./packages/app-leaderboard/README.ja.md): Cloudflare Workers で動く private な Leaderboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Leaderboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
+- [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.ja.md): 共通の OIDC クライアント、サービスセッション、API トークン検証
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
 - [`@be-music/chart-editor`](./packages/chart-editor/README.ja.md): CLI エディタ (インポート・編集・エクスポート)
@@ -104,16 +106,21 @@ flowchart TD
     tui["player-terminal"]
     nodeaudio["player-node-audio"]
     lb["app-leaderboard"]
+    dashboard["app-dashboard"]
     web["player-browser"]
     app["app-play"]
   end
 
   chart-writer --> editor
   parser --> player
-  renderer --> nodeaudio
+  chart --> sample["audio-sample"] --> renderer
+  sample --> nodeaudio
+  renderer --> tui
   player --> scene
   player --> nodeaudio --> tui
   player --> lb
+  avatar["service-avatar"] --> lb
+  avatar --> dashboard
   scene --> sdk
   scene --> lr2 --> beatoraja
   sdk --> ui --> web
@@ -144,6 +151,16 @@ pnpm run test
 ```
 
 ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーでコースのブラウザ確認を Playwright で端から端まで実行します（数分かかるため `pnpm run test` には含めていません）。[docs/player-web.ja.md#ブラウザー検証](docs/player-web.ja.md#ブラウザー検証) を参照してください。
+
+依存関係のインストール後に `pnpm exec playwright install chromium` を実行してください。`pnpm run test` と `pnpm run test:coverage` は、DOM テストを Vitest Browser Mode で Chromium 上で実行します。
+
+### テストカバレッジ
+
+[HTML カバレッジレポート](https://test-coverage.be-music.workers.dev/) では、ファイル別のカバレッジをブラウザで確認できます。CI は `devel` のレポートを Cloudflare の専用 Worker に公開します。メンテナーは CI を手動で実行する際に **Publish this run's HTML coverage report** を選んで公開することもできます。
+
+特定の実行結果を見るには、[GitHub Actions の CI](https://github.com/nulltask/be-music/actions/workflows/ci.yml) の **Summary** で集計を確認するか、`test-coverage` から HTML と LCOV をダウンロードしてください。しきい値を下回った場合も、アーカイブは30日間保存されます。
+
+ローカルで同じレポートを取得するには、`pnpm run test:coverage` を実行し、`coverage/index.html` を開いてください。
 
 ## package ごとの release
 

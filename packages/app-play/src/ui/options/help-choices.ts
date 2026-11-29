@@ -357,13 +357,6 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     'Effect 1P': LANE_COVERS,
     'Effect 2P': LANE_COVERS,
-    'Judged notes': [
-      [
-        'Keep until its time (LR2)',
-        'A note hit early keeps scrolling to the judge line, as in LR2 and beatoraja (default).',
-      ],
-      ['Hide on judge', 'A note disappears the moment it is judged.'],
-    ],
     'Judge detail (built-in skins)': [
       ['OFF', 'Shows no timing above the judgment (default).'],
       ['FAST / SLOW', 'Words an early press FAST and a late one SLOW; a PGREAT shows nothing.'],
@@ -413,7 +406,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['WebGPU', 'For the GPUs it suits; falls back to WebGL 2 where the browser cannot start it.'],
     ],
     'Play layout': [
-      ['Auto', 'Picks the touch layout on phones and tablets, the desktop one elsewhere.'],
+      ['Auto', 'Picks the touch layout on phones, the desktop one elsewhere (a tablet included).'],
       ['Desktop', 'The standard layout.'],
       ['Touch', 'Equal-width lanes across the stage to tap, a slightly lower judge line and no BGA.'],
     ],

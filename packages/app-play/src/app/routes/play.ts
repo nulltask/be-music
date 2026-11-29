@@ -47,7 +47,7 @@ import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
 import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import { allowsLiveTempo, describePlayingStatus, tempoPercentFromTempo } from '../../play-tempo-settings.ts';
-import { startArmedRecording, type RecordingDeps } from '../../recording-controller.ts';
+import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
@@ -164,10 +164,11 @@ export interface PlayRouteDeps {
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
   /** `window.__beMusicTest`, when installed: the replay of a stage that shows no result. */
   readonly testHook: Pick<TestHookRecorder, 'recordReplay'> | undefined;
-  /** The video recording's deps: a recording armed on the select screen starts with the play. */
+  /** The video recording's deps: automatic recording starts with the play. */
   readonly recordingDeps: () => RecordingDeps;
   /** Names the next saved recording after the chart. */
   readonly setRecordingFilenameBase: (base: string) => void;
+  readonly setStatus: (text: string) => void;
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
@@ -238,6 +239,7 @@ export class PlayRoute {
   private readonly testHook: PlayRouteDeps['testHook'];
   private readonly recordingDeps: PlayRouteDeps['recordingDeps'];
   private readonly setRecordingFilenameBase: PlayRouteDeps['setRecordingFilenameBase'];
+  private readonly setStatus: PlayRouteDeps['setStatus'];
   private readonly setPlayStatus: PlayRouteDeps['setPlayStatus'];
   private readonly lockReplayOptionsForPlay: PlayRouteDeps['lockReplayOptionsForPlay'];
   private readonly unlockReplayOptions: PlayRouteDeps['unlockReplayOptions'];
@@ -274,6 +276,7 @@ export class PlayRoute {
     this.testHook = deps.testHook;
     this.recordingDeps = deps.recordingDeps;
     this.setRecordingFilenameBase = deps.setRecordingFilenameBase;
+    this.setStatus = deps.setStatus;
     this.setPlayStatus = deps.setPlayStatus;
     this.lockReplayOptionsForPlay = deps.lockReplayOptionsForPlay;
     this.unlockReplayOptions = deps.unlockReplayOptions;
@@ -349,6 +352,7 @@ export class PlayRoute {
     { kit, beatorajaPlay }: ResolvedPlayKit,
     overrides: {
       autoPlay?: boolean;
+      practice?: boolean;
       replay?: BeMusicReplay;
       chartHashes?: ChartFileHashes;
       courseStage?: CourseStagePlay;
@@ -365,9 +369,10 @@ export class PlayRoute {
       ...(overrides.nonstop !== undefined ? { nonstop: overrides.nonstop } : {}),
     };
     // "Play without practice" on the PRACTICE bar picker plays the chart as a regular play, leaving PRACTICE on.
-    const playOptions = this.practiceSkipped?.(chartEntry)
-      ? { ...this.playOptions.current, practice: false }
-      : this.playOptions.current;
+    const playOptions = {
+      ...this.playOptions.current,
+      practice: !this.practiceSkipped?.(chartEntry) && (overrides.practice ?? this.playOptions.current.practice),
+    };
     const replay = overrides.replay;
     const courseStage = overrides.courseStage;
     const nonstop = overrides.nonstop;
@@ -545,7 +550,7 @@ export class PlayRoute {
         if (practicing) {
           // The play loops its range in place until ESC (#949), so it only finishes when its judge cannot go back to
           // the start; it is then made again, as the range would play again from beatoraja's practice setup.
-          void this.playChart(chartEntry, playAgainOverrides({ autoPlay, replay }));
+          void this.playChart(chartEntry, { ...playAgainOverrides({ autoPlay, replay }), practice: true });
           return;
         }
         if (replay === undefined && courseStage === undefined && nonstop === undefined)
@@ -614,7 +619,10 @@ export class PlayRoute {
           return;
         }
         // A single chart plays again as it was played: AUTO stays AUTO, a replay stays a replay (`playAgainOverrides`).
-        void this.playChart(chartEntry, playAgainOverrides({ autoPlay, replay }));
+        void this.playChart(chartEntry, {
+          ...playAgainOverrides({ autoPlay, replay }),
+          ...(practicing ? { practice: true } : {}),
+        });
       },
     };
     const { onExit, onChartFinished, onRestart, onHiSpeedChange, onTempoChange } = callbacks;
@@ -720,6 +728,7 @@ export class PlayRoute {
     chartEntry: LibraryChart,
     overrides: {
       autoPlay?: boolean;
+      practice?: boolean;
       replay?: BeMusicReplay;
       courseStage?: CourseStagePlay;
       nonstop?: NonstopPlay;
@@ -784,21 +793,23 @@ export class PlayRoute {
     try {
       if (!(await this.router.prepare(view, { token }))) return;
     } catch (error) {
-      if (!(error instanceof PlayOptionMismatchError)) throw error;
-      // The chart cannot be played with the selected options: say which, and go back to select to change them.
+      if (!this.router.isCurrent(token)) return;
       if (overrides.courseStage !== undefined || overrides.nonstop !== undefined) this.courses.abandonRun();
+      if (!(error instanceof PlayOptionMismatchError)) {
+        this.selectRoute.endAutoPlaylist();
+        this.setStatus(`Could not load ${chartEntry.title}. ${error instanceof Error ? error.message : String(error)}`);
+        await this.showSelect();
+        return;
+      }
+      // The chart cannot be played with the selected options: say which, and go back to select to change them.
       this.setPlayStatus(`Cannot play ${chartEntry.title} with ${error.options.join(', ')}`);
       this.showPlayOptionMismatch(error.options, () => {
         if (this.router.isCurrent(token)) void this.showSelect();
       });
       return;
     }
+    startAutomaticRecording(this.recordingDeps());
     view.start();
-    // Consume the "user pressed Record on the select screen" flag now that gameplay is prepared — `startRecording`
-    // requires the gameplay AudioContext to exist, which only happens after `prepare`. Failing here is non-fatal: the
-    // select-screen click already nudged the user that capture would start; if it doesn't (codec missing / no
-    // MediaRecorder), the surfaced error replaces the armed status without breaking gameplay.
-    startArmedRecording(this.recordingDeps());
   }
 
   /**

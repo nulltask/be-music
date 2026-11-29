@@ -22,7 +22,12 @@ import type { Application, Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { logger } from '../../logger.ts';
 import { GameplayRecorder, type GameplayRecorderResult } from '../../recording/gameplay-recorder.ts';
-import type { RecordingFormat } from '../../recording/recording-format.ts';
+import {
+  DEFAULT_RECORDING_QUALITY,
+  resolveRecordingBitrates,
+  type RecordingFormat,
+  type RecordingQuality,
+} from '../../recording/recording-format.ts';
 import {
   sanitizeBusVolume,
   type AudioBusChannel,
@@ -67,7 +72,14 @@ import {
   trackPlayKey,
   togglePause,
 } from './play-input.ts';
-import { decodePlayAudio, disposeBGAVideos, disposePlayAudio, openPlayAudio, prepareBGA } from './play-media.ts';
+import {
+  decodePlayAudio,
+  disposeBGAVideos,
+  disposePlayAudio,
+  hasLoadedBGA,
+  openPlayAudio,
+  prepareBGA,
+} from './play-media.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -177,6 +189,7 @@ export class PlaySession extends PlaySessionState {
     this.source = source;
     // Hidden until {@link start} fires, so a play shown before it begins draws nothing of it yet.
     this.shown = false;
+    this.loadProgress = 0;
     this.assetsLoading = true;
     try {
       prepareChart(this, chartEntry);
@@ -194,7 +207,18 @@ export class PlaySession extends PlaySessionState {
     await this.theme.prepareView?.();
     if (this.disposed) return;
     // The graph opens now, so the play has its AudioContext when load returns (a recording starts on it).
-    const samplesDecoded = openPlayAudio(this) ? decodePlayAudio(this) : Promise.resolve();
+    this.loadProgress = 0.1;
+    const samplesDecoded = openPlayAudio(this)
+      ? decodePlayAudio(
+          this,
+          (fraction) => {
+            this.loadProgress = 0.1 + 0.4 * fraction;
+          },
+          (fraction) => {
+            this.loadProgress = 0.5 + 0.19 * fraction;
+          },
+        )
+      : Promise.resolve();
     if (this.entered) {
       // Nothing covers this play's load: its intro runs while the samples decode, and START holds the chart until they
       // are in, so the wait is the longer of the two instead of both.
@@ -210,6 +234,7 @@ export class PlaySession extends PlaySessionState {
       this.assetsReadyPromise = this.loadAfterSamples();
     }
     void this.assetsReadyPromise.then(() => {
+      this.loadProgress = 1;
       this.assetsLoading = false;
     });
   }
@@ -220,8 +245,12 @@ export class PlaySession extends PlaySessionState {
     this.samplesDecoded = true;
     // Build the engine while BGA and the skin intro are still loading; START opens its chart gate.
     launchSharedEngine(this);
-    this.bgaReadyPromise = prepareBGA(this).catch((error) => {
+    this.loadProgress = 0.7;
+    this.bgaReadyPromise = prepareBGA(this, (fraction) => {
+      this.loadProgress = 0.7 + 0.25 * fraction;
+    }).catch((error) => {
       log.warn('BGA preload failed; continuing without it', error);
+      this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
     });
     // The ghost's replay is read and simulated while the BGA loads; the chart waits for both.
     return Promise.all([this.bgaReadyPromise, prepareGhost(this)]).then(() => undefined);
@@ -286,10 +315,16 @@ export class PlaySession extends PlaySessionState {
     // The `start()` invocation we belong to — captured so the gate handlers below can detect a dispose-and-re-mount and
     // bail out instead of mutating a fresh play's state.
     const sceneEpoch = this.sceneStartTime;
-    // The samples (on a play that decodes through its intro) and the BGA.
-    const bgaReady = this.assetsReadyPromise ?? Promise.resolve();
-    // LOAD END gate — both the configured load-end delay AND the BGA preload need to finish.
     const isCurrent = () => !this.disposed && !this.exiting && this.sceneStartTime === sceneEpoch;
+    const bgaReady = (this.assetsReadyPromise ?? Promise.resolve()).then(async () => {
+      if (!isCurrent()) return;
+      const layoutReady = this.theme.beginLoadingLayout?.();
+      if (layoutReady === undefined) return;
+      this.assetsLoading = true;
+      await layoutReady;
+      if (isCurrent()) this.assetsLoading = false;
+    });
+    // LOAD END waits for the assets and any loading layout animation.
     if (inputStartOffsetMs !== undefined) {
       void this.delaySceneStage(inputStartOffsetMs).then(() => {
         if (isCurrent()) this.theme.moment({ kind: 'input-start', at: this.playClock() });
@@ -388,7 +423,7 @@ export class PlaySession extends PlaySessionState {
 
   /**
    * Leaves the play the way Escape does: the theme's fade-out runs, then the host's `onExit` fires. Once every note is
-   * judged it finishes the play instead, and the result shows (`finishPlayOnExit`).
+   * judged or the chart has reversed, it finishes the play and shows the result (`finishPlayOnExit`).
    */
   public requestExit(): void {
     if (finishPlayOnExit(this)) return;
@@ -503,7 +538,7 @@ export class PlaySession extends PlaySessionState {
    * Idempotent in the sense that calling while a recording is already active is a no-op (`isRecording()` is the
    * canonical gate hosts should check).
    */
-  public startRecording(options: { format?: RecordingFormat } = {}): void {
+  public startRecording(options: { format?: RecordingFormat; quality?: RecordingQuality } = {}): void {
     if (this.recorder?.isActive()) return;
     if (!this.host || !this.audioContext || !this.audioBus) {
       throw new Error('PlaySession.startRecording: gameplay audio is not ready yet');
@@ -511,8 +546,17 @@ export class PlaySession extends PlaySessionState {
     // Recreate the recorder per session — instances are one-shot by design (chunk buffer + audio tap lifecycle), so the
     // host gets a clean blob on every start.
     const host = this.host;
+    const canvas = host.app.canvas;
+    // The quality's bitrates for the frames the recorder takes: the canvas at its own size, at the recorder's 60 fps.
+    const bitrates = resolveRecordingBitrates(options.quality ?? DEFAULT_RECORDING_QUALITY, {
+      width: canvas.width,
+      height: canvas.height,
+      fps: 60,
+    });
     this.recorder = new GameplayRecorder({
-      canvas: host.app.canvas,
+      canvas,
+      captureFade: true,
+      ...bitrates,
       subscribeFrame: (onFrame) => host.onAfterRender(onFrame),
       audioContext: this.audioContext,
       audioOutput: this.audioBus.outputNode,
@@ -534,6 +578,10 @@ export class PlaySession extends PlaySessionState {
 
   public isRecording(): boolean {
     return this.recorder?.isActive() ?? false;
+  }
+
+  public fadeOutRecording(durationMs: number): void {
+    this.recorder?.fadeOut(durationMs);
   }
 
   /**
@@ -639,12 +687,14 @@ export class PlaySession extends PlaySessionState {
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
     this.timingResolver = undefined;
+    this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };
     this.laneChannels = [];
     this.laneX.clear();
     this.poorBGAFallbackKey = undefined;
     this.poorBGAFallbackUntilSeconds = Number.POSITIVE_INFINITY;
     this.hasBGA = false;
+    this.bgaMissing = false;
     this.bgaReadyPromise = undefined;
     this.assetsReadyPromise = undefined;
     this.ghost = undefined;
@@ -713,9 +763,9 @@ export class PlaySession extends PlaySessionState {
     const resolver = this.timingResolver;
     if (!resolver) return undefined;
     // `displayBPMAtBeat`: a negative `#BPMxx` reads as |trunc(BPM)|, LR2's int NOWBPM.
-    return resolver.displayBPMAtBeat(
-      this.currentBeat(Math.min(seconds, resolver.reversal?.seconds ?? Number.POSITIVE_INFINITY)),
-    );
+    if (resolver.reversal && seconds >= resolver.reversal.seconds && resolver.reversalDisplayBPM !== undefined)
+      return resolver.reversalDisplayBPM;
+    return resolver.displayBPMAtBeat(this.forwardBeat(seconds));
   }
 
   /**
@@ -738,7 +788,7 @@ export class PlaySession extends PlaySessionState {
     // post-reversal |BPM| and pauses through post-reversal STOPs. Every display consumer — renderNotes, measure
     // lines, beatPhase — funnels through this method, so mirroring here covers them all; the forward beat underneath
     // keeps `beatAtSeconds`'s monotonic stop-window cursor intact.
-    const reversal = this.timingResolver?.reversal;
+    const reversal = this.engineFrame ? this.engineFrame.reversalActivation : this.timingResolver?.reversal;
     const forward = this.forwardBeat(seconds);
     // CONSTANT mirrors LR2's converted 150-BPM position, then maps back to a beat for every view.
     if (

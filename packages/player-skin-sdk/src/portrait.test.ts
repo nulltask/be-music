@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { resolveGameplayLayout } from './layout.ts';
+import { cabinetStage, narrowCabinetStage } from './cabinet.ts';
 import {
+  NARROW_STAGE_MAX_ASPECT,
   PORTRAIT_PLAYFIELD,
   TALL_STAGE_BGA,
   TALL_STAGE_HEIGHT,
@@ -11,6 +13,7 @@ import {
   resolveFluidStageSize,
   resolvePortraitLaneLayout,
   resolveStageOrientation,
+  supportsNarrowLayout,
   supportsPortraitLayout,
   tallStage,
 } from './portrait.ts';
@@ -72,6 +75,49 @@ describe('resolveBeMusicStage', () => {
     expect(resolveBeMusicStage(skin, PHONE, { laneChannels: SP7, playVariant: '7' })).toBe(tallStage);
     expect(resolveBeMusicStage(skin, PHONE, { laneChannels: DP14, playVariant: '14' })).toBe(wideStage);
     expect(resolveBeMusicStage(skin, PHONE, { playVariant: '48' })).toBe(wideStage);
+  });
+});
+
+describe('resolveBeMusicStage with a narrow stage', () => {
+  const skin = { stage: cabinetStage, narrowStage: narrowCabinetStage, portraitStage: tallStage };
+  const SP7_CHART = { laneChannels: SP7, playVariant: '7' as const };
+  const IPAD = { width: 1180, height: 820 };
+
+  it('plays single play on the narrow stage, sized to a screen nearer 4:3 than 16:9', () => {
+    expect(resolveBeMusicStage(skin, { width: 1024, height: 768 }, SP7_CHART)).toMatchObject({ width: 640 });
+    expect(resolveBeMusicStage(skin, IPAD, SP7_CHART)).toMatchObject({ width: 691, height: 480 });
+    expect(resolveBeMusicStage(skin, { width: 1180, height: 745 }, SP7_CHART)).toMatchObject({ width: 760 });
+    expect(resolveBeMusicStage(skin, IPAD, { laneChannels: PMS9, playVariant: '9' })).toMatchObject({ width: 691 });
+  });
+
+  it('keeps the 16:9 stage from 16:10 on, and for screens other than gameplay', () => {
+    expect(resolveBeMusicStage(skin, { width: 1600, height: 1000 }, SP7_CHART)).toBe(cabinetStage);
+    expect(resolveBeMusicStage(skin, { width: 1920, height: 1080 }, SP7_CHART)).toBe(cabinetStage);
+    expect(resolveBeMusicStage(skin, IPAD)).toBe(cabinetStage);
+    expect(1600 / 1000).toBe(NARROW_STAGE_MAX_ASPECT);
+  });
+
+  it('plays double play on it too, and keeps the 16:9 stage for the touch layout and the keyboard modes', () => {
+    expect(resolveBeMusicStage(skin, IPAD, { ...SP7_CHART, layoutMode: 'touch' })).toBe(cabinetStage);
+    expect(resolveBeMusicStage(skin, IPAD, { ...SP7_CHART, layoutMode: 'standard' })).toMatchObject({ width: 691 });
+    expect(resolveBeMusicStage(skin, IPAD, { laneChannels: DP14, playVariant: '14' })).toMatchObject({ width: 691 });
+    expect(resolveBeMusicStage(skin, IPAD, { playVariant: '24' })).toBe(cabinetStage);
+    expect(resolveBeMusicStage(skin, IPAD, { playVariant: '48' })).toBe(cabinetStage);
+  });
+
+  it('leaves a portrait screen to the portrait stage and a skin without one on its stage', () => {
+    expect(resolveBeMusicStage(skin, { width: 820, height: 1180 }, SP7_CHART)).toBe(tallStage);
+    expect(resolveBeMusicStage({ stage: cabinetStage }, IPAD, SP7_CHART)).toBe(cabinetStage);
+  });
+
+  it('fits single and double play, not the keyboard modes', () => {
+    expect(supportsNarrowLayout(SP7, '7')).toBe(true);
+    expect(supportsNarrowLayout(PMS9, '9')).toBe(true);
+    expect(supportsNarrowLayout(DP14, '14')).toBe(true);
+    expect(supportsNarrowLayout(undefined, '24')).toBe(false);
+    expect(supportsNarrowLayout(undefined, '48')).toBe(false);
+    expect(supportsNarrowLayout(DP14)).toBe(true);
+    expect(supportsNarrowLayout(Array.from({ length: 24 }, (_, index) => String(index)))).toBe(false);
   });
 });
 

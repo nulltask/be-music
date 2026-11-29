@@ -30,7 +30,13 @@ import {
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { parseStoredHiSpeed, HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
 import { parseStoredPlayTempoSettings, PLAY_TEMPO_STORAGE_KEY, type PlayTempoSettings } from './play-tempo-settings.ts';
-import { parseRecordingFormatKey, recordingFormatKey } from './recording-format-choice.ts';
+import {
+  parseRecordingFormatKey,
+  parseRecordingQuality,
+  recordingFormatKey,
+  RECORDING_RESULT_MAX_SECONDS,
+} from './recording-format-choice.ts';
+import type { RecordingQuality } from '@be-music/player-browser/recording';
 import { parseStoredRenderResolution, RENDER_RESOLUTION_STORAGE_KEY } from './render-resolution.ts';
 import { parseStoredReplayView, REPLAY_VIEW_STORAGE_KEY } from './replay-view-settings.ts';
 import { parseStoredSkinSettings, serializeStoredSkinSettings, type StoredSkinSettingValue } from './skin-settings.ts';
@@ -67,6 +73,7 @@ type PlayLayout = PlayerGUIState['playLayout'];
 export interface OptionSettings {
   autoPlay: boolean;
   autoPauseOnBlur: boolean;
+  showFPS: boolean;
   peakGain: boolean;
   compressor: boolean;
   compressorKey: boolean;
@@ -74,8 +81,11 @@ export interface OptionSettings {
   compressorMaster: boolean;
   bgaResizeMaxEdgePx: number;
   bgaUseWebCodecs: boolean;
+  bgaTranscodeQuality: RecordingQuality;
   showInvisibleNotes: boolean;
-  judgedNoteDisplay: PlayerGUIState['judgedNoteDisplay'];
+  guideStop: boolean;
+  guideScroll: boolean;
+  guideSpeed: boolean;
   ghost: PlayerGUIState['ghost'];
   ghostMode: PlayerGUIState['ghostMode'];
   autoSaveReplay: boolean;
@@ -227,6 +237,9 @@ export interface OptionSettings {
   playLayout: PlayLayout;
   renderer: PlayerGUIState['renderer'];
   recordingFormat: string;
+  recordGameplay: boolean;
+  recordingResultSeconds: number;
+  recordingQuality: RecordingQuality;
   workerCount: number;
   compressorTuning: Record<TunableCompressor, CompressorTuning>;
   skinSettings: Record<string, Record<string, StoredSkinSettingValue>>;
@@ -345,13 +358,36 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   // The settings this document was saved with default to LR2 rules, as a fresh visit does.
   const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
   assign(settings, 'autoPlay', booleanOf(raw.autoPlay));
+  assign(settings, 'recordGameplay', booleanOf(raw.recordGameplay));
+  if (
+    typeof raw.recordingResultSeconds === 'number' &&
+    Number.isInteger(raw.recordingResultSeconds) &&
+    raw.recordingResultSeconds >= 0 &&
+    raw.recordingResultSeconds <= RECORDING_RESULT_MAX_SECONDS
+  ) {
+    settings.recordingResultSeconds = raw.recordingResultSeconds;
+  }
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
+  assign(settings, 'showFPS', booleanOf(raw.showFPS));
   assign(settings, 'peakGain', booleanOf(raw.peakGain));
   assign(settings, 'compressor', booleanOf(raw.compressor));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
   assign(settings, 'compressorMaster', booleanOf(raw.compressorMaster));
   assign(settings, 'showInvisibleNotes', booleanOf(raw.showInvisibleNotes));
+  if (
+    typeof raw.bgaTranscodeQuality === 'string' &&
+    parseRecordingQuality(raw.bgaTranscodeQuality) === raw.bgaTranscodeQuality
+  )
+    settings.bgaTranscodeQuality = raw.bgaTranscodeQuality;
+  // Guide: STOP was part of BPM GUIDE before it had its own switch: a document without one keeps STOPs with BPM.
+  assign(
+    settings,
+    'guideStop',
+    booleanOf(raw.guideStop) ?? (raw.guideBPM === undefined ? booleanOf(raw.bpmGuide) : undefined),
+  );
+  assign(settings, 'guideScroll', booleanOf(raw.guideScroll));
+  assign(settings, 'guideSpeed', booleanOf(raw.guideSpeed));
   assign(settings, 'autoSaveReplay', booleanOf(raw.autoSaveReplay));
   assign(settings, 'replayDeviceNames', booleanOf(raw.replayDeviceNames));
   assign(settings, 'bemuseReplayGain', booleanOf(raw.bemuseReplayGain));
@@ -486,7 +522,8 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'muted', booleanOf(raw.muted));
   assign(settings, 'tempoEnabled', booleanOf(raw.tempoEnabled));
   assign(settings, 'bgaUseWebCodecs', booleanOf(raw.bgaUseWebCodecs));
-  assign(settings, 'judgedNoteDisplay', oneOf(raw.judgedNoteDisplay, ['KEEP_SCROLLING', 'HIDE'] as const));
+  // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored
+  // and goes with the next save; a judged note always stays until its time, as in LR2 and beatoraja.
   assign(settings, 'ghost', oneOf(raw.ghost, GHOST_SOURCES));
   assign(settings, 'ghostMode', oneOf(raw.ghostMode, GHOST_MODES));
   assign(settings, 'nonstopPlacement', oneOf(raw.nonstopPlacement, ['intended', 'lr2'] as const));
@@ -559,6 +596,12 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     recordingFormatKey(parseRecordingFormatKey(raw.recordingFormat)) === raw.recordingFormat
   ) {
     settings.recordingFormat = raw.recordingFormat;
+  }
+  if (
+    typeof raw.recordingQuality === 'string' &&
+    parseRecordingQuality(raw.recordingQuality) === raw.recordingQuality
+  ) {
+    settings.recordingQuality = raw.recordingQuality;
   }
   if (typeof raw.replayView === 'object' && raw.replayView !== null) {
     settings.replayView = parseStoredReplayView(JSON.stringify(raw.replayView));
@@ -679,6 +722,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   };
   assignState('autoPlay');
   assignState('autoPauseOnBlur');
+  assignState('showFPS');
   assignState('peakGain');
   assignState('compressor');
   assignState('compressorKey');
@@ -686,8 +730,11 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('compressorMaster');
   assignState('bgaResizeMaxEdgePx');
   assignState('bgaUseWebCodecs');
+  assignState('bgaTranscodeQuality');
   assignState('showInvisibleNotes');
-  assignState('judgedNoteDisplay');
+  assignState('guideStop');
+  assignState('guideScroll');
+  assignState('guideSpeed');
   assignState('ghost');
   assignState('ghostMode');
   assignState('autoSaveReplay');
@@ -840,6 +887,9 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('playLayout');
   assignState('renderer');
   assignState('recordingFormat');
+  assignState('recordGameplay');
+  assignState('recordingResultSeconds');
+  assignState('recordingQuality');
 }
 
 /** The live Options dialog, plus the settings kept beside it, as one document. */
@@ -858,6 +908,7 @@ export function captureOptionSettings(
   const settings: Partial<OptionSettings> = {
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
+    showFPS: state.showFPS,
     peakGain: state.peakGain,
     compressor: state.compressor,
     compressorKey: state.compressorKey,
@@ -865,8 +916,11 @@ export function captureOptionSettings(
     compressorMaster: state.compressorMaster,
     bgaResizeMaxEdgePx: state.bgaResizeMaxEdgePx,
     bgaUseWebCodecs: state.bgaUseWebCodecs,
+    bgaTranscodeQuality: state.bgaTranscodeQuality,
     showInvisibleNotes: state.showInvisibleNotes,
-    judgedNoteDisplay: state.judgedNoteDisplay,
+    guideStop: state.guideStop,
+    guideScroll: state.guideScroll,
+    guideSpeed: state.guideSpeed,
     ghost: state.ghost,
     ghostMode: state.ghostMode,
     autoSaveReplay: state.autoSaveReplay,
@@ -1019,6 +1073,9 @@ export function captureOptionSettings(
     playLayout: state.playLayout,
     renderer: state.renderer,
     recordingFormat: state.recordingFormat,
+    recordGameplay: state.recordGameplay,
+    recordingResultSeconds: state.recordingResultSeconds,
+    recordingQuality: state.recordingQuality,
     workerCount: extras.workerCount,
     compressorTuning: extras.compressorTuning,
     skinSettings: Object.fromEntries(extras.skinSettings),

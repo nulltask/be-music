@@ -43,7 +43,7 @@ BGA events can reference still images and video.
 ### Recording and results
 
 - The result screen opens after a short delay. Samples already playing ring out across the transition.
-- The gameplay recorder writes MP4 or WebM. It stops and finalizes active recordings before the scene disposes of the gameplay audio bus.
+- With **Record every play** on, the player downloads an MP4 or WebM after each result. **Recorded result duration (s)** sets how long to record after the result entrance, including the fade to black. The default is 3 seconds. Set 0 to end the recording as soon as the entrance finishes. The live screen stays visible until the recording finishes. Native uses Synesthesia for the play and result while recording.
 - See the [replay specification](./replay.md) for recording, downloads, and playback.
 
 ### Leaderboard submissions
@@ -61,7 +61,7 @@ When the result scene mounts, the browser rebuilds the fingerprint documents fro
 
 The deployed Worker forwards `/api/*` and `/leaderboard/*` to the Leaderboard Worker through a Service Binding. With `pnpm player:web`, start the local Leaderboard with `pnpm --filter @be-music/app-leaderboard run dev` or set `LEADERBOARD_DEV_ORIGIN` to choose the proxy destination.
 
-To keep a guest account, open **Keep this account** and register a passkey or link Google or Discord. The Leaderboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
+To keep a guest account, choose **Keep this account** in Options → Leaderboard and register a passkey or link Google or Discord. The Leaderboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
 
 ### BGA video transcode
 
@@ -86,6 +86,7 @@ flowchart LR
 - Elsewhere (a browser that cannot isolate the page, such as Safari, which does not support `Cross-Origin-Embedder-Policy: credentialless`), or with "Use WebCodecs encoder" off, or when the WebCodecs encoder fails, ffmpeg encodes with its own libx264 straight to fragmented MP4. Encoding on the decoding thread paces the decode by itself.
 - The media source declares a provisional duration until the stream ends, so a cue seeking past what has been transcoded waits there for the frames. The same bytes on several tracks share one transcode, two transcodes run at a time, and closing the last video using one cancels it.
 - Without the workers or MSE, or when the stream fails before its first frame, the whole file is transcoded before it plays (the earlier path).
+- **Transcode quality** (Options → Advanced → BGA video transcode; Low, Standard by default, High, Very high) sets what every path spends: libx264's `-crf` (34, 30, 25, 21; `resolveBGATranscodeCRF`) and the WebCodecs encoders' bitrate (0.05, 0.08, 0.15, 0.25 bits per pixel per frame, at least 500 kb/s; `estimateBGATranscodeBitrate`). It applies to the next chart loaded; a stream already transcoded at another quality is not reused.
 
 ### BGA camera
 
@@ -109,7 +110,8 @@ stateDiagram-v2
 - **When the camera is on.** Only while the setting is on and a play is on the stage: the scene router's `setScene` tells the service which scene shows, so the camera closes on the select, decide and result screens, and a retry takes the open camera over without opening it again. Turning the setting, the camera or the mirror changes applies from the next frame, during a play too.
 - **Choosing the camera.** The list comes from `enumerateDevices` and follows `devicechange`. Until the player allows the camera once, browsers list cameras without names, so the folder has an **Allow camera access** button that asks once and closes the camera again; it is disabled once the names are known. The pick is kept by `deviceId` and by name, so a camera whose id the browser changed is found again (`pickCamera` in `bga-camera-settings.ts`).
 - **Losing the camera.** A camera unplugged during a play, or whose permission is taken back, ends its track: the service closes it, the play shows the chart's BGA again from the next frame, and the status line says so. A picked camera that is not connected is waited for and opens when it is plugged in.
-- **Preview.** **Preview camera** shows the picked camera in the tab, mirrored as the play would show it, whether the setting is on or not, so a camera can be framed before a play. It opens the camera only when pressed (sharing the play's camera when one shows it), and stops when pressed again, when the tab is left or the dialog closes (the preview is no longer laid out), or when the camera goes away.
+- **Preview.** While **Show camera in BGA** is on and the Camera tab shows, the tab previews the picked camera, mirrored as the play would show it, so a camera can be framed before a play; there is no button to press. It shares the play's camera when one shows it, and stops when the setting is turned off, when the tab is left or the dialog closes (the preview is no longer laid out), or when the camera goes away.
+- **Resolution and aspect ratio.** **Camera resolution** (the camera's own, 480p, 720p, 1080p) and **Camera aspect ratio** (the camera's own, 4:3, 16:9, 1:1) are asked of the camera as `ideal` constraints (`cameraConstraints`), so a camera that cannot give them opens at its nearest. A change opens the camera again with them.
 - **Privacy.** The picture goes only to the play's canvas; nothing sends it anywhere. A Capture recording records the canvas, so it includes the camera in the BGA frame.
 - **Cross-origin isolation.** A `MediaStream` is not a cross-origin resource, so COEP `credentialless` does not affect it. Checked in Chromium with its fake camera (`--use-fake-device-for-media-stream`) with the page cross-origin isolated.
 - **Replays and ghosts.** A replay plays on the same play scene, so it can show the camera too; a ghost's playfield or pacemaker draws no BGA of its own and is not affected.

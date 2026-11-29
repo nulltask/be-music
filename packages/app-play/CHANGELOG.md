@@ -1,5 +1,35 @@
 # @be-music/app-play
 
+## 0.16.0
+
+### Minor Changes
+
+- 7a086c3: Add Transcode quality (Low, Standard, High, Very high) to Options → Advanced → BGA video transcode, the same steps as Capture's Video quality, saved with the other settings.
+- 4e29aae: The Camera tab previews the camera as soon as Show camera in BGA is on, with no Preview button, and adds Camera resolution (the camera's own, 480p, 720p, 1080p) and Camera aspect ratio (the camera's own, 4:3, 16:9, 1:1), asked of the camera as ideals.
+- 4dc657d: Picking LR2's or beatoraja's built-in skin controls now overwrites the key config: every screen operation that key map has goes back to its keys there, dropping the keys you changed (it asks first), instead of a mode that kept them. Keys for operations only the other key map has stay.
+- 4cea6ab: Replace the BPM GUIDE switch in Options → View → Effects with four switches that choose the labels over the lanes: Guide: BPM (beatoraja's BPM GUIDE, read as a play starts, with its light-assist rule), and Guide: STOP, Guide: SCROLL and Guide: SPEED (viewing preferences, live during a play, which change no record or replay). All are off by default; a player who had BPM GUIDE on keeps the STOP labels.
+- 4f3f513: Options → Leaderboard shows the account as a sign-in form: signed out, sign in with a passkey, Google or Discord, or sign up; a guest account shows its name, Keep this account and the same sign-in methods; a kept account shows its avatar, name and handle with links to its page and to sign out. The submission settings follow below.
+- 1933b54: Options → Library → Library & records splits where charts come from into tabs: Local folders (the remembered folders and Reload folders), Bemuse servers (the servers and Bemuse ReplayGain) and Difficulty tables (moved from the Course section).
+- 7efc999: Tidy the Options dialog: Capture is a tab of its own; the Library tab drops the status line, Open folder and Open files (Add folder registers folders, and the start card still opens files) and Clear best records; Auto-save replays is now Auto-download replays; Skip stage results reads ステージのリザルトをスキップ in Japanese; the Keys tab opens on the screens' keys, then 5 / 7 / 10 / 14 KEY and 9 KEY; and Auto-detect resolution is now Use the best resolution (最適な解像度に変更する).
+- 6403206: The PRACTICE bar picker's Tempo group gains a **Change the tempo** switch, the Options dialog's Tempo → Enabled: while it is off the bars sound and the play runs at the chart's own tempo and the tempo fields are disabled, keeping the percent set. Entering a tempo no longer turns the tempo on or off by itself.
+- 457f538: Add Video quality (Low, Standard, High, Very high) under Options → Capture, saved with the other settings. It sets the bitrate of a gameplay recording; Video format and Video quality apply when a recording starts and are disabled while one runs.
+- 4787e65: Remove the Judged notes option (hide a note the moment it is judged). A judged note always stays until its time, as in LR2 and beatoraja; a value a browser saved is ignored and drops out with the next save.
+- f314b43: The select screen opens where you left it on the next visit: the open folders, the cursor and the bar under it. The search, the favourites and the list options start fresh.
+
+### Patch Changes
+
+- d86120a: Show chart warnings, replay slots, the course being made and beatoraja Skin Config as tabs in one dock along the stage's bottom edge. Panels appearing together no longer stack, shift or cover the skin's buttons: they keep a fixed order, show only on their own screens, and open one at a time above the row.
+- 0d705d5: Keep the initial Drop card visible until the player closes it or drops a folder containing a chart or skin.
+- da10af5: Redesign the installed app icon with a rounded, lit rim and a larger playfield whose lanes fade into the background. The lanes and notes remain readable at Dock and Spotlight sizes.
+- 7cb9305: Declare Options dialog defaults in the JSON layout and reset settings one section at a time.
+- 420aaa1: Open the practice range picker from chart select without changing the saved play mode. Keep the replay history dock clear of Synesthesia’s landscape footer shortcuts. Keep fullscreen unchanged when a select control is clicked twice in quick succession.
+- 57eb68f: Turn on Record every play to download each gameplay video automatically. Set how long to hold the result after its entrance, including the fade to black. The default is three seconds. Native uses Synesthesia for the recorded screens.
+- ed00c66: Return to chart select with an error when gameplay preparation fails so the selected chart can be retried.
+- 1b7b155: Add a saved Show FPS option so the frame-rate readout can stay visible during gameplay. The FPS shortcut changes the same setting.
+- 93be62b: List registered Bemuse servers as soon as the select screen opens so that server rows stay in place as their charts load.
+- 483c2b2: Play layout Auto keeps the desktop layout on tablets and picks the touch layout on phones only. A tablet's lanes previously stretched across the stage in the touch layout; they now keep the desktop widths and still take touches.
+- Updated dependencies: `@be-music/player-browser@0.21.0`, `@be-music/player-skin-sdk@0.14.0`, `@be-music/player-ui@0.10.1`, `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/player-scene-model@0.11.0`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`, `@be-music/skin-lr2@0.7.6`, `@be-music/skin-beatoraja@0.8.2`
+
 ## 0.15.0
 
 ### Minor Changes

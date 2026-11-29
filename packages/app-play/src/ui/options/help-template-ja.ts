@@ -23,21 +23,6 @@ export const OPTIONS_HELP_JA = html`
       </li>
     </ul>
     <section class="help-menu-folder">
-      <h4 class="help-menu-folder-title">最上部</h4>
-      <p class="help-menu-note">Library タブの最上部。</p>
-      <dl class="help-menu-items">
-        <dt>Status</dt>
-        <dd>今の状態の表示 (読み取り専用)。</dd>
-        <dt>Open folder</dt>
-        <dd>譜面やスキンのフォルダを選んで読み込みます。ドロップと同じ扱いです。</dd>
-        <dt>Open files (ZIP / replay)</dt>
-        <dd>
-          譜面の ZIP アーカイブ、または再生するリプレイ (<code>*.bmplay.json</code>、コースは
-          <code>*.bmcourse.json</code>) を選びます。
-        </dd>
-      </dl>
-    </section>
-    <section class="help-menu-folder">
       <h4 class="help-menu-folder-title">Play options</h4>
       <p class="help-menu-note">
         特に書かない限りプレイ中は変えられません。譜面や表示を変えるだけのオプション (LR2・beatoraja・AC と付いたもの)
@@ -394,8 +379,17 @@ export const OPTIONS_HELP_JA = html`
         <dd>BGA をスキンの通常の枠と大きい枠のどちらに描くか。</dd>
         <dt>Score graph</dt>
         <dd>プレイ中にスキンのスコアグラフを表示します。</dd>
-        <dt>BPM GUIDE (beatoraja)</dt>
-        <dd>これから来る BPM の変化をレーン上に表示します。</dd>
+        <dt>Guide: BPM</dt>
+        <dd>
+          これから来る BPM の変化にレーン上でラベルを付けます。beatoraja の BPM GUIDE で、BPM
+          が変化する譜面ではライトアシストになります。既定はオフで、プレイ開始時に確定します。
+        </dd>
+        <dt>Guide: STOP</dt>
+        <dd>STOP に停止時間のラベルを付けます。既定はオフで、プレイ中も切り替えられます。</dd>
+        <dt>Guide: SCROLL</dt>
+        <dd><code>#SCROLL</code> の変化に倍率のラベルを付けます（Be-Music）。既定はオフです。</dd>
+        <dt>Guide: SPEED</dt>
+        <dd><code>#SPEED</code> の変化に倍率のラベルを付けます（Be-Music）。既定はオフです。</dd>
         <dt>BPM change warning (AC)</dt>
         <dd>
           BPM が変わる 2 秒前から、レーン上の箱に
@@ -407,8 +401,6 @@ export const OPTIONS_HELP_JA = html`
         <dd>Visual CONSTANT で、ノーツを判定ラインの前に表示する時間。プレイ中にも変えられます。</dd>
         <dt>CONSTANT fade (ms)</dt>
         <dd>Visual CONSTANT で、表示範囲の境目でノーツがフェードインする時間。プレイ中にも変えられます。</dd>
-        <dt>Judged notes</dt>
-        <dd>判定したノーツを本来の時刻まで流す (LR2 と同じ) か、消すか。</dd>
         <dt>Lane brightness (AC)</dt>
         <dd>レーンの明るさ (%)。ノーツ、小節線、カバーの明るさは変わりません。プレイ中にも変えられます。</dd>
         <dt>Judgment display (AC)</dt>
@@ -481,7 +473,9 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Built-in skin controls</dt>
         <dd>
-          内蔵スキンの画面がどちらのキー操作に従うか: LR2 か beatoraja。LR2 スキンと beatoraja
+          内蔵スキンの画面がどちらの操作に従うか: LR2 か
+          beatoraja。選ぶと、下の画面の操作のキーをそのキー設定で上書きします
+          (自分で変えたキーが戻るときは先に確認します)。LR2 スキンと beatoraja
           スキンは常にそれぞれのキー操作に従います。
         </dd>
         ${screenKeyHelp('ja')}
@@ -532,7 +526,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Skin effects</dt>
         <dd>(Built-in タブ) 内蔵スキンの演出の量。Full、Reduced、Off。</dd>
         <dt>Skin settings</dt>
-        <dd>(Built-in タブ) 選んだスキンの設定。Reset to defaults で既定値に戻せます。</dd>
+        <dd>(Built-in タブ) 選んだスキンの設定。「セクションを既定値に戻す」で初期値に戻せます。</dd>
         <dt>Load LR2 skin…</dt>
         <dd>(LR2 タブ) LR2 のテーマのドロップか選択を促し、読み込みます。</dd>
         <dt>LR2 theme</dt>
@@ -546,7 +540,7 @@ export const OPTIONS_HELP_JA = html`
           キャンバスを描く解像度 (0.5× から画面のピクセル比まで)。フレームレートが落ちるときは下げます。1×
           未満は画がぼやけますが、1× でも追いつかない GPU 向けです。
         </dd>
-        <dt>Auto-detect resolution</dt>
+        <dt>Use the best resolution</dt>
         <dd>表示中の画面で解像度ごとにフレームレートを測り、保てるいちばん高い解像度にします。</dd>
         <dt>Renderer (applies on reload)</dt>
         <dd>
@@ -618,12 +612,13 @@ export const OPTIONS_HELP_JA = html`
         <dd>一度だけブラウザにカメラの許可を求め、一覧にカメラの名前が出るようにします。カメラはすぐ止めます。</dd>
         <dt>Mirror camera</dt>
         <dd>映像を左右反転します。手元を写すときに必要になることがあります。</dd>
-        <dt>Preview camera</dt>
+        <dt>Camera resolution</dt>
         <dd>
-          選んだカメラを、BGA
-          の枠と同じ向きでここに映します。プレイの前に画角を合わせるのに使います。カメラはプレビューの間だけ動き、Stop
-          preview を押す、このタブを離れる、Options を閉じる、のいずれかで止まります。
+          カメラに求める映像の大きさ。カメラのまま (既定)、480p、720p、1080p
+          から選びます。対応しないカメラは近い大きさで開きます。
         </dd>
+        <dt>Camera aspect ratio</dt>
+        <dd>カメラに求める映像の縦横比。カメラのまま (既定)、4:3、16:9、正方形から選びます。</dd>
       </dl>
     </section>
     <section class="help-menu-folder">
@@ -646,7 +641,7 @@ export const OPTIONS_HELP_JA = html`
           既定はオンです。Bemuse 音楽サーバーの曲を、Bemuse
           と同じくサーバーが決めた音量で鳴らします。オフにすると譜面そのままの音量で鳴らします。プレイ中は変えられません。
         </dd>
-        <dt>Auto-save replays</dt>
+        <dt>Auto-download replays</dt>
         <dd>プレイが終わるたびにリプレイをダウンロードします。</dd>
         <dt>Record device names in replays</dt>
         <dd>
@@ -654,8 +649,6 @@ export const OPTIONS_HELP_JA = html`
           もリプレイに記録します。キーボードとタッチには名前がありません。名前はリプレイと一緒に、Leaderboard
           への送信にも含まれます。判定には使いません。
         </dd>
-        <dt>Clear best records</dt>
-        <dd>このブラウザのベスト記録を消します (確認があります)。</dd>
         <dt>Local data…</dt>
         <dd>
           プレイヤーがこのブラウザに保存しているもの (localStorage のキー、自作コース・リプレイスロット・解析済み譜面の
@@ -703,10 +696,20 @@ export const OPTIONS_HELP_JA = html`
     <section class="help-menu-folder">
       <h4 class="help-menu-folder-title">Capture</h4>
       <dl class="help-menu-items">
-        <dt>● Record gameplay video</dt>
-        <dd>次のプレイを動画として録画してダウンロードします。BGA の枠に映したカメラの映像も記録されます。</dd>
+        <dt>毎回プレイを録画</dt>
+        <dd>プレイからリザルトまで録画し、動画を自動でダウンロードします。BGA に表示したカメラ映像も入ります。</dd>
+        <dt>録画のリザルト表示時間（秒）</dt>
+        <dd>
+          リザルトの演出が終わってから録画を続ける時間です。既定は 3 秒です。0
+          秒にすると、演出が終わった時点で録画を終了します。
+        </dd>
         <dt>Video format</dt>
         <dd>動画のコンテナとコーデック。既定は MP4 · H.264 で、MP4 / WebM と H.265・AV1・VP9・VP8 から選べます。</dd>
+        <dt>Video quality</dt>
+        <dd>
+          録画のビットレート。低・標準
+          (既定)・高・最高から選びます。映像のビットレートは画面の大きさに合わせて変わります。録画を始めるときに反映するので、録画中は変えられません。
+        </dd>
         <dt>📸 Screenshot</dt>
         <dd>画面を PNG で保存します。</dd>
       </dl>
@@ -722,15 +725,14 @@ export const OPTIONS_HELP_JA = html`
           か、毎回送るかを選びます。コースは常に送ります。
         </dd>
         <dt>Account</dt>
-        <dd>Leaderboard にログイン中のアカウント (読み取り専用)。</dd>
-        <dt>Keep this account</dt>
         <dd>
-          ゲストアカウントをパスキー・Google・Discord で保存します。ほかの端末からログインでき、ランキングにも載ります。
+          タブの先頭にあります。ログインしていないときはログインフォームで、パスキー・Google・Discord
+          のどれかでログインするか、新しいアカウントを登録します。ゲストアカウントでは<strong
+            >このアカウントを保存</strong
+          >
+          を表示し、パスキー・Google・Discord
+          で保存すると、ほかの端末からログインでき、ランキングにも載ります。ログイン中はアカウントとそのページへのリンク、<strong>ログアウト</strong>を表示します。
         </dd>
-        <dt>Sign in</dt>
-        <dd>Accounts から Leaderboard にログインします。</dd>
-        <dt>Sign out</dt>
-        <dd>Leaderboard からログアウトします。</dd>
       </dl>
     </section>
     <section class="help-menu-folder">
@@ -749,6 +751,11 @@ export const OPTIONS_HELP_JA = html`
           (BGA video transcode) ブラウザに WebCodecs のエンコーダーがあれば BGA
           の動画をそれで変換します。次の譜面から反映されます。
         </dd>
+        <dt>Transcode quality</dt>
+        <dd>
+          BGA 動画を変換するときの画質 (ビットレート)。低・標準 (既定)・高・最高から選びます。録画の Video quality
+          と同じ段階です。次に読み込む譜面から反映します。
+        </dd>
         <dt>Resize</dt>
         <dd>(BGA video transcode) BGA の動画を縮小するサイズ。Off なら縮小しません。次の譜面から反映されます。</dd>
         <dt>Reset settings and reload</dt>
@@ -766,9 +773,8 @@ export const OPTIONS_HELP_JA = html`
         で選んだ LR2 や beatoraja の仕様に従います。リプレイにはプレイしたときのオプションが記録されます。
       </li>
       <li>
-        <strong>Record gameplay video</strong> ボタンを押すと、次の再生を動画（<strong>Video format</strong>
-        で選んだ形式、既定は MP4 · H.264）として録画してダウンロードできます (ブラウザが MediaRecorder
-        に対応している必要があります — Acknowledgements / Browser checks を参照)。
+        <strong>毎回プレイを録画</strong> をオンにすると、リザルトのあとに動画を自動でダウンロードします。 Native
+        スキンで録画するときは、プレイ画面とリザルト画面に Synesthesia が適用されます。
       </li>
       <li>
         選曲画面で現在のスキンの <strong>PLAY OPTION</strong> パネルからも、同じオプション (Random / Mirror /

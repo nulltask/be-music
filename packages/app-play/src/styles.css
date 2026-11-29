@@ -303,6 +303,13 @@ textarea {
 .options-tab-panel {
   padding-top: 12px;
 }
+/* The options' layout sets hidden on tabs and panels that are outside the current selection. */
+.options-tab-panel[hidden],
+.options-tabs > [role='tablist'] > [role='tab'][hidden],
+[data-option-omitted][hidden],
+[data-hide-empty-options-folder]:not(:has(> .options-folder-content > :not([hidden], .options-section-reset))) {
+  display: none;
+}
 .options-section + .options-section,
 .options-tab-panel > .options-section:not(:first-child) {
   margin-top: 8px;
@@ -728,15 +735,9 @@ textarea {
 .options-button-row > .options-button {
   width: 100%;
 }
-.options-row.recording .options-button {
-  background: var(--destructive);
-  color: var(--background);
-  animation: record-pulse 1.4s ease-in-out infinite;
-}
-.options-row.arming .options-button {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  animation: record-arming 2s ease-in-out infinite;
+.options-section-reset > .options-button {
+  width: auto;
+  margin-inline-start: auto;
 }
 /* Nested tabs (Skin & display's skin systems) sit inside a section. */
 .options-tab-panel .options-tabs > [role='tab'] {
@@ -763,26 +764,46 @@ textarea {
 }
 
 /*
- * Auxiliary panels share the stage's bottom dock, including beatoraja Skin Config, replay slots and course creation.
- * Each heading remains available when its content is collapsed.
+ * The auxiliary dock (`ui/auxiliary-dock.ts`): every panel added over the stage is a tab in one row along the stage's
+ * bottom, in the dock's order, as wide as its heading. One panel is open at a time, and its content opens above the
+ * row, so opening or closing a panel moves neither another tab nor the stage. The dock decides where the row and the
+ * open content sit: from the bottom left on the select screen, clear of the skins' central controls, and centred
+ * elsewhere, clear of the play skins' BPM / TIME / SPEED readouts. A panel shows only on the screens it belongs to.
  */
 .auxiliary-panels {
+  --be-music-panel-content-start: 8px;
+  --be-music-panel-content-shift: 0;
   position: absolute;
   inset: auto 0 0;
   z-index: 40;
   display: flex;
-  flex-direction: column;
+  flex-flow: row nowrap;
   gap: 4px;
-  align-items: center;
-  max-height: min(70%, calc(100dvh - 64px));
-  overflow: auto;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 8px;
   pointer-events: none;
 }
+.auxiliary-panels:not([data-screen='select']) {
+  --be-music-panel-content-start: 50%;
+  --be-music-panel-content-shift: -50% 0;
+}
+.auxiliary-panels[data-screen='select'] {
+  justify-content: flex-start;
+}
 .auxiliary-panels > * {
-  flex: 0 0 auto;
-  width: min(420px, calc(100% - 16px));
+  flex: 0 1 auto;
+  min-width: 0;
   pointer-events: auto;
   font-size: 13px;
+}
+.auxiliary-panels > [hidden],
+.auxiliary-panels[data-screen='start'] > *,
+.auxiliary-panels[data-screen='select'] > :not([data-auxiliary-screens~='select']),
+.auxiliary-panels[data-screen='decide'] > :not([data-auxiliary-screens~='decide']),
+.auxiliary-panels[data-screen='play'] > :not([data-auxiliary-screens~='play']),
+.auxiliary-panels[data-screen='result'] > :not([data-auxiliary-screens~='result']) {
+  display: none;
 }
 /* The quick options panel's dock (`ui/options/quick-options.ts`): the stage's bottom right, clear of the centred dock. */
 .quick-options-dock {
@@ -806,26 +827,6 @@ textarea {
 }
 .skin-config-pane > .options-folder-content > .options-tabs > [role='tabpanel'] {
   padding-top: 8px;
-}
-
-@keyframes record-arming {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 50%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 6px 2px color-mix(in oklch, var(--primary) 50%, transparent);
-  }
-}
-
-@keyframes record-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--destructive) 60%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 8px 2px color-mix(in oklch, var(--destructive) 60%, transparent);
-  }
 }
 
 /*
@@ -906,6 +907,21 @@ textarea {
   height: 100%;
 }
 
+@media (orientation: landscape) {
+  /*
+   * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
+   * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
+   */
+  .shell:not(.empty) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
+    .stage {
+      bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    }
+    .auxiliary-panels {
+      bottom: env(safe-area-inset-bottom, 0px);
+    }
+  }
+}
+
 /*
  * The canvas takes keyboard focus (tabindex 0) so the scenes get their keys, but it is the whole play surface: a focus
  * ring would frame the screen, most visibly in fullscreen. The fullscreen play surface gets none either.
@@ -948,10 +964,8 @@ textarea {
  *                           drag give the screen change without
  *                           shouting at the user.
  *
- * Visible whenever the shell carries `.empty` (no songs loaded
- * yet) so first-time visitors see the affordance, and during a
- * live drag (`.dragging`) where the card's heavier glow
- * tier kicks in. The card is the only drop feedback.
+ * Visible until the initial prompt is dismissed, and during a live
+ * drag (`.dragging`) where the card's heavier glow tier kicks in.
  */
 .drop {
   position: absolute;
@@ -978,9 +992,23 @@ textarea {
 }
 
 .dragging .drop,
-.shell.empty .drop {
+.shell.drop-prompt-open .drop {
   display: grid;
   opacity: 1;
+}
+
+.drop-card-close {
+  position: absolute;
+  inset-block-start: 0.625rem;
+  inset-inline-end: 0.625rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  pointer-events: auto;
+}
+
+.shell:not(.drop-prompt-open) .drop-card-close {
+  display: none;
 }
 
 /*
@@ -1105,7 +1133,7 @@ textarea {
 /*
  * Leaderboard row of the start card: the submission checkbox, then the
  * account the plays go to with its sign-in / sign-up buttons. Only on the
- * empty shell; a drag over loaded songs shows the bare drop hint.
+ * initial card; a drag over loaded songs shows the bare drop hint.
  * `.drop` ignores the pointer (drops land on the stage), so the
  * interactive parts take it back.
  */
@@ -1120,9 +1148,9 @@ textarea {
   text-align: left;
 }
 
-.shell:not(.empty) .start-leaderboard,
-.shell:not(.empty) .start-audio,
-.shell:not(.empty) .compat-panel {
+.shell:not(.drop-prompt-open) .start-leaderboard,
+.shell:not(.drop-prompt-open) .start-audio,
+.shell:not(.drop-prompt-open) .compat-panel {
   display: none;
 }
 
@@ -1507,8 +1535,7 @@ textarea {
  * Active-drag tier — the card swells, accent colour floods the
  * typography, the icon doubles in glow, and the surrounding
  * scrim deepens nearly to black. The stage ring stays out of
- * this gesture. The empty / resting tier (`.shell.empty`
- * without `.dragging`) keeps the calmer baseline so the
+ * this gesture. The resting tier keeps the calmer baseline so the
  * contrast between the two states is the message.
  */
 .dragging .drop-card {
@@ -2861,9 +2888,6 @@ html.touch-first .search-input.search-inline:focus {
 }
 
 /* Course maker (course-maker-panel.ts): the card shown while a course is being made, and the saved-course dialog. */
-.course-maker-card[hidden] {
-  display: none;
-}
 .course-maker-card h2 {
   margin: 0 0 2px;
   font-size: 15px;
@@ -2967,22 +2991,12 @@ html.touch-first .search-input.search-inline:focus {
 .start-load-actions button {
   min-height: 44px;
 }
-.shell:not(.empty) .start-load-actions {
+.shell:not(.drop-prompt-open) .start-load-actions {
   display: none;
 }
 .start-leaderboard {
   border-top: 1px solid var(--border);
   padding-top: 16px;
-}
-.replay-slots-card[hidden] {
-  display: none;
-}
-/* Keep the collapsed history control away from the skin's central buttons. */
-.replay-slots-card[data-mode='select']:has(be-music-collapsible-panel:not([open])) {
-  align-self: flex-start;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  margin-inline-start: 8px;
 }
 /* The card pads its own sides; Basecoat's card header would indent the heading past the slot rows. */
 .replay-slots-card > header {
@@ -3290,6 +3304,15 @@ html.touch-first .search-input.search-inline:focus {
 .practice-bars-field-wide {
   grid-column: 1 / -1;
 }
+.practice-bars-toggle {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--foreground);
+}
 .practice-bars-check {
   display: flex;
   grid-column: 1 / -1;
@@ -3309,31 +3332,11 @@ html.touch-first .search-input.search-inline:focus {
   width: 100%;
 }
 
-/* Chart warnings stay readable over any select or decide skin. */
-.chart-diagnostics {
-  position: absolute;
-  inset: 0.75rem auto auto 0.75rem;
-  z-index: 4;
-  max-width: min(28rem, calc(100% - 1.5rem));
-}
-
-.chart-diagnostics details {
-  padding: 0.5rem 0.75rem;
-  color: white;
-  background: #171a20;
-  border-radius: 0.375rem;
-}
-
-.chart-diagnostics summary {
-  cursor: pointer;
-}
-
-.chart-diagnostics ul {
-  max-height: min(16rem, 45vh);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  margin-block: 0.5rem 0;
+/* Chart warnings (`ui/chart-diagnostics.ts`), a panel in the auxiliary dock. */
+.chart-diagnostics-list {
+  margin: 0;
   padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
 }
 
 /* The stages a decided course is missing, each with the download pages its difficulty table names. */

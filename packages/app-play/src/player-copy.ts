@@ -14,6 +14,7 @@ const en = {
   shell: {
     search: 'Search title / artist / genre... (? for a filter)',
     dropTitle: 'Drop to load',
+    closeDropCard: 'Close drop card',
     openFolder: 'Open folder',
     savedFolders: 'Folders to load',
     savedFoldersHint:
@@ -157,6 +158,16 @@ const en = {
     startAnonymousHint:
       'Rankings leave guest accounts out, and other devices cannot sign in to one. Keep it with a passkey, Google or Discord to join them.',
     signUp: 'Sign up',
+    signIn: 'Sign in',
+    signInLead: 'Sign in with a passkey, Google or Discord to submit your plays.',
+    signInPasskey: 'Sign in with a passkey',
+    signInGoogle: 'Sign in with Google',
+    signInDiscord: 'Sign in with Discord',
+    or: 'or',
+    noAccount: 'No account yet?',
+    signedInLead: 'Your plays are submitted to this account.',
+    myPage: 'My page',
+    anonymousLead: 'Signed in as a guest. Keep this account to show its plays in the rankings, or sign in to another.',
     keep: 'Keep this account',
     signOut: 'Sign out',
     manage: 'Manage account',
@@ -418,7 +429,7 @@ const en = {
     unnamed: (index: number) => `Camera ${index}`,
     missingChoice: (label: string) => `${label} (not connected)`,
     previewLabel: 'Camera preview',
-    previewOff: 'Press “Preview camera” to see the camera here. The preview stops when you leave this tab.',
+    previewOff: 'Turn on “Show camera in BGA” to see the camera here. The preview stops when you leave this tab.',
     status: {
       off: 'Off. The BGA frame shows the chart’s BGA.',
       standby: 'On. The camera opens when a play starts.',
@@ -455,6 +466,7 @@ const ja: typeof en = {
   shell: {
     search: 'タイトル / アーティスト / ジャンルを検索（? でフィルタ）',
     dropTitle: 'ドロップして読み込む',
+    closeDropCard: 'ドロップカードを閉じる',
     openFolder: 'フォルダを開く',
     savedFolders: '読み込み対象フォルダ',
     savedFoldersHint: '変更はプレイヤーの次回起動時に反映されます。削除しても元のフォルダは残ります。',
@@ -598,6 +610,17 @@ const ja: typeof en = {
     startAnonymousHint:
       'ゲストアカウントはランキングに出ず、ほかの端末からはログインできません。パスキー・Google・Discord のどれかで保存すると載ります。',
     signUp: '登録',
+    signIn: 'ログイン',
+    signInLead: 'パスキー、Google、Discord のどれかでログインすると、プレイを送れます。',
+    signInPasskey: 'パスキーでログイン',
+    signInGoogle: 'Google でログイン',
+    signInDiscord: 'Discord でログイン',
+    or: 'または',
+    noAccount: 'アカウントがまだない場合',
+    signedInLead: 'プレイはこのアカウントに送ります。',
+    myPage: 'マイページ',
+    anonymousLead:
+      'ゲストでログインしています。このアカウントを保存するとランキングに載ります。別のアカウントでのログインもできます。',
     keep: 'このアカウントを保存',
     signOut: 'ログアウト',
     manage: 'アカウント管理',
@@ -852,7 +875,7 @@ const ja: typeof en = {
     missingChoice: (label) => `${label}（未接続）`,
     previewLabel: 'カメラのプレビュー',
     previewOff:
-      '「カメラをプレビュー」を押すと、ここにカメラの映像が出ます。このタブを離れるとプレビューは止まります。',
+      '「BGA の枠にカメラを映す」をオンにすると、ここにカメラの映像が出ます。このタブを離れるとプレビューは止まります。',
     status: {
       off: 'オフ。BGA の枠には譜面の BGA を映します。',
       standby: 'オン。プレイが始まるとカメラを起動します。',

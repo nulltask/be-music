@@ -1,5 +1,11 @@
 # @be-music/app-dashboard
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-avatar@0.1.0`, `@be-music/shared-utils@0.8.1`
+
 ## 0.3.1
 
 ### Patch Changes

@@ -8,6 +8,7 @@ import {
   clampPercent,
   drawGaugeCells,
   drawGauges,
+  drawLoading,
   drawSecondPlayerFigures,
 } from './player-hud.ts';
 import { cabinetWellBottom, drawSynesthesiaCabinet } from './cabinet.ts';
@@ -54,7 +55,6 @@ import {
   SpectrumHistory,
   floorRowStep,
   spectrumLevels,
-  spectrumRise,
   SPECTRUM_WAVE_SPEED,
 } from './spectrum-floor.ts';
 import {
@@ -83,8 +83,7 @@ import {
   effectProfile,
   hash01,
   impulse,
-  LOADING_WORD,
-  loadingDots,
+  isSplitPlayfield,
   resolveJudgeWordY,
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
@@ -373,7 +372,7 @@ export function renderSynesthesiaChrome({
   const cabinet = !portrait && layout.mode === 'standard';
   const wellTop = portrait ? layout.playfield.top - 2 : 0;
   const wellBottom = portrait ? layout.stage.height : cabinet ? cabinetWellBottom(layout) : PLAYFIELD_FRAME_BOTTOM;
-  if (layout.twoPlayer && cabinet) {
+  if (cabinet && isSplitPlayfield(layout.playfield)) {
     for (const side of Object.values(layout.playfield.sides)) {
       if (side) drawPlayfieldWell(panels, side.left, side.right, wellTop, wellBottom, accent);
     }
@@ -414,10 +413,13 @@ export function renderSynesthesiaChrome({
   const judgeY = resolveSkinJudgeWordY(layout);
   if (runtime.loading) {
     drawLoading(
+      front,
       overlayLayer,
       runtime.nowMs ?? 0,
       (playfieldLeft + playfieldRight) / 2,
       judgeY - 50,
+      Math.min(180, (playfieldRight - playfieldLeft) * 0.8),
+      runtime.loadingProgress ?? 0,
       accent,
       overlayLayerPool,
     );
@@ -432,6 +434,7 @@ export function renderSynesthesiaChrome({
     hue,
     overlayLayerPool,
     layout,
+    settings,
   );
 }
 
@@ -443,36 +446,6 @@ function resolveSkinJudgeWordY(layout: BeMusicGameplayLayout): number {
   const { top, judgementY } = layout.playfield;
   const skinY = layout.orientation !== 'portrait' ? 236 : Math.round(top + (judgementY - top) * 0.58);
   return resolveJudgeWordY(skinY, layout.playfield);
-}
-
-/** NOW LOADING on the lanes: wide-tracked light breathing in the accent glow, dots ticking beneath. */
-function drawLoading(layer: Container, nowMs: number, cx: number, y: number, accent: number, pool: ChildPool): void {
-  const breath = 0.55 + 0.45 * Math.sin(nowMs / 420) ** 2;
-  addHUDText(
-    layer,
-    LOADING_WORD,
-    cx,
-    y,
-    {
-      size: 13,
-      fill: SYN_WHITE,
-      fontFamily: SYN_DISPLAY_FONT,
-      letterSpacing: 4,
-      anchorX: 0.5,
-      anchorY: 0.5,
-      maxWidth: 180,
-      dropShadow: { color: accent, alpha: breath, blur: 10, distance: 0 },
-    },
-    pool,
-  );
-  addHUDText(
-    layer,
-    loadingDots(nowMs).padEnd(3, ' '),
-    cx,
-    y + 22,
-    { size: 13, fill: accent, fontFamily: SYN_DISPLAY_FONT, letterSpacing: 6, anchorX: 0.5, anchorY: 0.5 },
-    pool,
-  );
 }
 
 function insideBGA(x: number, y: number, margin = 0): boolean {
@@ -641,7 +614,7 @@ function drawFloor(
     const grainAlpha = (size * size * 0.8) / (grainCount * grainSize * grainSize);
     const lz = z - camera.z;
     const worldZ = z + distance;
-    const age = z / SPECTRUM_WAVE_SPEED;
+    if (!silent) spectrum.sampleRow(z / SPECTRUM_WAVE_SPEED, FLOOR_LEVELS);
     // Near rows get more points, so they read as continuous waveforms.
     const step = floorRowStep(z, focal, FLOOR_SCREEN_GAP);
     for (let x = -1500; x <= 1500; x += step) {
@@ -653,7 +626,14 @@ function drawFloor(
       if (groundDepth <= 1e-3) continue;
       const groundX = centerX + (x1 * focal) / groundDepth;
       if (groundX < -4 || groundX > width + 4) continue;
-      const ridge = silent ? 0 : SPECTRUM_RIDGE_HEIGHT * spectrum.sample(groundX / width, age) ** 1.5;
+      let ridge = 0;
+      if (!silent) {
+        const band = Math.max(0, Math.min(1, groundX / width)) * (FLOOR_LEVELS.length - 1);
+        const low = Math.floor(band);
+        const level = FLOOR_LEVELS[low]!;
+        const high = FLOOR_LEVELS[Math.min(low + 1, FLOOR_LEVELS.length - 1)]!;
+        ridge = SPECTRUM_RIDGE_HEIGHT * (level + (high - level) * (band - low)) ** 1.5;
+      }
       const ly = groundY - ridge - floorRise(x, worldZ, seconds, FLOOR_GROUND);
       const y2 = ly * cosPitch - z1 * sinPitch;
       const depth = focal + ly * sinPitch + z1 * cosPitch;
@@ -668,21 +648,14 @@ function drawFloor(
       // The batch drops what rounds to no eighth of alpha.
       if (lit < 1 / 16) continue;
       const pointAlpha = Math.min(1, lit * grainAlpha);
-      for (let grain = 0; grain < grainCount; grain += 1) {
-        points.point(
-          px + GRAIN_OFFSETS[grain * 2]! * size,
-          py + GRAIN_OFFSETS[grain * 2 + 1]! * size,
-          grainSize,
-          color,
-          pointAlpha,
-        );
-      }
+      points.cluster(px, py, GRAIN_OFFSETS, grainCount, size, grainSize, color, pointAlpha);
     }
   }
   sharedShapeBatch.flush();
 }
 
-/** Scratch grains of a floor row. */
+/** Spectrum band levels at the depth of the current floor row. */
+const FLOOR_LEVELS = new Float64Array(AUDIO_BAND_COUNT);
 const FLOOR_GRAINS: Grains = { count: 0, size: 0, alpha: 0 };
 /** Scratch buffer for clipped floor lines (`x0, y0, x1, y1` quads), reused every frame. */
 const FLOOR_PIECES: number[] = [];

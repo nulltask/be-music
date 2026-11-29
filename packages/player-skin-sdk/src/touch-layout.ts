@@ -94,7 +94,8 @@ export function resolveTouchLaneLayout(
  * standard layout ({@link resolveSkinlessLaneLayout} under the LR2 7K judgement line), or the touch layout when asked
  * for and the play mode supports it ({@link supportsTouchLayout}). On a portrait stage: the portrait playfield in either
  * mode ({@link resolvePortraitLaneLayout}); hosts only put charts that fit one (`supportsPortraitLayout`) on a portrait
- * stage. `twoPlayer` selects separated banks on stages with `twoPlayerSideInset`; a DP chart keeps its joint field.
+ * stage. `twoPlayer` selects separated banks on stages with `twoPlayerSideInset`; a DP chart keeps its joint field
+ * unless the stage separates it too (`doublePlaySideInset`).
  */
 export function resolveGameplayLaneGeometry(
   channels: readonly string[] | undefined,
@@ -130,21 +131,21 @@ export function resolveGameplayLaneGeometry(
   }
   const bounds = stage?.playfield?.[geometry.mode];
   if (!bounds) return geometry;
+  const sideInset = twoPlayer ? bounds.twoPlayerSideInset : bounds.doublePlaySideInset;
   if (
-    twoPlayer &&
     (playVariant === '10' || playVariant === '14') &&
-    bounds.twoPlayerSideInset !== undefined &&
+    sideInset !== undefined &&
     stage &&
     geometry.lanes.some((lane) => lane.side === '1P') &&
     geometry.lanes.some((lane) => lane.side === '2P')
   ) {
-    const inset = bounds.twoPlayerSideInset;
+    const inset = sideInset;
     const bankRight = Math.max(...geometry.lanes.filter((lane) => lane.side === '2P').map((lane) => lane.x + lane.w));
     const shift1P = inset - geometry.left;
     const shift2P = stage.width - inset - bankRight;
     return {
       ...geometry,
-      twoPlayer: true,
+      ...(twoPlayer ? { twoPlayer: true } : {}),
       top: bounds.top,
       judgementY: bounds.judgementY,
       left: inset,

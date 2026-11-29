@@ -1,5 +1,7 @@
 import { builtinModules } from 'node:module';
 import { defaultClientConditions, defaultServerConditions, defineConfig } from 'vite-plus';
+import { playwright } from 'vite-plus/test/browser-playwright';
+import { configDefaults } from 'vite-plus/test/config';
 
 const workspacePackages = [
   'shared-utils',
@@ -7,6 +9,8 @@ const workspacePackages = [
   'chart-model',
   'chart-parser',
   'chart-writer',
+  'audio-sample',
+  'service-avatar',
   'chart-audio-renderer',
   'player-engine',
   'player-node-audio',
@@ -214,19 +218,26 @@ const webPlayerServiceImports = {
   ],
 };
 
+const browserTests = ['packages/*/src/**/*.browser.test.ts', 'packages/app-leaderboard/client/**/*.browser.test.ts'];
+const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
+
 const workspaceProjects = workspacePackages.map((name) => ({
   extends: true as const,
   test: {
     name: `@be-music/${name}`,
     include: [`packages/${name}/src/**/*.test.ts`],
+    exclude: nodeTestExcludes,
   },
 }));
+
+// Shards hand their coverage maps to the blob reporter. Only the merged run can judge package totals.
+const coverageShard = process.env.BE_MUSIC_COVERAGE_SHARD === '1';
 
 export default defineConfig({
   // Workspace imports resolve to TypeScript sources through each package's `exports` `source` condition, so
   // `package.json` `exports` is the only list of entry points: a new subpath needs just a `"source"` entry there
   // (listed before `"types"`, which `customConditions` in tsconfig.typecheck.json relies on). Setting conditions
-  // replaces Vite's defaults, so they are spread back in. Tests run in the `ssr` (Node) environment, where Vitest's own
+  // replaces Vite's defaults, so they are spread back in. For the `ssr` (Node) projects, Vitest's own
   // default drops `module` because a `module` build is not always native ESM that Node can load.
   resolve: {
     conditions: ['source', ...defaultClientConditions],
@@ -248,6 +259,7 @@ export default defineConfig({
         test: {
           name: '@be-music/app-play',
           include: ['packages/app-play/src/**/*.test.ts', 'packages/app-play/scripts/**/*.test.ts'],
+          exclude: nodeTestExcludes,
         },
       },
       {
@@ -257,9 +269,32 @@ export default defineConfig({
           // The pages' stylesheet, icons and client script are generated, not kept in git.
           globalSetup: ['packages/app-leaderboard/src/test-support/global-setup.ts'],
           include: ['packages/app-leaderboard/src/**/*.test.ts', 'packages/app-leaderboard/client/**/*.test.ts'],
+          exclude: nodeTestExcludes,
           // The API tests start a workerd process (Miniflare) for real D1 and R2 bindings.
           testTimeout: 30_000,
           hookTimeout: 60_000,
+        },
+      },
+      {
+        extends: true as const,
+        optimizeDeps: {
+          entries: browserTests,
+          // Prebundle the media loader's dependencies before the browser starts a test and Vite can reload its iframe.
+          include: [
+            '@be-music/player-browser > @ffmpeg/ffmpeg',
+            '@be-music/player-browser > @ffmpeg/util',
+            '@be-music/player-browser > pixi.js',
+          ],
+        },
+        test: {
+          name: 'browser',
+          include: browserTests,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
         },
       },
       {
@@ -285,11 +320,17 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'text-summary', 'html', 'lcov'],
+      reporter: coverageShard ? [] : ['text', 'text-summary', 'html', 'lcov', 'json-summary'],
       reportsDirectory: './coverage',
-      include: [`packages/{${workspacePackages.join(',')}}/src/**/*.ts`],
+      include: [
+        `packages/{${workspacePackages.join(',')},app-play,app-leaderboard}/src/**/*.ts`,
+        'packages/app-leaderboard/client/**/*.ts',
+      ],
       exclude: [
-        'packages/*/src/**/*.test.ts',
+        'packages/**/*.test.ts',
+        'packages/app-leaderboard/src/test-support/**',
+        'packages/app-leaderboard/src/**/*.generated.ts',
+        'packages/app-leaderboard/client/**/*.d.ts',
         'packages/*/src/cli.ts',
         'packages/*/src/**/*.d.ts',
         'packages/chart-audio-renderer/src/index.ts',
@@ -300,63 +341,65 @@ export default defineConfig({
         'packages/player-terminal/src/node/*protocol.ts',
         'packages/player-browser/src/index.ts',
       ],
-      thresholds: {
-        // Use package-level thresholds so lower-coverage packages don't hide behind unrelated ones.
-        'packages/chart-audio-renderer/src/**/*.ts': {
-          statements: 65,
-          branches: 57,
-          functions: 74,
-          lines: 66,
-        },
-        'packages/chart-model/src/**/*.ts': {
-          statements: 90,
-          branches: 81,
-          functions: 93,
-          lines: 90,
-        },
-        'packages/chart-editor/src/**/*.ts': {
-          statements: 95,
-          branches: 84,
-          functions: 95,
-          lines: 96,
-        },
-        'packages/chart-source/src/**/*.ts': {
-          statements: 94,
-          branches: 91,
-          functions: 70,
-          lines: 99,
-        },
-        'packages/chart-parser/src/**/*.ts': {
-          statements: 87,
-          branches: 76,
-          functions: 93,
-          lines: 87,
-        },
-        'packages/player-engine/src/**/*.ts': {
-          statements: 59,
-          branches: 51,
-          functions: 64,
-          lines: 59,
-        },
-        'packages/player-terminal/src/**/*.ts': {
-          statements: 59,
-          branches: 51,
-          functions: 64,
-          lines: 59,
-        },
-        'packages/chart-writer/src/**/*.ts': {
-          statements: 87,
-          branches: 77,
-          functions: 96,
-          lines: 86,
-        },
-        'packages/shared-utils/src/**/*.ts': {
-          statements: 96,
-          branches: 91,
-          functions: 99,
-          lines: 96,
-        },
-      },
+      thresholds: coverageShard
+        ? undefined
+        : {
+            // Use package-level thresholds so lower-coverage packages don't hide behind unrelated ones.
+            'packages/chart-audio-renderer/src/**/*.ts': {
+              statements: 65,
+              branches: 57,
+              functions: 74,
+              lines: 66,
+            },
+            'packages/chart-model/src/**/*.ts': {
+              statements: 90,
+              branches: 81,
+              functions: 93,
+              lines: 90,
+            },
+            'packages/chart-editor/src/**/*.ts': {
+              statements: 95,
+              branches: 84,
+              functions: 95,
+              lines: 96,
+            },
+            'packages/chart-source/src/**/*.ts': {
+              statements: 94,
+              branches: 91,
+              functions: 70,
+              lines: 99,
+            },
+            'packages/chart-parser/src/**/*.ts': {
+              statements: 87,
+              branches: 76,
+              functions: 93,
+              lines: 87,
+            },
+            'packages/player-engine/src/**/*.ts': {
+              statements: 59,
+              branches: 51,
+              functions: 64,
+              lines: 59,
+            },
+            'packages/player-terminal/src/**/*.ts': {
+              statements: 59,
+              branches: 51,
+              functions: 64,
+              lines: 59,
+            },
+            'packages/chart-writer/src/**/*.ts': {
+              statements: 87,
+              branches: 77,
+              functions: 96,
+              lines: 86,
+            },
+            'packages/shared-utils/src/**/*.ts': {
+              statements: 96,
+              branches: 91,
+              functions: 99,
+              lines: 96,
+            },
+          },
     },
   },
   staged: {
