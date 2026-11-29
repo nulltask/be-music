@@ -485,6 +485,11 @@ export class PlaySessionState extends PlayPresentation {
   /** Whether the chart actually carries any BGA events (drives LR2 op 170/171). */
   hasBGA = false;
   /**
+   * The chart carries BGA events, but none of its images or videos loaded. `hasBGA` keeps the chart's declaration for
+   * LR2's op 170 / 171; the built-in skins show SOUND ONLY instead of a black monitor.
+   */
+  bgaMissing = false;
+  /**
    * The camera the BGA frame shows in place of the chart's BGA, set by the scene (`PlayScene.setBGACamera`). The scene
    * owns it and disposes it.
    */

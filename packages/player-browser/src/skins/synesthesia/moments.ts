@@ -23,7 +23,6 @@ import {
   type BeMusicGameplayRuntime,
   type BeMusicSkinSettingValues,
   type BeMusicSkinToggleSetting,
-  STAGE_WIDTH as DESIGN_WIDTH,
   stageProgress,
 } from '@be-music/player-skin-sdk';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
@@ -90,7 +89,7 @@ export function drawSynesthesiaMoments(
     const { top, judgementY } = layout.playfield;
     const countIn = portrait
       ? { x: playfieldCenterX, y: Math.round(top + (judgementY - top) * 0.35), half: (width - 40) / 2 }
-      : { x: DESIGN_WIDTH / 2, y: 214, half: 290 };
+      : { x: width / 2, y: 214, half: Math.min(290, width / 2 - 30) };
     drawCountIn(graphics, layer, runtime.chartMs, countIn, hue, pool);
   }
   const milestone = momentProgress(moments.milestone?.atMs, nowMs, MILESTONE_MS);

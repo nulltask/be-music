@@ -463,6 +463,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.supportsPortraitLayout(BENCH_CHANNELS_7K, '7');
     },
   });
+  define('player-skin-sdk.supportsNarrowLayout', {
+    run: () => {
+      skinSdkAPI.supportsNarrowLayout(BENCH_CHANNELS_7K, '7');
+    },
+  });
   define('player-skin-sdk.resolveBeMusicStage', {
     run: () => {
       skinSdkAPI.resolveBeMusicStage(
@@ -548,6 +553,16 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
   define('player-skin-sdk.resolveScratchAngle', {
     run: () => {
       skinSdkAPI.resolveScratchAngle(5.25);
+    },
+  });
+  define('player-skin-sdk.resolveNarrowCabinetStage', {
+    run: () => {
+      skinSdkAPI.resolveNarrowCabinetStage(691);
+    },
+  });
+  define('player-skin-sdk.isSplitPlayfield', {
+    run: () => {
+      skinSdkAPI.isSplitPlayfield(cabinetLayout.playfield);
     },
   });
   define('player-skin-sdk.resolveCabinetLayout', {

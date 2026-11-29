@@ -85,6 +85,8 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly hasBGA: boolean;
+  /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
+  bgaMissing: boolean;
   readonly bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[] };
   readonly poorBGAFallbackKey: string | undefined;
   readonly bgaTextures: Map<string, Texture>;
@@ -273,6 +275,11 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
   return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo ?? ctx.tempo);
 }
 
+/** Whether any BGA image or video loaded into the play's texture and video maps. */
+export function hasLoadedBGA(ctx: Pick<PlayMediaContext, 'bgaTextures' | 'bgaLayerTextures' | 'bgaVideos'>): boolean {
+  return ctx.bgaTextures.size > 0 || ctx.bgaLayerTextures.size > 0 || ctx.bgaVideos.size > 0;
+}
+
 /**
  * Decodes every BMP resource referenced by the chart's BGA timelines into a Pixi `Texture`, keyed by the same string
  * the timeline cues reference. Loads run with bounded parallelism so a long preamble doesn't gate the playfield
@@ -281,6 +288,7 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
 export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: number) => void): Promise<void> {
   const chartEntry = ctx.chart;
   const source = ctx.source;
+  ctx.bgaMissing = false;
   if (!chartEntry || !source || !ctx.hasBGA) {
     return;
   }
@@ -312,6 +320,9 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     onProgress,
   });
   if (ctx.disposed) return;
+  // Every file the chart names is missing (a Bemuse server's song whose package holds no BGA and serves no video): the
+  // monitor shows SOUND ONLY rather than a black square.
+  ctx.bgaMissing = !hasLoadedBGA(ctx);
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
     ctx.timingResolver !== undefined ? resolveLRXBGAProgram(chart, ctx.timingResolver.beatToSeconds) : undefined;

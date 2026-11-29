@@ -5,8 +5,8 @@
  *
  * - Declaring a skin: {@link defineBeMusicSkin}, {@link BE_MUSIC_SKIN_API_VERSION}, and the `BeMusicSkin` types.
  * - Stage and layout: {@link wideStage} (the 16:9 stage), {@link cabinetStage} with {@link resolveCabinetLayout} (the
- *   play screen the built-ins draw) and {@link tallStage} (the 9:16 portrait counterpart, picked with
- *   {@link resolveBeMusicStage}), the `BeMusicGameplayLayout` each gameplay frame carries, {@link resolveLaneRuns}, and
+ *   play screen the built-ins draw), {@link narrowCabinetStage} (its tablet counterpart, nearer 4:3) and
+ *   {@link tallStage} (the 9:16 portrait counterpart), picked with {@link resolveBeMusicStage}, the `BeMusicGameplayLayout` each gameplay frame carries, {@link resolveLaneRuns}, and
  *   {@link resolveMilestoneArea} for placing cut-ins clear of the lanes.
  * - Score graph and stage: {@link resolveScorePace} (the player against the pacemaker and the best record),
  *   {@link resolveStageLabel} and {@link resolveDifficultyName}.
