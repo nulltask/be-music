@@ -42,6 +42,7 @@
     "tailwindcss": "^4.3.3",
     "vite": "catalog:",
     "vite-plus": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "^4.155.0"
   }
 }
