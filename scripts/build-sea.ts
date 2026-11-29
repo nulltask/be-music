@@ -213,6 +213,11 @@ async function buildSEABundle(config: SEATargetConfig, seaDir: string): Promise<
       },
       rollupOptions: {
         external: buildExternalModules(config.optionalExternalModules ?? []),
+        // A CJS bundle has no `import.meta`, and Rolldown replaces it with `{}` and warns. That is what the sources
+        // expect: a SEA spawns its workers through `createSEAWorker` instead of resolving worker files from
+        // `import.meta.url`, and `isCLIEntryPoint` falls back to the executable path when the module URL is
+        // missing. Define the replacement explicitly to keep the build log quiet.
+        transform: { define: { 'import.meta': '{}' } },
         output: {
           banner: config.bundleBanner,
           entryFileNames: 'sea-entry.cjs',
