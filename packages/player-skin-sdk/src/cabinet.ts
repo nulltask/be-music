@@ -235,7 +235,7 @@ export const cabinetStage: BeMusicStage = {
  * height, and from 16:9 on the {@link cabinetStage} takes over.
  */
 export const NARROW_STAGE_MIN_WIDTH = 640;
-export const NARROW_STAGE_MAX_WIDTH = STAGE_WIDTH;
+export const NARROW_STAGE_MAX_WIDTH: number = STAGE_WIDTH;
 
 const narrowCabinetStages = new Map<number, BeMusicStage>();
 
