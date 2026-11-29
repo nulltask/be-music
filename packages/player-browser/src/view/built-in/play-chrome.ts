@@ -426,6 +426,7 @@ function resolveVideoBGA(
     const cabinet = resolveCabinetLayout({
       playfield: { ...geometry, sides, centerX: (geometry.left + geometry.right) / 2 },
       twoPlayer: geometry.twoPlayer,
+      ...(ctx.beMusicStage ? { stage: ctx.beMusicStage } : {}),
     });
     maxWidth = geometry.twoPlayer ? cabinet.judge.w : cabinet.players.w;
   }
