@@ -53,6 +53,7 @@ export interface PlayMediaContext {
       | 'nonstop'
       | 'bgaTranscodeMaxLongEdgePx'
       | 'bgaTranscodeUseWebCodecs'
+      | 'bgaTranscodeQuality'
       | 'audio'
       | 'judgeTimingAutoAdjust'
       | 'replay'
@@ -84,6 +85,8 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly hasBGA: boolean;
+  /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
+  bgaMissing: boolean;
   readonly bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[] };
   readonly poorBGAFallbackKey: string | undefined;
   readonly bgaTextures: Map<string, Texture>;
@@ -165,7 +168,11 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
 }
 
 /** Decodes the chart's samples into the graph {@link openPlayAudio} opened, then builds the play's audio session. */
-export async function decodePlayAudio(ctx: PlayMediaContext): Promise<void> {
+export async function decodePlayAudio(
+  ctx: PlayMediaContext,
+  onDecodeProgress?: (fraction: number) => void,
+  onStretchProgress?: (fraction: number) => void,
+): Promise<void> {
   if (!ctx.source || !ctx.chart || !ctx.audioContext) return;
   const chart = ctx.resolvedChart ?? ctx.chart.chart;
   const pitchMode = ctx.options.tempoPitchMode ?? 'pitch';
@@ -188,6 +195,8 @@ export async function decodePlayAudio(ctx: PlayMediaContext): Promise<void> {
       ...(ctx.options.nonstop !== undefined ? { nonstop: ctx.options.nonstop } : {}),
       ...practiceSampleWindow(ctx),
       isCancelled: () => ctx.disposed,
+      onDecodeProgress,
+      onStretchProgress,
       ...(ctx.options.peakGain === true ? { peakGain: true } : {}),
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
@@ -266,14 +275,20 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
   return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo ?? ctx.tempo);
 }
 
+/** Whether any BGA image or video loaded into the play's texture and video maps. */
+export function hasLoadedBGA(ctx: Pick<PlayMediaContext, 'bgaTextures' | 'bgaLayerTextures' | 'bgaVideos'>): boolean {
+  return ctx.bgaTextures.size > 0 || ctx.bgaLayerTextures.size > 0 || ctx.bgaVideos.size > 0;
+}
+
 /**
  * Decodes every BMP resource referenced by the chart's BGA timelines into a Pixi `Texture`, keyed by the same string
  * the timeline cues reference. Loads run with bounded parallelism so a long preamble doesn't gate the playfield
  * without fanning browser decoders out without limit.
  */
-export async function prepareBGA(ctx: PlayMediaContext): Promise<void> {
+export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: number) => void): Promise<void> {
   const chartEntry = ctx.chart;
   const source = ctx.source;
+  ctx.bgaMissing = false;
   if (!chartEntry || !source || !ctx.hasBGA) {
     return;
   }
@@ -298,11 +313,16 @@ export async function prepareBGA(ctx: PlayMediaContext): Promise<void> {
     transcode: {
       maxLongEdgePx: ctx.options.bgaTranscodeMaxLongEdgePx,
       useWebCodecs: ctx.options.bgaTranscodeUseWebCodecs,
+      ...(ctx.options.bgaTranscodeQuality !== undefined ? { quality: ctx.options.bgaTranscodeQuality } : {}),
     },
     tempo: ctx.playbackTempo ?? ctx.tempo,
     isCancelled: () => ctx.disposed,
+    onProgress,
   });
   if (ctx.disposed) return;
+  // Every file the chart names is missing (a Bemuse server's song whose package holds no BGA and serves no video): the
+  // monitor shows SOUND ONLY rather than a black square.
+  ctx.bgaMissing = !hasLoadedBGA(ctx);
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
     ctx.timingResolver !== undefined ? resolveLRXBGAProgram(chart, ctx.timingResolver.beatToSeconds) : undefined;

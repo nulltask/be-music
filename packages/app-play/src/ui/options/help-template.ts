@@ -25,21 +25,6 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </li>
       </ul>
       <section class="help-menu-folder">
-        <h4 class="help-menu-folder-title">Top</h4>
-        <p class="help-menu-note">At the top of the Library tab.</p>
-        <dl class="help-menu-items">
-          <dt>Status</dt>
-          <dd>What the player is doing now (read-only).</dd>
-          <dt>Open folder</dt>
-          <dd>Picks a folder of charts and / or skins; handled like a drop.</dd>
-          <dt>Open files (ZIP / replay)</dt>
-          <dd>
-            Picks chart ZIP archives, or a replay (<code>*.bmplay.json</code>, or a course's
-            <code>*.bmcourse.json</code>) to watch.
-          </dd>
-        </dl>
-      </section>
-      <section class="help-menu-folder">
         <h4 class="help-menu-folder-title">Play options</h4>
         <p class="help-menu-note">
           Locked during a play unless noted. Options that only change the chart or the view (marked LR2, beatoraja or
@@ -420,8 +405,17 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>Draws the BGA in the skin's normal frame or its larger one.</dd>
           <dt>Score graph</dt>
           <dd>Shows the skin's score graph during a play.</dd>
-          <dt>BPM GUIDE (beatoraja)</dt>
-          <dd>Shows upcoming BPM changes on the lanes.</dd>
+          <dt>Guide: BPM</dt>
+          <dd>
+            Labels each upcoming BPM change on the lanes: beatoraja's BPM GUIDE, a light assist on a chart whose BPM
+            changes. Off by default; read as a play starts.
+          </dd>
+          <dt>Guide: STOP</dt>
+          <dd>Labels each STOP with its length. Off by default; changes apply during a play.</dd>
+          <dt>Guide: SCROLL</dt>
+          <dd>Labels each <code>#SCROLL</code> change with its rate (Be-Music). Off by default.</dd>
+          <dt>Guide: SPEED</dt>
+          <dd>Labels each <code>#SPEED</code> change with its rate (Be-Music). Off by default.</dd>
           <dt>BPM change warning (AC)</dt>
           <dd>
             Shows <code>current » next</code> BPM in a box on the lanes for 2 seconds before each BPM change: blue when
@@ -433,8 +427,6 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>How long a note shows before the judge line under Visual CONSTANT. Changes live.</dd>
           <dt>CONSTANT fade (ms)</dt>
           <dd>How long a note takes to fade in at the edge of the range Visual CONSTANT shows. Changes live.</dd>
-          <dt>Judged notes</dt>
-          <dd>Whether a judged note keeps scrolling until its time (as in LR2) or disappears.</dd>
           <dt>Lane brightness (AC)</dt>
           <dd>How bright the lanes are, in percent. Notes, bar lines and covers keep their own. Changes live.</dd>
           <dt>Judgment display (AC)</dt>
@@ -507,8 +499,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Built-in skin controls</dt>
           <dd>
-            Whose keys the built-in skins' screens read: LR2's or beatoraja's. An LR2 or beatoraja skin always reads its
-            own.
+            Whose controls the built-in skins' screens take: LR2's or beatoraja's. Picking one overwrites the screens'
+            keys below with its keys (it asks first when that drops keys you changed). An LR2 or beatoraja skin always
+            reads its own.
           </dd>
           ${screenKeyHelp('en')}
           <dt>Reset screen keys to defaults</dt>
@@ -560,7 +553,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Skin effects</dt>
           <dd>(Built-in tab) How much animation the built-in skins draw: Full, Reduced or Off.</dd>
           <dt>Skin settings</dt>
-          <dd>(Built-in tab) The selected skin's own settings, with Reset to defaults.</dd>
+          <dd>(Built-in tab) The selected skin's own settings, with Reset section to defaults.</dd>
           <dt>Load LR2 skin…</dt>
           <dd>(LR2 tab) Asks for an LR2 theme to drop or pick, and loads it.</dd>
           <dt>LR2 theme</dt>
@@ -574,7 +567,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
             How sharply the canvas draws, from 0.5× up to the display's pixel ratio; lower it if the frame rate drops.
             Below 1× the picture softens, for GPUs that cannot keep up even at 1×.
           </dd>
-          <dt>Auto-detect resolution</dt>
+          <dt>Use the best resolution</dt>
           <dd>Measures the frame rate at each resolution on the screen showing and keeps the highest that holds it.</dd>
           <dt>Renderer (applies on reload)</dt>
           <dd>
@@ -647,11 +640,13 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>Asks the browser for the camera once, so the list shows the cameras by name. The camera closes again.</dd>
           <dt>Mirror camera</dt>
           <dd>Flips the picture left to right, as a mirror shows it; a camera filming your hands may need it.</dd>
-          <dt>Preview camera</dt>
+          <dt>Camera resolution</dt>
           <dd>
-            Shows the picked camera here, as the BGA frame would show it, so you can frame it before a play. The camera
-            opens only for the preview, and stops when you press Stop preview, leave this tab or close Options.
+            The picture's size to ask the camera for: the camera's own (default), 480p, 720p or 1080p. A camera that
+            cannot give it opens at its nearest.
           </dd>
+          <dt>Camera aspect ratio</dt>
+          <dd>The picture's shape to ask the camera for: the camera's own (default), 4:3, 16:9 or square.</dd>
         </dl>
       </section>
       <section class="help-menu-folder">
@@ -674,7 +669,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
             On by default. Plays each song from a Bemuse music server at the volume its server sets, as Bemuse does. Off
             plays the charts at their own volume. Locked during play.
           </dd>
-          <dt>Auto-save replays</dt>
+          <dt>Auto-download replays</dt>
           <dd>Downloads each finished play's replay.</dd>
           <dt>Record device names in replays</dt>
           <dd>
@@ -682,8 +677,6 @@ export const OPTIONS_HELP_TEMPLATE = html`
             often includes its vendor and product ids. Keyboards and touch have none. The name goes wherever the replay
             goes, Leaderboard submissions included; judging never reads it.
           </dd>
-          <dt>Clear best records</dt>
-          <dd>Deletes the best records kept in this browser (asks first).</dd>
           <dt>Local data…</dt>
           <dd>
             Shows what the player keeps in this browser: its localStorage keys, its IndexedDB databases (your courses,
@@ -730,10 +723,23 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <section class="help-menu-folder">
         <h4 class="help-menu-folder-title">Capture</h4>
         <dl class="help-menu-items">
-          <dt>● Record gameplay video</dt>
-          <dd>Records the next play as a video to download. A camera shown in the BGA frame is recorded too.</dd>
+          <dt>Record every play</dt>
+          <dd>
+            Automatically downloads a video of each play and its result. The video includes any camera shown in the BGA
+            frame.
+          </dd>
+          <dt>Recorded result duration (s)</dt>
+          <dd>
+            How long the video holds the result after its entrance. Set 0 to finish as soon as the entrance ends. The
+            default is 3 seconds.
+          </dd>
           <dt>Video format</dt>
           <dd>The video's container and codec: MP4 · H.264 by default, or MP4 / WebM with H.265, AV1, VP9 or VP8.</dd>
+          <dt>Video quality</dt>
+          <dd>
+            The recording's bitrate: Low, Standard (default), High or Very high. The video's rate scales with the screen
+            size. Applies when a recording starts, so it is disabled while one runs.
+          </dd>
           <dt>📸 Screenshot</dt>
           <dd>Saves the screen as a PNG.</dd>
         </dl>
@@ -749,16 +755,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
             play. Course runs are always sent.
           </dd>
           <dt>Account</dt>
-          <dd>Who is signed in to the Leaderboard (read-only).</dd>
-          <dt>Keep this account</dt>
           <dd>
-            Keeps a guest account with a passkey, Google or Discord, so other devices can sign in to it and rankings
-            list it.
+            At the top of the tab. Signed out, it is a sign-in form: a passkey, Google or Discord, and Sign up for a new
+            account. A guest account shows <strong>Keep this account</strong>, which keeps it with a passkey, Google or
+            Discord so other devices can sign in to it and rankings list it. Signed in, it shows the account, a link to
+            its page and <strong>Sign out</strong>.
           </dd>
-          <dt>Sign in</dt>
-          <dd>Signs in to the Leaderboard through Accounts.</dd>
-          <dt>Sign out</dt>
-          <dd>Signs out of the Leaderboard.</dd>
         </dl>
       </section>
       <section class="help-menu-folder">
@@ -777,6 +779,11 @@ export const OPTIONS_HELP_TEMPLATE = html`
             (BGA video transcode) Converts BGA videos with the browser's WebCodecs encoder where it has one. Applies
             from the next chart.
           </dd>
+          <dt>Transcode quality</dt>
+          <dd>
+            How much bitrate a transcoded BGA video spends: Low, Standard (default), High or Very high, the same steps
+            as Capture's Video quality. Applies to the next chart loaded.
+          </dd>
           <dt>Resize</dt>
           <dd>
             (BGA video transcode) The size BGA videos are shrunk to; Off keeps theirs. Applies from the next chart.
@@ -794,9 +801,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <strong>Play options → Judgment windows</strong> picks. A replay records the options it was played with.
         </li>
         <li>
-          Click <strong>Record gameplay video</strong> to capture the next play as a downloadable video (MP4 · H.264
-          unless <strong>Video format</strong> says otherwise) (requires MediaRecorder support — see Acknowledgements /
-          browser checks).
+          Turn on <strong>Record every play</strong> to download a video after each result. The Native skin uses
+          Synesthesia for the play and result while recording.
         </li>
         <li>
           The active skin's <strong>PLAY OPTION</strong> panel in chart select sets the same options (Random / Mirror /

@@ -29,6 +29,21 @@ function memory(): Storage {
 }
 
 describe('parseOptionSettingsDocument', () => {
+  test.each([
+    [0, 0],
+    [8, 8],
+    [30, 30],
+    [-1, undefined],
+    [31, undefined],
+    [1.5, undefined],
+    ['3', undefined],
+  ])('reads a recorded result duration of %j as %j', (saved, expected) => {
+    const document = parseOptionSettingsDocument(
+      JSON.stringify({ version: 0, updatedAt: 10, settings: { recordingResultSeconds: saved } }),
+    );
+    expect(document?.settings.recordingResultSeconds).toBe(expected);
+  });
+
   test('ignores an invalid Bemuse server list and preserves an explicitly empty one', () => {
     const parse = (bemuseServerURLs: unknown[]) =>
       parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { bemuseServerURLs } }))
@@ -54,7 +69,23 @@ describe('parseOptionSettingsDocument', () => {
       }),
     );
     expect(document?.settings).toMatchObject({ gauge: 'HARD', autoPlay: true, peakGain: true });
-    expect(document?.settings.judgedNoteDisplay).toBeUndefined();
+    expect((document?.settings as Record<string, unknown> | undefined)?.judgedNoteDisplay).toBeUndefined();
+  });
+
+  test('keeps STOP labels for a player who had BPM GUIDE on before Guide: STOP had its own switch', () => {
+    const parse = (settings: Record<string, unknown>) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings.guideStop;
+    expect(parse({ bpmGuide: true })).toBe(true);
+    expect(parse({ bpmGuide: false })).toBe(false);
+    expect(parse({ bpmGuide: true, guideStop: false })).toBe(false);
+    expect(parse({})).toBeUndefined();
+  });
+
+  test('drops the removed Judged notes setting a browser saved before', () => {
+    const document = parseOptionSettingsDocument(
+      JSON.stringify({ version: 0, updatedAt: 10, settings: { judgedNoteDisplay: 'HIDE', autoPlay: true } }),
+    );
+    expect(document?.settings).toEqual({ autoPlay: true });
   });
 
   test('ignores an older or foreign version', () => {
@@ -141,11 +172,12 @@ describe('captureOptionSettings', () => {
         },
         devicePixelRatio: 2,
         builtInSkinId: (stored) => stored ?? 'native',
-        actions: { openFolder() {}, openFiles() {}, record() {}, screenshot() {} },
+        actions: { openFolder() {}, openFiles() {}, screenshot() {} },
       });
     const expected = {
       autoPlay: true,
       autoPauseOnBlur: true,
+      showFPS: true,
       peakGain: true,
       compressor: false,
       compressorKey: false,
@@ -153,8 +185,11 @@ describe('captureOptionSettings', () => {
       compressorMaster: false,
       bgaResizeMaxEdgePx: 720,
       bgaUseWebCodecs: false,
+      bgaTranscodeQuality: 'high',
       showInvisibleNotes: true,
-      judgedNoteDisplay: 'HIDE',
+      guideStop: true,
+      guideScroll: true,
+      guideSpeed: false,
       ghost: 'LEADERBOARD_TOP',
       ghostMode: 'LANE_OVERLAY',
       autoSaveReplay: true,
@@ -303,6 +338,9 @@ describe('captureOptionSettings', () => {
       playLayout: 'touch',
       renderer: 'webgpu',
       recordingFormat: 'mp4/avc',
+      recordGameplay: true,
+      recordingResultSeconds: 8,
+      recordingQuality: 'very-high',
       workerCount: 3,
       compressorTuning: defaultCompressorTunings(),
       skinSettings: { test: { glow: false, offset: 5, theme: 'light' } },

@@ -1,5 +1,12 @@
 # @be-music/chart-writer
 
+## 0.7.1
+
+### Patch Changes
+
+- c11ad5c: Serialize a BMS object line without copying its events, build bmson notes as one object shape, and work out each position's pulse grid once, which makes writing a large chart 12% to 29% faster.
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`, `@be-music/chart-parser@0.8.1`
+
 ## 0.7.0
 
 ### Minor Changes

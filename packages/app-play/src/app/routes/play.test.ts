@@ -20,7 +20,7 @@ import type { DeviceProfile } from '../../device-profile.ts';
 import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import type { PreparedNonstopPlay } from '../../nonstop-course.ts';
 import { describePlayingStatus } from '../../play-tempo-settings.ts';
-import { startArmedRecording, type RecordingDeps } from '../../recording-controller.ts';
+import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import { CourseRunService } from '../../services/courses.ts';
 import { PlayOptionsService } from '../../services/play-options.ts';
 import type { BeatorajaPlayEntry } from '../../services/themes/beatoraja.ts';
@@ -42,7 +42,7 @@ vi.mock('@be-music/player-browser/host', () => ({
     }
   },
 }));
-vi.mock('../../recording-controller.ts', () => ({ startArmedRecording: vi.fn() }));
+vi.mock('../../recording-controller.ts', () => ({ startAutomaticRecording: vi.fn() }));
 vi.mock('../../hi-speed-storage.ts', () => ({ storeHiSpeed: vi.fn() }));
 
 type Family = PlaySceneKit['family'];
@@ -239,7 +239,6 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       bgaResizeMaxEdgePx: 0,
       bgaUseWebCodecs: false,
       showInvisibleNotes: false,
-      judgedNoteDisplay: 'KEEP_SCROLLING',
       courseAutoAdvance: false,
       playLayout: 'auto',
     } as PlayRouteDeps['guiState'],
@@ -255,6 +254,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     testHook: { recordReplay: vi.fn() },
     recordingDeps: () => recording,
     setRecordingFilenameBase: vi.fn<PlayRouteDeps['setRecordingFilenameBase']>(),
+    setStatus: vi.fn<PlayRouteDeps['setStatus']>(),
     setPlayStatus: vi.fn<PlayRouteDeps['setPlayStatus']>(),
     lockReplayOptionsForPlay: vi.fn<PlayRouteDeps['lockReplayOptionsForPlay']>(),
     unlockReplayOptions: vi.fn<PlayRouteDeps['unlockReplayOptions']>(),
@@ -503,10 +503,10 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(play.start).not.toHaveBeenCalled();
     play.load.resolve();
     await vi.waitFor(() => expect(play.start).toHaveBeenCalledOnce());
-    // A recording armed on the select screen starts once the play has its audio.
-    expect(startArmedRecording).toHaveBeenLastCalledWith(h.recording);
-    expect(play.start.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(startArmedRecording).mock.invocationCallOrder.at(-1)!,
+    // Automatic recording starts once the play has its audio.
+    expect(startAutomaticRecording).toHaveBeenLastCalledWith(h.recording);
+    expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(
+      vi.mocked(startAutomaticRecording).mock.invocationCallOrder.at(-1)!,
     );
   });
 
@@ -617,13 +617,33 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
   });
 
-  test('a play that fails to load for another reason keeps its error', async () => {
+  test('a failed play preparation reports its error and returns to select', async () => {
+    const h = await harness();
+    const active = h.deps.courses.beginRun(course());
+    const courseStage = nextCourseStagePlay(active)!;
+    const abandon = vi.spyOn(h.deps.courses, 'abandonRun');
+    const started = h.route.playChart(chartEntry('a'), { courseStage });
+    await vi.waitFor(() => expect(h.plays.at(-1)?.prepare).toHaveBeenCalled());
+    const play = h.plays.at(-1)!;
+    play.load.reject(new Error('decode failed'));
+    await started;
+    expect(play.start).not.toHaveBeenCalled();
+    expect(abandon).toHaveBeenCalledOnce();
+    expect(h.deps.selectRoute.endAutoPlaylist).toHaveBeenCalledOnce();
+    expect(h.deps.setStatus).toHaveBeenCalledWith('Could not load a. decode failed');
+    expect(h.deps.showSelect).toHaveBeenCalledAfter(h.deps.setStatus);
+    expect(h.deps.showPlayOptionMismatch).not.toHaveBeenCalled();
+  });
+
+  test('a failed play preparation cannot override a newer route', async () => {
     const h = await harness();
     const started = h.route.playChart(chartEntry('a'));
     await vi.waitFor(() => expect(h.plays.at(-1)?.prepare).toHaveBeenCalled());
+    h.deps.router.begin();
     h.plays.at(-1)!.load.reject(new Error('decode failed'));
-    await expect(started).rejects.toThrow('decode failed');
-    expect(h.deps.showPlayOptionMismatch).not.toHaveBeenCalled();
+    await started;
+    expect(h.deps.setStatus).not.toHaveBeenCalled();
+    expect(h.deps.showSelect).not.toHaveBeenCalled();
   });
 });
 

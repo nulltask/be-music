@@ -1,5 +1,17 @@
 # @be-music/player-scene-model
 
+## 0.11.0
+
+### Minor Changes
+
+- 8bb3272: Expose optional library metadata so select skins can distinguish Bemuse server folders and difficulty-table folders from other folders.
+
+### Patch Changes
+
+- 6fc57e2: Fix the LIFT keys jumping to the kept height: raising a LIFT that is off now starts from the judgement line, where it shows, instead of from the 0.1 it keeps while off, and lowering it while off does nothing.
+- 0c8bb34: Keep registered Bemuse server folders in the library while their charts load. Unavailable folders can be focused but cannot be opened.
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/chart-model@0.13.0`
+
 ## 0.10.0
 
 ### Minor Changes

@@ -47,8 +47,11 @@ export type PlaySceneGUIState = Pick<
   | 'compressorMaster'
   | 'bgaResizeMaxEdgePx'
   | 'bgaUseWebCodecs'
+  | 'bgaTranscodeQuality'
   | 'showInvisibleNotes'
-  | 'judgedNoteDisplay'
+  | 'guideStop'
+  | 'guideScroll'
+  | 'guideSpeed'
 >;
 
 export interface PlaySceneOptionsInput {
@@ -85,6 +88,16 @@ export interface PlaySceneOptions {
   readonly settings: PlaySceneSettings;
   /** The course stage the play is: an EXPERT / GRADE stage, or a NONSTOP run as one stage. */
   readonly course?: PlaySceneCourse;
+}
+
+/**
+ * The guide labels the Options dialog's switches show: Guide: BPM is the play option `bpmGuide` (beatoraja's BPM
+ * GUIDE), Guide: STOP, SCROLL and SPEED are viewing preferences.
+ */
+export function resolveBPMGuideKinds(
+  state: Pick<PlayerGUIState, 'bpmGuide' | 'guideStop' | 'guideScroll' | 'guideSpeed'>,
+): { bpm: boolean; stop: boolean; scroll: boolean; speed: boolean } {
+  return { bpm: state.bpmGuide, stop: state.guideStop, scroll: state.guideScroll, speed: state.guideSpeed };
 }
 
 /**
@@ -237,8 +250,9 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     },
     bgaTranscodeMaxLongEdgePx: guiState.bgaResizeMaxEdgePx > 0 ? guiState.bgaResizeMaxEdgePx : undefined,
     bgaTranscodeUseWebCodecs: guiState.bgaUseWebCodecs,
+    bgaTranscodeQuality: guiState.bgaTranscodeQuality,
     showInvisibleNotes: guiState.showInvisibleNotes,
-    judgedNoteDisplay: guiState.judgedNoteDisplay,
+    bpmGuideKinds: resolveBPMGuideKinds({ ...guiState, bpmGuide: playOptions.bpmGuide }),
   };
   const { course, courseInfo, ...settings } = sharedOptions;
   return {

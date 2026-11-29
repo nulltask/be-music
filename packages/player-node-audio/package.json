@@ -1,6 +1,6 @@
 {
   "name": "@be-music/player-node-audio",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Node audio playback adapter for the Be-Music engine",
   "license": "MIT",
   "files": [
@@ -28,7 +28,7 @@
     "bench": "node --conditions=source scripts/bench.ts"
   },
   "dependencies": {
-    "@be-music/chart-audio-renderer": "workspace:*",
+    "@be-music/audio-sample": "workspace:*",
     "@be-music/chart-model": "workspace:*",
     "@be-music/chart-source": "workspace:*",
     "@be-music/player-engine": "workspace:*",

@@ -17,6 +17,12 @@ describe('groupChartsByFolder', () => {
     expect(folders[1]!.charts.map((chart) => chart.id)).toEqual(['a', 'c']);
   });
 
+  test('marks a folder when all its charts came from a Bemuse server', () => {
+    const remote = makeChart('remote', 'Remote/Song', { bemuseServer: true });
+    expect(groupChartsByFolder([remote])[0]?.kind).toBe('bemuse-server');
+    expect(groupChartsByFolder([remote, makeChart('local', 'Remote/Local')])[0]?.kind).toBeUndefined();
+  });
+
   test('puts a chart without a directory under its source label', () => {
     const loose = makeChart('loose', '', { sourceLabel: 'dropped files' });
     expect(chartFolderLabel(loose)).toBe('dropped files');
@@ -25,6 +31,18 @@ describe('groupChartsByFolder', () => {
 });
 
 describe('libraryRootFolders', () => {
+  test('keeps registered servers in place as their chart folders become available', () => {
+    const bemuseServerFolders = ['Bemuse Zeta', 'Bemuse Alpha', 'Bemuse Alpha'];
+    const pending = libraryRootFolders({ charts: [], bemuseServerFolders });
+    expect(pending).toEqual([
+      { label: 'Bemuse Alpha', kind: 'bemuse-server', charts: [], disabled: true },
+      { label: 'Bemuse Zeta', kind: 'bemuse-server', charts: [], disabled: true },
+    ]);
+    const chart = makeChart('a', 'Bemuse Alpha/Track', { bemuseServer: true });
+    const loaded = libraryRootFolders({ charts: [chart], bemuseServerFolders });
+    expect(loaded).toEqual([{ label: 'Bemuse Alpha', kind: 'bemuse-server', charts: [chart] }, pending[1]]);
+  });
+
   test('lists the chart folders, then the course folders', () => {
     const courses = makeCourseFolder('MY COURSES', [makeCourse('dan')]);
     const library = { charts: [makeChart('a', 'Pack/x')], courseFolders: [courses] };

@@ -70,6 +70,8 @@ export function definePixiSkin(definition: PixiSkinDefinition): BeMusicSkin<'web
     },
     gameplay: {
       bombDurationMs: gameplay.bombDurationMs,
+      ...(gameplay.guideLabel ? { guideLabel: gameplay.guideLabel } : {}),
+      ...(gameplay.laneCover ? { laneCover: gameplay.laneCover } : {}),
       // Pixi skins always draw mines: their own `renderMine`, or the player's caution-striped bar.
       drawsMines: true,
       draw(surface, frame) {
@@ -97,6 +99,7 @@ export function definePixiSkin(definition: PixiSkinDefinition): BeMusicSkin<'web
       },
     },
     result: {
+      ...(definition.result.entranceMs !== undefined ? { entranceMs: definition.result.entranceMs } : {}),
       draw(surface, frame) {
         const target = surfaceFor(surface);
         if (!target) return;

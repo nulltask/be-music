@@ -38,6 +38,7 @@ import type { LibraryService } from '../../services/library.ts';
 import { copyPlayOptionsToGUI, type GUIPlayOptions, type PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
+import { setAuxiliaryDockBelowStage } from '../../ui/auxiliary-dock.ts';
 import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
@@ -103,7 +104,10 @@ export interface SelectRouteDeps {
   /** Remembers a hi-speed set on the screen for the next play, and mirrors it onto the Options dialog. */
   readonly rememberHiSpeed: (value: number, source: 'select') => void;
   /** Shows the decide screen for a chart started on the screen (`DecideRoute`). */
-  readonly showDecide: (chartEntry: LibraryChart, overrides: { autoPlay?: boolean }) => Promise<void>;
+  readonly showDecide: (
+    chartEntry: LibraryChart,
+    overrides: { autoPlay?: boolean; practice?: boolean },
+  ) => Promise<void>;
   /**
    * Starts loading the play of a chart picked on the screen as it is picked, through the skin's launch outro
    * (`DecideRoute.preloadOnLaunch`); `showDecide` follows once the outro has played.
@@ -226,9 +230,6 @@ export class SelectRoute {
     if (courseReturn !== undefined) this.lastSelectNavigation = courseReturn;
     this.elements.shell.classList.remove('playing');
     this.unlockReplayOptions();
-    // The `.empty` class drives the centered "Drop BMS folder…" hint. Toggle it off the moment we have charts to show,
-    // and back on after a wipe / failed drop so the hint comes back instead of leaving the user staring at a blank
-    // canvas.
     this.elements.shell.classList.toggle('empty', this.library.collection.charts.length === 0);
     // Family dispatch. The Options dialog's "Skin family" pick overrides the auto chain (beatoraja → LR2 → default). The
     // beatoraja family draws the theme's select entry when the library has charts (an empty library shows the built-in
@@ -245,6 +246,10 @@ export class SelectRoute {
         : undefined;
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
+    // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
+    setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
+    const showReplaySlots = (entry: LibraryEntry | undefined): void =>
+      this.replaySlotsPanel.showSelect(entry, kit.family !== 'beatoraja');
     if (this.selectView !== undefined && this.selectView.identity.family !== kit.family) {
       // The family changed (an LR2 or a beatoraja theme dropped while the built-in screen is up, or the other way
       // round): only that family's view draws it, so the screen is made again below, carrying the cursor across (the
@@ -265,7 +270,7 @@ export class SelectRoute {
       const navigation = this.lastSelectNavigation;
       this.lastSelectNavigation = undefined;
       if (navigation) kept.restore(navigation);
-      this.replaySlotsPanel.showSelect(kept.focused(), kit.family !== 'beatoraja');
+      showReplaySlots(kept.focused());
       if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
       return;
     }
@@ -295,6 +300,12 @@ export class SelectRoute {
           replaySlot !== undefined
             ? this.startReplayFromSlot(entry, replaySlot)
             : this.startFromSelect(entry, autoPlay),
+        practice: (chart) => {
+          if (this.courseMaker.maker.draft !== undefined || this.pickPracticeBars === undefined) return;
+          void this.pickPracticeBars(chart).then((start) => {
+            if (start) void this.showDecide(chart, { practice: true, autoPlay: false });
+          });
+        },
         // A chart that will go to its decide screen starts loading its play as it is picked, not after the outro.
         launch: (entry, { autoPlay, replaySlot }) => {
           if (replaySlot !== undefined || entry.kind !== 'chart') return;
@@ -305,7 +316,7 @@ export class SelectRoute {
         },
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
-          this.replaySlotsPanel.showSelect(entry, kit.family !== 'beatoraja');
+          showReplaySlots(entry);
           // A difficulty table's course that cannot start: its song list titles the stages it is missing.
           if (entry?.kind === 'course') void this.library.titleMissingCourseStages(entry.course);
           // "Ghost status" says whether a play of the bar would show the picked ghost.
@@ -393,7 +404,7 @@ export class SelectRoute {
       },
     });
     if (!(await this.router.show(scene, { role: 'select' }))) return;
-    this.replaySlotsPanel.showSelect(scene.focused(), kit.family !== 'beatoraja');
+    showReplaySlots(scene.focused());
     this.lastSelectNavigation = undefined;
     if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
     this.optionsDialog.scheduleFirstRunResolutionDetect();

@@ -22,6 +22,7 @@ import {
   captureBrowse,
   chartFolderLabel,
   clampHiSpeed,
+  clampFloatingHiSpeed,
   cyclePlayOptionValue,
   DEFAULT_PLAY_OPTIONS,
   focusedChart,
@@ -103,6 +104,7 @@ export interface SelectSessionEvents {
    * surfaces for it (the replay slots' card) follow it. Reported from the frame.
    */
   focus?(entry: LibraryEntry | undefined): void;
+  practice?(chart: LibraryChart): void;
   /** The player changed the play options on the screen; the host's own `setPlayOptions` is not reported. */
   playOptions?(options: PlayOptions): void;
   /** The player asked to type a search: the host lays its text field over the skin's search box. */
@@ -337,7 +339,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const place = captureBrowse(this.browseLibrary, this.browse);
     this.library = library;
     this.browseLibrary = this.createBrowseLibrary();
-    const empty = previous.charts.length === 0 && (previous.courseFolders?.length ?? 0) === 0;
+    const empty =
+      previous.charts.length === 0 &&
+      (previous.courseFolders?.length ?? 0) === 0 &&
+      (previous.bemuseServerFolders?.length ?? 0) === 0;
     this.browse = empty
       ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
       : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
@@ -365,9 +370,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
 
   /** {@link browseLibrary} for the library and the records in force. */
   private createBrowseLibrary(): Library {
-    const { charts, courseFolders } = this.library;
+    const { charts, courseFolders, bemuseServerFolders } = this.library;
     return {
       charts,
+      ...(bemuseServerFolders !== undefined ? { bemuseServerFolders } : {}),
       ...(courseFolders !== undefined ? { courseFolders } : {}),
       chartFilterRecord: (chart) => {
         let record = this.filterRecords.get(chart);
@@ -588,6 +594,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'start':
         this.start(intent.autoPlay === true, atMs);
         return;
+      case 'practice': {
+        const entry = this.focused();
+        if (entry?.kind === 'chart') this.options.on.practice?.(entry.chart);
+        return;
+      }
       case 'replay':
         this.replay(intent.slot, atMs);
         return;
@@ -598,7 +609,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         this.stepPlayOption(intent.key, intent.step);
         return;
       case 'set-play-option':
-        this.setPlayOption(intent.key, resolvePlayOptionValue(intent.key, intent.value));
+        const value =
+          intent.key === 'hiSpeed' && this.playOptions.floatingHiSpeed && typeof intent.value === 'number'
+            ? clampFloatingHiSpeed(intent.value)
+            : resolvePlayOptionValue(intent.key, intent.value);
+        this.setPlayOption(intent.key, value);
         return;
       case 'panel':
         this.togglePanel(intent.panel ?? this.panel, atMs);

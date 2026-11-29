@@ -58,6 +58,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/shared-utils`](./packages/shared-utils/README.md): Generic utilities reused across all packages, with narrow subpath exports for browser-safe core helpers and Node-facing helpers
 - [`@be-music/chart-parser`](./packages/chart-parser/README.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON parser
 - [`@be-music/chart-writer`](./packages/chart-writer/README.md): Stringization from JSON to `.bms` / `.bmson`
+- [`@be-music/audio-sample`](./packages/audio-sample/README.md) resolves individual chart samples and decodes them to stereo PCM.
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.md): Render the music score and output `.wav` / `.aiff`
 - [`@be-music/player-engine`](./packages/player-engine/README.md): Shared rules and playback engine: one play loop (manual, auto, replay), judgment, scoring, gauges and clear lamps, best records, course runs and NONSTOP, the replay format, and the runtime contracts hosts plug into
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.md): Host adapter for Node audio sessions, sample decoding, and PCM output
@@ -72,6 +73,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/app-leaderboard`](./packages/app-leaderboard/README.md): Private Leaderboard API on Cloudflare Workers: replay submission, verification by re-simulation, and rankings
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.md): Private service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers
 - [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Leaderboard forwarding, and URL/media proxies
+- [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys and generates default images.
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.md): Shared OIDC client, service sessions, and API token verification
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
 - [`@be-music/chart-editor`](./packages/chart-editor/README.md): CLI editor (import/edit/export)
@@ -104,16 +106,21 @@ flowchart TD
     tui["player-terminal"]
     nodeaudio["player-node-audio"]
     lb["app-leaderboard"]
+    dashboard["app-dashboard"]
     web["player-browser"]
     app["app-play"]
   end
 
   chart-writer --> editor
   parser --> player
-  renderer --> nodeaudio
+  chart --> sample["audio-sample"] --> renderer
+  sample --> nodeaudio
+  renderer --> tui
   player --> scene
   player --> nodeaudio --> tui
   player --> lb
+  avatar["service-avatar"] --> lb
+  avatar --> dashboard
   scene --> sdk
   scene --> lr2 --> beatoraja
   sdk --> ui --> web
@@ -144,6 +151,16 @@ pnpm run test
 ```
 
 The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` plays the course browser checklist in the web player end to end with Playwright (a few minutes, so `pnpm run test` leaves it out); see [docs/player-web.md#browser-verification](docs/player-web.md#browser-verification).
+
+Run `pnpm exec playwright install chromium` after installing dependencies. Both `pnpm run test` and `pnpm run test:coverage` run the DOM tests in Chromium through Vitest Browser Mode.
+
+### Test coverage
+
+Open the [HTML coverage report](https://test-coverage.be-music.workers.dev/) to browse coverage by file. CI publishes the report from `devel` to a dedicated Cloudflare Worker. A maintainer can also publish a report by selecting **Publish this run's HTML coverage report** when starting CI manually.
+
+For a specific run, open its **Summary** in [GitHub Actions](https://github.com/nulltask/be-music/actions/workflows/ci.yml) for the coverage totals, or download its `test-coverage` artifact for HTML and LCOV. CI keeps these artifacts for 30 days, including when coverage misses a threshold.
+
+To generate the same report locally, run `pnpm run test:coverage` and open `coverage/index.html`.
 
 ## Package Releases
 

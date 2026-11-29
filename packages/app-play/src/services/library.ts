@@ -68,6 +68,7 @@ import type { PlayerWebElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
 import {
+  bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
@@ -132,6 +133,8 @@ export interface LibraryLoadOrigin {
   readonly startup?: boolean;
   readonly showLibraryRoot?: boolean;
   readonly entries?: readonly FileSystemEntry[];
+  /** A direct folder drop can dismiss the initial prompt once its chart or skin content is recognized. */
+  readonly droppedFolder?: { names: ReadonlySet<string>; onContent: () => void };
   readonly readFiles?: (signal?: AbortSignal) => Promise<BrowserDroppedFile[]>;
   /** The cache keys of the load's chart files, so the ones known unchanged are listed without being read. */
   readonly chartKeys?: ChartCacheKeyBook;
@@ -157,6 +160,7 @@ export class LibraryService {
    * redraw of the same one (`setLibrary`).
    */
   public collection: BrowserChartCollection = { sources: [], charts: [], errors: [] };
+  private startupBemuseServerURLs: readonly string[] = [];
   /** Every load of charts, for the folder reload (`reloadCharts`): a drop's entries, or the files themselves. */
   private readonly chartLoads: LibraryChartLoad[] = [];
   private collectionStore = new BrowserChartCollectionStore();
@@ -328,6 +332,8 @@ export class LibraryService {
 
   public async restoreStartupCache(): Promise<void> {
     const urls = readStoredBemuseServerURLs();
+    this.startupBemuseServerURLs = urls;
+    this.collection = { ...this.collection, bemuseServerFolders: urls.map(bemuseServerFolderLabel) };
     const tableFetch = createCachedCourseTableFetchText({ store: pageRemoteCacheStore(), cacheOnly: true });
     const [servers, tables] = await Promise.all([
       Promise.all(urls.map(async (url) => ({ url, index: await readBemuseLibraryIndex(url) }))),
@@ -396,7 +402,7 @@ export class LibraryService {
    */
   public async processIncomingFiles(
     files: BrowserDroppedFile[],
-    origin: LibraryLoadOrigin = {},
+    { droppedFolder, ...origin }: LibraryLoadOrigin = {},
     signal?: AbortSignal,
   ): Promise<void> {
     signal?.throwIfAborted();
@@ -497,21 +503,7 @@ export class LibraryService {
     // (and the same for beatoraja). Adding a fourth family in the future is a one-line registry edit instead of an
     // edit here.
     signal?.throwIfAborted();
-    const themeFamilies = skinFamilyRegistry.detectThemeFamilies(
-      themeFiles.map((file) => file.webkitRelativePath || file.name),
-    );
-    // A standalone JSON theme has neither a .luaskin marker nor a skin/ ancestor. Probe its headers before
-    // offering the family switch, using the same content checks as theme discovery rather than filename guesses.
-    if (!themeFamilies.has('beatoraja')) {
-      const jsonFiles = themeFiles.filter((file) => file.name.toLowerCase().endsWith('.json'));
-      const entries = await Promise.all(
-        jsonFiles.map(
-          async (file) => [file.webkitRelativePath || file.name, new Uint8Array(await file.arrayBuffer())] as const,
-        ),
-      );
-      signal?.throwIfAborted();
-      if (discoverBeatorajaTheme(new Map(entries)).theme.entries.length > 0) themeFamilies.add('beatoraja');
-    }
+    const themeFamilies = await this.detectDroppedSkinFamilies(themeFiles, signal);
     const confirmation = this.confirmSkinDrop(themeFamilies);
     const carriesLR2Theme = themeFamilies.has('lr2');
     const carriesBeatorajaTheme = themeFamilies.has('beatoraja');
@@ -575,10 +567,48 @@ export class LibraryService {
     const confirmedFamily = await confirmation;
     signal?.throwIfAborted();
     if (confirmedFamily !== undefined) await this.applyDroppedSkin(confirmedFamily);
+    if (droppedFolder !== undefined) {
+      const isInDroppedFolder = (path: string): boolean => {
+        const separator = path.indexOf('/');
+        return separator > 0 && droppedFolder.names.has(path.slice(0, separator));
+      };
+      const hasFolderChart = this.collection.charts.some(
+        (chart) =>
+          !previousChartIds.has(chart.id) && chart.sourceKind === 'directory' && isInDroppedFolder(chart.chartPath),
+      );
+      const folderThemeFiles =
+        !hasFolderChart && themeFamilies.size > 0
+          ? themeFiles.filter((file) => isInDroppedFolder(file.webkitRelativePath || file.name))
+          : [];
+      const hasFolderSkin =
+        folderThemeFiles.length > 0 &&
+        (folderThemeFiles.length === themeFiles.length ||
+          (await this.detectDroppedSkinFamilies(folderThemeFiles, signal)).size > 0);
+      if (hasFolderChart || hasFolderSkin) droppedFolder.onContent();
+    }
     if (!(playContinues && chartFiles.length === 0 && confirmedFamily !== undefined)) await showLibrary();
     if (replayFiles.length > 0) {
       await this.startReplayReplayFromFile(replayFiles[0]!);
     }
+  }
+
+  private async detectDroppedSkinFamilies(files: File[], signal?: AbortSignal): Promise<Set<SkinFamilyId>> {
+    const themeFamilies = skinFamilyRegistry.detectThemeFamilies(
+      files.map((file) => file.webkitRelativePath || file.name),
+    );
+    // A standalone JSON theme has neither a .luaskin marker nor a skin/ ancestor. Probe its headers before
+    // offering the family switch, using the same content checks as theme discovery rather than filename guesses.
+    if (!themeFamilies.has('beatoraja')) {
+      const jsonFiles = files.filter((file) => file.name.toLowerCase().endsWith('.json'));
+      const entries = await Promise.all(
+        jsonFiles.map(
+          async (file) => [file.webkitRelativePath || file.name, new Uint8Array(await file.arrayBuffer())] as const,
+        ),
+      );
+      signal?.throwIfAborted();
+      if (discoverBeatorajaTheme(new Map(entries)).theme.entries.length > 0) themeFamilies.add('beatoraja');
+    }
+    return themeFamilies;
   }
 
   /**
@@ -984,7 +1014,11 @@ export class LibraryService {
 
   private async reloadChartsWhenIdle(signal: AbortSignal): Promise<void> {
     const tables = readStoredCourseTableURLs();
-    if (this.chartLoads.length === 0 && tables.length === 0) {
+    const servers = new Set([
+      ...this.startupBemuseServerURLs,
+      ...this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL])),
+    ]);
+    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size === 0) {
       this.setStatus('No folders to reload');
       return;
     }
@@ -993,9 +1027,8 @@ export class LibraryService {
     if (this.chartLoads.length > 0) {
       await this.readChartsAgain((progress) => applyLoadProgress(this.elements, progress), signal);
     }
-    const servers = this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL]));
     await Promise.all([
-      ...servers.map((url) => this.loadBemuseServer(url, this.remoteRefreshedSince, signal)),
+      ...[...servers].map((url) => this.loadBemuseServer(url, this.remoteRefreshedSince, signal)),
       ...(tables.length > 0 ? [this.importCourseTables(tables, false, { relist: false, signal })] : []),
     ]);
     await this.readTableSongIndexesAgain(signal);
@@ -1180,5 +1213,9 @@ export class LibraryService {
   private applyChartSettings(): void {
     applyChartLevelEdits(this.collection.charts, readChartLevelEdits(globalThis.localStorage));
     this.bemuseSongs.apply(this.collection.charts);
+    const bemuseSourceIds = new Set(this.chartLoads.flatMap((load) => (load.bemuseURL ? load.sourceIds : [])));
+    for (const chart of this.collection.charts) {
+      if (bemuseSourceIds.has(chart.sourceId)) chart.bemuseServer = true;
+    }
   }
 }

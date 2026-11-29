@@ -1,5 +1,23 @@
 # @be-music/player-skin-sdk
 
+## 0.14.0
+
+### Minor Changes
+
+- e818eb2: Let result skins declare how long their entrance animation takes so video capture can include it.
+- 5efb347: Add `gameplay.guideLabel` (`BeMusicGuideLabelStyle`): a skin can set the font, size and colours of the BPM GUIDE labels and lines the player draws over its lanes, including the new `#SCROLL` and `#SPEED` labels.
+- 227d15a: Add `gameplay.laneCover` (`BeMusicLaneCoverStyle`): a skin that leaves the lane covers to the player can set their colour, the faint diagonal stripes on them and a line along their inner edge.
+- e5aa821: Expose optional asset preparation progress to gameplay skin renderers while a chart loads.
+- 6983838: Export the play options' values a skin's own option controls need: `DEFAULT_PLAY_OPTIONS`, `HISPEED_MIN`, `HISPEED_MAX`, `HISPEED_STEP`, `CLASSIC_HI_SPEED_STEPS` and `formatGaugeLabel`, so a skin can build them from the SDK alone.
+- 756f27b: Expose an optional practice action so a select skin can ask the host to start practice for the focused chart.
+- 0b1107d: Add `BeMusicSkin.narrowStage`, a gameplay canvas for landscape screens nearer 4:3 than 16:9 such as a tablet's, and the built-in `narrowCabinetStage`: the cabinet's lanes, HUD and 480 px height on a fluid stage 640 to 854 px wide. `resolveBeMusicStage` picks it in the standard layout below `NARROW_STAGE_MAX_ASPECT` (1.6) for charts that fit it (`supportsNarrowLayout`: every play mode but 24 / 48 KEY).
+  
+  `resolveCabinetLayout` and `resolveCabinetBGARect` follow the stage's width, dropping the score graph when the right-hand column gets too narrow. A stage's `doublePlaySideInset` puts double play's banks at its edges, as `twoPlayerSideInset` does for two players; on the narrow stage both are split, with the chart, the BGA and the judgement panel in the column between the banks. `isSplitPlayfield` tells a skin to draw such banks one by one.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/player-scene-model@0.11.0`, `@be-music/chart-model@0.13.0`
+
 ## 0.13.0
 
 ### Minor Changes

@@ -24,6 +24,7 @@ import { SkinDOMMount } from '../../skin/be-music/dom-mount.ts';
 import {
   resolveBeMusicSkinSettings,
   resolveStageOrientation,
+  stageProgress,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
 import type { Application, Texture } from 'pixi.js';
@@ -45,7 +46,9 @@ import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.
 import type { IntentSink, PlayFrame, PlayIntent, PlayView, PlayViewTiming, PlayfieldSkin } from '../types.ts';
 import {
   collectBGATargets,
+  firstBGAVideoSize,
   LEGACY_STAGE_SIZE,
+  needsBGALoadingResize,
   renderBuiltInChrome,
   resolveBeMusicLayout,
   resolveSkinlessGameplayChromeRuntime,
@@ -58,6 +61,9 @@ const log = logger('gameplay');
 
 /** Design px above a lane's top through which notes keep drawing as they scroll in (standard layout). */
 const NOTE_OVERSCAN = 48;
+const BGA_LOADING_RESIZE_MS = 360;
+const REDUCED_BGA_LOADING_RESIZE_MS = 200;
+const MAX_BGA_RESIZE_FRAME_MS = 90;
 
 /**
  * A Be-Music Skin's timing on the play screen: no load or play-start offsets of its own (the play's fallback intro
@@ -85,10 +91,10 @@ export type BuiltInPlayViewOptions = Pick<
   | 'judgeTimingMs'
   | 'judgeTimingAutoAdjust'
   | 'bpmGuide'
+  | 'bpmGuideKinds'
   | 'autoPlay'
   | 'nonstop'
   | 'showInvisibleNotes'
-  | 'judgedNoteDisplay'
   | 'layoutMode'
 > & {
   /** Where the chart's files are, for the skin's song images. */
@@ -123,6 +129,12 @@ export class BuiltInPlayView
   private chromeRuntime: SkinlessGameplayChromeRuntime | undefined;
   /** The frame being drawn: the chrome's runtime reads its best record, course and player from it. */
   public playFrame: PlayFrame | undefined;
+  public bgaResizeProgress = 0;
+  public bgaVideoSize: ReturnType<typeof firstBGAVideoSize>;
+  private hasBGALayout = false;
+  private bgaResize:
+    | { durationMs: number; elapsedMs: number; previousFrameMs?: number; finish: () => void }
+    | undefined;
   private dom: SkinDOMMount<BeMusicDOMGameplayFrame, BeMusicDOMGameplayActions, BeMusicDOMGameplayScreen> | undefined;
 
   public constructor(kit: BuiltInKit, play: PlayfieldRuntime, options: BuiltInPlayViewOptions = {}) {
@@ -153,7 +165,8 @@ export class BuiltInPlayView
 
   /**
    * The skin's stage: its portrait stage while the screen is upright and the chart fits a portrait playfield, its
-   * landscape stage otherwise. Read every frame, so a rotation mid-play re-lays the screen out on the next frame.
+   * narrow stage on a landscape screen nearer 4:3 than 16:9 in the standard layout, its landscape stage otherwise. Read
+   * every frame, so a rotation or a resize mid-play re-lays the screen out on the next frame.
    */
   get beMusicStage(): BeMusicStage | undefined {
     const screen = this.host?.app.screen;
@@ -163,6 +176,7 @@ export class BuiltInPlayView
       {
         laneChannels: this.play.laneChannels,
         playVariant: this.play.chartPlayVariant,
+        layoutMode: this.layoutMode,
       },
     );
   }
@@ -245,6 +259,20 @@ export class BuiltInPlayView
     if (!frame.shown) this.bpmChangeWarning.hide();
     if (!frame.shown) this.chartText.hide();
     if (!frame.shown) return;
+    if (this.bgaResize !== undefined) {
+      const resize = this.bgaResize;
+      const nowMs = frame.clock.nowMs;
+      // Long frames must not skip the visible resize, even when the renderer is still warming up.
+      const deltaMs = nowMs - (resize.previousFrameMs ?? nowMs);
+      resize.elapsedMs += Math.max(0, Math.min(deltaMs, MAX_BGA_RESIZE_FRAME_MS));
+      resize.previousFrameMs = nowMs;
+      const progress = stageProgress(resize.elapsedMs, 0, resize.durationMs);
+      this.bgaResizeProgress = progress * progress * (3 - 2 * progress);
+    } else if (frame.stage !== 'loading') {
+      // A view swapped in after loading should use the fitted size right away.
+      if (!this.hasBGALayout) this.prepareBGALayout();
+      this.bgaResizeProgress = 1;
+    }
     this.perf.beginTick();
     this.chromeRuntime = undefined;
     // With effects off the skins' audio drive is silent, so the frame's analysis is left unread (and unrun).
@@ -312,6 +340,7 @@ export class BuiltInPlayView
       replay: frame.replay,
       seekable: frame.seekable,
     });
+    if (this.bgaResizeProgress >= 1) this.finishLoadingLayout();
     // `?perf`: the per-second section summary, as the LR2 play view reports it.
     const report = this.perf.endFrame(() => ({
       note: this.noteLayer.children.length,
@@ -324,7 +353,34 @@ export class BuiltInPlayView
     return (this.chromeRuntime ??= resolveSkinlessGameplayChromeRuntime(this));
   }
 
+  public beginLoadingLayout(): Promise<void> | undefined {
+    this.prepareBGALayout();
+    if (this.kit.effects === 'off' || !needsBGALoadingResize(this)) {
+      this.bgaResizeProgress = 1;
+      return;
+    }
+    const durationMs = this.kit.effects === 'reduced' ? REDUCED_BGA_LOADING_RESIZE_MS : BGA_LOADING_RESIZE_MS;
+    return new Promise((finish) => {
+      this.bgaResize = { durationMs, elapsedMs: 0, finish };
+    });
+  }
+
+  private prepareBGALayout(): void {
+    if (this.hasBGALayout) return;
+    this.bgaVideoSize = firstBGAVideoSize(this.play);
+    this.hasBGALayout = true;
+  }
+
+  private finishLoadingLayout(): void {
+    const resize = this.bgaResize;
+    if (resize === undefined) return;
+    this.bgaResize = undefined;
+    this.bgaResizeProgress = 1;
+    resize.finish();
+  }
+
   public detach(): void {
+    this.finishLoadingLayout();
     this.displayInfo.detach();
     this.bpmChangeWarning.detach();
     this.chartText.detach();
@@ -351,6 +407,7 @@ export class BuiltInPlayView
   }
 
   public dispose(): void {
+    this.finishLoadingLayout();
     this.displayInfo.dispose();
     this.bpmChangeWarning.dispose();
     this.chartText.dispose();

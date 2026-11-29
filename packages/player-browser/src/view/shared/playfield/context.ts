@@ -85,6 +85,8 @@ export interface PlayfieldRuntime {
   readonly invisibleNotes: TimedPlayableNote[];
   readonly maxLongNoteBeatSpan: number;
   readonly timingResolver: TimingResolver | undefined;
+  /** The chart's BPM GUIDE labels, BPM changes to `#SPEED` changes. */
+  readonly bpmGuideEvents: readonly import('../../../chart/bpm-guide.ts').BPMGuideEvent[];
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
   readonly laneTimelineBeats: Float64Array;
   readonly scrollHiSpeed: HiSpeedTransition;
@@ -154,6 +156,8 @@ export interface PlayfieldRuntime {
   /** The replay ghost’s lane bank, when presented beside the live play. */
   readonly ghostSide?: '2P';
   readonly hasBGA: boolean;
+  /** The chart names a BGA, but none of its files loaded: the built-in skins' monitor shows SOUND ONLY. */
+  readonly bgaMissing?: boolean;
   /** The camera shown in the BGA frame in place of the chart's BGA (`PlayScene.setBGACamera`), when one is. */
   readonly bgaCamera?: BGAFeed | undefined;
   /** An LRX chart's composited BGA (`media/lrx-bga-compositor.ts`), shown when no camera is. */
@@ -172,7 +176,7 @@ export interface PlayfieldRuntime {
   readonly lastPoorAt: number;
   readonly engineFrame?: Pick<
     PlayerUIFramePayload,
-    'keyBoundBGA' | 'bmsonBGA' | 'currentSeconds' | 'chartOptions' | 'summary'
+    'keyBoundBGA' | 'bmsonBGA' | 'reversalActivation' | 'currentSeconds' | 'chartOptions' | 'summary'
   >;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
@@ -229,17 +233,13 @@ export interface PlayfieldContext extends LaneGeometryContext {
   /** The frame's play options, for the options that only change what the playfield draws. */
   playOptions?: import('@be-music/player-scene-model').PlayOptions;
   readonly drawsLift?: boolean;
-  bpmGuideCache?: {
-    timing: import('@be-music/chart-model').TimingResolver;
-    events: import('../../../chart/bpm-guide.ts').BPMGuideEvent[];
-  };
   readonly options: Readonly<
     Pick<
       PlaySessionOptions,
       | 'beMusicEffects'
       | 'showInvisibleNotes'
-      | 'judgedNoteDisplay'
       | 'bpmGuide'
+      | 'bpmGuideKinds'
       | 'judgeTimingMs'
       | 'visualConstant'
       | 'noteDurationMs'

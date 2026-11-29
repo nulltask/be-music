@@ -1,3 +1,4 @@
+import { drawQuickPlayOptions, LANDSCAPE_QUICK_OPTIONS_INSET } from './select-play-options.ts';
 import { formatSelectBreadcrumb } from './layout.ts';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { bindGlassSurface, drawGlassSurface, frostedGlassEnabled } from './glass.ts';
@@ -75,6 +76,8 @@ import {
   fadeChildrenFrom,
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
+import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
+import { drawSelectEntryArrow, drawSelectEntryIcon, drawSelectEntryMark } from './select-entry-mark.ts';
 import { drawBarLamp, drawBestRecordPanel, LampLights } from './select-record.ts';
 import {
   recordLaunchHandoff,
@@ -93,16 +96,19 @@ import {
   WARP_STAR_COUNT,
 } from './warp-field.ts';
 
-const LAYOUT: BeMusicSelectLayout = { listX: 322, listTop: 92, listBottomInset: 28, rowHeight: 28 };
+const LAYOUT: BeMusicSelectLayout = {
+  listX: 322,
+  listTop: 92,
+  listBottomInset: LANDSCAPE_QUICK_OPTIONS_INSET + 1,
+  rowHeight: 29,
+};
 /**
  * The portrait list: full width under the focused-song card and the search bar, with taller rows (two lines each, and
  * a thumb's height to tap).
  */
-const PORTRAIT_LAYOUT: BeMusicSelectLayout = { listX: 16, listTop: 456, listBottomInset: 34, rowHeight: 36 };
+const PORTRAIT_LAYOUT: BeMusicSelectLayout = { listX: 16, listTop: 456, listBottomInset: 99, rowHeight: 36 };
 /** The focused-song card on the portrait stage. */
 const PORTRAIT_CARD = { x: 12, y: 52, w: 456, h: 348 } as const;
-/** The tallest a banner is drawn on the landscape card, which holds the best record above it. */
-const BANNER_MAX_H = 64;
 /** Fixed widths of a song row's fact columns (right to left: tempo, length, note count), so they align down the list. */
 const ROW_BPM_W = 76;
 const ROW_LENGTH_W = 30;
@@ -214,35 +220,6 @@ function drawDifficulty(
   });
 }
 
-/**
- * A secondary button (AUTO, README): an outline with corner reticles and its label centred in the display face. A
- * disabled one (a chart with no README) is drawn faint.
- */
-function drawSecondaryButton(
-  chrome: Graphics,
-  addText: (text: string, x: number, y: number, options?: SkinTextOptions) => Container,
-  label: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  size: number,
-  enabled: boolean,
-  letterSpacing = 3,
-): void {
-  chrome.rect(x, y, w, h).stroke({ color: SYN_MIST, width: 1, alpha: enabled ? 0.45 : 0.15 });
-  drawReticle(chrome, x, y, w, h, SYN_MIST, enabled ? 0.8 : 0.25, { arm: 5, width: 1 });
-  addText(label, x + w / 2, y + h / 2, {
-    size,
-    fill: SYN_MIST,
-    fontFamily: SYN_DISPLAY_FONT,
-    letterSpacing,
-    anchorX: 0.5,
-    anchorY: 0.5,
-    alpha: enabled ? 1 : 0.3,
-  });
-}
-
 /** The README chip's size: a small outline on the info card's genre line. */
 const README_CHIP_W = 56;
 const README_CHIP_H = 18;
@@ -276,19 +253,33 @@ function framePanel(graphics: Graphics, x: number, y: number, w: number, h: numb
  */
 class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private banner: { image: ImageBitmap; texture: Texture } | undefined;
-  private drawBanner(frame: PixiSelectFrame, x: number, y: number, maxWidth: number, maxHeight: number): void {
+  private drawBanner(
+    frame: PixiSelectFrame,
+    x: number,
+    y: number,
+    width: number,
+    maxHeight: number,
+    fillWidth = false,
+  ): void {
     const image = frame.focusedChart ? frame.chartImage(frame.focusedChart, 'banner') : undefined;
     if (this.banner?.image !== image) {
       this.banner?.texture.destroy(true);
       this.banner = image ? { image, texture: Texture.from(image) } : undefined;
     }
-    if (!this.banner) return;
-    const scale = Math.min(maxWidth / image!.width, maxHeight / image!.height);
+    if (!this.banner || !image || maxHeight <= 0) return;
+    const scale = fillWidth ? width / image.width : Math.min(width / image.width, maxHeight / image.height);
+    const height = image.height * scale;
     const sprite = new Sprite(this.banner.texture);
-    sprite.position.set(x, y);
-    sprite.width = image!.width * scale;
-    sprite.height = image!.height * scale;
+    sprite.position.set(x, y - Math.max(0, height - maxHeight) / 2);
+    sprite.width = image.width * scale;
+    sprite.height = height;
     frame.layer.addChild(sprite);
+    if (height > maxHeight) {
+      // Tall artwork still fills the card width; the card clips the excess evenly at the top and bottom.
+      const mask = new Graphics().rect(x, y, width, maxHeight).fill(SYN_WHITE);
+      frame.layer.addChild(mask);
+      sprite.mask = mask;
+    }
   }
   public readonly backLayer = new Container();
   public readonly frontLayer = new Container();
@@ -361,8 +352,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         (portrait
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
-      // A course that cannot start (a stage missing) is drawn faint, as a disabled control is.
-      const disabled = entry.kind === 'course' && !entry.course.playable;
+      const disabled =
+        entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !entry.course.playable;
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;
@@ -699,7 +690,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       alpha: intro,
       dropShadow: { color: accent, distance: 0, blur: 8, alpha: 0.9 },
     });
-    addText(categoryName, designWidth - 18, 14, {
+    addText(categoryName, designWidth - 18, 6, {
       size: 10,
       weight: '500',
       fill: SYN_MIST,
@@ -708,11 +699,24 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       maxWidth: designWidth - 300,
     });
 
+    const scope = frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS';
+    addText(`${scope} · ${entries.length} shown / ${frame.totalCharts} charts`, designWidth - 18, 22, {
+      ...labelStyle(),
+      anchorX: 1,
+      maxWidth: designWidth - 300,
+    });
+
     // Info panel.
+    const cardTop = 56;
+    const bannerTop = 351;
+    const bannerWidth = 258;
+    const bannerBottomPadding = 12;
+    const cardBottom = designHeight - LANDSCAPE_QUICK_OPTIONS_INSET - 8;
+    const bannerMaxHeight = Math.max(0, cardBottom - bannerTop - bannerBottomPadding);
     const banner = chartEntry ? frame.chartImage(chartEntry, 'banner') : undefined;
-    const bannerHeight = banner ? Math.min(BANNER_MAX_H, (258 * banner.height) / banner.width) : 0;
-    // Match the 14 px gap above the banner, including short or unusually tall source images.
-    framePanel(chrome, 14, 56, 290, banner ? 322 + bannerHeight : 316, accent);
+    const bannerHeight = banner ? Math.min(bannerMaxHeight, (bannerWidth * banner.height) / banner.width) : 0;
+    const cardHeight = bannerTop + bannerHeight + bannerBottomPadding - cardTop;
+    framePanel(chrome, 14, cardTop, 290, cardHeight, accent);
     // The genre heads the card, in the accent light, where a fixed caption used to sit.
     const genre = chartEntry?.genre?.trim() || (chartEntry ? '----' : undefined);
     const slide = 1 - easeOutCubic(stageProgress(frame.nowMs - frame.cursorChangedAt, 0, SLIDE_MS));
@@ -749,19 +753,20 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         alpha: 1 - slide,
       });
     }
-    chrome.rect(30, 136, 258, 1).fill({ color: accent, alpha: 0.35 });
+    chrome.rect(30, 133, 258, 1).fill({ color: accent, alpha: 0.35 });
 
     const stats: ReadonlyArray<readonly [x: number, w: number, label: string, value: string, fill: number]> = [
       [30, 80, 'MODE', modeLabel, SYN_WHITE],
       [118, 76, 'BPM', chartBPM, SYN_WHITE],
       [202, 86, 'LEVEL', playLevel, SYN_AMBER],
     ];
+    const statsY = 143;
     for (const [x, w, label, value, fill] of stats) {
-      chrome.rect(x, 146, w, 44).fill({ color: SYN_VOID, alpha: 0.5 });
-      chrome.rect(x, 146, w, 44).stroke({ color: accent, width: 1, alpha: 0.25 });
-      drawReticle(chrome, x, 146, w, 44, SYN_MIST, 0.6, { arm: 5, width: 1 });
-      addText(label, x + 10, 154, labelStyle());
-      addText(value, x + 10, 168, {
+      chrome.rect(x, statsY, w, 44).fill({ color: SYN_VOID, alpha: 0.5 });
+      chrome.rect(x, statsY, w, 44).stroke({ color: accent, width: 1, alpha: 0.25 });
+      drawReticle(chrome, x, statsY, w, 44, SYN_MIST, 0.6, { arm: 5, width: 1 });
+      addText(label, x + 10, statsY + 8, labelStyle());
+      addText(value, x + 10, statsY + 22, {
         size: 14,
         fill,
         fontFamily: SYN_DISPLAY_FONT,
@@ -771,12 +776,12 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // The judge rank (#RANK / #DEFEXRANK) under the stat chips.
-    drawDifficulty(chrome, addText, chartEntry, 30, 206);
-    drawJudgeRank(addText, chartEntry, 30, 226);
+    drawDifficulty(chrome, addText, chartEntry, 30, 201);
+    drawJudgeRank(addText, chartEntry, 30, 220);
 
     // The file name and the list position share the row under the judge rank.
     if (chartEntry?.fileLabel) {
-      addText(chartEntry.fileLabel, 30, 246, {
+      addText(chartEntry.fileLabel, 30, 238, {
         size: 9,
         weight: '300',
         fill: SYN_DIM,
@@ -786,13 +791,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         maxWidth: 200,
       });
     }
-    addText(position, 288, 246, { size: 9, fill: SYN_MIST, fontFamily: SYN_DISPLAY_FONT, anchorX: 1, anchorY: 0.5 });
+    addText(position, 288, 238, { size: 9, fill: SYN_MIST, fontFamily: SYN_DISPLAY_FONT, anchorX: 1, anchorY: 0.5 });
 
     // The player's best on the focused chart or course: lamp, score, DJ Rank. Nothing on a folder.
     if (chartEntry !== undefined || frame.focusedCourse !== undefined) {
       drawBestRecordPanel(chrome, layer, addText, this.lampLights, focusedBestRecord(frame), {
         x: 30,
-        y: 258,
+        y: 250,
         w: 258,
         accent,
         nowMs: frame.nowMs,
@@ -801,22 +806,18 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline).
-    chrome.rect(26, 310, 170, 40).fill({ color: accent, alpha: 0.16 });
-    chrome.rect(30, 314, 162, 32).fill({ color: accent, alpha: 0.88 });
-    drawReticle(chrome, 26, 310, 170, 40, SYN_WHITE, 0.95, { arm: 8, width: 1.5 });
-    addText('PLAY', 111, 330, {
-      size: 14,
-      fill: SYN_VOID,
-      fontFamily: SYN_DISPLAY_FONT,
-      letterSpacing: 6,
-      anchorX: 0.5,
-      anchorY: 0.5,
-    });
+    const buttonY = bannerTop - 50;
+    // PLAY and AUTO start nothing from a folder; PRACTICE needs a chart.
+    const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
+    drawPlayButton(chrome, addText, 26, buttonY, 105, 40, accent, canStart);
     // AUTO's right edge sits on the content column's (288), like the LEVEL chip above it.
-    drawSecondaryButton(chrome, addText, 'AUTO', 202, 317, 86, 26, 9, true);
-    addHitArea(26, 310, 172, 40, 'pointer', frame.actions.play);
-    addHitArea(200, 314, 90, 32, 'pointer', frame.actions.autoPlay);
-    this.drawBanner(frame, 30, 364, 258, BANNER_MAX_H);
+    const practice = chartEntry !== undefined ? frame.actions.practice : undefined;
+    drawSecondaryButton(chrome, addText, 'PRACTICE', 137, buttonY + 7, 87, 26, 8, practice !== undefined, 1.5);
+    drawSecondaryButton(chrome, addText, 'AUTO', 232, buttonY + 7, 56, 26, 8, canStart, 2);
+    if (canStart) addHitArea(26, buttonY, 105, 40, 'pointer', frame.actions.play);
+    if (practice) addHitArea(137, buttonY + 4, 87, 32, 'pointer', practice);
+    if (canStart) addHitArea(232, buttonY + 4, 56, 32, 'pointer', frame.actions.autoPlay);
+    this.drawBanner(frame, 30, bannerTop, bannerWidth, bannerMaxHeight, true);
 
     // Search and library.
     framePanel(chrome, 322, 54, designWidth - 336, 30, accent);
@@ -835,22 +836,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // The label and the text strip both start typing; the strip comes last, so the host lays its field over the text.
     addHitArea(322, 54, 92, 30, 'text', frame.actions.activateSearch);
     addHitArea(414, 54, designWidth - 428, 30, 'text', frame.actions.activateSearch);
-    const footY = designHeight - 17;
-    addText('LIBRARY', 30, footY, { ...labelStyle(), anchorY: 0.5 });
-    // The count in the display face, like the LIBRARY label above it and the list position.
-    addText(`${entries.length} shown / ${frame.totalCharts} charts`, 110, footY, {
-      size: 11,
-      fill: SYN_MIST,
-      fontFamily: SYN_DISPLAY_FONT,
-      anchorY: 0.5,
-      maxWidth: designWidth - 270,
-    });
-    addText(frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS', designWidth - 14, footY, {
-      ...labelStyle(),
-      anchorX: 1,
-      anchorY: 0.5,
-    });
-
+    drawQuickPlayOptions(chrome, addText, frame, accent, false);
     layer.addChildAt(chrome, 0);
     return slide > 0 || intro < 1;
   }
@@ -1007,23 +993,30 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline), thumb-sized.
     const buttonY = card.y + 246;
-    const playW = Math.round(innerW * 0.62);
-    chrome.rect(left - 4, buttonY - 4, playW + 8, 44).fill({ color: accent, alpha: 0.16 });
-    chrome.rect(left, buttonY, playW, 36).fill({ color: accent, alpha: 0.88 });
-    drawReticle(chrome, left - 4, buttonY - 4, playW + 8, 44, SYN_WHITE, 0.95, { arm: 8, width: 1.5 });
-    addText('PLAY', left + playW / 2, buttonY + 18, {
-      size: 14,
-      fill: SYN_VOID,
-      fontFamily: SYN_DISPLAY_FONT,
-      letterSpacing: 6,
-      anchorX: 0.5,
-      anchorY: 0.5,
-    });
-    const autoX = left + playW + 16;
+    const playW = Math.round(innerW * 0.42);
+    const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
+    drawPlayButton(chrome, addText, left - 4, buttonY - 4, playW + 8, 44, accent, canStart);
+    const practice = chartEntry !== undefined ? frame.actions.practice : undefined;
+    const practiceX = left + playW + 12;
+    const practiceW = Math.round(innerW * 0.32);
+    drawSecondaryButton(
+      chrome,
+      addText,
+      'PRACTICE',
+      practiceX,
+      buttonY + 2,
+      practiceW,
+      32,
+      10,
+      practice !== undefined,
+      2,
+    );
+    if (practice) addHitArea(practiceX, buttonY - 2, practiceW, 40, 'pointer', practice);
+    const autoX = practiceX + practiceW + 8;
     const autoW = left + innerW - autoX;
-    drawSecondaryButton(chrome, addText, 'AUTO', autoX, buttonY + 2, autoW, 32, 10, true);
-    addHitArea(left - 4, buttonY - 4, playW + 8, 44, 'pointer', frame.actions.play);
-    addHitArea(autoX - 2, buttonY - 2, autoW + 4, 40, 'pointer', frame.actions.autoPlay);
+    drawSecondaryButton(chrome, addText, 'AUTO', autoX, buttonY + 2, autoW, 32, 10, canStart);
+    if (canStart) addHitArea(left - 4, buttonY - 4, playW + 8, 44, 'pointer', frame.actions.play);
+    if (canStart) addHitArea(autoX - 2, buttonY - 2, autoW + 4, 40, 'pointer', frame.actions.autoPlay);
 
     const banner = chartEntry ? frame.chartImage(chartEntry, 'banner') : undefined;
     const bannerHeight = banner ? Math.min(48, (innerW * banner.height) / banner.width) : 0;
@@ -1049,6 +1042,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     addHitArea(left + 80, searchY, card.x + card.w - (left + 80), 32, 'text', frame.actions.activateSearch);
 
     // Library line at the foot.
+    drawQuickPlayOptions(chrome, addText, frame, accent, true);
     const footY = designHeight - 17;
     const footer = new Graphics();
     footer.label = 'synesthesia-select/footer';
@@ -1110,9 +1104,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       row.rect(rowX, y, rowW, rowH).stroke({ color: accent, width: 1, alpha: 0.16 });
     }
     const midY = y + rowH / 2;
-    const level = browseEntryBadge(entry);
+    const level = chartEntry ? browseEntryBadge(entry) : '';
     const orbColor = chartEntry ? levelColor(Math.min(1, Number.parseFloat(level) / 12 || 0)) : SYN_MIST;
-    row.circle(rowX + PORTRAIT_ROW_LEVEL_X, midY, 12).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
+    if (entry.kind === 'chart') {
+      row.circle(rowX + PORTRAIT_ROW_LEVEL_X, midY, 12).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
+    } else {
+      drawSelectEntryIcon(row, entry, rowX + 19, midY);
+    }
     frame.layer.addChild(row);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
@@ -1126,18 +1124,20 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
-    addSynesthesiaText(frame.layer, level, rowX + PORTRAIT_ROW_LEVEL_X, midY, {
-      size: 10,
-      fill: SYN_WHITE,
-      fontFamily: SYN_DISPLAY_FONT,
-      anchorX: 0.5,
-      anchorY: 0.5,
-      alpha,
-      maxWidth: 22,
-    });
+    if (chartEntry)
+      addSynesthesiaText(frame.layer, level, rowX + PORTRAIT_ROW_LEVEL_X, midY, {
+        size: 10,
+        fill: SYN_WHITE,
+        fontFamily: SYN_DISPLAY_FONT,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        alpha,
+        maxWidth: 22,
+      });
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
     let factsW = 84;
-    const factsRight = rowX + rowW - 10;
+    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 12, midY);
+    const factsRight = rowX + rowW - (entry.kind === 'folder' ? 26 : 10);
     const factStyle = (fill: number, maxWidth: number = factsW): SkinTextOptions => ({
       size: 10,
       fill,
@@ -1164,7 +1164,14 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       const countNode = addSynesthesiaText(frame.layer, count, factsRight, midY, factStyle(SYN_MIST, ROW_COUNT_MAX_W));
       factsW = count ? Math.max(factsW, Math.min(ROW_COUNT_MAX_W, countNode.width)) : factsW;
     }
-    const textX = rowX + PORTRAIT_ROW_TITLE_X;
+    const textX = drawSelectEntryMark(
+      row,
+      frame.layer,
+      entry,
+      rowX + (chartEntry ? PORTRAIT_ROW_TITLE_X : 36),
+      midY,
+      alpha,
+    );
     const textW = Math.max(24, factsRight - factsW - 10 - textX);
     const artist = chartEntry?.artist?.trim();
     const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, artist ? midY - 7 : midY, {
@@ -1230,9 +1237,14 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
     const record = entryBestRecord(frame, entry);
     // Level as a glowing orb on the leading edge.
-    const level = browseEntryBadge(entry);
+    const level = chartEntry ? browseEntryBadge(entry) : '';
     const orbColor = chartEntry ? levelColor(Math.min(1, Number.parseFloat(level) / 12 || 0)) : SYN_MIST;
-    row.circle(rowX + ROW_LEVEL_X, y + (rowHeight - 4) / 2, 9).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
+    const midY = y + (rowHeight - 4) / 2;
+    if (entry.kind === 'chart') {
+      row.circle(rowX + ROW_LEVEL_X, midY, 9).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
+    } else {
+      drawSelectEntryIcon(row, entry, rowX + 17, midY);
+    }
     frame.layer.addChild(row);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
@@ -1246,21 +1258,23 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
-    const midY = y + (rowHeight - 4) / 2;
-    addSynesthesiaText(frame.layer, level, rowX + ROW_LEVEL_X, midY, {
-      size: level.length > 2 ? 7 : 9,
-      fill: SYN_WHITE,
-      fontFamily: SYN_DISPLAY_FONT,
-      anchorX: 0.5,
-      anchorY: 0.5,
-      alpha,
-      maxWidth: 16,
-    });
+    if (chartEntry)
+      addSynesthesiaText(frame.layer, level, rowX + ROW_LEVEL_X, midY, {
+        size: level.length > 2 ? 7 : 9,
+        fill: SYN_WHITE,
+        fontFamily: SYN_DISPLAY_FONT,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        alpha,
+        maxWidth: 16,
+      });
     // On the right, the facts a player checks before picking — gimmick tags, note count, length and tempo range — in
     // fixed columns so they line up down the list. Folders show their size instead.
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
     const meta = facts ? `${facts.bpm} BPM` : (browseEntryCount(entry) ?? '');
-    const metaNode = addSynesthesiaText(frame.layer, meta, rowX + rowW - 14, midY, {
+    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
+    const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
+    const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
       size: 9,
       fill: active ? SYN_WHITE : SYN_DIM,
       fontFamily: SYN_DISPLAY_FONT,
@@ -1272,7 +1286,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       marquee: active,
     });
     metaNode.label = `fallback-meta[idx=${entryIndex}]`;
-    let factsLeft = rowX + rowW - 14 - (facts ? ROW_BPM_W : meta ? Math.min(ROW_COUNT_MAX_W, metaNode.width) : 0) - 12;
+    let factsLeft = factsRight - (facts ? ROW_BPM_W : meta ? Math.min(ROW_COUNT_MAX_W, metaNode.width) : 0) - 12;
     if (facts) {
       const factStyle = (fill: number) => ({
         size: 9,
@@ -1323,14 +1337,15 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       }
       factsLeft -= 6;
     }
-    const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), rowX + ROW_TITLE_X, midY, {
+    const textX = drawSelectEntryMark(row, frame.layer, entry, rowX + (chartEntry ? ROW_TITLE_X : 34), midY, alpha);
+    const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, midY, {
       size: 11,
       weight: active ? '500' : '300',
       fill: SYN_WHITE,
       fontFamily: SYN_TEXT_FONT,
       anchorY: 0.5,
       alpha,
-      maxWidth: Math.max(24, factsLeft - rowX - ROW_TITLE_X),
+      maxWidth: Math.max(24, factsLeft - textX),
       // Only the focused row scrolls a long title; the others clip it at its start.
       marquee: active,
       ...(active ? { dropShadow: { color: accent, distance: 0, blur: 8, alpha: 0.9 } } : {}),
@@ -1338,7 +1353,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     title.label = `fallback-title[idx=${entryIndex}]`;
     // The artist trails the title in a dimmer light while there is room for it.
     const artist = chartEntry?.artist?.trim();
-    const artistX = rowX + ROW_TITLE_X + title.width + 10;
+    const artistX = textX + title.width + 10;
     if (artist && factsLeft - artistX >= 40) {
       addSynesthesiaText(frame.layer, artist, artistX, midY, {
         size: 9,

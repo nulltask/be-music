@@ -14,6 +14,8 @@ Be-Music Play は BMS・BME・BML・PMS・bmson・LRX・n2s の譜面をブラ�
 - [プレイヤーの起動](#プレイヤーの起動)
   - [読み込み中の表示](#読み込み中の表示)
   - [Options ダイアログ](#options-ダイアログ)
+    - [Options ダイアログのレイアウト](#options-ダイアログのレイアウト)
+  - [補助パネル](#補助パネル)
   - [ベスト記録](#ベスト記録)
   - [プレイテンポ](#プレイテンポ)
   - [組み込みスキンのプレイ画面](#組み込みスキンのプレイ画面)
@@ -111,44 +113,99 @@ Play はページが表示されてから Leaderboard のアカウントを読�
 
 - **ヘッダー:** アカウントの操作部は、アバターの円、ラベルの上限 12ch の名前の線（`sm` 幅以上）、シェブロンです（`accountLoading`）。アカウントが分かるまではリンクではないので、実はログインしているプレイヤーがクリックしてサインインが開くことはありません。
 - **スタート画面:** アカウントの注記は線で、注記の続きと操作ボタンは本物の文字のまま、読めない shimmer で描きます。このブラウザで前回アカウントを読んだときの形（`be-music.start-account-state`。初回や要求が失敗したときはサインアウトとみなします）を取るので、戻ってきたプレイヤーのカードは高さが変わりません。
-- **Options → Leaderboard → Account:** テキストエリアは 1 行のアカウントと同じ高さの空行を持ち、その上で線が shimmer し、アカウントが届くまで `aria-busy` です。
+- **Options → Leaderboard:** アカウントのフォームは、アカウントが届くまでアバターと 1 行の線が shimmer します。
 - **リプレイスロットのカード:** IndexedDB からスロットを読み終えるまで、リザルトの空のスロットは「Empty」の代わりに線を出します。
 
 読み込み中の各領域は `role="status"` と `aria-busy` を持つグループで、隠れたテキストが何を読み込んでいるか（「アカウントを確認しています…」）を伝えます。`prefers-reduced-motion` のときは shimmer を止め、静止した面だけを出します。
 
 ### Options ダイアログ
 
-**Options** ダイアログはヘッダーの Settings ボタンから開きます（プレイ面が全画面でヘッダーが見えない間は、プレイ面右上の歯車ボタンからも開けます）。Basecoat のダイアログで、分野ごとにタブがあります。Play、View、Keys、Skin、Audio、Camera、Library（ステータス行、Open folder / Open files、Library & records、Select、Course、Capture）、Leaderboard、Advanced です。各タブはフォルダーをセクションとして並べます。Play options は項目が多いので、ページ（Judge & gauge、Arrangement、Modifiers、Assist、Practice、Replay / ghost）に分けています。View も Hi-speed、Cover & LIFT、Effects のページに分けています。タブのバーは 1 行に収め、収まらない狭い画面ではバーを横にスクロールします。各項目の横の **?** にカーソルを合わせるかフォーカスすると、Help のその項目の説明が出ます（`ui/options/help.ts` が Help の非表示の Options 説明（`#options-help-content`）から読むので、文章は共通です）。セレクトの項目では、説明の下に、いま選べる各選択肢の説明を一覧で示し、選択中のものに印を付けます（`ui/options/help-choices.ts`、日本語は `help-choices-ja.ts`）。**?** をクリックするとヘルプが開いたままになり、ウィンドウに収まらない一覧をスクロールできます。もう一度クリックするか、ほかの場所をクリックすると閉じます。ダイアログのタイトルの横の欄でオプションを検索できます（`ui/options/search.ts`）。入力した語をすべて、名前・タブとセクション・選択肢・ヘルプのいずれかに含むオプションを、名前が一致するものから順に一覧にします。選ぶとそのタブとページを開き、行までスクロールして少しの間印を付けます。Esc はまず検索を消し、次にダイアログを閉じます。ダイアログを開くと検索欄にフォーカスが入ります。タッチ画面ではキーボードがダイアログを覆うため、フォーカスしません。タブ内のページの切り替えは、行をスクロールしてもパネルの上端に残ります。ダイアログの幅が十分あるとき、スライダーはラベル・数値と同じ 1 行に並びます。コントロールは `ui/options-controls.ts` にあり、スイッチ、セレクト、数値欄付きスライダー、テキスト欄、読み取り専用の表示、ボタンです。プレイ開始時に読む設定はプレイ中は無効になり、プレイ中に反映される設定（ハイスピード、カバーと LIFT、音量、判定タイミング、ライブで変えられるテンポ）は有効のままです。ここにある設定はすべて記憶されます（`localStorage` の `be-music.option-settings`）。ダイアログ自体は常に閉じた状態で始まります。同じ文書はプレイヤーのオリジンにも置かれ、サーバーが出す HttpOnly Cookie（`__Host-be-music.device`、400 日）で指します。Safari は、そのサイトを開かないまま Safari を 7 日使うと、スクリプトが書いた保存を消します。この Cookie はサーバーが書くので、次に開いたときに設定が戻ります。変更はローカルに即座に保存し、サーバーへの保存は短い待機時間でまとめ、ページを離れる際にも送信します。版番号はサーバーの時計を使わず、最後に確認した編集より進めます。条件付き書き込みにより古い要求が新しい設定を上書きすることを防ぎ、読み取りではどちらのコピーも書き換えません。Reset settings は設定値をすべて消し、遅れて届く保存を拒否するための版情報だけをサーバーに残します。削除が失敗した場合は、タブを閉じても残るローカルの再試行情報を使い、次回の設定復元前に削除を再試行します。スキン単位の Reset to defaults も保存文書に反映します。ベスト記録はこのブラウザーだけに残ります。起動時に旧 `be-music-demo.*` キーを `be-music.*` に移行し、自作コースも旧 IndexedDB データベースから `be-music` へ移します。新しい保存先に値がある場合は、そちらを優先します。
+**Options** ダイアログはヘッダーの Settings ボタンから開きます（プレイ面が全画面でヘッダーが見えない間は、プレイ面右上の歯車ボタンからも開けます）。Basecoat のダイアログで、分野ごとにタブがあります。Play、View、Keys、Skin、Audio、Camera、Library（Library & records、Select、Course）、Capture、Leaderboard、Advanced です。各タブはフォルダーをセクションとして並べます。Play options は項目が多いので、ページ（Judge & gauge、Arrangement、Modifiers、Assist、Practice、Replay / ghost）に分けています。View も Hi-speed、Cover & LIFT、Effects のページに分けています。タブのバーは 1 行に収め、収まらない狭い画面ではバーを横にスクロールします。各項目の横の **?** にカーソルを合わせるかフォーカスすると、Help のその項目の説明が出ます（`ui/options/help.ts` が Help の非表示の Options 説明（`#options-help-content`）から読むので、文章は共通です）。セレクトの項目では、説明の下に、いま選べる各選択肢の説明を一覧で示し、選択中のものに印を付けます（`ui/options/help-choices.ts`、日本語は `help-choices-ja.ts`）。**?** をクリックするとヘルプが開いたままになり、ウィンドウに収まらない一覧をスクロールできます。もう一度クリックするか、ほかの場所をクリックすると閉じます。ダイアログのタイトルの横の欄でオプションを検索できます（`ui/options/search.ts`）。入力した語をすべて、名前・タブとセクション・選択肢・ヘルプのいずれかに含むオプションを、名前が一致するものから順に一覧にします。選ぶとそのタブとページを開き、行までスクロールして少しの間印を付けます。Esc はまず検索を消し、次にダイアログを閉じます。ダイアログを開くと検索欄にフォーカスが入ります。タッチ画面ではキーボードがダイアログを覆うため、フォーカスしません。タブ内のページの切り替えは、行をスクロールしてもパネルの上端に残ります。ダイアログの幅が十分あるとき、スライダーはラベル・数値と同じ 1 行に並びます。コントロールは `ui/options-controls.ts` にあり、スイッチ、セレクト、数値欄付きスライダー、テキスト欄、読み取り専用の表示、ボタンです。プレイ開始時に読む設定はプレイ中は無効になり、プレイ中に反映される設定（ハイスピード、カバーと LIFT、音量、判定タイミング、ライブで変えられるテンポ）は有効のままです。ここにある設定はすべて記憶されます（`localStorage` の `be-music.option-settings`）。ダイアログ自体は常に閉じた状態で始まります。同じ文書はプレイヤーのオリジンにも置かれ、サーバーが出す HttpOnly Cookie（`__Host-be-music.device`、400 日）で指します。Safari は、そのサイトを開かないまま Safari を 7 日使うと、スクリプトが書いた保存を消します。この Cookie はサーバーが書くので、次に開いたときに設定が戻ります。変更はローカルに即座に保存し、サーバーへの保存は短い待機時間でまとめ、ページを離れる際にも送信します。版番号はサーバーの時計を使わず、最後に確認した編集より進めます。条件付き書き込みにより古い要求が新しい設定を上書きすることを防ぎ、読み取りではどちらのコピーも書き換えません。Reset settings は設定値をすべて消し、遅れて届く保存を拒否するための版情報だけをサーバーに残します。削除が失敗した場合は、タブを閉じても残るローカルの再試行情報を使い、次回の設定復元前に削除を再試行します。スキン単位の Reset to defaults も保存文書に反映します。ベスト記録はこのブラウザーだけに残ります。起動時に旧 `be-music-demo.*` キーを `be-music.*` に移行し、自作コースも旧 IndexedDB データベースから `be-music` へ移します。新しい保存先に値がある場合は、そちらを優先します。
 
 **Quick options**（よく使うオプション。現在は `quick-options.ts` の `QUICK_OPTIONS_ENABLED` で無効にしていて、ページに出ません）は、選曲画面とプレイ画面でステージの右下に出る、開閉できるパネルです（`ui/options/quick-options.ts`）。最初は閉じていて、譜面を読み込む前のスタート画面では出ません。Random 1P、Gauge、Auto play、HS-FIX、Hi-speed、Effect 1P、Cover height の、よく変えるオプションを置いています。Options ダイアログと同じ値を設定し、どちらで変えてももう一方に反映されます。ダイアログと同じく、プレイ開始時に読むものはプレイ中は無効になり、ハイスピードとカバーはプレイ中にその場で反映されます。実測や CLASSIC のハイスピードを使っている間は Hi-speed と HS-FIX を隠します（これらはダイアログで設定します）。
 
-**Library & records → Local data…** は、プレイヤーがこのブラウザーに保存しているものを表示します。`localStorage` のすべてのキー（プレイヤー自身の `be-music.*` を先に、中身の説明とサイズ付き）、ブラウザーがこのオリジンについて一覧するすべての IndexedDB データベース（自作コースの `be-music`、リプレイスロットの `be-music-replays`）と各ストアのレコード数・先頭 200 件、ブラウザーの容量の見積もりです。各項目は開くと値を表示し、値は開いたときに初めて描きます。リプレイスロットの圧縮されたリプレイは JSON として読み出せます。ビューアは読むだけです。データベースは現在のバージョンで、ブラウザーが一覧するものだけを開くので、何も作らず、何も変えません。データは消すための各操作（Reset settings、Clear best records、My courses、リプレイスロットのカード）から消します。設定の Cookie は HttpOnly なので表示されません。
+**Library & records → Local data…** は、プレイヤーがこのブラウザーに保存しているものを表示します。`localStorage` のすべてのキー（プレイヤー自身の `be-music.*` を先に、中身の説明とサイズ付き）、ブラウザーがこのオリジンについて一覧するすべての IndexedDB データベース（自作コースの `be-music`、リプレイスロットの `be-music-replays`）と各ストアのレコード数・先頭 200 件、ブラウザーの容量の見積もりです。各項目は開くと値を表示し、値は開いたときに初めて描きます。リプレイスロットの圧縮されたリプレイは JSON として読み出せます。ビューアは読むだけです。データベースは現在のバージョンで、ブラウザーが一覧するものだけを開くので、何も作らず、何も変えません。データは消すための各操作（Reset settings、My courses、リプレイスロットのカード）から消します。設定の Cookie は HttpOnly なので表示されません。
 
-- **Library タブの最上部:** Status（読み取り専用）、Open folder、Open files (ZIP / replay)。Open files では ZIP アーカイブや、リプレイするリプレイ（`*.bmplay.json`、コースは `*.bmcourse.json`）を選べ、ドロップと同じ経路で読み込みます。Open folder はフォルダー選択ダイアログを使い、これもドロップと同じ経路で読み込みます。
-- **Key config**（Keys タブ）: 各レーンに割り当てるキー。5 / 7 / 10 / 14 KEY（レーンごとに共通）と 9 KEY（ボタン番号ごと）で 1 ページずつあり、24 / 48 KEY は既定のままです。レーンのキーをクリックしてから割り当てたいキーを押します。そのページのほかのレーンが使っているキーなら、そのレーンには元のキーが入れ替わりで入り、Esc で取り消します。Esc、Pause、F5、Backspace、上下の矢印はプレイ用、Ctrl と Space はスクラッチの 2 つ目のキーなので使えません。5 / 7 / 10 / 14 KEY のページには各サイドの START と SELECT もあり（既定は LR2 の初期設定と同じ Q / W と O / P。`controlKeys`）、レーンと同じキーにはできません。**Built-in skin controls** では、内蔵スキンの画面が LR2 と beatoraja のどちらのキー操作に従うかを選びます（`builtInControlScheme`）。**Screens** のページには、選曲・決定・プレイ・リザルトの各画面の操作（`session/controls/control-actions.ts` の `CONTROL_ACTIONS`）とそのキーが並びます。操作にキーを割り当てると既定のキーの代わりになり（`actionKeys`）、同じ画面のほかの操作が使っているキーは使えません。**Reset screen keys to defaults** で既定に戻せます。各画面はレーンと同じく物理キー（`KeyboardEvent.code`）で操作を見分け、プレイ中に譜面のレーンが使うキーはレーンになります。キーはほかの設定と一緒に保存され（`laneKeys`）、プレイ開始時に読み（`@be-music/player-engine/lanes` の `LaneModeOptions.laneKeys`）、プレイ中は変えられません。**Reset keys to defaults** でページごとに既定に戻せます。リプレイは記録したレーンで再生するので、キーは関係しません。各画面はキーを操作ボタンとして読みます（`session/controls/control-buttons.ts`）。各サイドの 7 つの鍵盤、2 つのスクラッチのキー（Shift と Ctrl。1P 側は LR2 と同じく Space も）、START と SELECT です。そのため LR2 の選曲画面の PLAY OPTION パネルも、ユーザーの 1P のキーで項目を切り替えます。
+- **Key config**（Keys タブ）: 各レーンに割り当てるキー。5 / 7 / 10 / 14 KEY（レーンごとに共通）と 9 KEY（ボタン番号ごと）で 1 ページずつあり、24 / 48 KEY は既定のままです。レーンのキーをクリックしてから割り当てたいキーを押します。そのページのほかのレーンが使っているキーなら、そのレーンには元のキーが入れ替わりで入り、Esc で取り消します。Esc、Pause、F5、Backspace、上下の矢印はプレイ用、Ctrl と Space はスクラッチの 2 つ目のキーなので使えません。5 / 7 / 10 / 14 KEY のページには各サイドの START と SELECT もあり（既定は LR2 の初期設定と同じ Q / W と O / P。`controlKeys`）、レーンと同じキーにはできません。**Built-in skin controls** では、内蔵スキンの画面が LR2 と beatoraja のどちらの操作に従うかを選びます（`builtInControlScheme`）。選ぶとキーコンフィグを上書きします。そのキー設定にある画面の操作はすべてそのキーに戻り、自分で変えたキーは消えます（`overwriteActionKeysWithScheme`。消えるキーがあるときは先に確認します）。もう一方のキー設定にしかない操作のキーは残します。**Screens** のページには、選曲・決定・プレイ・リザルトの各画面の操作（`session/controls/control-actions.ts` の `CONTROL_ACTIONS`）とそのキーが並びます。操作にキーを割り当てると既定のキーの代わりになり（`actionKeys`）、同じ画面のほかの操作が使っているキーは使えません。**Reset screen keys to defaults** で既定に戻せます。各画面はレーンと同じく物理キー（`KeyboardEvent.code`）で操作を見分け、プレイ中に譜面のレーンが使うキーはレーンになります。キーはほかの設定と一緒に保存され（`laneKeys`）、プレイ開始時に読み（`@be-music/player-engine/lanes` の `LaneModeOptions.laneKeys`）、プレイ中は変えられません。**Reset keys to defaults** でページごとに既定に戻せます。リプレイは記録したレーンで再生するので、キーは関係しません。各画面はキーを操作ボタンとして読みます（`session/controls/control-buttons.ts`）。各サイドの 7 つの鍵盤、2 つのスクラッチのキー（Shift と Ctrl。1P 側は LR2 と同じく Space も）、START と SELECT です。そのため LR2 の選曲画面の PLAY OPTION パネルも、ユーザーの 1P のキーで項目を切り替えます。
 - **Play options**（Play タブ）: 一番上の Judgment windows（ページの上。LR2、beatoraja、????、plugout から選び、曲の開始時に確定。選曲画面に出す[ベスト記録](#ベスト記録)のルールセットもこれで決まります）。**Judge & gauge** にはゲージ、判定アルゴリズム、オートシフトのゲージ、beatoraja の LN MODE と CUSTOM JUDGE、判定タイミングが、**Arrangement** にはレーンのオプション（Random 1P / 2P、固定キー、シード、7-to-9、DP flip、Battle）が、**Modifiers** には譜面の変更（Scroll、Mines、Long notes、EXTRA）が、**Assist** には Auto play、Auto scratch 1P / 2P、ANY KEY が、**Practice** には PRACTICE と **Tempo** フォルダーがあります。曲の開始時に確定し、プレイ中は無効になります。ただし判定タイミングはその場で反映します。
   - **Replay / ghost**: Tempo、Hi-speed、SUDDEN+ / HIDDEN+、LIFT — 記録したプレイヤーが見ていたもののうち、リプレイで再現するもの。それ以外は自分の設定のままです。既定ですべてオンで、次回以降も保持され、曲の開始時に確定し、プレイ中は無効になります。シーンには `replayView`（`ReplayPlaybackOptions`）として渡ります。**Ghost**（既定は OFF。OWN BEST、REPLAY SLOT 1-4、LEADERBOARD TOP、REPLAY FILE）でゴーストが再生するリプレイを、**Ghost mode**（SECOND PLAYFIELD、PACEMAKER、PACEMAKER + LANES）でその見せ方を選びます。**Ghost status** はカーソルのバーで見せられるかを示し、**Ghost replay file…** で REPLAY FILE が再生するファイルを選びます（[replay.ja.md](./replay-browser.ja.md#ゴースト)）。Ghost と Ghost mode はプレイ中とコースのバーでは無効です。
 - **Tempo**（Practice ページ）: Tempo (%)、Pitch、Keep-pitch stretcher（[プレイテンポ](#プレイテンポ) を参照）。曲の開始時に確定し、プレイ中は無効になります。ただしピッチがテンポに追従するときの Tempo (%) はプレイ中も有効で、プレイのテンポをその場で変えます。
-- **View**（View タブ）: レーンの見え方。**Hi-speed** には [HS-FIX](./play-options.ja.md#start-bpm-hs-fix)、Normal・FLOATING・CLASSIC の各ハイスピード、Fixed display area、Hi-speed が、**Cover & LIFT** には Display area info、Effect 1P / 2P、Lane cover、Cover height、LIFT が、**Effects** には BGA（OFF、ON、AUTOPLAY ONLY）、BGA size、Score graph（LR2 の選曲画面のボタン 72、73、70 と同じもので、どのスキンでも選べます）、BPM GUIDE、BPM change warning、Visual CONSTANT、Judged notes、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes（後述）、[LR2 マニアオプション](./play-options.ja.md#lr2-マニアオプション)があります。ハイスピード、カバー、LIFT、CONSTANT のノーツの表示時間とフェード、Judged notes、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes、LR2 マニアオプションはその場で反映します。それ以外は曲の開始時に確定し、プレイ中は無効になります。
-- **Course**（Library タブ）: Skip stage results、My courses…、NONSTOP placement（曲の開始時に確定し、プレイ中は無効）、難易度表の一覧。
+- **View**（View タブ）: レーンの見え方。**Hi-speed** には [HS-FIX](./play-options.ja.md#start-bpm-hs-fix)、Normal・FLOATING・CLASSIC の各ハイスピード、Fixed display area、Hi-speed が、**Cover & LIFT** には Display area info、Effect 1P / 2P、Lane cover、Cover height、LIFT が、**Effects** には BGA（OFF、ON、AUTOPLAY ONLY）、BGA size、Score graph（LR2 の選曲画面のボタン 72、73、70 と同じもので、どのスキンでも選べます）、Guide: BPM / STOP / SCROLL / SPEED、BPM change warning、Visual CONSTANT、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes（後述）、[LR2 マニアオプション](./play-options.ja.md#lr2-マニアオプション)があります。ハイスピード、カバー、LIFT、CONSTANT のノーツの表示時間とフェード、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes、Guide: STOP / SCROLL / SPEED、LR2 マニアオプションはその場で反映します。それ以外は曲の開始時に確定し、プレイ中は無効になります。
+- **Course**（Library タブ）: Skip stage results、My courses…、NONSTOP placement（曲の開始時に確定し、プレイ中は無効）。難易度表の一覧は Library & records の難易度表タブにあります。
 - **Skin & display**（Skin タブ）: Skin system で使用するファミリーを選び、未読み込みの場合はドロップを促します。**Built-in** タブには Built-in skin、Skin effects、**Skin settings**、**Add skin**、**LR2** タブには Load LR2 skin と検出したテーマの選択、**beatoraja** タブには Load beatoraja skin とシーンごとの選択を配置します。タブは設定の分類であり、開いただけでは使用中のスキンは切り替わりません。Render resolution、Play layout、Toggle fullscreen は共通です。スキンを検知すると、テーマのアセットを置き換える前に確認ダイアログを表示します。キャンセルすると現在のスキンを維持し、同じドロップに含まれる譜面は読み込みます。LR2 と beatoraja が両方含まれる場合は、どちらを使用するか選べます。
-- **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Preview camera / Stop preview のボタンつきのプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-web-media.ja.md#bga-カメラ) を参照。
+- **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Camera resolution、Camera aspect ratio、カメラがオンでタブを表示している間に動くプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-web-media.ja.md#bga-カメラ) を参照。
 - **Audio**: Mute、Master / Key sound / BGM の音量 (%)、Play in silent mode（Audio Session API があるブラウザーのみ。後述）、Peak gain (next play)、**Compressor** フォルダー（Enabled、stage ごとの切り替え、各 compressor の threshold / knee / ratio / attack / release とリセット）。Mute はマスター音量を保持したまま、プレイヤーの音声をすべて消音します。Peak gain はオンにするまでオフで、ほかの設定と一緒に記憶されます。次のプレイで、デコードした全サンプルを一つのゲインで揃え、一番大きいピークを約 −3 dBFS にします。
-- **Library & records**: Reload folders（選曲画面の F8 / F2）、Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-save replays、Clear best records、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
+- **Library & records**: 先頭で譜面の入手元ごとに 3 つのタブに分けます。**ローカルフォルダ**（記憶したフォルダと Add folder、Reload folders（選曲画面の F8 / F2））、**Bemuse サーバー**（サーバーの一覧と Bemuse ReplayGain）、**難易度表**（コースを一覧にする難易度表）です。フォルダや ZIP、リプレイを一度だけ開くときは、ページにドロップするか、スタートカードのボタンを使います。その下に Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-download replays、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
-- **Capture**: ● Record gameplay video、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、📸 Screenshot。BGA の枠に映したカメラの映像も記録されます。
-- **Leaderboard**: Submit to Leaderboard、Submit when、Account（ログイン中の handle、または「Not signed in」。読み込み中は shimmer の線）、Keep this account、Sign in、Sign out。
-- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー、Reset settings and reload（ベストレコード以外の プレイヤーの保存設定をすべて消去して再読み込み）。
+- **Capture**（Capture タブ）: 毎回プレイを録画（既定はオフ）、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、Video quality（低・標準（既定）・高・最高。映像はキャンバスの大きさと 60 fps に対して 1 ピクセル・1 フレームあたり 0.05・0.1・0.2・0.35 ビットで、1〜80 Mbps に収め、音声は 128・192・256・320 kbps。`resolveRecordingBitrates`）、📸 Screenshot。Video format と Video quality は録画の開始時に反映し、録画中は無効になります。BGA の枠に映したカメラの映像も記録されます。
+- **Leaderboard**: 先頭にアカウントをログインフォームとして置き、その下に Submit to Leaderboard と Submit when があります。ログインしていないときは、パスキー（先頭）、Google、Discord でログインでき、登録もできます。ゲストアカウントでは、名前とゲストのバッジ、**このアカウントを保存**、同じログイン方法、マイページ、ログアウトを表示します。保存したアカウントでは、アバター・表示名・ユーザー名、マイページ、ログアウトを表示します。ボタンはログインダイアログと同じ `@be-music/service-web-theme/client` の共通部品です。
+- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur、**FPS を画面に表示**（設定を保存し、プレイ中も FPS を表示）、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー（Use WebCodecs encoder、Transcode quality、Resize）、Reset settings and reload（ベストレコード以外の プレイヤーの保存設定をすべて消去して再読み込み）。
 
 **View → Show invisible notes** は既定で無効です。有効にすると、beatoraja を含むすべてのスキンで不可視のキーサウンドオブジェクトを表示します。プレイ中にも切り替えられます。この確認用マーカーは、キーサウンドの再生、判定、スコアには影響しません。
 
 Status と Account は読み取り専用の複数行モニターです。別の **Skin Config** パネルは **Options**、**Files**（定義がある場合）、**Timing & offsets** のタブで構成し、タブ内でカテゴリをまとめます。カスタムオフセットは、`x` と `y` を含む定義済みの軸ごとにスライダーと数値入力で調整します。**Reset all to 0** はネイティブ入力を更新し、設定変更を一度だけ適用します。シーンの切り替えではスキーマを作り直し、同じスキンエントリーの編集では選択中のタブとフォルダーの状態を維持します。
+
+#### Options ダイアログのレイアウト
+
+ダイアログの構成は [`options-layout.json`](../packages/app-play/src/ui/options/options-layout.json) で決まります。タブ、タブの中のフォルダ（セクション）、フォルダの中のタブのページ、各オプションの並び順です。各オプションは `id`、種類（`kind`）、省略できる `"hidden"` を持ちます。
+
+```mermaid
+flowchart LR
+  json[options-layout.json] --> parse[parseOptionsLayout]
+  parse --> assemble[assembleOptionsLayout]
+  assemble --> dialog[タブ・フォルダ・ページ]
+  build[各 build 関数] -- "place(id)" --> dialog
+```
+
+`parseOptionsLayout`（`options-layout-schema.ts`）はモジュールの読み込み時にファイルを検証し、知らないキーや種類、2 回使われた id、空のタイトルといった最初の問題をパス付きで報告します。続いて `assembleOptionsLayout` がタブ、ページ、フォルダを順に作ります。各行を作るのは今までどおり各 build 関数（`play-options.ts`、`audio.ts` など）ですが、置き場所は自分で選ばず `OptionsDialog.place(id)` に尋ねます。行はコードが作る順序に関係なく JSON 上の位置に入るので、オプションを別のページへ移すことも、ページ内の並びを変えることも JSON の編集だけで済みます。
+
+JSON には構成と既定値を記述します。次のものはコードに残します。
+
+- 各オプションのラベル、選択肢、範囲、変更ハンドラ。英語ラベルはヘルプ、日本語ラベル（`labels.ts`）、検索、e2e ヘルパー（`setOption` / `pressOption`）が行を特定する名前なので、その意味を与えるハンドラと同じ場所に置きます。
+- プレイ中にロックするかどうか（`trackPlayOption`）と、ほかのオプションに応じた表示。たとえば特定の判定ルールセットや 2 人プレイの BATTLE でだけ使う行です。
+- 読み込んだ内容や設定から作る行。`group` 項目で置き場所を示します。キーコンフィグのページ、コンプレッサーの調整フォルダ、Be-Music Skin の設定、beatoraja スキンの選択欄が該当します。
+
+`"hidden": true` の項目はダイアログに出しません。非表示のオプション、フォルダ、ページは画面に現れず、検索の対象にもなりません。非表示のページはタブバーからもタブが消え、矢印キーでも飛ばされます。行自体は作られるので、値、変更ハンドラ、プレイ中のロック、判定ルールセットに追従する更新はそのまま働きます。レイアウトによる非表示（`OptionRow.omitted`）はコードによる非表示（`OptionRow.hidden`）と別に持つので、互いに打ち消しません。
+
+コードと JSON が食い違ったときの扱いは次のとおりです。
+
+- JSON にない id や、最初の行が残っているのに 2 回作られたオプションは例外を投げます。いずれもプログラムの誤りです。
+- JSON と違う種類で作られたオプションはログに出します。バインディングのコントロールは実行時の値の型で決まるため、保存された設定の型が想定外でもダイアログが開かなくなるのは避けます。
+- どのコードも作らない JSON のオプションはログに出します。ただし一部のブラウザーやビルドにしかない Play in silent mode、Add skin、LR2 テーマの選択欄は除きます。
+
+`layout.test.ts` は代わりのコンテナを使ってスキーマと組み立てをテストし、ソース中の `place('…')` の id がすべて JSON にあること、JSON の id がすべてソースで使われていることを確かめます。
+
+編集できる各項目の既定値は `options-layout.json` に記述します。固定値はその値を直接指定し、ブラウザーや端末、読み込んだテーマによって変わる場合は `{ "use": "..." }` で決め方を指定します。**セクションを既定値に戻す** は、そのフォルダーやタブページに直接置かれた設定に、通常の変更処理を通して既定値を適用します。中にあるフォルダーやタブページの設定はそのまま残り、それぞれに専用のボタンがあります。ほかのフォルダーやタブだけでできたフォルダーにはボタンがありません。プレイ中や録画中にロックされている項目と、現在利用できない項目は対象外です。キー、スキン設定、コンプレッサー調整はそれぞれの既定値に戻ります。読み込んだ譜面、コース、リプレイ履歴、登録済みのライブラリーソースは保持されます。
+
+### 補助パネル
+
+プレイヤーがステージの上に重ねて出すパネルは、すべて 1 つの dock（`#auxiliary-panels`）に入れます。複数のパネルが同時に出ても 1 つの並びとして見えるようにするためです。ルールは `ui/auxiliary-dock.ts` にまとめています。
+
+| パネル                                                      | 順番 | 出る画面           | 自動で開くか                 |
+| ----------------------------------------------------------- | ---- | ------------------ | ---------------------------- |
+| 譜面の警告（`ui/chart-diagnostics.ts`）                     | 1    | 選曲、決定         | 開かない                     |
+| リプレイスロットと履歴（`replay-slots-panel.ts`）           | 2    | 選曲、結果         | 結果画面で開く               |
+| 作成中のコース（`course-maker-panel.ts`）                   | 3    | 選曲               | コースを作り始めたときに開く |
+| beatoraja の Skin Config（`beatoraja-skin-options-gui.ts`） | 4    | 選曲、決定、プレイ | 開かない                     |
+
+1. **置き場所は dock だけ。** パネルは `mountAuxiliaryPanel` で dock に入れます。ステージの上に独自の位置を持たせません。
+2. **外枠は 1 種類。** どのパネルも `<be-music-collapsible-panel position="dock">` で表示します。見出しの幅のタブとしてステージの下辺に立ち、下側の角は丸めません。開いた中身はタブの並びの上に出ます。パネル内で押したキーは、`Escape` を除いてシーンに渡しません。
+3. **順番は固定。** dock は、作られた順ではなく表の順番でタブを並べます。譜面についての警告、プレイに対する操作、作業中のもの、設定の順です。
+4. **開くのは同時に 1 枚。** パネルは閉じた状態で現れます。自動で開くのは、その画面の主な操作を担うパネルだけです（結果画面のリプレイスロットと、コースを作り始めたときのコースメーカー）。プレイヤーかパネルの持ち主がパネルを開くと、開いていたパネルは閉じます。開いたパネル同士が重なることはありません。同じ画面にいるあいだは、プレイヤーが開閉した状態を保ちます。
+5. **出し入れは画面が決める。** シーンの router が表示中の画面を dock に伝え、dock はその画面に属さないパネルを隠します。route やサービスはパネルの中身を埋めるだけで、ほかの route のパネルを片付けることはしません。
+6. **パネルを開いても何も動かない。** 開いた中身はタブの並びの上に浮かぶので、開閉でほかのタブやステージが動くことはありません。閉じたタブは小さいので、スキンの操作を隠しません。並びと開いた中身の位置は、パネルではなく dock が決めます。選曲画面ではスキン中央の操作を避けて左下から、それ以外の画面では中央に置きます。ステージの下の帯が必要なスキンは、画面全体の設定としてその帯を確保します（`setAuxiliaryDockBelowStage`。Synesthesia の選曲画面）。
+
+ダイアログ（`<dialog>`）、別の隅にあるクイックオプション、フレームレートなどの表示は補助パネルに含めません。
 
 ### ベスト記録
 
 player は、譜面ごと・コースごとのベスト記録を判定のルールセットごとに 1 つずつ `localStorage`（`be-music.chart-best-records`）に保存します。最高のクリアランプ、EX スコア、最大コンボ、BP をそれぞれ別々に保ち、プレイ回数を数えます。LR2、beatoraja、名前を言ってはいけないあのゲーム、plugout はランプも BP も採点もそれぞれ違うので、プレイはそれを判定したルールセットの記録に入ります。単曲のプレイはその譜面の記録に、EXPERT / GRADE のステージもその譜面の記録に（[コース](#コースと段位認定)を参照）、コースのプレイはコースの記録に入ります。ステージごとに違うルールセットで判定したプレイは記録しません。オートプレイ、リプレイ、テンポを変えたプレイも記録しません。選曲画面には今のルールセットの記録を出し（LR2 のバーのランプと op 100-105、beatoraja の `CLEAR_LAMP_*` の op、`frame.chartBestRecord` と `frame.courseBestRecord`）、Judgment windows を変えると切り替わります。
 
 記録を保つ規則は `@be-music/player-engine/records`（`mergeBestRecord`、`mergeCourseStageRecord`、`recordPlayFromResult` など、`playKeepsRecord`、`courseRunKeepsRecord`）、ランプは `@be-music/player-engine/ruleset` にあります。player はキーを付けて保存するだけです（`chart-best-records.ts`）。
+
+### 選曲画面の位置
+
+選曲画面は、次に開いたときに前回の位置から始まります。開いていたフォルダー、各階層のカーソル、カーソル下のバーが対象です。player はページを閉じたときや非表示になったときにこの位置を `localStorage`（`be-music.select-position`、`select-position-storage.ts`）に保存し、最初の選曲画面で、キャッシュから一覧にしたライブラリーの上に戻します。ドロップやプレイで次に開く位置がすでに決まっている場合は、そちらを優先します。バーは一覧のどこへ動いてもキーで見つけ直し、フォルダーが一覧から消えていたときは、その手前の一覧にとどまり、カーソルを前回の位置の近くに置きます。検索、お気に入り、一覧の並びと絞り込みは保存しません。ライブラリーが空のときは前回の位置を残すので、フォルダーの読み込みに失敗しても位置は消えません。LR2 と beatoraja が再起動をまたいで位置を保つかは確かめていません。この動作は Be-Music 独自のものです。
 
 ### プレイテンポ
 
@@ -182,7 +239,8 @@ flowchart LR
 主ポインターが指の端末（`(pointer: coarse)`、またはスマートフォン大の画面でタッチポインターを持つ端末）を、player はタッチ優先として扱います。
 
 - **タッチプレイ:** 組み込みスキンと LR2 のプレイ画面では、各レーンの下側から画面下端までがそのレーンのタッチ領域です。指ごとに独立して押す・押し続ける（ロングノート）・離すが働き、指を隣のレーンへ滑らせると元のレーンを離して新しいレーンを押します。タッチはキーボードと同じ入力経路を通るので、判定、キービーム、リプレイも同じように動きます。プレイ中は左上に一時停止ボタンがあり、一時停止中は Quit も表示されます。
-- **タッチレイアウト:** 組み込みスキンはタッチ用のゲームプレイレイアウトに切り替わります。ステージの大部分に同じ幅のレーンを並べ（鍵盤は最大 72 デザイン px、横向きのスマートフォンで約 58 CSS px）、判定ラインを少し下げ、BGA は表示しません。24 / 48 KEY の譜面は標準レイアウトのままです。Options ダイアログ の **Play layout**（Auto / Desktop / Touch）で次のプレイから切り替えられます。
+- **タッチレイアウト:** スマートフォンでは、組み込みスキンはタッチ用のゲームプレイレイアウトに切り替わります。ステージの大部分に同じ幅のレーンを並べ（鍵盤は最大 72 デザイン px、横向きのスマートフォンで約 58 CSS px）、判定ラインを少し下げ、BGA は表示しません。24 / 48 KEY の譜面は標準レイアウトのままです。タブレットはデスクトップ（標準）レイアウトのままで、レーンはタッチでも押せます。Options ダイアログ の **Play layout**（Auto / Desktop / Touch）で次のプレイから切り替えられます。
+- **タブレットの画面:** 標準レイアウトでは、横向きの画面が 16:9 より 4:3 に近い（16:10 より狭い）とき、Synesthesia と Plain は幅の狭いステージでプレイします。このステージはデスクトップと同じレーンと HUD を保ち、幅を画面に合わせて 640〜768 デザイン px にするので、画面に黒帯が出ません。いちばん狭いステージではスコアグラフを省きます。DP の譜面と 2 人プレイ（BATTLE）は、LR2 の 4:3 の DP と同じく 1P と 2P のレーンをステージの左右の端に置き、その間の列にステージ名の帯、譜面、BGA、判定パネルを並べます。ほかの画面、タッチレイアウト、24 / 48 KEY の譜面は 16:9 のステージのままです。
 - **選曲画面:** 行やボタンはマウスと同じくタップで操作できます。リストは上下にスワイプしてスクロールします。
 - **エフェクト:** Options ダイアログ で以前に選んでいなければ、スキンのエフェクトは Reduced から始まります。
 - **画面:** ページの UI はステージに重ならないよう退きます（検索ボックスは入力中だけ表示し、Help はアイコンだけになります）。スマートフォンでは最初のタップでブラウザーが許す範囲でフルスクリーンと横向きを要求し、縦持ちのときは回転を促す表示を出します。
@@ -388,7 +446,7 @@ LR2 の規則（`LR2body.exe` の `DrawNotes`）では次のとおりです。
 
 beatoraja の規則（`LaneRenderer`）では、判定ラインの位置から譜面のタイムライン（ノート・地雷・不可視ノート・小節線・BPM / STOP / `#SCROLL` / `#SPEED` の位置）を順にたどり、最初にレーン上端を越えたタイムラインを描いたところで打ち切ります。そのためオブジェクトはレーン上端の外側から入ってきます。その先は、後の負の `#SCROLL` でレーン内に戻ってくるノートも描きません。ノート・地雷・小節線は判定の有無にかかわらず時刻になった瞬間に消えます（`LaneRenderer` は時刻がまだ先のものだけを描きます）。ロングノートは押しているかどうかにかかわらず終端の時刻が先にある間は残り、始点を過ぎると終端の時刻まで始点を判定ライン上に描きます。beatoraja の描画は判定ラインでノートを切り取らないため、負の `#SCROLL` で判定ラインより下に来た、時刻がまだ先のノートはステージの下端までそこに描きます。スキンには `y` がレーンの `bottom` より下のオブジェクトとして渡ります（[Be-Music Skin](./be-music-skin.ja.md)）。
 
-どちらの規則でも、LR2 や beatoraja と同じく判定済みのノートはその時刻まで残すため、早く打ったノートはラインまでスクロールを続けます。Options ダイアログ の **Judged notes**（`judgedNoteDisplay`）で、判定した瞬間に消すこと（`HIDE`）もできます。既定値は `KEEP_SCROLLING` です。始点を見逃したり早く離したりしたロングノートは、どちらの規則でも半透明で描きます。組み込みスキンも同じように薄くし、ほかの Be-Music Skin にはその `state` を渡します。
+どちらの規則でも、LR2 や beatoraja と同じく判定済みのノートはその時刻まで残すため、早く打ったノートはラインまでスクロールを続けます。判定した瞬間にノートを消すオプションはありません。削除した **Judged notes**（`judgedNoteDisplay`）の設定がブラウザに残っていても読み捨てます。始点を見逃したり早く離したりしたロングノートは、どちらの規則でも半透明で描きます。組み込みスキンも同じように薄くし、ほかの Be-Music Skin にはその `state` を渡します。
 
 terminal player も、双方向にスクロールする譜面では同じ位置でたどるのを打ち切ります。
 
@@ -427,7 +485,7 @@ pnpm bench -- --packages player-browser
 
 ## Compatibility boundary
 
-ブラウザープレイヤーは `chart-parser`、`chart-model`、`player-engine`、`player-scene-model`、`player-skin-sdk`、`shared-utils` と LR2 / beatoraja のスキンパッケージを利用します。Native Skin の表示には `player-ui` を使います。Node の音声デコードと出力は `player-node-audio` が `chart-audio-renderer` を通じて提供し、ブラウザーの音声は Web Audio アダプターが担当します。
+ブラウザープレイヤーは `chart-parser`、`chart-model`、`player-engine`、`player-scene-model`、`player-skin-sdk`、`shared-utils` と LR2 / beatoraja のスキンパッケージを利用します。Native Skin の表示には `player-ui` を使います。Node の音声デコードと出力は `player-node-audio` が `audio-sample` を通じて提供し、ブラウザーの音声は Web Audio アダプターが担当します。
 browser behavior が terminal player と分岐する場合は、pure な path、timing、scroll、lookup、event mapping helper を shared package へ移し、package-local test で覆う方針を優先します。
 PixiJS scene wiring は browser rendering や WebAudio resource に依存する場合、`player-browser` に残してかまいません。
 

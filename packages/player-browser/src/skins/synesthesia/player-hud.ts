@@ -1,16 +1,27 @@
 import {
   clamp,
+  LOADING_WORD,
   STAGE_WIDTH as DESIGN_WIDTH,
   type BeMusicGameplayRuntime,
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
-import type { Container, Graphics } from 'pixi.js';
+import { Texture, type Container, type Graphics } from 'pixi.js';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
 import { drawFrame } from './draw.ts';
 import { GROOVE } from './layout.ts';
 import { emberColor, hsvToHex } from './space.ts';
-import { SYN_AMBER, SYN_CYAN, SYN_DIM, SYN_EMBER, SYN_MIST, SYN_WHITE, displayStyle, labelStyle } from './style.ts';
+import {
+  SYN_AMBER,
+  SYN_CYAN,
+  SYN_DIM,
+  SYN_DISPLAY_FONT,
+  SYN_EMBER,
+  SYN_MIST,
+  SYN_WHITE,
+  displayStyle,
+  labelStyle,
+} from './style.ts';
 
 type Runtime = BeMusicGameplayRuntime;
 /** What a gauge draws from: the 1P runtime, or the 2P player's figures of a two-player play. */
@@ -109,20 +120,26 @@ export function drawGaugeCells(graphics: Graphics, state: GaugeState, groove: Be
       .rect(groove.x, barY - 3, lit * stride, barH + 6)
       .fill({ color: cleared ? SYN_EMBER : SYN_CYAN, alpha: 0.14 });
   }
-  for (let cell = 0; cell < cells; cell += 1) {
-    const x = groove.x + cell * stride;
-    if (cell >= lit) {
-      graphics.rect(x, barY, stride - 1, barH).fill({ color: SYN_DIM, alpha: 0.18 });
-      continue;
+  // Every bead is a flat quad. Emit it directly instead of building and triangulating a separate filled path.
+  const cellWidth = stride - 1;
+  if (cellWidth !== 0 && barH !== 0) {
+    graphics.save().setFillStyle({ alpha: 0.95 });
+    for (let cell = 0; cell < cells; cell += 1) {
+      const x = groove.x + cell * stride;
+      if (cell === lit) graphics.setFillStyle({ alpha: 0.18 });
+      if (cell >= lit) {
+        graphics.texture(Texture.WHITE, SYN_DIM, x, barY, cellWidth, barH);
+      } else if (cell === lit - 1) {
+        graphics.setFillStyle({ alpha: flicker }).texture(Texture.WHITE, SYN_WHITE, x, barY, cellWidth, barH);
+      } else {
+        const color =
+          survival || cell >= clearCell
+            ? emberColor(0.4 + (0.55 * (cell - clearCell)) / Math.max(1, cells - clearCell))
+            : hsvToHex(0.58 - (cell / cells) * 0.04, 0.72, 1);
+        graphics.texture(Texture.WHITE, color, x, barY, cellWidth, barH);
+      }
     }
-    const hot = survival || cell >= clearCell;
-    // Below the clear line the cells run electric blue; past it they catch fire, ember → gold.
-    const color = hot
-      ? emberColor(0.4 + (0.55 * (cell - clearCell)) / Math.max(1, cells - clearCell))
-      : hsvToHex(0.58 - (cell / cells) * 0.04, 0.72, 1);
-    graphics
-      .rect(x, barY, stride - 1, barH)
-      .fill({ color: cell === lit - 1 ? SYN_WHITE : color, alpha: cell === lit - 1 ? flicker : 0.95 });
+    graphics.restore();
   }
   if (!survival) {
     const x = groove.x + clearCell * stride - 1;
@@ -146,4 +163,40 @@ export function drawSecondPlayerFigures(layer: Container, runtime: Runtime, plat
     addHUDText(layer, label, x, plate.y + 8, { ...labelStyle(), anchorX: 1 }, pool);
     addHUDNumber(layer, value, x, plate.y + 22, { ...displayStyle(13, SYN_MIST), anchorX: 1, maxWidth: 80 }, pool);
   }
+}
+
+/** NOW LOADING above the asset preparation progress bar. */
+export function drawLoading(
+  graphics: Graphics,
+  layer: Container,
+  nowMs: number,
+  cx: number,
+  y: number,
+  width: number,
+  progress: number,
+  accent: number,
+  pool: ChildPool,
+): void {
+  const breath = 0.55 + 0.45 * Math.sin(nowMs / 420) ** 2;
+  addHUDText(
+    layer,
+    LOADING_WORD,
+    cx,
+    y,
+    {
+      size: 13,
+      fill: SYN_WHITE,
+      fontFamily: SYN_DISPLAY_FONT,
+      letterSpacing: 4,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      maxWidth: width,
+      dropShadow: { color: accent, alpha: breath, blur: 10, distance: 0 },
+    },
+    pool,
+  );
+  const x = cx - width / 2;
+  const barY = y + 19;
+  graphics.rect(x, barY, width, 5).fill({ color: accent, alpha: 0.22 });
+  if (progress > 0) graphics.rect(x, barY, width * progress, 5).fill(accent);
 }
