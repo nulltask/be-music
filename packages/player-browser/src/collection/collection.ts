@@ -1024,9 +1024,12 @@ export function resolveChartBGAAsset(
 /**
  * The video extensions tried, in order, when a chart's declared video BGA isn't there under its own name: packs often
  * re-encode `_bga.mpg` / `_bga.wmv` to `_bga.mp4` without touching the chart (beatoraja looks for the other
- * extensions too). Browser-native containers come first, so the re-encode wins over a legacy original left beside it.
+ * extensions too). Browser-native containers ({@link NATIVE_VIDEO_EXTENSIONS}) come first.
  */
 const VIDEO_FALLBACK_EXTENSIONS = ['mp4', 'webm', 'm4v', 'mov', 'mpg', 'mpeg', 'wmv', 'avi', 'mkv'] as const;
+
+/** The video containers every supported browser plays without a transcode. */
+const NATIVE_VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'm4v'];
 
 function imageFallbackPaths(path: string): string[] {
   const lastSlash = path.lastIndexOf('/');
@@ -1037,7 +1040,13 @@ function imageFallbackPaths(path: string): string[] {
   if (isVideoExtensionPath(path)) {
     const videoBase = path.slice(0, dotIndex);
     const declared = path.slice(dotIndex + 1).toLowerCase();
-    return [path, ...VIDEO_FALLBACK_EXTENSIONS.filter((ext) => ext !== declared).map((ext) => `${videoBase}.${ext}`)];
+    const others = VIDEO_FALLBACK_EXTENSIONS.filter((ext) => ext !== declared).map((ext) => `${videoBase}.${ext}`);
+    if (NATIVE_VIDEO_EXTENSIONS.includes(declared)) return [path, ...others];
+    // A Be-Music policy: a declared container the browser cannot play (`.mpg`, `.wmv`, `.avi`, ...) yields to a
+    // browser-native file of the same name beside it, the re-encode a pack ships, so the video plays without an
+    // ffmpeg.wasm transcode. beatoraja also looks for `.mp4` before the written name.
+    const native = others.slice(0, NATIVE_VIDEO_EXTENSIONS.length);
+    return [...native, path, ...others.slice(NATIVE_VIDEO_EXTENSIONS.length)];
   }
   const base = path.slice(0, dotIndex);
   const authored = path.toLowerCase();

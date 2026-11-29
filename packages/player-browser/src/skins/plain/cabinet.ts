@@ -51,6 +51,7 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   const pace = resolveScorePace(runtime);
   if (cabinet.graph) drawGraph(ctx, cabinet.graph, pace, runtime);
   drawStage(ctx, cabinet.stage, resolveStageLabel(runtime.course, runtime.practice), nowMs);
+  if (cabinet.controls) drawControls(ctx, cabinet.controls, runtime);
   if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs);
   else drawPlayers(ctx, cabinet.players, runtime, nowMs);
   if (cabinet.secondSide && runtime.secondPlayer) {
@@ -293,6 +294,31 @@ function drawStage(ctx: CanvasRenderingContext2D, rect: BeMusicRect, label: stri
   });
 }
 
+/**
+ * The band beside or under the stage band that a narrow stage band has no room for (double play, two players): the
+ * play mode on the left, as the other layouts' header shows it, and the judge ruleset on the right.
+ */
+function drawControls(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: BeMusicGameplayRuntime): void {
+  panel(ctx, rect);
+  const y = rect.y + rect.h / 2;
+  text(ctx, runtime.autoplay ? 'AUTO PLAY' : 'PLAY', rect.x + 8, y, {
+    size: 10,
+    weight: 800,
+    color: ACCENT,
+    maxWidth: rect.w / 2 - 8,
+  });
+  const ruleset = runtime.rulesetLabel?.toUpperCase();
+  if (ruleset) {
+    text(ctx, ruleset, rect.x + rect.w - 8, y, {
+      size: 9,
+      weight: 700,
+      color: MUTED,
+      align: 'right',
+      maxWidth: rect.w / 2 - 16,
+    });
+  }
+}
+
 /** 1P's plate (name, difficulty, level), the title and artist, and 2P's plate in a two-player play. */
 function drawPlayers(
   ctx: CanvasRenderingContext2D,
@@ -389,6 +415,9 @@ function drawChartStack(
 }
 
 /** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
+/** Closest the judgement panel's count rows sit, in design px, before they go in a grid instead. */
+const MIN_JUDGE_ROW_PITCH = 14;
+
 function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: BeMusicGameplayRuntime): void {
   panel(ctx, rect, runtime.secondPlayer ? '1P JUDGE' : 'JUDGE');
   // The player turned the judgment counts off: the panel keeps its frame and its name.
@@ -402,14 +431,30 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
     ['CB', (runtime.bad ?? 0) + (runtime.poor ?? 0)],
   ];
   const pitch = (rect.h - 26) / counts.length;
-  const countW = Math.min(84, rect.w * 0.42);
-  counts.forEach(([label, count], index) => {
-    const y = rect.y + 24 + pitch * (index + 0.5);
-    text(ctx, label, rect.x + 10, y, { size: 10, color: MUTED, weight: 700 });
-    text(ctx, String(count), rect.x + countW, y, { size: 12, weight: 700, align: 'right' });
-  });
-
-  const middle = rect.x + countW + (rect.w - countW - 40) / 2 + 6;
+  let middle: number;
+  if (pitch < MIN_JUDGE_ROW_PITCH) {
+    // Too short for a row each (two players' panel, about 92 px): the counts go in a grid of three columns and two
+    // rows, each name over its count, so the rows keep their air.
+    const gridW = Math.min(rect.w * 0.62, 150);
+    const cellW = (gridW - 8) / 3;
+    const top = rect.y + 22;
+    const rowH = (rect.y + rect.h - 6 - top) / 2;
+    counts.forEach(([label, count], index) => {
+      const x = rect.x + 8 + cellW * ((index % 3) + 0.5);
+      const y = top + rowH * Math.floor(index / 3);
+      text(ctx, label, x, y + 8, { size: 9, color: MUTED, weight: 700, align: 'center' });
+      text(ctx, String(count), x, y + 22, { size: 12, weight: 700, align: 'center', maxWidth: cellW - 2 });
+    });
+    middle = rect.x + gridW + (rect.w - gridW - 22) / 2;
+  } else {
+    const countW = Math.min(84, rect.w * 0.42);
+    counts.forEach(([label, count], index) => {
+      const y = rect.y + 24 + pitch * (index + 0.5);
+      text(ctx, label, rect.x + 10, y, { size: 10, color: MUTED, weight: 700 });
+      text(ctx, String(count), rect.x + countW, y, { size: 12, weight: 700, align: 'right' });
+    });
+    middle = rect.x + countW + (rect.w - countW - 40) / 2 + 6;
+  }
   text(ctx, 'FAST', middle, rect.y + (rect.h < 100 ? 28 : 34), {
     size: 10,
     color: ACCENT,

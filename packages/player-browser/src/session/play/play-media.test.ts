@@ -1,10 +1,19 @@
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
+import { loadPlayBGA } from '../../chart/play-bga.ts';
 import { createChartSampleCache, type ChartSampleCache } from '../../runtime/chart-sample-cache.ts';
-import { decodeGuideSounds, isSilentJudgeTimingPlay, prepareAudio, type PlayMediaContext } from './play-media.ts';
+import {
+  decodeGuideSounds,
+  hasLoadedBGA,
+  isSilentJudgeTimingPlay,
+  prepareAudio,
+  prepareBGA,
+  type PlayMediaContext,
+} from './play-media.ts';
 
 vi.mock('../../chart/play-audio.ts', () => ({ loadPlaySamples: vi.fn(async () => false) }));
+vi.mock('../../chart/play-bga.ts', () => ({ loadPlayBGA: vi.fn(async () => undefined), releaseVideo: vi.fn() }));
 vi.mock('../../runtime/web-audio-session.ts', () => ({ createWebAudioSession: vi.fn(() => ({})) }));
 
 function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
@@ -95,4 +104,43 @@ test('the guide sounds are decoded through the audio service: the ones the set h
   expect((await decodeGuideSounds(failing, { PG: { path: 'guide-pg.wav' } })).size).toBe(0);
   expect((await decodeGuideSounds(undefined, { PG: { path: 'guide-pg.wav' } })).size).toBe(0);
   expect((await decodeGuideSounds({ decodeSound }, undefined)).size).toBe(0);
+});
+
+test('a BGA counts as loaded once any image, layer image or video is in', () => {
+  const empty = { bgaTextures: new Map(), bgaLayerTextures: new Map(), bgaVideos: new Map() };
+  expect(hasLoadedBGA(empty as never)).toBe(false);
+  expect(hasLoadedBGA({ ...empty, bgaTextures: new Map([['01', {}]]) } as never)).toBe(true);
+  expect(hasLoadedBGA({ ...empty, bgaLayerTextures: new Map([['02', {}]]) } as never)).toBe(true);
+  expect(hasLoadedBGA({ ...empty, bgaVideos: new Map([['03', {}]]) } as never)).toBe(true);
+});
+
+test('a chart without a BGA is never marked as missing one', async () => {
+  const ctx = { ...context({}), hasBGA: false, bgaMissing: true } as PlayMediaContext;
+  await prepareBGA(ctx);
+  expect(ctx.bgaMissing).toBe(false);
+});
+
+test('marks the BGA missing when the chart names one but none of its files loads, and not when one does', async () => {
+  const bgaContext = () =>
+    ({
+      ...context({}),
+      hasBGA: true,
+      bgaMissing: false,
+      bgaTimeline: { base: [], layer: [], poor: [] },
+      bgaTextures: new Map(),
+      bgaLayerTextures: new Map(),
+      bgaVideos: new Map(),
+      bgaSubRegionOrigins: new Map(),
+      preparePixiUpload: async () => undefined,
+    }) as unknown as PlayMediaContext;
+  const missing = bgaContext();
+  await prepareBGA(missing);
+  expect(missing.bgaMissing).toBe(true);
+
+  vi.mocked(loadPlayBGA).mockImplementationOnce(async ({ into }) => {
+    into.videos.set('01', { video: {} as HTMLVideoElement, objectURL: 'blob:video' });
+  });
+  const loaded = bgaContext();
+  await prepareBGA(loaded);
+  expect(loaded.bgaMissing).toBe(false);
 });

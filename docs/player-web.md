@@ -15,6 +15,7 @@ Be-Music Play runs BMS, BME, BML, PMS, bmson, LRX and n2s charts in the browser.
   - [Loading placeholders](#loading-placeholders)
   - [Options dialog](#options-dialog)
     - [Options dialog layout](#options-dialog-layout)
+  - [Auxiliary panels](#auxiliary-panels)
   - [Best records](#best-records)
   - [Play tempo](#play-tempo)
   - [Built-in play screen](#built-in-play-screen)
@@ -138,7 +139,7 @@ The **Options** dialog opens from the header's Settings button (and, while the p
 - **Audio**: Mute, Master / Key sound / BGM volume (%), Play in silent mode (only where the browser has the Audio Session API, see below), Peak gain (next play), then the **Compressor** folder (Enabled, per-stage toggles, and each compressor's threshold / knee / ratio / attack / release with a reset). Mute silences all player audio while preserving the master volume setting. Peak gain is off until turned on and is remembered with the other settings: the next play scales every decoded sample by one gain so the loudest peak sits near −3 dBFS.
 - **Library & records**: under the three tabs, Music / Skin ZIP URL with Load from URLs (the `?music=` / `?skin=` path on demand), Auto-download replays, Local data… and the **Replay slots** folder (each slot's auto-save rule, see [replay.md](./replay-browser.md#replay-slots)).
 - **Select** (the Library tab): Sort, Key filter, Difficulty filter. They shape the built-in and LR2 select screens' list, and an LR2 skin's sort and filter buttons change them too; the beatoraja select screen keeps its own MODE and SORT choices. A play does not read them, so they stay enabled during one.
-- **Capture** (the Capture tab): ● Record gameplay video, Video format (MP4 · H.264 by default; MP4 or WebM with H.264 / H.265 / AV1 / VP9 / VP8), Video quality (Low, Standard by default, High, Very high: 0.05, 0.1, 0.2 and 0.35 video bits per pixel per frame at the canvas size and 60 fps, within 1–80 Mbps, with 128, 192, 256 and 320 kbps of audio; `resolveRecordingBitrates`), 📸 Screenshot. Video format and Video quality apply when a recording starts and are disabled while one runs. A camera shown in the BGA frame is recorded with it.
+- **Capture** (the Capture tab): Record every play (off by default), Video format (MP4 · H.264 by default; MP4 or WebM with H.264 / H.265 / AV1 / VP9 / VP8), Video quality (Low, Standard by default, High, Very high: 0.05, 0.1, 0.2 and 0.35 video bits per pixel per frame at the canvas size and 60 fps, within 1–80 Mbps, with 128, 192, 256 and 320 kbps of audio; `resolveRecordingBitrates`), 📸 Screenshot. Video format and Video quality apply when a recording starts and are disabled while one runs. A camera shown in the BGA frame is recorded with it.
 - **Leaderboard**: the account as a sign-in form, then Submit to Leaderboard and Submit when. Signed out, the form signs in with a passkey (first), Google or Discord, and offers Sign up. A guest account shows its name with a guest badge, **Keep this account**, the same sign-in methods, its page and Sign out. A kept account shows its avatar, name and handle, its page and Sign out. The buttons are the shared `@be-music/service-web-theme/client` ones the sign-in dialog uses.
 - **Advanced** (the Advanced tab): CPU workers, Auto pause on blur, **Show FPS** (a saved on-screen readout visible during gameplay), FPS (native history graph, sampled every 500 ms with 60 samples), the **BGA video transcode** folder (Use WebCodecs encoder, Transcode quality, Resize), and Reset settings and reload, which clears every stored player setting except the best records.
 
@@ -168,7 +169,7 @@ The JSON declares the layout and defaults. These stay in code:
 
 An item with `"hidden": true` is left off the dialog: a hidden option, folder or page does not show and the search skips it. A hidden page's tab is left off the tab bar, and the arrow keys pass over it. The row is still built: its value, its handler, its play lock and the refreshes that follow the judge ruleset work as before. The layout's hiding (`OptionRow.omitted`) is apart from the code's (`OptionRow.hidden`), so neither undoes the other.
 
-Each editable option declares its default in `options-layout.json`. Use a literal when the value is fixed, or `{ "use": "..." }` when the browser, device, or available themes determine it. **Reset section to defaults** applies the settings in that section and its subsections through their regular change handlers. The reset skips controls locked by a play or capture and controls currently unavailable. Keys, skin settings, and compressor tuning restore the defaults of their respective schemas. Resetting settings leaves imported charts, courses, replay history, and registered library sources in place.
+Each editable option declares its default in `options-layout.json`. Use a literal when the value is fixed, or `{ "use": "..." }` when the browser, device, or available themes determine it. **Reset section to defaults** applies the defaults of the settings placed directly in its folder or tab page through their regular change handlers. A folder or tab page inside it keeps its settings and has its own reset, and a folder made up only of other folders and tabs has none. The reset skips controls locked by a play or capture and controls currently unavailable. Keys, skin settings, and compressor tuning restore the defaults of their respective schemas. Resetting settings leaves imported charts, courses, replay history, and registered library sources in place.
 
 Where code and JSON disagree:
 
@@ -178,11 +179,35 @@ Where code and JSON disagree:
 
 `layout.test.ts` tests the schema and the assembly against stand-in containers, and checks that every `place('…')` id in the source exists in the JSON and that every JSON id is named in the source.
 
+### Auxiliary panels
+
+Panels the player adds over the stage go in one dock, `#auxiliary-panels`, so that several of them read as one row. `ui/auxiliary-dock.ts` holds the rules:
+
+| Panel                                                   | Place | Screens              | Opens on its own                |
+| ------------------------------------------------------- | ----- | -------------------- | ------------------------------- |
+| Chart warnings (`ui/chart-diagnostics.ts`)              | 1     | select, decide       | No                              |
+| Replay slots and history (`replay-slots-panel.ts`)      | 2     | select, result       | On the result screen            |
+| Course being made (`course-maker-panel.ts`)             | 3     | select               | When the player starts a course |
+| beatoraja Skin Config (`beatoraja-skin-options-gui.ts`) | 4     | select, decide, play | No                              |
+
+1. **One dock.** A panel goes in the dock through `mountAuxiliaryPanel`, never at a place of its own over the stage.
+2. **One frame.** Every panel is a `<be-music-collapsible-panel position="dock">`: a tab as wide as its heading, standing on the stage's bottom edge with square bottom corners, whose content opens above the row. Keys typed in a panel stay out of the scene, except `Escape`.
+3. **Fixed order.** The dock orders the tabs by their place in the table, not by the order they were made in: warnings about the chart, then what acts on the play, then the player's work in progress, then settings.
+4. **One panel open at a time.** A panel starts closed. Only the panel that carries the screen's main action opens on its own: the replay slots on the result screen, and the course maker when the player starts a course. Opening a panel, by the player or its owner, closes the one open, so open panels never cover each other. A panel stays as the player left it while its screen stays.
+5. **The screen decides.** The scene router tells the dock which screen is showing, and the dock hides every panel that does not belong to it. Routes and services fill panels; they never take another route's panel down.
+6. **Nothing moves when a panel opens.** The open content floats above the row, so opening or closing a panel moves neither another tab nor the stage, and the closed tabs stay small enough to keep clear of the skins' controls. The dock, not a panel, decides where the row and the open content sit: from the bottom left on the select screen, clear of the skins' central controls, and centred elsewhere. A skin that needs the strip below its stage reserves it for the whole screen (`setAuxiliaryDockBelowStage`; Synesthesia's select screen).
+
+Dialogs (`<dialog>`), the quick options in their own corner, and readouts such as the frame rate are not auxiliary panels.
+
 ### Best records
 
 The player keeps the player's best record on each chart and each course, one per judge ruleset, in `localStorage` (`be-music.chart-best-records`): the best clear lamp, EX score, max combo and BP, each kept on its own, and the play count. LR2, beatoraja, That-Which-Must-Not-Be-Named and plugout each have their own lamps, BP and scoring, so a play records into the ruleset it ran under: a single play into its chart's record, an EXPERT / GRADE stage into its chart's record too (see [Courses](#courses-and-dan-certification)), and a course run into the course's record; a run whose stages were judged under different rulesets keeps none. Auto plays, replays and plays at another tempo keep no record. The select screen shows the records of the current ruleset (LR2 bar lamps and ops 100-105, beatoraja `CLEAR_LAMP_*` ops, `frame.chartBestRecord` and `frame.courseBestRecord`) and switches when Judgment windows changes.
 
 The rules the records are kept by are `@be-music/player-engine/records` (`mergeBestRecord`, `mergeCourseStageRecord`, `recordPlayFromResult` and the rest, `playKeepsRecord`, `courseRunKeepsRecord`) and the lamps are `@be-music/player-engine/ruleset`'s; the player only keys and stores them (`chart-best-records.ts`).
+
+### Select screen position
+
+The select screen opens on the next visit where the player left it: the open folders, the cursor at each depth, and the bar under the cursor. The player keeps that position in `localStorage` (`be-music.select-position`, `select-position-storage.ts`) when the page is put away or hidden, and the first select screen restores it over the library the caches listed. A drop or a play that already set where the screen opens next takes precedence. The bar is found again by its key wherever the list moved it, and when a folder is no longer listed, the screen stays on the list above it with the cursor near where it was. The search, the favourites and the list options are not kept. An empty library keeps the last position, so a folder that fails to load does not reset it. Whether LR2 and beatoraja keep the position across restarts has not been verified; this is Be-Music's own behaviour.
 
 ### Play tempo
 
@@ -216,7 +241,8 @@ The player hands the skins the best record (`PlaySceneOptions.scoreTargets`), th
 The player treats a device whose primary pointer is a finger (`(pointer: coarse)`, or a touch pointer on a phone-sized screen) as touch-first:
 
 - **Touch play:** in the built-in and LR2 play screens, each lane is a touch zone from the lower part of the lane down to the bottom of the screen. Every finger presses, holds (long notes), and releases its lane on its own; sliding a finger into the next lane releases the old lane and presses the new one. Touches go through the same input path as the keyboard, so judgement, key beams, and replays behave the same. A pause button sits in the top-left corner during play; while paused it shows Quit.
-- **Touch layout:** the built-in skins switch to the touch gameplay layout: equal-width lanes across most of the stage (keys up to 72 design px, about 58 CSS px on a landscape phone), a slightly lower judgement line, and no BGA. 24 / 48 KEY charts keep the standard layout. The Options dialog's **Play layout** (Auto / Desktop / Touch) overrides the choice from the next play.
+- **Touch layout:** on a phone, the built-in skins switch to the touch gameplay layout: equal-width lanes across most of the stage (keys up to 72 design px, about 58 CSS px on a landscape phone), a slightly lower judgement line, and no BGA. 24 / 48 KEY charts keep the standard layout. A tablet keeps the desktop (standard) layout, and its lanes still take touches. The Options dialog's **Play layout** (Auto / Desktop / Touch) overrides the choice from the next play.
+- **Tablet screens:** in the standard layout, Synesthesia and Plain play on a narrower stage when a landscape screen is nearer 4:3 than 16:9 (narrower than 16:10). That stage keeps the desktop lanes and HUD and is 640 to 768 design px wide to match the screen, so the screen has no letterbox bars. The score graph gives way on the narrowest stages. A double-play chart and two players (BATTLE) put the 1P and 2P banks at the stage's edges, as LR2's 4:3 double play does, with the stage band, the chart, the BGA and the judgement panel in a column between them. The other screens, the touch layout and the 24 / 48 KEY charts stay on the 16:9 stage.
 - **Select screen:** tap rows and buttons as with a mouse; swipe the list up or down to scroll it.
 - **Effects:** the skin effect level starts at Reduced unless one was picked in the Options dialog before.
 - **Screen:** the page chrome steps off the stage (the search box only shows while typing, Help shrinks to an icon), the first tap on a phone asks for fullscreen in landscape where the browser allows it, and a phone held upright shows a prompt to rotate it.

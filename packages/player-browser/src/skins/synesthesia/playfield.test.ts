@@ -73,21 +73,25 @@ describe('lane beam fill', () => {
 });
 
 describe('synesthesiaBombCrossAngle', () => {
-  it('starts upright and makes a counter-clockwise quarter turn (negative in y-down screen space)', () => {
+  it('turns counter-clockwise (negative in y-down screen space) at a steady rate, once every 1.2 s', () => {
     expect(synesthesiaBombCrossAngle(0, 1)).toBeCloseTo(0);
-    expect(synesthesiaBombCrossAngle(0.3, 1)).toBeCloseTo(-Math.PI / 2);
-    expect(synesthesiaBombCrossAngle(0.9, 1)).toBeCloseTo(-Math.PI / 2);
+    expect(synesthesiaBombCrossAngle(300, 1)).toBeCloseTo(-Math.PI / 2);
+    expect(synesthesiaBombCrossAngle(600, 1)).toBeCloseTo(-Math.PI);
+    const samples = [100, 200, 300, 400].map((nowMs) => synesthesiaBombCrossAngle(nowMs, 1));
+    for (let index = 1; index < samples.length; index += 1) {
+      expect(samples[index - 1]! - samples[index]!).toBeCloseTo(Math.PI / 6);
+    }
   });
 
-  it('turns fast at first and settles as the reticle locks', () => {
-    const samples = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3].map((t) => synesthesiaBombCrossAngle(t, 1));
-    const steps = samples.slice(1).map((angle, index) => samples[index]! - angle);
-    for (const step of steps) expect(step).toBeGreaterThan(0);
-    for (let index = 1; index < steps.length; index += 1) expect(steps[index]!).toBeLessThan(steps[index - 1]!);
+  it('follows the clock, not the bomb: the same instant gives the same angle, and it keeps turning between bombs', () => {
+    expect(synesthesiaBombCrossAngle(1500, 1)).toBeCloseTo(synesthesiaBombCrossAngle(300, 1));
+    expect(synesthesiaBombCrossAngle(12_345_678, 1)).toBeCloseTo(synesthesiaBombCrossAngle(12_345_678 % 1200, 1));
+    expect(synesthesiaBombCrossAngle(-300, 1)).toBeCloseTo(synesthesiaBombCrossAngle(900, 1));
   });
 
-  it('holds the cross still under reduced or no effects', () => {
-    expect(synesthesiaBombCrossAngle(0.15, 0.5)).toBe(0);
-    expect(synesthesiaBombCrossAngle(0.15, 0)).toBe(0);
+  it('holds the cross still under reduced or no effects, or without a clock', () => {
+    expect(synesthesiaBombCrossAngle(150, 0.5)).toBe(0);
+    expect(synesthesiaBombCrossAngle(150, 0)).toBe(0);
+    expect(synesthesiaBombCrossAngle(Number.NaN, 1)).toBe(0);
   });
 });
