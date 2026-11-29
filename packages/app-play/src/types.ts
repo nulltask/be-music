@@ -77,7 +77,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * 1.5× until picked. Persisted in `localStorage`.
    */
   renderResolution: number;
-  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones / tablets). Persisted in `localStorage`. */
+  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones, desktop elsewhere). Persisted in `localStorage`. */
   playLayout: 'auto' | 'standard' | 'touch';
   /** Renderer: WebGL 2 (the default) or WebGPU. Persisted in `localStorage`; takes effect on the next load. */
   renderer: 'webgl' | 'webgpu';

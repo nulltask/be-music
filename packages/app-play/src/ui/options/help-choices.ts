@@ -406,7 +406,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['WebGPU', 'For the GPUs it suits; falls back to WebGL 2 where the browser cannot start it.'],
     ],
     'Play layout': [
-      ['Auto', 'Picks the touch layout on phones and tablets, the desktop one elsewhere.'],
+      ['Auto', 'Picks the touch layout on phones, the desktop one elsewhere (a tablet included).'],
       ['Desktop', 'The standard layout.'],
       ['Touch', 'Equal-width lanes across the stage to tap, a slightly lower judge line and no BGA.'],
     ],

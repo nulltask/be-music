@@ -78,26 +78,57 @@ export function supportsPortraitLayout(
 }
 
 /**
+ * Widest screen aspect ratio (width over height) a skin's {@link BeMusicSkin.narrowStage} is used on. It sits just under
+ * 16:10, so a tablet's browser window (4:3 to about 1.58 with its toolbars) gets the narrow stage, while 16:10 and wider
+ * screens keep the 16:9 stage.
+ */
+export const NARROW_STAGE_MAX_ASPECT = 1.6;
+
+/**
+ * Whether a chart can be played on a {@link BeMusicSkin.narrowStage}: single play (5 / 7 KEY, 9 KEY) and double play
+ * (10 / 14 KEY), whose banks the narrow stage puts at its edges. The keyboard modes (24 / 48 KEY) span the page and keep
+ * the 16:9 stage. Without a play variant the lane count decides.
+ */
+export function supportsNarrowLayout(
+  laneChannels: readonly string[] | undefined,
+  playVariant?: ChartPlayVariant,
+): boolean {
+  if (playVariant !== undefined) return playVariant !== '24' && playVariant !== '48';
+  return (laneChannels?.length ?? 0) <= 16;
+}
+
+/**
  * The stage to draw `skin` on for a `screen` (the canvas, in CSS px): its {@link BeMusicSkin.portraitStage} when it has
  * one and the screen is taller than wide — and, for gameplay (`chart` given), the chart fits a portrait playfield
- * ({@link supportsPortraitLayout}) — otherwise its {@link BeMusicSkin.stage} (the 16:9 {@link wideStage} by default).
+ * ({@link supportsPortraitLayout}); for gameplay in the standard layout on a landscape screen narrower than
+ * {@link NARROW_STAGE_MAX_ASPECT}, its {@link BeMusicSkin.narrowStage} when it has one and the chart fits it
+ * ({@link supportsNarrowLayout}); otherwise its {@link BeMusicSkin.stage} (the 16:9 {@link wideStage} by default).
  * A fluid stage ({@link BeMusicStage.resize}) comes back resized to the screen's aspect ratio
  * ({@link resolveFluidStage}).
  */
 export function resolveBeMusicStage(
-  skin: Pick<BeMusicSkin, 'stage' | 'portraitStage'>,
+  skin: Pick<BeMusicSkin, 'stage' | 'portraitStage' | 'narrowStage'>,
   screen: { width: number; height: number },
-  chart?: { laneChannels?: readonly string[]; playVariant?: ChartPlayVariant },
+  chart?: { laneChannels?: readonly string[]; playVariant?: ChartPlayVariant; layoutMode?: GameplayLayoutMode },
 ): BeMusicStage {
   const landscape = skin.stage ?? wideStage;
   const portrait = skin.portraitStage;
+  const narrow = skin.narrowStage;
+  const orientation = resolveStageOrientation(screen);
   // A fixed stage (every skin but a fluid one) is returned as is, without the fluid sizing's call.
-  const stage =
-    !portrait ||
-    resolveStageOrientation(screen) !== 'portrait' ||
-    (chart && !supportsPortraitLayout(chart.laneChannels, chart.playVariant))
-      ? landscape
-      : portrait;
+  let stage = landscape;
+  if (orientation === 'portrait') {
+    if (portrait && !(chart && !supportsPortraitLayout(chart.laneChannels, chart.playVariant))) stage = portrait;
+  } else if (
+    narrow &&
+    chart &&
+    chart.layoutMode !== 'touch' &&
+    screen.height > 0 &&
+    screen.width / screen.height < NARROW_STAGE_MAX_ASPECT &&
+    supportsNarrowLayout(chart.laneChannels, chart.playVariant)
+  ) {
+    stage = narrow;
+  }
   return stage.resize ? resolveFluidStage(stage, screen) : stage;
 }
 

@@ -79,7 +79,6 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
   drawLanes(ctx, frame);
   drawNotes(ctx, frame);
   drawHolds(ctx, frame);
-  drawBombs(ctx, frame);
   if (portrait) {
     const hud = resolvePortraitGameplayHUD(layout);
     drawJudgement(ctx, frame, hud.judgeY);
@@ -92,6 +91,8 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
     drawJudgement(ctx, frame, 220);
     drawHUD(ctx, frame, width, height);
   }
+  // Last, so a bomb's ring stays whole over the keys and the HUD under the judgement line.
+  drawBombs(ctx, frame);
 }
 
 /** How far down the lanes the judgement word sits on the cabinet layout: low, just above the judgement line. */

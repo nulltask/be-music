@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
+  NARROW_STAGE_MAX_WIDTH,
+  NARROW_STAGE_MIN_WIDTH,
   cabinetStage,
   formatScoreDiff,
+  isSplitPlayfield,
+  narrowCabinetStage,
+  resolveNarrowCabinetStage,
   resolveCabinetBGARect,
   resolveCabinetLayout,
   resolveScratchAngle,
@@ -91,6 +96,153 @@ describe('resolveCabinetLayout', () => {
 
   it('hides a BGA that would be a postage stamp', () => {
     expect(resolveCabinetBGARect(720).w).toBe(0);
+  });
+});
+
+describe('resolveNarrowCabinetStage', () => {
+  it('is the 4:3 canvas at its narrowest and keeps the cabinet height and lanes', () => {
+    expect(narrowCabinetStage).toMatchObject({ width: 640, height: 480 });
+    const { top, judgementY } = cabinetStage.playfield!.standard!;
+    expect(narrowCabinetStage.playfield).toEqual({
+      standard: { top, judgementY, twoPlayerSideInset: 33, doublePlaySideInset: 33 },
+    });
+    const narrow = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage);
+    const wide = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, cabinetStage);
+    expect(narrow.lanes).toEqual(wide.lanes);
+    expect(narrow.playfield).toEqual(wide.playfield);
+  });
+
+  it('follows the width between 640 and 854 and gives one object per width', () => {
+    expect(resolveNarrowCabinetStage(700).width).toBe(700);
+    expect(resolveNarrowCabinetStage(500).width).toBe(NARROW_STAGE_MIN_WIDTH);
+    expect(resolveNarrowCabinetStage(1200).width).toBe(NARROW_STAGE_MAX_WIDTH);
+    expect(resolveNarrowCabinetStage(Number.NaN).width).toBe(NARROW_STAGE_MIN_WIDTH);
+    expect(resolveNarrowCabinetStage(700.4)).toBe(resolveNarrowCabinetStage(700));
+    expect(resolveNarrowCabinetStage(640)).toBe(narrowCabinetStage);
+    expect(narrowCabinetStage.resize!({ width: 758, height: 480 }).width).toBe(758);
+  });
+});
+
+describe('resolveCabinetLayout on a narrow stage', () => {
+  for (const width of [640, 700, 758, 853]) {
+    it(`fits every panel on a ${width} px stage, clear of the play area and each other`, () => {
+      const stage = resolveNarrowCabinetStage(width);
+      const layout = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, stage);
+      const cabinet = resolveCabinetLayout(layout);
+      const panels = [
+        ...(cabinet.graph ? [cabinet.graph.header, cabinet.graph.bars, cabinet.graph.footer] : []),
+        cabinet.stage,
+        cabinet.players,
+        cabinet.bga,
+        cabinet.judge,
+        cabinet.bpm,
+        cabinet.tempo,
+      ];
+      for (const panel of panels) {
+        expect(inside(panel, stage)).toBe(true);
+        expect(overlaps(panel, cabinet.play)).toBe(false);
+      }
+      for (const [index, a] of panels.entries()) {
+        for (const b of panels.slice(index + 1)) expect(overlaps(a, b)).toBe(false);
+      }
+      expect(cabinet.stage.x + cabinet.stage.w).toBe(width - 16);
+      expect(layout.bga).toEqual(cabinet.bga);
+    });
+  }
+
+  it('drops the score graph on the 4:3 stage and keeps a full-height BGA beside the lanes', () => {
+    const cabinet = resolveCabinetLayout(
+      resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage),
+    );
+    expect(cabinet.graph).toBeUndefined();
+    expect(cabinet.bga).toEqual({ x: 307, y: 98, w: 254, h: 254 });
+  });
+
+  const DP10 = ['16', '11', '12', '13', '14', '15', '21', '22', '23', '24', '25', '26'];
+  for (const [name, channels, variant, twoPlayer] of [
+    ['14 KEY double play', DP14, '14', false],
+    ['10 KEY double play', DP10, '10', false],
+    ['14 KEY two players', DP14, '14', true],
+    ['10 KEY two players', DP10, '10', true],
+  ] as const) {
+    for (const width of [640, 691, 760]) {
+      it(`splits ${name} to the edges of a ${width} px stage with every panel clear`, () => {
+        const stage = resolveNarrowCabinetStage(width);
+        const layout = resolveGameplayLayout({ laneChannels: [...channels], playVariant: variant, twoPlayer }, stage);
+        const one = layout.playfield.sides['1P']!;
+        const two = layout.playfield.sides['2P']!;
+        expect(one.left).toBe(33);
+        expect(two.right).toBe(width - 33);
+        expect(isSplitPlayfield(layout.playfield)).toBe(true);
+        expect(layout.twoPlayer === true).toBe(twoPlayer);
+        const cabinet = resolveCabinetLayout(layout);
+        expect(cabinet.doublePlay).toBe(true);
+        expect(cabinet.graph).toBeUndefined();
+        expect(cabinet.secondSide !== undefined).toBe(twoPlayer);
+        expect(layout.bga).toEqual(cabinet.bga);
+        expect(cabinet.bga.w).toBeGreaterThanOrEqual(120);
+        const banks = [
+          { x: one.left, y: 0, w: one.right - one.left, h: cabinet.keys.y + cabinet.keys.h },
+          { x: two.left, y: 0, w: two.right - two.left, h: cabinet.keys.y + cabinet.keys.h },
+        ];
+        const panels = [
+          cabinet.stage,
+          cabinet.controls!,
+          cabinet.players,
+          cabinet.bga,
+          cabinet.judge,
+          cabinet.bpm,
+          cabinet.tempo,
+          cabinet.gauge,
+          cabinet.score,
+          cabinet.hiSpeed,
+          ...(cabinet.secondSide
+            ? [cabinet.secondSide.gauge, cabinet.secondSide.score, cabinet.secondSide.hiSpeed]
+            : []),
+        ];
+        for (const panel of panels) {
+          expect(inside(panel, stage)).toBe(true);
+          for (const bank of banks) expect(overlaps(panel, bank)).toBe(false);
+        }
+        for (const [index, a] of panels.entries()) {
+          for (const b of panels.slice(index + 1)) expect(overlaps(a, b)).toBe(false);
+        }
+      });
+    }
+  }
+
+  it('puts the BPM and tempo under the 2P bank in double play, and in the centre column for two players', () => {
+    const stage = resolveNarrowCabinetStage(640);
+    const dp = resolveCabinetLayout(resolveGameplayLayout({ laneChannels: DP14, playVariant: '14' }, stage));
+    const battle = resolveCabinetLayout(
+      resolveGameplayLayout({ laneChannels: DP14, playVariant: '14', twoPlayer: true }, stage),
+    );
+    expect(dp.bpm.x).toBeGreaterThan(dp.judge.x + dp.judge.w);
+    expect(battle.bpm).toMatchObject({ x: battle.judge.x, w: battle.judge.w });
+    expect(battle.tempo).toMatchObject({ x: battle.judge.x, w: battle.judge.w });
+    expect(battle.bpm.y).toBeGreaterThan(battle.judge.y + battle.judge.h);
+    expect(battle.tempo.y).toBeGreaterThan(battle.bpm.y + battle.bpm.h);
+    expect(battle.judge.h).toBeGreaterThanOrEqual(92);
+    expect(battle.bga).toEqual({ x: 248, y: 136, w: 144, h: 144 });
+  });
+
+  it('keeps a single-play field joint, and a 16:9 double-play field centred', () => {
+    expect(
+      isSplitPlayfield(resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage).playfield),
+    ).toBe(false);
+    expect(
+      isSplitPlayfield(resolveGameplayLayout({ laneChannels: DP14, playVariant: '14' }, cabinetStage).playfield),
+    ).toBe(false);
+    expect(
+      isSplitPlayfield(
+        resolveGameplayLayout({ laneChannels: DP14, playVariant: '14', twoPlayer: true }, cabinetStage).playfield,
+      ),
+    ).toBe(true);
+  });
+
+  it('matches the 16:9 cabinet when the stage reaches 854 px', () => {
+    const layout = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, cabinetStage);
+    expect(resolveCabinetLayout({ ...layout, stage: { width: 854 } })).toEqual(resolveCabinetLayout(layout));
   });
 });
 
