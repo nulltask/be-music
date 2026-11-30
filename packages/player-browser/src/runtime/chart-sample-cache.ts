@@ -2,7 +2,8 @@
  * The decoded samples of the chart played last, kept so a quick retry (F5, R on the result) and a play of another chart
  * of the same track (NORMAL → HYPER) skip decoding them again ([#953](https://github.com/nulltask/be-music/issues/953)).
  * The audio service owns one ({@link AudioService.chartSamples}); `chart/play-audio.ts` reads and fills it as a play
- * loads.
+ * loads, and `chart/preview.ts` as the PRACTICE bar picker gets a chart's auditions ready, claiming it as a play of
+ * the chart would.
  *
  * - **By file.** A decode is kept per audio file of the chart's source (`BrowserAssetEntry`, by identity): the file a
  *   `#WAV` path resolves to, through the chart's folder, `#PATH_WAV` and the codec fallbacks. Two charts share a decode
