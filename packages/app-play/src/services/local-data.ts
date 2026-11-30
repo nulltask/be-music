@@ -45,6 +45,10 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
       meta: 'The build that parsed them',
     },
   },
+  'be-music-loudness': {
+    description: 'Loudness measurements, so a chart is analyzed once for loudness normalization',
+    stores: { measurements: 'Each chart mix’s loudness and true peak, by a hash of its sounds and samples' },
+  },
   'be-music-folders': {
     description: 'Folders you opened or dropped, to open them again on the next visit',
     stores: { folders: 'The remembered folders' },

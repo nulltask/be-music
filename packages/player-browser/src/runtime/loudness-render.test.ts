@@ -1,0 +1,193 @@
+import { resolveChart } from '@be-music/chart-model';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
+import { describe, expect, it } from 'vite-plus/test';
+import { DEFAULT_COMPRESSOR_PARAMS } from './audio-bus.ts';
+import {
+  describeLoudnessMix,
+  planLoudnessMix,
+  resolveLoudnessMixFrames,
+  snapshotAudioBusSettings,
+  type LoudnessBusSettings,
+  type LoudnessMixInput,
+} from './loudness-render.ts';
+import { decodedSampleKey } from './web-audio-session.ts';
+
+const BUS: LoudnessBusSettings = {
+  mode: 'split',
+  stages: { key: true, bgm: true, master: true },
+  volumes: { key: 1, bgm: 1 },
+  compressorParams: DEFAULT_COMPRESSOR_PARAMS,
+};
+
+/** A chart at 120 BPM: each default measure is 2 s. */
+function chartOf(events: BeMusicJSON['events'], wav: Record<string, string>, measures = 4): BeMusicJSON {
+  const chart = createEmptyJSON('bms');
+  chart.metadata.bpm = 120;
+  chart.measures = Array.from({ length: measures }, (_, index) => ({ index, length: 1 }));
+  chart.events = events;
+  chart.resources.wav = wav;
+  return chart;
+}
+
+const buffer = (duration: number) => ({ duration }) as AudioBuffer;
+
+function inputOf(chart: BeMusicJSON, samples: Record<string, number>, overrides: Partial<LoudnessMixInput> = {}) {
+  return {
+    chart,
+    resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
+    decodedSamples: new Map(
+      Object.entries(samples).map(([path, duration]) => [decodedSampleKey(path), buffer(duration)]),
+    ),
+    wavCmdVolumeMultipliers: new Map<string, number>(),
+    playbackRate: 1,
+    tempo: 1,
+    bus: BUS,
+    ...overrides,
+  } satisfies LoudnessMixInput;
+}
+
+describe('planLoudnessMix', () => {
+  it('queues BGM and keysounds in time order and ends when the last one rings out', () => {
+    const chart = chartOf(
+      [
+        { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+        { measure: 1, channel: '11', position: [0, 1], value: 'BB' },
+        { measure: 0, channel: '16', position: [1, 2], value: 'CC' },
+      ],
+      { AA: 'bgm.wav', BB: 'key.wav', CC: 'scratch.wav' },
+    );
+    const plan = planLoudnessMix(inputOf(chart, { 'bgm.wav': 2.5, 'key.wav': 0.5, 'scratch.wav': 0.1 }));
+    expect(plan.sounds.map((sound) => [sound.sampleKey, sound.outputSeconds])).toEqual([
+      ['AA', 0],
+      ['CC', 1],
+      ['BB', 2],
+    ]);
+    expect(plan.endSeconds).toBeCloseTo(2.5);
+    expect(plan.missingSampleKeys).toEqual([]);
+  });
+
+  it('leaves invisible notes and sounds past a tempo reversal out', () => {
+    const chart = chartOf(
+      [
+        { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+        { measure: 0, channel: '31', position: [1, 2], value: 'BB' },
+        { measure: 1, channel: '08', position: [0, 1], value: 'NB' },
+        { measure: 2, channel: '01', position: [0, 1], value: 'CC' },
+      ],
+      { AA: 'a.wav', BB: 'b.wav', CC: 'c.wav' },
+    );
+    chart.resources.bpm = { NB: -120 };
+    const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 1, 'b.wav': 1, 'c.wav': 1 }));
+    expect(plan.sounds.map((sound) => sound.sampleKey)).toEqual(['AA']);
+  });
+
+  it('places sounds at the play tempo and rings samples out at their rate', () => {
+    const chart = chartOf([{ measure: 1, channel: '01', position: [0, 1], value: 'AA' }], { AA: 'a.wav' });
+    // Pitch mode at 2x: the chart runs twice as fast and so does the sample.
+    const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 3 }, { tempo: 2, playbackRate: 2 }));
+    expect(plan.sounds[0]!.outputSeconds).toBe(1);
+    expect(plan.endSeconds).toBeCloseTo(2.5);
+  });
+
+  it('queues a volume change before a sample at the same time', () => {
+    const chart = chartOf(
+      [
+        { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+        { measure: 0, channel: '97', position: [0, 1], value: '80' },
+      ],
+      { AA: 'a.wav' },
+    );
+    const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 1 }));
+    expect(plan.sounds.map((sound) => sound.event.channel)).toEqual(['97', '01']);
+  });
+
+  it('reports samples that did not decode', () => {
+    const chart = chartOf(
+      [
+        { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+        { measure: 0, channel: '11', position: [0, 1], value: 'BB' },
+      ],
+      { AA: 'a.wav', BB: 'missing.wav' },
+    );
+    const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 1 }));
+    expect(plan.missingSampleKeys).toEqual(['BB']);
+    expect(plan.endSeconds).toBe(1);
+  });
+
+  it('measures a bmson slice by its own length', () => {
+    const chart = chartOf([{ measure: 0, channel: '01', position: [0, 1], value: 'AA' }], { AA: 'a.wav' });
+    const input = inputOf(chart, { 'a.wav': 10 });
+    const event = chart.events[0]!;
+    const plan = planLoudnessMix({
+      ...input,
+      bmsonSlicePlayback: new Map([[event, { offsetSeconds: 2, durationSeconds: 1.5 }]]),
+    });
+    expect(plan.endSeconds).toBeCloseTo(1.5);
+  });
+});
+
+describe('resolveLoudnessMixFrames', () => {
+  it('renders 48 kHz frames for the mix', () => {
+    expect(resolveLoudnessMixFrames({ endSeconds: 1 })).toBe(48_000);
+    expect(resolveLoudnessMixFrames({ endSeconds: 0.4 })).toBe(19_200);
+  });
+
+  it('rejects mixes shorter than one gating block, non-finite ones and ones over the budget', () => {
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 0.39 })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 0 })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.NaN })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.POSITIVE_INFINITY })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 263 })).toThrow('memory budget');
+    expect(resolveLoudnessMixFrames({ endSeconds: 262 })).toBe(262 * 48_000);
+  });
+});
+
+describe('describeLoudnessMix', () => {
+  const chart = chartOf(
+    [
+      { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+      { measure: 1, channel: '11', position: [0, 1], value: 'BB' },
+    ],
+    { AA: 'a.wav', BB: 'b.wav' },
+  );
+  const describe_ = (overrides: Partial<LoudnessMixInput> = {}) => {
+    const input = inputOf(chart, { 'a.wav': 1, 'b.wav': 1 }, overrides);
+    return describeLoudnessMix(input, planLoudnessMix(input));
+  };
+
+  it('is the same for the same mix', () => {
+    expect(describe_()).toBe(describe_());
+  });
+
+  it('does not change with #VOLWAV, which applies to the measurement', () => {
+    const louder = chartOf(chart.events, chart.resources.wav);
+    louder.bms.volWAV = 150;
+    const input = inputOf(louder, { 'a.wav': 1, 'b.wav': 1 });
+    expect(describeLoudnessMix(input, planLoudnessMix(input))).toBe(describe_());
+  });
+
+  it('changes with what shapes the mix', () => {
+    const base = describe_();
+    expect(describe_({ tempo: 1.5, playbackRate: 1.5 })).not.toBe(base);
+    expect(describe_({ bus: { ...BUS, mode: 'off' } })).not.toBe(base);
+    expect(describe_({ bus: { ...BUS, volumes: { key: 0.5, bgm: 1 } } })).not.toBe(base);
+    expect(describe_({ wavCmdVolumeMultipliers: new Map([['BB', 0.5]]) })).not.toBe(base);
+  });
+});
+
+describe('snapshotAudioBusSettings', () => {
+  it('reads every setting that shapes the mix', () => {
+    const settings = snapshotAudioBusSettings({
+      getMode: () => 'legacy',
+      getStageEnabled: (stage) => stage !== 'bgm',
+      getBusVolume: (channel) => (channel === 'key' ? 0.5 : 1.25),
+      getCompressorParams: (compressor) => ({ ...DEFAULT_COMPRESSOR_PARAMS[compressor] }),
+    });
+    expect(settings).toEqual({
+      mode: 'legacy',
+      stages: { key: true, bgm: false, master: true },
+      volumes: { key: 0.5, bgm: 1.25 },
+      compressorParams: DEFAULT_COMPRESSOR_PARAMS,
+    });
+  });
+});

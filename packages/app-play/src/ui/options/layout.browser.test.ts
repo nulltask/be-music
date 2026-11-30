@@ -138,6 +138,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'keyVolume', kind: 'slider' },
         { option: 'bgmVolume', kind: 'slider' },
         { option: 'peakGain', kind: 'toggle' },
+        { option: 'loudnessNormalization', kind: 'toggle' },
         { option: 'compressorEnabled', kind: 'toggle' },
         {
           folder: 'compressorStages',
@@ -167,6 +168,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     keyVolume: 100,
     bgmVolume: 100,
     peakGain: false,
+    loudnessNormalization: false,
     compressor: false,
     compressorKey: true,
     compressorBGM: true,

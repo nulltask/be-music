@@ -490,6 +490,12 @@ export const PLAYER_APP_TEMPLATE = html`
         </div>
       </div>
       <!--
+      Loudness analysis card (Options → Audio → Loudness normalization):
+      shown while a play's mix is measured, with a button that plays
+      without it. Rendered by \`ui/loudness-analysis.ts\`.
+    -->
+      <div class="loading-overlay" id="loudness-overlay" aria-hidden="true"></div>
+      <!--
       Touch play controls. Phones and tablets have no Space / Esc key, so
       during play a pause button sits in the top-left corner; while paused
       it shows Resume and Quit. Hidden on desktops and outside play.

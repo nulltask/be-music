@@ -246,6 +246,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'BGM (%)': 'BGM (%)',
   'Silent switch': '消音スイッチ',
   'Peak gain (next play)': 'ピークゲイン (次のプレイから)',
+  'Loudness normalization (next play)': '音量の正規化 (次のプレイから)',
   Key: 'キー音',
   BGM: 'BGM',
   Master: '全体',

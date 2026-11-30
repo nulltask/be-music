@@ -595,6 +595,16 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>Plays sound with an iPhone's silent switch on (where the browser allows it).</dd>
           <dt>Peak gain (next play)</dt>
           <dd>From the next play, raises the volume so the loudest peak is near −3 dBFS.</dd>
+          <dt>Loudness normalization (next play)</dt>
+          <dd>
+            Adjusts perceived loudness across charts. The first play may require loudness analysis. From the next play,
+            each chart plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping its
+            true peak at −3 dBTP or lower and boosting by +12 dB at most. A chart is analyzed once, as it loads, and the
+            result is kept in this browser; <strong>Play without analysis</strong> skips the wait and plays at the usual
+            volume. The gain stays the same for the whole play, and system sounds keep their volume. It takes precedence
+            over <strong>Bemuse ReplayGain</strong>: a Bemuse server song plays at the same level whether that is on or
+            off.
+          </dd>
           <dt>Compressor</dt>
           <dd>
             Evens out loud keysounds and BGM: turn it on, pick the stages, and tune each compressor (with a reset).

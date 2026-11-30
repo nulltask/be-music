@@ -20,6 +20,7 @@ import type { CompressorParams, TunableCompressor } from '../../runtime/audio-bu
 import type { BGATranscodeQuality } from '../../media/bga-stream/ffmpeg-args.ts';
 import type { BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
+import type { PlayLoudnessStatus } from './play-loudness.ts';
 import type { ControlKeyOverrides, ControlScheme } from '../controls/control-buttons.ts';
 import type { ControlActionOverrides } from '../controls/control-actions.ts';
 
@@ -376,6 +377,19 @@ export interface PlaySessionOptions {
    * next play. `#VOLWAV` still multiplies on top at playback.
    */
   peakGain?: boolean;
+  /**
+   * When true, the play plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0's reference),
+   * no higher than keeps the mix's true peak at −3 dBTP and at most +12 dB (`runtime/loudness.ts`). The mix is measured
+   * while the play loads, once per chart (measurements are kept, `configureLoudnessMeasurementStore`); the chart waits
+   * for it up to {@link loudnessAnalysisWaitMs}, and plays at unity when it fails, is skipped
+   * (`skipLoudnessAnalysis`) or runs out of time. The gain is settled before the chart starts and never changes during
+   * the play. Off when omitted: the play runs no analysis.
+   */
+  loudnessNormalization?: boolean;
+  /** How long the chart waits for the loudness analysis before it plays at unity, in ms (default 15,000). */
+  loudnessAnalysisWaitMs?: number;
+  /** Fires as the loudness analysis goes: `analyzing` when the mix must be measured, then `ready` or `fallback`. */
+  onLoudnessAnalysis?: (status: PlayLoudnessStatus) => void;
   /**
    * When true (default), the audio bus runs through dynamics compressors that soften clipping when many BMS samples
    * fire simultaneously (jacks, dense BGM stacks). Set to `false` to bypass every compressor and feed sample sources
