@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { chartAssetKey } from './chart-asset-key.ts';
+import { chartAssetKey, chartFolderKey } from './chart-asset-key.ts';
 
 const chart = (chartPath: string, sourceId = 'src') => ({ sourceId, chartPath });
 
@@ -25,5 +25,13 @@ describe('chartAssetKey', () => {
     expect(chartAssetKey(chart('a.bms'), undefined)).toBeUndefined();
     expect(chartAssetKey(chart('a.bms'), '  ')).toBeUndefined();
     expect(chartAssetKey(chart('a.bms'), 'banner.png')).toBeDefined();
+  });
+});
+
+describe('chartFolderKey', () => {
+  it('is the source and folder of a chart, ignoring case', () => {
+    expect(chartFolderKey(chart('Songs/Track/a.bms'))).toBe(chartFolderKey(chart('songs\\track\\b.bms')));
+    expect(chartFolderKey(chart('Songs/Track/a.bms'))).not.toBe(chartFolderKey(chart('Songs/Other/a.bms')));
+    expect(chartFolderKey(chart('a.bms'))).not.toBe(chartFolderKey(chart('a.bms', 'other')));
   });
 });

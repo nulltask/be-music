@@ -436,6 +436,53 @@ describe('ChartPreviewEngine.focus with a #PREVIEW file', () => {
   });
 });
 
+describe('ChartPreviewEngine.focus without a #PREVIEW file', () => {
+  /** A chart of the track in `song/`: a BGM hit at the start and a keysound on `lane`, sounding `key`. */
+  function fallbackChart(id: string, lane = '11', key = 'key.wav'): ChartPreviewTarget {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 120;
+    chart.measures = [{ index: 0, length: 1 }];
+    chart.events = [
+      { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+      { measure: 0, channel: lane, position: [1, 4], value: 'BB' },
+    ];
+    chart.resources.wav = { AA: 'bgm.wav', BB: key };
+    const target = makePreviewTarget(chart);
+    return { ...target, chart: { ...target.chart, id, chartPath: `song/${id}.bms` } };
+  }
+
+  test('keeps the fallback playing for another chart of the track that sounds the same', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(fallbackChart('normal'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    // The same sounds on another lane.
+    engine.focus(fallbackChart('hyper', '14'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sources).toHaveLength(2);
+    for (const source of sources) expect(source.stop.mock.calls.length).toBeLessThanOrEqual(1);
+    const gain = vi.mocked(audioContext.createGain).mock.results[0]!.value as GainNode;
+    expect(gain.gain.linearRampToValueAtTime).not.toHaveBeenCalledWith(0, CHART_PREVIEW_STOP_FADE_OUT_SECONDS);
+  });
+
+  test('starts over for a chart that sounds otherwise, and once the fallback has played out', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(fallbackChart('normal'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    engine.focus(fallbackChart('another', '11', 'snare.wav'));
+    await vi.waitFor(() => expect(sources).toHaveLength(4));
+
+    // Everything has ended (the first chart's faded out): the next chart sounding the same starts it again.
+    for (const source of sources) source.onended?.();
+    engine.focus(fallbackChart('hyper', '14', 'snare.wav'));
+    await vi.waitFor(() => expect(sources).toHaveLength(6));
+  });
+});
+
 describe('ChartPreviewEngine.playWindow', () => {
   function barChart(): BeMusicJSON {
     // 120 BPM: a bar is 2 s. A BGM hit on every bar line and a keysound halfway through bar 1.
