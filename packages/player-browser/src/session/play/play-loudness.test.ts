@@ -1,6 +1,6 @@
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { DEFAULT_COMPRESSOR_PARAMS } from '../../runtime/audio-bus.ts';
 import {
   createLoudnessCacheRecord,
@@ -13,6 +13,7 @@ import type { LoudnessMeasurement, StereoPCMSource } from '../../runtime/loudnes
 import { decodedSampleKey } from '../../runtime/web-audio-session.ts';
 import {
   analyzePlayLoudness,
+  applyPlayLoudnessGain,
   LOUDNESS_FAILURE_BACKOFF_MS,
   resetPlayLoudnessState,
   startPlayLoudnessAnalysis,
@@ -141,6 +142,51 @@ describe('analyzePlayLoudness', () => {
     const half = await analyzePlayLoudness(inputOf(), { deps: h.deps, chartGain: 0.5 }).settled;
     expect(half).toBeCloseTo(10 ** (12 / 20));
     expect(h.calls).toEqual(['render', 'measure']);
+  });
+
+  it('logs each step and the settled gain with how it came out', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      const h = harness({ integratedLufs: -10, truePeakDbtp: -0.5 });
+      await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled;
+      await Promise.resolve();
+      const lines = info.mock.calls.map((call) => [call[3], call[4]] as const);
+      // The write to the store lands on its own, so its line comes in no fixed place.
+      const steps = lines.map(([message]) => message).filter((message) => message !== 'measurement kept');
+      expect(steps).toEqual([
+        'analysis started',
+        'cache miss: measuring',
+        'mix rendered',
+        'mix measured',
+        'gain settled',
+      ]);
+      expect(lines.map(([message]) => message)).toContain('measurement kept');
+      expect(lines.find(([message]) => message === 'gain settled')![1]).toMatchObject({
+        source: 'measurement',
+        measuredLufs: -10,
+        measuredTruePeakDbtp: -0.5,
+        requestedDb: -8,
+        peakLimitedDb: -2.5,
+        limitedBy: 'target',
+        gainDb: -8,
+      });
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it('logs why it settled at unity', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      const h = harness();
+      const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps });
+      analysis.skip();
+      await analysis.settled;
+      const settledLine = info.mock.calls.find((call) => call[3] === 'gain settled at unity');
+      expect(settledLine?.[4]).toMatchObject({ reason: 'skipped', gain: 1 });
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('measures again when the kept record is stale or broken', async () => {
@@ -288,5 +334,39 @@ describe('startPlayLoudnessAnalysis', () => {
     expect(analysis).toBeDefined();
     analysis!.skip();
     expect(await analysis!.settled).toBe(1);
+  });
+});
+
+describe('applyPlayLoudnessGain', () => {
+  function bus() {
+    let gain = 3;
+    return {
+      setNormalizationGain: (value: number) => {
+        gain = value;
+      },
+      getNormalizationGain: () => gain,
+    };
+  }
+
+  it('sets the settled gain, or unity without an analysis', async () => {
+    const h = harness({ integratedLufs: -24, truePeakDbtp: -12 });
+    const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps });
+    await analysis.settled;
+    const withAnalysis = bus();
+    applyPlayLoudnessGain(withAnalysis, analysis);
+    expect(withAnalysis.getNormalizationGain()).toBeCloseTo(10 ** (6 / 20));
+    const without = bus();
+    applyPlayLoudnessGain(without, undefined);
+    expect(without.getNormalizationGain()).toBe(1);
+  });
+
+  it('stops a wait still running, so the chart starts at unity', async () => {
+    const h = harness();
+    h.deps.render = () => new Promise(() => {});
+    const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps });
+    const target = bus();
+    applyPlayLoudnessGain(target, analysis);
+    expect(target.getNormalizationGain()).toBe(1);
+    expect(await analysis.settled).toBe(1);
   });
 });

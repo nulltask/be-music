@@ -9,6 +9,7 @@
  * stopped waiting; one still queued behind another ffmpeg job is dropped.
  */
 import { logger } from '../../logger.ts';
+import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import {
   LoudnessMeasurementCancelledError,
   LOUDNESS_ANALYZER_VERSION,
@@ -17,6 +18,7 @@ import {
 import {
   calculateNormalizationGain,
   encodeStereoF32LE,
+  explainNormalizationGain,
   offsetLoudnessMeasurement,
   LOUDNESS_ANALYSIS_SAMPLE_RATE,
   type LoudnessMeasurement,
@@ -113,9 +115,24 @@ export function resetPlayLoudnessState(): void {
   failedAt.clear();
 }
 
-/** Starts the analysis of the play `input` describes (see the module comment). */
+/** A number for the log: two decimals, `-inf` / `nan` spelled out. */
+const logNumber = (value: number): number | string =>
+  Number.isFinite(value) ? Math.round(value * 100) / 100 : String(value);
+/** A linear gain in dB, for the log. */
+const logDb = (gain: number): number | string => logNumber(20 * Math.log10(gain));
+
+/** Why a play settled on unity, as the log names it. */
+type LoudnessFallbackReason = 'wait limit' | 'skipped' | 'failed' | 'failed recently';
+
+/**
+ * Starts the analysis of the play `input` describes (see the module comment). Each step is logged under the
+ * `loudness` scope at info level (the browser's console shows it by default): the plan, the cache lookup, the render
+ * and the measurement with their times, and the settled gain with how it came out of the measurement.
+ */
 export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudnessOptions = {}): PlayLoudnessAnalysis {
   const deps: PlayLoudnessDeps = { ...DEFAULT_DEPS, ...options.deps };
+  const chartGain = options.chartGain ?? 1;
+  const startedAt = deps.now();
   let gain = 1;
   let finished = false;
   let resolveSettled: (gain: number) => void = () => {};
@@ -123,42 +140,79 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
     resolveSettled = resolve;
   });
   let stopTimer: () => void = () => {};
-  /** The gain for `measurement` (taken before `#VOLWAV`) heard at the play's `#VOLWAV`. */
-  const gainFor = (measurement: LoudnessMeasurement): number =>
-    calculateNormalizationGain(true, offsetLoudnessMeasurement(measurement, options.chartGain ?? 1));
-  const finish = (status: 'ready' | 'fallback', value = 1): void => {
+  const settle = (status: 'ready' | 'fallback', value: number, details: Record<string, unknown>): void => {
     if (finished) return;
     finished = true;
     stopTimer();
     gain = value;
+    log.info(status === 'ready' ? 'gain settled' : 'gain settled at unity', {
+      ...details,
+      gainDb: logDb(value),
+      gain: logNumber(value),
+      waitedMs: deps.now() - startedAt,
+    });
     options.onStatus?.(status);
     resolveSettled(value);
   };
-  stopTimer = deps.setTimer(() => {
-    log.info('loudness analysis took too long; playing at unity');
-    finish('fallback');
-  }, options.waitLimitMs ?? DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS);
+  /** Settles on the gain for `measurement` (taken before `#VOLWAV`) heard at the play's `#VOLWAV`. */
+  const settleMeasured = (source: 'cache' | 'measurement', measurement: LoudnessMeasurement): void => {
+    const heard = offsetLoudnessMeasurement(measurement, chartGain);
+    const breakdown = heard === undefined ? undefined : explainNormalizationGain(heard);
+    settle('ready', calculateNormalizationGain(true, heard), {
+      source,
+      measuredLufs: logNumber(measurement.integratedLufs),
+      measuredTruePeakDbtp: logNumber(measurement.truePeakDbtp),
+      chartGainDb: logDb(chartGain),
+      ...(breakdown !== undefined
+        ? {
+            requestedDb: logNumber(breakdown.requestedDb),
+            peakLimitedDb: logNumber(breakdown.peakLimitedDb),
+            limitedBy: breakdown.limitedBy,
+          }
+        : { limitedBy: 'silent at #VOLWAV' }),
+    });
+  };
+  const fallback = (reason: LoudnessFallbackReason, error?: unknown): void => {
+    settle('fallback', 1, { reason, ...(error !== undefined ? { error } : {}) });
+  };
+  stopTimer = deps.setTimer(() => fallback('wait limit'), options.waitLimitMs ?? DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS);
 
   const measure = (
     plan: LoudnessMixPlan,
     identity: LoudnessCacheIdentity | undefined,
   ): Promise<LoudnessMeasurement> => {
     const job = (async () => {
+      const renderStartedAt = deps.now();
       let rendered: StereoPCMSource | undefined = await deps.render(input, plan);
       const pcm = encodeStereoF32LE(rendered);
       const durationSeconds = rendered.length / LOUDNESS_ANALYSIS_SAMPLE_RATE;
       rendered = undefined;
+      const measureStartedAt = deps.now();
+      log.info('mix rendered', {
+        seconds: logNumber(durationSeconds),
+        pcmMiB: logNumber(pcm.byteLength / (1024 * 1024)),
+        renderMs: measureStartedAt - renderStartedAt,
+      });
       // Past the wait the play has moved on: a job still queued behind another ffmpeg job does not run.
       const measurement = await deps.measure(pcm, {
         timeoutMs: LOUDNESS_MEASURE_TIMEOUT_MS,
         isCancelled: () => finished,
+      });
+      log.info('mix measured', {
+        integratedLufs: logNumber(measurement.integratedLufs),
+        truePeakDbtp: logNumber(measurement.truePeakDbtp),
+        measureMs: deps.now() - measureStartedAt,
+        analyzer: LOUDNESS_ANALYZER_VERSION,
       });
       if (identity !== undefined) {
         const record = createLoudnessCacheRecord(identity, measurement, durationSeconds, deps.now());
         void deps
           .store()
           .set(identity.key, record)
-          .catch((error: unknown) => log.debug('loudness measurement not kept', error));
+          .then(
+            () => log.info('measurement kept', { key: identity.key.slice(0, 12) }),
+            (error: unknown) => log.warn('measurement not kept', error),
+          );
       }
       return measurement;
     })();
@@ -172,7 +226,11 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
         },
         (error: unknown) => {
           inFlight.delete(key);
-          if (!(error instanceof LoudnessMeasurementCancelledError)) failedAt.set(key, deps.now());
+          if (error instanceof LoudnessMeasurementCancelledError) {
+            log.info('measurement dropped: the play stopped waiting before ffmpeg ran it');
+          } else {
+            failedAt.set(key, deps.now());
+          }
         },
       );
     }
@@ -183,12 +241,18 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
     try {
       const plan = planLoudnessMix(input);
       // A sample that did not decode is silent in the play too: the mix is measured without it, as the play sounds.
-      if (plan.missingSampleKeys.length > 0)
-        log.debug('measuring without missing samples', { missing: plan.missingSampleKeys.length });
+      log.info('analysis started', {
+        sounds: plan.sounds.length,
+        mixSeconds: logNumber(plan.endSeconds),
+        missingSamples: plan.missingSampleKeys.length,
+        chartGainDb: logDb(chartGain),
+        compressor: input.bus.mode,
+        tempo: input.tempo,
+      });
       resolveLoudnessMixFrames(plan);
       // Without Web Crypto the mix still measures, it is just not kept.
       const identity = await deps.identity(input, plan, LOUDNESS_ANALYZER_VERSION).catch((error: unknown) => {
-        log.debug('loudness cache key unavailable', error);
+        log.info('no cache key: measuring without keeping the result', error);
         return undefined;
       });
       if (finished) return;
@@ -199,29 +263,39 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
           .catch(() => undefined);
         if (finished) return;
         if (isValidLoudnessCacheRecord(record, identity)) {
-          finish('ready', gainFor(record));
+          log.info('cache hit', {
+            key: identity.key.slice(0, 12),
+            analyzedAt: new Date(record.analyzedAt).toISOString(),
+          });
+          settleMeasured('cache', record);
           return;
         }
         const failed = failedAt.get(identity.key);
         if (failed !== undefined && deps.now() - failed < LOUDNESS_FAILURE_BACKOFF_MS && !inFlight.has(identity.key)) {
-          finish('fallback');
+          log.info('this mix failed to measure recently; not trying again yet', {
+            retryInMs: LOUDNESS_FAILURE_BACKOFF_MS - (deps.now() - failed),
+          });
+          fallback('failed recently');
           return;
         }
       }
+      const pending = identity !== undefined ? inFlight.get(identity.key) : undefined;
+      log.info(
+        pending !== undefined ? 'cache miss: joining the measurement in progress' : 'cache miss: measuring',
+        identity !== undefined ? { key: identity.key.slice(0, 12) } : {},
+      );
       options.onStatus?.('analyzing');
-      const measurement = await ((identity !== undefined ? inFlight.get(identity.key) : undefined) ??
-        measure(plan, identity));
-      finish('ready', gainFor(measurement));
+      settleMeasured('measurement', await (pending ?? measure(plan, identity)));
     } catch (error) {
-      if (!finished) log.info('loudness analysis failed; playing at unity', error);
-      finish('fallback');
+      if (!finished) log.warn('loudness analysis failed', error);
+      fallback('failed', error);
     }
   })();
 
   return {
     settled,
     gain: () => gain,
-    skip: () => finish('fallback'),
+    skip: () => fallback('skipped'),
   };
 }
 
@@ -251,7 +325,15 @@ export function startPlayLoudnessAnalysis(
   if (options.loudnessNormalization !== true || ctx.disposed) return undefined;
   const chart = ctx.resolvedChart ?? ctx.chart?.chart;
   if (chart === undefined || ctx.audioBus === undefined || ctx.preparedChart === undefined) return undefined;
-  if (isSilentJudgeTimingPlay(options) || options.nonstop !== undefined || practiceSampleWindow(ctx) !== undefined) {
+  const unsupported = isSilentJudgeTimingPlay(options)
+    ? 'LR2 SILENT'
+    : options.nonstop !== undefined
+      ? 'NONSTOP course'
+      : practiceSampleWindow(ctx) !== undefined
+        ? 'PRACTICE play of picked bars'
+        : undefined;
+  if (unsupported !== undefined) {
+    log.info("not analyzed: the analysis does not reproduce this play's mix; playing at unity", { play: unsupported });
     return undefined;
   }
   return analyzePlayLoudness(
@@ -271,4 +353,21 @@ export function startPlayLoudnessAnalysis(
       chartGain: ctx.audioBus.getMasterGain(),
     },
   );
+}
+
+/**
+ * Sets the play's normalization gain as its chart starts (`PlaySession.start`): the settled gain of `analysis`, or unity
+ * without one. Any wait still running stops first, so the gain cannot move once the chart plays.
+ */
+export function applyPlayLoudnessGain(
+  bus: Pick<AudioBusHandle, 'setNormalizationGain' | 'getNormalizationGain'> | undefined,
+  analysis: PlayLoudnessAnalysis | undefined,
+): void {
+  analysis?.skip();
+  if (bus === undefined) return;
+  bus.setNormalizationGain(analysis?.gain() ?? 1);
+  if (analysis !== undefined) {
+    const applied = bus.getNormalizationGain();
+    log.info('normalization gain applied as the chart starts', { gainDb: logDb(applied), gain: logNumber(applied) });
+  }
 }

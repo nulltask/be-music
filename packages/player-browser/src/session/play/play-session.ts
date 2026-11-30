@@ -80,7 +80,7 @@ import {
   openPlayAudio,
   prepareBGA,
 } from './play-media.ts';
-import { startPlayLoudnessAnalysis } from './play-loudness.ts';
+import { applyPlayLoudnessGain, startPlayLoudnessAnalysis } from './play-loudness.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -352,8 +352,7 @@ export class PlaySession extends PlaySessionState {
       // (with `currentSeconds` subtracting `pauseTotal` explicitly), so it MUST stay on `performance.now()`.
       this.startTime = performance.now();
       // The normalization gain is settled now (the assets gate waited for it) and holds for the whole play.
-      this.loudness?.skip();
-      this.audioBus?.setNormalizationGain(this.loudness?.gain() ?? 1);
+      applyPlayLoudnessGain(this.audioBus, this.loudness);
       // The chart's clock until the engine's first frame; the engine's audio session schedules a NONSTOP chart's fades.
       if (this.audioContext) this.audioContextStartTime = this.audioContext.currentTime;
       // The engine is prepared already; opening its gate starts chart time and audio together.
