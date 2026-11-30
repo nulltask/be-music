@@ -18,7 +18,8 @@
  *   sounds; {@link AudioService.openPlayGraph} opens and tracks it. See ADR 0007.
  * - **The chart played last.** {@link AudioService.chartSamples} keeps the decoded samples of one play past it, so a
  *   quick retry, or a play of another chart of the same track, does not decode them again
- *   (`runtime/chart-sample-cache.ts`).
+ *   (`runtime/chart-sample-cache.ts`). The PRACTICE bar auditions read and fill it too, so they and the play decode
+ *   each file once between them.
  *
  * Routing on the system context:
  *
@@ -538,6 +539,8 @@ export function createAudioService(options: AudioServiceOptions = {}): AudioServ
     if (graph === undefined) return undefined;
     previewEngine = createPreviewEngine(graph.context, graph.previewBus, {
       ...options.preview,
+      // The bar auditions and a play of the chart decode each file once between them.
+      sampleCache: chartSamples,
       onPlaybackStart: () => {
         previewAudible = true;
         applyDuck();
