@@ -5,7 +5,9 @@ import { DEFAULT_COMPRESSOR_PARAMS } from './audio-bus.ts';
 import {
   describeLoudnessMix,
   planLoudnessMix,
+  planLoudnessRenderSegments,
   resolveLoudnessMixFrames,
+  resolveLoudnessRenderConcurrency,
   snapshotAudioBusSettings,
   type LoudnessBusSettings,
   type LoudnessMixInput,
@@ -139,6 +141,46 @@ describe('resolveLoudnessMixFrames', () => {
     expect(() => resolveLoudnessMixFrames({ endSeconds: Number.POSITIVE_INFINITY })).toThrow('too short');
     expect(() => resolveLoudnessMixFrames({ endSeconds: 263 })).toThrow('memory budget');
     expect(resolveLoudnessMixFrames({ endSeconds: 262 })).toBe(262 * 48_000);
+  });
+});
+
+describe('planLoudnessRenderSegments', () => {
+  const SECOND = 48_000;
+
+  it('renders a mix shorter than two segments in one', () => {
+    expect(planLoudnessRenderSegments(39 * SECOND, 4)).toEqual([{ renderFrom: 0, keepFrom: 0, keepTo: 39 * SECOND }]);
+    expect(planLoudnessRenderSegments(120 * SECOND, 1)).toEqual([{ renderFrom: 0, keepFrom: 0, keepTo: 120 * SECOND }]);
+  });
+
+  it('splits a long mix on quantum boundaries, each segment rendering 2 s before what it keeps', () => {
+    const frames = 100 * SECOND + 77;
+    const segments = planLoudnessRenderSegments(frames, 4);
+    expect(segments).toHaveLength(4);
+    expect(segments[0]).toEqual({ renderFrom: 0, keepFrom: 0, keepTo: segments[1]!.keepFrom });
+    for (const [index, segment] of segments.entries()) {
+      if (index > 0) {
+        expect(segment.keepFrom % 128).toBe(0);
+        expect(segment.renderFrom).toBe(segment.keepFrom - 2 * SECOND);
+        expect(segment.keepFrom).toBe(segments[index - 1]!.keepTo);
+      }
+      expect(segment.keepTo - segment.keepFrom).toBeGreaterThanOrEqual(20 * SECOND);
+    }
+    expect(segments.at(-1)!.keepTo).toBe(frames);
+  });
+
+  it('keeps every segment at 20 s or longer', () => {
+    expect(planLoudnessRenderSegments(59 * SECOND, 4)).toHaveLength(2);
+    expect(planLoudnessRenderSegments(60 * SECOND, 4)).toHaveLength(3);
+  });
+});
+
+describe('resolveLoudnessRenderConcurrency', () => {
+  it('leaves one core to the page and renders at most 4 segments at once', () => {
+    expect(resolveLoudnessRenderConcurrency(undefined)).toBe(1);
+    expect(resolveLoudnessRenderConcurrency(2)).toBe(1);
+    expect(resolveLoudnessRenderConcurrency(4)).toBe(3);
+    expect(resolveLoudnessRenderConcurrency(16)).toBe(4);
+    expect(resolveLoudnessRenderConcurrency(Number.NaN)).toBe(1);
   });
 });
 

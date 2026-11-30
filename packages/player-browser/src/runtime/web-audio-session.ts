@@ -519,13 +519,20 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     const resolved = resolveSamplePath(event);
     if (!resolved) return;
     const { sampleKey, path } = resolved;
-    if (elapsedSeconds > 0 && !isStillRinging(event, sampleKey, path, elapsedSeconds)) return;
-
     const slice = bmsonSlicePlayback?.get(event);
     const sliceId =
       chart.sourceFormat === 'bmson'
         ? (slice?.sliceId ?? `${sampleKey}:${event.measure}:${event.position[0] / event.position[1]}`)
         : undefined;
+    if (elapsedSeconds > 0 && !isStillRinging(event, sampleKey, path, elapsedSeconds)) {
+      // It has rung out, but it cut the voice of its slot or slice that started before it: that one is silent too.
+      const cut = [
+        sliceId === undefined ? undefined : activeBySlice.get(sliceId),
+        usesMonophonicWAVPlayback(chart, sampleKey) ? activeBySlot.get(sampleKey) : undefined,
+      ];
+      for (const previous of cut) if (previous !== undefined) stopSource(previous);
+      return;
+    }
     const startAt =
       audioContextStartSeconds !== undefined
         ? Math.max(audioContext.currentTime, audioContextStartSeconds)

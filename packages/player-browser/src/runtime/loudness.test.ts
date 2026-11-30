@@ -174,7 +174,7 @@ describe('buildLoudnessMeasureArgs', () => {
     const args = buildLoudnessMeasureArgs('loudness.f32');
     expect(args.join(' ')).toBe(
       '-hide_banner -nostats -loglevel info -f f32le -ar 48000 -ac 2 -i loudness.f32 -map 0:a:0 ' +
-        '-af ebur128=peak=true -f null -',
+        '-af ebur128=peak=true:framelog=verbose -f null -',
     );
   });
 });

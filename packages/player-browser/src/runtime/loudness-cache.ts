@@ -145,11 +145,13 @@ export function digestAudioBuffer(buffer: DigestBuffer): Promise<string> {
   let digest = bufferDigests.get(buffer);
   if (digest === undefined) {
     digest = (async () => {
-      const parts = [`${buffer.sampleRate}:${buffer.length}:${buffer.numberOfChannels}`];
-      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-        parts.push(await sha256Hex(buffer.getChannelData(channel)));
-      }
-      return parts.join(':');
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
+        sha256Hex(buffer.getChannelData(channel)),
+      );
+      return [
+        `${buffer.sampleRate}:${buffer.length}:${buffer.numberOfChannels}`,
+        ...(await Promise.all(channels)),
+      ].join(':');
     })();
     bufferDigests.set(buffer, digest);
     // A failure is not remembered.
@@ -171,14 +173,20 @@ export async function resolveLoudnessCacheIdentity(
   const keys = [
     ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),
   ].sort();
-  const assets: string[] = [];
-  for (const key of keys) {
-    const path = wavResources[key];
-    if (typeof path !== 'string') continue;
-    const buffer =
-      input.decodedSamples.get(decodedSampleKey(path, key)) ?? input.decodedSamples.get(decodedSampleKey(path));
-    assets.push(`${key}=${buffer === undefined ? 'missing' : await digestAudioBuffer(buffer)}`);
-  }
+  // The samples hash side by side: Web Crypto digests off the main thread.
+  const assets = await Promise.all(
+    keys.flatMap((key) => {
+      const path = wavResources[key];
+      if (typeof path !== 'string') return [];
+      const buffer =
+        input.decodedSamples.get(decodedSampleKey(path, key)) ?? input.decodedSamples.get(decodedSampleKey(path));
+      return [
+        buffer === undefined
+          ? Promise.resolve(`${key}=missing`)
+          : digestAudioBuffer(buffer).then((digest) => `${key}=${digest}`),
+      ];
+    }),
+  );
   const encoder = new TextEncoder();
   const chartHash = await sha256Hex(encoder.encode(describeLoudnessMix(input, plan)));
   const audioAssetsHash = await sha256Hex(encoder.encode(assets.join('\n')));
