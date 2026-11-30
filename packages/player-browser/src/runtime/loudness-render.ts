@@ -103,7 +103,10 @@ export interface LoudnessMixPlan {
   readonly sounds: readonly LoudnessMixSound[];
   /** When the last sound has rung out, in output seconds: how long the mix renders. */
   readonly endSeconds: number;
-  /** Sample keys a sound names with no decoded sample: a mix without them is not the chart's. */
+  /**
+   * Sample keys a sound names with no decoded sample. The mix plays without them, as the play does; the cache key notes
+   * each as missing, so the chart measures again once its file decodes.
+   */
   readonly missingSampleKeys: readonly string[];
 }
 

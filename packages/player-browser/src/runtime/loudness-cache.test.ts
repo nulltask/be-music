@@ -82,6 +82,14 @@ describe('resolveLoudnessCacheIdentity', () => {
     expect(changed.audioAssetsHash).not.toBe(first.audioAssetsHash);
   });
 
+  it('changes once a sample that was missing decodes, so the chart measures again', async () => {
+    const without = await identityOf(inputOf({ 'bgm.wav': bgm }));
+    const decoded = await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }));
+    expect(without.key).not.toBe(decoded.key);
+    expect(without.chartHash).toBe(decoded.chartHash);
+    expect(without.audioAssetsHash).not.toBe(decoded.audioAssetsHash);
+  });
+
   it('changes when a slot plays another file with the same contents', async () => {
     const first = await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }));
     const json = chart();

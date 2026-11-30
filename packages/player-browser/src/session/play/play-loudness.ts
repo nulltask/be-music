@@ -182,11 +182,9 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
   void (async () => {
     try {
       const plan = planLoudnessMix(input);
-      if (plan.missingSampleKeys.length > 0) {
-        log.info('samples are missing; playing at unity', { missing: plan.missingSampleKeys.length });
-        finish('fallback');
-        return;
-      }
+      // A sample that did not decode is silent in the play too: the mix is measured without it, as the play sounds.
+      if (plan.missingSampleKeys.length > 0)
+        log.debug('measuring without missing samples', { missing: plan.missingSampleKeys.length });
       resolveLoudnessMixFrames(plan);
       // Without Web Crypto the mix still measures, it is just not kept.
       const identity = await deps.identity(input, plan, LOUDNESS_ANALYZER_VERSION).catch((error: unknown) => {
