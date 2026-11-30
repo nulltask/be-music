@@ -257,6 +257,12 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
       playerWebCoreAPI.configureBGAVideoWorkers(undefined);
     },
   });
+  define('player-browser.configureLoudnessMeasurementStore', {
+    interactive: true,
+    run: () => {
+      playerWebCoreAPI.configureLoudnessMeasurementStore(undefined);
+    },
+  });
   define('player-browser.runBGAVideoDecodeWorker', {
     interactive: true,
     run: () => {

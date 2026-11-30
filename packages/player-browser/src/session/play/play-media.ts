@@ -48,6 +48,9 @@ export interface PlayMediaContext {
       | 'audioCompressorMode'
       | 'audioCompressorStages'
       | 'peakGain'
+      | 'loudnessNormalization'
+      | 'loudnessAnalysisWaitMs'
+      | 'onLoudnessAnalysis'
       | 'tempoPitchMode'
       | 'tempoStretchAlgorithm'
       | 'nonstop'
@@ -164,6 +167,8 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
     ctx.audioAnalyzer = new AudioAnalyzer(ctx.audioContext);
     ctx.audioBus.outputNode.connect(ctx.audioAnalyzer.input);
   }
+  // No normalization until the play's own analysis settles a gain (`play-loudness.ts`).
+  ctx.audioBus.setNormalizationGain(1);
   return true;
 }
 
@@ -240,7 +245,9 @@ export async function decodePlayAudio(
  * first round starts to its end, rest bars and long notes kept from before included; `undefined` for any other play,
  * which decodes every sample.
  */
-function practiceSampleWindow(ctx: PlayMediaContext): { window: PlaySampleWindow } | undefined {
+export function practiceSampleWindow(
+  ctx: Pick<PlayMediaContext, 'options' | 'preparedChart'>,
+): { window: PlaySampleWindow } | undefined {
   const prepared = ctx.preparedChart;
   const range = ctx.options.practiceRange;
   if (ctx.options.replay !== undefined || range?.endMs === undefined || prepared === undefined) return undefined;

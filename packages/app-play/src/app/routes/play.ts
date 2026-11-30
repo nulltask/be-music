@@ -75,6 +75,7 @@ import type { NonstopPlay, NonstopRoute } from './nonstop.ts';
 import { disposeKeepingAudioTail, type ResultRoute } from './result.ts';
 import { practiceBestEXScore } from '../../ui/practice-bars-model.ts';
 import type { SelectRoute } from './select.ts';
+import { showLoudnessAnalysis } from '../../ui/loudness-analysis.ts';
 
 /** The chart and play mode of a play start: what R on its result plays again. */
 export interface LastPlay {
@@ -683,6 +684,8 @@ export class PlayRoute {
         skinAdjust: (adjust) => {
           this.skinAdjust = adjust;
         },
+        // The card while the mix is measured, whose button plays without waiting (Options → Audio).
+        loudnessAnalysis: (status) => showLoudnessAnalysis(status, () => view.skipLoudnessAnalysis()),
       },
     });
     this.latches.set(view, latches);

@@ -7,7 +7,9 @@ import {
   setBrowserWorkerCount,
   disposeBrowserWorkers,
 } from '@be-music/player-browser/compute';
+import { configureLoudnessMeasurementStore } from '@be-music/player-browser/audio';
 import { migratePlayerStorage } from './player-storage.ts';
+import { createIndexedDBLoudnessStore } from './services/loudness-database.ts';
 import { readWorkerCount } from './worker-settings.ts';
 import { optionSettingsSync } from './option-settings-sync.ts';
 // The player's bootstrap: the page's markup, the browser check, the device classes and the Help modal, then the app
@@ -42,6 +44,8 @@ configureBGAVideoWorkers({
   createDecodeWorker: () => new Worker(new URL('./bga-decode-worker.ts', import.meta.url), { type: 'module' }),
   createEncodeWorker: () => new Worker(new URL('./bga-encode-worker.ts', import.meta.url), { type: 'module' }),
 });
+// Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
+configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();

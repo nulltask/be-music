@@ -149,10 +149,11 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
 
 describe('overlayOptionSettings', () => {
   test('replaces only the fields the document has', () => {
-    const state = { gauge: 'GROOVE', autoPlay: false, peakGain: false } as PlayerGUIState;
-    overlayOptionSettings(state, { gauge: 'DEATH', peakGain: true });
+    const state = { gauge: 'GROOVE', autoPlay: false, peakGain: false, loudnessNormalization: false } as PlayerGUIState;
+    overlayOptionSettings(state, { gauge: 'DEATH', peakGain: true, loudnessNormalization: true });
     expect(state.gauge).toBe('DEATH');
     expect(state.peakGain).toBe(true);
+    expect(state.loudnessNormalization).toBe(true);
     expect(state.autoPlay).toBe(false);
   });
 });
@@ -179,6 +180,7 @@ describe('captureOptionSettings', () => {
       autoPauseOnBlur: true,
       showFPS: true,
       peakGain: true,
+      loudnessNormalization: true,
       compressor: false,
       compressorKey: false,
       compressorBGM: false,
