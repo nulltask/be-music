@@ -47,7 +47,6 @@ export interface PlayMediaContext {
       | 'audioCompressor'
       | 'audioCompressorMode'
       | 'audioCompressorStages'
-      | 'peakGain'
       | 'loudnessNormalization'
       | 'loudnessOffsetDb'
       | 'loudnessAnalysisWaitMs'
@@ -203,7 +202,6 @@ export async function decodePlayAudio(
       isCancelled: () => ctx.disposed,
       onDecodeProgress,
       onStretchProgress,
-      ...(ctx.options.peakGain === true ? { peakGain: true } : {}),
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));

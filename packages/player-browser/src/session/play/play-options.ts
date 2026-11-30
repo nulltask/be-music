@@ -372,12 +372,6 @@ export interface PlaySessionOptions {
   /** The hi-speed cannot be changed during play (a course's `no_speed` constraint). */
   hiSpeedLocked?: boolean;
   /**
-   * When true, every decoded sample of the chart is scaled by one gain so the loudest peak sits near −3 dBFS. Off
-   * when omitted: charts keep the level they were authored at. Applies as the samples load, so a change takes the
-   * next play. `#VOLWAV` still multiplies on top at playback.
-   */
-  peakGain?: boolean;
-  /**
    * When true, the play plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0's reference),
    * no higher than keeps the mix's true peak at −3 dBTP and at most +12 dB (`runtime/loudness.ts`). The mix is measured
    * while the play loads, once per chart (measurements are kept, `configureLoudnessMeasurementStore`); the chart waits

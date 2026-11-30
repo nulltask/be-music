@@ -74,7 +74,6 @@ export interface OptionSettings {
   autoPlay: boolean;
   autoPauseOnBlur: boolean;
   showFPS: boolean;
-  peakGain: boolean;
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
   compressor: boolean;
@@ -371,7 +370,6 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   }
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
-  assign(settings, 'peakGain', booleanOf(raw.peakGain));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
   if (
     typeof raw.loudnessOffsetDb === 'number' &&
@@ -733,7 +731,6 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('autoPlay');
   assignState('autoPauseOnBlur');
   assignState('showFPS');
-  assignState('peakGain');
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
   assignState('compressor');
@@ -921,7 +918,6 @@ export function captureOptionSettings(
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
     showFPS: state.showFPS,
-    peakGain: state.peakGain,
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
     compressor: state.compressor,

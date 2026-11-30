@@ -68,8 +68,10 @@ describe('parseOptionSettingsDocument', () => {
         settings: { gauge: 'HARD', autoPlay: true, judgedNoteDisplay: 'NOPE', peakGain: true },
       }),
     );
-    expect(document?.settings).toMatchObject({ gauge: 'HARD', autoPlay: true, peakGain: true });
+    expect(document?.settings).toMatchObject({ gauge: 'HARD', autoPlay: true });
+    // A setting the player no longer has (peak gain) is dropped as an unknown one is.
     expect((document?.settings as Record<string, unknown> | undefined)?.judgedNoteDisplay).toBeUndefined();
+    expect((document?.settings as Record<string, unknown> | undefined)?.peakGain).toBeUndefined();
   });
 
   test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
@@ -159,10 +161,9 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
 
 describe('overlayOptionSettings', () => {
   test('replaces only the fields the document has', () => {
-    const state = { gauge: 'GROOVE', autoPlay: false, peakGain: false, loudnessNormalization: false } as PlayerGUIState;
-    overlayOptionSettings(state, { gauge: 'DEATH', peakGain: true, loudnessNormalization: true });
+    const state = { gauge: 'GROOVE', autoPlay: false, loudnessNormalization: false } as PlayerGUIState;
+    overlayOptionSettings(state, { gauge: 'DEATH', loudnessNormalization: true });
     expect(state.gauge).toBe('DEATH');
-    expect(state.peakGain).toBe(true);
     expect(state.loudnessNormalization).toBe(true);
     expect(state.autoPlay).toBe(false);
   });
@@ -189,7 +190,6 @@ describe('captureOptionSettings', () => {
       autoPlay: true,
       autoPauseOnBlur: true,
       showFPS: true,
-      peakGain: true,
       loudnessNormalization: true,
       loudnessOffsetDb: 6,
       compressor: false,

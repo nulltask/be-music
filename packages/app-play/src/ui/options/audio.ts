@@ -1,4 +1,4 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", peak gain, loudness normalization and its offset, and the
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, and the
 // Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { storeVolumes } from '../../services/settings.ts';
@@ -10,7 +10,7 @@ import {
 import type { OptionsDialog } from './index.ts';
 /**
  * Volumes (master over every sound, then the keysound / BGM balance; all three apply live and are remembered for the
- * next visit), then peak gain and loudness normalization (the next play only; off until turned on), then the compressor: the master switch, the
+ * next visit), then loudness normalization (the next play only; off until turned on) and its offset, then the compressor: the master switch, the
  * split-mode stage toggles, and every compressor's parameters.
  */
 export function buildAudioFolder(this: OptionsDialog): void {
@@ -67,7 +67,6 @@ export function buildAudioFolder(this: OptionsDialog): void {
       });
     }
   }
-  this.place('peakGain').addBinding(this.guiState, 'peakGain', { label: 'Peak gain (next play)' });
   this.place('loudnessNormalization').addBinding(this.guiState, 'loudnessNormalization', {
     label: 'Loudness normalization (next play)',
   });

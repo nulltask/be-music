@@ -102,11 +102,6 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   playInSilentMode: boolean;
   /**
-   * When true, the next play scales every decoded sample by one gain so the loudest peak sits near −3 dBFS. Off by
-   * default. Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
-   */
-  peakGain: boolean;
-  /**
    * When true, the next play plays at one fixed gain that evens out loudness between charts (ReplayGain 2.0's −18 LUFS,
    * `PlaySessionOptions.loudnessNormalization`). A chart not measured yet is analyzed as it loads. Off by default.
    * Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
