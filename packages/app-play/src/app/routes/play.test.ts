@@ -232,6 +232,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       keyVolume: 100,
       bgmVolume: 100,
       peakGain: false,
+      loudnessNormalization: false,
       compressor: true,
       compressorKey: true,
       compressorBGM: true,

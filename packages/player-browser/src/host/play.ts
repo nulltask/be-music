@@ -28,6 +28,7 @@ import type { RecordingFormat, RecordingQuality } from '../recording/recording-f
 import type { AudioBusChannel, CompressorParams, CompressorStage, TunableCompressor } from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
+import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
 import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
@@ -68,6 +69,7 @@ export type PlaySceneSettings = Omit<
   | 'onHiSpeedChange'
   | 'onSkinAdjustChange'
   | 'onTempoChange'
+  | 'onLoudnessAnalysis'
   | 'replay'
   | 'preResolved'
   | 'audio'
@@ -100,6 +102,11 @@ export interface PlaySceneEvents {
   judgeTiming?(judgeTimingMs: number): void;
   /** The player moved or scaled the play skin (LR2's 1 / 2 + the arrows), to keep for the next play. */
   skinAdjust?(adjust: SkinAdjust): void;
+  /**
+   * The loudness analysis went on (`settings.loudnessNormalization`): `analyzing` once the mix has to be measured, so
+   * the host can say so and offer {@link PlayScene.skipLoudnessAnalysis}, then `ready` or `fallback` (unity gain).
+   */
+  loudnessAnalysis?(status: PlayLoudnessStatus): void;
 }
 
 export interface PlaySceneOptions extends SessionSceneOptions {
@@ -169,6 +176,8 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
   requestExit(): void;
   /** Pauses or resumes the play, as Space does. */
   requestTogglePause(): void;
+  /** Stops waiting for the loudness analysis: the play plays at unity gain. Does nothing once the gain is settled. */
+  skipLoudnessAnalysis(): void;
   isPaused(): boolean;
   /** Whether a lane of the chart takes the key (`code`): a key every screen takes (F4, F6) is the lane's then. */
   takesKey(event: { readonly code: string }): boolean;
@@ -455,6 +464,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
 
   public requestTogglePause(): void {
     this.play.requestTogglePause();
+  }
+
+  public skipLoudnessAnalysis(): void {
+    this.play.skipLoudnessAnalysis();
   }
 
   public isPaused(): boolean {
@@ -776,6 +789,9 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
         : {}),
       ...(on.tempo !== undefined ? { onTempoChange: (tempo: number) => on.tempo?.(tempo) } : {}),
       ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),
+      ...(on.loudnessAnalysis !== undefined
+        ? { onLoudnessAnalysis: (status: PlayLoudnessStatus) => on.loudnessAnalysis?.(status) }
+        : {}),
     },
     theme,
   );

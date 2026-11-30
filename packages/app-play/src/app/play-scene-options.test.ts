@@ -85,6 +85,7 @@ function gui(changes: Partial<PlaySceneGUIState> = {}): PlaySceneGUIState {
     keyVolume: 80,
     bgmVolume: 60,
     peakGain: false,
+    loudnessNormalization: false,
     compressor: true,
     compressorKey: true,
     compressorBGM: false,
@@ -238,6 +239,10 @@ describe('resolvePlaySceneOptions: a single play', () => {
   test('passes peak gain only when the Options dialog turned it on', () => {
     expect(resolvePlaySceneOptions(input()).settings.peakGain).toBeUndefined();
     expect(resolvePlaySceneOptions(input({ guiState: gui({ peakGain: true }) })).settings.peakGain).toBe(true);
+    expect(resolvePlaySceneOptions(input()).settings.loudnessNormalization).toBeUndefined();
+    expect(
+      resolvePlaySceneOptions(input({ guiState: gui({ loudnessNormalization: true }) })).settings.loudnessNormalization,
+    ).toBe(true);
   });
 
   test('bypasses the stored percentage when disabled but preserves replay tempo', () => {

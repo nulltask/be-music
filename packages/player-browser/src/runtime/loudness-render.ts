@@ -1,0 +1,236 @@
+/**
+ * The loudness analysis mix: a chart's AUTO play rendered offline through the play's own audio path, so what is measured
+ * is what the play sounds before its normalization gain and the player's master volume.
+ *
+ * {@link planLoudnessMix} picks the sounds an AUTO play queues — the chart's sample triggers (BGM and every playable
+ * lane's keysound, invisible notes left out, nothing past an LR2 tempo reversal) and its `#xxx97` / `#xxx98` volume
+ * changes — and when each falls on the output clock at the play's tempo. {@link renderLoudnessMix} then plays them
+ * through a `WebAudioSession` on an audio bus built as the play's was (compressor mode, stages and parameters, bus
+ * volumes, `#VOLWAV`) in an `OfflineAudioContext`: the routing, `#WAVCMD` / `#EXWAV` gains, monophonic retriggers,
+ * bmson slices and LRX voices are the play's own code.
+ */
+import {
+  firesBeforeTempoReversal,
+  isInvisibleNoteChannel,
+  resolveBmsWAVResources,
+  usesMonophonicWAVPlayback,
+  type ResolvedChart,
+} from '@be-music/chart-model';
+import { normalizeObjectKey, resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import {
+  buildAudioBus,
+  type AudioBusChannel,
+  type AudioBusHandle,
+  type CompressorMode,
+  type CompressorParams,
+  type CompressorStages,
+  type TunableCompressor,
+} from './audio-bus.ts';
+import {
+  LOUDNESS_ANALYSIS_CHANNELS,
+  LOUDNESS_ANALYSIS_SAMPLE_RATE,
+  LOUDNESS_MAX_ANALYSIS_PCM_BYTES,
+  LOUDNESS_MIN_ANALYSIS_FRAMES,
+} from './loudness.ts';
+import {
+  clampSampleDuration,
+  clampSampleOffset,
+  createWebAudioSession,
+  decodedSampleKey,
+  type WebAudioSessionSlicePlayback,
+} from './web-audio-session.ts';
+
+/**
+ * Version of the rules the analysis mix is made by: part of what a measurement is cached under. Bump it when what
+ * {@link planLoudnessMix} picks or how {@link renderLoudnessMix} sounds it changes.
+ */
+export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v1';
+
+/** The play's audio bus as the analysis rebuilds it ({@link snapshotAudioBusSettings}). */
+export interface LoudnessBusSettings {
+  readonly mode: CompressorMode;
+  readonly stages: Readonly<CompressorStages>;
+  readonly volumes: Readonly<Record<AudioBusChannel, number>>;
+  readonly compressorParams: Readonly<Record<TunableCompressor, Readonly<CompressorParams>>>;
+  /** `#VOLWAV`, as `setMasterGain` took it. */
+  readonly masterGain: number;
+}
+
+const TUNABLE_COMPRESSORS: readonly TunableCompressor[] = ['key', 'bgm', 'master', 'legacy'];
+
+/** What the analysis needs of the play's bus: everything that shapes its mix up to the normalization gain. */
+export function snapshotAudioBusSettings(
+  bus: Pick<AudioBusHandle, 'getMode' | 'getStageEnabled' | 'getBusVolume' | 'getCompressorParams' | 'getMasterGain'>,
+): LoudnessBusSettings {
+  return {
+    mode: bus.getMode(),
+    stages: { key: bus.getStageEnabled('key'), bgm: bus.getStageEnabled('bgm'), master: bus.getStageEnabled('master') },
+    volumes: { key: bus.getBusVolume('key'), bgm: bus.getBusVolume('bgm') },
+    compressorParams: Object.fromEntries(
+      TUNABLE_COMPRESSORS.map((compressor) => [compressor, bus.getCompressorParams(compressor)]),
+    ) as Record<TunableCompressor, CompressorParams>,
+    masterGain: bus.getMasterGain(),
+  };
+}
+
+/** What a play's analysis mix is made of. */
+export interface LoudnessMixInput {
+  /** The control-flow-resolved chart the play sounds. */
+  readonly chart: BeMusicJSON;
+  /** The chart's resolution, whose triggers and volume changes the AUTO play queues. */
+  readonly resolved: Pick<ResolvedChart, 'sampleTriggers' | 'volumeChanges' | 'reversal'>;
+  /** The play's decoded (and, for keep pitch, stretched) samples, by `decodedSampleKey`. */
+  readonly decodedSamples: ReadonlyMap<string, AudioBuffer>;
+  readonly wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
+  readonly bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
+  readonly playbackRate: number;
+  /** The play tempo: chart seconds per second of output. */
+  readonly tempo: number;
+  readonly bus: LoudnessBusSettings;
+}
+
+/** One sound of the mix and when it starts, in seconds of output from the chart's start. */
+export interface LoudnessMixSound {
+  readonly event: BeMusicEvent;
+  readonly outputSeconds: number;
+  readonly sampleKey?: string;
+}
+
+export interface LoudnessMixPlan {
+  /** Volume changes and sample triggers in time order (a volume change first at the same time). */
+  readonly sounds: readonly LoudnessMixSound[];
+  /** When the last sound has rung out, in output seconds: how long the mix renders. */
+  readonly endSeconds: number;
+  /** Sample keys a sound names with no decoded sample: a mix without them is not the chart's. */
+  readonly missingSampleKeys: readonly string[];
+}
+
+/** Picks the sounds of the AUTO play of `input` and when it ends (see the module comment). */
+export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
+  const { chart, resolved } = input;
+  const tempo = Number.isFinite(input.tempo) && input.tempo > 0 ? input.tempo : 1;
+  const rate = Number.isFinite(input.playbackRate) && input.playbackRate > 0 ? input.playbackRate : 1;
+  const wavResources = resolveBmsWAVResources(chart);
+  const base = resolveBMSBase(chart);
+  const longKeys = chart.sourceFormat === 'bmson';
+  const outputAt = (chartSeconds: number): number => Math.max(0, chartSeconds) / tempo;
+  const sounds: Array<LoudnessMixSound & { order: number }> = [];
+  for (const change of resolved.volumeChanges) {
+    if (!firesBeforeTempoReversal(resolved.reversal, change.seconds, change.event.channel)) continue;
+    sounds.push({ event: change.event, outputSeconds: outputAt(change.seconds), order: 0 });
+  }
+  const missing = new Set<string>();
+  let endSeconds = 0;
+  for (const trigger of resolved.sampleTriggers) {
+    if (isInvisibleNoteChannel(trigger.channel)) continue;
+    if (!firesBeforeTempoReversal(resolved.reversal, trigger.seconds, trigger.channel)) continue;
+    const sampleKey = normalizeObjectKey(trigger.event.value, base, longKeys);
+    const path = wavResources[sampleKey];
+    if (typeof path !== 'string') continue;
+    const outputSeconds = outputAt(trigger.seconds);
+    sounds.push({ event: trigger.event, outputSeconds, sampleKey, order: 1 });
+    const buffer =
+      input.decodedSamples.get(decodedSampleKey(path, sampleKey)) ?? input.decodedSamples.get(decodedSampleKey(path));
+    if (buffer === undefined) {
+      missing.add(sampleKey);
+      continue;
+    }
+    const slice = input.bmsonSlicePlayback?.get(trigger.event);
+    const offset = clampSampleOffset(slice?.offsetSeconds, buffer.duration);
+    const duration = clampSampleDuration(slice?.durationSeconds, buffer.duration, offset);
+    const sampleSeconds =
+      duration !== undefined
+        ? Math.min(duration + (slice?.releaseSeconds ?? 0), buffer.duration - offset)
+        : Math.max(0, buffer.duration - offset);
+    const voiceRate = slice?.rate !== undefined && slice.rate > 0 ? slice.rate : 1;
+    endSeconds = Math.max(endSeconds, outputSeconds + sampleSeconds / (rate * voiceRate));
+  }
+  sounds.sort((left, right) => left.outputSeconds - right.outputSeconds || left.order - right.order);
+  return {
+    sounds: sounds.map(({ order: _order, ...sound }) => sound),
+    endSeconds,
+    missingSampleKeys: [...missing].sort(),
+  };
+}
+
+/** The frames a plan renders, or why it cannot be measured. */
+export function resolveLoudnessMixFrames(plan: Pick<LoudnessMixPlan, 'endSeconds'>): number {
+  const frames = Math.ceil(plan.endSeconds * LOUDNESS_ANALYSIS_SAMPLE_RATE);
+  if (!Number.isSafeInteger(frames) || frames < LOUDNESS_MIN_ANALYSIS_FRAMES) {
+    throw new Error('Invalid or too short analysis duration');
+  }
+  if (frames * LOUDNESS_ANALYSIS_CHANNELS * 4 > LOUDNESS_MAX_ANALYSIS_PCM_BYTES) {
+    throw new Error('Analysis mix is over the memory budget');
+  }
+  return frames;
+}
+
+const round = (value: number): number => Math.round(value * 1e6) / 1e6;
+
+/**
+ * Everything of `input` and `plan` that shapes the mix, as one string, for the cache key: the bus settings, the rates,
+ * the slots' paths and gains, and each sound with its time, channel, sample and slice. The samples' contents are
+ * hashed separately (`loudness-cache.ts`).
+ */
+export function describeLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPlan): string {
+  const wavResources = resolveBmsWAVResources(input.chart);
+  const usedKeys = [
+    ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),
+  ].sort();
+  return JSON.stringify({
+    format: input.chart.sourceFormat,
+    playbackRate: round(input.playbackRate),
+    tempo: round(input.tempo),
+    bus: input.bus,
+    slots: usedKeys.map((key) => [
+      key,
+      wavResources[key],
+      input.wavCmdVolumeMultipliers.get(key) ?? 1,
+      usesMonophonicWAVPlayback(input.chart, key),
+    ]),
+    sounds: plan.sounds.map((sound) => {
+      const slice = input.bmsonSlicePlayback?.get(sound.event);
+      return [round(sound.outputSeconds), sound.event.channel, sound.event.value, slice ?? null];
+    }),
+  });
+}
+
+/**
+ * Renders `plan` as the play would sound it, into a stereo 48 kHz buffer (see the module comment). Throws when the mix
+ * is too short or over the memory budget ({@link resolveLoudnessMixFrames}), or when rendering fails.
+ */
+export async function renderLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<AudioBuffer> {
+  const frames = resolveLoudnessMixFrames(plan);
+  const context = new OfflineAudioContext(LOUDNESS_ANALYSIS_CHANNELS, frames, LOUDNESS_ANALYSIS_SAMPLE_RATE);
+  // The bus and the session take the context the play's do; offline, they only schedule and connect nodes.
+  const audioContext = context as unknown as AudioContext;
+  const bus = buildAudioBus(audioContext, input.bus.mode, {
+    initialStages: input.bus.stages,
+    initialVolumes: input.bus.volumes,
+    initialCompressorParams: input.bus.compressorParams,
+    output: context.destination,
+  });
+  bus.setMasterGain(input.bus.masterGain);
+  const session = createWebAudioSession({
+    audioContext,
+    audioBus: bus,
+    chart: input.chart,
+    decodedSamples: input.decodedSamples,
+    wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
+    ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
+    playbackRate: input.playbackRate,
+    tempo: input.tempo,
+    backendLabel: 'loudness-analysis',
+  });
+  try {
+    session.start();
+    // In time order, as the engine queues them: a retrigger cuts the voice before it, a volume change applies to the
+    // voices from its time on.
+    for (const sound of plan.sounds) session.scheduleEventAt(sound.event, sound.outputSeconds);
+    return await context.startRendering();
+  } finally {
+    void session.dispose();
+    bus.dispose();
+  }
+}

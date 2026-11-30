@@ -326,6 +326,7 @@
             { "option": "playInSilentMode", "kind": "toggle", "default": true },
             { "option": "silentModeNote", "kind": "monitor" },
             { "option": "peakGain", "kind": "toggle", "default": false },
+            { "option": "loudnessNormalization", "kind": "toggle", "default": false },
             {
               "folder": "compressor",
               "title": "Compressor",

@@ -75,6 +75,7 @@ export interface OptionSettings {
   autoPauseOnBlur: boolean;
   showFPS: boolean;
   peakGain: boolean;
+  loudnessNormalization: boolean;
   compressor: boolean;
   compressorKey: boolean;
   compressorBGM: boolean;
@@ -370,6 +371,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
   assign(settings, 'peakGain', booleanOf(raw.peakGain));
+  assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
   assign(settings, 'compressor', booleanOf(raw.compressor));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
@@ -724,6 +726,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('autoPauseOnBlur');
   assignState('showFPS');
   assignState('peakGain');
+  assignState('loudnessNormalization');
   assignState('compressor');
   assignState('compressorKey');
   assignState('compressorBGM');
@@ -910,6 +913,7 @@ export function captureOptionSettings(
     autoPauseOnBlur: state.autoPauseOnBlur,
     showFPS: state.showFPS,
     peakGain: state.peakGain,
+    loudnessNormalization: state.loudnessNormalization,
     compressor: state.compressor,
     compressorKey: state.compressorKey,
     compressorBGM: state.compressorBGM,

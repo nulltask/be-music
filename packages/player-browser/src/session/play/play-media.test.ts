@@ -7,6 +7,7 @@ import {
   decodeGuideSounds,
   hasLoadedBGA,
   isSilentJudgeTimingPlay,
+  openPlayAudio,
   prepareAudio,
   prepareBGA,
   type PlayMediaContext,
@@ -25,7 +26,14 @@ function context(
   options: Partial<PlayMediaContext['options']>,
   chartSamples: ChartSampleCache = createChartSampleCache(),
 ): PlayMediaContext {
-  const handle = { audioContext: {}, audioBus: { bgmMixer: {} }, analyzer: undefined };
+  const audioBus = {
+    bgmMixer: {},
+    normalizationGain: 2,
+    setNormalizationGain(value: number) {
+      audioBus.normalizationGain = value;
+    },
+  };
+  const handle = { audioContext: {}, audioBus, analyzer: undefined };
   return {
     options: { audio: { openPlayGraph: () => handle, chartSamples } as never, ...options },
     chart: { chart: {}, chartPath: 'a/chart.bms' } as never,
@@ -52,6 +60,12 @@ test('a play is silent under LR2 SILENT: the selected mode live, the recorded on
   expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: 'LR2-SILENT', replay: replayWith('LR2-ON') })).toBe(false);
   // A replay recorded before the modes holds a boolean.
   expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: 'LR2-SILENT', replay: replayWith(true) })).toBe(false);
+});
+
+test('a play opens its audio graph with no normalization until its own analysis settles', () => {
+  const ctx = context({});
+  expect(openPlayAudio(ctx)).toBe(true);
+  expect((ctx.audioBus as unknown as { normalizationGain: number }).normalizationGain).toBe(1);
 });
 
 test('LR2 SILENT loads none of the chart’s samples, and still builds the audio session', async () => {

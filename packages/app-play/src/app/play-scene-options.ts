@@ -41,6 +41,7 @@ export type PlaySceneGUIState = Pick<
   | 'keyVolume'
   | 'bgmVolume'
   | 'peakGain'
+  | 'loudnessNormalization'
   | 'compressor'
   | 'compressorKey'
   | 'compressorBGM'
@@ -240,6 +241,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     replayView: { ...guiState.replayView },
     audioVolumes: { key: guiState.keyVolume / 100, bgm: guiState.bgmVolume / 100 },
     ...(guiState.peakGain ? { peakGain: true } : {}),
+    ...(guiState.loudnessNormalization ? { loudnessNormalization: true } : {}),
     audioCompressorParams: input.audioCompressorParams,
     audioCompressor: guiState.compressor,
     audioCompressorMode: input.audioCompressorMode,
