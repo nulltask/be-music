@@ -438,6 +438,11 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Judge detail: keys and scratch apart</dt>
           <dd>Shows the scratch's last timing and the keys' side by side, so one does not replace the other.</dd>
+          <dt>Judge target difference (built-in skins)</dt>
+          <dd>
+            Shows the EX score's lead on (+) or lag behind (-) the score target's pace above the judgment, on its own
+            apart from the judge detail. Changes live.
+          </dd>
           <dt>Judgment counts (built-in skins)</dt>
           <dd>Off draws no judgment counts, FAST / SLOW counts or timing meter during the play. Changes live.</dd>
           <dt>Judgment position (built-in skins, %)</dt>

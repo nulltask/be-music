@@ -270,6 +270,7 @@ Three settings on the View tab's Effects page show a judgment's timing on the bu
   - **±ms** shows the offset rounded to a millisecond for every timed judgment, a PGREAT included: negative when early, positive when late, the sign of the EARLY–LATE meter and of the timing graph.
   - A judgment without a timing (a missed note, an AUTO hit, a mine) shows no detail.
 - **Judge detail: keys and scratch apart**: the detail shows the scratch's last timing and the keys' side by side (`SCR` and `KEY`), each for as long as its own judgment would show, so a scratch judgment does not replace the keys' reading.
+- **Judge target difference (built-in skins)**: shows the EX score's difference from the score target's pace above the judgment (and above the timing detail when that is on): `+12` when ahead, `-3` when behind, `±0` when level. The target is the score graph's: the **Score target** option, or a ghost's pacemaker while one runs. It is shown or hidden on its own, apart from the judge detail.
 - **Judgment counts (built-in skins)**: off draws no count of PGREAT to POOR, no FAST / SLOW count and no EARLY–LATE meter during the play. The judge panel keeps its frame. The result screen is unchanged.
 
 Sources and what they leave open:

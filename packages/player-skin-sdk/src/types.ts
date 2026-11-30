@@ -297,6 +297,18 @@ export interface BeMusicJudgeDetail {
   lane?: 'keys' | 'scratch';
 }
 
+/** Where the EX score stands against the score target's pace: ahead of it, behind it, or level. */
+export type BeMusicTargetDiffTone = 'ahead' | 'behind' | 'even';
+
+/** The EX score's difference from the score target's pace as the player asked to see it beside the judgment. */
+export interface BeMusicTargetDiff {
+  /** The signed difference in EX score: positive ahead of the target. */
+  diff: number;
+  /** The difference as a skin draws it: `+12`, `-3`, `±0`. */
+  text: string;
+  tone: BeMusicTargetDiffTone;
+}
+
 /** One side's recent judgement. */
 export interface BeMusicJudgmentState {
   side: BeMusicSide;
@@ -308,6 +320,11 @@ export interface BeMusicJudgmentState {
    * scratch's. Absent or empty means nothing is drawn. A skin draws each `text` in its tone's colour.
    */
   details?: readonly BeMusicJudgeDetail[];
+  /**
+   * The EX score's difference from the score target's pace, when the player turned it on. Shown or hidden apart from
+   * {@link details}; a skin draws it near the judgment in its tone's colour.
+   */
+  targetDiff?: BeMusicTargetDiff;
 }
 
 /** The 2P player's live values in a two-player play (LR2 BATTLE): its own score, combo and gauge. */

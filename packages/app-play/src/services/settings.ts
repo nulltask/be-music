@@ -308,6 +308,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     judgeCounts: optionDefault('judgeCounts'),
     judgeDetailSplit: optionDefault('judgeDetailSplit'),
     judgeDetail: optionDefault('judgeDetail'),
+    judgeTargetDiff: optionDefault('judgeTargetDiff'),
     scoreTargetRate: optionDefault('scoreTargetRate'),
     judgePosition: optionDefault('judgePosition'),
     judgeDisplay: optionDefault('judgeDisplay'),

@@ -412,6 +412,11 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Judge detail: keys and scratch apart</dt>
         <dd>スクラッチと鍵盤の最後のタイミングを横に並べて表示します。片方の判定でもう片方が消えません。</dd>
+        <dt>Judge target difference (built-in skins)</dt>
+        <dd>
+          内蔵スキンで、スコアターゲットのペースとの EX スコアの差 (勝っていれば +、負けていれば -)
+          を判定文字の上に表示します。判定の詳細とは別に切り替えられます。プレイ中にも切り替えられます。
+        </dd>
         <dt>Judgment counts (built-in skins)</dt>
         <dd>
           オフにすると、プレイ中に判定数、FAST / SLOW

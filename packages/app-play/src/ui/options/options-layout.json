@@ -206,6 +206,7 @@
                     { "option": "laneBrightness", "kind": "slider", "default": 100 },
                     { "option": "judgeDetail", "kind": "select", "default": "OFF" },
                     { "option": "judgeDetailSplit", "kind": "toggle", "default": false },
+                    { "option": "judgeTargetDiff", "kind": "toggle", "default": false },
                     { "option": "judgeCounts", "kind": "toggle", "default": true },
                     { "option": "judgePosition", "kind": "slider", "default": 0 },
                     { "option": "judgeDisplay", "kind": "select", "default": "SKIN" },
