@@ -3,6 +3,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
+import { createChartSampleCache } from '../runtime/chart-sample-cache.ts';
 import {
   CHART_PREVIEW_FALLBACK_FADE_OUT_SECONDS,
   CHART_PREVIEW_STOP_FADE_OUT_SECONDS,
@@ -545,6 +546,94 @@ describe('ChartPreviewEngine.playWindow', () => {
 
     const gain = vi.mocked(audioContext.createGain).mock.results[0]!.value as GainNode;
     expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, CHART_PREVIEW_STOP_FADE_OUT_SECONDS);
+  });
+});
+
+describe('ChartPreviewEngine.prepareWindows decoding ahead', () => {
+  /** 120 BPM: BGM at 0 s, a kick at 3 s and a hat at 7 s, each its own file. */
+  function threeFileChart(): BeMusicJSON {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 120;
+    chart.measures = Array.from({ length: 4 }, (_, index) => ({ index, length: 1 }));
+    chart.events = [
+      { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+      { measure: 1, channel: '11', position: [1, 2], value: 'BB' },
+      { measure: 3, channel: '11', position: [1, 2], value: 'CC' },
+    ];
+    chart.resources.wav = { AA: 'bgm.ogg', BB: 'kick.wav', CC: 'hat.wav' };
+    return chart;
+  }
+
+  /** One entry per path, as a source's files are: the cache keeps decodes by entry identity. */
+  function stableEntries(): Map<string, { path: string }> {
+    const entries = new Map<string, { path: string }>();
+    collectionMocks.resolveChartAudioAsset.mockImplementation((_source, _chartPath, path: string) => {
+      let entry = entries.get(path);
+      if (entry === undefined) entries.set(path, (entry = { path }));
+      return entry;
+    });
+    return entries;
+  }
+
+  const loadedPaths = (): string[] =>
+    collectionMocks.loadAssetBytes.mock.calls.map((call) => (call[0] as { path: string }).path);
+
+  test('decodes every sample of the chart, nearest the bars picked first, so a press decodes nothing', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+    const target = makePreviewTarget(threeFileChart());
+
+    engine.prepareWindows(target, { tempo: 1 }, undefined, 6);
+    await vi.waitFor(() => expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(3));
+    // The hat (7 s) is nearest 6 s, then the kick (3 s), then the BGM (0 s).
+    expect(loadedPaths()).toEqual(['hat.wav', 'kick.wav', 'bgm.ogg']);
+
+    engine.playWindow(target, { startSeconds: 2, endSeconds: 4 });
+    await vi.waitFor(() => expect(sources.length).toBeGreaterThan(0));
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(3);
+  });
+
+  test('stops decoding ahead when the picker closes, keeping what decoded', async () => {
+    const { audioContext, output } = makePreviewAudioMocks();
+    const pending: Array<() => void> = [];
+    vi.mocked(audioContext.decodeAudioData).mockImplementation(
+      () => new Promise((resolve) => pending.push(() => resolve(makeMockAudioBuffer()))),
+    );
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+    const target = makePreviewTarget(threeFileChart());
+
+    engine.prepareWindows(target, { tempo: 1 }, undefined, 0);
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    engine.prepareWindows(target, undefined);
+    pending.splice(0).forEach((resolve) => resolve());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Two at a time: the third never started.
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(2);
+  });
+
+  test('takes what a play decoded from the sample cache, and keeps its own decodes there for the play', async () => {
+    const entries = stableEntries();
+    const { audioContext, output } = makePreviewAudioMocks();
+    Object.assign(audioContext, { sampleRate: 48_000 });
+    const sampleCache = createChartSampleCache();
+    const target = makePreviewTarget(threeFileChart());
+    const key = { source: target.source, chartPath: target.chart.chartPath, sampleRate: 48_000 };
+    // A play of the chart decoded the BGM.
+    const bgm = makeMockAudioBuffer(30);
+    const bgmEntry = { path: 'bgm.ogg' };
+    entries.set('bgm.ogg', bgmEntry);
+    sampleCache.claim(key, [bgmEntry]).set(bgmEntry, { buffer: bgm });
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, sampleCache });
+
+    engine.prepareWindows(target, { tempo: 1 }, undefined, 0);
+    await vi.waitFor(() => expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(2));
+    expect(loadedPaths()).toEqual(['kick.wav', 'hat.wav']);
+
+    // The next play of the chart finds every file decoded.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const play = sampleCache.claim(key, entries.values());
+    expect(play.reused).toBe(3);
+    expect(play.get(bgmEntry)?.buffer).toBe(bgm);
   });
 });
 
