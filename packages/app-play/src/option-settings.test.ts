@@ -231,6 +231,7 @@ describe('captureOptionSettings', () => {
       judgeCounts: false,
       judgeDetailSplit: true,
       judgeDetail: 'MS',
+      judgeTargetDiff: true,
       scoreTargetRate: 85.5,
       judgePosition: 15,
       judgeDisplay: 'OFF',

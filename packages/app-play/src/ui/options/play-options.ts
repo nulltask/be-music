@@ -865,6 +865,10 @@ function buildNoteDisplayRows(this: OptionsDialog): void {
   this.place('judgeDetailSplit')
     .addBinding(this.guiState, 'judgeDetailSplit', { label: 'Judge detail: keys and scratch apart' })
     .on('change', ({ value }) => this.setPlayOptions({ judgeDetailSplit: value }));
+  // Apart from the timing: the EX score's lead on or lag behind the score target, each shown or hidden on its own.
+  this.place('judgeTargetDiff')
+    .addBinding(this.guiState, 'judgeTargetDiff', { label: 'Judge target difference (built-in skins)' })
+    .on('change', ({ value }) => this.setPlayOptions({ judgeTargetDiff: value }));
   this.place('judgeCounts')
     .addBinding(this.guiState, 'judgeCounts', { label: 'Judgment counts (built-in skins)' })
     .on('change', ({ value }) => this.setPlayOptions({ judgeCounts: value }));
