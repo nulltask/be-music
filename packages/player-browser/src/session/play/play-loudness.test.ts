@@ -22,12 +22,17 @@ import {
 
 afterEach(() => resetPlayLoudnessState());
 
-function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }): LoudnessMixInput {
+/** A chart sounding `bgm.wav` from its start, and `key.wav` on a note when `withKeysound`. */
+function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }, withKeysound = false): LoudnessMixInput {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 120;
   chart.measures = [{ index: 0, length: 1 }];
   chart.events = [{ measure: 0, channel: '01', position: [0, 1], value: 'AA' }];
   chart.resources.wav = { AA: 'bgm.wav' };
+  if (withKeysound) {
+    chart.events.push({ measure: 0, channel: '11', position: [1, 2], value: 'BB' });
+    chart.resources.wav.BB = 'key.wav';
+  }
   return {
     chart,
     resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
@@ -223,7 +228,14 @@ describe('analyzePlayLoudness', () => {
     expect(analysis.gain()).toBe(1);
   });
 
-  it('plays at unity without analysing when a sample is missing or the mix is too short', async () => {
+  it('measures a mix without the samples that did not decode, as the play sounds it', async () => {
+    const h = harness({ integratedLufs: -12, truePeakDbtp: -1 });
+    const settled = await analyzePlayLoudness(inputOf({ 'bgm.wav': 2 }, true), { deps: h.deps }).settled;
+    expect(settled).toBeCloseTo(10 ** (-6 / 20));
+    expect(h.calls).toEqual(['render', 'measure']);
+  });
+
+  it('plays at unity without analysing when no sample decoded or the mix is too short', async () => {
     const h = harness();
     expect(await analyzePlayLoudness(inputOf({}), { deps: h.deps }).settled).toBe(1);
     expect(await analyzePlayLoudness(inputOf({ 'bgm.wav': 0.1 }), { deps: h.deps }).settled).toBe(1);
