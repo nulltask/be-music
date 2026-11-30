@@ -609,6 +609,33 @@ describe('createWebAudioSession', () => {
     expect(trackedBufferSources[2]!.node.start).toHaveBeenCalledWith(1);
   });
 
+  test('a sound started partway after it rang out still cuts the voice of its slice that sounded before it', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    const chart = makeChartWithSamples();
+    chart.sourceFormat = 'bmson';
+    const long = mkEvent('11', '01');
+    const short = mkEvent('11', '01', { position: [1, 4] });
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart,
+      decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(2)]]),
+      wavCmdVolumeMultipliers: new Map(),
+      bmsonSlicePlayback: new Map([
+        [long, { sliceId: 'kick', offsetSeconds: 0 }],
+        [short, { sliceId: 'kick', offsetSeconds: 0, durationSeconds: 0.2 }],
+      ]),
+      playbackRate: 1,
+    });
+    session.start();
+    // At 1 s the long voice would still ring, but the short one cut it at 0.5 s and rang out by 0.7 s.
+    session.triggerEventAt?.(long, 1);
+    expect(trackedBufferSources).toHaveLength(1);
+    session.triggerEventAt?.(short, 0.5);
+    expect(trackedBufferSources).toHaveLength(1);
+    expect(trackedBufferSources[0]!.node.stop).toHaveBeenCalled();
+  });
+
   test('plays an LRX note at its own rate, gain and balance, and ramps its attack and release', () => {
     const { audioContext, audioBus, trackedBufferSources, createdGains } = createMocks();
     const connectable = () => ({ connect: vi.fn(), disconnect: vi.fn() });

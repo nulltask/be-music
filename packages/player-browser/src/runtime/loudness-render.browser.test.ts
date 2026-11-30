@@ -107,3 +107,64 @@ test('queues the sounds of a long mix as the render reaches them, each on time',
     expect(at(start + 0.25)).toBeCloseTo(0.25 * MIXER_HEADROOM_GAIN_LINEAR, 4);
   }
 });
+
+/** A stereo 48 kHz buffer of a slow sine at `level`, so a sound that starts partway at the wrong place shows. */
+function sineBuffer(level: number, seconds: number): AudioBuffer {
+  const buffer = new AudioBuffer({ numberOfChannels: 2, length: Math.round(seconds * 48_000), sampleRate: 48_000 });
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let index = 0; index < data.length; index += 1) data[index] = level * Math.sin(index * 0.003 + channel);
+  }
+  return buffer;
+}
+
+/** 120 BPM over 31 measures (62 s): a 25 s BGM every 10 measures and a 3 s keysound on every measure. */
+function longInputOf(mode: LoudnessMixInput['bus']['mode']): LoudnessMixInput {
+  const input = inputOf();
+  const measures = Array.from({ length: 31 }, (_, index) => index);
+  input.chart.measures = measures.map((index) => ({ index, length: 1 }));
+  input.chart.events = [
+    ...[0, 10, 20].map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
+    // The keysound's slot plays monophonically, so each one cuts the one before it across the segments' joins.
+    ...measures.map((measure) => ({ measure, channel: '11', position: [1, 4] as [number, number], value: 'BB' })),
+  ];
+  return {
+    ...input,
+    resolved: resolveChart(input.chart, { inferBmsLNTypeWhenMissing: false }),
+    decodedSamples: new Map([
+      [decodedSampleKey('bgm.wav'), sineBuffer(0.3, 25)],
+      [decodedSampleKey('key.wav'), sineBuffer(0.2, 3)],
+    ]),
+    bus: { ...input.bus, mode },
+  };
+}
+
+test('renders a long mix in segments side by side as it renders whole', async () => {
+  const input = longInputOf('off');
+  const plan = planLoudnessMix(input);
+  const whole = await renderLoudnessMix(input, plan, { concurrency: 1 });
+  const split = await renderLoudnessMix(input, plan, { concurrency: 4 });
+  expect(split.length).toBe(whole.length);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const expected = whole.getChannelData(channel);
+    const actual = split.getChannelData(channel);
+    let worst = 0;
+    for (let index = 0; index < expected.length; index += 1) {
+      worst = Math.max(worst, Math.abs(actual[index]! - expected[index]!));
+    }
+    expect(worst).toBeLessThan(1e-4);
+  }
+});
+
+test('lets the compressors settle before each segment keeps the mix', async () => {
+  const input = longInputOf('split');
+  const plan = planLoudnessMix(input);
+  const energy = (mix: { getChannelData(channel: number): Float32Array }): number => {
+    let sum = 0;
+    for (const value of mix.getChannelData(0)) sum += value * value;
+    return sum;
+  };
+  const whole = energy(await renderLoudnessMix(input, plan, { concurrency: 1 }));
+  const split = energy(await renderLoudnessMix(input, plan, { concurrency: 4 }));
+  expect(Math.abs(10 * Math.log10(split / whole))).toBeLessThan(0.01);
+});

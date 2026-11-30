@@ -7,7 +7,8 @@
  * changes — and when each falls on the output clock at the play's tempo. {@link renderLoudnessMix} then plays them
  * through a `WebAudioSession` on an audio bus built as the play's was (compressor mode, stages and parameters, bus
  * volumes) in an `OfflineAudioContext`: the routing, `#WAVCMD` / `#EXWAV` gains, monophonic retriggers, bmson slices
- * and LRX voices are the play's own code.
+ * and LRX voices are the play's own code. A long mix renders in segments side by side, each joining the mix as a play
+ * that seeks there does, after a short pre-roll that lets the compressors settle.
  *
  * The mix is rendered at unity master gain, before `#VOLWAV` (and the Bemuse ReplayGain folded into it). That stage
  * comes after every compressor and only scales the signal, so its loudness and true peak are the measurement's moved
@@ -48,7 +49,7 @@ import {
  * Version of the rules the analysis mix is made by: part of what a measurement is cached under. Bump it when what
  * {@link planLoudnessMix} picks or how {@link renderLoudnessMix} sounds it changes.
  */
-export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v2';
+export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v3';
 
 /** The play's audio bus as the analysis rebuilds it ({@link snapshotAudioBusSettings}). */
 export interface LoudnessBusSettings {
@@ -209,12 +210,108 @@ export function describeLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPl
 }
 
 /**
- * Renders `plan` as the play would sound it, into a stereo 48 kHz buffer (see the module comment). Throws when the mix
- * is too short or over the memory budget ({@link resolveLoudnessMixFrames}), or when rendering fails.
+ * The render splits a long mix into segments that render side by side, each in its own `OfflineAudioContext` (a
+ * browser renders each on a thread of its own). A segment starts its render this long before the part of the mix it
+ * keeps, so the bus's compressors have heard what came before when that part begins.
  */
-export async function renderLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<AudioBuffer> {
+const RENDER_SEGMENT_PREROLL_SECONDS = 2;
+/** Shortest part of the mix a segment keeps: a shorter mix renders in fewer segments, down to one. */
+const RENDER_SEGMENT_MIN_SECONDS = 20;
+/** Most segments one mix renders in at once. */
+const RENDER_SEGMENT_MAX_COUNT = 4;
+/** Web Audio renders in quanta of this many frames. */
+const RENDER_QUANTUM_FRAMES = 128;
+
+/** One segment of the render: it renders frames `[renderFrom, keepTo)` of the mix and keeps `[keepFrom, keepTo)`. */
+export interface LoudnessRenderSegment {
+  readonly renderFrom: number;
+  readonly keepFrom: number;
+  readonly keepTo: number;
+}
+
+/** How many segments a render may run at once on this device: one core is left to the page. */
+export function resolveLoudnessRenderConcurrency(hardwareConcurrency: number | undefined): number {
+  const cores = hardwareConcurrency !== undefined && Number.isFinite(hardwareConcurrency) ? hardwareConcurrency : 1;
+  return Math.max(1, Math.min(RENDER_SEGMENT_MAX_COUNT, Math.floor(cores) - 1));
+}
+
+/**
+ * Splits a mix of `frames` into at most `concurrency` segments that each keep {@link RENDER_SEGMENT_MIN_SECONDS} or
+ * more, on quantum boundaries, each rendering {@link RENDER_SEGMENT_PREROLL_SECONDS} before what it keeps.
+ */
+export function planLoudnessRenderSegments(frames: number, concurrency: number): LoudnessRenderSegment[] {
+  const minFrames = RENDER_SEGMENT_MIN_SECONDS * LOUDNESS_ANALYSIS_SAMPLE_RATE;
+  const count = Math.max(1, Math.min(Math.floor(concurrency), Math.floor(frames / minFrames)));
+  const preroll = RENDER_SEGMENT_PREROLL_SECONDS * LOUDNESS_ANALYSIS_SAMPLE_RATE;
+  const boundary = (index: number): number =>
+    index === count ? frames : Math.floor((frames * index) / count / RENDER_QUANTUM_FRAMES) * RENDER_QUANTUM_FRAMES;
+  return Array.from({ length: count }, (_, index) => {
+    const keepFrom = boundary(index);
+    return { renderFrom: Math.max(0, keepFrom - preroll), keepFrom, keepTo: boundary(index + 1) };
+  });
+}
+
+/** Options of {@link renderLoudnessMix}. */
+export interface RenderLoudnessMixOptions {
+  /** How many segments may render at once; `resolveLoudnessRenderConcurrency` of the device's cores by default. */
+  readonly concurrency?: number;
+}
+
+/** The rendered mix: stereo 48 kHz, one array per channel. */
+export interface RenderedLoudnessMix {
+  readonly numberOfChannels: number;
+  readonly sampleRate: number;
+  readonly length: number;
+  getChannelData(channel: number): Float32Array;
+}
+
+/**
+ * Renders `plan` as the play would sound it, into stereo 48 kHz PCM (see the module comment). A long mix renders in
+ * segments side by side ({@link planLoudnessRenderSegments}): each starts the sounds still ringing where its render
+ * begins partway, as a play that seeks there does, and the parts they keep join into the whole mix. Throws when the
+ * mix is too short or over the memory budget ({@link resolveLoudnessMixFrames}), or when rendering fails.
+ */
+export async function renderLoudnessMix(
+  input: LoudnessMixInput,
+  plan: LoudnessMixPlan,
+  options: RenderLoudnessMixOptions = {},
+): Promise<RenderedLoudnessMix> {
   const frames = resolveLoudnessMixFrames(plan);
+  const concurrency =
+    options.concurrency ?? resolveLoudnessRenderConcurrency(globalThis.navigator?.hardwareConcurrency);
+  const segments = planLoudnessRenderSegments(frames, concurrency);
+  const channels = Array.from({ length: LOUDNESS_ANALYSIS_CHANNELS }, () => new Float32Array(frames));
+  await Promise.all(
+    segments.map(async (segment) => {
+      const rendered = await renderLoudnessSegment(input, plan, segment);
+      const skip = segment.keepFrom - segment.renderFrom;
+      for (let channel = 0; channel < LOUDNESS_ANALYSIS_CHANNELS; channel += 1) {
+        channels[channel]!.set(rendered.getChannelData(channel).subarray(skip), segment.keepFrom);
+      }
+    }),
+  );
+  return {
+    numberOfChannels: LOUDNESS_ANALYSIS_CHANNELS,
+    sampleRate: LOUDNESS_ANALYSIS_SAMPLE_RATE,
+    length: frames,
+    getChannelData: (channel) => {
+      const data = channels[channel];
+      if (data === undefined) throw new RangeError(`No channel ${channel}`);
+      return data;
+    },
+  };
+}
+
+/** Renders frames `[renderFrom, keepTo)` of the mix of `plan`. */
+async function renderLoudnessSegment(
+  input: LoudnessMixInput,
+  plan: LoudnessMixPlan,
+  segment: LoudnessRenderSegment,
+): Promise<AudioBuffer> {
+  const frames = segment.keepTo - segment.renderFrom;
   const context = new OfflineAudioContext(LOUDNESS_ANALYSIS_CHANNELS, frames, LOUDNESS_ANALYSIS_SAMPLE_RATE);
+  // Output second `startSeconds` of the mix is this context's time 0.
+  const startSeconds = segment.renderFrom / LOUDNESS_ANALYSIS_SAMPLE_RATE;
   // The bus and the session take the context the play's do; offline, they only schedule and connect nodes.
   const audioContext = context as unknown as AudioContext;
   const bus = buildAudioBus(audioContext, input.bus.mode, {
@@ -233,22 +330,29 @@ export async function renderLoudnessMix(input: LoudnessMixInput, plan: LoudnessM
     ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
     playbackRate: input.playbackRate,
     tempo: input.tempo,
+    getChartStartContextTime: () => -startSeconds,
     backendLabel: 'loudness-analysis',
   });
   try {
     session.start();
     // In time order, as the engine queues them: a retrigger cuts the voice before it, a volume change applies to the
-    // voices from its time on. The render stops every interval to queue what falls due before it is ahead again.
+    // voices from its time on. What sounded before the segment starts partway, as after a seek; the render stops
+    // every interval to queue what falls due before it is ahead again.
     let next = 0;
+    for (; next < plan.sounds.length && plan.sounds[next]!.outputSeconds < startSeconds; next += 1) {
+      const sound = plan.sounds[next]!;
+      if (sound.sampleKey === undefined) session.triggerEvent?.(sound.event);
+      else session.triggerEventAt?.(sound.event, (startSeconds - sound.outputSeconds) * input.tempo);
+    }
     const queueUntil = (seconds: number): void => {
-      for (; next < plan.sounds.length && plan.sounds[next]!.outputSeconds < seconds; next += 1) {
+      for (; next < plan.sounds.length && plan.sounds[next]!.outputSeconds < startSeconds + seconds; next += 1) {
         const sound = plan.sounds[next]!;
         session.scheduleEventAt(sound.event, sound.outputSeconds);
       }
     };
     queueUntil(RENDER_QUEUE_AHEAD_SECONDS);
-    // A stop must fall inside the render, a quantum (128 frames) from its end at the latest.
-    const lastStopSeconds = (frames - 128) / LOUDNESS_ANALYSIS_SAMPLE_RATE;
+    // A stop must fall inside the render, a quantum from its end at the latest.
+    const lastStopSeconds = (frames - RENDER_QUANTUM_FRAMES) / LOUDNESS_ANALYSIS_SAMPLE_RATE;
     const stops: Promise<void>[] = [];
     for (let at = RENDER_QUEUE_INTERVAL_SECONDS; at < lastStopSeconds; at += RENDER_QUEUE_INTERVAL_SECONDS) {
       const stopAt = at;
