@@ -52,7 +52,6 @@ function inputOf(samples: Record<string, AudioBuffer>, overrides: Partial<Loudne
       stages: { key: true, bgm: true, master: true },
       volumes: { key: 1, bgm: 1 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
-      masterGain: 1,
     },
     ...overrides,
   };

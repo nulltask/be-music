@@ -52,6 +52,20 @@ export function resolveNormalizationGainDb(measurement: LoudnessMeasurement): nu
 }
 
 /**
+ * `measurement` of a mix played `gain` (linear) louder or quieter: its loudness and true peak both move by the gain in
+ * dB, since a fixed gain after the mix's compressors scales it and nothing else. `undefined` for a gain that silences
+ * the mix (0 or less, or not finite): a silent mix has no loudness.
+ */
+export function offsetLoudnessMeasurement(
+  measurement: LoudnessMeasurement,
+  gain: number,
+): LoudnessMeasurement | undefined {
+  if (!Number.isFinite(gain) || gain <= 0) return undefined;
+  const db = 20 * Math.log10(gain);
+  return { integratedLufs: measurement.integratedLufs + db, truePeakDbtp: measurement.truePeakDbtp + db };
+}
+
+/**
  * The linear gain a play applies: 1 when normalization is off, without a measurement or with a non-finite one, else
  * {@link resolveNormalizationGainDb} as a linear factor.
  */
