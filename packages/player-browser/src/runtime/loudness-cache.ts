@@ -21,7 +21,7 @@ export const LOUDNESS_CACHE_SCHEMA_VERSION = 1;
 /** One kept measurement. */
 export interface LoudnessCacheRecord {
   readonly schemaVersion: typeof LOUDNESS_CACHE_SCHEMA_VERSION;
-  /** The measuring filter and the ffmpeg core it ran in (`loudnorm-v1/@ffmpeg/core@0.12.10`). */
+  /** The measuring filter and the ffmpeg core it ran in (`ebur128-v1/@ffmpeg/core@0.12.10`). */
   readonly analyzerVersion: string;
   /** The rules the mix was made by (`LOUDNESS_MIX_VERSION`). */
   readonly mixVersion: string;

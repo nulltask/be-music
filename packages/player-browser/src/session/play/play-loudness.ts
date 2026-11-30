@@ -14,6 +14,7 @@ import {
   LoudnessMeasurementCancelledError,
   LOUDNESS_ANALYZER_VERSION,
   measureLoudness,
+  prepareLoudnessMeasurement,
 } from '../../media/loudness-measure.ts';
 import {
   calculateNormalizationGain,
@@ -63,6 +64,8 @@ export const LOUDNESS_FAILURE_BACKOFF_MS: number = 5 * 60_000;
 export interface PlayLoudnessDeps {
   render(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<StereoPCMSource>;
   measure(pcm: Uint8Array, options: { timeoutMs: number; isCancelled: () => boolean }): Promise<LoudnessMeasurement>;
+  /** Gets {@link measure} ready (loads ffmpeg) while the mix renders. */
+  prepareMeasure(): void;
   identity(input: LoudnessMixInput, plan: LoudnessMixPlan, analyzerVersion: string): Promise<LoudnessCacheIdentity>;
   store(): LoudnessMeasurementStore;
   now(): number;
@@ -73,6 +76,7 @@ export interface PlayLoudnessDeps {
 const DEFAULT_DEPS: PlayLoudnessDeps = {
   render: renderLoudnessMix,
   measure: measureLoudness,
+  prepareMeasure: () => prepareLoudnessMeasurement(),
   identity: resolveLoudnessCacheIdentity,
   store: loudnessMeasurementStore,
   now: () => Date.now(),
@@ -183,6 +187,8 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
   ): Promise<LoudnessMeasurement> => {
     const job = (async () => {
       const renderStartedAt = deps.now();
+      // ffmpeg loads beside the render, so the measurement starts as soon as the mix is ready.
+      deps.prepareMeasure();
       let rendered: StereoPCMSource | undefined = await deps.render(input, plan);
       const pcm = encodeStereoF32LE(rendered);
       const durationSeconds = rendered.length / LOUDNESS_ANALYSIS_SAMPLE_RATE;
