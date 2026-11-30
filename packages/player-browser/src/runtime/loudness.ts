@@ -18,7 +18,7 @@ export const LOUDNESS_MIN_ANALYSIS_FRAMES = 19_200;
  * Largest interleaved PCM the analysis writes (96 MiB, about 4 min 22 s at 48 kHz stereo). The mix also lives in the
  * rendered `AudioBuffer`, ffmpeg's virtual file system and its own buffers at once, so a longer chart plays at unity.
  */
-export const LOUDNESS_MAX_ANALYSIS_PCM_BYTES = 96 * 1024 * 1024;
+export const LOUDNESS_MAX_ANALYSIS_PCM_BYTES: number = 96 * 1024 * 1024;
 
 /**
  * Be-Music's normalization policy. The target is ReplayGain 2.0's reference level; the peak ceiling and the boost cap

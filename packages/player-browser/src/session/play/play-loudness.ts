@@ -54,7 +54,7 @@ export const DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS = 15_000;
 /** How long ffmpeg may run one measurement. */
 export const LOUDNESS_MEASURE_TIMEOUT_MS = 30_000;
 /** How long a mix whose measurement failed is left alone before it is tried again. */
-export const LOUDNESS_FAILURE_BACKOFF_MS = 5 * 60_000;
+export const LOUDNESS_FAILURE_BACKOFF_MS: number = 5 * 60_000;
 
 /** What the analysis runs on; tests replace parts of it. */
 export interface PlayLoudnessDeps {
