@@ -51,7 +51,7 @@ import type { StoredSkinSettings } from '../../skin-settings.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../../types.ts';
 import type { ActiveBeatorajaPlay } from '../beatoraja-skin-options.ts';
 import type { SkinDropFamily } from '../skin-drop-prompt.ts';
-import { buildAudioFolder } from './audio.ts';
+import { buildAudioFolder, refreshLoudnessOffsetVisibility } from './audio.ts';
 import { buildBGACameraFolder } from './bga-camera.ts';
 import { buildCaptureFolder } from './capture.ts';
 import {
@@ -253,6 +253,8 @@ export class OptionsDialog {
    */
   public gui: OptionFolder | undefined;
   public readonly compressorStageControllers: OptionRow[] = [];
+  /** The loudness offset, shown only while loudness normalization is on. */
+  public loudnessOffsetController: OptionRow | undefined;
   /** Compressor tuning in slider units, restored from the last visit; seeds every gameplay mount. */
   public readonly compressorTunings: Record<TunableCompressor, CompressorTuning> = readStoredCompressorTunings();
   /** The Capture folder's Video format and Video quality, locked while a recording runs. */
@@ -376,6 +378,7 @@ export class OptionsDialog {
   private readonly buildDeveloperFolder = buildDeveloperFolder;
   public readonly buildCompressorTuningGUI = buildCompressorTuningGUI;
   public readonly refreshCompressorStageVisibility = refreshCompressorStageVisibility;
+  public readonly refreshLoudnessOffsetVisibility = refreshLoudnessOffsetVisibility;
   /** Bus `CompressorParams` for every compressor, from the tuning: what each play mounts with. */
   public readonly resolveCompressorParamOverrides = resolveCompressorParamOverrides;
   /** Rebuilds the Skin system picker's options: on every theme load. */
@@ -540,8 +543,10 @@ export class OptionsDialog {
     const unclaimed = layout.unclaimed().filter((id) => !OPTIONAL_OPTIONS.has(id));
     if (unclaimed.length > 0) console.error(`Options layout: no code builds ${unclaimed.join(', ')}`);
     this.refreshCompressorStageVisibility();
+    this.refreshLoudnessOffsetVisibility();
     gui.on('change', () => {
       this.scheduleSettingsSave();
+      this.refreshLoudnessOffsetVisibility();
       this.refreshRecordConsequence();
       // The quick options panel reads the same values.
       this.quickOptionsPanel?.refresh();

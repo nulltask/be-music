@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  buildLoudnormArgs,
+  buildLoudnessMeasureArgs,
   calculateNormalizationGain,
+  clampLoudnessOffsetDb,
   explainNormalizationGain,
   encodeStereoF32LE,
   LOUDNESS_POLICY,
   offsetLoudnessMeasurement,
-  parseLoudnormLog,
+  parseLoudnessSummary,
   resolveNormalizationGainDb,
   type StereoPCMSource,
 } from './loudness.ts';
@@ -51,7 +52,44 @@ function stereoBuffer(left: number[], right: number[], sampleRate = 48_000): Ste
   return { numberOfChannels: 2, sampleRate, length: left.length, getChannelData: (channel) => channels[channel]! };
 }
 
+describe('clampLoudnessOffsetDb', () => {
+  it.each([
+    [undefined, 0],
+    [6, 6],
+    [-3.5, -3.5],
+    [20, 12],
+    [-20, -12],
+    [Number.NaN, 0],
+    [Infinity, 0],
+  ])('clamps %s to %s', (offset, expected) => {
+    expect(clampLoudnessOffsetDb(offset)).toBe(expected);
+  });
+});
+
 describe('explainNormalizationGain', () => {
+  it('moves the target by the offset, within the peak ceiling and the boost cap', () => {
+    // −10 LUFS, −0.5 dBTP: the target asks −8 dB; +5 asks −3 dB.
+    expect(explainNormalizationGain({ integratedLufs: -10, truePeakDbtp: -0.5 }, 5)).toMatchObject({
+      requestedDb: -3,
+      appliedDb: -3,
+      limitedBy: 'target',
+    });
+    // +8 asks 0 dB, but the true peak allows −2.5 dB at most.
+    expect(explainNormalizationGain({ integratedLufs: -10, truePeakDbtp: -0.5 }, 8)).toMatchObject({
+      requestedDb: 0,
+      appliedDb: -2.5,
+      limitedBy: 'peak',
+    });
+    // A quiet mix: the offset does not lift the boost cap.
+    expect(explainNormalizationGain({ integratedLufs: -40, truePeakDbtp: -30 }, 6)).toMatchObject({
+      requestedDb: 28,
+      appliedDb: 12,
+      limitedBy: 'boost',
+    });
+    // A negative offset turns every chart down further; past ±12 it is clamped.
+    expect(explainNormalizationGain({ integratedLufs: -18, truePeakDbtp: -5 }, -20)?.appliedDb).toBe(-12);
+  });
+
   it('names the bound that set the gain', () => {
     expect(explainNormalizationGain({ integratedLufs: -24, truePeakDbtp: -12 })).toEqual({
       requestedDb: 6,
@@ -131,67 +169,63 @@ describe('encodeStereoF32LE', () => {
   });
 });
 
-describe('buildLoudnormArgs', () => {
+describe('buildLoudnessMeasureArgs', () => {
   it('reads raw stereo 48 kHz floats and measures to the null muxer', () => {
-    const args = buildLoudnormArgs('loudness.f32');
+    const args = buildLoudnessMeasureArgs('loudness.f32');
     expect(args.join(' ')).toBe(
       '-hide_banner -nostats -loglevel info -f f32le -ar 48000 -ac 2 -i loudness.f32 -map 0:a:0 ' +
-        '-af loudnorm=I=-18:TP=-3:print_format=json -f null -',
+        '-af ebur128=peak=true -f null -',
     );
   });
 });
 
-/** The tail of a real `loudnorm` run in the ffmpeg.wasm core (0.12.10), one log line per entry. */
+/** The tail of a real `ebur128=peak=true` run in the ffmpeg.wasm core (0.12.10), one log line per entry. */
 const WASM_LOG_LINES = [
-  'Input file #0 (/in.f32):',
-  '  Input stream #0:0 (audio): 235 packets read (1920000 bytes); 235 frames decoded (240000 samples); ',
-  '[Parsed_loudnorm_0 @ 0x1234] ',
-  '{',
-  '\t"input_i" : "-6.05",',
-  '\t"input_tp" : "-6.02",',
-  '\t"input_lra" : "0.00",',
-  '\t"input_thresh" : "-16.05",',
-  '\t"output_i" : "-17.98",',
-  '\t"output_tp" : "-17.97",',
-  '\t"output_lra" : "0.00",',
-  '\t"output_thresh" : "-27.98",',
-  '\t"normalization_type" : "dynamic",',
-  '\t"target_offset" : "-0.02"',
-  '}',
-  'Statistics: 1920000 bytes read, 0 seeks',
+  '[Parsed_ebur128_0 @ 0xe63510] t: 2.9      TARGET:-23 LUFS    M:  -6.0 S:  -6.0     I:  -6.0 LUFS       LRA:   0.0 LU  FTPK:  -6.0 dBFS  TPK:  -6.0 dBFS',
+  'size=N/A time=00:00:03.00 bitrate=N/A speed= 107x    ',
+  'video:0kB audio:562kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown',
+  '[Parsed_ebur128_0 @ 0xe63510] Summary:',
+  '',
+  '  Integrated loudness:',
+  '    I:          -6.0 LUFS',
+  '    Threshold: -16.0 LUFS',
+  '',
+  '  Loudness range:',
+  '    LRA:        20.0 LU',
+  '    Threshold: -26.0 LUFS',
+  '    LRA low:   -26.0 LUFS',
+  '    LRA high:   -6.0 LUFS',
+  '',
+  '  True peak:',
+  '    Peak:       -6.0 dBFS',
   'Aborted()',
 ];
 
-describe('parseLoudnormLog', () => {
-  it('reads the input statistics of a multi-line log', () => {
-    expect(parseLoudnormLog(WASM_LOG_LINES.join('\n'))).toEqual({ integratedLufs: -6.05, truePeakDbtp: -6.02 });
+/** A summary with the given integrated loudness and peak, as `ebur128` prints them. */
+const summary = (integrated: string, peak: string): string =>
+  ['[Parsed_ebur128_0 @ 0x1] Summary:', '', `    I:         ${integrated} LUFS`, `    Peak:       ${peak} dBFS`].join(
+    '\n',
+  );
+
+describe('parseLoudnessSummary', () => {
+  it('reads the integrated loudness and true peak of a multi-line log', () => {
+    expect(parseLoudnessSummary(WASM_LOG_LINES.join('\n'))).toEqual({ integratedLufs: -6, truePeakDbtp: -6 });
   });
 
-  it('takes the last object with the input statistics among other JSON', () => {
-    const log = [
-      '{"unrelated": 1}',
-      '{"input_i": "-30.00", "input_tp": "-10.00"}',
-      'more output',
-      '{"input_i": "-12.5", "input_tp": "+0.75"}',
-      '{"output_i": "-18"}',
-    ].join('\n');
-    expect(parseLoudnormLog(log)).toEqual({ integratedLufs: -12.5, truePeakDbtp: 0.75 });
-  });
-
-  it('accepts numbers and exponents', () => {
-    expect(parseLoudnormLog('{"input_i": -20, "input_tp": "-1e0"}')).toEqual({ integratedLufs: -20, truePeakDbtp: -1 });
+  it('takes the last summary, not the frame lines before it', () => {
+    const log = [summary('-30.0', '-10.0'), 'more output', summary('-12.5', '+0.7')].join('\n');
+    expect(parseLoudnessSummary(log)).toEqual({ integratedLufs: -12.5, truePeakDbtp: 0.7 });
   });
 
   it.each([
-    ['silence', '{"input_i": "-inf", "input_tp": "-inf"}', 'Invalid'],
-    ['nan', '{"input_i": "nan", "input_tp": "-3"}', 'Invalid'],
-    ['an empty value', '{"input_i": "", "input_tp": "-3"}', 'Invalid'],
-    ['a word', '{"input_i": "-12 LUFS", "input_tp": "-3"}', 'Invalid'],
-    ['a missing peak', '{"input_i": "-12"}', 'Missing'],
-    ['no JSON', 'Error opening input file loudness.f32.', 'Missing'],
+    ['silence (everything gated out)', summary('-70.0', '-inf'), 'Invalid'],
+    ['a quiet mix with a silent peak', summary('-40.0', '-inf'), 'Invalid'],
+    ['nan', summary('nan', '-3.0'), 'Invalid'],
+    ['a missing peak', '[Parsed_ebur128_0 @ 0x1] Summary:\n    I:   -12.0 LUFS', 'Missing'],
+    ['no summary', 'Error opening input file loudness.f32.', 'Missing'],
+    ['frame lines only', WASM_LOG_LINES[0]!, 'Missing'],
     ['an empty log', '', 'Missing'],
-    ['broken JSON', '{"input_i": "-12", "input_tp": }', 'Missing'],
   ])('rejects %s', (_name, log, message) => {
-    expect(() => parseLoudnormLog(log)).toThrow(message);
+    expect(() => parseLoudnessSummary(log)).toThrow(message);
   });
 });

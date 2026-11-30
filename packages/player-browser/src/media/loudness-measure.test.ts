@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import { FFMPEG_CORE_VERSION, type FFmpegInstance } from './ffmpeg-instance.ts';
-import { LoudnessMeasurementCancelledError, measureLoudness } from './loudness-measure.ts';
+import { LoudnessMeasurementCancelledError, measureLoudness, prepareLoudnessMeasurement } from './loudness-measure.ts';
 
 type LogListener = (event: { type: string; message: string }) => void;
 
@@ -35,7 +35,16 @@ function fakeFFmpeg(lines: readonly string[], code = 0) {
   return { ffmpeg, calls, files, listeners };
 }
 
-const STATS = ['[Parsed_loudnorm_0 @ 0x1] ', '{', '\t"input_i" : "-9.50",', '\t"input_tp" : "-0.40"', '}'];
+const STATS = [
+  '[Parsed_ebur128_0 @ 0x1] Summary:',
+  '',
+  '  Integrated loudness:',
+  '    I:          -9.5 LUFS',
+  '    Threshold: -19.5 LUFS',
+  '',
+  '  True peak:',
+  '    Peak:       -0.4 dBFS',
+];
 
 describe('measureLoudness', () => {
   it('measures the PCM and cleans up after itself', async () => {
@@ -63,11 +72,11 @@ describe('measureLoudness', () => {
     expect(fake.listeners.size).toBe(0);
   });
 
-  it('fails when the log holds no statistics (a core without loudnorm)', async () => {
-    const fake = fakeFFmpeg(["No such filter: 'loudnorm'"]);
+  it('fails when the log holds no summary (a core without ebur128)', async () => {
+    const fake = fakeFFmpeg(["No such filter: 'ebur128'"]);
     await expect(
       measureLoudness(new Uint8Array(8), { timeoutMs: 10, ffmpeg: async () => fake.ffmpeg }),
-    ).rejects.toThrow('Missing loudnorm statistics');
+    ).rejects.toThrow('Missing loudness summary');
   });
 
   it('does not run a cancelled job', async () => {
@@ -93,6 +102,18 @@ describe('measureLoudness', () => {
       measureLoudness(new Uint8Array(8), { timeoutMs: 10, ffmpeg: async () => slow.ffmpeg }),
     ]);
     expect(order).toEqual(['start', 'end', 'start', 'end']);
+  });
+});
+
+describe('prepareLoudnessMeasurement', () => {
+  it('starts loading ffmpeg and swallows a failed load', async () => {
+    const loads: string[] = [];
+    prepareLoudnessMeasurement(async () => {
+      loads.push('load');
+      throw new Error('offline');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loads).toEqual(['load']);
   });
 });
 

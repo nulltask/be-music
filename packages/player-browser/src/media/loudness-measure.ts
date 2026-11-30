@@ -1,15 +1,15 @@
 /**
- * Measures a loudness analysis mix with ffmpeg.wasm's `loudnorm` (see `runtime/loudness.ts`), on the page's shared
+ * Measures a loudness analysis mix with ffmpeg.wasm's `ebur128` (see `runtime/loudness.ts`), on the page's shared
  * instance and in its queue, so it never runs beside a BGA transcode.
  */
 import { logger } from '../logger.ts';
-import { buildLoudnormArgs, parseLoudnormLog, type LoudnessMeasurement } from '../runtime/loudness.ts';
+import { buildLoudnessMeasureArgs, parseLoudnessSummary, type LoudnessMeasurement } from '../runtime/loudness.ts';
 import { FFMPEG_CORE_VERSION, loadFFmpeg, withExclusiveFFmpeg, type FFmpegInstance } from './ffmpeg-instance.ts';
 
 const log = logger('loudness');
 
-/** What measures: the `loudnorm` statistics as this module reads them, in the core the player serves. */
-export const LOUDNESS_ANALYZER_VERSION = `loudnorm-v1/@ffmpeg/core@${FFMPEG_CORE_VERSION}`;
+/** What measures: the `ebur128` summary as this module reads it, in the core the player serves. */
+export const LOUDNESS_ANALYZER_VERSION = `ebur128-v1/@ffmpeg/core@${FFMPEG_CORE_VERSION}`;
 
 /** Thrown when a measurement was cancelled before ffmpeg ran it. */
 export class LoudnessMeasurementCancelledError extends Error {
@@ -31,6 +31,15 @@ export interface MeasureLoudnessOptions {
 let nextRunId = 0;
 
 /**
+ * Starts loading the page's ffmpeg instance, if it has not, so a measurement that follows does not wait for the core to
+ * download and compile: the analysis calls it as it starts rendering a mix. A failed load is only logged; the
+ * measurement loads again and reports it.
+ */
+export function prepareLoudnessMeasurement(ffmpeg: () => Promise<FFmpegInstance> = loadFFmpeg): void {
+  ffmpeg().catch((error: unknown) => log.debug('ffmpeg preload for the loudness analysis failed', error));
+}
+
+/**
  * Measures `pcm` (raw stereo 48 kHz `f32le`, `encodeStereoF32LE`). The bytes are handed to ffmpeg's worker, which
  * may take their buffer: do not use `pcm` afterwards. The file written for the run is deleted however it ends.
  */
@@ -49,9 +58,9 @@ export function measureLoudness(pcm: Uint8Array, options: MeasureLoudnessOptions
     ffmpeg.on('log', onLog);
     try {
       await ffmpeg.writeFile(path, pcm);
-      const code = await ffmpeg.exec(buildLoudnormArgs(path), options.timeoutMs);
+      const code = await ffmpeg.exec(buildLoudnessMeasureArgs(path), options.timeoutMs);
       if (code !== 0) throw new Error(`Loudness analysis failed: ffmpeg exited with ${code}`);
-      return parseLoudnormLog(lines.join('\n'));
+      return parseLoudnessSummary(lines.join('\n'));
     } finally {
       ffmpeg.off('log', onLog);
       try {

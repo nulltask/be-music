@@ -85,3 +85,25 @@ test('renders at the play tempo', async () => {
   expect(left[6_000]).toBeCloseTo(0.5 * MIXER_HEADROOM_GAIN_LINEAR, 4);
   expect(left[18_000]).toBeCloseTo(0.75 * MIXER_HEADROOM_GAIN_LINEAR, 4);
 });
+
+test('queues the sounds of a long mix as the render reaches them, each on time', async () => {
+  // 120 BPM over four measures: keysounds at 0.5 s, then every 2 s up to 6.5 s, past several queueing stops.
+  const input = inputOf();
+  input.chart.measures = [0, 1, 2, 3].map((index) => ({ index, length: 1 }));
+  input.chart.events = [0, 1, 2, 3].map((measure) => ({
+    measure,
+    channel: '11',
+    position: [1, 4] as [number, number],
+    value: 'BB',
+  }));
+  const short = { ...input, decodedSamples: new Map([[decodedSampleKey('key.wav'), constantBuffer(0.25, 0.5)]]) };
+  const timed = { ...short, resolved: resolveChart(short.chart, { inferBmsLNTypeWhenMissing: false }) };
+  const plan = planLoudnessMix(timed);
+  expect(plan.endSeconds).toBeCloseTo(7, 5);
+  const left = (await renderLoudnessMix(timed, plan)).getChannelData(0);
+  const at = (seconds: number) => left[Math.round(seconds * 48_000)]!;
+  for (const start of [0.5, 2.5, 4.5, 6.5]) {
+    expect(at(start - 0.01)).toBeCloseTo(0, 6);
+    expect(at(start + 0.25)).toBeCloseTo(0.25 * MIXER_HEADROOM_GAIN_LINEAR, 4);
+  }
+});

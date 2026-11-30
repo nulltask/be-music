@@ -213,8 +213,8 @@ describe('createPlayerGUIState', () => {
       keyVolume: 100,
       bgmVolume: 100,
       playInSilentMode: true,
-      peakGain: false,
       loudnessNormalization: false,
+      loudnessOffsetDb: 0,
       compressor: true,
       autoSaveReplay: false,
       // Device names stay out of replays until the player opts in.
@@ -290,11 +290,16 @@ describe('createPlayerGUIState', () => {
         [OPTION_SETTINGS_STORAGE_KEY]: JSON.stringify({
           version: 0,
           updatedAt: 1,
-          settings: { gauge: 'HARD', autoPlay: true, peakGain: true, judgeRuleset: 'beatoraja' },
+          settings: { gauge: 'HARD', autoPlay: true, loudnessNormalization: true, judgeRuleset: 'beatoraja' },
         }),
       }),
     );
-    expect(state).toMatchObject({ gauge: 'HARD', autoPlay: true, peakGain: true, judgeRuleset: 'beatoraja' });
+    expect(state).toMatchObject({
+      gauge: 'HARD',
+      autoPlay: true,
+      loudnessNormalization: true,
+      judgeRuleset: 'beatoraja',
+    });
   });
 
   test('starts from the defaults when storage is blocked', () => {
