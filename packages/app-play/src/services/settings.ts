@@ -238,6 +238,8 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     peakGain: optionDefault('peakGain'),
     // Loudness normalization is off until the Options dialog turns it on, so a play loads and sounds as before.
     loudnessNormalization: optionDefault('loudnessNormalization'),
+    // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
+    loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
     compressor: optionDefault('compressorEnabled'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),

@@ -386,6 +386,12 @@ export interface PlaySessionOptions {
    * the play. Off when omitted: the play runs no analysis.
    */
   loudnessNormalization?: boolean;
+  /**
+   * With {@link loudnessNormalization}, moves its target by this many dB (−12 to +12; 0 when omitted): +6 plays every
+   * chart at about −12 LUFS. The true peak ceiling and the boost cap still bound the gain, so a loud chart may come up
+   * by less. The measurement does not depend on it: changing it measures nothing again.
+   */
+  loudnessOffsetDb?: number;
   /** How long the chart waits for the loudness analysis before it plays at unity, in ms (default 15,000). */
   loudnessAnalysisWaitMs?: number;
   /** Fires as the loudness analysis goes: `analyzing` when the mix must be measured, then `ready` or `fallback`. */

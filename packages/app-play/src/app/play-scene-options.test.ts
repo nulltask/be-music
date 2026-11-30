@@ -86,6 +86,7 @@ function gui(changes: Partial<PlaySceneGUIState> = {}): PlaySceneGUIState {
     bgmVolume: 60,
     peakGain: false,
     loudnessNormalization: false,
+    loudnessOffsetDb: 0,
     compressor: true,
     compressorKey: true,
     compressorBGM: false,
@@ -243,6 +244,14 @@ describe('resolvePlaySceneOptions: a single play', () => {
     expect(
       resolvePlaySceneOptions(input({ guiState: gui({ loudnessNormalization: true }) })).settings.loudnessNormalization,
     ).toBe(true);
+  });
+
+  test('passes the loudness offset only with loudness normalization on and the offset moved', () => {
+    const offsetOf = (state: Partial<PlaySceneGUIState>) =>
+      resolvePlaySceneOptions(input({ guiState: gui(state) })).settings.loudnessOffsetDb;
+    expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 6 })).toBe(6);
+    expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 0 })).toBeUndefined();
+    expect(offsetOf({ loudnessNormalization: false, loudnessOffsetDb: 6 })).toBeUndefined();
   });
 
   test('bypasses the stored percentage when disabled but preserves replay tempo', () => {

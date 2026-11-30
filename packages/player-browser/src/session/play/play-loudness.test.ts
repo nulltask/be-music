@@ -147,6 +147,13 @@ describe('analyzePlayLoudness', () => {
     expect(h.calls).toEqual(['prepare', 'render', 'measure']);
   });
 
+  it('moves the target by the offset without measuring again', async () => {
+    const h = harness({ integratedLufs: -10, truePeakDbtp: -0.5 });
+    expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (-8 / 20));
+    expect(await analyzePlayLoudness(inputOf(), { deps: h.deps, offsetDb: 5 }).settled).toBeCloseTo(10 ** (-3 / 20));
+    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+  });
+
   it('logs each step and the settled gain with how it came out', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
@@ -168,6 +175,7 @@ describe('analyzePlayLoudness', () => {
         source: 'measurement',
         measuredLufs: -10,
         measuredTruePeakDbtp: -0.5,
+        offsetDb: 0,
         requestedDb: -8,
         peakLimitedDb: -2.5,
         limitedBy: 'target',
