@@ -161,7 +161,8 @@ export function encodeStereoF32LE(buffer: StereoPCMSource): Uint8Array<ArrayBuff
 /**
  * The ffmpeg arguments that measure `inputPath` (raw stereo 48 kHz `f32le`) with `ebur128`: the integrated loudness
  * at the stream's own 48 kHz and the true peak (`peak=true`, 4x oversampled). The audio goes to the null muxer; only
- * the summary the filter prints is read ({@link parseLoudnessSummary}).
+ * the summary the filter prints is read ({@link parseLoudnessSummary}). The filter logs its running values every 100 ms
+ * at verbose level (`framelog=verbose`), under the `info` the run logs at, so only the summary crosses from the worker.
  */
 export function buildLoudnessMeasureArgs(inputPath: string): string[] {
   return [
@@ -180,7 +181,7 @@ export function buildLoudnessMeasureArgs(inputPath: string): string[] {
     '-map',
     '0:a:0',
     '-af',
-    'ebur128=peak=true',
+    'ebur128=peak=true:framelog=verbose',
     '-f',
     'null',
     '-',
