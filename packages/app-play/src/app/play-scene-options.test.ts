@@ -84,7 +84,6 @@ function gui(changes: Partial<PlaySceneGUIState> = {}): PlaySceneGUIState {
     hiSpeed: 2.5,
     keyVolume: 80,
     bgmVolume: 60,
-    peakGain: false,
     loudnessNormalization: false,
     loudnessOffsetDb: 0,
     compressor: true,
@@ -237,9 +236,7 @@ describe('resolvePlaySceneOptions: a single play', () => {
     });
   });
 
-  test('passes peak gain only when the Options dialog turned it on', () => {
-    expect(resolvePlaySceneOptions(input()).settings.peakGain).toBeUndefined();
-    expect(resolvePlaySceneOptions(input({ guiState: gui({ peakGain: true }) })).settings.peakGain).toBe(true);
+  test('passes loudness normalization only when the Options dialog turned it on', () => {
     expect(resolvePlaySceneOptions(input()).settings.loudnessNormalization).toBeUndefined();
     expect(
       resolvePlaySceneOptions(input({ guiState: gui({ loudnessNormalization: true }) })).settings.loudnessNormalization,

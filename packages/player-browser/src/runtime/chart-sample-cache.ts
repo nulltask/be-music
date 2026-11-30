@@ -14,7 +14,7 @@
  * - **One source and sample rate.** A play from another source (a dropped folder or archive; dropping the folder again
  *   makes a new one) or at another context sample rate (`decodeAudioData` resamples to it) releases everything first.
  * - **Raw decodes only.** It keeps what `decodeAudioData` returned. What depends on the play's options (keep-pitch
- *   stretching, `#WAVCMD` / `#EXWAV` effects, peak gain) is made afresh from them by every play, and nothing may change
+ *   stretching, `#WAVCMD` / `#EXWAV` effects) is made afresh from them by every play, and nothing may change
  *   a cached buffer in place.
  * - **Released** by {@link ChartSampleCache.release}, and by {@link ChartSampleCache.keepTrackOf} once the select screen
  *   focuses a chart of another track. The service's `dispose()` releases it, and the web player does on `pagehide`.

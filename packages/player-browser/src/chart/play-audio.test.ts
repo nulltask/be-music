@@ -9,7 +9,6 @@ import {
   resolvePlayWindowSamples,
 } from './play-audio.ts';
 import { createChartSampleCache } from '../runtime/chart-sample-cache.ts';
-import { PEAK_GAIN_TARGET_LINEAR } from './peak-gain.ts';
 
 const mocks = vi.hoisted(() => ({
   loadAssetBytes: vi.fn(),
@@ -222,35 +221,6 @@ describe('loadPlaySamples', () => {
     );
   });
 
-  test('scales audible buffers once even when an identity effect aliases the raw buffer', async () => {
-    const channels = new Map<string, Float32Array>([
-      ['kick.wav', Float32Array.from([0.5, -0.25])],
-      ['snare.wav', Float32Array.from([0.1])],
-    ]);
-    const audioContext = {
-      decodeAudioData: async (buffer: ArrayBuffer) => {
-        const data = channels.get(new TextDecoder().decode(buffer))!;
-        return { sampleRate: 44100, numberOfChannels: 1, getChannelData: () => data } as unknown as AudioBuffer;
-      },
-    } as unknown as BaseAudioContext;
-    const chart = chartWithWAVs({ '01': 'kick.wav', '02': 'snare.wav' });
-    chart.bms.wavCmds = ['00 01 60'];
-    await loadPlaySamples({
-      audioContext,
-      chart,
-      source: SOURCE,
-      chartPath: 'Songs/a/main.bms',
-      samples: new Map(),
-      tempo: 1,
-      tempoPitchMode: 'pitch',
-      tempoStretchAlgorithm: 'signalsmith',
-      peakGain: true,
-    });
-    const gain = PEAK_GAIN_TARGET_LINEAR / 0.5;
-    expect(channels.get('kick.wav')![0]).toBeCloseTo(PEAK_GAIN_TARGET_LINEAR);
-    expect(channels.get('snare.wav')![0]).toBeCloseTo(0.1 * gain);
-  });
-
   describe('with a chart sample cache', () => {
     function load(
       overrides: Partial<Parameters<typeof loadPlaySamples>[0]> & { audioContext: BaseAudioContext },
@@ -339,35 +309,6 @@ describe('loadPlaySamples', () => {
       await load({ audioContext: retry, chart, sampleCache });
       expect(retry.decoded).toEqual([]);
       expect(sampleCache.size).toBe(1);
-    });
-
-    test('peak gain scales copies and leaves the cached decodes as they were', async () => {
-      const raw = Float32Array.from([0.5, -0.25]);
-      const audioContext = {
-        sampleRate: 48_000,
-        decodeAudioData: async () =>
-          ({ sampleRate: 48_000, numberOfChannels: 1, length: 2, getChannelData: () => raw }) as unknown as AudioBuffer,
-        createBuffer: (channels: number, length: number, sampleRate: number) => {
-          const data = Array.from({ length: channels }, () => new Float32Array(length));
-          return {
-            sampleRate,
-            numberOfChannels: channels,
-            length,
-            getChannelData: (channel: number) => data[channel]!,
-            copyToChannel: (source: Float32Array, channel: number) => data[channel]!.set(source),
-          } as unknown as AudioBuffer;
-        },
-      } as unknown as BaseAudioContext;
-      const sampleCache = createChartSampleCache();
-      const samples = new Map<string, AudioBuffer>();
-      const chart = chartWithWAVs({ '01': 'kick.wav' });
-      await load({ audioContext, chart, samples, sampleCache, peakGain: true });
-      expect(raw[0]).toBe(0.5);
-      expect(samples.get('kick.wav')!.getChannelData(0)[0]).toBeCloseTo(PEAK_GAIN_TARGET_LINEAR);
-      const retrySamples = new Map<string, AudioBuffer>();
-      await load({ audioContext, chart, samples: retrySamples, sampleCache, peakGain: true });
-      expect(raw[0]).toBe(0.5);
-      expect(retrySamples.get('kick.wav')!.getChannelData(0)[0]).toBeCloseTo(PEAK_GAIN_TARGET_LINEAR);
     });
   });
 

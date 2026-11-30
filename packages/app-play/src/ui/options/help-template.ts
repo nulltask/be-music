@@ -593,8 +593,6 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>The volume of the chart's background sounds.</dd>
           <dt>Play in silent mode</dt>
           <dd>Plays sound with an iPhone's silent switch on (where the browser allows it).</dd>
-          <dt>Peak gain (next play)</dt>
-          <dd>From the next play, raises the volume so the loudest peak is near −3 dBFS.</dd>
           <dt>Loudness normalization (next play)</dt>
           <dd>
             Adjusts perceived loudness across charts. The first play may require loudness analysis. From the next play,

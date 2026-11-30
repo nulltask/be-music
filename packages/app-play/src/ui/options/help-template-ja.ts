@@ -566,8 +566,6 @@ export const OPTIONS_HELP_JA = html`
         <dd>譜面の BGM の音量。</dd>
         <dt>Play in silent mode</dt>
         <dd>iPhone の消音モードでも音を鳴らします (ブラウザが対応している場合)。</dd>
-        <dt>Peak gain (next play)</dt>
-        <dd>次のプレイから、一番大きい音が −3 dBFS 近くになるよう音量を上げます。</dd>
         <dt>Loudness normalization (next play)</dt>
         <dd>
           楽曲間の音量差を自動調整します。初回は音量解析が必要になる場合があります。次のプレイから、譜面ごとに AUTO

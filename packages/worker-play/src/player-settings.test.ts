@@ -57,7 +57,7 @@ async function storedJSON(stored: Stored): Promise<unknown> {
 const document = {
   version: 0,
   updatedAt: 20,
-  settings: { gauge: 'HARD', peakGain: true },
+  settings: { gauge: 'HARD', loudnessNormalization: true },
 };
 
 function put(store: PlayerSettingsBucket, body: unknown = document, cookie?: string): Promise<Response> {
