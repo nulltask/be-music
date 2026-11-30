@@ -26,6 +26,7 @@
 Chart preview and gameplay use Web Audio.
 
 - `@be-music/player-browser/audio` exports the platform audio session helpers (unrelated to the engine's internal `WebAudioSession`): `supportsSystemAudioSession`, `getSystemAudioSession`, and `applySystemAudioSessionType` feature-detect and set `navigator.audioSession.type`; `applySilentModePlayback(on)` sets `'playback'` (on) or `'auto'` (off). They swallow errors and are no-ops where the API is missing. Call them before creating or resuming an `AudioContext`, and again from the gesture that unlocks audio.
+- The select screen's chart preview plays `#PREVIEW` (bmson `info.preview_music`), or sounds the chart in place when it names none. When the cursor moves to another chart naming the same file (the same source, chart folder and path, ignoring case), the preview plays on instead of starting over, moving to the new chart's `#VOLWAV` level; the charts of a track mostly share one. The chart images (`#BANNER`, `#STAGEFILE`, `#BACKBMP`) are kept by file the same way, so moving between those charts keeps them shown instead of loading them again.
 - Gameplay audio separates key, BGM, and master compressor stages in the default split topology.
 - `?compressor=legacy` keeps the old single-compressor shape for comparison.
 - `?compressor=off` disables compressor construction in the player.

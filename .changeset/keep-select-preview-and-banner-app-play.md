@@ -1,0 +1,5 @@
+---
+'@be-music/app-play': patch
+---
+
+On the select screen, moving between charts of one track that share a `#PREVIEW` and a `#BANNER` keeps the preview playing and the banner shown, instead of restarting the preview and flickering the banner.
