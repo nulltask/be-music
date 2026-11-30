@@ -8,8 +8,7 @@ import {
   type LoudnessCacheIdentity,
 } from '../../runtime/loudness-cache.ts';
 import type { LoudnessMixInput } from '../../runtime/loudness-render.ts';
-import { LoudnessMeasurementCancelledError } from '../../media/loudness-measure.ts';
-import type { LoudnessMeasurement, StereoPCMSource } from '../../runtime/loudness.ts';
+import type { LoudnessMeasurement } from '../../runtime/loudness.ts';
 import { decodedSampleKey } from '../../runtime/web-audio-session.ts';
 import {
   analyzePlayLoudness,
@@ -52,17 +51,15 @@ function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }, withKeysoun
   };
 }
 
-const IDENTITY: LoudnessCacheIdentity = { key: 'mix', analyzerVersion: 'a', chartHash: 'c', audioAssetsHash: 's' };
-
-/** One second of stereo 48 kHz silence: the render's output shape. */
-const RENDERED: StereoPCMSource = {
-  numberOfChannels: 2,
+const IDENTITY: LoudnessCacheIdentity = {
+  key: 'mix',
+  analyzerVersion: 'a',
+  chartHash: 'c',
+  audioAssetsHash: 's',
   sampleRate: 48_000,
-  length: 48_000,
-  getChannelData: () => new Float32Array(48_000),
 };
 
-/** Deps whose render and measure resolve when the test says, with a timer it fires by hand. */
+/** Deps whose measurement resolves when the test says, with a timer it fires by hand. */
 function harness(measurement: LoudnessMeasurement = { integratedLufs: -12, truePeakDbtp: -1 }) {
   const store = createMemoryLoudnessMeasurementStore();
   const calls: string[] = [];
@@ -70,16 +67,8 @@ function harness(measurement: LoudnessMeasurement = { integratedLufs: -12, trueP
   let now = 1_000;
   let measureResult: () => Promise<LoudnessMeasurement> = async () => measurement;
   const deps: Partial<PlayLoudnessDeps> = {
-    render: async () => {
-      calls.push('render');
-      return RENDERED;
-    },
-    prepareMeasure: () => {
-      calls.push('prepare');
-    },
-    measure: async (_pcm, options) => {
+    measure: async () => {
       calls.push('measure');
-      if (options.isCancelled()) throw new LoudnessMeasurementCancelledError();
       return measureResult();
     },
     identity: async () => IDENTITY,
@@ -132,10 +121,10 @@ describe('analyzePlayLoudness', () => {
     const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps, onStatus: status.onStatus });
     expect(analysis.gain()).toBe(1);
     expect(await analysis.settled).toBeCloseTo(10 ** (-8 / 20));
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
     expect(status.seen).toEqual(['analyzing', 'ready']);
     await Promise.resolve();
-    expect(await h.store.get('mix')).toMatchObject({ integratedLufs: -10, truePeakDbtp: -0.5, durationSeconds: 1 });
+    expect(await h.store.get('mix')).toMatchObject({ integratedLufs: -10, truePeakDbtp: -0.5, durationSeconds: 2 });
   });
 
   it("works the gain out for the play's #VOLWAV from one measurement taken before it", async () => {
@@ -144,14 +133,14 @@ describe('analyzePlayLoudness', () => {
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (6 / 20));
     const half = await analyzePlayLoudness(inputOf(), { deps: h.deps, chartGain: 0.5 }).settled;
     expect(half).toBeCloseTo(10 ** (12 / 20));
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('moves the target by the offset without measuring again', async () => {
     const h = harness({ integratedLufs: -10, truePeakDbtp: -0.5 });
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (-8 / 20));
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps, offsetDb: 5 }).settled).toBeCloseTo(10 ** (-3 / 20));
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('logs each step and the settled gain with how it came out', async () => {
@@ -163,13 +152,7 @@ describe('analyzePlayLoudness', () => {
       const lines = info.mock.calls.map((call) => [call[3], call[4]] as const);
       // The write to the store lands on its own, so its line comes in no fixed place.
       const steps = lines.map(([message]) => message).filter((message) => message !== 'measurement kept');
-      expect(steps).toEqual([
-        'analysis started',
-        'cache miss: measuring',
-        'mix rendered',
-        'mix measured',
-        'gain settled',
-      ]);
+      expect(steps).toEqual(['analysis started', 'cache miss: measuring', 'mix measured', 'gain settled']);
       expect(lines.map(([message]) => message)).toContain('measurement kept');
       expect(lines.find(([message]) => message === 'gain settled')![1]).toMatchObject({
         source: 'measurement',
@@ -207,7 +190,7 @@ describe('analyzePlayLoudness', () => {
       mixVersion: 'old',
     });
     await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled;
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('shares one measurement between plays of the same mix', async () => {
@@ -225,13 +208,13 @@ describe('analyzePlayLoudness', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     release();
     expect(await Promise.all([first.settled, second.settled])).toEqual([1, 1]);
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('plays at unity when the measurement fails, and leaves the mix alone for a while', async () => {
     const h = harness();
     h.setMeasure(async () => {
-      throw new Error('ffmpeg exited with 1');
+      throw new Error('Silent mix');
     });
     const status = statuses();
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps, onStatus: status.onStatus }).settled).toBe(1);
@@ -245,35 +228,30 @@ describe('analyzePlayLoudness', () => {
     h.advance(LOUDNESS_FAILURE_BACKOFF_MS);
     h.setMeasure(async () => ({ integratedLufs: -18, truePeakDbtp: -6 }));
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBe(1);
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
-  it('plays at unity when the wait runs out, and drops the queued measurement', async () => {
+  it('plays at unity when the wait runs out, and keeps the measurement for the next play', async () => {
     const h = harness();
-    let renderDone: () => void = () => {};
-    h.deps.render = () =>
-      new Promise((resolve) => {
-        h.calls.push('render');
-        renderDone = () => resolve(RENDERED);
-      });
+    let release: () => void = () => {};
+    h.setMeasure(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ integratedLufs: -12, truePeakDbtp: -1 });
+        }),
+    );
     const status = statuses();
     const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps, onStatus: status.onStatus });
     await new Promise((resolve) => setTimeout(resolve, 0));
     h.fireTimers();
     expect(await analysis.settled).toBe(1);
     expect(status.seen).toEqual(['analyzing', 'fallback']);
-    renderDone();
+    // The measurement finishes after the play moved on, and the next play uses it.
+    release();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    // The render finished after the play moved on: ffmpeg is not asked to run it, nothing is kept, no failure is noted.
-    expect(await h.store.get('mix')).toBeUndefined();
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
-    // A cancelled run is no failure: the next play measures at once.
-    h.calls.length = 0;
-    const next = analyzePlayLoudness(inputOf(), { deps: h.deps });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(h.calls).toEqual(['prepare', 'render']);
-    renderDone();
-    expect(await next.settled).toBeCloseTo(10 ** (-6 / 20));
+    expect(await h.store.get('mix')).toMatchObject({ integratedLufs: -12 });
+    expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (-6 / 20));
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('plays at unity once skipped, and the gain no longer moves', async () => {
@@ -289,7 +267,7 @@ describe('analyzePlayLoudness', () => {
     const h = harness({ integratedLufs: -12, truePeakDbtp: -1 });
     const settled = await analyzePlayLoudness(inputOf({ 'bgm.wav': 2 }, true), { deps: h.deps }).settled;
     expect(settled).toBeCloseTo(10 ** (-6 / 20));
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
   });
 
   it('plays at unity without analysing when no sample decoded or the mix is too short', async () => {
@@ -305,7 +283,7 @@ describe('analyzePlayLoudness', () => {
       throw new Error('Web Crypto is unavailable');
     };
     expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (-6 / 20));
-    expect(h.calls).toEqual(['prepare', 'render', 'measure']);
+    expect(h.calls).toEqual(['measure']);
     expect(await h.store.get('mix')).toBeUndefined();
   });
 });
@@ -373,7 +351,7 @@ describe('applyPlayLoudnessGain', () => {
 
   it('stops a wait still running, so the chart starts at unity', async () => {
     const h = harness();
-    h.deps.render = () => new Promise(() => {});
+    h.deps.measure = () => new Promise(() => {});
     const analysis = analyzePlayLoudness(inputOf(), { deps: h.deps });
     const target = bus();
     applyPlayLoudnessGain(target, analysis);

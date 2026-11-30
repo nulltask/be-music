@@ -31,11 +31,20 @@ import {
   type CompressorStages,
   type TunableCompressor,
 } from './audio-bus.ts';
+import { runBrowserTask } from '../compute/index.ts';
+import {
+  finishLoudnessMeter,
+  loudnessSubBlockFrames,
+  meterLoudnessPart,
+  type LoudnessMeterInput,
+  type LoudnessMeterPart,
+} from './loudness-meter.ts';
 import {
   LOUDNESS_ANALYSIS_CHANNELS,
-  LOUDNESS_ANALYSIS_SAMPLE_RATE,
+  LOUDNESS_DEFAULT_ANALYSIS_SAMPLE_RATE,
   LOUDNESS_MAX_ANALYSIS_PCM_BYTES,
-  LOUDNESS_MIN_ANALYSIS_FRAMES,
+  LOUDNESS_MIN_ANALYSIS_SECONDS,
+  type LoudnessMeasurement,
 } from './loudness.ts';
 import {
   clampSampleDuration,
@@ -105,6 +114,11 @@ export interface LoudnessMixPlan {
   /** When the last sound has rung out, in output seconds: how long the mix renders. */
   readonly endSeconds: number;
   /**
+   * The rate the mix renders and is measured at: the one most of its samples decoded at, so none is resampled
+   * ({@link LOUDNESS_DEFAULT_ANALYSIS_SAMPLE_RATE} when none decoded).
+   */
+  readonly sampleRate: number;
+  /**
    * Sample keys a sound names with no decoded sample. The mix plays without them, as the play does; the cache key notes
    * each as missing, so the chart measures again once its file decodes.
    */
@@ -126,6 +140,7 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
     sounds.push({ event: change.event, outputSeconds: outputAt(change.seconds), order: 0 });
   }
   const missing = new Set<string>();
+  const buffers = new Set<AudioBuffer>();
   let endSeconds = 0;
   for (const trigger of resolved.sampleTriggers) {
     if (isInvisibleNoteChannel(trigger.channel)) continue;
@@ -141,6 +156,7 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
       missing.add(sampleKey);
       continue;
     }
+    buffers.add(buffer);
     const slice = input.bmsonSlicePlayback?.get(trigger.event);
     const offset = clampSampleOffset(slice?.offsetSeconds, buffer.duration);
     const duration = clampSampleDuration(slice?.durationSeconds, buffer.duration, offset);
@@ -155,14 +171,32 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
   return {
     sounds: sounds.map(({ order: _order, ...sound }) => sound),
     endSeconds,
+    sampleRate: mostCommonSampleRate(buffers),
     missingSampleKeys: [...missing].sort(),
   };
 }
 
+/** The rate most of `buffers` have, the higher on a tie; {@link LOUDNESS_DEFAULT_ANALYSIS_SAMPLE_RATE} without one. */
+function mostCommonSampleRate(buffers: ReadonlySet<Pick<AudioBuffer, 'sampleRate'>>): number {
+  const counts = new Map<number, number>();
+  for (const { sampleRate } of buffers) {
+    if (Number.isFinite(sampleRate) && sampleRate > 0) counts.set(sampleRate, (counts.get(sampleRate) ?? 0) + 1);
+  }
+  let best = LOUDNESS_DEFAULT_ANALYSIS_SAMPLE_RATE;
+  let bestCount = 0;
+  for (const [rate, count] of counts) {
+    if (count > bestCount || (count === bestCount && rate > best)) {
+      best = rate;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 /** The frames a plan renders, or why it cannot be measured. */
-export function resolveLoudnessMixFrames(plan: Pick<LoudnessMixPlan, 'endSeconds'>): number {
-  const frames = Math.ceil(plan.endSeconds * LOUDNESS_ANALYSIS_SAMPLE_RATE);
-  if (!Number.isSafeInteger(frames) || frames < LOUDNESS_MIN_ANALYSIS_FRAMES) {
+export function resolveLoudnessMixFrames(plan: Pick<LoudnessMixPlan, 'endSeconds' | 'sampleRate'>): number {
+  const frames = Math.ceil(plan.endSeconds * plan.sampleRate);
+  if (!Number.isSafeInteger(frames) || frames < Math.round(LOUDNESS_MIN_ANALYSIS_SECONDS * plan.sampleRate)) {
     throw new Error('Invalid or too short analysis duration');
   }
   if (frames * LOUDNESS_ANALYSIS_CHANNELS * 4 > LOUDNESS_MAX_ANALYSIS_PCM_BYTES) {
@@ -221,6 +255,12 @@ const RENDER_SEGMENT_MIN_SECONDS = 20;
 const RENDER_SEGMENT_MAX_COUNT = 4;
 /** Web Audio renders in quanta of this many frames. */
 const RENDER_QUANTUM_FRAMES = 128;
+/** Segments join on a frame that starts both a render quantum and a 100 ms block of the meter. */
+function segmentAlignFrames(sampleRate: number): number {
+  const gcd = (left: number, right: number): number => (right === 0 ? left : gcd(right, left % right));
+  const subBlock = loudnessSubBlockFrames(sampleRate);
+  return (RENDER_QUANTUM_FRAMES * subBlock) / gcd(RENDER_QUANTUM_FRAMES, subBlock);
+}
 
 /** One segment of the render: it renders frames `[renderFrom, keepTo)` of the mix and keeps `[keepFrom, keepTo)`. */
 export interface LoudnessRenderSegment {
@@ -237,14 +277,20 @@ export function resolveLoudnessRenderConcurrency(hardwareConcurrency: number | u
 
 /**
  * Splits a mix of `frames` into at most `concurrency` segments that each keep {@link RENDER_SEGMENT_MIN_SECONDS} or
- * more, on quantum boundaries, each rendering {@link RENDER_SEGMENT_PREROLL_SECONDS} before what it keeps.
+ * more, on frames that start a render quantum and a 100 ms block of the meter, each rendering
+ * {@link RENDER_SEGMENT_PREROLL_SECONDS} before what it keeps.
  */
-export function planLoudnessRenderSegments(frames: number, concurrency: number): LoudnessRenderSegment[] {
-  const minFrames = RENDER_SEGMENT_MIN_SECONDS * LOUDNESS_ANALYSIS_SAMPLE_RATE;
+export function planLoudnessRenderSegments(
+  frames: number,
+  concurrency: number,
+  sampleRate: number,
+): LoudnessRenderSegment[] {
+  const minFrames = RENDER_SEGMENT_MIN_SECONDS * sampleRate;
+  const align = segmentAlignFrames(sampleRate);
   const count = Math.max(1, Math.min(Math.floor(concurrency), Math.floor(frames / minFrames)));
-  const preroll = RENDER_SEGMENT_PREROLL_SECONDS * LOUDNESS_ANALYSIS_SAMPLE_RATE;
+  const preroll = RENDER_SEGMENT_PREROLL_SECONDS * sampleRate;
   const boundary = (index: number): number =>
-    index === count ? frames : Math.floor((frames * index) / count / RENDER_QUANTUM_FRAMES) * RENDER_QUANTUM_FRAMES;
+    index === count ? frames : Math.floor((frames * index) / count / align) * align;
   return Array.from({ length: count }, (_, index) => {
     const keepFrom = boundary(index);
     return { renderFrom: Math.max(0, keepFrom - preroll), keepFrom, keepTo: boundary(index + 1) };
@@ -257,7 +303,7 @@ export interface RenderLoudnessMixOptions {
   readonly concurrency?: number;
 }
 
-/** The rendered mix: stereo 48 kHz, one array per channel. */
+/** The rendered mix: stereo at the plan's rate, one array per channel. */
 export interface RenderedLoudnessMix {
   readonly numberOfChannels: number;
   readonly sampleRate: number;
@@ -266,7 +312,7 @@ export interface RenderedLoudnessMix {
 }
 
 /**
- * Renders `plan` as the play would sound it, into stereo 48 kHz PCM (see the module comment). A long mix renders in
+ * Renders `plan` as the play would sound it, into stereo PCM at its rate (see the module comment). A long mix renders in
  * segments side by side ({@link planLoudnessRenderSegments}): each starts the sounds still ringing where its render
  * begins partway, as a play that seeks there does, and the parts they keep join into the whole mix. Throws when the
  * mix is too short or over the memory budget ({@link resolveLoudnessMixFrames}), or when rendering fails.
@@ -279,7 +325,7 @@ export async function renderLoudnessMix(
   const frames = resolveLoudnessMixFrames(plan);
   const concurrency =
     options.concurrency ?? resolveLoudnessRenderConcurrency(globalThis.navigator?.hardwareConcurrency);
-  const segments = planLoudnessRenderSegments(frames, concurrency);
+  const segments = planLoudnessRenderSegments(frames, concurrency, plan.sampleRate);
   const channels = Array.from({ length: LOUDNESS_ANALYSIS_CHANNELS }, () => new Float32Array(frames));
   await Promise.all(
     segments.map(async (segment) => {
@@ -292,7 +338,7 @@ export async function renderLoudnessMix(
   );
   return {
     numberOfChannels: LOUDNESS_ANALYSIS_CHANNELS,
-    sampleRate: LOUDNESS_ANALYSIS_SAMPLE_RATE,
+    sampleRate: plan.sampleRate,
     length: frames,
     getChannelData: (channel) => {
       const data = channels[channel];
@@ -302,6 +348,36 @@ export async function renderLoudnessMix(
   };
 }
 
+/**
+ * Renders `plan` as {@link renderLoudnessMix} does and measures it (`loudness-meter.ts`): each segment is measured in
+ * the shared worker pool as soon as it has rendered, and no whole copy of the mix is kept. Throws as
+ * {@link renderLoudnessMix} does, and when the mix is silent.
+ */
+export async function measureLoudnessMix(
+  input: LoudnessMixInput,
+  plan: LoudnessMixPlan,
+  options: RenderLoudnessMixOptions = {},
+): Promise<LoudnessMeasurement> {
+  const frames = resolveLoudnessMixFrames(plan);
+  const concurrency =
+    options.concurrency ?? resolveLoudnessRenderConcurrency(globalThis.navigator?.hardwareConcurrency);
+  // Each segment is measured in the shared worker pool as soon as it has rendered, beside the ones still rendering.
+  const parts = await Promise.all(
+    planLoudnessRenderSegments(frames, concurrency, plan.sampleRate).map(async (segment) => {
+      const rendered = await renderLoudnessSegment(input, plan, segment);
+      const meter: LoudnessMeterInput = {
+        channels: Array.from({ length: rendered.numberOfChannels }, (_, channel) => rendered.getChannelData(channel)),
+        sampleRate: rendered.sampleRate,
+        measureFrom: segment.keepFrom - segment.renderFrom,
+        measureTo: segment.keepTo - segment.renderFrom,
+        startFrame: segment.renderFrom,
+      };
+      return runBrowserTask<LoudnessMeterPart>('loudness-meter', meter, () => meterLoudnessPart(meter));
+    }),
+  );
+  return finishLoudnessMeter(parts);
+}
+
 /** Renders frames `[renderFrom, keepTo)` of the mix of `plan`. */
 async function renderLoudnessSegment(
   input: LoudnessMixInput,
@@ -309,9 +385,9 @@ async function renderLoudnessSegment(
   segment: LoudnessRenderSegment,
 ): Promise<AudioBuffer> {
   const frames = segment.keepTo - segment.renderFrom;
-  const context = new OfflineAudioContext(LOUDNESS_ANALYSIS_CHANNELS, frames, LOUDNESS_ANALYSIS_SAMPLE_RATE);
+  const context = new OfflineAudioContext(LOUDNESS_ANALYSIS_CHANNELS, frames, plan.sampleRate);
   // Output second `startSeconds` of the mix is this context's time 0.
-  const startSeconds = segment.renderFrom / LOUDNESS_ANALYSIS_SAMPLE_RATE;
+  const startSeconds = segment.renderFrom / plan.sampleRate;
   // The bus and the session take the context the play's do; offline, they only schedule and connect nodes.
   const audioContext = context as unknown as AudioContext;
   const bus = buildAudioBus(audioContext, input.bus.mode, {
@@ -352,7 +428,7 @@ async function renderLoudnessSegment(
     };
     queueUntil(RENDER_QUEUE_AHEAD_SECONDS);
     // A stop must fall inside the render, a quantum from its end at the latest.
-    const lastStopSeconds = (frames - RENDER_QUANTUM_FRAMES) / LOUDNESS_ANALYSIS_SAMPLE_RATE;
+    const lastStopSeconds = (frames - RENDER_QUANTUM_FRAMES) / plan.sampleRate;
     const stops: Promise<void>[] = [];
     for (let at = RENDER_QUEUE_INTERVAL_SECONDS; at < lastStopSeconds; at += RENDER_QUEUE_INTERVAL_SECONDS) {
       const stopAt = at;
