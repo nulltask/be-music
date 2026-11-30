@@ -18,10 +18,14 @@ export function chartAssetKey(
 ): string | undefined {
   const path = normalizeAssetPath(assetPath);
   if (path === '') return undefined;
+  return [chartFolderKey(chartEntry), normalizeAssetPath(prefix), path].join('\u0000');
+}
+
+/** The source and folder of `chartEntry`: the charts of a track share it, and only they share {@link chartAssetKey}s. */
+export function chartFolderKey(chartEntry: Pick<LibraryChart, 'sourceId' | 'chartPath'>): string {
   const chartPath = chartEntry.chartPath.replaceAll('\\', '/');
   const slash = chartPath.lastIndexOf('/');
-  const folder = slash < 0 ? '' : chartPath.slice(0, slash).toLowerCase();
-  return [chartEntry.sourceId, folder, normalizeAssetPath(prefix), path].join('\u0000');
+  return `${chartEntry.sourceId}\u0000${slash < 0 ? '' : chartPath.slice(0, slash).toLowerCase()}`;
 }
 
 function normalizeAssetPath(path: string | undefined): string {
