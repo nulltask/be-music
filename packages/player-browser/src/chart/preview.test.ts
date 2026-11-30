@@ -88,6 +88,7 @@ function makePreviewAudioMocks(): { audioContext: AudioContext; output: AudioNod
         cancelScheduledValues: vi.fn(),
         setValueAtTime: vi.fn(),
         linearRampToValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
       },
     }) as unknown as GainNode;
   const audioContext = {
@@ -363,6 +364,122 @@ describe('ChartPreviewEngine', () => {
       );
       expect(gains[index]!.linearRampToValueAtTime).toHaveBeenCalledWith(0, 10);
     }
+  });
+});
+
+describe('ChartPreviewEngine.focus with a #PREVIEW file', () => {
+  /** A chart of the track in `song/` naming `preview`, at `#VOLWAV` `volWAV`. */
+  function trackChart(id: string, preview: string, volWAV?: number): ChartPreviewTarget {
+    const chart = makeBMSChart(preview);
+    if (volWAV !== undefined) chart.bms.volWAV = volWAV;
+    const target = makePreviewTarget(chart);
+    return { ...target, chart: { ...target.chart, id, chartPath: `song/${id}.bms` } };
+  }
+
+  function silentPreviewMocks() {
+    const mocks = makePreviewAudioMocks();
+    // A buffer with no channels: no leading silence to skip.
+    vi.mocked(mocks.audioContext.decodeAudioData).mockResolvedValue({
+      duration: 5,
+      length: 0,
+      numberOfChannels: 0,
+      sampleRate: 44_100,
+    } as AudioBuffer);
+    return mocks;
+  }
+
+  test('keeps the preview playing for another chart naming the same file, at its level', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.focus(trackChart('hyper', 'PREVIEW.OGG', 50));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.stop).not.toHaveBeenCalled();
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(1);
+    const gain = vi.mocked(audioContext.createGain).mock.results[0]!.value as GainNode;
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(
+      resolveChartPreviewLevel(trackChart('x', 'p', 50).chart.chart),
+      0,
+      expect.any(Number),
+    );
+  });
+
+  test('starts over for another file, and for the same file after a stop', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.focus(trackChart('another', 'other.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    expect(sources[0]!.stop).toHaveBeenCalled();
+
+    engine.stop();
+    engine.focus(trackChart('hyper', 'other.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(3));
+  });
+
+  test('keeps a preview still loading for another chart naming the same file', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 50 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    engine.focus(trackChart('hyper', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(sources).toHaveLength(1);
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ChartPreviewEngine.focus without a #PREVIEW file', () => {
+  /** A chart of the track in `song/`: a BGM hit at the start and a keysound on `lane`, sounding `key`. */
+  function fallbackChart(id: string, lane = '11', key = 'key.wav'): ChartPreviewTarget {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 120;
+    chart.measures = [{ index: 0, length: 1 }];
+    chart.events = [
+      { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+      { measure: 0, channel: lane, position: [1, 4], value: 'BB' },
+    ];
+    chart.resources.wav = { AA: 'bgm.wav', BB: key };
+    const target = makePreviewTarget(chart);
+    return { ...target, chart: { ...target.chart, id, chartPath: `song/${id}.bms` } };
+  }
+
+  test('keeps the fallback playing for another chart of the track that sounds the same', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(fallbackChart('normal'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    // The same sounds on another lane.
+    engine.focus(fallbackChart('hyper', '14'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sources).toHaveLength(2);
+    for (const source of sources) expect(source.stop.mock.calls.length).toBeLessThanOrEqual(1);
+    const gain = vi.mocked(audioContext.createGain).mock.results[0]!.value as GainNode;
+    expect(gain.gain.linearRampToValueAtTime).not.toHaveBeenCalledWith(0, CHART_PREVIEW_STOP_FADE_OUT_SECONDS);
+  });
+
+  test('starts over for a chart that sounds otherwise, and once the fallback has played out', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(fallbackChart('normal'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    engine.focus(fallbackChart('another', '11', 'snare.wav'));
+    await vi.waitFor(() => expect(sources).toHaveLength(4));
+
+    // Everything has ended (the first chart's faded out): the next chart sounding the same starts it again.
+    for (const source of sources) source.onended?.();
+    engine.focus(fallbackChart('hyper', '14', 'snare.wav'));
+    await vi.waitFor(() => expect(sources).toHaveLength(6));
   });
 });
 
