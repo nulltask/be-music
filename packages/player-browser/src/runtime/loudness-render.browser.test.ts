@@ -114,13 +114,15 @@ function sineBuffer(level: number, seconds: number): AudioBuffer {
   return buffer;
 }
 
-/** 120 BPM over 31 measures (62 s): a 25 s BGM every 10 measures and a 3 s keysound on every measure. */
-function longInputOf(mode: LoudnessMixInput['bus']['mode']): LoudnessMixInput {
+/** 120 BPM over `count` measures (2 s each): a 25 s BGM every 10 measures and a 3 s keysound on every measure. */
+function longInputOf(mode: LoudnessMixInput['bus']['mode'], count = 31): LoudnessMixInput {
   const input = inputOf();
-  const measures = Array.from({ length: 31 }, (_, index) => index);
+  const measures = Array.from({ length: count }, (_, index) => index);
   input.chart.measures = measures.map((index) => ({ index, length: 1 }));
   input.chart.events = [
-    ...[0, 10, 20].map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
+    ...[0, 10, 20]
+      .filter((measure) => measure < count)
+      .map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
     // The keysound's slot plays monophonically, so each one cuts the one before it across the segments' joins.
     ...measures.map((measure) => ({ measure, channel: '11', position: [1, 4] as [number, number], value: 'BB' })),
   ];
@@ -165,8 +167,9 @@ test('lets the compressors settle before each segment keeps the mix', async () =
   expect(Math.abs(10 * Math.log10(split / whole))).toBeLessThan(0.01);
 });
 
-test('measures a long mix in segments as it measures it whole', async () => {
-  const input = longInputOf('split');
+// Two measurements of a mix long enough for two segments: slow where the code is instrumented for coverage.
+test('measures a long mix in segments as it measures it whole', { timeout: 60_000 }, async () => {
+  const input = longInputOf('split', 21);
   const plan = planLoudnessMix(input);
   const whole = await measureLoudnessMix(input, plan, { concurrency: 1 });
   const split = await measureLoudnessMix(input, plan, { concurrency: 4 });
