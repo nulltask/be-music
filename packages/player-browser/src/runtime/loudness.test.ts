@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   buildLoudnormArgs,
   calculateNormalizationGain,
+  explainNormalizationGain,
   encodeStereoF32LE,
   LOUDNESS_POLICY,
   offsetLoudnessMeasurement,
@@ -49,6 +50,26 @@ function stereoBuffer(left: number[], right: number[], sampleRate = 48_000): Ste
   const channels = [Float32Array.from(left), Float32Array.from(right)];
   return { numberOfChannels: 2, sampleRate, length: left.length, getChannelData: (channel) => channels[channel]! };
 }
+
+describe('explainNormalizationGain', () => {
+  it('names the bound that set the gain', () => {
+    expect(explainNormalizationGain({ integratedLufs: -24, truePeakDbtp: -12 })).toEqual({
+      requestedDb: 6,
+      peakLimitedDb: 9,
+      appliedDb: 6,
+      limitedBy: 'target',
+    });
+    expect(explainNormalizationGain({ integratedLufs: -24, truePeakDbtp: -1 })).toMatchObject({
+      appliedDb: -2,
+      limitedBy: 'peak',
+    });
+    expect(explainNormalizationGain({ integratedLufs: -40, truePeakDbtp: -30 })).toMatchObject({
+      appliedDb: 12,
+      limitedBy: 'boost',
+    });
+    expect(explainNormalizationGain({ integratedLufs: Number.NaN, truePeakDbtp: -1 })).toBeUndefined();
+  });
+});
 
 describe('offsetLoudnessMeasurement', () => {
   it('moves the loudness and the true peak by the gain in dB', () => {

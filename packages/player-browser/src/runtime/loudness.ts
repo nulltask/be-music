@@ -37,18 +37,35 @@ export interface LoudnessMeasurement {
   readonly truePeakDbtp: number;
 }
 
+/** How the normalization gain comes out of a measurement ({@link explainNormalizationGain}), in dB. */
+export interface NormalizationGainBreakdown {
+  /** What brings the integrated loudness to the target. */
+  readonly requestedDb: number;
+  /** The most that keeps the true peak at the ceiling. */
+  readonly peakLimitedDb: number;
+  /** The smallest of the three, and so the gain applied. */
+  readonly appliedDb: number;
+  /** Which bound set {@link appliedDb}: the target, the peak ceiling or the boost cap. */
+  readonly limitedBy: 'target' | 'peak' | 'boost';
+}
+
 /**
- * The gain (in dB) that brings `measurement` to the target: the target minus the integrated loudness, but no more than
- * keeps the true peak at the ceiling and no more than the boost cap. `undefined` for a non-finite measurement.
+ * The gain that brings `measurement` to the target, and why: the target minus the integrated loudness, but no more
+ * than keeps the true peak at the ceiling and no more than the boost cap. `undefined` for a non-finite measurement.
  */
-export function resolveNormalizationGainDb(measurement: LoudnessMeasurement): number | undefined {
+export function explainNormalizationGain(measurement: LoudnessMeasurement): NormalizationGainBreakdown | undefined {
   const { integratedLufs, truePeakDbtp } = measurement;
   if (!Number.isFinite(integratedLufs) || !Number.isFinite(truePeakDbtp)) return undefined;
-  return Math.min(
-    LOUDNESS_POLICY.targetLufs - integratedLufs,
-    LOUDNESS_POLICY.peakCeilingDbtp - truePeakDbtp,
-    LOUDNESS_POLICY.maxBoostDb,
-  );
+  const requestedDb = LOUDNESS_POLICY.targetLufs - integratedLufs;
+  const peakLimitedDb = LOUDNESS_POLICY.peakCeilingDbtp - truePeakDbtp;
+  const appliedDb = Math.min(requestedDb, peakLimitedDb, LOUDNESS_POLICY.maxBoostDb);
+  const limitedBy = appliedDb === requestedDb ? 'target' : appliedDb === peakLimitedDb ? 'peak' : 'boost';
+  return { requestedDb, peakLimitedDb, appliedDb, limitedBy };
+}
+
+/** The gain (in dB) {@link explainNormalizationGain} applies; `undefined` for a non-finite measurement. */
+export function resolveNormalizationGainDb(measurement: LoudnessMeasurement): number | undefined {
+  return explainNormalizationGain(measurement)?.appliedDb;
 }
 
 /**
