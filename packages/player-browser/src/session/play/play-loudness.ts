@@ -17,6 +17,7 @@ import {
 import {
   calculateNormalizationGain,
   encodeStereoF32LE,
+  offsetLoudnessMeasurement,
   LOUDNESS_ANALYSIS_SAMPLE_RATE,
   type LoudnessMeasurement,
   type StereoPCMSource,
@@ -83,6 +84,11 @@ export interface PlayLoudnessOptions {
   /** How long to wait before settling on unity ({@link DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS}). */
   waitLimitMs?: number;
   onStatus?: (status: PlayLoudnessStatus) => void;
+  /**
+   * The play's master gain (`#VOLWAV`, with a Bemuse ReplayGain folded in), linear; 1 by default. The mix is measured
+   * before it, and the gain is worked out for the mix at it, so a measurement holds whatever `#VOLWAV` is.
+   */
+  chartGain?: number;
   deps?: Partial<PlayLoudnessDeps>;
 }
 
@@ -117,6 +123,9 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
     resolveSettled = resolve;
   });
   let stopTimer: () => void = () => {};
+  /** The gain for `measurement` (taken before `#VOLWAV`) heard at the play's `#VOLWAV`. */
+  const gainFor = (measurement: LoudnessMeasurement): number =>
+    calculateNormalizationGain(true, offsetLoudnessMeasurement(measurement, options.chartGain ?? 1));
   const finish = (status: 'ready' | 'fallback', value = 1): void => {
     if (finished) return;
     finished = true;
@@ -192,7 +201,7 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
           .catch(() => undefined);
         if (finished) return;
         if (isValidLoudnessCacheRecord(record, identity)) {
-          finish('ready', calculateNormalizationGain(true, record));
+          finish('ready', gainFor(record));
           return;
         }
         const failed = failedAt.get(identity.key);
@@ -204,7 +213,7 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
       options.onStatus?.('analyzing');
       const measurement = await ((identity !== undefined ? inFlight.get(identity.key) : undefined) ??
         measure(plan, identity));
-      finish('ready', calculateNormalizationGain(true, measurement));
+      finish('ready', gainFor(measurement));
     } catch (error) {
       if (!finished) log.info('loudness analysis failed; playing at unity', error);
       finish('fallback');
@@ -261,6 +270,7 @@ export function startPlayLoudnessAnalysis(
     {
       ...(options.loudnessAnalysisWaitMs !== undefined ? { waitLimitMs: options.loudnessAnalysisWaitMs } : {}),
       ...(options.onLoudnessAnalysis !== undefined ? { onStatus: options.onLoudnessAnalysis } : {}),
+      chartGain: ctx.audioBus.getMasterGain(),
     },
   );
 }

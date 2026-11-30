@@ -6,8 +6,12 @@
  * lane's keysound, invisible notes left out, nothing past an LR2 tempo reversal) and its `#xxx97` / `#xxx98` volume
  * changes — and when each falls on the output clock at the play's tempo. {@link renderLoudnessMix} then plays them
  * through a `WebAudioSession` on an audio bus built as the play's was (compressor mode, stages and parameters, bus
- * volumes, `#VOLWAV`) in an `OfflineAudioContext`: the routing, `#WAVCMD` / `#EXWAV` gains, monophonic retriggers,
- * bmson slices and LRX voices are the play's own code.
+ * volumes) in an `OfflineAudioContext`: the routing, `#WAVCMD` / `#EXWAV` gains, monophonic retriggers, bmson slices
+ * and LRX voices are the play's own code.
+ *
+ * The mix is rendered at unity master gain, before `#VOLWAV` (and the Bemuse ReplayGain folded into it). That stage
+ * comes after every compressor and only scales the signal, so its loudness and true peak are the measurement's moved
+ * by its dB (`offsetLoudnessMeasurement`): a measurement stays valid whatever `#VOLWAV` the chart plays at.
  */
 import {
   firesBeforeTempoReversal,
@@ -44,7 +48,7 @@ import {
  * Version of the rules the analysis mix is made by: part of what a measurement is cached under. Bump it when what
  * {@link planLoudnessMix} picks or how {@link renderLoudnessMix} sounds it changes.
  */
-export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v1';
+export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v2';
 
 /** The play's audio bus as the analysis rebuilds it ({@link snapshotAudioBusSettings}). */
 export interface LoudnessBusSettings {
@@ -52,15 +56,13 @@ export interface LoudnessBusSettings {
   readonly stages: Readonly<CompressorStages>;
   readonly volumes: Readonly<Record<AudioBusChannel, number>>;
   readonly compressorParams: Readonly<Record<TunableCompressor, Readonly<CompressorParams>>>;
-  /** `#VOLWAV`, as `setMasterGain` took it. */
-  readonly masterGain: number;
 }
 
 const TUNABLE_COMPRESSORS: readonly TunableCompressor[] = ['key', 'bgm', 'master', 'legacy'];
 
-/** What the analysis needs of the play's bus: everything that shapes its mix up to the normalization gain. */
+/** What the analysis needs of the play's bus: everything that shapes its mix before the master-gain stage. */
 export function snapshotAudioBusSettings(
-  bus: Pick<AudioBusHandle, 'getMode' | 'getStageEnabled' | 'getBusVolume' | 'getCompressorParams' | 'getMasterGain'>,
+  bus: Pick<AudioBusHandle, 'getMode' | 'getStageEnabled' | 'getBusVolume' | 'getCompressorParams'>,
 ): LoudnessBusSettings {
   return {
     mode: bus.getMode(),
@@ -69,7 +71,6 @@ export function snapshotAudioBusSettings(
     compressorParams: Object.fromEntries(
       TUNABLE_COMPRESSORS.map((compressor) => [compressor, bus.getCompressorParams(compressor)]),
     ) as Record<TunableCompressor, CompressorParams>,
-    masterGain: bus.getMasterGain(),
   };
 }
 
@@ -211,7 +212,7 @@ export async function renderLoudnessMix(input: LoudnessMixInput, plan: LoudnessM
     initialCompressorParams: input.bus.compressorParams,
     output: context.destination,
   });
-  bus.setMasterGain(input.bus.masterGain);
+  // Unity master gain: `#VOLWAV` applies to the measurement instead (see the module comment).
   const session = createWebAudioSession({
     audioContext,
     audioBus: bus,

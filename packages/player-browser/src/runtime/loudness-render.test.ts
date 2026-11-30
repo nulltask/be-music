@@ -17,7 +17,6 @@ const BUS: LoudnessBusSettings = {
   stages: { key: true, bgm: true, master: true },
   volumes: { key: 1, bgm: 1 },
   compressorParams: DEFAULT_COMPRESSOR_PARAMS,
-  masterGain: 1,
 };
 
 /** A chart at 120 BPM: each default measure is 2 s. */
@@ -160,12 +159,18 @@ describe('describeLoudnessMix', () => {
     expect(describe_()).toBe(describe_());
   });
 
+  it('does not change with #VOLWAV, which applies to the measurement', () => {
+    const louder = chartOf(chart.events, chart.resources.wav);
+    louder.bms.volWAV = 150;
+    const input = inputOf(louder, { 'a.wav': 1, 'b.wav': 1 });
+    expect(describeLoudnessMix(input, planLoudnessMix(input))).toBe(describe_());
+  });
+
   it('changes with what shapes the mix', () => {
     const base = describe_();
     expect(describe_({ tempo: 1.5, playbackRate: 1.5 })).not.toBe(base);
     expect(describe_({ bus: { ...BUS, mode: 'off' } })).not.toBe(base);
     expect(describe_({ bus: { ...BUS, volumes: { key: 0.5, bgm: 1 } } })).not.toBe(base);
-    expect(describe_({ bus: { ...BUS, masterGain: 0.8 } })).not.toBe(base);
     expect(describe_({ wavCmdVolumeMultipliers: new Map([['BB', 0.5]]) })).not.toBe(base);
   });
 });
@@ -177,14 +182,12 @@ describe('snapshotAudioBusSettings', () => {
       getStageEnabled: (stage) => stage !== 'bgm',
       getBusVolume: (channel) => (channel === 'key' ? 0.5 : 1.25),
       getCompressorParams: (compressor) => ({ ...DEFAULT_COMPRESSOR_PARAMS[compressor] }),
-      getMasterGain: () => 0.8,
     });
     expect(settings).toEqual({
       mode: 'legacy',
       stages: { key: true, bgm: false, master: true },
       volumes: { key: 0.5, bgm: 1.25 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
-      masterGain: 0.8,
     });
   });
 });

@@ -601,7 +601,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
             each chart plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping its
             true peak at −3 dBTP or lower and boosting by +12 dB at most. A chart is analyzed once, as it loads, and the
             result is kept in this browser; <strong>Play without analysis</strong> skips the wait and plays at the usual
-            volume. The gain stays the same for the whole play, and system sounds keep their volume.
+            volume. The gain stays the same for the whole play, and system sounds keep their volume. It takes precedence
+            over <strong>Bemuse ReplayGain</strong>: a Bemuse server song plays at the same level whether that is on or
+            off.
           </dd>
           <dt>Compressor</dt>
           <dd>

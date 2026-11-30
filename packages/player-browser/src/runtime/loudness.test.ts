@@ -4,6 +4,7 @@ import {
   calculateNormalizationGain,
   encodeStereoF32LE,
   LOUDNESS_POLICY,
+  offsetLoudnessMeasurement,
   parseLoudnormLog,
   resolveNormalizationGainDb,
   type StereoPCMSource,
@@ -48,6 +49,36 @@ function stereoBuffer(left: number[], right: number[], sampleRate = 48_000): Ste
   const channels = [Float32Array.from(left), Float32Array.from(right)];
   return { numberOfChannels: 2, sampleRate, length: left.length, getChannelData: (channel) => channels[channel]! };
 }
+
+describe('offsetLoudnessMeasurement', () => {
+  it('moves the loudness and the true peak by the gain in dB', () => {
+    const moved = offsetLoudnessMeasurement({ integratedLufs: -10, truePeakDbtp: -1 }, 0.5);
+    expect(moved!.integratedLufs).toBeCloseTo(-10 - 6.0206, 4);
+    expect(moved!.truePeakDbtp).toBeCloseTo(-1 - 6.0206, 4);
+    expect(offsetLoudnessMeasurement({ integratedLufs: -10, truePeakDbtp: -1 }, 1)).toEqual({
+      integratedLufs: -10,
+      truePeakDbtp: -1,
+    });
+  });
+
+  it('has no measurement for a gain that silences the mix', () => {
+    for (const gain of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(offsetLoudnessMeasurement({ integratedLufs: -10, truePeakDbtp: -1 }, gain)).toBeUndefined();
+    }
+  });
+
+  it('leaves the normalized level where it would be without #VOLWAV, until a cap binds', () => {
+    const measured = { integratedLufs: -20, truePeakDbtp: -12 };
+    const db = (gain: number) => 20 * Math.log10(gain);
+    // At #VOLWAV 100 the mix goes up 2 dB; at #VOLWAV 50 it goes up 6 dB more, to the same -18 LUFS.
+    expect(db(calculateNormalizationGain(true, offsetLoudnessMeasurement(measured, 1)))).toBeCloseTo(2, 6);
+    const half = calculateNormalizationGain(true, offsetLoudnessMeasurement(measured, 0.5));
+    expect(measured.integratedLufs + db(0.5) + db(half)).toBeCloseTo(-18, 6);
+    // At #VOLWAV 25 the +12 dB cap binds, so the chart stays under the target.
+    const quarter = calculateNormalizationGain(true, offsetLoudnessMeasurement(measured, 0.25));
+    expect(db(quarter)).toBeCloseTo(12, 6);
+  });
+});
 
 describe('encodeStereoF32LE', () => {
   it('interleaves left and right as little-endian floats', () => {

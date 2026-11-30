@@ -26,6 +26,8 @@ function inputOf(): LoudnessMixInput {
     { measure: 0, channel: '11', position: [2, 4], value: 'BB' },
   ];
   chart.resources.wav = { AA: 'bgm.wav', BB: 'key.wav' };
+  // `#VOLWAV` 80 is not rendered: the analysis measures before it and applies it to the measurement.
+  chart.bms.volWAV = 80;
   return {
     chart,
     resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
@@ -41,12 +43,11 @@ function inputOf(): LoudnessMixInput {
       stages: { key: true, bgm: true, master: true },
       volumes: { key: 1, bgm: 1 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
-      masterGain: 0.8,
     },
   };
 }
 
-test('renders the AUTO play mix through the play bus, before the master volume', async () => {
+test('renders the AUTO play mix through the play bus, before #VOLWAV and the master volume', async () => {
   const volume = getMasterVolume();
   setMasterVolume(0.25);
   try {
@@ -59,7 +60,7 @@ test('renders the AUTO play mix through the play bus, before the master volume',
     expect(rendered.numberOfChannels).toBe(2);
     expect(rendered.length).toBe(96_000);
     const left = rendered.getChannelData(0);
-    const level = (bgm: number, key: number) => (bgm + key) * MIXER_HEADROOM_GAIN_LINEAR * 0.8;
+    const level = (bgm: number, key: number) => (bgm + key) * MIXER_HEADROOM_GAIN_LINEAR;
     // BGM alone, then one keysound on top: the retrigger cut the first, so there are never two.
     expect(left[12_000]).toBeCloseTo(level(0.5, 0), 4);
     expect(left[36_000]).toBeCloseTo(level(0.5, 0.25), 4);
@@ -81,6 +82,6 @@ test('renders at the play tempo', async () => {
   expect(rendered.length).toBe(48_000);
   // The first keysound starts at 0.25 s of output.
   const left = rendered.getChannelData(0);
-  expect(left[6_000]).toBeCloseTo(0.5 * MIXER_HEADROOM_GAIN_LINEAR * 0.8, 4);
-  expect(left[18_000]).toBeCloseTo(0.75 * MIXER_HEADROOM_GAIN_LINEAR * 0.8, 4);
+  expect(left[6_000]).toBeCloseTo(0.5 * MIXER_HEADROOM_GAIN_LINEAR, 4);
+  expect(left[18_000]).toBeCloseTo(0.75 * MIXER_HEADROOM_GAIN_LINEAR, 4);
 });

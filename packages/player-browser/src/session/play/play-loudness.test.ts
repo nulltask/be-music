@@ -42,7 +42,6 @@ function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }): LoudnessMi
       stages: { key: true, bgm: true, master: true },
       volumes: { key: 1, bgm: 1 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
-      masterGain: 1,
     },
   };
 }
@@ -128,6 +127,15 @@ describe('analyzePlayLoudness', () => {
     expect(status.seen).toEqual(['analyzing', 'ready']);
     await Promise.resolve();
     expect(await h.store.get('mix')).toMatchObject({ integratedLufs: -10, truePeakDbtp: -0.5, durationSeconds: 1 });
+  });
+
+  it("works the gain out for the play's #VOLWAV from one measurement taken before it", async () => {
+    const h = harness({ integratedLufs: -24, truePeakDbtp: -12 });
+    // Measured once at #VOLWAV 100, then kept: at #VOLWAV 50 the same record needs 6 dB more.
+    expect(await analyzePlayLoudness(inputOf(), { deps: h.deps }).settled).toBeCloseTo(10 ** (6 / 20));
+    const half = await analyzePlayLoudness(inputOf(), { deps: h.deps, chartGain: 0.5 }).settled;
+    expect(half).toBeCloseTo(10 ** (12 / 20));
+    expect(h.calls).toEqual(['render', 'measure']);
   });
 
   it('measures again when the kept record is stale or broken', async () => {
