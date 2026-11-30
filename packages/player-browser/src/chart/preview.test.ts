@@ -88,6 +88,7 @@ function makePreviewAudioMocks(): { audioContext: AudioContext; output: AudioNod
         cancelScheduledValues: vi.fn(),
         setValueAtTime: vi.fn(),
         linearRampToValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
       },
     }) as unknown as GainNode;
   const audioContext = {
@@ -363,6 +364,75 @@ describe('ChartPreviewEngine', () => {
       );
       expect(gains[index]!.linearRampToValueAtTime).toHaveBeenCalledWith(0, 10);
     }
+  });
+});
+
+describe('ChartPreviewEngine.focus with a #PREVIEW file', () => {
+  /** A chart of the track in `song/` naming `preview`, at `#VOLWAV` `volWAV`. */
+  function trackChart(id: string, preview: string, volWAV?: number): ChartPreviewTarget {
+    const chart = makeBMSChart(preview);
+    if (volWAV !== undefined) chart.bms.volWAV = volWAV;
+    const target = makePreviewTarget(chart);
+    return { ...target, chart: { ...target.chart, id, chartPath: `song/${id}.bms` } };
+  }
+
+  function silentPreviewMocks() {
+    const mocks = makePreviewAudioMocks();
+    // A buffer with no channels: no leading silence to skip.
+    vi.mocked(mocks.audioContext.decodeAudioData).mockResolvedValue({
+      duration: 5,
+      length: 0,
+      numberOfChannels: 0,
+      sampleRate: 44_100,
+    } as AudioBuffer);
+    return mocks;
+  }
+
+  test('keeps the preview playing for another chart naming the same file, at its level', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.focus(trackChart('hyper', 'PREVIEW.OGG', 50));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.stop).not.toHaveBeenCalled();
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(1);
+    const gain = vi.mocked(audioContext.createGain).mock.results[0]!.value as GainNode;
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(
+      resolveChartPreviewLevel(trackChart('x', 'p', 50).chart.chart),
+      0,
+      expect.any(Number),
+    );
+  });
+
+  test('starts over for another file, and for the same file after a stop', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.focus(trackChart('another', 'other.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    expect(sources[0]!.stop).toHaveBeenCalled();
+
+    engine.stop();
+    engine.focus(trackChart('hyper', 'other.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(3));
+  });
+
+  test('keeps a preview still loading for another chart naming the same file', async () => {
+    const { audioContext, output, sources } = silentPreviewMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 50 });
+
+    engine.focus(trackChart('normal', 'preview.ogg'));
+    engine.focus(trackChart('hyper', 'preview.ogg'));
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(sources).toHaveLength(1);
+    expect(audioContext.decodeAudioData).toHaveBeenCalledTimes(1);
   });
 });
 
