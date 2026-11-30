@@ -170,6 +170,14 @@ export function resolveLoudnessMixFrames(plan: Pick<LoudnessMixPlan, 'endSeconds
   return frames;
 }
 
+/**
+ * How far ahead of the render the mix's sounds are queued, and how often the render stops to queue more. A sound queued
+ * long before it plays costs the render on every quantum until then, so queueing the whole chart at once grows with the
+ * square of its length; the play's engine also queues only a little ahead.
+ */
+const RENDER_QUEUE_AHEAD_SECONDS = 2;
+const RENDER_QUEUE_INTERVAL_SECONDS = 1;
+
 const round = (value: number): number => Math.round(value * 1e6) / 1e6;
 
 /**
@@ -230,9 +238,33 @@ export async function renderLoudnessMix(input: LoudnessMixInput, plan: LoudnessM
   try {
     session.start();
     // In time order, as the engine queues them: a retrigger cuts the voice before it, a volume change applies to the
-    // voices from its time on.
-    for (const sound of plan.sounds) session.scheduleEventAt(sound.event, sound.outputSeconds);
-    return await context.startRendering();
+    // voices from its time on. The render stops every interval to queue what falls due before it is ahead again.
+    let next = 0;
+    const queueUntil = (seconds: number): void => {
+      for (; next < plan.sounds.length && plan.sounds[next]!.outputSeconds < seconds; next += 1) {
+        const sound = plan.sounds[next]!;
+        session.scheduleEventAt(sound.event, sound.outputSeconds);
+      }
+    };
+    queueUntil(RENDER_QUEUE_AHEAD_SECONDS);
+    // A stop must fall inside the render, a quantum (128 frames) from its end at the latest.
+    const lastStopSeconds = (frames - 128) / LOUDNESS_ANALYSIS_SAMPLE_RATE;
+    const stops: Promise<void>[] = [];
+    for (let at = RENDER_QUEUE_INTERVAL_SECONDS; at < lastStopSeconds; at += RENDER_QUEUE_INTERVAL_SECONDS) {
+      const stopAt = at;
+      stops.push(
+        context.suspend(stopAt).then(() => {
+          queueUntil(stopAt + RENDER_QUEUE_AHEAD_SECONDS);
+          return context.resume();
+        }),
+      );
+    }
+    // A stop that failed left sounds unqueued: the mix is not the play's, so the render fails.
+    const queued = Promise.all(stops);
+    queued.catch(() => undefined);
+    const rendered = await context.startRendering();
+    await queued;
+    return rendered;
   } finally {
     void session.dispose();
     bus.dispose();

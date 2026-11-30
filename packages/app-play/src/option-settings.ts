@@ -2,7 +2,7 @@
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
 
-import type { TunableCompressor } from '@be-music/player-browser/audio';
+import { LOUDNESS_OFFSET_MAX_DB, type TunableCompressor } from '@be-music/player-browser/audio';
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -74,8 +74,8 @@ export interface OptionSettings {
   autoPlay: boolean;
   autoPauseOnBlur: boolean;
   showFPS: boolean;
-  peakGain: boolean;
   loudnessNormalization: boolean;
+  loudnessOffsetDb: number;
   compressor: boolean;
   compressorKey: boolean;
   compressorBGM: boolean;
@@ -370,8 +370,14 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   }
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
-  assign(settings, 'peakGain', booleanOf(raw.peakGain));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
+  if (
+    typeof raw.loudnessOffsetDb === 'number' &&
+    Number.isFinite(raw.loudnessOffsetDb) &&
+    Math.abs(raw.loudnessOffsetDb) <= LOUDNESS_OFFSET_MAX_DB
+  ) {
+    settings.loudnessOffsetDb = raw.loudnessOffsetDb;
+  }
   assign(settings, 'compressor', booleanOf(raw.compressor));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
@@ -725,8 +731,8 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('autoPlay');
   assignState('autoPauseOnBlur');
   assignState('showFPS');
-  assignState('peakGain');
   assignState('loudnessNormalization');
+  assignState('loudnessOffsetDb');
   assignState('compressor');
   assignState('compressorKey');
   assignState('compressorBGM');
@@ -912,8 +918,8 @@ export function captureOptionSettings(
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
     showFPS: state.showFPS,
-    peakGain: state.peakGain,
     loudnessNormalization: state.loudnessNormalization,
+    loudnessOffsetDb: state.loudnessOffsetDb,
     compressor: state.compressor,
     compressorKey: state.compressorKey,
     compressorBGM: state.compressorBGM,

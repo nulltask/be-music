@@ -84,8 +84,8 @@ function gui(changes: Partial<PlaySceneGUIState> = {}): PlaySceneGUIState {
     hiSpeed: 2.5,
     keyVolume: 80,
     bgmVolume: 60,
-    peakGain: false,
     loudnessNormalization: false,
+    loudnessOffsetDb: 0,
     compressor: true,
     compressorKey: true,
     compressorBGM: false,
@@ -236,13 +236,19 @@ describe('resolvePlaySceneOptions: a single play', () => {
     });
   });
 
-  test('passes peak gain only when the Options dialog turned it on', () => {
-    expect(resolvePlaySceneOptions(input()).settings.peakGain).toBeUndefined();
-    expect(resolvePlaySceneOptions(input({ guiState: gui({ peakGain: true }) })).settings.peakGain).toBe(true);
+  test('passes loudness normalization only when the Options dialog turned it on', () => {
     expect(resolvePlaySceneOptions(input()).settings.loudnessNormalization).toBeUndefined();
     expect(
       resolvePlaySceneOptions(input({ guiState: gui({ loudnessNormalization: true }) })).settings.loudnessNormalization,
     ).toBe(true);
+  });
+
+  test('passes the loudness offset only with loudness normalization on and the offset moved', () => {
+    const offsetOf = (state: Partial<PlaySceneGUIState>) =>
+      resolvePlaySceneOptions(input({ guiState: gui(state) })).settings.loudnessOffsetDb;
+    expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 6 })).toBe(6);
+    expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 0 })).toBeUndefined();
+    expect(offsetOf({ loudnessNormalization: false, loudnessOffsetDb: 6 })).toBeUndefined();
   });
 
   test('bypasses the stored percentage when disabled but preserves replay tempo', () => {

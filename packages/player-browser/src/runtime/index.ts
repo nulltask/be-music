@@ -23,6 +23,8 @@ export {
   type LoudnessCacheRecord,
   type LoudnessMeasurementStore,
 } from './loudness-cache.ts';
+// The range of `PlaySessionOptions.loudnessOffsetDb`, for a settings UI.
+export { LOUDNESS_OFFSET_MAX_DB } from './loudness.ts';
 // The platform audio session (`navigator.audioSession`) — distinct from the internal engine `WebAudioSession` noted above.
 export * from './system-audio-session.ts';
 

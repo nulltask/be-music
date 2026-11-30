@@ -57,7 +57,7 @@ function inputOf(samples: Record<string, AudioBuffer>, overrides: Partial<Loudne
   };
 }
 
-async function identityOf(input: LoudnessMixInput, analyzer = 'loudnorm-v1/test') {
+async function identityOf(input: LoudnessMixInput, analyzer = 'ebur128-v1/test') {
   return resolveLoudnessCacheIdentity(input, planLoudnessMix(input), analyzer);
 }
 
@@ -101,7 +101,7 @@ describe('resolveLoudnessCacheIdentity', () => {
   it('changes with the analyzer and with the chart', async () => {
     const input = inputOf({ 'bgm.wav': bgm, 'key.wav': key });
     const first = await identityOf(input);
-    expect((await identityOf(input, 'loudnorm-v1/other-core')).key).not.toBe(first.key);
+    expect((await identityOf(input, 'ebur128-v1/other-core')).key).not.toBe(first.key);
     const json = chart();
     json.events[1] = { ...json.events[1]!, position: [3, 4] };
     expect((await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }, { chart: json }))).key).not.toBe(first.key);

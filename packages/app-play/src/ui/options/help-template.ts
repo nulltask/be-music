@@ -593,8 +593,6 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>The volume of the chart's background sounds.</dd>
           <dt>Play in silent mode</dt>
           <dd>Plays sound with an iPhone's silent switch on (where the browser allows it).</dd>
-          <dt>Peak gain (next play)</dt>
-          <dd>From the next play, raises the volume so the loudest peak is near −3 dBFS.</dd>
           <dt>Loudness normalization (next play)</dt>
           <dd>
             Adjusts perceived loudness across charts. The first play may require loudness analysis. From the next play,
@@ -604,6 +602,13 @@ export const OPTIONS_HELP_TEMPLATE = html`
             volume. The gain stays the same for the whole play, and system sounds keep their volume. It takes precedence
             over <strong>Bemuse ReplayGain</strong>: a Bemuse server song plays at the same level whether that is on or
             off.
+          </dd>
+          <dt>Loudness offset (dB)</dt>
+          <dd>
+            With loudness normalization on, raises or lowers the level it aims at, from −12 to +12 dB: at +6 charts play
+            at about −12 LUFS. Most charts are mastered louder than −18 LUFS, so normalization usually turns them down;
+            raise this to keep them louder. The −3 dBTP peak ceiling and the +12 dB boost cap still apply, so a loud
+            chart may come up by less. It changes no measurement, so no chart is analyzed again.
           </dd>
           <dt>Compressor</dt>
           <dd>
