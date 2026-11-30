@@ -9,6 +9,7 @@
 
 - [Audio, BGA, recording](#audio-bga-recording)
   - [音声出力](#音声出力)
+  - [音量の正規化](#音量の正規化)
   - [BGA の描画](#bga-の描画)
   - [録画とリザルト](#録画とリザルト)
   - [Leaderboard への送信](#leaderboard-への送信)
@@ -29,6 +30,32 @@
 - `?compressor=legacy` は比較用に旧 single-compressor 構成を維持します。
 - `?compressor=off` は player で compressor construction を無効化します。
 - beatoraja theme audio は Lua `main_state.audio_play` / `audio_loop` call、select BGM、navigation system sound、decide BGM、result jingle に同じ browser bundle lookup を使います。
+
+### 音量の正規化
+
+**Options → Audio → Loudness normalization (next play)**（`PlaySessionOptions.loudnessNormalization`、既定はオフ）は、譜面ごとに 1 つの固定ゲインで鳴らし、マスタリングの音量が異なる譜面どうしの聴感上の音量をそろえます。ReplayGain 2.0 にならい、譜面の AUTO プレイのミックスが −18 LUFS になるゲインを使います。これは Be-Music 独自の機能で、方針も Be-Music が決めたものです。プレイ中のサンプルが解析の想定どおりの時刻に鳴るとは限らないため、ミックスのトゥルーピークを −3 dBTP 以下に抑えます。上げ幅は最大 +12 dB です。
+
+```mermaid
+flowchart TD
+    A[サンプルのデコード完了] --> B{正規化 ON?}
+    B -- いいえ --> U[ゲイン 1]
+    B -- はい --> C[AUTO プレイのミックスを計画]
+    C --> D{保存済みの測定値?}
+    D -- あり --> G[ゲインを計算]
+    D -- なし --> E[オフラインでレンダリング]
+    E --> F[loudnorm で測定]
+    F -- 測定成功 --> K[測定値を保存] --> G
+    F -- 失敗 --> U
+    E -- 失敗 --> U
+    G --> S[譜面の開始前に設定]
+    U --> S
+```
+
+- 解析用のミックスは、プレイと同じ音声経路で作ります。`runtime/loudness-render.ts` が、譜面のサンプルトリガー（BGM と全レーンのキー音。不可視ノーツは除き、LR2 のテンポ反転以降は鳴らさない）と `#xxx97` / `#xxx98` の音量変化を、プレイのテンポで並べます。それを `WebAudioSession` が、プレイと同じように組んだ音声バス（コンプレッサーのモード・段・パラメーター、バスの音量、`#VOLWAV`）に流します。どちらもステレオ 48 kHz の `OfflineAudioContext` 上で動くので、ルーティング、`#WAVCMD` / `#EXWAV` のゲイン、同じスロットの再発音、bmson のスライス、LRX のボイスはプレイと同じです。ミックスは最後のサンプルが鳴り終わるところまでです。
+- ミックスは、ffmpeg.wasm の `loudnorm` が 32 ビット浮動小数点の raw PCM（`-f f32le`、クランプなし）として測ります。読むのは入力側の統計（`input_i`、`input_tp`）だけで、正規化された出力は null muxer に捨てます。測定はページに 1 つの ffmpeg.wasm インスタンスで、BGA の transcode の後ろに並んで動きます（`media/ffmpeg-instance.ts`）。core は `@ffmpeg/core` 0.12.10（FFmpeg 5.1.4）です。その `loudnorm` が BS.1770-5 の全要件を満たすかは検証されていないため、完全準拠はうたいません。正弦波、ピンクノイズ、長い無音区間、サンプル間ピーク、フルスケールを超えるサンプルでは、ネイティブの FFmpeg 9.1 と 0.01 LU / 0.01 dB まで一致しました。400 ms より短いミックス、無音のミックス、PCM が 96 MiB（約 4 分 22 秒）を超えるミックス、デコードできなかったサンプルを含むミックスは測定せず、ゲイン 1 で鳴らします。
+- 測定値は、解析器とミックスのバージョン、ミックスの音と設定、鳴らす各サンプルのデコード済み PCM から求めた SHA-256 をキーに保存します。そのため、同じ名前でもファイルが変われば測り直します。Web プレイヤーは IndexedDB（`be-music-loudness`、`configureLoudnessMeasurementStore` 経由）に保存します。保存するのは測定値だけで、目標値、ピーク上限、上げ幅の上限、マスター音量はキーに含めません。失敗した測定は保存せず、同じミックスは 5 分間測り直しません。
+- 譜面は解析を最大 15 秒待ちます。その間、プレイは **音量を解析中…** と **解析せずにプレイ**（`PlayScene.skipLoudnessAnalysis`）を表示します。待ちが上限に達したとき、スキップしたとき、何かが失敗したときは、ゲイン 1 で鳴らします。ffmpeg で始まった測定は最後まで走り、次のプレイのために保存します。まだ順番待ちの測定は捨てるので、プレイ中に解析が始まることはありません。
+- ゲインは、バスの master-gain 段（全コンプレッサーの後、録音タップの前）で `#VOLWAV` に掛け合わせます。録音には正規化後のミックスが入ります。ゲインは譜面の開始前に一度だけ設定し、プレイ中は変わりません。システム音、選曲画面の BGM、試聴の音量は変わりません。NONSTOP コース、小節を選んだ PRACTICE、LR2 の SILENT は、解析がミックスを再現できないため解析しません。
 
 ### BGA の描画
 

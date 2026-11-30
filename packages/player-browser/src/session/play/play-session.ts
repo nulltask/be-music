@@ -80,6 +80,7 @@ import {
   openPlayAudio,
   prepareBGA,
 } from './play-media.ts';
+import { startPlayLoudnessAnalysis } from './play-loudness.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -252,8 +253,10 @@ export class PlaySession extends PlaySessionState {
       log.warn('BGA preload failed; continuing without it', error);
       this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
     });
-    // The ghost's replay is read and simulated while the BGA loads; the chart waits for both.
-    return Promise.all([this.bgaReadyPromise, prepareGhost(this)]).then(() => undefined);
+    // The loudness analysis renders and measures the mix meanwhile (normalization on); the chart waits for its gain.
+    this.loudness = startPlayLoudnessAnalysis(this);
+    // The ghost's replay is read and simulated while the BGA loads; the chart waits for all of them.
+    return Promise.all([this.bgaReadyPromise, prepareGhost(this), this.loudness?.settled]).then(() => undefined);
   }
 
   /**
@@ -348,6 +351,9 @@ export class PlaySession extends PlaySessionState {
       // `startTime` is consumed by `isIntroPlaying` and `currentSeconds`, both of which work in raw wall-clock units
       // (with `currentSeconds` subtracting `pauseTotal` explicitly), so it MUST stay on `performance.now()`.
       this.startTime = performance.now();
+      // The normalization gain is settled now (the assets gate waited for it) and holds for the whole play.
+      this.loudness?.skip();
+      this.audioBus?.setNormalizationGain(this.loudness?.gain() ?? 1);
       // The chart's clock until the engine's first frame; the engine's audio session schedules a NONSTOP chart's fades.
       if (this.audioContext) this.audioContextStartTime = this.audioContext.currentTime;
       // The engine is prepared already; opening its gate starts chart time and audio together.
@@ -389,6 +395,14 @@ export class PlaySession extends PlaySessionState {
    */
   public seek(seconds: number): Promise<void> {
     return seekPlay(this, seconds);
+  }
+
+  /**
+   * Stops waiting for the loudness analysis: the play plays at unity gain (`PlaySessionOptions.loudnessNormalization`).
+   * Does nothing once the gain is settled.
+   */
+  public skipLoudnessAnalysis(): void {
+    this.loudness?.skip();
   }
 
   /** Whether the play is paused (by Space, {@link requestTogglePause}, or the auto-pause on losing focus). */
@@ -591,6 +605,7 @@ export class PlaySession extends PlaySessionState {
   public dispose(options: PlayDisposeOptions = {}): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.loudness?.skip();
     this.detachInput();
     this.stopPlay(options);
     this.lrxBGA?.dispose();

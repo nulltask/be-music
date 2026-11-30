@@ -9,6 +9,7 @@
 
 - [Audio, BGA, and recording](#audio-bga-and-recording)
   - [Audio output](#audio-output)
+  - [Loudness normalization](#loudness-normalization)
   - [BGA rendering](#bga-rendering)
   - [Recording and results](#recording-and-results)
   - [Leaderboard submissions](#leaderboard-submissions)
@@ -29,6 +30,32 @@ Chart preview and gameplay use Web Audio.
 - `?compressor=legacy` keeps the old single-compressor shape for comparison.
 - `?compressor=off` disables compressor construction in the player.
 - beatoraja theme audio uses the same browser bundle lookup for Lua `main_state.audio_play` / `audio_loop` calls, select BGM, navigation system sounds, decide BGM, and result jingles.
+
+### Loudness normalization
+
+**Options → Audio → Loudness normalization (next play)** (`PlaySessionOptions.loudnessNormalization`, off by default) plays each chart at one fixed gain, so charts mastered at different levels sound about as loud. It follows ReplayGain 2.0: the gain brings the chart's AUTO play mix to −18 LUFS. This is a Be-Music feature, and its policy is Be-Music's own: the gain also keeps the mix's true peak at −3 dBTP or lower, because the samples in play do not always start exactly when the analysis assumed, and it boosts by +12 dB at most.
+
+```mermaid
+flowchart TD
+    A[Samples decoded] --> B{Normalization on?}
+    B -- No --> U[Gain 1]
+    B -- Yes --> C[Plan the AUTO play mix]
+    C --> D{Kept measurement?}
+    D -- Yes --> G[Compute the gain]
+    D -- No --> E[Render offline]
+    E --> F[Measure with loudnorm]
+    F -- Measured --> K[Keep the measurement] --> G
+    F -- Failed --> U
+    E -- Failed --> U
+    G --> S[Set before the chart starts]
+    U --> S
+```
+
+- The analysis mix is the play's own audio path. `runtime/loudness-render.ts` queues the chart's sample triggers (BGM and every lane's keysound, invisible notes left out, nothing past an LR2 tempo reversal) and its `#xxx97` / `#xxx98` volume changes at the play's tempo. A `WebAudioSession` sounds them through an audio bus built like the play's: the same compressor mode, stages, parameters, bus volumes and `#VOLWAV`. Both run in a stereo 48 kHz `OfflineAudioContext`, so routing, `#WAVCMD` / `#EXWAV` gains, monophonic retriggers, bmson slices and LRX voices are those of the play. The mix ends when its last sample has rung out.
+- ffmpeg.wasm's `loudnorm` measures the mix as raw 32-bit float PCM (`-f f32le`, nothing clamped). Only its input statistics (`input_i`, `input_tp`) are read; its normalized output goes to the null muxer. The measurement runs on the page's one ffmpeg.wasm instance, queued behind any BGA transcode (`media/ffmpeg-instance.ts`). The core is `@ffmpeg/core` 0.12.10 (FFmpeg 5.1.4). Nobody has checked its `loudnorm` against every requirement of BS.1770-5, so Be-Music does not claim full compliance. On sine, pink noise, long silent gaps, inter-sample peaks and samples above full scale, it matched a native FFmpeg 9.1 to 0.01 LU and 0.01 dB. A mix shorter than 400 ms, a silent mix, a mix over 96 MiB of PCM (about 4 min 22 s), or a mix whose samples did not all decode plays at unity and is not measured.
+- Measurements are kept under a SHA-256 of the analyzer and mix versions, the mix's sounds and settings, and each played sample's decoded PCM, so a changed file measures again even under the same name. The web player keeps them in IndexedDB (`be-music-loudness`, through `configureLoudnessMeasurementStore`). Only measured values are kept: the target, the ceiling, the boost cap and the master volume are not part of the key. A failed measurement is not kept, and the same mix is not tried again for five minutes.
+- The chart waits for the analysis for at most 15 s. Meanwhile the play shows **Analyzing loudness…** with **Play without analysis** (`PlayScene.skipLoudnessAnalysis`). Past the wait, when skipped, or on any failure, the play plays at unity. A measurement ffmpeg has already started still finishes and is kept for the next play. One still queued is dropped, so no analysis starts during play.
+- The gain multiplies `#VOLWAV` at the bus's master-gain stage, after every compressor and before the recording tap (a recording captures the normalized mix). It is set once before the chart starts and never changes during the play. System sounds, the select BGM and previews keep their level. A NONSTOP course, a PRACTICE play of picked bars and LR2 SILENT run no analysis, because the analysis does not reproduce their mix.
 
 ### BGA rendering
 

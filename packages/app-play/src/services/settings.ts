@@ -236,6 +236,8 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     playInSilentMode: readPlayInSilentMode(storage),
     // Peak gain is off until the Options dialog turns it on. The choice is remembered with the other Options dialog settings.
     peakGain: optionDefault('peakGain'),
+    // Loudness normalization is off until the Options dialog turns it on, so a play loads and sounds as before.
+    loudnessNormalization: optionDefault('loudnessNormalization'),
     compressor: optionDefault('compressorEnabled'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
