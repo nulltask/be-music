@@ -1,30 +1,21 @@
 /**
  * A play's loudness normalization (`PlaySessionOptions.loudnessNormalization`): while the play loads, finds the gain
  * that brings its AUTO play mix to the target — from a kept measurement, or by rendering the mix offline and measuring
- * it with ffmpeg.wasm — within a time limit, and settles on unity whenever it cannot. The chart starts once the gain is
- * settled, and the gain stays for the whole play.
+ * it (`runtime/loudness-meter.ts`) — within a time limit, and settles on unity whenever it cannot. The chart starts once
+ * the gain is settled, and the gain stays for the whole play.
  *
  * Several plays of the same mix share one measurement (single flight); a mix whose measurement failed is not measured
- * again for a while in this page. A measurement that has started in ffmpeg finishes and is kept even when its play
- * stopped waiting; one still queued behind another ffmpeg job is dropped.
+ * again for a while in this page. A measurement finishes and is kept even when its play stopped waiting.
  */
 import { logger } from '../../logger.ts';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
-import {
-  LoudnessMeasurementCancelledError,
-  LOUDNESS_ANALYZER_VERSION,
-  measureLoudness,
-  prepareLoudnessMeasurement,
-} from '../../media/loudness-measure.ts';
+import { LOUDNESS_ANALYZER_VERSION } from '../../runtime/loudness-meter.ts';
 import {
   calculateNormalizationGain,
   clampLoudnessOffsetDb,
-  encodeStereoF32LE,
   explainNormalizationGain,
   offsetLoudnessMeasurement,
-  LOUDNESS_ANALYSIS_SAMPLE_RATE,
   type LoudnessMeasurement,
-  type StereoPCMSource,
 } from '../../runtime/loudness.ts';
 import {
   createLoudnessCacheRecord,
@@ -35,8 +26,8 @@ import {
   type LoudnessMeasurementStore,
 } from '../../runtime/loudness-cache.ts';
 import {
+  measureLoudnessMix,
   planLoudnessMix,
-  renderLoudnessMix,
   resolveLoudnessMixFrames,
   snapshotAudioBusSettings,
   type LoudnessMixInput,
@@ -56,17 +47,13 @@ export type PlayLoudnessStatus = 'analyzing' | 'ready' | 'fallback';
 
 /** How long the chart waits for the analysis by default. */
 export const DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS = 15_000;
-/** How long ffmpeg may run one measurement. */
-export const LOUDNESS_MEASURE_TIMEOUT_MS = 30_000;
 /** How long a mix whose measurement failed is left alone before it is tried again. */
 export const LOUDNESS_FAILURE_BACKOFF_MS: number = 5 * 60_000;
 
 /** What the analysis runs on; tests replace parts of it. */
 export interface PlayLoudnessDeps {
-  render(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<StereoPCMSource>;
-  measure(pcm: Uint8Array, options: { timeoutMs: number; isCancelled: () => boolean }): Promise<LoudnessMeasurement>;
-  /** Gets {@link measure} ready (loads ffmpeg) while the mix renders. */
-  prepareMeasure(): void;
+  /** Renders the mix and measures it. */
+  measure(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<LoudnessMeasurement>;
   identity(input: LoudnessMixInput, plan: LoudnessMixPlan, analyzerVersion: string): Promise<LoudnessCacheIdentity>;
   store(): LoudnessMeasurementStore;
   now(): number;
@@ -75,9 +62,7 @@ export interface PlayLoudnessDeps {
 }
 
 const DEFAULT_DEPS: PlayLoudnessDeps = {
-  render: renderLoudnessMix,
-  measure: measureLoudness,
-  prepareMeasure: () => prepareLoudnessMeasurement(),
+  measure: measureLoudnessMix,
   identity: resolveLoudnessCacheIdentity,
   store: loudnessMeasurementStore,
   now: () => Date.now(),
@@ -107,7 +92,7 @@ export interface PlayLoudnessAnalysis {
   readonly settled: Promise<number>;
   /** The settled gain; 1 until then. */
   gain(): number;
-  /** Stops waiting: the play plays at unity. A measurement ffmpeg has started still finishes and is kept. */
+  /** Stops waiting: the play plays at unity. A measurement under way still finishes and is kept. */
   skip(): void;
 }
 
@@ -133,8 +118,8 @@ type LoudnessFallbackReason = 'wait limit' | 'skipped' | 'failed' | 'failed rece
 
 /**
  * Starts the analysis of the play `input` describes (see the module comment). Each step is logged under the
- * `loudness` scope at info level (the browser's console shows it by default): the plan, the cache lookup, the render
- * and the measurement with their times, and the settled gain with how it came out of the measurement.
+ * `loudness` scope at info level (the browser's console shows it by default): the plan, the cache lookup, the
+ * measurement with its time, and the settled gain with how it came out of the measurement.
  */
 export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudnessOptions = {}): PlayLoudnessAnalysis {
   const deps: PlayLoudnessDeps = { ...DEFAULT_DEPS, ...options.deps };
@@ -191,28 +176,14 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
     identity: LoudnessCacheIdentity | undefined,
   ): Promise<LoudnessMeasurement> => {
     const job = (async () => {
-      const renderStartedAt = deps.now();
-      // ffmpeg loads beside the render, so the measurement starts as soon as the mix is ready.
-      deps.prepareMeasure();
-      let rendered: StereoPCMSource | undefined = await deps.render(input, plan);
-      const pcm = encodeStereoF32LE(rendered);
-      const durationSeconds = rendered.length / LOUDNESS_ANALYSIS_SAMPLE_RATE;
-      rendered = undefined;
-      const measureStartedAt = deps.now();
-      log.info('mix rendered', {
-        seconds: logNumber(durationSeconds),
-        pcmMiB: logNumber(pcm.byteLength / (1024 * 1024)),
-        renderMs: measureStartedAt - renderStartedAt,
-      });
-      // Past the wait the play has moved on: a job still queued behind another ffmpeg job does not run.
-      const measurement = await deps.measure(pcm, {
-        timeoutMs: LOUDNESS_MEASURE_TIMEOUT_MS,
-        isCancelled: () => finished,
-      });
+      const startedAt = deps.now();
+      const measurement = await deps.measure(input, plan);
+      const durationSeconds = resolveLoudnessMixFrames(plan) / plan.sampleRate;
       log.info('mix measured', {
+        seconds: logNumber(durationSeconds),
         integratedLufs: logNumber(measurement.integratedLufs),
         truePeakDbtp: logNumber(measurement.truePeakDbtp),
-        measureMs: deps.now() - measureStartedAt,
+        measureMs: deps.now() - startedAt,
         analyzer: LOUDNESS_ANALYZER_VERSION,
       });
       if (identity !== undefined) {
@@ -235,13 +206,9 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
           inFlight.delete(key);
           failedAt.delete(key);
         },
-        (error: unknown) => {
+        () => {
           inFlight.delete(key);
-          if (error instanceof LoudnessMeasurementCancelledError) {
-            log.info('measurement dropped: the play stopped waiting before ffmpeg ran it');
-          } else {
-            failedAt.set(key, deps.now());
-          }
+          failedAt.set(key, deps.now());
         },
       );
     }

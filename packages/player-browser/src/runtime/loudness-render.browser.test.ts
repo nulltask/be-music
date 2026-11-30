@@ -2,13 +2,12 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { expect, test } from 'vite-plus/test';
 import { DEFAULT_COMPRESSOR_PARAMS, MIXER_HEADROOM_GAIN_LINEAR } from './audio-bus.ts';
-import { encodeStereoF32LE } from './loudness.ts';
-import { planLoudnessMix, renderLoudnessMix, type LoudnessMixInput } from './loudness-render.ts';
+import { measureLoudnessMix, planLoudnessMix, renderLoudnessMix, type LoudnessMixInput } from './loudness-render.ts';
 import { getMasterVolume, setMasterVolume } from './master-volume.ts';
 import { decodedSampleKey } from './web-audio-session.ts';
 
 /** A stereo buffer holding `value` for `seconds`. */
-function constantBuffer(value: number, seconds: number, sampleRate = 44_100): AudioBuffer {
+function constantBuffer(value: number, seconds: number, sampleRate = 48_000): AudioBuffer {
   const buffer = new AudioBuffer({ numberOfChannels: 2, length: Math.round(seconds * sampleRate), sampleRate });
   for (let channel = 0; channel < 2; channel += 1) buffer.getChannelData(channel).fill(value);
   return buffer;
@@ -66,9 +65,6 @@ test('renders the AUTO play mix through the play bus, before #VOLWAV and the mas
     expect(left[36_000]).toBeCloseTo(level(0.5, 0.25), 4);
     expect(left[60_000]).toBeCloseTo(level(0.5, 0.25), 4);
     expect(rendered.getChannelData(1)[60_000]).toBeCloseTo(level(0.5, 0.25), 4);
-    // The PCM the measurement reads keeps the same values.
-    const pcm = new DataView(encodeStereoF32LE(rendered).buffer);
-    expect(pcm.getFloat32(60_000 * 8, true)).toBeCloseTo(level(0.5, 0.25), 4);
   } finally {
     setMasterVolume(volume);
   }
@@ -118,13 +114,15 @@ function sineBuffer(level: number, seconds: number): AudioBuffer {
   return buffer;
 }
 
-/** 120 BPM over 31 measures (62 s): a 25 s BGM every 10 measures and a 3 s keysound on every measure. */
-function longInputOf(mode: LoudnessMixInput['bus']['mode']): LoudnessMixInput {
+/** 120 BPM over `count` measures (2 s each): a 25 s BGM every 10 measures and a 3 s keysound on every measure. */
+function longInputOf(mode: LoudnessMixInput['bus']['mode'], count = 31): LoudnessMixInput {
   const input = inputOf();
-  const measures = Array.from({ length: 31 }, (_, index) => index);
+  const measures = Array.from({ length: count }, (_, index) => index);
   input.chart.measures = measures.map((index) => ({ index, length: 1 }));
   input.chart.events = [
-    ...[0, 10, 20].map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
+    ...[0, 10, 20]
+      .filter((measure) => measure < count)
+      .map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
     // The keysound's slot plays monophonically, so each one cuts the one before it across the segments' joins.
     ...measures.map((measure) => ({ measure, channel: '11', position: [1, 4] as [number, number], value: 'BB' })),
   ];
@@ -167,4 +165,15 @@ test('lets the compressors settle before each segment keeps the mix', async () =
   const whole = energy(await renderLoudnessMix(input, plan, { concurrency: 1 }));
   const split = energy(await renderLoudnessMix(input, plan, { concurrency: 4 }));
   expect(Math.abs(10 * Math.log10(split / whole))).toBeLessThan(0.01);
+});
+
+// Two measurements of a mix long enough for two segments: slow where the code is instrumented for coverage.
+test('measures a long mix in segments as it measures it whole', { timeout: 60_000 }, async () => {
+  const input = longInputOf('split', 21);
+  const plan = planLoudnessMix(input);
+  const whole = await measureLoudnessMix(input, plan, { concurrency: 1 });
+  const split = await measureLoudnessMix(input, plan, { concurrency: 4 });
+  expect(Number.isFinite(whole.integratedLufs)).toBe(true);
+  expect(Math.abs(split.integratedLufs - whole.integratedLufs)).toBeLessThan(0.02);
+  expect(Math.abs(split.truePeakDbtp - whole.truePeakDbtp)).toBeLessThan(0.05);
 });

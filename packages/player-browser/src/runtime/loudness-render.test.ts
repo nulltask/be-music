@@ -128,19 +128,46 @@ describe('planLoudnessMix', () => {
   });
 });
 
+describe('planLoudnessMix sample rate', () => {
+  const rated = (duration: number, sampleRate: number) => ({ duration, sampleRate }) as AudioBuffer;
+  const events: BeMusicJSON['events'] = ['AA', 'BB', 'CC'].map((value, index) => ({
+    measure: 0,
+    channel: '01',
+    position: [index, 4] as [number, number],
+    value,
+  }));
+  const chart = chartOf(events, { AA: 'a.wav', BB: 'b.wav', CC: 'c.wav' });
+
+  it('renders at the rate most of its samples decoded at, so none is resampled', () => {
+    const decodedSamples = new Map([
+      [decodedSampleKey('a.wav'), rated(1, 44_100)],
+      [decodedSampleKey('b.wav'), rated(1, 44_100)],
+      [decodedSampleKey('c.wav'), rated(1, 48_000)],
+    ]);
+    expect(planLoudnessMix({ ...inputOf(chart, {}), decodedSamples }).sampleRate).toBe(44_100);
+  });
+
+  it('renders at 48 kHz without a decoded sample', () => {
+    expect(planLoudnessMix(inputOf(chart, {})).sampleRate).toBe(48_000);
+  });
+});
+
 describe('resolveLoudnessMixFrames', () => {
-  it('renders 48 kHz frames for the mix', () => {
-    expect(resolveLoudnessMixFrames({ endSeconds: 1 })).toBe(48_000);
-    expect(resolveLoudnessMixFrames({ endSeconds: 0.4 })).toBe(19_200);
+  it("renders frames at the plan's rate", () => {
+    expect(resolveLoudnessMixFrames({ endSeconds: 1, sampleRate: 48_000 })).toBe(48_000);
+    expect(resolveLoudnessMixFrames({ endSeconds: 0.4, sampleRate: 48_000 })).toBe(19_200);
+    expect(resolveLoudnessMixFrames({ endSeconds: 1, sampleRate: 44_100 })).toBe(44_100);
   });
 
   it('rejects mixes shorter than one gating block, non-finite ones and ones over the budget', () => {
-    expect(() => resolveLoudnessMixFrames({ endSeconds: 0.39 })).toThrow('too short');
-    expect(() => resolveLoudnessMixFrames({ endSeconds: 0 })).toThrow('too short');
-    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.NaN })).toThrow('too short');
-    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.POSITIVE_INFINITY })).toThrow('too short');
-    expect(() => resolveLoudnessMixFrames({ endSeconds: 263 })).toThrow('memory budget');
-    expect(resolveLoudnessMixFrames({ endSeconds: 262 })).toBe(262 * 48_000);
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 0.39, sampleRate: 48_000 })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 0, sampleRate: 48_000 })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.NaN, sampleRate: 48_000 })).toThrow('too short');
+    expect(() => resolveLoudnessMixFrames({ endSeconds: Number.POSITIVE_INFINITY, sampleRate: 48_000 })).toThrow(
+      'too short',
+    );
+    expect(() => resolveLoudnessMixFrames({ endSeconds: 263, sampleRate: 48_000 })).toThrow('memory budget');
+    expect(resolveLoudnessMixFrames({ endSeconds: 262, sampleRate: 48_000 })).toBe(262 * 48_000);
   });
 });
 
@@ -148,18 +175,23 @@ describe('planLoudnessRenderSegments', () => {
   const SECOND = 48_000;
 
   it('renders a mix shorter than two segments in one', () => {
-    expect(planLoudnessRenderSegments(39 * SECOND, 4)).toEqual([{ renderFrom: 0, keepFrom: 0, keepTo: 39 * SECOND }]);
-    expect(planLoudnessRenderSegments(120 * SECOND, 1)).toEqual([{ renderFrom: 0, keepFrom: 0, keepTo: 120 * SECOND }]);
+    expect(planLoudnessRenderSegments(39 * SECOND, 4, SECOND)).toEqual([
+      { renderFrom: 0, keepFrom: 0, keepTo: 39 * SECOND },
+    ]);
+    expect(planLoudnessRenderSegments(120 * SECOND, 1, SECOND)).toEqual([
+      { renderFrom: 0, keepFrom: 0, keepTo: 120 * SECOND },
+    ]);
   });
 
-  it('splits a long mix on quantum boundaries, each segment rendering 2 s before what it keeps', () => {
+  it('splits a long mix on quantum and 100 ms boundaries, each segment rendering 2 s before what it keeps', () => {
     const frames = 100 * SECOND + 77;
-    const segments = planLoudnessRenderSegments(frames, 4);
+    const segments = planLoudnessRenderSegments(frames, 4, SECOND);
     expect(segments).toHaveLength(4);
     expect(segments[0]).toEqual({ renderFrom: 0, keepFrom: 0, keepTo: segments[1]!.keepFrom });
     for (const [index, segment] of segments.entries()) {
       if (index > 0) {
         expect(segment.keepFrom % 128).toBe(0);
+        expect(segment.keepFrom % 4_800).toBe(0);
         expect(segment.renderFrom).toBe(segment.keepFrom - 2 * SECOND);
         expect(segment.keepFrom).toBe(segments[index - 1]!.keepTo);
       }
@@ -168,9 +200,16 @@ describe('planLoudnessRenderSegments', () => {
     expect(segments.at(-1)!.keepTo).toBe(frames);
   });
 
+  it('aligns the segments at 44.1 kHz on its quanta and 100 ms blocks', () => {
+    for (const segment of planLoudnessRenderSegments(200 * 44_100, 4, 44_100)) {
+      expect(segment.keepFrom % 128).toBe(0);
+      expect(segment.keepFrom % 4_410).toBe(0);
+    }
+  });
+
   it('keeps every segment at 20 s or longer', () => {
-    expect(planLoudnessRenderSegments(59 * SECOND, 4)).toHaveLength(2);
-    expect(planLoudnessRenderSegments(60 * SECOND, 4)).toHaveLength(3);
+    expect(planLoudnessRenderSegments(59 * SECOND, 4, SECOND)).toHaveLength(2);
+    expect(planLoudnessRenderSegments(60 * SECOND, 4, SECOND)).toHaveLength(3);
   });
 });
 
