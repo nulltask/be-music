@@ -112,6 +112,11 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
    */
   loudnessNormalization: boolean;
+  /**
+   * With loudness normalization on, how many dB the next play moves its target, −12 to +12 (0 by default,
+   * `PlaySessionOptions.loudnessOffsetDb`). Remembered with the other Options dialog settings.
+   */
+  loudnessOffsetDb: number;
   compressor: boolean;
   compressorKey: boolean;
   compressorBGM: boolean;

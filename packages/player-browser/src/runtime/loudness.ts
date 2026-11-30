@@ -31,6 +31,18 @@ export const LOUDNESS_POLICY = {
   maxBoostDb: 12,
 } as const;
 
+/** The most the user's offset moves the target, either way, in dB ({@link clampLoudnessOffsetDb}). */
+export const LOUDNESS_OFFSET_MAX_DB: number = 12;
+
+/**
+ * The user's offset to the target (`PlaySessionOptions.loudnessOffsetDb`), within ±{@link LOUDNESS_OFFSET_MAX_DB};
+ * 0 for anything not a finite number.
+ */
+export function clampLoudnessOffsetDb(offsetDb: number | undefined): number {
+  if (offsetDb === undefined || !Number.isFinite(offsetDb)) return 0;
+  return Math.min(LOUDNESS_OFFSET_MAX_DB, Math.max(-LOUDNESS_OFFSET_MAX_DB, offsetDb));
+}
+
 /** What the analysis measures of a mix: its integrated loudness (LUFS) and true peak (dBTP). */
 export interface LoudnessMeasurement {
   readonly integratedLufs: number;
@@ -39,7 +51,7 @@ export interface LoudnessMeasurement {
 
 /** How the normalization gain comes out of a measurement ({@link explainNormalizationGain}), in dB. */
 export interface NormalizationGainBreakdown {
-  /** What brings the integrated loudness to the target. */
+  /** What brings the integrated loudness to the target moved by the offset. */
   readonly requestedDb: number;
   /** The most that keeps the true peak at the ceiling. */
   readonly peakLimitedDb: number;
@@ -50,13 +62,17 @@ export interface NormalizationGainBreakdown {
 }
 
 /**
- * The gain that brings `measurement` to the target, and why: the target minus the integrated loudness, but no more
- * than keeps the true peak at the ceiling and no more than the boost cap. `undefined` for a non-finite measurement.
+ * The gain that brings `measurement` to the target moved by `offsetDb` (the user's, {@link clampLoudnessOffsetDb}),
+ * and why: the target plus the offset minus the integrated loudness, but no more than keeps the true peak at the
+ * ceiling and no more than the boost cap, whatever the offset. `undefined` for a non-finite measurement.
  */
-export function explainNormalizationGain(measurement: LoudnessMeasurement): NormalizationGainBreakdown | undefined {
+export function explainNormalizationGain(
+  measurement: LoudnessMeasurement,
+  offsetDb = 0,
+): NormalizationGainBreakdown | undefined {
   const { integratedLufs, truePeakDbtp } = measurement;
   if (!Number.isFinite(integratedLufs) || !Number.isFinite(truePeakDbtp)) return undefined;
-  const requestedDb = LOUDNESS_POLICY.targetLufs - integratedLufs;
+  const requestedDb = LOUDNESS_POLICY.targetLufs + clampLoudnessOffsetDb(offsetDb) - integratedLufs;
   const peakLimitedDb = LOUDNESS_POLICY.peakCeilingDbtp - truePeakDbtp;
   const appliedDb = Math.min(requestedDb, peakLimitedDb, LOUDNESS_POLICY.maxBoostDb);
   const limitedBy = appliedDb === requestedDb ? 'target' : appliedDb === peakLimitedDb ? 'peak' : 'boost';
@@ -64,8 +80,8 @@ export function explainNormalizationGain(measurement: LoudnessMeasurement): Norm
 }
 
 /** The gain (in dB) {@link explainNormalizationGain} applies; `undefined` for a non-finite measurement. */
-export function resolveNormalizationGainDb(measurement: LoudnessMeasurement): number | undefined {
-  return explainNormalizationGain(measurement)?.appliedDb;
+export function resolveNormalizationGainDb(measurement: LoudnessMeasurement, offsetDb = 0): number | undefined {
+  return explainNormalizationGain(measurement, offsetDb)?.appliedDb;
 }
 
 /**
@@ -84,11 +100,15 @@ export function offsetLoudnessMeasurement(
 
 /**
  * The linear gain a play applies: 1 when normalization is off, without a measurement or with a non-finite one, else
- * {@link resolveNormalizationGainDb} as a linear factor.
+ * {@link resolveNormalizationGainDb} (with the user's `offsetDb`) as a linear factor.
  */
-export function calculateNormalizationGain(enabled: boolean, measurement: LoudnessMeasurement | undefined): number {
+export function calculateNormalizationGain(
+  enabled: boolean,
+  measurement: LoudnessMeasurement | undefined,
+  offsetDb = 0,
+): number {
   if (!enabled || measurement === undefined) return 1;
-  const db = resolveNormalizationGainDb(measurement);
+  const db = resolveNormalizationGainDb(measurement, offsetDb);
   if (db === undefined) return 1;
   const gain = 10 ** (db / 20);
   return Number.isFinite(gain) && gain > 0 ? gain : 1;

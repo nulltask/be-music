@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   buildLoudnessMeasureArgs,
   calculateNormalizationGain,
+  clampLoudnessOffsetDb,
   explainNormalizationGain,
   encodeStereoF32LE,
   LOUDNESS_POLICY,
@@ -51,7 +52,44 @@ function stereoBuffer(left: number[], right: number[], sampleRate = 48_000): Ste
   return { numberOfChannels: 2, sampleRate, length: left.length, getChannelData: (channel) => channels[channel]! };
 }
 
+describe('clampLoudnessOffsetDb', () => {
+  it.each([
+    [undefined, 0],
+    [6, 6],
+    [-3.5, -3.5],
+    [20, 12],
+    [-20, -12],
+    [Number.NaN, 0],
+    [Infinity, 0],
+  ])('clamps %s to %s', (offset, expected) => {
+    expect(clampLoudnessOffsetDb(offset)).toBe(expected);
+  });
+});
+
 describe('explainNormalizationGain', () => {
+  it('moves the target by the offset, within the peak ceiling and the boost cap', () => {
+    // −10 LUFS, −0.5 dBTP: the target asks −8 dB; +5 asks −3 dB.
+    expect(explainNormalizationGain({ integratedLufs: -10, truePeakDbtp: -0.5 }, 5)).toMatchObject({
+      requestedDb: -3,
+      appliedDb: -3,
+      limitedBy: 'target',
+    });
+    // +8 asks 0 dB, but the true peak allows −2.5 dB at most.
+    expect(explainNormalizationGain({ integratedLufs: -10, truePeakDbtp: -0.5 }, 8)).toMatchObject({
+      requestedDb: 0,
+      appliedDb: -2.5,
+      limitedBy: 'peak',
+    });
+    // A quiet mix: the offset does not lift the boost cap.
+    expect(explainNormalizationGain({ integratedLufs: -40, truePeakDbtp: -30 }, 6)).toMatchObject({
+      requestedDb: 28,
+      appliedDb: 12,
+      limitedBy: 'boost',
+    });
+    // A negative offset turns every chart down further; past ±12 it is clamped.
+    expect(explainNormalizationGain({ integratedLufs: -18, truePeakDbtp: -5 }, -20)?.appliedDb).toBe(-12);
+  });
+
   it('names the bound that set the gain', () => {
     expect(explainNormalizationGain({ integratedLufs: -24, truePeakDbtp: -12 })).toEqual({
       requestedDb: 6,

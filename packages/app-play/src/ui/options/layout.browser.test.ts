@@ -2,8 +2,8 @@ import { BEATORAJA_SKIN_TYPE } from '@be-music/skin-beatoraja';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { userEvent } from 'vite-plus/test/browser';
 import '../../styles.css';
-import { type OptionContainer, OptionFolder } from '../options-controls.ts';
-import { buildAudioFolder } from './audio.ts';
+import { type OptionContainer, OptionFolder, type OptionRow } from '../options-controls.ts';
+import { buildAudioFolder, refreshLoudnessOffsetVisibility } from './audio.ts';
 import { refreshCompressorStageVisibility } from './compressor.ts';
 import { OptionsDialog } from './index.ts';
 import { OptionLayout, parseOptionsLayout } from './layout.ts';
@@ -139,6 +139,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'bgmVolume', kind: 'slider' },
         { option: 'peakGain', kind: 'toggle' },
         { option: 'loudnessNormalization', kind: 'toggle' },
+        { option: 'loudnessOffsetDb', kind: 'slider' },
         { option: 'compressorEnabled', kind: 'toggle' },
         {
           folder: 'compressorStages',
@@ -169,6 +170,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     bgmVolume: 100,
     peakGain: false,
     loudnessNormalization: false,
+    loudnessOffsetDb: 0,
     compressor: false,
     compressorKey: true,
     compressorBGM: true,
@@ -179,6 +181,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     guiState: state,
     compressorMode: 'split',
     compressorStageControllers: [],
+    loudnessOffsetController: undefined as OptionRow | undefined,
     buildCompressorTuningGUI: vi.fn(),
   };
   const options = menu as unknown as OptionsDialog;
@@ -204,6 +207,13 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
   const other = place('other').addBinding({ enabled: true }, 'enabled', { label: 'Other' });
   expect(getComputedStyle(stages).display).not.toBe('none');
   expect(other.element.getClientRects().length).toBeGreaterThan(0);
+
+  // The loudness offset shows only with loudness normalization on.
+  refreshLoudnessOffsetVisibility.call(options);
+  expect(menu.loudnessOffsetController?.element.hidden).toBe(true);
+  state.loudnessNormalization = true;
+  refreshLoudnessOffsetVisibility.call(options);
+  expect(menu.loudnessOffsetController?.element.hidden).toBe(false);
 });
 
 test('section reset uses the JSON defaults, applies changes in order and preserves other and nested sections and locked settings', () => {

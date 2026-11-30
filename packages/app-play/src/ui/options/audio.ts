@@ -1,6 +1,6 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", peak gain, loudness normalization and the
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", peak gain, loudness normalization and its offset, and the
 // Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
-import { setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
+import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { storeVolumes } from '../../services/settings.ts';
 import {
   SILENT_MODE_STRINGS,
@@ -71,6 +71,12 @@ export function buildAudioFolder(this: OptionsDialog): void {
   this.place('loudnessNormalization').addBinding(this.guiState, 'loudnessNormalization', {
     label: 'Loudness normalization (next play)',
   });
+  this.loudnessOffsetController = this.place('loudnessOffsetDb').addBinding(this.guiState, 'loudnessOffsetDb', {
+    label: 'Loudness offset (dB)',
+    min: -LOUDNESS_OFFSET_MAX_DB,
+    max: LOUDNESS_OFFSET_MAX_DB,
+    step: 1,
+  });
   this.place('compressorEnabled')
     .addBinding(this.guiState, 'compressor', { label: 'Enabled' })
     .on('change', ({ value }) => {
@@ -90,4 +96,10 @@ export function buildAudioFolder(this: OptionsDialog): void {
     );
   }
   this.buildCompressorTuningGUI(this.place('compressorTuning'));
+}
+
+/** The loudness offset applies only with loudness normalization on, so it shows only then. */
+export function refreshLoudnessOffsetVisibility(this: OptionsDialog): void {
+  if (this.loudnessOffsetController !== undefined)
+    this.loudnessOffsetController.hidden = !this.guiState.loudnessNormalization;
 }

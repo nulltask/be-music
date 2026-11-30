@@ -49,6 +49,7 @@ export interface PlayMediaContext {
       | 'audioCompressorStages'
       | 'peakGain'
       | 'loudnessNormalization'
+      | 'loudnessOffsetDb'
       | 'loudnessAnalysisWaitMs'
       | 'onLoudnessAnalysis'
       | 'tempoPitchMode'

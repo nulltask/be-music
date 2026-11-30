@@ -215,6 +215,7 @@ describe('createPlayerGUIState', () => {
       playInSilentMode: true,
       peakGain: false,
       loudnessNormalization: false,
+      loudnessOffsetDb: 0,
       compressor: true,
       autoSaveReplay: false,
       // Device names stay out of replays until the player opts in.

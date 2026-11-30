@@ -18,6 +18,7 @@ import {
 } from '../../media/loudness-measure.ts';
 import {
   calculateNormalizationGain,
+  clampLoudnessOffsetDb,
   encodeStereoF32LE,
   explainNormalizationGain,
   offsetLoudnessMeasurement,
@@ -95,6 +96,8 @@ export interface PlayLoudnessOptions {
    * before it, and the gain is worked out for the mix at it, so a measurement holds whatever `#VOLWAV` is.
    */
   chartGain?: number;
+  /** The user's offset to the target, in dB (`clampLoudnessOffsetDb`); 0 by default. Not part of the measurement. */
+  offsetDb?: number;
   deps?: Partial<PlayLoudnessDeps>;
 }
 
@@ -136,6 +139,7 @@ type LoudnessFallbackReason = 'wait limit' | 'skipped' | 'failed' | 'failed rece
 export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudnessOptions = {}): PlayLoudnessAnalysis {
   const deps: PlayLoudnessDeps = { ...DEFAULT_DEPS, ...options.deps };
   const chartGain = options.chartGain ?? 1;
+  const offsetDb = clampLoudnessOffsetDb(options.offsetDb);
   const startedAt = deps.now();
   let gain = 1;
   let finished = false;
@@ -161,12 +165,13 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
   /** Settles on the gain for `measurement` (taken before `#VOLWAV`) heard at the play's `#VOLWAV`. */
   const settleMeasured = (source: 'cache' | 'measurement', measurement: LoudnessMeasurement): void => {
     const heard = offsetLoudnessMeasurement(measurement, chartGain);
-    const breakdown = heard === undefined ? undefined : explainNormalizationGain(heard);
-    settle('ready', calculateNormalizationGain(true, heard), {
+    const breakdown = heard === undefined ? undefined : explainNormalizationGain(heard, offsetDb);
+    settle('ready', calculateNormalizationGain(true, heard, offsetDb), {
       source,
       measuredLufs: logNumber(measurement.integratedLufs),
       measuredTruePeakDbtp: logNumber(measurement.truePeakDbtp),
       chartGainDb: logDb(chartGain),
+      offsetDb,
       ...(breakdown !== undefined
         ? {
             requestedDb: logNumber(breakdown.requestedDb),
@@ -357,6 +362,7 @@ export function startPlayLoudnessAnalysis(
       ...(options.loudnessAnalysisWaitMs !== undefined ? { waitLimitMs: options.loudnessAnalysisWaitMs } : {}),
       ...(options.onLoudnessAnalysis !== undefined ? { onStatus: options.onLoudnessAnalysis } : {}),
       chartGain: ctx.audioBus.getMasterGain(),
+      ...(options.loudnessOffsetDb !== undefined ? { offsetDb: options.loudnessOffsetDb } : {}),
     },
   );
 }

@@ -42,6 +42,7 @@ export type PlaySceneGUIState = Pick<
   | 'bgmVolume'
   | 'peakGain'
   | 'loudnessNormalization'
+  | 'loudnessOffsetDb'
   | 'compressor'
   | 'compressorKey'
   | 'compressorBGM'
@@ -242,6 +243,9 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     audioVolumes: { key: guiState.keyVolume / 100, bgm: guiState.bgmVolume / 100 },
     ...(guiState.peakGain ? { peakGain: true } : {}),
     ...(guiState.loudnessNormalization ? { loudnessNormalization: true } : {}),
+    ...(guiState.loudnessNormalization && guiState.loudnessOffsetDb !== 0
+      ? { loudnessOffsetDb: guiState.loudnessOffsetDb }
+      : {}),
     audioCompressorParams: input.audioCompressorParams,
     audioCompressor: guiState.compressor,
     audioCompressorMode: input.audioCompressorMode,

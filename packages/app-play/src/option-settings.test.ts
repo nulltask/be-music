@@ -72,6 +72,16 @@ describe('parseOptionSettingsDocument', () => {
     expect((document?.settings as Record<string, unknown> | undefined)?.judgedNoteDisplay).toBeUndefined();
   });
 
+  test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
+    const offsetOf = (loudnessOffsetDb: unknown) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))
+        ?.settings.loudnessOffsetDb;
+    expect(offsetOf(6)).toBe(6);
+    expect(offsetOf(-12)).toBe(-12);
+    expect(offsetOf(13)).toBeUndefined();
+    expect(offsetOf('6')).toBeUndefined();
+  });
+
   test('keeps STOP labels for a player who had BPM GUIDE on before Guide: STOP had its own switch', () => {
     const parse = (settings: Record<string, unknown>) =>
       parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings.guideStop;
@@ -181,6 +191,7 @@ describe('captureOptionSettings', () => {
       showFPS: true,
       peakGain: true,
       loudnessNormalization: true,
+      loudnessOffsetDb: 6,
       compressor: false,
       compressorKey: false,
       compressorBGM: false,
