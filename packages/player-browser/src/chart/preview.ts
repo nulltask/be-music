@@ -10,12 +10,14 @@ import {
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
+import { chartFolderKey } from '../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
 import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
 import type { TimeStretchAlgorithm } from '../runtime/time-stretch.ts';
+import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
 import { orderPreviewDecodePaths, PREVIEW_DECODE_AHEAD_CONCURRENCY } from './preview-decode.ts';
 import { PreviewStretchStore } from './preview-stretch.ts';
 
@@ -194,6 +196,14 @@ export class ChartPreviewEngine {
   private readonly onPlaybackStop: (() => void) | undefined;
   private currentTarget: ChartPreviewTarget | undefined;
   /**
+   * What the focus preview sounds while it may still sound (`chart/preview-continue.ts`): its `#PREVIEW` file, set as
+   * the focus arms it, or the fallback's sounds, set as the fallback starts. Focusing another chart that sounds the same
+   * keeps it playing.
+   */
+  private previewKey: string | undefined;
+  /** The source playing a `#PREVIEW` file, once it started: what moves to another chart's level. */
+  private previewFileHandle: PreviewSourceHandle | undefined;
+  /**
    * Increments on every `focus` (including `focus(undefined)` and `stop`). Async work captures the value at the moment
    * it was scheduled and bails if the field has moved on by the time it can act — that's how we keep stale decodes from
    * silently scheduling sources after the user has moved on.
@@ -244,6 +254,29 @@ export class ChartPreviewEngine {
     if (sameTarget(this.currentTarget, target) && !this.windowStarted) {
       return;
     }
+    // Another chart that sounds the same preview (the charts of a track mostly do): it plays on, a file at the new level.
+    // A target the host has not parsed yet has no chart to read.
+    const focusedChart = target?.chart.chart as BeMusicJSON | undefined;
+    const previewPath = focusedChart === undefined ? undefined : resolveChartPreviewPath(focusedChart);
+    const fileKey = focusedChart === undefined ? undefined : previewFileKey(target!.chart, previewPath);
+    if (
+      target !== undefined &&
+      this.currentTarget !== undefined &&
+      !this.windowStarted &&
+      this.previewKey !== undefined
+    ) {
+      const continues =
+        fileKey !== undefined
+          ? fileKey === this.previewKey
+          : previewPath === undefined && this.fallbackKeyOf(target) === this.previewKey;
+      if (continues) {
+        this.currentTarget = target;
+        if (fileKey !== undefined) this.retunePreviewFile(target);
+        return;
+      }
+    }
+    this.previewKey = fileKey;
+    this.previewFileHandle = undefined;
     this.windowStarted = false;
     const sequence = ++this.activeSequence;
     this.cancelPending();
@@ -277,6 +310,7 @@ export class ChartPreviewEngine {
     this.stopAllSources({ fade: true });
     this.emitPlaybackStop();
     this.currentTarget = undefined;
+    this.forgetPreviewFile();
     this.windowStarted = true;
     void this.playWindowNow(target, window, sequence);
   }
@@ -325,6 +359,7 @@ export class ChartPreviewEngine {
     if (this.disposed) return;
     // Bump first so async loads/decodes already in flight cannot schedule new sources while we fade the old ones out.
     this.activeSequence += 1;
+    this.forgetPreviewFile();
     this.cancelPending();
     this.stopAllSources({ fade: true });
     this.emitPlaybackStop();
@@ -345,6 +380,46 @@ export class ChartPreviewEngine {
     this.emitPlaybackStop();
     this.currentTarget = undefined;
     this.windowCache?.stretcher.dispose();
+  }
+
+  /** The focus preview stops sounding: focusing a chart that sounds the same starts it again. */
+  private forgetPreviewFile(): void {
+    this.previewKey = undefined;
+    this.previewFileHandle = undefined;
+  }
+
+  /**
+   * The key of `target`'s fallback preview, for a chart of the folder of the fallback playing: only those can sound the
+   * same, and working the key out reads the whole chart, too much for every cursor move.
+   */
+  private fallbackKeyOf(target: ChartPreviewTarget): string | undefined {
+    const playing = this.currentTarget;
+    if (playing === undefined || !this.previewKey?.startsWith('fallback')) return undefined;
+    if (chartFolderKey(playing.chart) !== chartFolderKey(target.chart)) return undefined;
+    const chart = target.chart.chart as BeMusicJSON | undefined;
+    if (chart === undefined) return undefined;
+    return fallbackPreviewKey(
+      target.chart,
+      collectChartPreviewTriggers(chart, this.fallbackDurationSeconds),
+      resolveBmsWAVResources(chart),
+      resolveChartPreviewLevel(chart),
+    );
+  }
+
+  /** Brings the preview file playing to `target`'s level (its `#VOLWAV`) over a moment, without a restart. */
+  private retunePreviewFile(target: ChartPreviewTarget): void {
+    const handle = this.previewFileHandle;
+    if (handle === undefined || handle.stopping) return;
+    const level = resolveChartPreviewLevel(target.chart.chart);
+    if (level === handle.level) return;
+    handle.level = level;
+    try {
+      const now = this.audioContext.currentTime;
+      handle.gain.gain.cancelScheduledValues(now);
+      handle.gain.gain.setTargetAtTime(level, now, PREVIEW_FILE_RETUNE_SECONDS);
+    } catch {
+      // The context closed: nothing sounds to retune.
+    }
   }
 
   private cancelPending(): void {
@@ -461,6 +536,8 @@ export class ChartPreviewEngine {
       // Same.
     }
     if (wasActive && this.activeSources.size === 0) {
+      // The preview played out (a fallback ends; a file that does not loop): a chart sounding the same starts it again.
+      if (this.playbackActive) this.forgetPreviewFile();
       this.emitPlaybackStop();
     }
   }
@@ -519,7 +596,11 @@ export class ChartPreviewEngine {
 
   private async playPreviewFile(target: ChartPreviewTarget, previewPath: string, sequence: number): Promise<void> {
     const buffer = await this.decodeChartAudio(target, previewPath, sequence);
-    if (!buffer) return;
+    if (!buffer) {
+      // Nothing to keep playing: a chart naming the same file tries it again.
+      if (!this.isStale(sequence)) this.forgetPreviewFile();
+      return;
+    }
     // LR2 / packages/player-engine both trim leading silence from the preview rendering so the user hears the first audible
     // sample the moment the focus delay elapses, not several hundred milliseconds of "did anything happen?" silence
     // baked into the source file. Web Audio's `start(when, offset)` is exactly the right tool: skip past the silent
@@ -538,7 +619,8 @@ export class ChartPreviewEngine {
     } catch {
       return;
     }
-    const handle = this.attachSource(source, resolveChartPreviewLevel(target.chart.chart));
+    // The chart focused now, which may be another of the track than the one that armed the preview.
+    const handle = this.attachSource(source, resolveChartPreviewLevel((this.currentTarget ?? target).chart.chart));
     if (!handle) return;
     source.onended = (): void => {
       this.finishSource(handle);
@@ -547,8 +629,10 @@ export class ChartPreviewEngine {
       source.start(0, audibleOffsetSeconds);
     } catch {
       this.finishSource(handle);
+      this.forgetPreviewFile();
       return;
     }
+    this.previewFileHandle = handle;
     this.emitPlaybackStart(target);
   }
 
@@ -917,6 +1001,8 @@ export class ChartPreviewEngine {
       }
     }
     if (scheduledCount > 0) {
+      // What it sounds, so a chart of the track that sounds the same lets it play on.
+      this.previewKey = fallbackPreviewKey(target.chart, triggers, wavResources, level);
       this.emitPlaybackStart(target);
     }
   }
@@ -1085,6 +1171,9 @@ export function resolvePreviewFallbackFade(
   const endAt = startAt + span;
   return { fadeStartAt: endAt - fade, endAt };
 }
+
+/** How quickly the preview file kept playing moves to another chart's level: the time constant, in seconds. */
+const PREVIEW_FILE_RETUNE_SECONDS = 0.05;
 
 function sameTarget(a: ChartPreviewTarget | undefined, b: ChartPreviewTarget | undefined): boolean {
   if (a === b) return true;

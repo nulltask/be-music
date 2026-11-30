@@ -15,6 +15,7 @@ import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
 import { logger } from '../../../logger.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../../media/textures.ts';
 import type { BeatorajaChartImages } from '../../../skin/beatoraja/chart-images.ts';
+import { chartAssetKey } from '../../../collection/chart-asset-key.ts';
 
 const log = logger('beatoraja-select');
 
@@ -39,6 +40,12 @@ export class BeatorajaSelectChartImages {
    * decode in flight, or one that failed, so we don't retry every cursor move.
    */
   private readonly chartImageCache = new Map<string, BeatorajaChartImages | null>();
+  /**
+   * The decoded images by the file they came from ({@link chartAssetKey}), the first chart's texture for each: a chart
+   * of the same track naming the same `#BANNER` shows it at once, with no gap while its own decode runs. The textures
+   * belong to {@link chartImageCache}, which destroys them.
+   */
+  private readonly imagesByFile = new Map<string, Texture>();
   private disposed = false;
 
   constructor(ctx: BeatorajaSelectChartImagesContext) {
@@ -66,6 +73,12 @@ export class BeatorajaSelectChartImages {
         }
         // The next frame picks up the new texture via `chartImageProvider`, which reads the cache every frame.
         this.chartImageCache.set(chartEntry.id, images);
+        for (const slot of CHART_IMAGE_SLOTS) {
+          const texture = images[slot.field];
+          const key = chartImageFileKey(chartEntry, slot);
+          if (texture !== undefined && key !== undefined && !this.imagesByFile.has(key))
+            this.imagesByFile.set(key, texture);
+        }
       })
       .catch((error: unknown) => {
         // Decode failed; leave the cache entry as `null` so we don't retry on every cursor settle. User-visible: the
@@ -83,6 +96,7 @@ export class BeatorajaSelectChartImages {
       if (images !== null) destroyChartImages(images);
     }
     this.chartImageCache.clear();
+    this.imagesByFile.clear();
   }
 
   /**
@@ -93,12 +107,15 @@ export class BeatorajaSelectChartImages {
   resolveChartImageForFocus(syntheticId: number): Texture | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
+    const slot = CHART_IMAGE_SLOTS.find((candidate) => candidate.id === syntheticId);
+    if (slot === undefined) return undefined;
+    // The same file another chart decoded first, so moving between the charts of a track keeps the image up.
+    const key = chartImageFileKey(entry.chart, slot);
+    const shared = key === undefined ? undefined : this.imagesByFile.get(key);
+    if (shared !== undefined) return shared;
     const cached = this.chartImageCache.get(entry.chart.id);
     if (cached === null || cached === undefined) return undefined;
-    if (syntheticId === -100) return cached.stageFile;
-    if (syntheticId === -101) return cached.backBMP;
-    if (syntheticId === -102) return cached.banner;
-    return undefined;
+    return cached[slot.field];
   }
 
   /**
@@ -156,6 +173,17 @@ export class BeatorajaSelectChartImages {
     if (analysis.buckets.length === 0) return undefined;
     return { buckets: analysis.buckets, maxCount: analysis.maxCount, totalMs: analysis.totalMs };
   }
+}
+
+/** The synthetic image ids, the image each draws and the header that names its file. */
+const CHART_IMAGE_SLOTS = [
+  { id: -100, field: 'stageFile', metadata: 'stageFile' },
+  { id: -101, field: 'backBMP', metadata: 'backBMP' },
+  { id: -102, field: 'banner', metadata: 'banner' },
+] as const;
+
+function chartImageFileKey(chartEntry: LibraryChart, slot: (typeof CHART_IMAGE_SLOTS)[number]): string | undefined {
+  return chartAssetKey(chartEntry, chartEntry.chart.metadata[slot.metadata]);
 }
 
 function destroyChartImages(images: BeatorajaChartImages): void {

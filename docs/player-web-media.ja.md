@@ -26,6 +26,7 @@
 試聴とプレイ中の音声には Web Audio を使います。
 
 - `@be-music/player-browser/audio` は platform audio session 用の helper を export します（engine 内部の `WebAudioSession` とは別物です）。`supportsSystemAudioSession`、`getSystemAudioSession`、`applySystemAudioSessionType` は `navigator.audioSession.type` を feature detection して設定し、`applySilentModePlayback(on)` はオンで `'playback'`、オフで `'auto'` を設定します。例外は握りつぶし、API がない環境では何もしません。`AudioContext` の作成・resume より前と、音声を unlock する gesture の中で呼んでください。
+- 選曲画面の試聴は `#PREVIEW`（bmson では `info.preview_music`）を鳴らし、指定がなければ譜面そのものを鳴らします。カーソルが同じファイル（同じソース、譜面のフォルダー、パス。大文字小文字は区別しない）を指す別の譜面に移ったときは、試聴を最初からやり直さずに鳴らし続け、音量だけを新しい譜面の `#VOLWAV` に合わせます。同じ楽曲の譜面はたいてい同じファイルを指します。`#PREVIEW` の無い譜面も、鳴らしている譜面と同じ音になるなら同じように鳴らし続けます。同じフォルダーの譜面で、最初の数十秒に同じファイルを同じ時刻・切り出し・ボイス・音量で鳴らすなら、ノーツのレーンが違っても同じ音と見なします（ターミナル版のフォールバックのシグネチャと同じ考え方です）。試聴が鳴り終わった後は、そうした譜面に移ると最初から鳴らします。譜面の画像（`#BANNER`、`#STAGEFILE`、`#BACKBMP`）も同じようにファイル単位で持つので、そうした譜面の間を移っても読み込み直さず、表示したままにします。
 - gameplay audio は既定の split topology で key、BGM、master compressor stage を分けます。
 - `?compressor=legacy` は比較用に旧 single-compressor 構成を維持します。
 - `?compressor=off` は player で compressor construction を無効化します。

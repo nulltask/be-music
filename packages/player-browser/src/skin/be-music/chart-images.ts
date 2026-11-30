@@ -1,3 +1,4 @@
+import { chartAssetKey } from '../../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartImageAsset } from '../../collection/collection.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -60,7 +61,11 @@ export class ChartImageCache {
 
   readonly lookup: BeMusicChartImageLookup = (chartEntry, kind) => {
     if (this.disposed) return undefined;
-    const key = `${chartEntry.sourceId}\u0000${chartEntry.chartPath}\u0000${kind}`;
+    // By the file, not the chart: the charts of a track naming one banner share its bitmap, so moving between them
+    // keeps it shown instead of loading it again.
+    const imagePath = resolveChartImagePath(chartEntry, kind);
+    const key =
+      chartAssetKey(chartEntry, imagePath) ?? `${chartEntry.sourceId}\u0000${chartEntry.chartPath}\u0000${kind}`;
     const cached = this.images.get(key);
     if (cached) {
       // Re-insert so the map's insertion order doubles as the recency order the eviction walks.
@@ -69,7 +74,7 @@ export class ChartImageCache {
       return cached;
     }
     if (this.pending.has(key) || this.unavailable.has(key)) return undefined;
-    const path = resolveChartImagePath(chartEntry, kind);
+    const path = imagePath;
     const source = path !== undefined ? this.options.resolveSource(chartEntry) : undefined;
     if (path === undefined || source === undefined) {
       this.unavailable.add(key);
