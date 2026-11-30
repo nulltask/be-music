@@ -129,7 +129,7 @@ describe('digestAudioBuffer', () => {
 });
 
 describe('isValidLoudnessCacheRecord', () => {
-  const identity = { key: 'k', analyzerVersion: 'a', chartHash: 'c', audioAssetsHash: 's' };
+  const identity = { key: 'k', analyzerVersion: 'a', chartHash: 'c', audioAssetsHash: 's', sampleRate: 48_000 };
   const record = createLoudnessCacheRecord(identity, { integratedLufs: -12, truePeakDbtp: -1 }, 120, 1_000);
 
   it('accepts a record written for the same mix', () => {

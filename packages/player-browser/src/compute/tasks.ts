@@ -7,6 +7,7 @@ import { md5HexOfBytes } from '../collection/md5.ts';
 import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
+import { meterLoudnessPart, type LoudnessMeterInput } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
 
 export interface ParseChartTaskInput {
@@ -94,6 +95,8 @@ export function executeBrowserTask(name: string, input: unknown): unknown {
       return unzipTask(input as ZipTaskInput);
     case 'stretch':
       return stretchTask(input as StretchTaskInput);
+    case 'loudness-meter':
+      return meterLoudnessPart(input as LoudnessMeterInput);
     default:
       throw new Error(`Unknown browser task: ${name}`);
   }

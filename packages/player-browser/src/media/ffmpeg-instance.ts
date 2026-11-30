@@ -1,7 +1,7 @@
 /**
  * The page's one ffmpeg.wasm instance (`@ffmpeg/ffmpeg` over the single-threaded `@ffmpeg/core`) and the queue that
- * runs its jobs one at a time: the whole-file BGA transcode (`textures.ts`) and the loudness analysis
- * (`loudness-measure.ts`) share it. The streaming BGA transcode boots cores of its own in workers (`bga-stream/`).
+ * runs its jobs one at a time, for the whole-file BGA transcode (`textures.ts`). The streaming BGA transcode boots
+ * cores of its own in workers (`bga-stream/`).
  */
 import { logger } from '../logger.ts';
 import { FFMPEG_CORE_URL, FFMPEG_WASM_URL } from './bga-stream/ffmpeg-args.ts';

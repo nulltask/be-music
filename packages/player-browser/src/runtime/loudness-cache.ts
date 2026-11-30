@@ -6,7 +6,7 @@
  * normalization is on are not part of the key, so changing them measures nothing again.
  */
 import { resolveBmsWAVResources } from '@be-music/chart-model';
-import { LOUDNESS_ANALYSIS_CHANNELS, LOUDNESS_ANALYSIS_SAMPLE_RATE, type LoudnessMeasurement } from './loudness.ts';
+import { LOUDNESS_ANALYSIS_CHANNELS, type LoudnessMeasurement } from './loudness.ts';
 import {
   describeLoudnessMix,
   LOUDNESS_MIX_VERSION,
@@ -29,7 +29,8 @@ export interface LoudnessCacheRecord {
   readonly chartHash: string;
   /** SHA-256 of each played sample's PCM, by sample key. */
   readonly audioAssetsHash: string;
-  readonly sampleRate: typeof LOUDNESS_ANALYSIS_SAMPLE_RATE;
+  /** The rate the mix rendered at (`LoudnessMixPlan.sampleRate`). */
+  readonly sampleRate: number;
   readonly channels: typeof LOUDNESS_ANALYSIS_CHANNELS;
   readonly integratedLufs: number;
   readonly truePeakDbtp: number;
@@ -73,6 +74,8 @@ export interface LoudnessCacheIdentity {
   readonly analyzerVersion: string;
   readonly chartHash: string;
   readonly audioAssetsHash: string;
+  /** The rate the mix renders at. */
+  readonly sampleRate: number;
 }
 
 /** Whether `value` is a record of this schema for `identity`, with finite measured values. */
@@ -88,7 +91,7 @@ export function isValidLoudnessCacheRecord(
     record.mixVersion === LOUDNESS_MIX_VERSION &&
     record.chartHash === identity.chartHash &&
     record.audioAssetsHash === identity.audioAssetsHash &&
-    record.sampleRate === LOUDNESS_ANALYSIS_SAMPLE_RATE &&
+    record.sampleRate === identity.sampleRate &&
     record.channels === LOUDNESS_ANALYSIS_CHANNELS &&
     typeof record.integratedLufs === 'number' &&
     Number.isFinite(record.integratedLufs) &&
@@ -113,7 +116,7 @@ export function createLoudnessCacheRecord(
     mixVersion: LOUDNESS_MIX_VERSION,
     chartHash: identity.chartHash,
     audioAssetsHash: identity.audioAssetsHash,
-    sampleRate: LOUDNESS_ANALYSIS_SAMPLE_RATE,
+    sampleRate: identity.sampleRate,
     channels: LOUDNESS_ANALYSIS_CHANNELS,
     integratedLufs: measurement.integratedLufs,
     truePeakDbtp: measurement.truePeakDbtp,
@@ -198,10 +201,10 @@ export async function resolveLoudnessCacheIdentity(
         LOUDNESS_MIX_VERSION,
         chartHash,
         audioAssetsHash,
-        LOUDNESS_ANALYSIS_SAMPLE_RATE,
+        plan.sampleRate,
         LOUDNESS_ANALYSIS_CHANNELS,
       ]),
     ),
   );
-  return { key, analyzerVersion, chartHash, audioAssetsHash };
+  return { key, analyzerVersion, chartHash, audioAssetsHash, sampleRate: plan.sampleRate };
 }

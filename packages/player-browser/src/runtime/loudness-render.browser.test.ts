@@ -2,13 +2,12 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { expect, test } from 'vite-plus/test';
 import { DEFAULT_COMPRESSOR_PARAMS, MIXER_HEADROOM_GAIN_LINEAR } from './audio-bus.ts';
-import { encodeStereoF32LE } from './loudness.ts';
-import { planLoudnessMix, renderLoudnessMix, type LoudnessMixInput } from './loudness-render.ts';
+import { measureLoudnessMix, planLoudnessMix, renderLoudnessMix, type LoudnessMixInput } from './loudness-render.ts';
 import { getMasterVolume, setMasterVolume } from './master-volume.ts';
 import { decodedSampleKey } from './web-audio-session.ts';
 
 /** A stereo buffer holding `value` for `seconds`. */
-function constantBuffer(value: number, seconds: number, sampleRate = 44_100): AudioBuffer {
+function constantBuffer(value: number, seconds: number, sampleRate = 48_000): AudioBuffer {
   const buffer = new AudioBuffer({ numberOfChannels: 2, length: Math.round(seconds * sampleRate), sampleRate });
   for (let channel = 0; channel < 2; channel += 1) buffer.getChannelData(channel).fill(value);
   return buffer;
@@ -66,9 +65,6 @@ test('renders the AUTO play mix through the play bus, before #VOLWAV and the mas
     expect(left[36_000]).toBeCloseTo(level(0.5, 0.25), 4);
     expect(left[60_000]).toBeCloseTo(level(0.5, 0.25), 4);
     expect(rendered.getChannelData(1)[60_000]).toBeCloseTo(level(0.5, 0.25), 4);
-    // The PCM the measurement reads keeps the same values.
-    const pcm = new DataView(encodeStereoF32LE(rendered).buffer);
-    expect(pcm.getFloat32(60_000 * 8, true)).toBeCloseTo(level(0.5, 0.25), 4);
   } finally {
     setMasterVolume(volume);
   }
@@ -167,4 +163,14 @@ test('lets the compressors settle before each segment keeps the mix', async () =
   const whole = energy(await renderLoudnessMix(input, plan, { concurrency: 1 }));
   const split = energy(await renderLoudnessMix(input, plan, { concurrency: 4 }));
   expect(Math.abs(10 * Math.log10(split / whole))).toBeLessThan(0.01);
+});
+
+test('measures a long mix in segments as it measures it whole', async () => {
+  const input = longInputOf('split');
+  const plan = planLoudnessMix(input);
+  const whole = await measureLoudnessMix(input, plan, { concurrency: 1 });
+  const split = await measureLoudnessMix(input, plan, { concurrency: 4 });
+  expect(Number.isFinite(whole.integratedLufs)).toBe(true);
+  expect(Math.abs(split.integratedLufs - whole.integratedLufs)).toBeLessThan(0.02);
+  expect(Math.abs(split.truePeakDbtp - whole.truePeakDbtp)).toBeLessThan(0.05);
 });
