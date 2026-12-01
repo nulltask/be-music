@@ -9,6 +9,7 @@ import {
   resolveLoudnessMixFrames,
   resolveLoudnessRenderConcurrency,
   snapshotAudioBusSettings,
+  trackLoudnessRenderProgress,
   type LoudnessBusSettings,
   type LoudnessMixInput,
 } from './loudness-render.ts';
@@ -220,6 +221,43 @@ describe('resolveLoudnessRenderConcurrency', () => {
     expect(resolveLoudnessRenderConcurrency(4)).toBe(3);
     expect(resolveLoudnessRenderConcurrency(16)).toBe(4);
     expect(resolveLoudnessRenderConcurrency(Number.NaN)).toBe(1);
+  });
+});
+
+describe('trackLoudnessRenderProgress', () => {
+  const segments = [
+    // 400 and 600 frames to render.
+    { renderFrom: 0, keepFrom: 0, keepTo: 400 },
+    { renderFrom: 200, keepFrom: 400, keepTo: 800 },
+  ];
+
+  it('counts each segment by its frames, its render as most of it when the segments are measured', () => {
+    const seen: number[] = [];
+    const progress = trackLoudnessRenderProgress(segments, true, (fraction) => seen.push(fraction));
+    progress.rendered(0, 400);
+    progress.rendered(1, 200);
+    progress.finished(0);
+    progress.finished(1);
+    expect(seen.map((fraction) => Math.round(fraction * 1000) / 1000)).toEqual([0.36, 0.54, 0.58, 1]);
+  });
+
+  it('counts the render as all of it when nothing measures the segments', () => {
+    const seen: number[] = [];
+    const progress = trackLoudnessRenderProgress(segments, false, (fraction) => seen.push(fraction));
+    progress.rendered(1, 300);
+    progress.finished(0);
+    expect(seen).toEqual([0.3, 0.7]);
+  });
+
+  it('reports only when the fraction grows, and ignores segments it does not know', () => {
+    const seen: number[] = [];
+    const progress = trackLoudnessRenderProgress(segments, false, (fraction) => seen.push(fraction));
+    progress.rendered(0, 150);
+    progress.rendered(0, 100);
+    progress.rendered(0, 150);
+    progress.rendered(5, 100);
+    progress.rendered(1, 10_000);
+    expect(seen).toEqual([0.15, 0.75]);
   });
 });
 

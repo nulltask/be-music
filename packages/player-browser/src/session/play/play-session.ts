@@ -81,6 +81,7 @@ import {
   prepareBGA,
 } from './play-media.ts';
 import { applyPlayLoudnessGain, startPlayLoudnessAnalysis } from './play-loudness.ts';
+import { resolveTaskLoadProgress } from './play-load-progress.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -246,15 +247,33 @@ export class PlaySession extends PlaySessionState {
     this.samplesDecoded = true;
     // Build the engine while BGA and the skin intro are still loading; START opens its chart gate.
     launchSharedEngine(this);
-    this.loadProgress = 0.7;
+    // The BGA preload and the loudness analysis run side by side; the loading progress follows both.
+    const tasks = { bga: 0, loudness: 0 };
+    let analyzing = false;
+    const updateProgress = (): void => {
+      if (this.loadProgress >= 1) return;
+      this.loadProgress = resolveTaskLoadProgress(analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga]);
+    };
+    updateProgress();
     this.bgaReadyPromise = prepareBGA(this, (fraction) => {
-      this.loadProgress = 0.7 + 0.25 * fraction;
-    }).catch((error) => {
-      log.warn('BGA preload failed; continuing without it', error);
-      this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
-    });
+      tasks.bga = fraction;
+      updateProgress();
+    })
+      .catch((error) => {
+        log.warn('BGA preload failed; continuing without it', error);
+        this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
+      })
+      .finally(() => {
+        tasks.bga = 1;
+        updateProgress();
+      });
     // The loudness analysis renders and measures the mix meanwhile (normalization on); the chart waits for its gain.
-    this.loudness = startPlayLoudnessAnalysis(this);
+    this.loudness = startPlayLoudnessAnalysis(this, (fraction) => {
+      tasks.loudness = fraction;
+      updateProgress();
+    });
+    analyzing = this.loudness !== undefined;
+    updateProgress();
     // The ghost's replay is read and simulated while the BGA loads; the chart waits for all of them.
     return Promise.all([this.bgaReadyPromise, prepareGhost(this), this.loudness?.settled]).then(() => undefined);
   }

@@ -27,12 +27,11 @@ function keptMeasurements(): Promise<Array<{ integratedLufs: number; truePeakDbt
 
 test('measures a chart once as it loads, and plays it from the kept measurement after', async ({ player }) => {
   const { page } = player;
-  // Each play records whether the analysis card showed while it loaded, and what the analysis logged (the player's
-  // `loudness` logger prints `%cloudness%c`, two styles, the message and its details through `console.info`).
+  // Each play records what the analysis logged (the player's `loudness` logger prints `%cloudness%c`, two styles, the
+  // message and its details through `console.info`).
   await page.addInitScript(() => {
-    const seen: boolean[] = [];
     const lines: LoudnessLogLine[] = [];
-    Object.assign(window, { testLoudnessCardSeen: seen, testLoudnessLog: lines });
+    Object.assign(window, { testLoudnessLog: lines });
     const info = console.info.bind(console);
     console.info = (...args: unknown[]) => {
       if (args[0] === '%cloudness%c' && typeof args[3] === 'string') {
@@ -45,10 +44,6 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
       }
       info(...args);
     };
-    new MutationObserver(() => {
-      const card = document.querySelector('#loudness-overlay');
-      if (card?.classList.contains('visible') === true) seen.push(true);
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
   });
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
   await player.open({ 'be-music.built-in-skin': 'plain' });
@@ -111,10 +106,6 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
     lines.map((line) => line.message).filter((message) => message !== 'measurement kept');
   const detailsOf = (lines: readonly LoudnessLogLine[], message: string) =>
     lines.find((line) => line.message === message)?.details;
-  const cardSeen = () =>
-    page.evaluate(() => (window as unknown as { testLoudnessCardSeen: boolean[] }).testLoudnessCardSeen.length);
-  expect(await cardSeen()).toBeGreaterThan(0);
-  await expect(page.locator('#loudness-overlay')).not.toHaveClass(/visible/);
   await expect.poll(() => page.evaluate(keptMeasurements)).toHaveLength(1);
   const [measured] = await page.evaluate(keptMeasurements);
   expect(Number.isFinite(measured!.integratedLufs)).toBe(true);
@@ -128,7 +119,6 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
   expect(messages(first)).toEqual([
     'analysis started',
     'cache miss: measuring',
-    'mix rendered',
     'mix measured',
     'gain settled',
     applied,
@@ -142,9 +132,8 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
   expect(firstGain).toMatchObject({ source: 'measurement', measuredLufs: measured!.integratedLufs });
   expect(detailsOf(first, applied)).toEqual({ gainDb: firstGain!.gainDb, gain: firstGain!.gain });
 
-  // The same chart again: the kept measurement settles the gain, so nothing is analyzed and the card stays hidden.
+  // The same chart again: the kept measurement settles the gain, so nothing is analyzed.
   await page.evaluate(() => {
-    (window as unknown as { testLoudnessCardSeen: boolean[] }).testLoudnessCardSeen.length = 0;
     (window as unknown as { testLoudnessLog: LoudnessLogLine[] }).testLoudnessLog.length = 0;
   });
   await player.key('F5');
@@ -152,7 +141,6 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
     (state) => state.scene.kind === 'play' && (state.play?.seconds ?? -1) > 0 && (state.play?.seconds ?? 0) < 1,
     'the second play',
   );
-  expect(await cardSeen()).toBe(0);
   expect(await page.evaluate(keptMeasurements)).toHaveLength(1);
 
   // The second play took the kept measurement: no render, no measurement, the same gain.

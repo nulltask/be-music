@@ -301,6 +301,57 @@ export function planLoudnessRenderSegments(
 export interface RenderLoudnessMixOptions {
   /** How many segments may render at once; `resolveLoudnessRenderConcurrency` of the device's cores by default. */
   readonly concurrency?: number;
+  /** Reports how much of the work is done, 0 to 1, as the segments render (and are measured); never goes back. */
+  readonly onProgress?: (fraction: number) => void;
+}
+
+/** The share of a segment's work that its render is; measuring it is the rest. */
+const RENDER_PROGRESS_SHARE = 0.9;
+
+/** Follows the segments' work. */
+export interface LoudnessRenderProgress {
+  /** Segment `index` has rendered `frames` of its frames. */
+  rendered(index: number, frames: number): void;
+  /** Segment `index` is measured (or, when nothing measures it, has rendered whole). */
+  finished(index: number): void;
+}
+
+/**
+ * Turns the segments' progress into the whole job's fraction for `onProgress`: each segment counts by its frames, its
+ * render as {@link RENDER_PROGRESS_SHARE} of it when `measured`, all of it otherwise. Reports only when the fraction
+ * grows.
+ */
+export function trackLoudnessRenderProgress(
+  segments: readonly LoudnessRenderSegment[],
+  measured: boolean,
+  onProgress: ((fraction: number) => void) | undefined,
+): LoudnessRenderProgress {
+  const sizes = segments.map((segment) => segment.keepTo - segment.renderFrom);
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const done = new Float64Array(segments.length);
+  const renderShare = measured ? RENDER_PROGRESS_SHARE : 1;
+  let reported = 0;
+  const report = (): void => {
+    if (onProgress === undefined || total <= 0) return;
+    const fraction = Math.min(1, done.reduce((sum, value) => sum + value, 0) / total);
+    if (fraction <= reported) return;
+    reported = fraction;
+    onProgress(fraction);
+  };
+  return {
+    rendered(index, frames) {
+      const size = sizes[index];
+      if (size === undefined) return;
+      done[index] = Math.max(done[index]!, renderShare * Math.min(size, Math.max(0, frames)));
+      report();
+    },
+    finished(index) {
+      const size = sizes[index];
+      if (size === undefined) return;
+      done[index] = size;
+      report();
+    },
+  };
 }
 
 /** The rendered mix: stereo at the plan's rate, one array per channel. */
@@ -326,10 +377,12 @@ export async function renderLoudnessMix(
   const concurrency =
     options.concurrency ?? resolveLoudnessRenderConcurrency(globalThis.navigator?.hardwareConcurrency);
   const segments = planLoudnessRenderSegments(frames, concurrency, plan.sampleRate);
+  const progress = trackLoudnessRenderProgress(segments, false, options.onProgress);
   const channels = Array.from({ length: LOUDNESS_ANALYSIS_CHANNELS }, () => new Float32Array(frames));
   await Promise.all(
-    segments.map(async (segment) => {
-      const rendered = await renderLoudnessSegment(input, plan, segment);
+    segments.map(async (segment, index) => {
+      const rendered = await renderLoudnessSegment(input, plan, segment, (done) => progress.rendered(index, done));
+      progress.finished(index);
       const skip = segment.keepFrom - segment.renderFrom;
       for (let channel = 0; channel < LOUDNESS_ANALYSIS_CHANNELS; channel += 1) {
         channels[channel]!.set(rendered.getChannelData(channel).subarray(skip), segment.keepFrom);
@@ -361,10 +414,13 @@ export async function measureLoudnessMix(
   const frames = resolveLoudnessMixFrames(plan);
   const concurrency =
     options.concurrency ?? resolveLoudnessRenderConcurrency(globalThis.navigator?.hardwareConcurrency);
+  const segments = planLoudnessRenderSegments(frames, concurrency, plan.sampleRate);
+  const progress = trackLoudnessRenderProgress(segments, true, options.onProgress);
   // Each segment is measured in the shared worker pool as soon as it has rendered, beside the ones still rendering.
   const parts = await Promise.all(
-    planLoudnessRenderSegments(frames, concurrency, plan.sampleRate).map(async (segment) => {
-      const rendered = await renderLoudnessSegment(input, plan, segment);
+    segments.map(async (segment, index) => {
+      const rendered = await renderLoudnessSegment(input, plan, segment, (done) => progress.rendered(index, done));
+      progress.rendered(index, rendered.length);
       const meter: LoudnessMeterInput = {
         channels: Array.from({ length: rendered.numberOfChannels }, (_, channel) => rendered.getChannelData(channel)),
         sampleRate: rendered.sampleRate,
@@ -372,17 +428,20 @@ export async function measureLoudnessMix(
         measureTo: segment.keepTo - segment.renderFrom,
         startFrame: segment.renderFrom,
       };
-      return runBrowserTask<LoudnessMeterPart>('loudness-meter', meter, () => meterLoudnessPart(meter));
+      const part = await runBrowserTask<LoudnessMeterPart>('loudness-meter', meter, () => meterLoudnessPart(meter));
+      progress.finished(index);
+      return part;
     }),
   );
   return finishLoudnessMeter(parts);
 }
 
-/** Renders frames `[renderFrom, keepTo)` of the mix of `plan`. */
+/** Renders frames `[renderFrom, keepTo)` of the mix of `plan`; `onRendered` hears how many it has at each stop. */
 async function renderLoudnessSegment(
   input: LoudnessMixInput,
   plan: LoudnessMixPlan,
   segment: LoudnessRenderSegment,
+  onRendered: (frames: number) => void,
 ): Promise<AudioBuffer> {
   const frames = segment.keepTo - segment.renderFrom;
   const context = new OfflineAudioContext(LOUDNESS_ANALYSIS_CHANNELS, frames, plan.sampleRate);
@@ -435,6 +494,7 @@ async function renderLoudnessSegment(
       stops.push(
         context.suspend(stopAt).then(() => {
           queueUntil(stopAt + RENDER_QUEUE_AHEAD_SECONDS);
+          onRendered(Math.round(stopAt * plan.sampleRate));
           return context.resume();
         }),
       );
