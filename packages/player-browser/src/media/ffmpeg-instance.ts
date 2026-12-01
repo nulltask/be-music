@@ -8,12 +8,6 @@ import { FFMPEG_CORE_URL, FFMPEG_WASM_URL } from './bga-stream/ffmpeg-args.ts';
 
 const log = logger('ffmpeg');
 
-/**
- * The `@ffmpeg/core` release the player serves at `FFMPEG_CORE_URL`: part of what a loudness measurement is cached
- * under, so a new core measures again. A test keeps it in step with the installed package.
- */
-export const FFMPEG_CORE_VERSION = '0.12.10';
-
 let ffmpegQueue: Promise<void> = Promise.resolve();
 
 /** Runs `task` once every job queued before it has settled, so two jobs never share the instance at once. */
