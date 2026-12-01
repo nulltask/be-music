@@ -9,6 +9,7 @@
 
 - [Audio, BGA, recording](#audio-bga-recording)
   - [音声出力](#音声出力)
+  - [音量の正規化](#音量の正規化)
   - [BGA の描画](#bga-の描画)
   - [録画とリザルト](#録画とリザルト)
   - [Leaderboard への送信](#leaderboard-への送信)
@@ -25,10 +26,17 @@
 試聴とプレイ中の音声には Web Audio を使います。
 
 - `@be-music/player-browser/audio` は platform audio session 用の helper を export します（engine 内部の `WebAudioSession` とは別物です）。`supportsSystemAudioSession`、`getSystemAudioSession`、`applySystemAudioSessionType` は `navigator.audioSession.type` を feature detection して設定し、`applySilentModePlayback(on)` はオンで `'playback'`、オフで `'auto'` を設定します。例外は握りつぶし、API がない環境では何もしません。`AudioContext` の作成・resume より前と、音声を unlock する gesture の中で呼んでください。
+- 選曲画面の試聴は `#PREVIEW`（bmson では `info.preview_music`）を鳴らし、指定がなければ譜面そのものを鳴らします。カーソルが同じファイル（同じソース、譜面のフォルダー、パス。大文字小文字は区別しない）を指す別の譜面に移ったときは、試聴を最初からやり直さずに鳴らし続け、音量だけを新しい譜面の `#VOLWAV` に合わせます。同じ楽曲の譜面はたいてい同じファイルを指します。`#PREVIEW` の無い譜面も、鳴らしている譜面と同じ音になるなら同じように鳴らし続けます。同じフォルダーの譜面で、最初の数十秒に同じファイルを同じ時刻・切り出し・ボイス・音量で鳴らすなら、ノーツのレーンが違っても同じ音と見なします（ターミナル版のフォールバックのシグネチャと同じ考え方です）。試聴が鳴り終わった後は、そうした譜面に移ると最初から鳴らします。譜面の画像（`#BANNER`、`#STAGEFILE`、`#BACKBMP`）も同じようにファイル単位で持つので、そうした譜面の間を移っても読み込み直さず、表示したままにします。
 - gameplay audio は既定の split topology で key、BGM、master compressor stage を分けます。
 - `?compressor=legacy` は比較用に旧 single-compressor 構成を維持します。
 - `?compressor=off` は player で compressor construction を無効化します。
 - beatoraja theme audio は Lua `main_state.audio_play` / `audio_loop` call、select BGM、navigation system sound、decide BGM、result jingle に同じ browser bundle lookup を使います。
+
+### 音量の正規化
+
+**Options → Audio → Loudness normalization (next play)**（`PlaySessionOptions.loudnessNormalization`、既定はオフ）は、譜面ごとに 1 つの固定ゲインで鳴らします。AUTO プレイのミックスを −18 LUFS（ReplayGain 2.0）にするゲインで、ミックスのトゥルーピークは −3 dBTP 以下に保ち、上げ幅は最大 +12 dB です。プレイの読み込み中に、プレイと同じ音声経路でミックスをオフラインでレンダリングし、Be-Music 自身の BS.1770 の測定器で測ります。測定値は譜面ごとに保存し、譜面はゲインが決まってから始まります。**Loudness offset (dB)** で目標を −12〜+12 dB 動かせます。
+
+ゲイン、解析用のミックス、測定器、測定値の保存、読み込みの進捗、ホスト向け API は [音量の正規化](./loudness-normalization.ja.md) に定めています。
 
 ### BGA の描画
 
@@ -143,7 +151,7 @@ flowchart LR
 - `skinSounds.play` / `loop` / `stop` は beatoraja スキンの `main_state.audio_*` です。`skinSounds.owned(owner)` は同じ呼び出しをオーナー付きで行います。
 - `preview.focus(target, owner)` は 1 つの `ChartPreviewEngine` を動かします。`analyzer.sample(now)` は、音に反応する Be-Music Skin のために音楽バスを解析します。
 - `openPlayGraph(chart, mode, busOptions, { owner })` は、プレイ専用の `interactive` な AudioContext と、`#VOLWAV` を反映したオーディオバスを開き、バスの出力に解析を付けます。`close({ delayMs, beforeClose })` で、余韻を鳴らしきってから閉じます。
-- `chartSamples` は、直前のプレイのデコード済みサンプルを持ちます。クイックリトライ（F5、リザルトでの R）や、同じ楽曲の別の譜面のプレイ（NORMAL → HYPER）で、サンプルをデコードし直しません（[#953](https://github.com/nulltask/be-music/issues/953)）。デコード結果は、`#WAV` のパスが（譜面のフォルダー、`#PATH_WAV`、コーデックの代替を経て）解決される音声ファイルごとに、オブジェクトの同一性で持ちます。2 つの譜面がデコード結果を共有するのは、パスがまったく同じファイルに解決されるときだけです。別のフォルダーにある同名のファイルや、別の `#PATH_WAV` ではデコードし直します。`chart/play-audio.ts` は、プレイが鳴らしうるすべてのファイルを渡してこれを確保します。それらのファイルのデコード結果は残り、それ以外はプレイがデコードする前に手放すので、キャッシュが持つのは多くても 1 プレイ分で、別の `#RANDOM` 分岐で増えることはありません。別のソース（ドロップしたフォルダーやアーカイブ。同一のオブジェクトか）や別のコンテキストのサンプルレートのプレイは、先にすべてを手放します。キャッシュが持つのはデコードしたままのものだけです。プレイごとに RANDOM を引き直し、ピッチを保つ伸縮、`#WAVCMD` / `#EXWAV`、ピークゲインは新しいバッファーに施し（ピークゲインは複製を拡大縮小します）、新しいリプレイを記録します。サンプルは、選曲画面のカーソルが同じ楽曲（同じソースとフォルダー）の譜面にある間は残ります。プレビューがそれ以外の譜面に合うか、どの譜面にも合わなくなると手放します（`chartSamples.keepTrackOf`）。Web プレイヤーは `pagehide` で `chartSamples.release()` を呼びます。SILENT のプレイと `dispose()` も手放します。
+- `chartSamples` は、直前のプレイのデコード済みサンプルを持ちます。クイックリトライ（F5、リザルトでの R）や、同じ楽曲の別の譜面のプレイ（NORMAL → HYPER）で、サンプルをデコードし直しません（[#953](https://github.com/nulltask/be-music/issues/953)）。デコード結果は、`#WAV` のパスが（譜面のフォルダー、`#PATH_WAV`、コーデックの代替を経て）解決される音声ファイルごとに、オブジェクトの同一性で持ちます。2 つの譜面がデコード結果を共有するのは、パスがまったく同じファイルに解決されるときだけです。別のフォルダーにある同名のファイルや、別の `#PATH_WAV` ではデコードし直します。`chart/play-audio.ts` は、プレイが鳴らしうるすべてのファイルを渡してこれを確保します。それらのファイルのデコード結果は残り、それ以外はプレイがデコードする前に手放すので、キャッシュが持つのは多くても 1 プレイ分で、別の `#RANDOM` 分岐で増えることはありません。別のソース（ドロップしたフォルダーやアーカイブ。同一のオブジェクトか）や別のコンテキストのサンプルレートのプレイは、先にすべてを手放します。キャッシュが持つのはデコードしたままのものだけです。プレイごとに RANDOM を引き直し、ピッチを保つ伸縮、`#WAVCMD` / `#EXWAV` は新しいバッファーに施し、新しいリプレイを記録します。サンプルは、選曲画面のカーソルが同じ楽曲（同じソースとフォルダー）の譜面にある間は残ります。プレビューがそれ以外の譜面に合うか、どの譜面にも合わなくなると手放します（`chartSamples.keepTrackOf`）。PRACTICE の小節選択ダイアログも、その譜面のプレイと同じようにこれを確保します。そのため、小節の試聴は直前のプレイのデコード結果を使い、続くプレイ（Start practice）は試聴でデコードした結果を使うので、同じファイルを 2 度デコードしません。Web プレイヤーは `pagehide` で `chartSamples.release()` を呼びます。SILENT のプレイと `dispose()` も手放します。
 
   ```mermaid
   stateDiagram-v2

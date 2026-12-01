@@ -9,6 +9,7 @@
 
 - [Audio, BGA, and recording](#audio-bga-and-recording)
   - [Audio output](#audio-output)
+  - [Loudness normalization](#loudness-normalization)
   - [BGA rendering](#bga-rendering)
   - [Recording and results](#recording-and-results)
   - [Leaderboard submissions](#leaderboard-submissions)
@@ -25,10 +26,17 @@
 Chart preview and gameplay use Web Audio.
 
 - `@be-music/player-browser/audio` exports the platform audio session helpers (unrelated to the engine's internal `WebAudioSession`): `supportsSystemAudioSession`, `getSystemAudioSession`, and `applySystemAudioSessionType` feature-detect and set `navigator.audioSession.type`; `applySilentModePlayback(on)` sets `'playback'` (on) or `'auto'` (off). They swallow errors and are no-ops where the API is missing. Call them before creating or resuming an `AudioContext`, and again from the gesture that unlocks audio.
+- The select screen's chart preview plays `#PREVIEW` (bmson `info.preview_music`), or sounds the chart in place when it names none. When the cursor moves to another chart naming the same file (the same source, chart folder and path, ignoring case), the preview plays on instead of starting over, moving to the new chart's `#VOLWAV` level; the charts of a track mostly share one. A chart that names none plays on the same way when it sounds the same as the chart playing: a chart of the same folder whose first seconds trigger the same files at the same times, slices and voices at the same level, whatever lanes its notes are on (as the terminal player's fallback signature does). Once the preview has played out, such a chart starts it again. The chart images (`#BANNER`, `#STAGEFILE`, `#BACKBMP`) are kept by file the same way, so moving between those charts keeps them shown instead of loading them again.
 - Gameplay audio separates key, BGM, and master compressor stages in the default split topology.
 - `?compressor=legacy` keeps the old single-compressor shape for comparison.
 - `?compressor=off` disables compressor construction in the player.
 - beatoraja theme audio uses the same browser bundle lookup for Lua `main_state.audio_play` / `audio_loop` calls, select BGM, navigation system sounds, decide BGM, and result jingles.
+
+### Loudness normalization
+
+**Options → Audio → Loudness normalization (next play)** (`PlaySessionOptions.loudnessNormalization`, off by default) plays each chart at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping the mix's true peak at −3 dBTP or lower and boosting by +12 dB at most. While the play loads, Be-Music renders the mix offline through the play's own audio path and measures it with its own BS.1770 meter. It keeps each chart's measurement, and the chart starts at the gain once it is settled. **Loudness offset (dB)** moves the target by −12 to +12 dB.
+
+[Loudness normalization](./loudness-normalization.md) specifies the gain, the analysis mix, the meter, the kept measurements, the loading progress and the host API.
 
 ### BGA rendering
 
@@ -144,7 +152,7 @@ flowchart LR
 - `skinSounds.play` / `loop` / `stop` are a beatoraja skin's `main_state.audio_*` calls; `skinSounds.owned(owner)` makes the same calls with an owner.
 - `preview.focus(target, owner)` drives the one `ChartPreviewEngine`. `analyzer.sample(now)` reads the music bus for audio-reactive Be-Music Skins.
 - `openPlayGraph(chart, mode, busOptions, { owner })` opens a play's own `interactive` context and audio bus with `#VOLWAV` applied, and an analyzer on the bus output. `close({ delayMs, beforeClose })` ends it once the tail has rung out.
-- `chartSamples` keeps the decoded samples of the play played last, so a quick retry (F5, R on the result) or a play of another chart of the same track (NORMAL → HYPER) does not decode them again ([#953](https://github.com/nulltask/be-music/issues/953)). It keeps each decode under the audio file a `#WAV` path resolves to (through the chart's folder, `#PATH_WAV` and the codec fallbacks), by identity, so two charts share a decode only when their paths resolve to the very same file: a same-named file in another folder, or another `#PATH_WAV`, decodes again. `chart/play-audio.ts` claims it with every file the play may sound: the decodes of those files it holds stay, and every other one goes before the play decodes, so the cache holds one play's samples at most and another `#RANDOM` branch does not add to it. A play from another source (the dropped folder or archive, by identity) or at another context sample rate releases everything first. The cache keeps the raw decodes only: each play still draws its own RANDOM, stretches for keep pitch, applies `#WAVCMD` / `#EXWAV` and peak gain to new buffers (peak gain scales a copy), and records a new replay. The samples sit through the select screen while its cursor is on a chart of the same track (the same source and folder); the preview's focus on any other chart, or on none, releases them (`chartSamples.keepTrackOf`). The web player calls `chartSamples.release()` on `pagehide`; a SILENT play releases it, and `dispose()` does too.
+- `chartSamples` keeps the decoded samples of the play played last, so a quick retry (F5, R on the result) or a play of another chart of the same track (NORMAL → HYPER) does not decode them again ([#953](https://github.com/nulltask/be-music/issues/953)). It keeps each decode under the audio file a `#WAV` path resolves to (through the chart's folder, `#PATH_WAV` and the codec fallbacks), by identity, so two charts share a decode only when their paths resolve to the very same file: a same-named file in another folder, or another `#PATH_WAV`, decodes again. `chart/play-audio.ts` claims it with every file the play may sound: the decodes of those files it holds stay, and every other one goes before the play decodes, so the cache holds one play's samples at most and another `#RANDOM` branch does not add to it. A play from another source (the dropped folder or archive, by identity) or at another context sample rate releases everything first. The cache keeps the raw decodes only: each play still draws its own RANDOM, stretches for keep pitch, applies `#WAVCMD` / `#EXWAV` to new buffers, and records a new replay. The samples sit through the select screen while its cursor is on a chart of the same track (the same source and folder); the preview's focus on any other chart, or on none, releases them (`chartSamples.keepTrackOf`). The PRACTICE bar picker claims it for its chart as a play of it would, so the bar auditions take what the last play decoded, and the play that follows (Start practice) takes what the auditions decoded: the two decode each file once between them. The web player calls `chartSamples.release()` on `pagehide`; a SILENT play releases it, and `dispose()` does too.
 
   ```mermaid
   stateDiagram-v2

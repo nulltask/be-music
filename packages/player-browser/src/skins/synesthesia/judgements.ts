@@ -9,6 +9,7 @@ import {
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
   type BeMusicJudgeDetail,
+  type BeMusicTargetDiff,
 } from '@be-music/player-skin-sdk';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
@@ -104,6 +105,23 @@ export function drawJudgements(
         pool,
       );
     });
+    // The target difference on its own row above the detail, or in the detail's place without one.
+    if (display.targetDiff) {
+      addHUDNumber(
+        layer,
+        display.targetDiff.text,
+        display.x,
+        wordY + display.lift - (display.labelled ? 44 : 22) - (details.length > 0 ? JUDGE_DETAIL_ROW : 0),
+        {
+          ...displayStyle(9, TARGET_DIFF_COLORS[display.targetDiff.tone]),
+          letterSpacing: 1,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          maxWidth: display.maxWidth,
+        },
+        pool,
+      );
+    }
     const combo = resolveVisibleCombo(display.judge, display.combo);
     if (combo > 0) {
       addHUDNumber(
@@ -130,6 +148,9 @@ const JUDGE_DETAIL_COLORS = { fast: SYN_CYAN, slow: SYN_MAGENTA, just: SYN_WHITE
 /** The names the keys' and the scratch's details lead with when they are shown apart, and how far apart they sit. */
 const JUDGE_DETAIL_LANES = { keys: 'KEY', scratch: 'SCR' } as const;
 const JUDGE_DETAIL_SPREAD = 84;
+/** The target difference's colours, ahead of the target, behind it and level, and how far above the detail it sits. */
+const TARGET_DIFF_COLORS = { ahead: SYN_GREEN, behind: SYN_RED, even: SYN_WHITE } as const;
+const JUDGE_DETAIL_ROW = 13;
 
 function resolveJudgeDisplays(
   runtime: Runtime,
@@ -141,6 +162,7 @@ function resolveJudgeDisplays(
   lift: number;
   maxWidth: number;
   details?: readonly BeMusicJudgeDetail[];
+  targetDiff?: BeMusicTargetDiff;
   /** The side shows a play label (AUTO PLAY, REPLAY) above the word, which the detail keeps clear of. */
   labelled?: boolean;
 }> {
@@ -163,6 +185,7 @@ function resolveJudgeDisplays(
       lift: liftOf(state.side),
       maxWidth,
       details: state.details,
+      targetDiff: state.targetDiff,
       labelled: resolveLanePlayLabel(runtime, state.side) !== undefined,
     }));
   }

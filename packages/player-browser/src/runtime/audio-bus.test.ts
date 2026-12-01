@@ -549,6 +549,53 @@ describe('buildAudioBus master gain (#VOLWAV)', () => {
   });
 });
 
+describe('buildAudioBus loudness normalization gain', () => {
+  /** The gain stage between the mixers' tails and the tap: the node that feeds `outputNode`. */
+  function masterStage(bus: ReturnType<typeof buildAudioBus>): FakeNode {
+    const keyMixer = bus.keyMixer as unknown as FakeNode;
+    bus.setMode('off');
+    const stage = [...keyMixer.outgoing][0]!;
+    expect(stage.outgoing.has(bus.outputNode as unknown as FakeNode)).toBe(true);
+    return stage;
+  }
+
+  it('starts at unity and multiplies #VOLWAV at the master stage, before the tap', () => {
+    const { context } = createFakeAudioContext();
+    const bus = buildAudioBus(context, 'split');
+    expect(bus.getNormalizationGain()).toBe(1);
+    bus.setMasterGain(0.8);
+    bus.setNormalizationGain(0.5);
+    const stage = masterStage(bus);
+    expect(stage.gain!.value).toBeCloseTo(0.4);
+    // `#VOLWAV` reads back on its own.
+    expect(bus.getMasterGain()).toBeCloseTo(0.8);
+    expect(bus.getNormalizationGain()).toBe(0.5);
+    bus.setMasterGain(1);
+    expect(stage.gain!.value).toBeCloseTo(0.5);
+    bus.setNormalizationGain(1);
+    expect(stage.gain!.value).toBe(1);
+  });
+
+  it('treats non-finite and non-positive gains as unity', () => {
+    const { context } = createFakeAudioContext();
+    const bus = buildAudioBus(context, 'split');
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, 0, -2]) {
+      bus.setNormalizationGain(3);
+      bus.setNormalizationGain(value);
+      expect(bus.getNormalizationGain()).toBe(1);
+    }
+  });
+
+  it('ends the audible path in a given output instead of the master volume', () => {
+    const { context, destination } = createFakeAudioContext();
+    const output = context.createGain() as unknown as FakeNode;
+    const bus = buildAudioBus(context, 'split', { output: output as unknown as AudioNode });
+    const keyMixer = bus.keyMixer as unknown as FakeNode;
+    expect(reachable(keyMixer).has(output)).toBe(true);
+    expect(reachesDestination(keyMixer, destination)).toBe(false);
+  });
+});
+
 describe('sanitizeBusVolume', () => {
   it('passes volumes in range through', () => {
     expect(sanitizeBusVolume(0)).toBe(0);

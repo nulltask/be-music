@@ -64,6 +64,7 @@ import type { BPMGuideEvent } from '../../chart/bpm-guide.ts';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { RuntimeMineNote, RuntimeNote } from '../../view/shared/playfield/context.ts';
 import type { GhostPresentation } from './ghost/ghost.ts';
+import type { PlayLoudnessAnalysis } from './play-loudness.ts';
 import { createAudioClockSmoother } from './play-clock.ts';
 import type { PlayfieldLaneRect } from '../../view/types.ts';
 
@@ -524,6 +525,11 @@ export class PlaySessionState extends PlayPresentation {
   assetsReadyPromise: Promise<void> | undefined;
   /** True once the samples have decoded and the engine may be built on them. */
   samplesDecoded = false;
+  /**
+   * The play's loudness analysis (`play-loudness.ts`) once its samples have decoded, with normalization on; the chart
+   * waits for it to settle and starts at its gain.
+   */
+  loudness: PlayLoudnessAnalysis | undefined;
   /**
    * The replay ghost shown beside the play (`ghost/ghost.ts`), once its replay is read and placed; absent without one.
    * It only draws, through the frames the scene session hands the view.

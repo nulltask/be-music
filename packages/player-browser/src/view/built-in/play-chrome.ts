@@ -13,10 +13,13 @@ import { resolve____RankLabel } from '@be-music/player-engine/ruleset';
 import { resolveNonstopSongInfoState, type NonstopSongInfo } from '@be-music/player-engine/course';
 import {
   formatJudgeDetail,
+  formatTargetDiff,
   resolveGameplayLaneGeometry,
   resolveGameplayLayout,
   resolveCabinetLayout,
+  resolveScorePace,
   type BeMusicJudgeDetail,
+  type BeMusicTargetDiff,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
 import type { PlayOptions } from '@be-music/player-scene-model';
@@ -191,6 +194,23 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
     // The player's own switch (AC 34's 判定文字の表示位置, OFF).
     ctx.playFrame?.playOptions.judgeDisplay === 'OFF';
+  const frame = ctx.playFrame;
+  const best = frame?.scoreTargets?.bestEXScore;
+  const target = frame?.scoreTargets?.targetEXScore;
+  const targetPace = frame?.scoreTargets?.targetPaceEXScore;
+  const targetLabel = frame?.scoreTargets?.targetLabel;
+  const targetDiff = resolveJudgeTargetDiff(frame?.playOptions, {
+    exScore: ctx.play.score.exScore,
+    exScoreMax: total * 2,
+    totalNotes: total,
+    perfect: ctx.play.score.perfect,
+    great: ctx.play.score.great,
+    good: ctx.play.score.good,
+    bad: ctx.play.score.bad,
+    poor: ctx.play.score.poor,
+    targetEXScore: target !== undefined && target > 0 ? target : undefined,
+    targetPaceEXScore: target !== undefined && target > 0 ? targetPace : undefined,
+  });
   for (const side of ['1P', '2P'] as const) {
     if (side === '2P' && !usesPlayer2) {
       continue;
@@ -203,6 +223,8 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
         judge: state.judge,
         combo: state.combo,
         details: resolveJudgeDetails(ctx.playFrame?.playOptions, state.timings, seconds),
+        // The 2P side of a BATTLE play is the second player's, whose score the target does not pace.
+        targetDiff: side === '2P' && ctx.play.secondPlayer !== undefined ? undefined : targetDiff,
       });
     }
   }
@@ -212,11 +234,6 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const bpm = ctx.play.nowBPM(seconds) ?? ctx.play.chart?.bpm;
   const laneCovers = ctx.play.resolveLaneCovers();
   const visibleMs = ctx.play.resolveVisibleMs(laneCovers[0], bpm, ctx.play.scrollMapper?.rateAt?.(currentBeat) ?? 1);
-  const frame = ctx.playFrame;
-  const best = frame?.scoreTargets?.bestEXScore;
-  const target = frame?.scoreTargets?.targetEXScore;
-  const targetPace = frame?.scoreTargets?.targetPaceEXScore;
-  const targetLabel = frame?.scoreTargets?.targetLabel;
   const nowMs = ctx.play.playClock();
   const songInfo = resolveSongInfoRuntime(ctx, seconds);
   // One literal with every field, absent ones `undefined`: the skins read this object every frame, and conditional
@@ -341,6 +358,18 @@ export function resolveJudgeDetails(
     if (detail) details.push({ ...detail, lane });
   }
   return details.length > 0 ? details : NO_JUDGE_DETAILS;
+}
+
+/**
+ * The EX score's difference from the score target's pace that the judgment shows, the score graph's own figure
+ * (`resolveScorePace`): its target, or the AAA line without one. None when the option is off.
+ */
+export function resolveJudgeTargetDiff(
+  options: Pick<PlayOptions, 'judgeTargetDiff'> | undefined,
+  runtime: Parameters<typeof resolveScorePace>[0],
+): BeMusicTargetDiff | undefined {
+  if (!options?.judgeTargetDiff) return undefined;
+  return formatTargetDiff(resolveScorePace(runtime).target.diff);
 }
 
 /**

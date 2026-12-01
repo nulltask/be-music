@@ -20,6 +20,7 @@ These specifications cover chart formats, playback, skins, and services in `be-m
 - [Scene models (`@be-music/player-scene-model`)](./scene-model.md)
 - [Replay (play history) specification](./replay.md)
 - [Play options](./play-options.md)
+- [Loudness normalization](./loudness-normalization.md)
 - [Courses and dan certification](./course.md)
 - [Browser verification](./player-web.md#browser-verification)
 - [Be-Music Fingerprint specification](./fingerprint-spec.md)

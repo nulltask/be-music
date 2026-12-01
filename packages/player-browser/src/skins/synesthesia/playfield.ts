@@ -77,7 +77,7 @@ export const SYNESTHESIA_BOMB_DURATION_MS = 620;
 const BOMB_CROSS_SPAN = 0.3;
 
 /** How long the bombs' centre cross takes to turn once, in ms. */
-const BOMB_CROSS_TURN_MS = 1200;
+const BOMB_CROSS_TURN_MS = 3600;
 
 /**
  * Angle in radians of the bombs' centre cross at `nowMs`, in screen space where y points down, so the negative result
