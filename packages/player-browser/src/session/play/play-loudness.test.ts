@@ -66,9 +66,11 @@ function harness(measurement: LoudnessMeasurement = { integratedLufs: -12, trueP
   const timers: Array<() => void> = [];
   let now = 1_000;
   let measureResult: () => Promise<LoudnessMeasurement> = async () => measurement;
+  let measureProgress: (fraction: number) => void = () => {};
   const deps: Partial<PlayLoudnessDeps> = {
-    measure: async () => {
+    measure: async (_input, _plan, onProgress) => {
       calls.push('measure');
+      measureProgress = onProgress;
       return measureResult();
     },
     identity: async () => IDENTITY,
@@ -94,6 +96,8 @@ function harness(measurement: LoudnessMeasurement = { integratedLufs: -12, trueP
     setMeasure: (result: () => Promise<LoudnessMeasurement>) => {
       measureResult = result;
     },
+    /** Reports the measurement in progress at `fraction`. */
+    progress: (fraction: number) => measureProgress(fraction),
   };
 }
 
@@ -208,6 +212,68 @@ describe('analyzePlayLoudness', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     release();
     expect(await Promise.all([first.settled, second.settled])).toEqual([1, 1]);
+    expect(h.calls).toEqual(['measure']);
+  });
+
+  it('reports its progress as the mix is measured, and 1 once the gain is settled', async () => {
+    const h = harness();
+    let release: () => void = () => {};
+    h.setMeasure(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ integratedLufs: -18, truePeakDbtp: -6 });
+        }),
+    );
+    const progress: number[] = [];
+    const analysis = analyzePlayLoudness(inputOf(), {
+      deps: h.deps,
+      onProgress: (fraction) => progress.push(fraction),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.progress(0.25);
+    h.progress(0.2);
+    h.progress(0.6);
+    release();
+    await analysis.settled;
+    h.progress(0.9);
+    expect(progress).toEqual([0.25, 0.6, 1]);
+  });
+
+  it('reports 1 at once from a kept measurement, and when it stops waiting', async () => {
+    const h = harness();
+    await h.store.set('mix', createLoudnessCacheRecord(IDENTITY, { integratedLufs: -18, truePeakDbtp: -6 }, 60, 0));
+    const kept: number[] = [];
+    await analyzePlayLoudness(inputOf(), { deps: h.deps, onProgress: (fraction) => kept.push(fraction) }).settled;
+    expect(kept).toEqual([1]);
+    const skipped: number[] = [];
+    const analysis = analyzePlayLoudness(inputOf({ 'other.wav': 2 }), {
+      deps: { ...h.deps, identity: async () => ({ ...IDENTITY, key: 'other' }) },
+      onProgress: (fraction) => skipped.push(fraction),
+    });
+    analysis.skip();
+    await analysis.settled;
+    expect(skipped).toEqual([1]);
+  });
+
+  it('follows a shared measurement from where it has come', async () => {
+    const h = harness();
+    let release: () => void = () => {};
+    h.setMeasure(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ integratedLufs: -18, truePeakDbtp: -6 });
+        }),
+    );
+    const first = analyzePlayLoudness(inputOf(), { deps: h.deps });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.progress(0.4);
+    const progress: number[] = [];
+    const second = analyzePlayLoudness(inputOf(), { deps: h.deps, onProgress: (fraction) => progress.push(fraction) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.progress(0.7);
+    release();
+    await Promise.all([first.settled, second.settled]);
+    expect(progress).toEqual([0.4, 0.7, 1]);
     expect(h.calls).toEqual(['measure']);
   });
 

@@ -134,10 +134,6 @@ const en = {
     parsing: 'Parsing charts…',
     theme: 'Loading LR2 theme…',
   },
-  loudness: {
-    analyzing: 'Analyzing loudness…',
-    skip: 'Play without analysis',
-  },
   compatNotes: {
     webgl2: 'Pixi rendering pipeline (or WebGPU)',
     'web-audio': 'Keysound and BGM playback',
@@ -590,10 +586,6 @@ const ja: typeof en = {
     reading: 'ファイルを読んでいます…',
     parsing: '譜面を解析しています…',
     theme: 'LR2 テーマを読み込んでいます…',
-  },
-  loudness: {
-    analyzing: '音量を解析中…',
-    skip: '解析せずにプレイ',
   },
   compatNotes: {
     webgl2: 'Pixi の描画（または WebGPU）',
