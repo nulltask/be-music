@@ -52,8 +52,12 @@ export const LOUDNESS_FAILURE_BACKOFF_MS: number = 5 * 60_000;
 
 /** What the analysis runs on; tests replace parts of it. */
 export interface PlayLoudnessDeps {
-  /** Renders the mix and measures it. */
-  measure(input: LoudnessMixInput, plan: LoudnessMixPlan): Promise<LoudnessMeasurement>;
+  /** Renders the mix and measures it, reporting how much is done (0 to 1) through `onProgress`. */
+  measure(
+    input: LoudnessMixInput,
+    plan: LoudnessMixPlan,
+    onProgress: (fraction: number) => void,
+  ): Promise<LoudnessMeasurement>;
   identity(input: LoudnessMixInput, plan: LoudnessMixPlan, analyzerVersion: string): Promise<LoudnessCacheIdentity>;
   store(): LoudnessMeasurementStore;
   now(): number;
@@ -62,7 +66,7 @@ export interface PlayLoudnessDeps {
 }
 
 const DEFAULT_DEPS: PlayLoudnessDeps = {
-  measure: measureLoudnessMix,
+  measure: (input, plan, onProgress) => measureLoudnessMix(input, plan, { onProgress }),
   identity: resolveLoudnessCacheIdentity,
   store: loudnessMeasurementStore,
   now: () => Date.now(),
@@ -76,6 +80,11 @@ export interface PlayLoudnessOptions {
   /** How long to wait before settling on unity ({@link DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS}). */
   waitLimitMs?: number;
   onStatus?: (status: PlayLoudnessStatus) => void;
+  /**
+   * How far the analysis has come, 0 to 1, for the play's loading progress: it grows as the mix renders and is measured,
+   * and is 1 once the gain is settled (a kept measurement settles it at once).
+   */
+  onProgress?: (fraction: number) => void;
   /**
    * The play's master gain (`#VOLWAV`, with a Bemuse ReplayGain folded in), linear; 1 by default. The mix is measured
    * before it, and the gain is worked out for the mix at it, so a measurement holds whatever `#VOLWAV` is.
@@ -96,8 +105,16 @@ export interface PlayLoudnessAnalysis {
   skip(): void;
 }
 
+/** A measurement in progress: plays that join it follow its progress. */
+interface MeasurementInFlight {
+  readonly job: Promise<LoudnessMeasurement>;
+  /** How far it has come, 0 to 1. */
+  progress(): number;
+  readonly listeners: Set<(fraction: number) => void>;
+}
+
 /** Measurements in progress, by cache key. */
-const inFlight = new Map<string, Promise<LoudnessMeasurement>>();
+const inFlight = new Map<string, MeasurementInFlight>();
 /** When each mix's measurement last failed, by cache key. */
 const failedAt = new Map<string, number>();
 
@@ -133,10 +150,20 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
     resolveSettled = resolve;
   });
   let stopTimer: () => void = () => {};
+  let progress = 0;
+  const reportProgress = (fraction: number): void => {
+    if (finished || !(fraction > progress)) return;
+    progress = Math.min(1, fraction);
+    options.onProgress?.(progress);
+  };
   const settle = (status: 'ready' | 'fallback', value: number, details: Record<string, unknown>): void => {
     if (finished) return;
-    finished = true;
     stopTimer();
+    if (progress < 1) {
+      progress = 1;
+      options.onProgress?.(1);
+    }
+    finished = true;
     gain = value;
     log.info(status === 'ready' ? 'gain settled' : 'gain settled at unity', {
       ...details,
@@ -171,13 +198,16 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
   };
   stopTimer = deps.setTimer(() => fallback('wait limit'), options.waitLimitMs ?? DEFAULT_LOUDNESS_ANALYSIS_WAIT_MS);
 
-  const measure = (
-    plan: LoudnessMixPlan,
-    identity: LoudnessCacheIdentity | undefined,
-  ): Promise<LoudnessMeasurement> => {
+  const measure = (plan: LoudnessMixPlan, identity: LoudnessCacheIdentity | undefined): MeasurementInFlight => {
+    const listeners = new Set([reportProgress]);
+    let done = 0;
+    const onProgress = (fraction: number): void => {
+      done = Math.max(done, fraction);
+      for (const listener of listeners) listener(done);
+    };
     const job = (async () => {
       const startedAt = deps.now();
-      const measurement = await deps.measure(input, plan);
+      const measurement = await deps.measure(input, plan, onProgress);
       const durationSeconds = resolveLoudnessMixFrames(plan) / plan.sampleRate;
       log.info('mix measured', {
         seconds: logNumber(durationSeconds),
@@ -198,9 +228,10 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
       }
       return measurement;
     })();
+    const entry: MeasurementInFlight = { job, progress: () => done, listeners };
     if (identity !== undefined) {
       const key = identity.key;
-      inFlight.set(key, job);
+      inFlight.set(key, entry);
       job.then(
         () => {
           inFlight.delete(key);
@@ -212,7 +243,7 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
         },
       );
     }
-    return job;
+    return entry;
   };
 
   void (async () => {
@@ -263,7 +294,13 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
         identity !== undefined ? { key: identity.key.slice(0, 12) } : {},
       );
       options.onStatus?.('analyzing');
-      settleMeasured('measurement', await (pending ?? measure(plan, identity)));
+      const running = pending ?? measure(plan, identity);
+      if (pending !== undefined) {
+        // Joining a measurement under way: follow it from where it has come.
+        running.listeners.add(reportProgress);
+        reportProgress(running.progress());
+      }
+      settleMeasured('measurement', await running.job);
     } catch (error) {
       if (!finished) log.warn('loudness analysis failed', error);
       fallback('failed', error);
@@ -281,7 +318,8 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
  * Starts the loudness analysis of a play whose samples have decoded (`PlaySession.load`), when the play has
  * normalization on. A play that sounds a mix the analysis does not reproduce runs none and plays at unity: LR2's SILENT
  * (no samples), a NONSTOP course (its stage fades and FIT rates) and a PRACTICE play of picked bars (it decodes only
- * their samples).
+ * their samples). `onProgress` follows the analysis for the play's loading progress
+ * ({@link PlayLoudnessOptions.onProgress}).
  */
 export function startPlayLoudnessAnalysis(
   ctx: Pick<
@@ -298,6 +336,7 @@ export function startPlayLoudnessAnalysis(
     | 'tempo'
     | 'playbackTempo'
   >,
+  onProgress?: (fraction: number) => void,
 ): PlayLoudnessAnalysis | undefined {
   const { options } = ctx;
   if (options.loudnessNormalization !== true || ctx.disposed) return undefined;
@@ -328,6 +367,7 @@ export function startPlayLoudnessAnalysis(
     {
       ...(options.loudnessAnalysisWaitMs !== undefined ? { waitLimitMs: options.loudnessAnalysisWaitMs } : {}),
       ...(options.onLoudnessAnalysis !== undefined ? { onStatus: options.onLoudnessAnalysis } : {}),
+      ...(onProgress !== undefined ? { onProgress } : {}),
       chartGain: ctx.audioBus.getMasterGain(),
       ...(options.loudnessOffsetDb !== undefined ? { offsetDb: options.loudnessOffsetDb } : {}),
     },
