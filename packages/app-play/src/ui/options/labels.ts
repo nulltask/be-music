@@ -119,6 +119,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Judgment position (built-in skins, %)': '判定文字の位置 (内蔵スキン、%)',
   'Judge detail (built-in skins)': '判定の詳細 (内蔵スキン)',
   'Judge detail: keys and scratch apart': '判定の詳細: 鍵盤とスクラッチを分ける',
+  'Judge target difference (built-in skins)': 'ターゲットとのスコア差 (内蔵スキン)',
   'Judgment counts (built-in skins)': '判定数の表示 (内蔵スキン)',
   'Judgment display (AC)': '判定文字の表示 (AC)',
   'Show judge area (beatoraja)': '判定範囲を表示 (beatoraja)',
