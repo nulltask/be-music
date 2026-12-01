@@ -20,6 +20,7 @@
 - [シーンモデル（`@be-music/player-scene-model`）](scene-model.ja.md)
 - [リプレイ（プレイ履歴）仕様](replay.ja.md)
 - [プレイオプション](./play-options.ja.md)
+- [音量の正規化](./loudness-normalization.ja.md)
 - [コースと段位認定](course.ja.md)
 - [ブラウザー検証](player-web.ja.md#ブラウザー検証)
 - [Be-Music Fingerprint 仕様](fingerprint-spec.ja.md)
