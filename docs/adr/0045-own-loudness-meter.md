@@ -2,7 +2,7 @@
 
 # Measure the loudness analysis mix with Be-Music's own meter
 
-Loudness normalization renders a chart's AUTO play mix offline and measures its integrated loudness and true peak while the play loads ([loudness normalization](../player-web-media.md#loudness-normalization)). The chart waits for the result, so the analysis is on the path from pressing PLAY to the first note.
+Loudness normalization renders a chart's AUTO play mix offline and measures its integrated loudness and true peak while the play loads ([loudness normalization](../loudness-normalization.md)). The chart waits for the result, so the analysis is on the path from pressing PLAY to the first note.
 
 ffmpeg.wasm's `ebur128` filter measured the mix at first. It took 0.7 to 1.0 s of a 2-minute chart's 1.8 s analysis. About three quarters of that went to its 4x oversampled true peak, which runs on the one single-threaded ffmpeg.wasm instance and cannot be split. The measurement also needed the whole mix interleaved into one 55 MiB buffer, the core's download and compile on the page's first analysis, and a place in the ffmpeg queue behind any BGA transcode.
 
