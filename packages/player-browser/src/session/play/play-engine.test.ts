@@ -224,6 +224,58 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     play.dispose();
   });
 
+  test.each([
+    ['at the chart end', 8],
+    ['past the chart end', 9],
+  ])('a seek %s after the chart settled starts the outro over', (_, seconds) => {
+    const play = new PlaySession();
+    const frame = { ...frameAt(0, { gauge: createPlaceholderGaugeState('GROOVE') }), totalSeconds: 8 };
+    const bus = createPlayerUISignalBus(frame);
+    play.sharedEngineSignals = { uiSignals: bus };
+    play.engineFrame = frame;
+    play.paused = true;
+    // The engine reported the chart settled and the outro is under way.
+    play.sharedEngineChartSettled = true;
+    play.chartEnded = true;
+    const oldGate = vi.fn();
+    play.chartEndGate = oldGate;
+    bus.pushCommand({
+      kind: 'seek',
+      generation: 1,
+      seconds,
+      snapshot: { summary: frame.summary, combo: 0, maxCombo: 0, judgments: [] },
+    });
+    drainSharedEngineSignals(play);
+    // The engine stays settled and reports nothing more: the play's own outro runs again from the second sought.
+    expect(play.sharedEngineChartSettled).toBe(true);
+    expect(play.chartEnded).toBe(true);
+    expect(play.chartEndFade).toBeTypeOf('function');
+    expect(play.chartEndGate === undefined || play.chartEndGate !== oldGate).toBe(true);
+    play.dispose();
+  });
+
+  test('a seek back before the chart end after it settled waits for the engine to settle it again', () => {
+    const play = new PlaySession();
+    const frame = { ...frameAt(0, { gauge: createPlaceholderGaugeState('GROOVE') }), totalSeconds: 8 };
+    const bus = createPlayerUISignalBus(frame);
+    play.sharedEngineSignals = { uiSignals: bus };
+    play.engineFrame = frame;
+    play.paused = true;
+    play.sharedEngineChartSettled = true;
+    play.chartEnded = true;
+    bus.pushCommand({
+      kind: 'seek',
+      generation: 1,
+      seconds: 3,
+      snapshot: { summary: frame.summary, combo: 0, maxCombo: 0, judgments: [] },
+    });
+    drainSharedEngineSignals(play);
+    expect(play.sharedEngineChartSettled).toBe(false);
+    expect(play.chartEnded).toBe(false);
+    expect(play.chartEndFade).toBeUndefined();
+    play.dispose();
+  });
+
   test('drives a chart-end milestone from authoritative frames and allows the gate to clear itself once', () => {
     const h = createPlay({ total: 1 });
     const reached = vi.fn();
