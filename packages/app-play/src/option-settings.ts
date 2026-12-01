@@ -131,6 +131,7 @@ export interface OptionSettings {
   judgeCounts: PlayerGUIState['judgeCounts'];
   judgeDetailSplit: PlayerGUIState['judgeDetailSplit'];
   judgeDetail: PlayerGUIState['judgeDetail'];
+  judgeTargetDiff: PlayerGUIState['judgeTargetDiff'];
   scoreTargetRate: PlayerGUIState['scoreTargetRate'];
   judgePosition: PlayerGUIState['judgePosition'];
   judgeDisplay: PlayerGUIState['judgeDisplay'];
@@ -414,6 +415,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
   assign(settings, 'judgeDetailSplit', resolvePlayOptionValue('judgeDetailSplit', raw.judgeDetailSplit));
   assign(settings, 'judgeDetail', resolvePlayOptionValue('judgeDetail', raw.judgeDetail));
+  assign(settings, 'judgeTargetDiff', resolvePlayOptionValue('judgeTargetDiff', raw.judgeTargetDiff));
   assign(settings, 'scoreTargetRate', resolvePlayOptionValue('scoreTargetRate', raw.scoreTargetRate));
   assign(settings, 'judgePosition', resolvePlayOptionValue('judgePosition', raw.judgePosition));
   assign(settings, 'judgeDisplay', resolvePlayOptionValue('judgeDisplay', raw.judgeDisplay));
@@ -776,6 +778,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('judgeCounts');
   assignState('judgeDetailSplit');
   assignState('judgeDetail');
+  assignState('judgeTargetDiff');
   assignState('scoreTargetRate');
   assignState('judgePosition');
   assignState('judgeDisplay');
@@ -963,6 +966,7 @@ export function captureOptionSettings(
     judgeCounts: state.judgeCounts,
     judgeDetailSplit: state.judgeDetailSplit,
     judgeDetail: state.judgeDetail,
+    judgeTargetDiff: state.judgeTargetDiff,
     scoreTargetRate: state.scoreTargetRate,
     judgePosition: state.judgePosition,
     judgeDisplay: state.judgeDisplay,
