@@ -1,5 +1,11 @@
 # @be-music/skin-beatoraja
 
+## 0.8.3
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-scene-model@0.12.0`, `@be-music/skin-lr2@0.7.7`
+
 ## 0.8.2
 
 ### Patch Changes
