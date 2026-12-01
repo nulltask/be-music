@@ -1157,6 +1157,10 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
  */
 function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUICommand, { kind: 'seek' }>): void {
   const { snapshot, seconds, generation } = command;
+  // The engine reports a held chart settled once. Sought to its end or past it (→ in the outro, or ← from deep in a
+  // long one), the chart stays settled and no second report comes, so the outro starts over from here instead.
+  const totalSeconds = ctx.engineFrame?.totalSeconds;
+  const staysSettled = ctx.sharedEngineChartSettled && totalSeconds !== undefined && seconds >= totalSeconds;
   ctx.seekGeneration = generation;
   if (
     (ctx.options.autoPlay !== true && ctx.options.replay === undefined) ||
@@ -1165,7 +1169,7 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   )
     ctx.practice = true;
   ctx.resetPresentation();
-  // A play sought back out of its lead-out plays on: the engine settles the chart again.
+  // A play sought back out of its lead-out plays on: the engine settles the chart again (or it stays settled, below).
   if (ctx.chartEndTimeout !== undefined) {
     window.clearTimeout(ctx.chartEndTimeout);
     ctx.chartEndTimeout = undefined;
@@ -1191,6 +1195,10 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   });
   updateReplayView(ctx, seconds, true);
   resolveSeekWaiters(ctx, seconds);
+  if (staysSettled) {
+    ctx.sharedEngineChartSettled = true;
+    handleSharedEngineChartFinished(ctx, undefined, true);
+  }
 }
 
 /** Keeps the engine's long-note style and its judge windows (converted to ms) for the skin runtime. */
