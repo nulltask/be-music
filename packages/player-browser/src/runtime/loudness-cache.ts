@@ -1,5 +1,5 @@
 /**
- * Loudness measurements kept across plays: by a key of what the analysis mix is made of (its rules, the ffmpeg core,
+ * Loudness measurements kept across plays: by a key of what the analysis mix is made of (its rules, the meter,
  * the chart's sounds and the contents of the samples they play), so a chart measures once until any of that changes.
  * The host keeps them where it likes ({@link configureLoudnessMeasurementStore}, IndexedDB in the web player); without
  * a store they last for the page. Only measured values are kept: the policy (target, ceiling, boost cap) and whether
@@ -21,7 +21,7 @@ export const LOUDNESS_CACHE_SCHEMA_VERSION = 1;
 /** One kept measurement. */
 export interface LoudnessCacheRecord {
   readonly schemaVersion: typeof LOUDNESS_CACHE_SCHEMA_VERSION;
-  /** The measuring filter and the ffmpeg core it ran in (`ebur128-v1/@ffmpeg/core@0.12.10`). */
+  /** The meter that measured it (`LOUDNESS_ANALYZER_VERSION`, such as `bs1770-js-v1`). */
   readonly analyzerVersion: string;
   /** The rules the mix was made by (`LOUDNESS_MIX_VERSION`). */
   readonly mixVersion: string;
