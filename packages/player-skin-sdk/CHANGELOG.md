@@ -1,5 +1,15 @@
 # @be-music/player-skin-sdk
 
+## 0.15.0
+
+### Minor Changes
+
+- 57173c0: Add `BeMusicJudgmentState.targetDiff`, the EX score's difference from the score target's pace that a skin draws beside the judgment, with its `BeMusicTargetDiff` type and the `formatTargetDiff` helper that words it as `+12`, `-3` or `±0`.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-scene-model@0.12.0`
+
 ## 0.14.0
 
 ### Minor Changes
