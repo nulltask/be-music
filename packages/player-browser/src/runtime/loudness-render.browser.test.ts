@@ -172,7 +172,15 @@ test('measures a long mix in segments as it measures it whole', { timeout: 60_00
   const input = longInputOf('split', 21);
   const plan = planLoudnessMix(input);
   const whole = await measureLoudnessMix(input, plan, { concurrency: 1 });
-  const split = await measureLoudnessMix(input, plan, { concurrency: 4 });
+  const progress: number[] = [];
+  const split = await measureLoudnessMix(input, plan, {
+    concurrency: 4,
+    onProgress: (fraction) => progress.push(fraction),
+  });
+  // The progress grows at each stop of each segment's render and reaches 1 once both are measured.
+  expect(progress.length).toBeGreaterThan(10);
+  expect(progress.every((fraction, index) => index === 0 || fraction > progress[index - 1]!)).toBe(true);
+  expect(progress.at(-1)).toBe(1);
   expect(Number.isFinite(whole.integratedLufs)).toBe(true);
   expect(Math.abs(split.integratedLufs - whole.integratedLufs)).toBeLessThan(0.02);
   expect(Math.abs(split.truePeakDbtp - whole.truePeakDbtp)).toBeLessThan(0.05);
