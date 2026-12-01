@@ -40,7 +40,8 @@ export type PlaySceneGUIState = Pick<
   | 'normalHiSpeedLevel'
   | 'keyVolume'
   | 'bgmVolume'
-  | 'peakGain'
+  | 'loudnessNormalization'
+  | 'loudnessOffsetDb'
   | 'compressor'
   | 'compressorKey'
   | 'compressorBGM'
@@ -239,7 +240,10 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // What the replay shows of the recorded view (the Options dialog's "Replay / ghost" toggles, latched at song start).
     replayView: { ...guiState.replayView },
     audioVolumes: { key: guiState.keyVolume / 100, bgm: guiState.bgmVolume / 100 },
-    ...(guiState.peakGain ? { peakGain: true } : {}),
+    ...(guiState.loudnessNormalization ? { loudnessNormalization: true } : {}),
+    ...(guiState.loudnessNormalization && guiState.loudnessOffsetDb !== 0
+      ? { loudnessOffsetDb: guiState.loudnessOffsetDb }
+      : {}),
     audioCompressorParams: input.audioCompressorParams,
     audioCompressor: guiState.compressor,
     audioCompressorMode: input.audioCompressorMode,

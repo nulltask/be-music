@@ -2,7 +2,7 @@
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
 
-import type { TunableCompressor } from '@be-music/player-browser/audio';
+import { LOUDNESS_OFFSET_MAX_DB, type TunableCompressor } from '@be-music/player-browser/audio';
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -74,7 +74,8 @@ export interface OptionSettings {
   autoPlay: boolean;
   autoPauseOnBlur: boolean;
   showFPS: boolean;
-  peakGain: boolean;
+  loudnessNormalization: boolean;
+  loudnessOffsetDb: number;
   compressor: boolean;
   compressorKey: boolean;
   compressorBGM: boolean;
@@ -130,6 +131,7 @@ export interface OptionSettings {
   judgeCounts: PlayerGUIState['judgeCounts'];
   judgeDetailSplit: PlayerGUIState['judgeDetailSplit'];
   judgeDetail: PlayerGUIState['judgeDetail'];
+  judgeTargetDiff: PlayerGUIState['judgeTargetDiff'];
   scoreTargetRate: PlayerGUIState['scoreTargetRate'];
   judgePosition: PlayerGUIState['judgePosition'];
   judgeDisplay: PlayerGUIState['judgeDisplay'];
@@ -369,7 +371,14 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   }
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
-  assign(settings, 'peakGain', booleanOf(raw.peakGain));
+  assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
+  if (
+    typeof raw.loudnessOffsetDb === 'number' &&
+    Number.isFinite(raw.loudnessOffsetDb) &&
+    Math.abs(raw.loudnessOffsetDb) <= LOUDNESS_OFFSET_MAX_DB
+  ) {
+    settings.loudnessOffsetDb = raw.loudnessOffsetDb;
+  }
   assign(settings, 'compressor', booleanOf(raw.compressor));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
@@ -406,6 +415,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
   assign(settings, 'judgeDetailSplit', resolvePlayOptionValue('judgeDetailSplit', raw.judgeDetailSplit));
   assign(settings, 'judgeDetail', resolvePlayOptionValue('judgeDetail', raw.judgeDetail));
+  assign(settings, 'judgeTargetDiff', resolvePlayOptionValue('judgeTargetDiff', raw.judgeTargetDiff));
   assign(settings, 'scoreTargetRate', resolvePlayOptionValue('scoreTargetRate', raw.scoreTargetRate));
   assign(settings, 'judgePosition', resolvePlayOptionValue('judgePosition', raw.judgePosition));
   assign(settings, 'judgeDisplay', resolvePlayOptionValue('judgeDisplay', raw.judgeDisplay));
@@ -723,7 +733,8 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('autoPlay');
   assignState('autoPauseOnBlur');
   assignState('showFPS');
-  assignState('peakGain');
+  assignState('loudnessNormalization');
+  assignState('loudnessOffsetDb');
   assignState('compressor');
   assignState('compressorKey');
   assignState('compressorBGM');
@@ -767,6 +778,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('judgeCounts');
   assignState('judgeDetailSplit');
   assignState('judgeDetail');
+  assignState('judgeTargetDiff');
   assignState('scoreTargetRate');
   assignState('judgePosition');
   assignState('judgeDisplay');
@@ -909,7 +921,8 @@ export function captureOptionSettings(
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
     showFPS: state.showFPS,
-    peakGain: state.peakGain,
+    loudnessNormalization: state.loudnessNormalization,
+    loudnessOffsetDb: state.loudnessOffsetDb,
     compressor: state.compressor,
     compressorKey: state.compressorKey,
     compressorBGM: state.compressorBGM,
@@ -953,6 +966,7 @@ export function captureOptionSettings(
     judgeCounts: state.judgeCounts,
     judgeDetailSplit: state.judgeDetailSplit,
     judgeDetail: state.judgeDetail,
+    judgeTargetDiff: state.judgeTargetDiff,
     scoreTargetRate: state.scoreTargetRate,
     judgePosition: state.judgePosition,
     judgeDisplay: state.judgeDisplay,

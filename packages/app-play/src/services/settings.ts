@@ -234,8 +234,10 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // an unprocessed signal path can still flip it via `?compressor=off` or the GUI.
     ...readStoredVolumes(storage),
     playInSilentMode: readPlayInSilentMode(storage),
-    // Peak gain is off until the Options dialog turns it on. The choice is remembered with the other Options dialog settings.
-    peakGain: optionDefault('peakGain'),
+    // Loudness normalization is off until the Options dialog turns it on, so a play loads and sounds as before.
+    loudnessNormalization: optionDefault('loudnessNormalization'),
+    // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
+    loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
     compressor: optionDefault('compressorEnabled'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
@@ -306,6 +308,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     judgeCounts: optionDefault('judgeCounts'),
     judgeDetailSplit: optionDefault('judgeDetailSplit'),
     judgeDetail: optionDefault('judgeDetail'),
+    judgeTargetDiff: optionDefault('judgeTargetDiff'),
     scoreTargetRate: optionDefault('scoreTargetRate'),
     judgePosition: optionDefault('judgePosition'),
     judgeDisplay: optionDefault('judgeDisplay'),

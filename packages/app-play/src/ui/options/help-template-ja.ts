@@ -412,6 +412,11 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Judge detail: keys and scratch apart</dt>
         <dd>スクラッチと鍵盤の最後のタイミングを横に並べて表示します。片方の判定でもう片方が消えません。</dd>
+        <dt>Judge target difference (built-in skins)</dt>
+        <dd>
+          内蔵スキンで、スコアターゲットのペースとの EX スコアの差 (勝っていれば +、負けていれば -)
+          を判定文字の上に表示します。判定の詳細とは別に切り替えられます。プレイ中にも切り替えられます。
+        </dd>
         <dt>Judgment counts (built-in skins)</dt>
         <dd>
           オフにすると、プレイ中に判定数、FAST / SLOW
@@ -566,8 +571,23 @@ export const OPTIONS_HELP_JA = html`
         <dd>譜面の BGM の音量。</dd>
         <dt>Play in silent mode</dt>
         <dd>iPhone の消音モードでも音を鳴らします (ブラウザが対応している場合)。</dd>
-        <dt>Peak gain (next play)</dt>
-        <dd>次のプレイから、一番大きい音が −3 dBFS 近くになるよう音量を上げます。</dd>
+        <dt>Loudness normalization (next play)</dt>
+        <dd>
+          楽曲間の音量差を自動調整します。初回は音量解析が必要になる場合があります。次のプレイから、譜面ごとに AUTO
+          プレイのミックスが −18 LUFS (ReplayGain 2.0) になる固定ゲインで鳴らします。トゥルーピークは −3 dBTP
+          以下に抑え、上げ幅は最大 +12 dB
+          です。解析は譜面の読み込み中に一度だけ行い、結果はこのブラウザに保存します。<strong>解析せずにプレイ</strong>を押すと待たずに通常の音量で始まります。ゲインはプレイ中に変わらず、システム音の音量はそのままです。<strong
+            >Bemuse ReplayGain</strong
+          >より優先されるので、Bemuse サーバーの曲はそのオン・オフにかかわらず同じ音量で鳴ります。
+        </dd>
+        <dt>Loudness offset (dB)</dt>
+        <dd>
+          音量の正規化がオンのとき、目標の音量を −12〜+12 dB の範囲で上げ下げします。+6 なら約 −12 LUFS
+          で鳴ります。多くの譜面は −18 LUFS
+          より大きく作られているので、正規化すると普通は音量が下がります。大きめに鳴らしたいときは値を上げてください。−3
+          dBTP のピーク上限と +12 dB
+          の上げ幅の上限はそのままなので、音の大きい譜面は指定より上がらないことがあります。測定値は変わらないので、解析し直すことはありません。
+        </dd>
         <dt>Compressor</dt>
         <dd>
           キー音と BGM の音量差をならします。オンにして段を選び、それぞれのコンプレッサーを調整できます (リセットあり)。

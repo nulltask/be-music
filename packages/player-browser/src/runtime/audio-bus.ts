@@ -291,6 +291,15 @@ export interface AudioBusHandle {
   /** Returns the currently-applied chart master gain (default `1.0`). */
   getMasterGain(): number;
   /**
+   * Sets the play's loudness normalization gain (linear, 1 = off; see `runtime/loudness.ts`). It multiplies the chart
+   * master gain at the same stage, after every compressor and before the recording tap, so the recorder captures the
+   * normalized mix the user hears. Set it before the chart starts: it applies at once, with no ramp. Non-finite or
+   * non-positive values mean unity.
+   */
+  setNormalizationGain(value: number): void;
+  /** Returns the loudness normalization gain in force (default `1.0`). */
+  getNormalizationGain(): number;
+  /**
    * Fades the **audible** signal path (post-tap, just before `audioContext.destination`) toward `targetGain` over
    * `durationMs`. Used by the gameplay scene's exit transition so the audio dies in lock-step with the screen's
    * `#FADEOUT` alpha animation.
@@ -322,6 +331,11 @@ export interface BuildAudioBusOptions {
   initialVolumes?: Partial<Record<AudioBusChannel, number>>;
   /** Initial parameter overrides per compressor, merged over {@link DEFAULT_COMPRESSOR_PARAMS}. */
   initialCompressorParams?: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
+  /**
+   * The node the audible path ends in, instead of the context's master output (`masterOutput`). The loudness analysis
+   * renders into an `OfflineAudioContext`'s destination this way, before the player's master volume.
+   */
+  output?: AudioNode;
 }
 
 /**
@@ -400,10 +414,22 @@ export function buildAudioBus(
   exitFadeGain.gain.value = 1.0;
   masterGain.connect(tap);
   tap.connect(exitFadeGain);
-  exitFadeGain.connect(masterOutput(audioContext));
+  exitFadeGain.connect(options.output ?? masterOutput(audioContext));
   // `makeup → masterGain → tap` is wired once and never re-disconnected; modes that use makeup (legacy / split) just
   // connect their last compressor to makeup and let the rest of the chain ride.
   makeup.connect(masterGain);
+
+  /** `#VOLWAV` and the loudness normalization gain: the master-gain stage applies their product. */
+  let chartMasterGain = 1;
+  let normalizationGain = 1;
+  const applyMasterStageGain = (): void => {
+    const param = masterGain.gain;
+    const value = chartMasterGain * normalizationGain;
+    const now = audioContext.currentTime;
+    param.cancelScheduledValues?.(now);
+    if (param.setValueAtTime !== undefined) param.setValueAtTime(value, now);
+    param.value = value;
+  };
 
   let activeMode: CompressorMode = initialMode;
   // Stage on/off state. Persisted across mode changes so a UI checkbox can flip the architecture mid-play without
@@ -526,10 +552,18 @@ export function buildAudioBus(
       } else {
         sanitized = value;
       }
-      masterGain.gain.value = sanitized;
+      chartMasterGain = sanitized;
+      applyMasterStageGain();
     },
     getMasterGain(): number {
-      return masterGain.gain.value;
+      return chartMasterGain;
+    },
+    setNormalizationGain(value: number): void {
+      normalizationGain = Number.isFinite(value) && value > 0 ? value : 1;
+      applyMasterStageGain();
+    },
+    getNormalizationGain(): number {
+      return normalizationGain;
     },
     fadeOutAudibleTo(targetGain: number, durationMs: number): void {
       // Re-anchor the ramp at the current value so chained fade-out calls don't snap back to the previous setpoint.

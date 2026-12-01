@@ -1,6 +1,7 @@
 import { Texture } from 'pixi.js';
 import { type LR2Skin, type LR2SpecialGraphic, LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from '@be-music/skin-lr2';
 import { destroyTextureAndRevokeBlobURL, loadSkinAssetTexture, loadTextureFromBytes } from './textures.ts';
+import { chartAssetKey } from '../../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartImageAsset, resolveChartSource } from '../../collection/collection.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetSource, BrowserChartCollection } from '../../collection/types.ts';
@@ -275,8 +276,12 @@ export function resolveSolidSpecialGraphicTexture(path: LR2SpecialGraphic): Text
   return path === LR2_SPECIAL_GRAPHIC.BLACK || path === LR2_SPECIAL_GRAPHIC.WHITE ? Texture.WHITE : undefined;
 }
 
+/**
+ * The texture key of a chart's graphic: its file ({@link chartAssetKey}), so the charts of a track that name one banner
+ * share its texture and the select screen keeps it shown as the cursor moves between them.
+ */
 function chartGraphicCacheKey(chartEntry: LibraryChart, path: LR2SpecialGraphic): string {
-  return `${chartEntry.id}:${path}`;
+  return chartAssetKey(chartEntry, resolveSpecialGraphicAssetPath(chartEntry, path)) ?? `${chartEntry.id}:${path}`;
 }
 
 function destroyTextureMap(textures: Map<string, Texture>): void {

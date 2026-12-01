@@ -102,10 +102,16 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   playInSilentMode: boolean;
   /**
-   * When true, the next play scales every decoded sample by one gain so the loudest peak sits near −3 dBFS. Off by
-   * default. Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
+   * When true, the next play plays at one fixed gain that evens out loudness between charts (ReplayGain 2.0's −18 LUFS,
+   * `PlaySessionOptions.loudnessNormalization`). A chart not measured yet is analyzed as it loads. Off by default.
+   * Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
    */
-  peakGain: boolean;
+  loudnessNormalization: boolean;
+  /**
+   * With loudness normalization on, how many dB the next play moves its target, −12 to +12 (0 by default,
+   * `PlaySessionOptions.loudnessOffsetDb`). Remembered with the other Options dialog settings.
+   */
+  loudnessOffsetDb: number;
   compressor: boolean;
   compressorKey: boolean;
   compressorBGM: boolean;
@@ -277,6 +283,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   judgeCounts: PlayOptions['judgeCounts'];
   judgeDetailSplit: PlayOptions['judgeDetailSplit'];
   judgeDetail: PlayOptions['judgeDetail'];
+  judgeTargetDiff: PlayOptions['judgeTargetDiff'];
   scoreTargetRate: PlayOptions['scoreTargetRate'];
   judgePosition: PlayOptions['judgePosition'];
   judgeDisplay: PlayOptions['judgeDisplay'];
