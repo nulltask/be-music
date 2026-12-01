@@ -1,5 +1,11 @@
 # @be-music/app-play
 
+## 0.17.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-browser@0.22.1`, `@be-music/player-skin-sdk@0.15.1`, `@be-music/player-ui@0.10.3`
+
 ## 0.17.0
 
 ### Minor Changes
