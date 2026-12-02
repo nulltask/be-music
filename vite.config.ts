@@ -399,6 +399,13 @@ export default defineConfig({
               functions: 64,
               lines: 59,
             },
+            // The components count through their browser tests (`*.browser.test.ts`).
+            'packages/player-ui/src/**/*.ts': {
+              statements: 87,
+              branches: 72,
+              functions: 80,
+              lines: 90,
+            },
             'packages/chart-writer/src/**/*.ts': {
               statements: 87,
               branches: 77,
