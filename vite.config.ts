@@ -296,6 +296,10 @@ export default defineConfig({
             '@be-music/player-browser > @ffmpeg/ffmpeg',
             '@be-music/player-browser > @ffmpeg/util',
             '@be-music/player-browser > pixi.js',
+            '@be-music/player-ui-react > @lit/react',
+            '@be-music/player-ui-react > react',
+            '@be-music/player-ui-react > react-dom/client',
+            '@be-music/player-ui-vue > vue',
           ],
         },
         test: {
