@@ -97,6 +97,7 @@
 - Add mutual links at the top of each pair: English files must link to the Japanese file, and Japanese files must link to the English file.
 - Keep links within Japanese markdown files pointing to other Japanese markdown files when those counterparts exist.
 - Do not add non-changeset Markdown files under `.changeset/` other than `README.md`, because Changesets parses `.md` files in that directory as release entries.
+- `pnpm run check` (and the pre-commit hook for staged `.md` files) runs `scripts/lint/markdown-pairs.ts`: it checks the counterparts, the mutual links, the Japanese-to-Japanese links, and that each pair has the same headings, fenced code blocks and tables.
 
 # Documentation Diagram Rules
 

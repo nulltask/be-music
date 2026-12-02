@@ -427,6 +427,8 @@ export default defineConfig({
   },
   staged: {
     '*': 'vp check --fix',
+    // Documentation-only commits skip CI (`[ci skip]`), so the English / Japanese pairs are checked here too.
+    '*.md': () => 'node scripts/lint/markdown-pairs.ts',
   },
   fmt: {
     printWidth: 120,
