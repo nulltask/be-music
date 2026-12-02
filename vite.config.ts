@@ -29,6 +29,12 @@ const workspacePackages = [
 ] as const;
 
 /**
+ * The longest function body, in lines of code, before lint warns. Long preparation and dispatch functions gather the
+ * bugs a change touches; split one past this into named steps.
+ */
+const MAX_FUNCTION_LINES = 200;
+
+/**
  * Layering (docs/architecture.md): the chart model, the IR, the parser, the engine's core / replay / ruleset code
  * with the player entries a browser host imports (signals, lanes, display), the scene models and the LR2 and beatoraja
  * state resolvers run unchanged in the browser and in Node, so they import no
@@ -475,6 +481,8 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      // A file budget (`scripts/lint/file-size-budget.ts`) does not stop one function from growing to fill its file.
+      'max-lines-per-function': ['warn', { max: MAX_FUNCTION_LINES, skipBlankLines: true, skipComments: true }],
     },
     overrides: [
       {
@@ -483,6 +491,15 @@ export default defineConfig({
         files: ['**/*.test.ts'],
         rules: {
           'typescript/unbound-method': 'off',
+          // A `describe` block is one function however many cases it holds.
+          'max-lines-per-function': 'off',
+        },
+      },
+      {
+        // A package's benchmark cases register in one list function per entry, one `define` after another.
+        files: ['packages/*/scripts/*exports-cases.ts', 'packages/*/e2e/**/*.ts'],
+        rules: {
+          'max-lines-per-function': 'off',
         },
       },
       {
