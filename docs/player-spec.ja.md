@@ -43,7 +43,7 @@
   - <a name="モード別挙動"></a>[モード別挙動](./player-runtime.ja.md#モード別挙動)
   - <a name="playersummary"></a>[`PlayerSummary`](./player-runtime.ja.md#playersummary)
 
-端末版の操作は [端末プレイヤー仕様](./player-tui.ja.md)、ブラウザー固有の動作は [ブラウザープレイヤー仕様](./player-web.ja.md) を参照してください。
+端末版の操作は [端末プレイヤー仕様](./player-tui.ja.md)、ブラウザー固有の動作は [ブラウザープレイヤー仕様](./player-browser.ja.md) を参照してください。
 
 ## 公開するエントリポイント
 

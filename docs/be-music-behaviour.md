@@ -234,7 +234,7 @@ Details: [compatibility notes §2.17](./format-compat-bms.md#217-bga).
 
 ## 11. Drawing and skins
 
-Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-skin.md) and [browser player](./player-web.md).
+Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-skin.md) and [browser player](./player-browser.md).
 
 | Behaviour                                                                                                                                                        | References                                                           | Kind     | Code                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------- |

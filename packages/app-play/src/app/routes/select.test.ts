@@ -17,7 +17,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { CourseRunService } from '../../services/courses.ts';
 import { PlayOptionsService } from '../../services/play-options.ts';
-import type { PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerScene, PlayAppElements } from '../../types.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import { SceneRouter } from '../scene-router.ts';
 import { SelectRoute, type SelectRouteDeps } from './select.ts';
@@ -145,7 +145,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     controls: () => ({}),
     showExitMenu: vi.fn(),
     closeWindow: vi.fn(),
-    elements: { shell } as Pick<PlayerWebElements, 'shell'>,
+    elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
       collection: { sources: [], charts: options.charts ?? [chartEntry('a')], errors: [] } as BrowserChartCollection,
       reloadCharts: vi.fn(async () => {}),

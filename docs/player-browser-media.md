@@ -1,8 +1,8 @@
-[Japanese version](./player-web-media.ja.md)
+[Japanese version](./player-browser-media.ja.md)
 
 # Browser player audio, BGA, and recording
 
-[Browser player overview](./player-web.md)
+[Browser player overview](./player-browser.md)
 
 <details>
 <summary>Table of contents</summary>

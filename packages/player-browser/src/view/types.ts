@@ -632,7 +632,7 @@ export interface PlayfieldBGATarget {
  * line and bomb images, and the effect lengths. The playfield walks the notes and lays them out; the skin only answers
  * where and with what. A method that returns `undefined` leaves that part to the playfield's built-in drawing.
  *
- * It replaced the theme hooks the old gameplay view's subclasses overrode; `docs/player-web.md` ("Scene sessions and
+ * It replaced the theme hooks the old gameplay view's subclasses overrode; `docs/player-browser.md` ("Scene sessions and
  * family views") lists which member took over each one.
  */
 export interface PlayfieldSkin {

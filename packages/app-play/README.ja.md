@@ -4,7 +4,7 @@
 
 folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤーです。土台のランタイムは [`@be-music/player-browser`](../player-browser/README.ja.md) で、プレイヤーの機能はそちらにまとめています。
 
-[Browser player 実装メモ](../../docs/player-web.ja.md) を参照してください。
+[Browser player 実装メモ](../../docs/player-browser.ja.md) を参照してください。
 
 ## 使い方
 
@@ -18,7 +18,7 @@ player は Vite dev server を起動します。BMS/bmson の楽曲 folder、LR2
 
 URL から archive を読み込むこともできます。`?music=<zip の URL>&skin=<zip の URL>`（どちらか一方だけでも可）を付けると、drop と同じ経路で archive を読み込みます。cross-origin の `https` URL は同一オリジンの proxy route `/__url-load-proxy` 経由で取得します。この route は Vite dev server と Cloudflare Worker の両方が提供します。
 
-ブラウザ版の操作はスキンの種類とキー設定に従います。[ブラウザプレイヤーの操作](../../docs/player-web.ja.md#options-ダイアログ)を参照してください。
+ブラウザ版の操作はスキンの種類とキー設定に従います。[ブラウザプレイヤーの操作](../../docs/player-browser.ja.md#options-ダイアログ)を参照してください。
 
 ## デプロイ
 

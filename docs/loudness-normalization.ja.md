@@ -2,7 +2,7 @@
 
 # 音量の正規化
 
-[ブラウザープレイヤーの音声・BGA・録画](./player-web-media.ja.md)
+[ブラウザープレイヤーの音声・BGA・録画](./player-browser-media.ja.md)
 
 <details>
 <summary>目次</summary>
