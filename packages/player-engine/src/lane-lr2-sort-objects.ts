@@ -1,4 +1,5 @@
 import type { ResolvedChart } from '@be-music/chart-model';
+import type { LR2SortObject } from './lane-lr2-double.ts';
 
 // These objects do not take a destination but still affect the permutation of equal-time notes.
 const NON_LANE_OPS = new Map([
@@ -12,12 +13,14 @@ const NON_LANE_OPS = new Map([
   ['09', 9],
 ]);
 
-export function collectLR2SortObjects(
-  chart: ResolvedChart,
-  course = false,
-): Array<{ order: number; timeMs: number; op: number }> {
+/**
+ * The non-lane objects LR2 sorts with a chart's notes before its double-play and scratch-inclusive lane options draw:
+ * the measure records (bar lines) and the chart's non-lane objects. Outside a course, a BMS chart without a BGA channel
+ * (`04` / `07`) also gets an implicit BGA object at time 0.
+ */
+export function collectLR2SortObjects(chart: ResolvedChart, course = false): LR2SortObject[] {
   const { beatResolver, timing } = chart;
-  const objects = [];
+  const objects: LR2SortObject[] = [];
   if (chart.sourceFormat === 'bms') {
     if (!course && !chart.sortedEvents.some(({ channel }) => channel === '04' || channel === '07'))
       objects.push({ order: 0, timeMs: 0, op: 4 });
