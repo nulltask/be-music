@@ -15,7 +15,7 @@ import { optionSettingsSync } from './option-settings-sync.ts';
 // The player's bootstrap: the page's markup, the browser check, the device classes and the Help modal, then the app
 // (`app/app.ts`) once the UI fonts are ready, with the test hook installed over it before it starts.
 import { checkBrowserCompat } from '@be-music/player-browser/collection';
-import { PlayerWebApp } from './app/app.ts';
+import { PlayApp } from './app/app.ts';
 import { renderStartAccountLoading } from './leaderboard-ui.ts';
 import { wireHelpModal, applyPlayerLanguage } from './help-modal.ts';
 import { wireInstallButton } from './install-button.ts';
@@ -102,7 +102,7 @@ void waitForDefaultUIFonts()
     setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
     // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
     const testHook = isTestHookEnabled(window.location.href, import.meta.env.DEV) ? new TestHookRecorder() : undefined;
-    const player = new PlayerWebApp({
+    const player = new PlayApp({
       elements: {
         stage: document.querySelector<HTMLDivElement>('#stage')!,
         shell: document.querySelector<HTMLDivElement>('.shell')!,

@@ -47,7 +47,7 @@ import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements, SkinFamilyOverride } from '../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements, SkinFamilyOverride } from '../types.ts';
 import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
@@ -82,8 +82,8 @@ import { nameResultJingle, type LiveTestHookDeps } from '../services/test-hook.t
 const gamereplay = logger('gameplay');
 
 /** What the app is made with: the page's elements, the device it runs on, and the test hook's recorder when enabled. */
-export interface PlayerWebAppOptions {
-  readonly elements: PlayerWebElements;
+export interface PlayAppOptions {
+  readonly elements: PlayAppElements;
   /** Phone or tablet, from the device's signals (`resolveDeviceProfile`). */
   readonly deviceProfile: DeviceProfile;
   /** `window.__beMusicTest`'s recorder (`?e2e=1` or a development build; `test-hook.ts`), or none. */
@@ -94,7 +94,7 @@ export interface PlayerWebAppOptions {
  * The player's composition root: it makes the services, the scene router and the routes, and wires them to each other,
  * the Options dialog and the Leaderboard. `main.ts` makes it, installs the test hook over it and starts it.
  */
-export class PlayerWebApp {
+export class PlayApp {
   /** The LR2 theme: every theme the drops brought, the one mounted, and its skins, BGM and system sounds. */
   private readonly lr2: LR2ThemeService;
   /** The beatoraja theme: its bundle, BGM and system sounds, and its entries loaded as scene kits. */
@@ -310,8 +310,8 @@ export class PlayerWebApp {
   private readonly testHook: TestHookRecorder | undefined;
   /** The page around the stage: its gameplay state, fullscreen and touch controls (`app/shell.ts`). */
   private readonly shell: PlayerShell;
-  private readonly elements: PlayerWebElements;
-  public constructor({ elements, deviceProfile, testHook }: PlayerWebAppOptions) {
+  private readonly elements: PlayAppElements;
+  public constructor({ elements, deviceProfile, testHook }: PlayAppOptions) {
     this.elements = elements;
     this.testHook = testHook;
     this.guiState = createPlayerGUIState({

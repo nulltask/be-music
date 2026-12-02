@@ -1,4 +1,4 @@
-// The player's service worker rules (docs/player-web.md, "Installing the player"): which request it answers and how,
+// The player's service worker rules (docs/player-browser.md, "Installing the player"): which request it answers and how,
 // and the caches it keeps. Pure, so the rules are tested in Node; `service-worker.ts` applies them.
 //
 // The worker only touches what makes the app shell start offline (with the ffmpeg core and the UI fonts). Everything dynamic goes straight to the network and
