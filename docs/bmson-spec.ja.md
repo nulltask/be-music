@@ -285,10 +285,6 @@ bmson 仕様は `judge_rank` の判定幅をプレイヤーに委ねています
 
 Be-Music は NORMAL の解釈（`100` = NORMAL）に従います。仕様の説明例と多くのプレイヤーに沿い、Be-Music で bmson に変換して読み直したときに判定幅が保たれるためです。その代わり、変換した譜面は beatoraja では約 4/3 倍広い判定になります。配布されている bmson 譜面は、ほぼすべて既定値 `100` のままです。
 
-## 互換性と保持の方針
-
-未知の JSON データは、ルート・info・ノート・タイミング・BGA ノードの任意の `extraFields` envelope と、チャンネル・小節線のスロット・pulse マップに保持します。writer は正規化で省略された不正値も含めて対応済みの予約キーを除外してから合成し、注釈の編集で古い保存値を復活させません。未知フィールドは再生や fingerprint を変えず、hidden note の `damage` もデータとしてだけ保持します。ソースのバイト列、不正なレコード、native BMS への注釈、元コンテナメタデータの任意の合成は保証対象外です。契約は [ADR 0029](./adr/0029-opaque-bmson-fields.ja.md) に定義します。
-
 - 明示された generic の hint は、正規出力でも空の列の位置を保つ。BMS 変換時に生成する generic の hint は、使用レーンへ連続番号を振る。明示的な generic 配置を BMS に出力すると `RangeError` にする。キーボードの同一性を保つには bmson または Be-Music JSON を使う。
 
 ### beatoraja の BGA シーケンスデータ
@@ -298,6 +294,10 @@ Be-Music は NORMAL の解釈（`100` = NORMAL）に従います。仕様の説�
 モデルは `buildBmsonBGAEventTimeline` と `pickBmsonBGASequenceFrame` を公開する。キューの pulse は BPM・STOP のリゾルバーで解決し、フレーム時刻は経過ミリ秒のまま扱う。イベントレイヤーの参照では、画像 id よりシーケンス id を優先する。通常の画像参照はヘッダーの宣言 id を使うが、シーケンスのフレーム id は [上流のデコーダー](https://github.com/exch-bms2/jbms-parser/blob/master/src/bms/model/BMSONDecoder.java)と[描画処理](https://github.com/exch-bms2/beatoraja/blob/master/src/bms/player/beatoraja/play/bga/BGAProcessor.java)と同じく、ヘッダー配列の 0 始まりの位置を使う。未定義画像は画像なしとなり、終端後は新しいトリガーまで終了状態を保つ。通常の画像だけのレイヤーは既存の BGA タイムラインに残る。
 
 engine はアクティブなシーケンス状態を `PlayerUIFramePayload.bmsonBGA` に公開し、Browser／Terminal の描画はすべての候補の参照先を読み込んで、元画像の alpha・配置・動画フレーム時刻とともに描く。Browser の Native・Canvas・LR2・beatoraja は同じ engine フレームを使う。MISS は通常の 500 ms を超えて表示でき、動画には明示的なフレーム開始時刻を渡す。NO LAYER・NO POOR・POORBGA 2 の指定も反映する。PLAY／MISS の判定・ALWAYS の繰り返し・ミリ秒の interval・定義順の画像セット選択は [ADR 0022](./adr/0022-bmson-bga-events.ja.md) に従う。AUTO／リプレイの seek は正確なトリガーのエフェクトを再構成し、手動 seek はライブ履歴を消す。`buildBmsonBGAEventTimeline` は `includeOrdinaryLayerClears` を受け付け、後続の通常画像キューで古い条件付きプログラムを解除できる。NONSTOP は `NonstopStitchMap.bmsonBGA` により、ステージ固有のフレーム参照・途中開始した ALWAYS の位相・FIT の時刻・ステージ終了時刻での解除を保つ。ホストは engine とリソースローダーへ `bmsonBGACues` を渡す。これらは MISS イベントレイヤーだけを描き interval を参照しない上流を拡張する実行規則であり、完全な再生互換とは扱わない。
+
+## 互換性と保持の方針
+
+未知の JSON データは、ルート・info・ノート・タイミング・BGA ノードの任意の `extraFields` envelope と、チャンネル・小節線のスロット・pulse マップに保持します。writer は正規化で省略された不正値も含めて対応済みの予約キーを除外してから合成し、注釈の編集で古い保存値を復活させません。未知フィールドは再生や fingerprint を変えず、hidden note の `damage` もデータとしてだけ保持します。ソースのバイト列、不正なレコード、native BMS への注釈、元コンテナメタデータの任意の合成は保証対象外です。契約は [ADR 0029](./adr/0029-opaque-bmson-fields.ja.md) に定義します。
 
 ## y -> position 変換規則
 
