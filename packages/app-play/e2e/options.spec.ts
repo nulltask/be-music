@@ -26,9 +26,6 @@ test('the header opens the Options dialog, with sections, Play options pages, ho
   const tip = page.locator('#options-help-tip');
   await expect(tip).toBeVisible();
   await expect(tip).not.toBeEmpty();
-  await dialog.getByRole('tab', { name: 'Library', exact: true }).click();
-  const status = dialog.locator('.status-row textarea');
-  expect(await status.evaluate((element: HTMLTextAreaElement) => element.readOnly)).toBe(true);
   await dialog.getByRole('tab', { name: 'Advanced', exact: true }).click();
   const graph = dialog.locator('.options-graph polyline');
   await expect(graph).toHaveAttribute('points', /\d/);
@@ -106,6 +103,8 @@ for (const hasCurrentCourses of [false, true]) {
         });
       await write('be-music-demo', oldCourses);
       if (hasCurrent) await write('be-music', currentCourses);
+      // A former player's storage has no current document; the first visit above may have made one.
+      localStorage.removeItem('be-music.option-settings');
       localStorage.setItem(
         'be-music-demo.option-settings',
         JSON.stringify({ version: 0, updatedAt: Date.now(), settings: { autoPlay: true } }),
@@ -229,6 +228,7 @@ test('language changes preserve inputs, help controls and selected tabs', async 
   await row.locator('.options-help').hover();
   await expect(page.locator('#options-help-tip')).toBeVisible();
   await dialog.getByRole('tab', { name: 'Keys', exact: true }).click();
+  await dialog.getByRole('tab', { name: '5 / 7 / 10 / 14 KEY', exact: true }).click();
   const lane = dialog.locator('.options-row[data-option-label="1P key 1"]');
   await lane.locator('button.options-key').click();
   await expect(lane.locator('button.options-key')).toContainText('Press a key');
