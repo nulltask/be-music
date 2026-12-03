@@ -3,6 +3,7 @@ import { applyChartGaugeModifiers, applyChartJudgeModifiers, type ChartJudgeModi
 import { applyCustomJudgeTables, type BeatorajaCustomJudge } from './custom-judge.ts';
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import {
+  mapGaugeValues,
   resolve____Gauge,
   resolveBeatorajaDefaultTotal,
   resolveBeatorajaGauge,
@@ -683,7 +684,7 @@ export function resolveRuleset(
   const suppress = (spec: GaugeSpec): GaugeSpec => ({
     ...spec,
     recoveryDisabled: true,
-    values: spec.values.map((delta) => Math.min(0, delta)) as unknown as GaugeSpec['values'],
+    values: mapGaugeValues(spec.values, (delta) => Math.min(0, delta)),
   });
   return {
     ...config,

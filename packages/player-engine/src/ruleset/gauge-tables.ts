@@ -111,7 +111,20 @@ export function resolveBeatorajaHardRecoverMultiplier(total: number, noteCount: 
   return pg / 0.15;
 }
 
-type GaugeValues = readonly [number, number, number, number, number, number];
+/** A gauge's judgment deltas, `[PG, GR, GD, BD, missPOOR, emptyPOOR]`. */
+export type GaugeValues = GaugeSpec['values'];
+
+/** Maps each of a gauge's six judgment deltas, keeping the six-value shape. */
+export function mapGaugeValues(values: GaugeValues, map: (value: number, index: number) => number): GaugeValues {
+  return [
+    map(values[0], 0),
+    map(values[1], 1),
+    map(values[2], 2),
+    map(values[3], 3),
+    map(values[4], 4),
+    map(values[5], 5),
+  ];
+}
 
 /**
  * LR2's recovery gauges: PGREAT and GREAT gain `total / (float)notes` and GOOD `total / (float)(notes + notes)`, a
@@ -168,23 +181,17 @@ function beatorajaGaugeValues(
     }
     scale = Math.max(BEATORAJA_DAMAGE_MULTIPLIERS[index]!, fix2);
   }
-  const values = [0, 0, 0, 0, 0, 0];
-  for (let index = 0; index < 6; index += 1) {
-    let value = f32(base[index]!);
-    if (modifier === 'total') {
-      if (value > 0) value = f32((value * total) / notes);
-    } else if (modifier === 'limit') {
-      if (value > 0) value = f32(value * scale);
-    } else if (modifier === 'damage' && value < 0) {
-      value = f32(value * scale);
-    }
-    values[index] = value;
-  }
-  return values as unknown as GaugeValues;
+  return mapGaugeValues(base, (baseValue) => {
+    const value = f32(baseValue);
+    if (modifier === 'total') return value > 0 ? f32((value * total) / notes) : value;
+    if (modifier === 'limit') return value > 0 ? f32(value * scale) : value;
+    if (modifier === 'damage' && value < 0) return f32(value * scale);
+    return value;
+  });
 }
 
 function scaleNegative(values: GaugeValues, multiplier: number): GaugeValues {
-  return values.map((value) => (value < 0 ? value * multiplier : value)) as unknown as GaugeValues;
+  return mapGaugeValues(values, (value) => (value < 0 ? value * multiplier : value));
 }
 
 export function resolveLR2Gauge(gaugeId: string, total: number, noteCount: number): GaugeSpec {
