@@ -288,13 +288,19 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
       .on('change', ({ value }) => this.setPlayOptions({ scrollRate: value })),
   );
   // beatoraja's mine modifiers. nanasigroove's ADDMINE is its own option below and replaces them while it is on.
-  this.mineModifierController = selectBinding(this.place('mineModifier'), this.guiState, 'mineModifier', 'Mines', {
-    OFF: 'OFF',
-    'REMOVE (beatoraja)': 'REMOVE',
-    'ADD RANDOM (beatoraja)': 'ADD_RANDOM',
-    'ADD NEAR (beatoraja)': 'ADD_NEAR',
-    'ADD ALL (beatoraja)': 'ADD_BLANK',
-  });
+  this.mineModifierController = selectBinding(
+    this.place('mineModifier'),
+    this.guiState,
+    'mineModifier',
+    'Mines (beatoraja)',
+    {
+      OFF: 'OFF',
+      REMOVE: 'REMOVE',
+      'ADD RANDOM': 'ADD_RANDOM',
+      'ADD NEAR': 'ADD_NEAR',
+      'ADD ALL': 'ADD_BLANK',
+    },
+  );
   trackPlayOption(
     this.mineModifierController.on('change', ({ value }) => this.setPlayOptions({ mineModifier: value })),
   );
