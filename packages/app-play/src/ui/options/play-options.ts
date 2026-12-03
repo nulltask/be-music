@@ -45,6 +45,28 @@ import {
  * each goes on is `options-layout.json`'s; each is placed by its id (`OptionsDialog.place`).
  */
 export function buildPlayOptionsFolder(this: OptionsDialog): void {
+  buildJudgeRulesetRows.call(this);
+  buildPlayModeRows.call(this);
+  buildLaneArrangementRows.call(this);
+  buildGaugeShiftRows.call(this);
+  buildChartModifierRows.call(this);
+  this.refreshRulesetChoices();
+  buildAssistRows.call(this);
+  buildBattleRows.call(this);
+  buildCustomJudgeRows.call(this);
+  buildPracticeRows.call(this);
+  buildNoteAdditionRows.call(this);
+  buildSelectRows.call(this);
+  buildCoverRows.call(this);
+  buildLaneDisplayRows.call(this);
+  buildHiSpeedRows.call(this);
+  buildNoteDisplayRows.call(this);
+  buildLR2ManiaRows.call(this);
+  this.refreshRulesetChoices();
+}
+
+/** The judge ruleset the pages' choices follow, and the record the picked options keep. */
+function buildJudgeRulesetRows(this: OptionsDialog): void {
   // The judge ruleset, above the pages: every judge rule (windows, note selection, empty POOR, long notes, gauge, score —
   // see docs/replay.md) and the choices of several options on the pages follow it. No skin has a counterpart.
   this.trackPlayOption(
@@ -63,6 +85,10 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
     label: 'Record kept',
     readonly: true,
   });
+}
+
+/** Auto play, the gauge and beatoraja's judge algorithm. */
+function buildPlayModeRows(this: OptionsDialog): void {
   const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   trackPlayOption(
     this.place('autoPlay')
@@ -97,6 +123,14 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   trackPlayOption(
     this.judgeAlgorithmController.on('change', ({ value }) => this.setPlayOptions({ judgeAlgorithm: value })),
   );
+}
+
+/**
+ * The lane options per side with their LR2 and beatoraja variants, 7-to-9, the arrangement a play reuses and bmson's
+ * TOTAL mode.
+ */
+function buildLaneArrangementRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   for (const side of ['1P', '2P'] as const) {
     const key = `random${side}` as const;
     const controller = selectBinding(
@@ -216,6 +250,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
       'No recovery (bmson spec)': 'spec',
     }).on('change', ({ value }) => this.setPlayOptions({ bmsonTotalMode: value })),
   );
+}
+
+/** Gauge auto-shift and the lowest gauge it may shift to. */
+function buildGaugeShiftRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   this.gaugeAutoShiftController = selectBinding(
     this.place('gaugeAutoShift'),
     this.guiState,
@@ -244,6 +283,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
       this.setPlayOptions({ bottomShiftableGauge: value }),
     ),
   );
+}
+
+/** LR2's mania chart generators and beatoraja's scroll and mine modifiers. */
+function buildChartModifierRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   // LR2's mania chart generators: 0 is off, 10–100 the rate, as LR2's panel steps them. They build the chart before the
   // play, so they are locked during one.
   for (const [key, label] of [
@@ -298,7 +342,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   trackPlayOption(
     this.mineModifierController.on('change', ({ value }) => this.setPlayOptions({ mineModifier: value })),
   );
-  this.refreshRulesetChoices();
+}
+
+/** DP flip, AUTO SCRATCH per side, beatoraja's GUIDE SE and the PC edition's ANY KEY. */
+function buildAssistRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   trackPlayOption(
     this.place('dpFlip')
       .addBinding(this.guiState, 'dpFlip', { label: 'DP flip' })
@@ -332,6 +380,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   this.anyKeyController = trackPlayOption(
     this.place('anyKey').addBinding(this.guiState, 'anyKey', { label: 'ANY KEY (PC)' }),
   );
+}
+
+/** The long-note modifier, BATTLE and two-player play, LR2 EXTRA and the long-note mode. */
+function buildBattleRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   this.longNoteModifierController = selectBinding(
     this.place('longNoteModifier'),
     this.guiState,
@@ -421,6 +474,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   trackPlayOption(
     this.longNoteModeController.on('change', ({ value }) => this.setPlayOptions({ longNoteMode: value })),
   );
+}
+
+/** LR2's GAMBOL and beatoraja's custom judge rates. */
+function buildCustomJudgeRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   // LR2's mania option GAMBOL: part of LR2's judge rules, so it is offered under them only.
   this.lr2GambolController = trackPlayOption(
     selectBinding(this.place('lr2Gambol'), this.guiState, 'lr2Gambol', 'GAMBOL (LR2)', {
@@ -455,6 +513,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
         .on('change', ({ value }) => this.setPlayOptions({ [key]: value })),
     ),
   );
+}
+
+/** PRACTICE (beatoraja's PracticeConfiguration): the bars, their judge rank, TOTAL and gauge. */
+function buildPracticeRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   // PRACTICE (beatoraja's PracticeConfiguration), under every ruleset (#933): the bars to loop are picked on the chart's
   // score as the chart starts (`practice-bars.ts`); a 0 JUDGERANK / TOTAL is the chart's.
   this.practiceControllers = [
@@ -542,6 +605,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   // JUDGERANK and TOTAL, after GAUGE VALUE.
   this.practiceJudgeRankAndTotalControllers = this.practiceControllers.slice(2, 4);
   this.practiceControllers.push(practiceGauge);
+}
+
+/** EXTRA notes, the long-note rate and nanasigroove's CRAZY options. */
+function buildNoteAdditionRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   this.extraNoteDepthController = trackPlayOption(
     this.place('extraNoteDepth')
       .addBinding(this.guiState, 'extraNoteDepth', { label: 'EXTRA depth (beatoraja)', min: 0, max: 100, step: 1 })
@@ -590,6 +658,10 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
     .addBinding(this.guiState, 'crazyNotes', { label: 'NOTES', options: crazyNotesItems(false) })
     .on('change', ({ value }) => this.setPlayOptions({ crazyNotes: value }));
   trackPlayOption(this.crazyNotesController);
+}
+
+/** The select screens' sort and filters. */
+function buildSelectRows(this: OptionsDialog): void {
   // The built-in and LR2 select screens' sort and filters (an LR2 skin's buttons change them too); the list keeps
   // the bar under the cursor. A play does not read them, so they stay enabled during one.
   selectBinding(this.place('sort'), this.guiState, 'sort', 'Sort', [...SORT_CYCLE]).on('change', ({ value }) => {
@@ -606,6 +678,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   ]).on('change', ({ value }) => {
     this.setPlayOptions({ difficultyFilter: value });
   });
+}
+
+/** HS-FIX, WINDOW HOLD and the lane covers, which a play takes live. */
+function buildCoverRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   this.hsFixController = selectBinding(
     this.place('hsFix'),
     this.guiState,
@@ -649,6 +726,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
   this.place('shutter')
     .addBinding(this.guiState, 'shutter', { label: 'Cover height', min: 0, max: 1, step: 0.01 })
     .on('change', ({ value }) => setCovers({ shutter: value }));
+}
+
+/** BGA, the score graph, the guides on the lanes, LIFT, CONSTANT and the judge timing. */
+function buildLaneDisplayRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   // BGA, its frame size and the score graph: LR2's select buttons 72, 73 and 70, offered here for every skin.
   trackPlayOption(
     selectBinding(this.place('bga'), this.guiState, 'bga', 'BGA', {
@@ -745,6 +827,11 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
       this.setPlayOptions({ judgeTimingMs: value });
       this.gameplayView?.setJudgeTimingMs(value);
     });
+}
+
+/** Hi-speed: NORMAL HI-SPEED, FLOATING, CLASSIC and the plain multiplier. */
+function buildHiSpeedRows(this: OptionsDialog): void {
+  const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
   const state = this.guiState;
   const defaultNormalLevel = optionDefault<number>('normalHiSpeedLevel');
   const normal = {
@@ -841,9 +928,6 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
     'hiSpeed',
     { label: 'Hi-speed', min: HISPEED_MIN, max: HISPEED_MAX, step: HISPEED_STEP },
   );
-  buildNoteDisplayRows.call(this);
-  buildLR2ManiaRows.call(this);
-  this.refreshRulesetChoices();
 }
 
 /**
