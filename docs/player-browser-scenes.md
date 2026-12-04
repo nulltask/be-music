@@ -469,7 +469,7 @@ sequenceDiagram
 - `session/play/`:
   - `play-session.ts`: `PlaySession`, the composition, the clocks, the pause, the recording and the teardown; `play-session-state.ts`: its state; `play-options.ts`: its options (`PlaySessionOptions`); `play-session-theme.ts`: what it asks of its view (`PlaySessionTheme`) and the moments it raises (`PlayMoment`);
   - `play-scene-session.ts`: the session as a `SceneSession`, its frames and intents; `play-view-events.ts`: the moments as view events;
-  - `play-chart.ts`: `prepareChart`, the lane options (RANDOM, MIRROR, S-RANDOM, SCATTER, DP FLIP), a replay's arrangement and the decide screen's draws;
+  - `play-chart.ts`: `prepareChart`, a replay's arrangement and the decide screen's draws; the lane options (RANDOM, MIRROR, S-RANDOM, SCATTER, DP FLIP) are the engine's `arrangeChartLanes` (`@be-music/player-engine/lanes`), so the arrangement is runtime-neutral and draws only from its seeds and the random the session passes;
   - `play-media.ts`: the audio graph, the samples, the BGA textures and videos, and their teardown;
   - `play-engine.ts`: the shared engine's launch, its UI signals, the judgements and lane effects, a seek's snapshot and the start of the ending; `play-seek.ts`: the seek command and the seeks waiting on it; `play-clock.ts`: the chart clock run on from a frame; `play-presentation.ts`: what a run shows apart from the play state (`PlayPresentation`);
   - `play-input.ts`: ESC, F5, Pause / Tab and the arrows, START / SELECT for the replay, the quit hold, the auto-pause and the touch lanes the view sends; `play-cover-keys.ts`: the cover keys of a beatoraja play and of the built-in Plain, Native and Synesthesia skins (`coverKeys`);

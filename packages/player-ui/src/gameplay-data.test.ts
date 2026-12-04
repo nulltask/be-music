@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { BeMusicDOMGameplayFrame } from '@be-music/player-skin-sdk';
-import { resolveGameplayPanels } from './gameplay-data.ts';
+import type { BeMusicDOMGameplayFrame, BeMusicSecondPlayerRuntime } from '@be-music/player-skin-sdk';
+import { resolveGameplayPanels, resolveSecondPlayerPanels } from './gameplay-data.ts';
 
 function frame(overrides: Partial<BeMusicDOMGameplayFrame> = {}): BeMusicDOMGameplayFrame {
   return {
@@ -55,4 +55,53 @@ it('uses the host source label for P.ATTACK while retaining the state gauge id',
 it('names generic keyboards explicitly in the gameplay facts', () => {
   const value = frame({ runtime: { ...frame().runtime, playVariant: 'generic-36' } });
   expect(resolveGameplayPanels(value).facts).toBe('TRANCE · 36 KEY GENERIC · Lv. 12');
+});
+
+it('takes the notes from the chart and twice them as the maximum before the runtime counts any', () => {
+  const panels = resolveGameplayPanels(frame({ runtime: {}, emptyPoor: 0 }));
+  expect(panels.score).toMatchObject({ maximum: 1000, totalNotes: 500, judgedNotes: 0, missCount: 0, score: 0 });
+  expect(panels.judgments).toMatchObject({ perfect: 0, fast: 0, slow: 0 });
+  expect(panels.gauge.label).toBe('HARD');
+});
+
+it('prefers the runtime’s note count and maximum to the chart’s', () => {
+  const value = frame({ runtime: { ...frame().runtime, totalNotes: 400, exScoreMax: 700 } });
+  expect(resolveGameplayPanels(value).score).toMatchObject({ totalNotes: 400, maximum: 700 });
+});
+
+it('shows a placeholder title and no facts before the chart loads', () => {
+  const panels = resolveGameplayPanels(frame({ chart: undefined, runtime: {} }));
+  expect(panels).toMatchObject({ title: 'Preparing chart', facts: '', totalNotes: 0 });
+});
+
+describe('resolveSecondPlayerPanels', () => {
+  const second: BeMusicSecondPlayerRuntime = {
+    score: 100000,
+    exScore: 40,
+    exScoreMax: 100,
+    combo: 3,
+    maxCombo: 9,
+    perfect: 15,
+    great: 10,
+    good: 2,
+    bad: 1,
+    poor: 2,
+    gauge: 82,
+    clearThreshold: 80,
+    gaugeLabel: 'GROOVE',
+  };
+  const state = { ...frame().state, gaugeHistory: [{ progress: 0, value: 20 }], lastJudgeDeltaMs: -12 };
+
+  it('has no panels outside a two-player play', () => {
+    expect(resolveSecondPlayerPanels(second, undefined)).toBeUndefined();
+  });
+
+  it('reads the 2P figures and clears the gauge at its threshold', () => {
+    const panels = resolveSecondPlayerPanels(second, state)!;
+    expect(panels.score).toMatchObject({ exScore: 40, maximum: 100, totalNotes: 50, judgedNotes: 30, missCount: 3 });
+    expect(panels.gauge).toMatchObject({ value: 82, cleared: true, threshold: 80, history: state.gaugeHistory });
+    expect(panels.judgments).toMatchObject({ emptyPoor: 0, fast: 0, slow: 0, lastDeltaMs: -12 });
+    expect(resolveSecondPlayerPanels({ ...second, gauge: 79 }, state)!.gauge.cleared).toBe(false);
+    expect(resolveSecondPlayerPanels({ ...second, clearThreshold: undefined }, state)!.gauge.cleared).toBe(false);
+  });
 });
