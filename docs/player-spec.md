@@ -43,7 +43,7 @@
   - <a name="behavior-by-mode"></a>[Behavior by mode](./player-runtime.md#behavior-by-mode)
   - <a name="playersummary"></a>[`PlayerSummary`](./player-runtime.md#playersummary)
 
-See the frontend guides for [terminal controls and settings](./player-tui.md) and [browser behavior](./player-web.md).
+See the frontend guides for [terminal controls and settings](./player-tui.md) and [browser behavior](./player-browser.md).
 
 ## Entry points
 

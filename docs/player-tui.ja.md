@@ -4,7 +4,7 @@
 
 この文書は、`@be-music/player-terminal` と `bms-player` CLI で実装する terminal frontend の実装メモです。
 timing、note、判定、score、gauge、BGA cue などの共有再生意味論は [Player 実装仕様](./player-spec.ja.md) で定義します。
-browser 固有の PixiJS / WebAudio 挙動は [Browser player 実装メモ](./player-web.ja.md) に記述します。
+browser 固有の PixiJS / WebAudio 挙動は [Browser player 実装メモ](./player-browser.ja.md) に記述します。
 
 <details>
 <summary>目次</summary>

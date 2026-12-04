@@ -1,7 +1,7 @@
 // The scene router (ADR 0006) hands the stage over with one `setScene` and disposes the scene that left.
 // It saves recordings before changing screens, except when a result must be included in the same video.
 //
-// The select scene is kept alive across a decide, play and result (`docs/player-web.md`, "Scene lifecycle"); a play
+// The select scene is kept alive across a decide, play and result (`docs/player-browser.md`, "Scene lifecycle"); a play
 // can load off stage behind a decide screen (`prepare`); and a play's sound can outlive its screen (`playDispose`).
 //
 // A run is the screens the scenes lead through on their own: a decide screen, a play and its result, and a course's

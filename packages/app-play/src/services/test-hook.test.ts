@@ -13,7 +13,7 @@ import type {
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { ActiveCourse } from '../course-flow.ts';
 import { courseBestRecordKey } from '../course-result.ts';
-import type { PlayerScene, PlayerWebElements } from '../types.ts';
+import type { PlayerScene, PlayAppElements } from '../types.ts';
 import { RecordsService } from './records.ts';
 import { liveTestHookState, nameResultJingle, type LiveTestHookDeps } from './test-hook.ts';
 
@@ -93,10 +93,10 @@ function playScene(progress?: Partial<PlayResult>): PlayScene {
 }
 
 /** The loading overlay, shown or not. */
-function overlay(visible: boolean): Pick<PlayerWebElements, 'loadingOverlay'> {
+function overlay(visible: boolean): Pick<PlayAppElements, 'loadingOverlay'> {
   return {
     loadingOverlay: { classList: { contains: (name: string) => visible && name === 'visible' } },
-  } as unknown as Pick<PlayerWebElements, 'loadingOverlay'>;
+  } as unknown as Pick<PlayAppElements, 'loadingOverlay'>;
 }
 
 interface Harness {

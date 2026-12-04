@@ -206,7 +206,7 @@
 - [Bemuse 実装仕様](./bemuse-spec.ja.md)
 - [Player 実装仕様](./player-spec.ja.md)
 - [Terminal player 実装メモ](./player-tui.ja.md)
-- [Browser player 実装メモ](./player-web.ja.md)
+- [Browser player 実装メモ](./player-browser.ja.md)
 - [シーンモデル](./scene-model.ja.md)
 - [アーキテクチャ](./architecture.ja.md)
 - [リプレイ（プレイ履歴）仕様](./replay.ja.md)

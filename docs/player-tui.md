@@ -4,7 +4,7 @@
 
 This document summarizes the terminal frontend implemented by `@be-music/player-terminal` and the `bms-player` CLI.
 Shared playback semantics such as timing, notes, judgment, score, gauge, and BGA cues are defined in [Player implementation specifications](./player-spec.md).
-Browser-specific PixiJS and WebAudio behavior is documented in [Browser player implementation notes](./player-web.md).
+Browser-specific PixiJS and WebAudio behavior is documented in [Browser player implementation notes](./player-browser.md).
 
 <details>
 <summary>Table of contents</summary>
