@@ -485,8 +485,10 @@ export const test = base.extend<{ player: Player }>({
       }
     });
     // An empty Bemuse server list keeps every spec from listing the public servers over the network; a spec that
-    // stores its own list keeps it.
+    // stores its own list keeps it. It is stored once per tab, so a reload after Reset settings finds storage empty.
     await page.addInitScript(() => {
+      if (window.sessionStorage.getItem('e2e.bemuse-server-urls-seeded') !== null) return;
+      window.sessionStorage.setItem('e2e.bemuse-server-urls-seeded', '1');
       if (window.localStorage.getItem('be-music.bemuse-server-urls') === null) {
         window.localStorage.setItem('be-music.bemuse-server-urls', '[]');
       }
