@@ -132,6 +132,21 @@ describe('CourseRun', () => {
     ).toBe('next');
   });
 
+  test('fails the course of a live run that went on past a stage given up, as LR2 records it', () => {
+    // A live stage's result is labelled `be-music/native`; its replay names the judge ruleset.
+    for (const judgeRuleset of ['lr2', undefined] as const) {
+      const course = run([]);
+      const play = judgeRuleset !== undefined ? { judgeRuleset } : {};
+      course.recordStage(stageLog({}, play));
+      expect(course.giveUp(stageLog({}, { ...play, aborted: true }))).toBe('next');
+      course.recordStage(stageLog({}, play));
+      const native = course.buildReplay().results!.native!;
+      expect(native.ruleset).toBe('be-music/native');
+      expect(native.lamp).toBe('FAILED');
+      expect(native.gauge.cleared).toBe(false);
+    }
+  });
+
   test("ends on a stage given up on LR2's course gauge below 2 %, with no GOOD or better, or as the last stage", () => {
     const low = run([]);
     expect(low.giveUp(stageLog({ gauge: { type: 'GRADE', final: 1.5, cleared: true } }, { aborted: true }))).toBe(
