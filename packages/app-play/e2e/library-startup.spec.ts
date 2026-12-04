@@ -27,7 +27,6 @@ test('keeps a Bemuse server bar in place while its charts load', async ({ player
       'be-music.built-in-skin': 'native',
       'be-music.bemuse-server-urls': JSON.stringify([`${server}/index.json`]),
     });
-    await page.getByRole('button', { name: 'Close drop card' }).click();
     await player.cursorTo((bar) => bar.kind === 'folder' && bar.title === title, title);
     await expect(row).toBeDisabled();
     await expect(row).toHaveCSS('opacity', '0.45');
@@ -60,7 +59,7 @@ test('starts the default Bemuse library when the saved server list is malformed'
         })
       : route.fulfill({ headers, body: '#TITLE Restored chart\n#BPM 120\n#WAV01 key.wav\n#00111:01\n' });
   });
-  await player.open({ 'be-music.bemuse-server-urls': '{' });
+  await player.open({ 'be-music.bemuse-server-urls': '{' }, {}, { keepDropCard: true });
   await expect.poll(async () => (await player.state()).library.charts, { timeout: 5_000 }).toBe(1);
   const dropCard = page.locator('.drop-card');
   await expect(dropCard).toBeVisible();
