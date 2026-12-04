@@ -1,4 +1,4 @@
-[English version](./player-web.md)
+[English version](./player-browser.md)
 
 # Browser player 実装メモ
 
@@ -37,15 +37,15 @@ Be-Music Play は BMS・BME・BML・PMS・bmson・LRX・n2s の譜面をブラ�
 
 ## 関連ページ
 
-- [ブラウザープレイヤーの構成](./player-web-scenes.ja.md)
-  - <a name="プレイヤーの作り"></a>[プレイヤーの作り](./player-web-scenes.ja.md#プレイヤーの作り)
-  - <a name="scene lifecycle"></a>[シーンのライフサイクル](./player-web-scenes.ja.md#scene-lifecycle)
-  - <a name="シーンセッションとファミリービュー"></a>[シーンセッションとファミリービュー](./player-web-scenes.ja.md#シーンセッションとファミリービュー)
-  - <a name="レイヤーの分け方"></a>[レイヤーの分け方](./player-web-scenes.ja.md#レイヤーの分け方)
-- [音声・BGA・録画](./player-web-media.ja.md)
+- [ブラウザープレイヤーの構成](./player-browser-scenes.ja.md)
+  - <a name="プレイヤーの作り"></a>[プレイヤーの作り](./player-browser-scenes.ja.md#プレイヤーの作り)
+  - <a name="scene lifecycle"></a>[シーンのライフサイクル](./player-browser-scenes.ja.md#scene-lifecycle)
+  - <a name="シーンセッションとファミリービュー"></a>[シーンセッションとファミリービュー](./player-browser-scenes.ja.md#シーンセッションとファミリービュー)
+  - <a name="レイヤーの分け方"></a>[レイヤーの分け方](./player-browser-scenes.ja.md#レイヤーの分け方)
+- [音声・BGA・録画](./player-browser-media.ja.md)
   - [音量の正規化](./loudness-normalization.ja.md)
-- [埋め込みと独立したコントローラー](./player-web-integration.ja.md)
-  - <a name="埋め込みプレビュー"></a>[埋め込みプレビュー](./player-web-integration.ja.md#埋め込みプレビュー)
+- [埋め込みと独立したコントローラー](./player-browser-integration.ja.md)
+  - <a name="埋め込みプレビュー"></a>[埋め込みプレビュー](./player-browser-integration.ja.md#埋め込みプレビュー)
 
 ## CPU Worker
 
@@ -134,7 +134,7 @@ Play はページが表示されてから Leaderboard のアカウントを読�
 - **View**（View タブ）: レーンの見え方。**Hi-speed** には [HS-FIX](./play-options.ja.md#start-bpm-hs-fix)、Normal・FLOATING・CLASSIC の各ハイスピード、Fixed display area、Hi-speed が、**Cover & LIFT** には Display area info、Effect 1P / 2P、Lane cover、Cover height、LIFT が、**Effects** には BGA（OFF、ON、AUTOPLAY ONLY）、BGA size、Score graph（LR2 の選曲画面のボタン 72、73、70 と同じもので、どのスキンでも選べます）、Guide: BPM / STOP / SCROLL / SPEED、BPM change warning、Visual CONSTANT、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes（後述）、[LR2 マニアオプション](./play-options.ja.md#lr2-マニアオプション)があります。ハイスピード、カバー、LIFT、CONSTANT のノーツの表示時間とフェード、Lane brightness、Judgment display、Show judge area、Mark processed notes、Auto scratch notes、Show invisible notes、Guide: STOP / SCROLL / SPEED、LR2 マニアオプションはその場で反映します。それ以外は曲の開始時に確定し、プレイ中は無効になります。
 - **Course**（Library タブ）: Skip stage results、My courses…、NONSTOP placement（曲の開始時に確定し、プレイ中は無効）。難易度表の一覧は Library & records の難易度表タブにあります。
 - **Skin & display**（Skin タブ）: Skin system で使用するファミリーを選び、未読み込みの場合はドロップを促します。**Built-in** タブには Built-in skin、Skin effects、**Skin settings**、**Add skin**、**LR2** タブには Load LR2 skin と検出したテーマの選択、**beatoraja** タブには Load beatoraja skin とシーンごとの選択を配置します。タブは設定の分類であり、開いただけでは使用中のスキンは切り替わりません。Render resolution、Play layout、Toggle fullscreen は共通です。スキンを検知すると、テーマのアセットを置き換える前に確認ダイアログを表示します。キャンセルすると現在のスキンを維持し、同じドロップに含まれる譜面は読み込みます。LR2 と beatoraja が両方含まれる場合は、どちらを使用するか選べます。
-- **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Camera resolution、Camera aspect ratio、カメラがオンでタブを表示している間に動くプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-web-media.ja.md#bga-カメラ) を参照。
+- **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Camera resolution、Camera aspect ratio、カメラがオンでタブを表示している間に動くプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-browser-media.ja.md#bga-カメラ) を参照。
 - **Audio**: Mute、Master / Key sound / BGM の音量 (%)、Play in silent mode（Audio Session API があるブラウザーのみ。後述）、Loudness normalization (next play) とオンのときの Loudness offset (dB)（[音量の正規化](./loudness-normalization.ja.md)）、**Compressor** フォルダー（Enabled、stage ごとの切り替え、各 compressor の threshold / knee / ratio / attack / release とリセット）。Mute はマスター音量を保持したまま、プレイヤーの音声をすべて消音します。
 - **Library & records**: 先頭で譜面の入手元ごとに 3 つのタブに分けます。**ローカルフォルダ**（記憶したフォルダと Add folder、Reload folders（選曲画面の F8 / F2））、**Bemuse サーバー**（サーバーの一覧と Bemuse ReplayGain）、**難易度表**（コースを一覧にする難易度表）です。フォルダや ZIP、リプレイを一度だけ開くときは、ページにドロップするか、スタートカードのボタンを使います。その下に Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-download replays、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
@@ -271,7 +271,7 @@ flowchart TD
 ```
 
 - **インストール時に precache するもの:** プレイヤーのページ（`/` として保存）、そこから読み込むすべてのチャンク・スタイルシート・Worker、ヘルプの `acknowledgements.json`、public のファイル（アイコンとマニフェスト）。合わせて約 5 MB です。埋め込みページだけが読み込むファイルは含めません。
-- **インストール時にあわせて保存するもの（できる範囲で）:** `/ffmpeg-core/` の ffmpeg.wasm core（約 31 MB。ブラウザが再生できない BGA 動画にだけ使います。[BGA 動画の transcode](./player-web-media.ja.md#bga-動画の-transcode)）と、シェルが読み込む Google Fonts のスタイルシートおよびそこに書かれたすべてのフォントファイル（マニフェストの `fontStylesheets`。ビルドしたページから読み取ります。M PLUS 1p だけで数百の `unicode-range` ファイルに分かれています）。これでインストールしたプレイヤーは、最初の起動からオフラインで transcode とフォント表示ができます。ダウンロードに失敗してもインストールは失敗させず、足りないものは使ったときに保存します。core のキャッシュ名には `@ffmpeg/core` のバージョンが入るので、バージョンが上がれば新しい core を取得し、今の core がすでに保存されていればインストールでは取り直しません。フォントはキャッシュから返し（裏で更新）、`Vary` を無視して照合します。Google はリクエストのヘッダーで応答を変えますが、インストール時の取得とページ自身のリクエストではそのヘッダーが揃わないからです。ページが求めたモードにかかわらず（`<link rel="stylesheet">` は `no-cors` で求めます）、Service Worker はフォントを CORS で取得し、opaque な応答は保存しません。ページは cross-origin isolated で動くので、ページも Service Worker もキャッシュの opaque な応答を読み戻せないからです。フォントのキャッシュ名は `be-music-play-fonts-v2` で、activate 時にそうした応答を含みうる最初のキャッシュを削除します。
+- **インストール時にあわせて保存するもの（できる範囲で）:** `/ffmpeg-core/` の ffmpeg.wasm core（約 31 MB。ブラウザが再生できない BGA 動画にだけ使います。[BGA 動画の transcode](./player-browser-media.ja.md#bga-動画の-transcode)）と、シェルが読み込む Google Fonts のスタイルシートおよびそこに書かれたすべてのフォントファイル（マニフェストの `fontStylesheets`。ビルドしたページから読み取ります。M PLUS 1p だけで数百の `unicode-range` ファイルに分かれています）。これでインストールしたプレイヤーは、最初の起動からオフラインで transcode とフォント表示ができます。ダウンロードに失敗してもインストールは失敗させず、足りないものは使ったときに保存します。core のキャッシュ名には `@ffmpeg/core` のバージョンが入るので、バージョンが上がれば新しい core を取得し、今の core がすでに保存されていればインストールでは取り直しません。フォントはキャッシュから返し（裏で更新）、`Vary` を無視して照合します。Google はリクエストのヘッダーで応答を変えますが、インストール時の取得とページ自身のリクエストではそのヘッダーが揃わないからです。ページが求めたモードにかかわらず（`<link rel="stylesheet">` は `no-cors` で求めます）、Service Worker はフォントを CORS で取得し、opaque な応答は保存しません。ページは cross-origin isolated で動くので、ページも Service Worker もキャッシュの opaque な応答を読み戻せないからです。フォントのキャッシュ名は `be-music-play-fonts-v2` で、activate 時にそうした応答を含みうる最初のキャッシュを削除します。
 - **永続ストレージ。** インストールしたプレイヤー（専用のウィンドウで動いているとき、またはインストールした直後）は `navigator.storage.persist()` を呼びます（`storage-persistence.ts`）。これで、空き容量が足りなくなってもブラウザがベスト記録・設定・リプレイ・保存したコース・これらのキャッシュを消しにくくなります。Chromium はインストールしたアプリには確認なしで許可し、Firefox と Safari はそれぞれの基準で決めます。
 - **保存しないもの:** Worker のルート（サインイン・アカウント・プレイヤー設定・Leaderboard API を含む `/api/*` と `/__url-load-proxy`）、埋め込みページ、`POST` などの書き込み、Range リクエスト、その他すべてのクロスオリジンのリクエスト（`?music=` / `?skin=` のリンクが読み込むアーカイブ、コースのテーブル、BMS Search）。
 
@@ -388,7 +388,7 @@ theme file なしで select、gameplay、result の表示を提供します。
 この family はすべての画面を Be-Music Skin （公開パッケージ `@be-music/player-skin-sdk` 上に書かれたコード定義のスキン）で描きます。
 スキンの作り方は [Be-Music Skin の作り方](./be-music-skin.ja.md) を参照してください。
 
-プレイ画面（`createPlayScene`、[プレイ画面](./player-web-scenes.ja.md#プレイ画面)）は、LR2 のプレイ画面とプレイのセッション（engine、audio bus、input）と共通のプレイフィールド・BGA renderer を共有し、クロームは Be-Music Skin が描きます。
+プレイ画面（`createPlayScene`、[プレイ画面](./player-browser-scenes.ja.md#プレイ画面)）は、LR2 のプレイ画面とプレイのセッション（engine、audio bus、input）と共通のプレイフィールド・BGA renderer を共有し、クロームは Be-Music Skin が描きます。
 LR2 のプレイビューは Be-Music の renderer を import せず、LR2 skin rendering は parse 済み `.lr2skin` data に紐づいたままです。
 
 default gameplay chrome は `@be-music/player-skin-sdk` の lane geometry helper（`lane-geometry.ts`）を使います。
@@ -419,7 +419,7 @@ flowchart LR
 
 実装済みの beatoraja browser feature:
 
-- `BeatorajaPlaySkinView` を使う select、decide、gameplay、result scene。どれもファミリービューで、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[選曲画面](./player-web-scenes.ja.md#選曲画面)、[決定画面](./player-web-scenes.ja.md#決定画面)、[プレイ画面](./player-web-scenes.ja.md#プレイ画面)、[リザルト画面](./player-web-scenes.ja.md#リザルト画面)）
+- `BeatorajaPlaySkinView` を使う select、decide、gameplay、result scene。どれもファミリービューで、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[選曲画面](./player-browser-scenes.ja.md#選曲画面)、[決定画面](./player-browser-scenes.ja.md#決定画面)、[プレイ画面](./player-browser-scenes.ja.md#プレイ画面)、[リザルト画面](./player-browser-scenes.ja.md#リザルト画面)）
 - play variant `5`, `7`, `9`, `10`, `14`, `24`, `24d`。それぞれをその variant の譜面に mount します（テーマにない variant は `pickBeatorajaPlayableSkinVariant` が近い variant に fallback します）
 - skin `property[]`、`filepath[]`、custom offset、category group、mid-session `replaceSkin()` refresh
 - score、combo、judge、gauge、chart metadata、clear lamp、rank、play option 向けの runtime `TIMER_*`、`OPTION_*`、`TEXT`、`NUM` wiring

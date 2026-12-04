@@ -62,7 +62,7 @@ flowchart LR
 - **Size limit.** The history budget is 500 MiB of compressed replay data. The browser player evicts the oldest unselected entries to make room. If there is insufficient room or storage refuses a write, the status line reports the failure.
 - **Skin controls.** Beatoraja select skins pick the first occupied slot when the bar changes. Use 4 or the sixth lane key (F) to switch slots, V to replay the selected slot, or a skin replay button to replay its slot. Other select skins offer slot controls in the replay panel. Every select skin offers the history panel.
 - **Sounds.** Neither LR2 nor beatoraja plays a sound for saving a replay, so a save plays none. A beatoraja theme's
-  `resultclose` / `course_close` sound plays as a result starts to fade out ([player-web.md](./player-web-scenes.md#the-result-screen)).
+  `resultclose` / `course_close` sound plays as a result starts to fade out ([player-browser.md](./player-browser-scenes.md#the-result-screen)).
 
 ## Ghost
 

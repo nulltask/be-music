@@ -1,5 +1,5 @@
 // The player's test hook: `window.__beMusicTest`, a read-only view of what the player shows, for the end-to-end suite
-// (`packages/app-play/e2e`, `docs/player-web.md#browser-verification`). It reads state the host already keeps and the facts of
+// (`packages/app-play/e2e`, `docs/player-browser.md#browser-verification`). It reads state the host already keeps and the facts of
 // each result screen and replay the host hands it; it never drives the player. Files are loaded through the page's
 // drop handler, as a person drops them.
 //

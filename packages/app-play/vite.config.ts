@@ -29,8 +29,8 @@ const buildInfo = getBuildInfo(repositoryDir);
 // function signature mismatch` inside the pthread workers (libx264 + SIMD + pthread). Single-threaded encoding is
 // slower but actually completes; the typical BMS BGA is a few minutes, which transcodes in ~tens of seconds even
 // single-threaded.
-const playerWebCoreRequire = createRequire(resolve(repositoryDir, 'packages/player-browser/package.json'));
-const ffmpegCorePackageRoot = dirname(dirname(dirname(playerWebCoreRequire.resolve('@ffmpeg/core'))));
+const playerBrowserRequire = createRequire(resolve(repositoryDir, 'packages/player-browser/package.json'));
+const ffmpegCorePackageRoot = dirname(dirname(dirname(playerBrowserRequire.resolve('@ffmpeg/core'))));
 const ffmpegCoreESMDir = resolve(ffmpegCorePackageRoot, 'dist/esm');
 const ffmpegCoreVersion = (
   JSON.parse(readFileSync(resolve(ffmpegCorePackageRoot, 'package.json'), 'utf8')) as { version: string }

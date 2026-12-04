@@ -284,7 +284,7 @@ sequenceDiagram
 
 `@be-music/player-browser` ships `loadBeatorajaThemeFromFiles()` to wrap dropped browser `File[]` objects into a
 `BeatorajaThemeBundle`. Hosts then load each scene's skin entry with player-browser's `loadBeatorajaSceneKit()`
-([player-web.md](./player-web.md#beatoraja-skin-and-theme-support)), which calls `loadBeatorajaSkin()` from this
+([player-browser.md](./player-browser.md#beatoraja-skin-and-theme-support)), which calls `loadBeatorajaSkin()` from this
 package twice (a header pass, then the skin with the player's options; once when the host already holds the options), `bundleBeatorajaSources()` for `source[]`,
 `loadBeatorajaTexturesFromBundle()` for Pixi textures and `loadBeatorajaFonts()` for CSS or bitmap fonts, and keeps
 them per entry. The state lives in parallel with LR2 theme state, so the player can hold both theme formats at once.
@@ -293,7 +293,7 @@ The browser renderer uses `BeatorajaPlaySkinView` as the shared view for select,
 skins. The family views read `TEXT`, `NUM`, `OPTION`, timers, gauges and graphs from the [scene mapping](#scene-mapping) and
 provide the runtime-specific parts themselves: chart images, note layers, BGA layers, audio and the result histories.
 The select, decide, play and result screens are player-browser's beatoraja family views, made with `createSelectScene`,
-`createDecideScene`, `createPlayScene` and `createResultScene` ([player-web.md](./player-web-scenes.md#the-select-screen)): they
+`createDecideScene`, `createPlayScene` and `createResultScene` ([player-browser.md](./player-browser-scenes.md#the-select-screen)): they
 draw the sessions' frames through the select, decide and result resolvers, the result view reading a `PlayResult`
 directly, and read beatoraja's scene timers off each frame. The select view reads the browse position's list options for
 the MODE and SORT image sets (`BEATORAJA_KEYS_FILTERS` and `BEATORAJA_SORTS` give their order, `beatorajaKeysFilterIndex`
@@ -311,7 +311,7 @@ start in the regular and the practice mode. The LNMODE image shows the player's 
 screens and the played chart's long-note mode on the play and result screens, as beatoraja's does.
 The play view draws through `BeatorajaPlayBridge`: the play's state is the play session's `PlayState`, and the bridge
 applies the ops and timers the mapping resolves for each frame, judgment and lane action
-([player-web.md](./player-web-scenes.md#the-play-screen)).
+([player-browser.md](./player-browser-scenes.md#the-play-screen)).
 
 The browser gameplay path mounts every chart variant the parser discovers — `5`, `7`, `9`, `10`, `14`, `24`, and
 `24d`. The keyboard modes address their lanes through the `1000`-block timer bases upstream's `play24main.lua` uses

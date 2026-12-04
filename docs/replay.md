@@ -193,7 +193,7 @@ In the browser player:
   and cannot change mid-play — the controls are disabled while a chart is playing, and the values in effect when
   the chart started govern that play.
 
-The [Options dialog](./player-web.md#options-dialog) controls the play settings. [What the player saw](./replay-browser.md#what-the-player-saw) defines the view a replay can reproduce.
+The [Options dialog](./player-browser.md#options-dialog) controls the play settings. [What the player saw](./replay-browser.md#what-the-player-saw) defines the view a replay can reproduce.
 
 ### Input without key releases
 

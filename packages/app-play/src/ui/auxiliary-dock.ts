@@ -1,6 +1,6 @@
 /**
  * The auxiliary dock (`#auxiliary-panels`): the one place panels added over the stage go, so that several of them read
- * as one row. See "Auxiliary panels" in `docs/player-web.md` for the rules this module enforces.
+ * as one row. See "Auxiliary panels" in `docs/player-browser.md` for the rules this module enforces.
  *
  * - Each panel is registered here with its place in the row and the screens it belongs to; the dock orders the panels
  *   by that place, whatever order they were made in.

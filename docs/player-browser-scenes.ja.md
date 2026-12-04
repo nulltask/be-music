@@ -1,8 +1,8 @@
-[English version](./player-web-scenes.md)
+[English version](./player-browser-scenes.md)
 
 # ブラウザープレイヤーの構成
 
-[ブラウザープレイヤーの概要](./player-web.ja.md)
+[ブラウザープレイヤーの概要](./player-browser.ja.md)
 
 <details>
 <summary>目次</summary>
@@ -46,10 +46,10 @@ flowchart TD
 矢印は、モジュールから、それが作るもの・使うものへ向かいます。シーンルーターとサービスもアプリが作り、ルートと Options ダイアログ に渡します。
 
 **起動処理**。
-`main.ts` はページのマークアップを出力し、レンダラーを起動する前にブラウザーの互換性を確認します。非対応のブラウザーでも起動できない理由を表示できます。スマートフォンとタブレットを判別し、Help のダイアログを設定します。UI のフォントが使えるようになったら、アプリを作成し、テスト用フックを登録してから起動します。[テスト用フック](./player-web.ja.md#テスト用フック)
+`main.ts` はページのマークアップを出力し、レンダラーを起動する前にブラウザーの互換性を確認します。非対応のブラウザーでも起動できない理由を表示できます。スマートフォンとタブレットを判別し、Help のダイアログを設定します。UI のフォントが使えるようになったら、アプリを作成し、テスト用フックを登録してから起動します。[テスト用フック](./player-browser.ja.md#テスト用フック)
 
 **アプリの組み立て**。
-`app/app.ts`（`PlayerWebApp`）はサービス、ルート、シーンルーターを作り、互いにつなぎます。Options ダイアログと Leaderboard もここで接続します。
+`app/app.ts`（`PlayApp`）はサービス、ルート、シーンルーターを作り、互いにつなぎます。Options ダイアログと Leaderboard もここで接続します。
 
 プレイ開始時に **Auto-download replays** の設定を確定し、開始時に適用するオプションをロックします。**Submit to Leaderboard**、**Submit when**、**Skin system** 以外のスキン操作もロックします。リザルト画面や選曲画面に移るとロックを解除します。**Skin system** では、譜面を再生したまま描画を担当するスキンファミリーを切り替えられます。
 
@@ -63,7 +63,7 @@ flowchart TD
 
 **コース。** 選曲画面でコースのバーを始めると `app/routes/course.ts` に進みます。NEW COURSE のバーならコースメーカーを始め、ランダムコースならステージをライブラリから抽選し、EXPERT や GRADE のコースは決定画面を出してからステージを 1 つずつ遊ばせ、コースリザルトを出します。NONSTOP のコースは `app/routes/nonstop.ts` がつなぎ合わせて 1 譜面として遊ばせ、F5 と R ではつなぎ直し、そのリザルトを出します。両者が扱うコースのプレイは `services/courses.ts` が持ちます。ステージの間のコース、始めたときの AUTO（どのステージにも、つなぎ直したプレイにも引き継ぎます）、終わったあとカーソルをコースのバーに戻すための選曲画面の位置です。シーンが求めていない遷移（ドロップ、スキンの切り替えなど）が来ると、シーンルーターの割り込みでコースのプレイを終えます。
 
-**ライブラリと記録。** ドロップとスタートカードの Open folder / Open files での選択を `app/drop-target.ts` が受け取ります。読み込み中の表示を出し、選曲画面を stage から外してからファイルを読みます。ブラウザはハンドラーが返るとドロップの中身を空にするので、ドロップの項目はハンドラーが最初に何かを待つ前に読みます。読んだものは `services/library.ts` が振り分けてライブラリを保ちます。譜面は曲のコレクションに、テーマのファイルは LR2 と beatoraja のテーマの読み込みに、コースファイルと保存した表のヘッダーはコースのフォルダーに、リプレイはリプレイに回します。ドロップまたは選択した ZIP アーカイブは、展開せずに中央ディレクトリから読んだエントリーの一覧で振り分けます（`services/drop-archives.ts`）。譜面を含むものは `?music=` のアーカイブと同じく丸ごと曲のコレクションに、それ以外（スキン、リプレイ、コースファイル）は `?skin=` のアーカイブと同じく展開してドロップの残りと一緒に振り分けます。`?music=` / `?skin=` のアーカイブの読み込みと、URL からの難易度表の取り込みもここで行います。[ベスト記録](./player-web.ja.md#ベスト記録)と、そのキーになる譜面のハッシュは `services/records.ts` が、[プレイヤーが作るコース](./player-web.ja.md#コースと段位認定)は `services/course-maker.ts` が持ちます。
+**ライブラリと記録。** ドロップとスタートカードの Open folder / Open files での選択を `app/drop-target.ts` が受け取ります。読み込み中の表示を出し、選曲画面を stage から外してからファイルを読みます。ブラウザはハンドラーが返るとドロップの中身を空にするので、ドロップの項目はハンドラーが最初に何かを待つ前に読みます。読んだものは `services/library.ts` が振り分けてライブラリを保ちます。譜面は曲のコレクションに、テーマのファイルは LR2 と beatoraja のテーマの読み込みに、コースファイルと保存した表のヘッダーはコースのフォルダーに、リプレイはリプレイに回します。ドロップまたは選択した ZIP アーカイブは、展開せずに中央ディレクトリから読んだエントリーの一覧で振り分けます（`services/drop-archives.ts`）。譜面を含むものは `?music=` のアーカイブと同じく丸ごと曲のコレクションに、それ以外（スキン、リプレイ、コースファイル）は `?skin=` のアーカイブと同じく展開してドロップの残りと一緒に振り分けます。`?music=` / `?skin=` のアーカイブの読み込みと、URL からの難易度表の取り込みもここで行います。[ベスト記録](./player-browser.ja.md#ベスト記録)と、そのキーになる譜面のハッシュは `services/records.ts` が、[プレイヤーが作るコース](./player-browser.ja.md#コースと段位認定)は `services/course-maker.ts` が持ちます。
 
 **起動時のライブラリ。** 描画の準備とキャッシュの読み込みを並行して進めます。最初の選曲画面には、キャッシュにある Bemuse の譜面、アクセスできる保存済みフォルダの譜面、難易度表が並びます。Bemuse は曲とファイルの一覧にパース済み譜面のキーを保存し、音声や画像は必要になったときに開きます。サーバーからの更新とフォルダの走査は選曲画面を表示してから始めます。プレイに入ると更新を中断し、選曲画面に戻ると再開します。キャッシュがない項目は読み込みが終わり次第表示します。更新後も、選んでいた譜面が一覧にあればカーソル位置を保ちます。
 
@@ -102,9 +102,9 @@ sequenceDiagram
 
 **リプレイ、録画、ステータス。** `services/replays.ts` は、player が書くリプレイの記録者として プレイヤーの名前（`REPLAY_RECORDER`: `be-music-web`、そのバージョンとビルド元のコミット）を持ち、リプレイを自動保存します。プレイのログはリザルトが出たとき、コースのログはコースリザルトが出たときに、そのプレイ（コースなら最後のステージ）を始めたときの Auto-download replays の設定に従って保存します。`services/recording.ts` は、Capture フォルダーの録画とスクリーンショットがプレイをまたいで使うものを持ちます。自動録画の設定、いまの譜面のファイル名、動画の形式です。`recording-controller.ts` が録画を開始し、保存します。シーンルーターは、リザルトを録画している間もプレイの音声グラフを保持します。`services/status.ts` はステータス行を持ちます。Options ダイアログ の Status の行で、テスト用のフックが記録するものです。その行がプレイやリザルトを説明しているかどうかも持ちます。説明している行は、選曲画面に戻るとライブラリの要約に置き換わります。
 
-**テスト用フック。** E2E テストの[テスト用フック](./player-web.ja.md#テスト用フック)（`window.__beMusicTest`）に答えるのは `services/test-hook.ts` です。読まれるたびに、シーンルーターが出しているシーン、選曲画面のカーソルとその下のバーの自己ベスト、stage のプレイ、ライブラリ、コースのプレイ、作成中のコースを読みます。結果、リプレイ、読み込みの完了など、アプリが渡すものは `test-hook.ts` が足します。読むだけで何も始めず、アプリがすでに持っているものからすぐに答えます。バーの自己ベストは選曲画面と同じく今の判定ルールのものです。譜面の自己ベストは、選曲画面がその譜面のハッシュを計算したあとはハッシュで、それまではパスで探すので、読んでも譜面のハッシュは計算しません。
+**テスト用フック。** E2E テストの[テスト用フック](./player-browser.ja.md#テスト用フック)（`window.__beMusicTest`）に答えるのは `services/test-hook.ts` です。読まれるたびに、シーンルーターが出しているシーン、選曲画面のカーソルとその下のバーの自己ベスト、stage のプレイ、ライブラリ、コースのプレイ、作成中のコースを読みます。結果、リプレイ、読み込みの完了など、アプリが渡すものは `test-hook.ts` が足します。読むだけで何も始めず、アプリがすでに持っているものからすぐに答えます。バーの自己ベストは選曲画面と同じく今の判定ルールのものです。譜面の自己ベストは、選曲画面がその譜面のハッシュを計算したあとはハッシュで、それまではパスで探すので、読んでも譜面のハッシュは計算しません。
 
-**Options ダイアログ。** [Options ダイアログ](./player-web.ja.md#options-ダイアログ) は `ui/options/` にあります。`OptionsDialog`（`index.ts`）がフォルダーごとのモジュールでメニューを組み立て、アプリには `OptionsDialogDeps` を通してだけ触れます。アプリが設定、ライブラリ・記録・コースメーカーのサービス、アプリの状態を読む関数、アプリの操作をそこに渡します。タブ、フォルダー名、Play options のページは `folders.ts`、項目の説明の表示は `help.ts`、プレイ中に確定したオプションとスキンの操作にかけるロックは `play-lock.ts` です。beatoraja のスキンオプションのパネルは `ui/beatoraja-skin-options.ts` です。
+**Options ダイアログ。** [Options ダイアログ](./player-browser.ja.md#options-ダイアログ) は `ui/options/` にあります。`OptionsDialog`（`index.ts`）がフォルダーごとのモジュールでメニューを組み立て、アプリには `OptionsDialogDeps` を通してだけ触れます。アプリが設定、ライブラリ・記録・コースメーカーのサービス、アプリの状態を読む関数、アプリの操作をそこに渡します。タブ、フォルダー名、Play options のページは `folders.ts`、項目の説明の表示は `help.ts`、プレイ中に確定したオプションとスキンの操作にかけるロックは `play-lock.ts` です。beatoraja のスキンオプションのパネルは `ui/beatoraja-skin-options.ts` です。
 
 ## Scene lifecycle
 
@@ -195,8 +195,8 @@ flowchart TD
   lamp --> results[リザルトと記録]
 ```
 
-- `runtime/play-audio-graph.ts` は、プレイの AudioContext と bus を作ります（`#VOLWAV` を含む）。オーディオサービスがこれをプレイのために開きます（[オーディオサービス](./player-web-media.ja.md#オーディオサービス)）。
-- `chart/play-audio.ts` は、`#WAV` のサンプルを audio session が引くキーでそこへデコードし、ピッチを保つテンポのときは伸縮し、`#WAVCMD` / `#EXWAV` の音量をまとめます。プレイの `#WAV` のパスが解決されるファイルのデコード結果をオーディオサービスの `chartSamples` が持っていれば、リトライでも同じ楽曲の別の譜面でもそれを使います（[オーディオサービス](./player-web-media.ja.md#オーディオサービス)）。
+- `runtime/play-audio-graph.ts` は、プレイの AudioContext と bus を作ります（`#VOLWAV` を含む）。オーディオサービスがこれをプレイのために開きます（[オーディオサービス](./player-browser-media.ja.md#オーディオサービス)）。
+- `chart/play-audio.ts` は、`#WAV` のサンプルを audio session が引くキーでそこへデコードし、ピッチを保つテンポのときは伸縮し、`#WAVCMD` / `#EXWAV` の音量をまとめます。プレイの `#WAV` のパスが解決されるファイルのデコード結果をオーディオサービスの `chartSamples` が持っていれば、リトライでも同じ楽曲の別の譜面でもそれを使います（[オーディオサービス](./player-browser-media.ja.md#オーディオサービス)）。
 - `chart/play-bga.ts` は、プレイに要る BGA リソース（`#BMPxx`、bmson の `bga.header`、`#BGAxx` の切り出し元、LR2 view では暗黙の `#BMP00` POOR 画像）を選び、静止画は共通のテクスチャローダーで、動画は動画ローダーでデコードし、BMS の layer の黒を抜き、切り出し領域のビューを作ります。
 - `session/play/play-ending.ts` は、プレイの終わりの時間を決めます（`resolvePlayEnding`、`beginExitSequence`）。最後まで進んだプレイは、最後のノートのあと譜面時刻で約 2 小節の余韻を置き、`exit-fade-out`（LR2 のタイマー 2、beatoraja の `TIMER_FADEOUT`）を出して、テーマや skin のフェードアウト（LR2 の `#FADEOUT`、beatoraja の `fadeout`）のあとに次の画面へ移ります。Escape と F5 も同じフェードアウトです。ゲージが尽きて途中で終わったプレイは、LR2 と beatoraja と同じくその場で止まります。`exit-close`（LR2 のタイマー 3、beatoraja の `TIMER_FAILED`）を出し、フェードアウトは出さず、スキンの close の時間（LR2 の `#CLOSE`、beatoraja の `close`）のあとに結果を出します。close の時間がないテーマ（組み込みスキン）は 1.5 秒待ち、その間に画面をフェードします。音はスキンの閉じる演出に合わせて、その close の間にフェードアウトします。LR2 と beatoraja はその場で音を切ります。画面のフェードは各ビューが `playEndingFadeAlpha`（`view/shared/play-frame.ts`）で行います。
 
@@ -431,7 +431,7 @@ flowchart LR
   - `BeatorajaPlayBridge`（`view/beatoraja/play-bridge.ts`）は、フレームごとにスキンの描画コンテキストを作ります。op、数字、テキスト、ゲージ、グラフは、フレームの `PlayState` とエンジンの最新のフレームから [Scene mapping](./beatoraja-skin.ja.md#scene-mapping) で求め、タイマーはフレームのきっかけ（判定、レーンの光りと押しっぱなし、読み込み終了、フェードアウト）で始めます。判定の状態のグラフは自分で持ち、レーンの光りも自分で終わらせます。
   - ノートは beatoraja のスケールで、譜面の `#SCROLL` / `#SPEED` のタイムラインに沿って、フレームの描くハイスピードとプレイ状態のレーンカバーで流れます。リプレイはそのスケールで表示設定を記録します（`PlaySessionTheme.replayView`）。
   - セッションは読み込み終了からプレイの時間を決めます。READY、PLAY、STARTINPUT はそのとき、譜面はその 1.5 秒後に始まり（`resolveBeatorajaPlayTiming`）、退出はスキンの `fadeout` をかけてフェードし、失敗したプレイはスキンの `close` のあとに次へ進みます。
-  - beatoraja の kit も、ほかの種類と同じくホストのレーンオプション（RANDOM、MIRROR、S-RANDOM、SCATTER、DP FLIP）、[HS-FIX](./player-web.ja.md#hs-fix)、開始時のレーンカバー（HIDDEN / SUDDEN、レーンカバーの高さと表示、左右それぞれのリフト）で遊び、リプレイの `play.randomLane` と `play.view` に記録します。内蔵の Plain・Native・Synesthesia と同じく、カバーのキーを有効にします（`coverKeys`）。PageUp / PageDown で SUDDEN+、Home / End でリフトを動かし、H で HIDDEN+ を切り替え、J / K で動かします（Shift で大きく動きます）。譜面のレーンが使うキーはレーンを押します（14 鍵の DP 譜面では H / J / K は 2P のレーンです）。ホイールとスキンのカバーのボタン（act 330-332）はカバーのインテントを送ります。
+  - beatoraja の kit も、ほかの種類と同じくホストのレーンオプション（RANDOM、MIRROR、S-RANDOM、SCATTER、DP FLIP）、[HS-FIX](./player-browser.ja.md#hs-fix)、開始時のレーンカバー（HIDDEN / SUDDEN、レーンカバーの高さと表示、左右それぞれのリフト）で遊び、リプレイの `play.randomLane` と `play.view` に記録します。内蔵の Plain・Native・Synesthesia と同じく、カバーのキーを有効にします（`coverKeys`）。PageUp / PageDown で SUDDEN+、Home / End でリフトを動かし、H で HIDDEN+ を切り替え、J / K で動かします（Shift で大きく動きます）。譜面のレーンが使うキーはレーンを押します（14 鍵の DP 譜面では H / J / K は 2P のレーンです）。ホイールとスキンのカバーのボタン（act 330-332）はカバーのインテントを送ります。
   - スキンの `main_state.audio_*` は、オーディオサービスのスキンの音として、scene の `PlaySceneSession` を所有者にして鳴らします。scene がステージを離れると、ループも含めて止めます。プレイの音のグラフは別の所有者のままなので、終わったプレイの音は最後まで鳴ります。
 - **入力。** プレイのキー（ESC、F5、Pause と Tab、矢印キー、Backspace の長押し、カバーのキー、FLOATING HI-SPEED の 0（上段またはテンキー）、表示エリア固定の Enter 2 回押し）は、window にあるプレイ自身のリスナーのままで、capture 段階で受けます。レーン入力のランタイムはレーンのトークンを持つキーすべての既定動作を取るので、それより先に受けるためです。フォーカス中の入力欄はそのキーを、フォーカス中のボタンは Enter / Space をそのまま受け取ります。シーンはキーを聞きません。
   - タッチのレーンはビューのものです。各プレイのビューは、共有のプレイフィールドが並べたレーンの上で canvas の指を追い（`view/shared/touch-lane-input.ts`。プレイの間は `touch-action: none` も設定します）、レーンを最初の指が押したときと最後の指が離したときに `lane` のインテントを送ります。セッションはキーボードと同じようにエンジンの入力でレーンを押し、離します（`handleTouchLaneIntent`）。beatoraja のスキンはプレイフィールドにレーンを並べないので、そのプレイにタッチのレーンはありません。

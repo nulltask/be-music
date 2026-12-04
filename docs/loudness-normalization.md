@@ -2,7 +2,7 @@
 
 # Loudness normalization
 
-[Browser player audio, BGA, and recording](./player-web-media.md)
+[Browser player audio, BGA, and recording](./player-browser-media.md)
 
 <details>
 <summary>Table of contents</summary>

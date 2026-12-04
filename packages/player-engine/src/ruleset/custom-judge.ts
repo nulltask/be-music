@@ -45,7 +45,7 @@ export function applyJudgeWindowRates(
   set: JudgeWindowSetUs,
   rates: readonly [number, number, number],
 ): JudgeWindowSetUs {
-  const judges = set.judges.map((pair) => [...pair]) as unknown as Array<[number, number]>;
+  const judges: [number, number][] = set.judges.map(([early, late]) => [early, late]);
   const bad = judges[3]!;
   for (let judge = 0; judge < 3; judge++) {
     for (let side = 0; side < 2; side++) {
@@ -55,7 +55,7 @@ export function applyJudgeWindowRates(
       judges[judge]![side] = value;
     }
   }
-  return { ...set, judges: judges as unknown as JudgeWindowSetUs['judges'] };
+  return { ...set, judges: [judges[0]!, judges[1]!, judges[2]!, judges[3]!] };
 }
 
 /**

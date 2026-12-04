@@ -206,7 +206,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - [Bemuse implementation specification](./bemuse-spec.md)
 - [Player implementation specification](./player-spec.md)
 - [Terminal player implementation notes](./player-tui.md)
-- [Browser player implementation notes](./player-web.md)
+- [Browser player implementation notes](./player-browser.md)
 - [Scene models](./scene-model.md)
 - [Architecture](./architecture.md)
 - [Replay (play history) specification](./replay.md)

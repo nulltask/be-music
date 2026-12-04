@@ -1,0 +1,453 @@
+import {
+  buildChartOptionTimeline,
+  compileChartOptions,
+  compileChartPlayOptions,
+  createBeatAtSecondsResolverFromTimingResolver,
+  isInvisibleNoteChannel,
+  isLegacyChartPlayOptionProgram,
+  isPlayLaneSoundChannel,
+  type ChartOptionDiagnostic,
+  type ChartOptionProgram,
+  type ChartPlayOptionProgram,
+  type PlayerChartPlayOptions,
+  type ResolvedChart,
+  type TempoReversalPoint,
+} from '@be-music/chart-model';
+import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveEffectiveBattleMode } from './battle-mode.ts';
+import { preparePlaybackChart, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { chartNotesCopies } from './chart-notes-options.ts';
+import { arrangeChartPlayLanes } from './chart-play-lanes.ts';
+import { resolveChartAddMineModifier, resolveChartPlayProgram } from './chart-play-options.ts';
+import { appendShadowedNoteTriggers, collectRealtimeAudioTriggers } from './engine-audio.ts';
+import {
+  collectRealtimeAudioVolumeEvents,
+  formatRandomPatternSummary,
+  reportLoadProgress,
+  resolveEngineChart,
+  resolvePlayerChart,
+} from './engine-preparation.ts';
+import { emitPlayerLog } from './engine-trace.ts';
+import type { PlayerOptions } from './engine-types.ts';
+import { clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { resolvePracticePlayWindow } from './practice.ts';
+import { applySevenToNine } from './seven-to-nine.ts';
+
+/**
+ * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
+ * that a host-prepared chart carries the options the player picked.
+ */
+
+/**
+ * A copy of the options for one run, with the calibration a host-prepared chart was built with filled in where the
+ * player left it unset. The run may change its copy (LR2's automatic judge timing does), never the caller's.
+ */
+export function withPreparedChartCalibration(options: PlayerOptions): PlayerOptions {
+  const run = { ...options };
+  run.scrollModifier ??= run.preparedChart?.scrollModifierApplied;
+  run.scrollSection ??= run.preparedChart?.scrollSection;
+  run.scrollRate ??= run.preparedChart?.scrollRate;
+  run.sevenToNinePattern ??= run.preparedChart?.sevenToNinePattern;
+  run.sevenToNineType ??= run.preparedChart?.sevenToNineType;
+  run.hRandomThresholdBPM ??= run.preparedChart?.sevenToNineThresholdBPM;
+  return run;
+}
+
+export interface SessionChartPlay {
+  readonly program: ChartPlayOptionProgram;
+  readonly diagnostics: readonly ChartOptionDiagnostic[];
+  /** The player's choices the program honoured, for the replay; none when the host supplied the program. */
+  readonly playerOptions: PlayerChartPlayOptions | undefined;
+}
+
+/** The chart's own play options (`#OPTION`): the host's effective program, or compiled from the chart here. */
+export function resolveSessionChartPlay(resolvedChart: ResolvedChart, options: PlayerOptions): SessionChartPlay {
+  // A host providing the effective program also supplies its player options through recordReplay.
+  if (options.chartPlayOptionProgram !== undefined)
+    return { program: structuredClone(options.chartPlayOptionProgram), diagnostics: [], playerOptions: undefined };
+  return resolveChartPlayProgram(
+    compileChartPlayOptions(buildChartOptionTimeline(resolvedChart.source, resolvedChart.timing)),
+    options.playerChartPlayOptions,
+    { playVariant: resolvedChart.playVariant, course: options.course !== undefined },
+  );
+}
+
+/** The options {@link preparePlaybackChart} builds a play's notes with. */
+export function playbackChartPreparationOptions(
+  options: PlayerOptions,
+  chartPlayOptions: ChartPlayOptionProgram,
+): Parameters<typeof preparePlaybackChart>[1] {
+  return {
+    laneModeExtension: options.laneModeExtension,
+    longNoteModifier: options.longNoteModifier,
+    longNoteRate: options.longNoteRate,
+    battleMode: options.battleMode,
+    dBattleScratch: options.dBattleScratch,
+    practice: options.practice,
+    judgeRuleset: options.judgeRuleset,
+    autoScratch: options.autoScratch,
+    autoScratch1P: options.autoScratch1P,
+    autoScratch2P: options.autoScratch2P,
+    lr2ExtraMode: options.lr2ExtraMode,
+    lr2ExtraLevel: options.lr2ExtraLevel,
+    lr2Mania: options.lr2Mania,
+    speed: options.speed,
+    course: options.course,
+    extraNoteDepth: options.extraNoteDepth,
+    extraNoteScratch: options.extraNoteScratch,
+    longNoteModifierPlacements: options.longNoteModifierPlacements,
+    mineModifier: options.mineModifier,
+    mineModifierPlacements: options.mineModifierPlacements,
+    scrollModifier: options.scrollModifier,
+    scrollSection: options.scrollSection,
+    scrollRate: options.scrollRate,
+    scrollModifierTimeline: options.scrollModifierTimeline,
+    chartNotes: chartPlayOptions.options.notes,
+    chartNotesLegacy: isLegacyChartPlayOptionProgram(chartPlayOptions),
+  };
+}
+
+/**
+ * The play's notes: the host's `preparedChart`, or extracted here. Without a host-prepared chart, `arrangesLanes` applies
+ * the chart's own lane arrangement in place of the player's, as the browser host does (#932).
+ */
+export function resolveSessionPlaybackChart(
+  resolvedChart: ResolvedChart,
+  options: PlayerOptions,
+  chartPlayOptions: ChartPlayOptionProgram,
+  realtimeAudioEndSeconds: number,
+  arrangesLanes: boolean,
+): PreparedPlaybackChartData {
+  // Prefer the host-provided `preparedChart` over running our own extract pass. See `PlayerOptions.preparedChart`
+  // for the why — sharing the playable / landmine / invisible note arrays with the renderer eliminates a whole
+  // class of "view and engine each ran `extractTimedNotes` with subtly different arguments and the parallel
+  // arrays drifted" bugs.
+  const playbackChart =
+    options.preparedChart ??
+    preparePlaybackChart(
+      resolvedChart,
+      playbackChartPreparationOptions(options, chartPlayOptions),
+      realtimeAudioEndSeconds,
+      Math.random,
+    );
+  if (arrangesLanes && chartPlayOptions.options.random !== undefined)
+    arrangeChartPlayLanes(
+      [playbackChart.notes, playbackChart.landmineNotes, playbackChart.invisibleNotes],
+      chartPlayOptions.options.random,
+      playbackChart.resolvedChart.playVariant,
+      Math.random,
+    );
+  return playbackChart;
+}
+
+/** Where a play starts, and where a looping PRACTICE play goes back to. */
+export function resolveSessionStart(
+  options: Pick<PlayerOptions, 'startAtSeconds' | 'practice'>,
+  playbackChart: Pick<
+    PreparedPlaybackChartData,
+    'resolvedChart' | 'practicePlayStartSeconds' | 'practiceLoopStartSeconds'
+  >,
+): { startAtSeconds: number; practiceLoopStartSeconds: number } {
+  // PRACTICE starts at the head of the bar before its range's (#954; beatoraja's `starttimeoffset` is 1000 ms).
+  const requested =
+    options.startAtSeconds ??
+    (options.practice !== undefined
+      ? (playbackChart.practicePlayStartSeconds ??
+        resolvePracticePlayWindow(playbackChart.resolvedChart, options.practice, {
+          startMs: Math.max(0, Math.trunc(options.practice.startMs)),
+          endMs: Math.max(0, Math.trunc(options.practice.startMs)) + 1000,
+        }).firstStartSeconds)
+      : 0);
+  const startAtSeconds = Number.isFinite(requested) && requested > 0 ? requested : 0;
+  const practiceLoopStartSeconds =
+    options.startAtSeconds === undefined && playbackChart.practiceLoopStartSeconds !== undefined
+      ? Math.max(0, playbackChart.practiceLoopStartSeconds)
+      : startAtSeconds;
+  return { startAtSeconds, practiceLoopStartSeconds };
+}
+
+/**
+ * Background audio: every sound that is not a play lane's — a play lane's keysound is the judge strategy's to play (on
+ * the player's press, or AUTO play's own note keysounds).
+ */
+export function collectBackgroundTriggers(
+  resolvedChart: ResolvedChart,
+  mode: 'auto' | 'manual',
+): ReturnType<typeof collectRealtimeAudioTriggers> {
+  const triggers = collectRealtimeAudioTriggers(resolvedChart, (channel) => !isPlayLaneSoundChannel(channel));
+  // An LRX chain note tied to a note sounds after the press that sounds that note (`chainSounds`), not at its own time.
+  // AUTO play sounds every note at its time, which puts each chain note at its own time: it stays background audio.
+  if (mode === 'auto') return triggers;
+  const chained = new Set(resolvedChart.notes.flatMap((note) => note.chainSounds?.map((sound) => sound.event) ?? []));
+  return chained.size > 0 ? triggers.filter((trigger) => !chained.has(trigger.event)) : triggers;
+}
+
+/** Throws unless the chart carries the battle mode and LR2 EXTRA mode the player picked. */
+export function assertPreparedBattleOptions(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
+  const resolvedChart = playbackChart.resolvedChart;
+  const battleRequested = options.battleMode ?? playbackChart.battleMode ?? 'OFF';
+  // A chart that copies itself onto the 2P side replaced the player's battle conversion (#932).
+  const expectedBattle = chartNotesCopies(playbackChart.chartNotes)
+    ? 'OFF'
+    : resolveEffectiveBattleMode(
+        battleRequested,
+        options.judgeRuleset ?? 'lr2',
+        playbackChart.battleSourceVariant ?? resolvedChart.playVariant,
+        options.course !== undefined,
+        resolvedChart.sourceFormat === 'bms' ? resolvedChart.source.bms.player : undefined,
+      );
+  if ((playbackChart.battleMode ?? 'OFF') !== expectedBattle)
+    throw new RangeError('The shared prepared chart must include the selected battle mode.');
+  const lr2ExtraRequested = options.lr2ExtraMode ?? playbackChart.lr2ExtraMode ?? false;
+  if ((playbackChart.lr2ExtraMode ?? false) !== (lr2ExtraRequested && options.course === undefined))
+    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA mode.');
+  if (lr2ExtraRequested && options.lr2ExtraLevel !== undefined && playbackChart.lr2ExtraLevel !== options.lr2ExtraLevel)
+    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA level.');
+}
+
+/** Applies beatoraja's 7-to-9 conversion to a chart prepared here, or checks that a host-prepared chart has it. */
+export function applySessionSevenToNine(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
+  if (!options.preparedChart) {
+    if (options.sevenToNinePattern !== undefined || options.sevenToNineType !== undefined)
+      applySevenToNine(playbackChart, options);
+    return;
+  }
+  if (
+    (options.sevenToNinePattern !== undefined &&
+      options.sevenToNinePattern !== (playbackChart.sevenToNinePattern ?? 0)) ||
+    (options.sevenToNineType !== undefined && options.sevenToNineType !== (playbackChart.sevenToNineType ?? 0)) ||
+    (options.hRandomThresholdBPM !== undefined &&
+      options.hRandomThresholdBPM !== (playbackChart.sevenToNineThresholdBPM ?? 120))
+  )
+    throw new RangeError('Prepared 7-to-9 conversion does not match selected options.');
+}
+
+/** Throws unless the chart carries the EXTRA note, scroll, long-note and mine modifiers the player picked. */
+export function assertPreparedChartModifiers(
+  playbackChart: PreparedPlaybackChartData,
+  options: Pick<
+    PlayerOptions,
+    'extraNoteDepth' | 'extraNoteScratch' | 'scrollModifier' | 'longNoteModifier' | 'mineModifier'
+  >,
+): void {
+  const extraDepth = clampExtraNoteDepth(options.extraNoteDepth ?? playbackChart.extraNoteDepth ?? 0);
+  const extraScratch = options.extraNoteScratch ?? playbackChart.extraNoteScratch ?? false;
+  if ((playbackChart.extraNoteDepth ?? 0) !== extraDepth || (playbackChart.extraNoteScratch ?? false) !== extraScratch)
+    throw new RangeError('The shared prepared chart must include the selected EXTRA note options.');
+  if ((options.scrollModifier ?? 'OFF') !== (playbackChart.scrollModifierApplied ?? 'OFF'))
+    throw new RangeError('The shared prepared chart must include the selected scroll modifier.');
+  if (
+    options.longNoteModifier?.startsWith('ADD_') &&
+    playbackChart.longNoteModifierApplied !== options.longNoteModifier
+  )
+    throw new RangeError('The shared prepared chart must include the selected long-note modifier.');
+  // Long-note addition builds a chart and is offered under every judge ruleset (#774): the added long notes are judged
+  // as the ruleset's long notes, so ADD CN / ADD HCN keep their CN / HCN distinction only under beatoraja rules.
+  if (options.mineModifier?.startsWith('ADD_') && playbackChart.mineModifierApplied !== options.mineModifier)
+    throw new RangeError('The shared prepared chart must include the selected mine modifier.');
+}
+
+/** Mine REMOVE: drops the chart's mines and counts them as the modifier's changes. */
+export function removeSessionMines(
+  playbackChart: PreparedPlaybackChartData,
+  options: Pick<PlayerOptions, 'mineModifier'>,
+): void {
+  if (options.mineModifier !== 'REMOVE') return;
+  const removed = playbackChart.landmineNotes.length;
+  playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
+  // Keep the shared array identity when the host prepared the chart before choosing REMOVE.
+  playbackChart.landmineNotes.length = 0;
+}
+
+/** LR2 dispatches generated measure lines through bar 999, even beyond the last authored note. */
+function isFinalReversalEvent(chart: ResolvedChart, reversal: TempoReversalPoint): boolean {
+  for (let measure = 999; measure >= 0; measure--) {
+    if (chart.timing.beatToSeconds(chart.beatResolver.measureToBeat(measure)) > reversal.seconds) return false;
+  }
+  let foundReversal = false;
+  for (const event of chart.sortedEvents) {
+    const seconds = chart.timing.eventToSeconds(event);
+    if (seconds < reversal.seconds) continue;
+    if (seconds > reversal.seconds) return false;
+    const channel = event.channel.toUpperCase();
+    if (['01', '02', '03', '04', '06', '07', '0A'].includes(channel)) continue;
+    if (channel !== '08' || foundReversal) return false;
+    const value = chart.source.resources.bpm[normalizeObjectKey(event.value, chart.idBase)] ?? -1;
+    if (Math.trunc(value) < 0) foundReversal = true;
+  }
+  return foundReversal;
+}
+
+async function reversalSongEnd(
+  chart: ResolvedChart,
+  playback: PreparedPlaybackChartData,
+  auto: boolean,
+  options: PlayerOptions,
+): Promise<number> {
+  if (isFinalReversalEvent(chart, chart.reversal!)) return -Infinity;
+  let end = 0;
+  for (const note of playback.notes) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
+  for (const mine of playback.landmineNotes) end = Math.max(end, mine.seconds + 2);
+  const durations = auto
+    ? await options.loadAudioSampleDurations?.(chart, { baseDir: options.audioBaseDir, signal: options.signal })
+    : undefined;
+  for (const trigger of chart.sampleTriggers) {
+    if (trigger.channel === '01' || (auto && !isInvisibleNoteChannel(trigger.channel))) {
+      end = Math.max(end, trigger.seconds + (durations?.get(trigger.sampleKey) ?? 0));
+    }
+  }
+  if (auto) for (const cues of [chart.bga.base, chart.bga.layer]) end = Math.max(end, cues.at(-1)?.seconds ?? 0);
+  return end;
+}
+
+export interface SessionReversal {
+  readonly reversalAnchor?: TempoReversalPoint;
+  /** LR2 checks this deadline once, immediately after dispatching the reversing event. */
+  readonly reversalEndSeconds?: number;
+}
+
+/** The LR2 negative-BPM reversal (#134): where the play anchors it, and the deadline a live play ends at. */
+export async function resolveSessionReversal(
+  playbackChart: PreparedPlaybackChartData,
+  options: PlayerOptions,
+  auto: boolean,
+  replay: boolean,
+  beatAtSeconds: (seconds: number) => number,
+): Promise<SessionReversal> {
+  const resolvedChart = playbackChart.resolvedChart;
+  const reversal = resolvedChart.reversal;
+  if (reversal === undefined) return {};
+  const reversalEndSeconds =
+    !replay && !options.practice ? await reversalSongEnd(resolvedChart, playbackChart, auto, options) : undefined;
+  const activationSeconds = replay
+    ? options.replayReversalActivationUs === undefined
+      ? reversal.seconds
+      : options.replayReversalActivationUs / 1e6
+    : undefined;
+  return {
+    reversalAnchor: {
+      seconds: activationSeconds ?? Infinity,
+      beat: activationSeconds === undefined ? reversal.beat : beatAtSeconds(activationSeconds),
+    },
+    ...(reversalEndSeconds !== undefined ? { reversalEndSeconds } : {}),
+  };
+}
+
+/**
+ * Where chart text keeps a play going past its last note: a second after the last option cue before the reversal, or
+ * after a NONSTOP stage's last text cue. PRACTICE and a chart with a fixed end (LRX) end where their notes do.
+ */
+export function resolveTextPlaybackEndSeconds(
+  chartOptions: Pick<ChartOptionProgram, 'cues'>,
+  playbackChart: Pick<PreparedPlaybackChartData, 'fixedEnd' | 'resolvedChart'>,
+  options: Pick<PlayerOptions, 'practice' | 'chartTextStages'>,
+): number {
+  if (options.practice !== undefined || playbackChart.fixedEnd === true) return 0;
+  const reversalUs = (playbackChart.resolvedChart.reversal?.seconds ?? Infinity) * 1_000_000;
+  const finalOptionCue = chartOptions.cues.filter((cue) => cue.timeUs <= reversalUs).at(-1);
+  let end = finalOptionCue ? finalOptionCue.timeUs / 1_000_000 + 1 : 0;
+  for (const stage of options.chartTextStages ?? []) {
+    const last = stage.timeline.cues.filter((cue) => cue.seconds <= (stage.freezeSeconds ?? Infinity)).at(-1);
+    if (last) end = Math.max(end, Math.min(stage.endSeconds, stage.offsetSeconds + (last.seconds + 1) / stage.rate));
+  }
+  return end;
+}
+
+/** A play's chart, resolved, prepared and checked against the player's options (`prepareSessionChart`). */
+export interface SessionChart {
+  /** The chart after control flow, as the engine plays it. */
+  readonly resolvedJSON: BeMusicJSON;
+  readonly randomPatternSummary: string | undefined;
+  /** The chart's notes; its `resolvedChart` is the chart played: arranged, converted and with its modifiers applied. */
+  readonly playbackChart: PreparedPlaybackChartData;
+  readonly chartPlay: SessionChartPlay;
+  readonly chartOptions: ChartOptionProgram;
+  /** Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset. */
+  readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
+  readonly volumeEvents: ReturnType<typeof collectRealtimeAudioVolumeEvents>;
+  readonly backgroundTriggers: ReturnType<typeof collectRealtimeAudioTriggers>;
+  readonly beatAtSeconds: (seconds: number) => number;
+  readonly startAtSeconds: number;
+  readonly practiceLoopStartSeconds: number;
+  readonly reversalAnchor?: TempoReversalPoint;
+  readonly reversalEndSeconds?: number;
+}
+
+/**
+ * Resolves a play's chart and prepares its notes. Without a host-prepared chart (the terminal) this applies the
+ * chart's own ADDMINE to `options` (the run's copy) and its lane arrangement, as the browser host does (#932).
+ */
+export async function prepareSessionChart(
+  json: BeMusicJSON,
+  options: PlayerOptions,
+  mode: 'auto' | 'manual',
+): Promise<SessionChart> {
+  reportLoadProgress(options, 0.02, 'Resolving chart...');
+  const controlFlowResolution = resolvePlayerChart(json, options);
+  const resolvedJSON = controlFlowResolution.resolvedJSON;
+  options.onResolvedChart?.(resolvedJSON);
+  const randomPatternSummary = formatRandomPatternSummary(controlFlowResolution.randomPatterns);
+  const replay = options.replayInputs !== undefined;
+  const sourceChart = options.preparedChart?.resolvedChart ?? resolveEngineChart(resolvedJSON, options);
+  const chartPlay = resolveSessionChartPlay(sourceChart, options);
+  // A replay's recorded notes already hold the chart's ADDMINE and arrangement.
+  const preparesChartPlayOptions = options.preparedChart === undefined && !replay;
+  if (preparesChartPlayOptions && chartPlay.program.options.addMine === true)
+    options.mineModifier = resolveChartAddMineModifier(chartPlay.program);
+  // Dynamic `#EXRANKxx` changes are a chart fact, recorded whatever the ruleset: LR2 applies them, while beatoraja and
+  // That-Which-Must-Not-Be-Named keep their initial windows (their `windowsAt` ignores the timeline). A log played under one ruleset can then
+  // be re-simulated under LR2 with the windows LR2 would have used.
+  const judgeRankChanges = sourceChart.judgeRank.changes;
+  const volumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
+  const realtimeAudioEndSeconds =
+    options.audio === false
+      ? 0
+      : Math.max(
+          collectRealtimeAudioTriggers(sourceChart, (channel) => !isPlayLaneSoundChannel(channel)).at(-1)?.seconds ?? 0,
+          volumeEvents.at(-1)?.seconds ?? 0,
+        );
+  const playbackChart = resolveSessionPlaybackChart(
+    sourceChart,
+    options,
+    chartPlay.program,
+    realtimeAudioEndSeconds,
+    preparesChartPlayOptions,
+  );
+  const { startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
+  const backgroundTriggers = collectBackgroundTriggers(playbackChart.resolvedChart, mode);
+  assertPreparedBattleOptions(playbackChart, options);
+  applySessionSevenToNine(playbackChart, options);
+  assertPreparedChartModifiers(playbackChart, options);
+  // From here on the chart is the one played: arranged, converted and with its modifiers applied.
+  const resolvedChart = playbackChart.resolvedChart;
+  const compiledOptions =
+    options.chartOptionProgram === undefined
+      ? compileChartOptions(buildChartOptionTimeline(resolvedChart.source, resolvedChart.timing))
+      : { program: structuredClone(options.chartOptionProgram), diagnostics: [] };
+  for (const diagnostic of [
+    ...compiledOptions.diagnostics,
+    ...chartPlay.diagnostics,
+    ...(options.chartOptionDiagnostics ?? []),
+  ])
+    emitPlayerLog(options, 'warn', 'chart.option', { ...diagnostic });
+  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing);
+  const reversal = await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, beatAtSeconds);
+  removeSessionMines(playbackChart, options);
+  // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
+  if (resolvedJSON.sourceFormat !== 'bmson')
+    appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
+  return {
+    resolvedJSON,
+    randomPatternSummary,
+    playbackChart,
+    chartPlay,
+    chartOptions: compiledOptions.program,
+    judgeRankChanges,
+    volumeEvents,
+    backgroundTriggers,
+    beatAtSeconds,
+    startAtSeconds,
+    practiceLoopStartSeconds,
+    ...reversal,
+  };
+}

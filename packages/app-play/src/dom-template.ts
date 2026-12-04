@@ -27,7 +27,7 @@ function playHostname(): string {
  *  - `#start-leaderboard` / `#start-*` — `leaderboard-ui.ts` (`LeaderboardPanel.bindStartCard`)
  *  - `#start-silent-mode` — `silent-mode-playback.ts` (`mountStartSilentModeOption`), from `services/silent-mode.ts`
  *  - `#auxiliary-panels` — `ui/auxiliary-dock.ts`: chart warnings, replay slots, the course maker and Skin Config
- *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayerWebElements`
+ *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayAppElements`
  */
 export const PLAYER_APP_TEMPLATE = html`
   <div class="shell empty drop-prompt-open">
