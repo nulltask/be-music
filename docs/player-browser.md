@@ -1,4 +1,4 @@
-[Japanese version](./player-web.ja.md)
+[Japanese version](./player-browser.ja.md)
 
 # Browser player implementation notes
 
@@ -37,15 +37,15 @@ Be-Music Play runs BMS, BME, BML, PMS, bmson, LRX and n2s charts in the browser.
 
 ## Related pages
 
-- [Browser player architecture](./player-web-scenes.md)
-  - <a name="how-the-player-is-built"></a>[How the player is built](./player-web-scenes.md#how-the-player-is-built)
-  - <a name="scene-lifecycle"></a>[Scene lifecycle](./player-web-scenes.md#scene-lifecycle)
-  - <a name="scene-sessions-and-family-views"></a>[Scene sessions and family views](./player-web-scenes.md#scene-sessions-and-family-views)
-  - <a name="layering"></a>[Layering](./player-web-scenes.md#layering)
-- [Audio, BGA, and recording](./player-web-media.md)
+- [Browser player architecture](./player-browser-scenes.md)
+  - <a name="how-the-player-is-built"></a>[How the player is built](./player-browser-scenes.md#how-the-player-is-built)
+  - <a name="scene-lifecycle"></a>[Scene lifecycle](./player-browser-scenes.md#scene-lifecycle)
+  - <a name="scene-sessions-and-family-views"></a>[Scene sessions and family views](./player-browser-scenes.md#scene-sessions-and-family-views)
+  - <a name="layering"></a>[Layering](./player-browser-scenes.md#layering)
+- [Audio, BGA, and recording](./player-browser-media.md)
   - [Loudness normalization](./loudness-normalization.md)
-- [Embedding and standalone controllers](./player-web-integration.md)
-  - <a name="embedded-preview"></a>[Embedded preview](./player-web-integration.md#embedded-preview)
+- [Embedding and standalone controllers](./player-browser-integration.md)
+  - <a name="embedded-preview"></a>[Embedded preview](./player-browser-integration.md#embedded-preview)
 
 ## Shared runtime integration
 
@@ -136,7 +136,7 @@ The **Options** dialog opens from the header's Settings button (and, while the p
 - **View** (the View tab): what the lanes show. **Hi-speed** holds [HS-FIX](./play-options.md#start-bpm-hs-fix), the Normal, FLOATING and CLASSIC hi-speeds, Fixed display area and Hi-speed; **Cover & LIFT** Display area info, Effect 1P / 2P, Lane cover, Cover height and LIFT; **Effects** BGA (OFF, ON, AUTOPLAY ONLY), BGA size, Score graph (LR2's select buttons 72, 73 and 70, offered for every skin), Guide: BPM / STOP / SCROLL / SPEED, BPM change warning, Visual CONSTANT, Lane brightness, Judgment display, Show judge area, Mark processed notes, Auto scratch notes, Show invisible notes (see below) and the [LR2 mania options](./play-options.md#lr2-mania-options). Hi-speed, the covers, LIFT, CONSTANT's note duration and fade, Lane brightness, Judgment display, Show judge area, Mark processed notes, Auto scratch notes, Show invisible notes, Guide: STOP / SCROLL / SPEED and the LR2 mania options apply live; the rest are latched at song start and disabled during a play.
 - **Course** (the Library tab): Skip stage results, My courses…, NONSTOP placement (latched at song start and disabled during a play). The Difficulty tables list is on Library & records → Difficulty tables.
 - **Skin & display** (the Skin tab): Skin system selects the active family; choosing an unloaded family asks for a drop. The **Built-in** tab contains Built-in skin, Skin effects, **Skin settings**, and **Add skin**. The **LR2** tab contains Load LR2 skin and the discovered LR2 theme picker. The **beatoraja** tab contains Load beatoraja skin and per-scene pickers. Tabs only organize settings; opening one does not switch the active skin. Render resolution, Play layout and Toggle fullscreen are shared. A detected skin opens a confirmation dialog before replacing any theme assets. Cancel preserves the current skin and still imports charts in the same drop; a drop containing both LR2 and beatoraja lets you choose which to use.
-- **BGA camera** (the Camera tab, a tab of its own since it works with every skin): Show camera in BGA, Camera, Allow camera access, Mirror camera, Camera resolution, Camera aspect ratio, a preview that runs while the camera is on and the tab shows, and a line saying where the camera stands. They apply live, during a play too, and are kept in this browser only (`be-music.bga-camera`), not in the synced settings document, since the cameras belong to the device. See [BGA camera](./player-web-media.md#bga-camera).
+- **BGA camera** (the Camera tab, a tab of its own since it works with every skin): Show camera in BGA, Camera, Allow camera access, Mirror camera, Camera resolution, Camera aspect ratio, a preview that runs while the camera is on and the tab shows, and a line saying where the camera stands. They apply live, during a play too, and are kept in this browser only (`be-music.bga-camera`), not in the synced settings document, since the cameras belong to the device. See [BGA camera](./player-browser-media.md#bga-camera).
 - **Audio**: Mute, Master / Key sound / BGM volume (%), Play in silent mode (only where the browser has the Audio Session API, see below), Loudness normalization (next play) and, while it is on, Loudness offset (dB) ([loudness normalization](./loudness-normalization.md)), then the **Compressor** folder (Enabled, per-stage toggles, and each compressor's threshold / knee / ratio / attack / release with a reset). Mute silences all player audio while preserving the master volume setting.
 - **Library & records**: under the three tabs, Music / Skin ZIP URL with Load from URLs (the `?music=` / `?skin=` path on demand), Auto-download replays, Local data… and the **Replay slots** folder (each slot's auto-save rule, see [replay.md](./replay-browser.md#replay-slots)).
 - **Select** (the Library tab): Sort, Key filter, Difficulty filter. They shape the built-in and LR2 select screens' list, and an LR2 skin's sort and filter buttons change them too; the beatoraja select screen keeps its own MODE and SORT choices. A play does not read them, so they stay enabled during one.
@@ -273,7 +273,7 @@ flowchart TD
 ```
 
 - **Precached on install:** the player page (cached as `/`), every chunk, stylesheet and worker it loads, the Help's `acknowledgements.json`, and the public files (icons, manifest), about 5 MB. Files only the embed page loads are left out.
-- **Also cached on install, on a best-effort basis:** the ffmpeg.wasm core under `/ffmpeg-core/` (about 31 MB), which only runs for BGA videos the browser cannot play ([BGA video transcode](./player-web-media.md#bga-video-transcode)), and the Google Fonts stylesheet the shell links to with every font file it names (`fontStylesheets` in the manifest, read off the built page; M PLUS 1p alone splits into a few hundred `unicode-range` files). An installed player then transcodes and shows its fonts offline from the first start. A failed download never fails the install; what is missing is cached on use instead. The core's cache is named by the `@ffmpeg/core` version, so a version bump fetches the new core, and an install that finds the current core already cached skips it. The fonts are served from the cache (refreshed behind it) and matched without `Vary`, since Google varies its answers on request headers the install's fetch and the page's own request do not share. The worker fetches the fonts with CORS and never stores an opaque answer, whatever mode the page asked in (a `<link rel="stylesheet">` asks `no-cors`): the page runs cross-origin isolated, and neither it nor the worker can read an opaque answer back from the cache. The fonts cache is `be-music-play-fonts-v2`; activation drops the first one, which could hold such answers.
+- **Also cached on install, on a best-effort basis:** the ffmpeg.wasm core under `/ffmpeg-core/` (about 31 MB), which only runs for BGA videos the browser cannot play ([BGA video transcode](./player-browser-media.md#bga-video-transcode)), and the Google Fonts stylesheet the shell links to with every font file it names (`fontStylesheets` in the manifest, read off the built page; M PLUS 1p alone splits into a few hundred `unicode-range` files). An installed player then transcodes and shows its fonts offline from the first start. A failed download never fails the install; what is missing is cached on use instead. The core's cache is named by the `@ffmpeg/core` version, so a version bump fetches the new core, and an install that finds the current core already cached skips it. The fonts are served from the cache (refreshed behind it) and matched without `Vary`, since Google varies its answers on request headers the install's fetch and the page's own request do not share. The worker fetches the fonts with CORS and never stores an opaque answer, whatever mode the page asked in (a `<link rel="stylesheet">` asks `no-cors`): the page runs cross-origin isolated, and neither it nor the worker can read an opaque answer back from the cache. The fonts cache is `be-music-play-fonts-v2`; activation drops the first one, which could hold such answers.
 - **Persistent storage.** An installed player (running in its own window, or just installed) calls `navigator.storage.persist()` (`storage-persistence.ts`), so the browser keeps its best records, settings, replays, saved courses and these caches when it runs short of space. Chromium grants it to an installed app without a prompt; Firefox and Safari decide on their own terms.
 - **Never cached:** the Worker's routes (`/api/*` with sign-in, accounts, player settings and the Leaderboard API; `/__url-load-proxy`), the embed page, `POST` and other writes, range requests, and every other cross-origin request (the archives a `?music=` / `?skin=` link loads, course tables, BMS Search).
 
@@ -393,7 +393,7 @@ files.
 The family draws every screen through a Be-Music Skin, a code-defined skin built on the public
 `@be-music/player-skin-sdk` package. See [Writing a Be-Music Skin](./be-music-skin.md) to make one.
 
-The play screen (`createPlayScene`, [The play screen](./player-web-scenes.md#the-play-screen)) shares the play session (the engine, the
+The play screen (`createPlayScene`, [The play screen](./player-browser-scenes.md#the-play-screen)) shares the play session (the engine, the
 audio bus and the input) and the shared playfield and BGA renderer with the LR2 play screen; the Be-Music Skin draws
 its chrome. The LR2 play view does not import the Be-Music renderer, and LR2 skin rendering remains tied to parsed
 `.lr2skin` data.
@@ -429,7 +429,7 @@ flowchart LR
 
 Implemented beatoraja browser features include:
 
-- Select, decide, gameplay, and result scenes backed by `BeatorajaPlaySkinView`; every one is a family view, made with `createSelectScene`, `createDecideScene`, `createPlayScene` and `createResultScene` ([The select screen](./player-web-scenes.md#the-select-screen), [The decide screen](./player-web-scenes.md#the-decide-screen), [The play screen](./player-web-scenes.md#the-play-screen), [The result screen](./player-web-scenes.md#the-result-screen))
+- Select, decide, gameplay, and result scenes backed by `BeatorajaPlaySkinView`; every one is a family view, made with `createSelectScene`, `createDecideScene`, `createPlayScene` and `createResultScene` ([The select screen](./player-browser-scenes.md#the-select-screen), [The decide screen](./player-browser-scenes.md#the-decide-screen), [The play screen](./player-browser-scenes.md#the-play-screen), [The result screen](./player-browser-scenes.md#the-result-screen))
 - Play variants `5`, `7`, `9`, `10`, `14`, `24` and `24d`, each mounted for the charts of its variant (`pickBeatorajaPlayableSkinVariant` falls back to a near variant when the theme has none)
 - Skin `property[]`, `filepath[]`, custom offsets, category groups, and mid-session `replaceSkin()` refreshes
 - Runtime `TIMER_*`, `OPTION_*`, `TEXT`, and `NUM` wiring for score, combo, judge, gauge, chart metadata, clear lamp, rank, and play options

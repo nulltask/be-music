@@ -4,7 +4,7 @@
 
 The private Vite player application that wires folder/ZIP drops, LR2/beatoraja themes, the Options dialog and browser playback together, as services behind one scene router. The runtime it builds on is [`@be-music/player-browser`](../player-browser/README.md), which lists the player's features.
 
-See the [Browser player implementation notes](../../docs/player-web.md).
+See the [Browser player implementation notes](../../docs/player-browser.md).
 
 ## Usage
 
@@ -18,7 +18,7 @@ The player starts a Vite dev server. Drop a BMS/bmson song folder, an LR2 theme 
 
 The player can also load archives from a URL: `?music=<zip URL>&skin=<zip URL>` (either parameter may be omitted) feeds the archives into the same pipeline as a drop. Cross-origin `https` URLs are fetched through the same-origin proxy route `/__url-load-proxy`, served by the Vite dev server and by the Cloudflare Worker.
 
-Browser controls follow the selected skin family and key configuration; see [Browser player controls](../../docs/player-web.md#options-dialog).
+Browser controls follow the selected skin family and key configuration; see [Browser player controls](../../docs/player-browser.md#options-dialog).
 
 ## Deployment
 

@@ -1,5 +1,5 @@
 /**
- * The installable player's files among the static assets (docs/player-web.md, "Installing the player"): the service
+ * The installable player's files among the static assets (docs/player-browser.md, "Installing the player"): the service
  * worker and the web app manifest, served with the headers they need whatever the asset defaults are.
  *
  * - `/sw.js` is revalidated on every update check (`no-cache`), so a deploy reaches browsers at their next start. It
