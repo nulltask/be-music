@@ -31,8 +31,11 @@ test('a play leaves the covers and the select sort enabled and takes the covers 
   await player.key('Enter');
   await player.waitFor((state) => (state.play?.seconds ?? 0) > 0.2, 'the chart to start');
   expect(await player.optionEnabled(['Play options'], 'Auto play')).toBe(false);
-  for (const name of ['Effect 1P', 'Lane cover', 'Cover height', 'Sort', 'Key filter', 'Difficulty filter']) {
-    expect(await player.optionEnabled(['Play options'], name)).toBe(true);
+  for (const name of ['Effect 1P', 'Lane cover', 'Cover height']) {
+    expect(await player.optionEnabled(['View'], name)).toBe(true);
+  }
+  for (const name of ['Sort', 'Key filter', 'Difficulty filter']) {
+    expect(await player.optionEnabled(['Select'], name)).toBe(true);
   }
   await player.setOption(['View'], 'Effect 1P', 'SUDDEN');
   await player.setOption(['View'], 'Lane cover', true);

@@ -138,7 +138,7 @@ const clockGlobals = ['Date', 'performance', 'setTimeout', 'setInterval', 'setIm
 );
 
 /**
- * The web runtime's layers (docs/player-web.md, "Layering"; ADR 0001). From the top: the host API (`host/` and the
+ * The web runtime's layers (docs/player-browser.md, "Layering"; ADR 0001). From the top: the host API (`host/` and the
  * package barrel), the scene sessions (`session/`) and the family views (`view/`). Every other directory is a lower
  * layer: the audio and input runtimes, chart and media preparation, the collection, the Pixi stage helpers, the skin
  * loaders, the built-in skins and the recorder. Every file starts out as a lower layer, so a new directory is one too.
@@ -155,14 +155,14 @@ const clockGlobals = ['Date', 'performance', 'setTimeout', 'setInterval', 'setIm
  * Oxlint does not merge the options of two overrides that set the same rule: the last one wins. So each file group
  * below gets one complete `no-restricted-imports` object, and a group comes after the wider one it narrows.
  */
-const playerWebSources = ['packages/player-browser/src/**/*.ts'];
+const playerBrowserSources = ['packages/player-browser/src/**/*.ts'];
 const engineDriverSources = ['packages/player-browser/src/runtime/engine-driver.ts'];
 const webAudioLayerSources = ['packages/player-browser/src/runtime/**/*.ts'];
 const sceneSessionSources = ['packages/player-browser/src/session/**/*.ts'];
 const familyViewSources = ['packages/player-browser/src/view/**/*.ts'];
 const webHostSources = ['packages/player-browser/src/host/**/*.ts', 'packages/player-browser/src/index.ts'];
 const webPlayerSources = ['packages/app-play/src/**/*.ts'];
-/** Import specifiers that reach the named directories of `player-web/src` (or of the web player's `src`). */
+/** Import specifiers that reach the named directories of `player-browser/src` (or of the web player's `src`). */
 const webLayerGroup = (...dirs: string[]): string[] => dirs.flatMap((dir) => [`**/${dir}`, `**/${dir}/**`]);
 const lowerLayerMessage =
   'A lower layer of the web runtime knows no scene: it imports no host, session or view module.';
@@ -212,7 +212,7 @@ const webAudioProperties = ['globalThis', 'window', 'self'].flatMap((object) =>
   audioContextNames.map((property) => ({ object, property, message: webAudioMessage })),
 );
 /**
- * The web player's layers (docs/player-web.md, "How the player is built"): `main.ts` boots the app, `app/` composes it (the
+ * The web player's layers (docs/player-browser.md, "How the player is built"): `main.ts` boots the app, `app/` composes it (the
  * scene router, the routes, the shell), `ui/` is the Options dialog and the panels, and `services/` hold the state and rules
  * the others share. A service knows neither the UI nor the wiring: it imports no Tweakpane, `ui/` or `app/` module, not
  * even a type, and reaches the app through the deps it is given.
@@ -538,7 +538,7 @@ export default defineConfig({
       },
       {
         // Every web runtime file starts out as a lower layer; the groups below narrow it.
-        files: playerWebSources,
+        files: playerBrowserSources,
         rules: {
           'no-restricted-imports': ['error', lowerLayerImports],
           'no-restricted-globals': ['error', ...webAudioGlobals],

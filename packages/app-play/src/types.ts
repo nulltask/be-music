@@ -13,10 +13,10 @@ import type { LeaderboardSubmitRule } from './leaderboard-submit-rule.ts';
 export type PlayerScene = SelectScene | DecideScene | PlayScene | ResultScene;
 
 /**
- * DOM handles passed into the `PlayerWebApp` constructor. The lookups happen once at boot in `main.ts`; the app
+ * DOM handles passed into the `PlayApp` constructor. The lookups happen once at boot in `main.ts`; the app
  * stores the references on `this.elements` and reads them throughout the session.
  */
-export interface PlayerWebElements {
+export interface PlayAppElements {
   stage: HTMLDivElement;
   shell: HTMLDivElement;
   /**
@@ -48,13 +48,13 @@ export interface PlayerWebElements {
 /**
  * User-facing skin-family selection. Mirrors the package's {@link SkinFamilyId} plus an extra `'auto'` sentinel that
  * means "let the player pick automatically based on what's loaded". The auto branch's policy is documented on
- * `PlayerWebApp.pickActiveFamilyForScene`.
+ * `PlayApp.pickActiveFamilyForScene`.
  */
 export type SkinFamilyOverride = SkinFamilyId | 'auto';
 
 /**
  * The four scene kinds the family-routing helper dispatches over. Used as the `scene` argument of
- * `PlayerWebApp.availableFamiliesForScene` / `PlayerWebApp.pickActiveFamilyForScene` — passing
+ * `PlayApp.availableFamiliesForScene` / `PlayApp.pickActiveFamilyForScene` — passing
  * the kind lets the helpers consult the right per-skin slots (`decideSkin` only for decide, `selectSkin` only for
  * select, etc.) without N copy-pasted callers each computing the predicate locally.
  */
@@ -384,7 +384,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    *
    * The dropdown rebuilds its option list whenever a theme load completes so `'lr2'` / `'beatoraja'` only show
    * up when the corresponding theme is present. When the user's pick becomes unavailable mid-session (e.g.
-   * they had LR2 selected then dropped a beatoraja-only theme that wiped the LR2 state), `PlayerWebApp.rebuildSkinFamilyPicker`
+   * they had LR2 selected then dropped a beatoraja-only theme that wiped the LR2 state), `PlayApp.rebuildSkinFamilyPicker`
    * silently resets to `'auto'` so the GUI never displays an unhonorable value.
    */
   confirmDroppedSkin: boolean;

@@ -248,7 +248,7 @@ Empty POOR mirrors LR2's phantom-press behaviour:
 - Increment `summary.emptyPoor`, and do NOT touch the note-judgment counters (`perfect` / `great` / `good` / `bad` / `poor`) — no note was consumed. Whether a player's POOR counter displays the two summed is a presentation choice; LR2's does (OpenLR2 `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch).
 - Do NOT change EX-SCORE or the score.
 - Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do, LR2 and That-Which-Must-Not-Be-Named do not.
-- Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
+- Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
 - Trigger POOR BGA (`trigger-poor-bga`).
 - Flash the judge display as `POOR` for 0.6 s (`publishJudgeCombo('POOR', combo)`). The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
@@ -341,7 +341,7 @@ split.
   (OpenLR2 `LR2f.cpp` L2054-L2056); a judgment below `2%` still fails the stage.
 - Under `lr2` TOTAL is an integer, as LR2 keeps it: `#TOTAL` and the default TOTAL are truncated, and a value below
   `1` takes the default (OpenLR2 `LR2f.cpp` L26299, L27566-L27579).
-- The tables live in [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts)
+- The tables live in [`packages/player-engine/src/ruleset/gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)
   and are applied through `RulesetGauge`. The shared engine is the authority for final score and summary values;
   browser scenes mirror `summary.gauge`.
 
@@ -367,7 +367,7 @@ split.
 `noteCount` is the number of notes played for TOTAL / EX-SCORE / SCORE.
 FREE ZONE, mines, and invisible objects are not included in `noteCount`.
 
-The following deltas describe the `lr2` ruleset's `GROOVE` gauge. `HARD`, `DEATH`, `EASY`, and the other rulesets' values live in [`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts).
+The following deltas describe the `lr2` ruleset's `GROOVE` gauge. `HARD`, `DEATH`, `EASY`, and the other rulesets' values live in [`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts).
 
 `baseGain = effectiveTotal / noteCount`
 

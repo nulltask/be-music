@@ -617,7 +617,7 @@ describe('SceneRouter errors', () => {
   });
 });
 
-describe('SceneRouter over player-web', () => {
+describe('SceneRouter over player-browser', () => {
   test('takes the scene host, its scenes and the play scene as they are', () => {
     // Type-level: a `PixiSceneHost` is the stage, a `PixiScene` a scene and a `PlayScene` a play.
     const route = (host: PixiSceneHost, select: PixiScene, play: PlayScene): SceneRouter<PixiScene, PlayScene> => {

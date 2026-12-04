@@ -1,4 +1,4 @@
-// Renders the installable player's icons into public/icons/ (docs/player-web.md, "Installing the player"). The PNGs
+// Renders the installable player's icons into public/icons/ (docs/player-browser.md, "Installing the player"). The PNGs
 // are kept in git, so a build needs no renderer; after changing an icon, run:
 //   pnpm --filter @be-music/app-play run build:icons
 //

@@ -1,4 +1,4 @@
-import * as playerWebCoreAPI from '@be-music/player-browser';
+import * as playerBrowserAPI from '@be-music/player-browser';
 import type {
   BeatorajaDestinationGroup,
   BeatorajaPlaySkinMap,
@@ -28,12 +28,12 @@ const BENCH_SYSTEM_AUDIO_CONTEXT = createFakeSystemAudioContext();
 const BENCH_AUDIO_OWNER = {};
 
 /** Stand-in for `navigator` with an audio session (Node has none), so the session helpers take their applying path. */
-const BENCH_AUDIO_SESSION_HOST: playerWebCoreAPI.SystemAudioSessionHost = { audioSession: { type: 'auto' } };
+const BENCH_AUDIO_SESSION_HOST: playerBrowserAPI.SystemAudioSessionHost = { audioSession: { type: 'auto' } };
 
 /** A host whose ticker only records callbacks, and a session and view that do nothing, for `SessionScene`. */
 const BENCH_SCENE_HOST = {
   app: { ticker: { add: () => undefined, remove: () => undefined } },
-} as unknown as playerWebCoreAPI.PixiSceneHost;
+} as unknown as playerBrowserAPI.PixiSceneHost;
 /** A host a family view can draw on: the ticker, a canvas for its pointer listeners, the screen and the renderer. */
 const BENCH_VIEW_HOST = {
   app: {
@@ -43,7 +43,7 @@ const BENCH_VIEW_HOST = {
     renderer: { resolution: 1 },
   },
   setStageOrientation: () => undefined,
-} as unknown as playerWebCoreAPI.PixiSceneHost;
+} as unknown as playerBrowserAPI.PixiSceneHost;
 /** An LR2 decide skin with nothing to draw, for the LR2 decide scene. */
 const BENCH_LR2_DECIDE_SKIN = {
   width: 640,
@@ -73,11 +73,11 @@ const BENCH_LR2_RESULT_SKIN = {
   files: new Map(),
 } as unknown as LR2Skin;
 /** No keys reach a benchmarked scene. */
-const BENCH_KEY_TARGET: playerWebCoreAPI.SessionKeyTarget = {
+const BENCH_KEY_TARGET: playerBrowserAPI.SessionKeyTarget = {
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
 };
-const BENCH_SCENE_SESSION: playerWebCoreAPI.SceneSession<number, never> = {
+const BENCH_SCENE_SESSION: playerBrowserAPI.SceneSession<number, never> = {
   kind: 'select',
   enter: () => undefined,
   exit: () => undefined,
@@ -86,7 +86,7 @@ const BENCH_SCENE_SESSION: playerWebCoreAPI.SceneSession<number, never> = {
   dispatch: () => undefined,
   frame: (nowMs) => nowMs,
 };
-const BENCH_FAMILY_VIEW: playerWebCoreAPI.FamilyView<number, never> = {
+const BENCH_FAMILY_VIEW: playerBrowserAPI.FamilyView<number, never> = {
   family: 'built-in',
   root: new Container(),
   attach: () => undefined,
@@ -120,7 +120,7 @@ const BENCH_COLLECTION = {
   sources: [BENCH_SOURCE],
   charts: [BENCH_SONG],
   errors: [],
-} satisfies playerWebCoreAPI.BrowserChartCollection;
+} satisfies playerBrowserAPI.BrowserChartCollection;
 const BENCH_SONG_MD5 = '0123456789abcdef0123456789abcdef';
 const BENCH_COURSE_DEFINITION = parseBeatorajaCourseData({
   name: 'Bench Dan',
@@ -129,9 +129,9 @@ const BENCH_COURSE_DEFINITION = parseBeatorajaCourseData({
 })!;
 const BENCH_COURSE_GROUPS = [{ label: 'Bench', courses: [BENCH_COURSE_DEFINITION] }];
 const BENCH_HASHED_SONGS = [{ chart: BENCH_SONG, md5: BENCH_SONG_MD5 }];
-const BENCH_COURSE_LOOKUP = playerWebCoreAPI.createChartHashLookup(BENCH_HASHED_SONGS);
+const BENCH_COURSE_LOOKUP = playerBrowserAPI.createChartHashLookup(BENCH_HASHED_SONGS);
 /** An `.n2x` list naming the bench chart and a chart the drop does not hold. */
-const BENCH_N2X_GROUPS = playerWebCoreAPI.readCourseFile(
+const BENCH_N2X_GROUPS = playerBrowserAPI.readCourseFile(
   'list.n2x',
   new TextEncoder().encode(
     `<bmslist><bms><file>${BENCH_SONG.chartPath}</file></bms><bms><file>missing.n2s</file></bms></bmslist>`,
@@ -142,7 +142,7 @@ const BENCH_RANDOM_COURSE = parseBeatorajaRandomCourseData({
   stage: [{ sql: 'level >= 0' }],
   constraint: ['GAUGE_LR2'],
 })!;
-const BENCH_RANDOM_ENTRY = playerWebCoreAPI.createRandomCourseEntry('Bench#r0', BENCH_RANDOM_COURSE);
+const BENCH_RANDOM_ENTRY = playerBrowserAPI.createRandomCourseEntry('Bench#r0', BENCH_RANDOM_COURSE);
 const BENCH_LR2CRS_BYTES = new TextEncoder().encode(
   `<?xml version="1.0"?><courselist><course><title>Bench</title><line>7</line><type>2</type><hash>${'0'.repeat(32)}${BENCH_SONG_MD5}</hash></course></courselist>`,
 );
@@ -209,35 +209,35 @@ const BENCH_BEATORAJA_DESTINATION = {
   declarationOrder: 0,
 } satisfies BeatorajaDestinationGroup;
 
-export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): void {
+export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): void {
   define('player-browser.defaultBrowserWorkerCount', {
     run: () => {
-      playerWebCoreAPI.defaultBrowserWorkerCount(8);
+      playerBrowserAPI.defaultBrowserWorkerCount(8);
     },
   });
   define('player-browser.normalizeBrowserWorkerCount', {
     run: () => {
-      playerWebCoreAPI.normalizeBrowserWorkerCount(3, 8);
+      playerBrowserAPI.normalizeBrowserWorkerCount(3, 8);
     },
   });
   define('player-browser.getBrowserWorkerCount', {
     run: () => {
-      playerWebCoreAPI.getBrowserWorkerCount();
+      playerBrowserAPI.getBrowserWorkerCount();
     },
   });
   define('player-browser.setBrowserWorkerCount', {
     run: () => {
-      playerWebCoreAPI.setBrowserWorkerCount(2);
+      playerBrowserAPI.setBrowserWorkerCount(2);
     },
   });
   define('player-browser.runBrowserTask', {
     run: async () => {
-      await playerWebCoreAPI.runBrowserTask('benchmark', 0, () => 0);
+      await playerBrowserAPI.runBrowserTask('benchmark', 0, () => 0);
     },
   });
   define('player-browser.executeBrowserTask', {
     run: () => {
-      playerWebCoreAPI.executeBrowserTask('parse-chart', {
+      playerBrowserAPI.executeBrowserTask('parse-chart', {
         path: 'a.bms',
         bytes: new TextEncoder().encode('#TITLE Bench\n#00111:01'),
       });
@@ -246,7 +246,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.configureBrowserWorkers', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.configureBrowserWorkers(() => {
+      playerBrowserAPI.configureBrowserWorkers(() => {
         throw new Error('No browser worker');
       });
     },
@@ -254,37 +254,37 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.configureBGAVideoWorkers', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.configureBGAVideoWorkers(undefined);
+      playerBrowserAPI.configureBGAVideoWorkers(undefined);
     },
   });
   define('player-browser.configureLoudnessMeasurementStore', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.configureLoudnessMeasurementStore(undefined);
+      playerBrowserAPI.configureLoudnessMeasurementStore(undefined);
     },
   });
   define('player-browser.runBGAVideoDecodeWorker', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.runBGAVideoDecodeWorker({ onmessage: null, postMessage: () => undefined });
+      playerBrowserAPI.runBGAVideoDecodeWorker({ onmessage: null, postMessage: () => undefined });
     },
   });
   define('player-browser.runBGAVideoEncodeWorker', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.runBGAVideoEncodeWorker({ onmessage: null, postMessage: () => undefined });
+      playerBrowserAPI.runBGAVideoEncodeWorker({ onmessage: null, postMessage: () => undefined });
     },
   });
   define('player-browser.disposeBrowserWorkers', {
     interactive: true,
     run: () => {
-      playerWebCoreAPI.disposeBrowserWorkers();
+      playerBrowserAPI.disposeBrowserWorkers();
     },
   });
 
   define('player-browser.applyBeatorajaStretchRect', {
     run: () => {
-      playerWebCoreAPI.applyBeatorajaStretchRect(
+      playerBrowserAPI.applyBeatorajaStretchRect(
         { x: 0, y: 0, width: 320, height: 180 },
         { width: 128, height: 256 },
         2,
@@ -293,12 +293,12 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.asLoadedBytes', {
     run: () => {
-      playerWebCoreAPI.asLoadedBytes(BENCH_BYTES);
+      playerBrowserAPI.asLoadedBytes(BENCH_BYTES);
     },
   });
   define('player-browser.buildAudioBus', {
     run: () => {
-      const bus = playerWebCoreAPI.buildAudioBus(createFakeAudioContext(), 'split');
+      const bus = playerBrowserAPI.buildAudioBus(createFakeAudioContext(), 'split');
       bus.setStageEnabled('master', false);
       bus.setMode('legacy');
       bus.dispose();
@@ -306,13 +306,13 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.blendCodeToPixi', {
     run: () => {
-      playerWebCoreAPI.blendCodeToPixi(3);
-      playerWebCoreAPI.blendCodeToPixi(9);
+      playerBrowserAPI.blendCodeToPixi(3);
+      playerBrowserAPI.blendCodeToPixi(9);
     },
   });
   define('player-browser.BrowserChartCollectionStore', {
     run: async () => {
-      const store = new playerWebCoreAPI.BrowserChartCollectionStore();
+      const store = new playerBrowserAPI.BrowserChartCollectionStore();
       await store.loadFromFiles([BENCH_BMS_FILE]);
       await store.appendFromFiles([BENCH_APPEND_BMS_FILE]);
     },
@@ -320,79 +320,79 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.ChartPreviewEngine', {
     run: () => {
       const node = createFakeAudioNode();
-      const engine = new playerWebCoreAPI.ChartPreviewEngine(createFakeAudioContext(), node, { focusDelayMs: 1 });
+      const engine = new playerBrowserAPI.ChartPreviewEngine(createFakeAudioContext(), node, { focusDelayMs: 1 });
       engine.stop();
       engine.dispose();
     },
   });
   define('player-browser.checkBrowserCompat', {
     run: () => {
-      playerWebCoreAPI.checkBrowserCompat();
+      playerBrowserAPI.checkBrowserCompat();
     },
   });
   define('player-browser.computeChartFileSHA256', {
     run: async () => {
-      await playerWebCoreAPI.computeChartFileSHA256(BENCH_SOURCE, 'Songs/Bench/main.bms');
+      await playerBrowserAPI.computeChartFileSHA256(BENCH_SOURCE, 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.computeChartFileHashes', {
     run: async () => {
-      await playerWebCoreAPI.computeChartFileHashes(BENCH_SOURCE, 'Songs/Bench/main.bms');
+      await playerBrowserAPI.computeChartFileHashes(BENCH_SOURCE, 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.md5HexOfBytes', {
     run: () => {
-      playerWebCoreAPI.md5HexOfBytes(BENCH_BYTES);
+      playerBrowserAPI.md5HexOfBytes(BENCH_BYTES);
     },
   });
   define('player-browser.computeSHA256Hex', {
     run: async () => {
-      await playerWebCoreAPI.computeSHA256Hex(BENCH_BYTES);
+      await playerBrowserAPI.computeSHA256Hex(BENCH_BYTES);
     },
   });
   define('player-browser.parsedChartPathKind', {
     run: () => {
-      playerWebCoreAPI.parsedChartPathKind('Songs/Bench/main.bmson');
-      playerWebCoreAPI.parsedChartPathKind('Songs/Bench/main.pms');
-      playerWebCoreAPI.parsedChartPathKind('music/bench/01_bench_n.n2s');
+      playerBrowserAPI.parsedChartPathKind('Songs/Bench/main.bmson');
+      playerBrowserAPI.parsedChartPathKind('Songs/Bench/main.pms');
+      playerBrowserAPI.parsedChartPathKind('music/bench/01_bench_n.n2s');
     },
   });
   define('player-browser.parsedChartCacheKey', {
     run: () => {
-      playerWebCoreAPI.parsedChartCacheKey('0'.repeat(64), 'Songs/Bench/main.bms');
+      playerBrowserAPI.parsedChartCacheKey('0'.repeat(64), 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.parseChartThroughCache', {
     run: async () => {
-      const entries = new Map<string, Awaited<ReturnType<typeof playerWebCoreAPI.parseChartThroughCache>>>();
+      const entries = new Map<string, Awaited<ReturnType<typeof playerBrowserAPI.parseChartThroughCache>>>();
       const cache = {
         get: async (key: string) => entries.get(key),
-        set: async (key: string, value: Awaited<ReturnType<typeof playerWebCoreAPI.parseChartThroughCache>>) => {
+        set: async (key: string, value: Awaited<ReturnType<typeof playerBrowserAPI.parseChartThroughCache>>) => {
           entries.set(key, value);
         },
       };
-      await playerWebCoreAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
-      await playerWebCoreAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
+      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
+      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
     },
   });
   define('player-browser.chartFileHashesOfCacheKey', {
     run: () => {
-      playerWebCoreAPI.chartFileHashesOfCacheKey(`${'0'.repeat(64)}:bms`, '0'.repeat(32));
+      playerBrowserAPI.chartFileHashesOfCacheKey(`${'0'.repeat(64)}:bms`, '0'.repeat(32));
     },
   });
   define('player-browser.seedChartFileHashes', {
     run: () => {
-      playerWebCoreAPI.seedChartFileHashes(BENCH_HASHED_CHART, { sha256: '0'.repeat(64), md5: '0'.repeat(32) });
+      playerBrowserAPI.seedChartFileHashes(BENCH_HASHED_CHART, { sha256: '0'.repeat(64), md5: '0'.repeat(32) });
     },
   });
   define('player-browser.seededChartFileHashes', {
     run: () => {
-      playerWebCoreAPI.seededChartFileHashes(BENCH_HASHED_CHART);
+      playerBrowserAPI.seededChartFileHashes(BENCH_HASHED_CHART);
     },
   });
   define('player-browser.readParsedCharts', {
     run: async () => {
-      const parsed = await playerWebCoreAPI.parseChartThroughCache(
+      const parsed = await playerBrowserAPI.parseChartThroughCache(
         { path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES },
         undefined,
       );
@@ -402,12 +402,12 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
         getMany: async (keys: readonly string[]) => keys.map((key) => entries.get(key)),
         set: async () => {},
       };
-      await playerWebCoreAPI.readParsedCharts(cache, ['kept', 'missing']);
+      await playerBrowserAPI.readParsedCharts(cache, ['kept', 'missing']);
     },
   });
   define('player-browser.createAudioService', {
     run: async () => {
-      const service = playerWebCoreAPI.createAudioService({ createContext: () => BENCH_SYSTEM_AUDIO_CONTEXT });
+      const service = playerBrowserAPI.createAudioService({ createContext: () => BENCH_SYSTEM_AUDIO_CONTEXT });
       service.setTheme({ sounds: { cursor: { bytes: BENCH_BYTES } } });
       await service.playCue('cursor', { owner: BENCH_AUDIO_OWNER });
       // The chart sample cache a quick retry reuses: claimed by a play, released once the select focus leaves its track.
@@ -419,10 +419,10 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createDecideScene', {
     run: async () => {
-      const kits: playerWebCoreAPI.DecideSceneKit[] = [
+      const kits: playerBrowserAPI.DecideSceneKit[] = [
         // A Be-Music Skin without a decide screen: entering one that draws (Synesthesia's) makes Pixi text, which needs
         // a document the Node benchmark has not got.
-        { family: 'built-in', skin: playerWebCoreAPI.plainSkin },
+        { family: 'built-in', skin: playerBrowserAPI.plainSkin },
         { family: 'lr2', skin: BENCH_LR2_DECIDE_SKIN },
         {
           family: 'beatoraja',
@@ -430,10 +430,10 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
         },
       ];
       for (const kit of kits) {
-        const scene = playerWebCoreAPI.createDecideScene(kit, {
+        const scene = playerBrowserAPI.createDecideScene(kit, {
           chart: BENCH_SONG,
           sounds: { decideBGM: { bytes: BENCH_BYTES } },
-          audio: playerWebCoreAPI.createAudioService({ createContext: () => undefined }),
+          audio: playerBrowserAPI.createAudioService({ createContext: () => undefined }),
           on: { continue: () => undefined, cancel: () => undefined },
           keyTarget: BENCH_KEY_TARGET,
           now: () => 0,
@@ -446,8 +446,8 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createResultScene', {
     run: () => {
-      const kits: playerWebCoreAPI.ResultSceneKit[] = [
-        { family: 'built-in', skin: playerWebCoreAPI.synesthesiaSkin },
+      const kits: playerBrowserAPI.ResultSceneKit[] = [
+        { family: 'built-in', skin: playerBrowserAPI.synesthesiaSkin },
         { family: 'lr2', skin: BENCH_LR2_RESULT_SKIN },
         {
           family: 'beatoraja',
@@ -455,10 +455,10 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
         },
       ];
       for (const kit of kits) {
-        const scene = playerWebCoreAPI.createResultScene(kit, {
+        const scene = playerBrowserAPI.createResultScene(kit, {
           result: BENCH_PLAY_RESULT,
           sounds: { clear: { bytes: BENCH_BYTES } },
-          audio: playerWebCoreAPI.createAudioService({ createContext: () => undefined }),
+          audio: playerBrowserAPI.createAudioService({ createContext: () => undefined }),
           on: { continue: () => undefined, retry: () => undefined },
           keyTarget: BENCH_KEY_TARGET,
           now: () => 0,
@@ -470,12 +470,12 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createPlayScene', {
     run: () => {
-      const scene = playerWebCoreAPI.createPlayScene(
-        { family: 'built-in', skin: playerWebCoreAPI.synesthesiaSkin },
+      const scene = playerBrowserAPI.createPlayScene(
+        { family: 'built-in', skin: playerBrowserAPI.synesthesiaSkin },
         {
           chart: BENCH_SONG,
           settings: { autoPlay: true },
-          audio: playerWebCoreAPI.createAudioService({ createContext: () => undefined }),
+          audio: playerBrowserAPI.createAudioService({ createContext: () => undefined }),
           on: { finish: () => undefined, exit: () => undefined, restart: () => undefined },
           keyTarget: BENCH_KEY_TARGET,
           now: () => 0,
@@ -487,12 +487,12 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createSelectScene', {
     run: () => {
-      const scene = playerWebCoreAPI.createSelectScene(
-        { family: 'built-in', skin: playerWebCoreAPI.synesthesiaSkin },
+      const scene = playerBrowserAPI.createSelectScene(
+        { family: 'built-in', skin: playerBrowserAPI.synesthesiaSkin },
         {
           library: { sources: [], charts: [BENCH_SONG], errors: [] },
           sounds: { selectBGM: { bytes: BENCH_BYTES } },
-          audio: playerWebCoreAPI.createAudioService({ createContext: () => undefined }),
+          audio: playerBrowserAPI.createAudioService({ createContext: () => undefined }),
           on: { start: () => undefined },
           keyTarget: BENCH_KEY_TARGET,
           now: () => 0,
@@ -504,7 +504,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createSkinFamilyRegistry', {
     run: () => {
-      const registry = playerWebCoreAPI.createSkinFamilyRegistry([
+      const registry = playerBrowserAPI.createSkinFamilyRegistry([
         { id: 'default', label: 'Default' },
         { id: 'lr2', label: 'LR2', matchesThemeFile: (path) => path.endsWith('.lr2skin') },
         { id: 'beatoraja', label: 'beatoraja', matchesThemeFile: (path) => path.endsWith('.luaskin') },
@@ -516,7 +516,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createEagerDropPathPredicate', {
     run: () => {
-      const isEager = playerWebCoreAPI.createEagerDropPathPredicate([
+      const isEager = playerBrowserAPI.createEagerDropPathPredicate([
         'Songs/Example/main.bms',
         'Songs/Example/kick.wav',
         'Theme/play_7.lr2skin',
@@ -527,24 +527,24 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createBeMusicSkinRegistry', {
     run: () => {
-      const registry = playerWebCoreAPI.createBeMusicSkinRegistry([playerWebCoreAPI.synesthesiaSkin]);
+      const registry = playerBrowserAPI.createBeMusicSkinRegistry([playerBrowserAPI.synesthesiaSkin]);
       registry.resolve('synesthesia');
       registry.resolve('missing');
     },
   });
   define('player-browser.resolveSelectListWindow', {
     run: () => {
-      playerWebCoreAPI.resolveSelectListWindow(playerWebCoreAPI.synesthesiaSkin.select.layout, 480, 50, 100);
+      playerBrowserAPI.resolveSelectListWindow(playerBrowserAPI.synesthesiaSkin.select.layout, 480, 50, 100);
     },
   });
   define('player-browser.createCroppedBeatorajaTexture', {
     run: () => {
-      playerWebCoreAPI.createCroppedBeatorajaTexture(undefined, { x: 0, y: 0, w: 16, h: 16 });
+      playerBrowserAPI.createCroppedBeatorajaTexture(undefined, { x: 0, y: 0, w: 16, h: 16 });
     },
   });
   define('player-browser.destinationToSpriteProps', {
     run: () => {
-      playerWebCoreAPI.destinationToSpriteProps(
+      playerBrowserAPI.destinationToSpriteProps(
         BENCH_BEATORAJA_DESTINATION,
         { activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 },
         720,
@@ -553,24 +553,24 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.DeferredDroppedFile', {
     run: async () => {
-      const file = new playerWebCoreAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav');
+      const file = new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav');
       await file.arrayBuffer();
     },
   });
   define('player-browser.describeChartCollection', {
     run: () => {
-      playerWebCoreAPI.describeChartCollection(BENCH_COLLECTION);
+      playerBrowserAPI.describeChartCollection(BENCH_COLLECTION);
     },
   });
   define('player-browser.downloadBlob', {
     run: () => {
-      playerWebCoreAPI.downloadBlob(new Blob([BENCH_BYTES]), 'bench.webm');
+      playerBrowserAPI.downloadBlob(new Blob([BENCH_BYTES]), 'bench.webm');
     },
     interactive: true,
   });
   define('player-browser.GameplayRecorder', {
     run: () => {
-      const recorder = new playerWebCoreAPI.GameplayRecorder({
+      const recorder = new playerBrowserAPI.GameplayRecorder({
         canvas: { captureStream: () => ({ getVideoTracks: () => [] }) } as unknown as HTMLCanvasElement,
         audioContext: {
           createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [] } }),
@@ -583,7 +583,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createNonstopAssets', {
     run: () => {
-      const assets = playerWebCoreAPI.createNonstopAssets([
+      const assets = playerBrowserAPI.createNonstopAssets([
         { chart: BENCH_SONG.chart, source: BENCH_SOURCE, chartPath: BENCH_SONG.chartPath },
         { chart: BENCH_SONG.chart, source: BENCH_SOURCE, chartPath: BENCH_SONG.chartPath },
       ]);
@@ -593,157 +593,157 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.isCourseFilePath', {
     run: () => {
-      playerWebCoreAPI.isCourseFilePath('Songs/dan.lr2crs');
-      playerWebCoreAPI.isCourseFilePath('beatoraja/course/dan.json');
-      playerWebCoreAPI.isCourseFilePath('beatoraja/folder/default.json');
-      playerWebCoreAPI.isCourseFilePath('Songs/Bench/info.json');
+      playerBrowserAPI.isCourseFilePath('Songs/dan.lr2crs');
+      playerBrowserAPI.isCourseFilePath('beatoraja/course/dan.json');
+      playerBrowserAPI.isCourseFilePath('beatoraja/folder/default.json');
+      playerBrowserAPI.isCourseFilePath('Songs/Bench/info.json');
     },
   });
   define('player-browser.readCourseFile', {
     run: () => {
-      playerWebCoreAPI.readCourseFile('Songs/dan.lr2crs', BENCH_LR2CRS_BYTES);
+      playerBrowserAPI.readCourseFile('Songs/dan.lr2crs', BENCH_LR2CRS_BYTES);
     },
   });
   define('player-browser.bindCourseStagePaths', {
     run: () => {
-      playerWebCoreAPI.bindCourseStagePaths(BENCH_N2X_GROUPS, BENCH_HASHED_SONGS);
+      playerBrowserAPI.bindCourseStagePaths(BENCH_N2X_GROUPS, BENCH_HASHED_SONGS);
     },
   });
   define('player-browser.createChartHashLookup', {
     run: () => {
-      playerWebCoreAPI.createChartHashLookup(BENCH_HASHED_SONGS);
+      playerBrowserAPI.createChartHashLookup(BENCH_HASHED_SONGS);
     },
   });
   define('player-browser.resolveCourseFolders', {
     run: () => {
-      playerWebCoreAPI.resolveCourseFolders(BENCH_COURSE_GROUPS, BENCH_COURSE_LOOKUP);
+      playerBrowserAPI.resolveCourseFolders(BENCH_COURSE_GROUPS, BENCH_COURSE_LOOKUP);
     },
   });
   define('player-browser.createRandomCourseEntry', {
     run: () => {
-      playerWebCoreAPI.createRandomCourseEntry('Bench#r0', BENCH_RANDOM_COURSE);
+      playerBrowserAPI.createRandomCourseEntry('Bench#r0', BENCH_RANDOM_COURSE);
     },
   });
   define('player-browser.createCourseChartRecord', {
     run: () => {
-      const record = playerWebCoreAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
+      const record = playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
       void record.level;
     },
   });
   define('player-browser.drawBrowserRandomCourse', {
     run: () => {
-      playerWebCoreAPI.drawBrowserRandomCourse(BENCH_RANDOM_ENTRY, BENCH_HASHED_SONGS, () => 0);
+      playerBrowserAPI.drawBrowserRandomCourse(BENCH_RANDOM_ENTRY, BENCH_HASHED_SONGS, () => 0);
     },
   });
   define('player-browser.resolveCourseEntry', {
     run: () => {
-      playerWebCoreAPI.resolveCourseEntry('Bench#0', BENCH_COURSE_DEFINITION, BENCH_COURSE_LOOKUP);
+      playerBrowserAPI.resolveCourseEntry('Bench#0', BENCH_COURSE_DEFINITION, BENCH_COURSE_LOOKUP);
     },
   });
   define('player-browser.createNewCourseEntry', {
     run: () => {
-      playerWebCoreAPI.createNewCourseEntry('nonstop');
+      playerBrowserAPI.createNewCourseEntry('nonstop');
     },
   });
   define('player-browser.CourseMaker', {
     run: () => {
-      const maker = new playerWebCoreAPI.CourseMaker({ md5Of: async () => undefined });
+      const maker = new playerBrowserAPI.CourseMaker({ md5Of: async () => undefined });
       maker.start('expert');
       maker.finish();
-      maker.drawRandomMix('expert', 7, [playerWebCoreAPI.createRandomMixChart(BENCH_SONG, BENCH_SONG_MD5)], () => 0);
+      maker.drawRandomMix('expert', 7, [playerBrowserAPI.createRandomMixChart(BENCH_SONG, BENCH_SONG_MD5)], () => 0);
     },
   });
   define('player-browser.createRandomMixEntry', {
     run: () => {
-      playerWebCoreAPI.createRandomMixEntry('nonstop');
+      playerBrowserAPI.createRandomMixEntry('nonstop');
     },
   });
   define('player-browser.createRandomMixChart', {
     run: () => {
-      playerWebCoreAPI.createRandomMixChart(BENCH_SONG, BENCH_SONG_MD5);
+      playerBrowserAPI.createRandomMixChart(BENCH_SONG, BENCH_SONG_MD5);
     },
   });
   define('player-browser.createRandomMixCandidate', {
     run: () => {
-      playerWebCoreAPI.createRandomMixCandidate(BENCH_SONG);
+      playerBrowserAPI.createRandomMixCandidate(BENCH_SONG);
     },
   });
   define('player-browser.resolveRandomMixBPM', {
     run: () => {
-      playerWebCoreAPI.resolveRandomMixBPM(BENCH_SONG);
+      playerBrowserAPI.resolveRandomMixBPM(BENCH_SONG);
     },
   });
   define('player-browser.createDrawnRandomMixEntry', {
     run: () => {
-      playerWebCoreAPI.createDrawnRandomMixEntry(BENCH_COURSE_DEFINITION, BENCH_HASHED_SONGS);
+      playerBrowserAPI.createDrawnRandomMixEntry(BENCH_COURSE_DEFINITION, BENCH_HASHED_SONGS);
     },
   });
   define('player-browser.resolveCourseMakerFolders', {
     run: () => {
-      playerWebCoreAPI.resolveCourseMakerFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP);
+      playerBrowserAPI.resolveCourseMakerFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP);
     },
   });
   define('player-browser.findBeatorajaThemeBGM', {
     run: async () => {
-      await playerWebCoreAPI.findBeatorajaThemeBGM(BENCH_BEATORAJA_THEME_BUNDLE);
+      await playerBrowserAPI.findBeatorajaThemeBGM(BENCH_BEATORAJA_THEME_BUNDLE);
     },
   });
   define('player-browser.flipRectToPixi', {
     run: () => {
-      playerWebCoreAPI.flipRectToPixi({ x: 10, y: 20, w: 100, h: 50 }, 720);
+      playerBrowserAPI.flipRectToPixi({ x: 10, y: 20, w: 100, h: 50 }, 720);
     },
   });
   define('player-browser.isBeatorajaLuaSkinFilePath', {
     run: () => {
-      playerWebCoreAPI.isBeatorajaLuaSkinFilePath('skin/bench/play7.luaskin');
+      playerBrowserAPI.isBeatorajaLuaSkinFilePath('skin/bench/play7.luaskin');
     },
   });
   define('player-browser.isBeatorajaSkinIndicator', {
     run: () => {
-      playerWebCoreAPI.isBeatorajaSkinIndicator('skin/bench/play7.json');
+      playerBrowserAPI.isBeatorajaSkinIndicator('skin/bench/play7.json');
     },
   });
   define('player-browser.isChartFilePath', {
     run: () => {
-      playerWebCoreAPI.isChartFilePath('Songs/Bench/main.bms');
+      playerBrowserAPI.isChartFilePath('Songs/Bench/main.bms');
     },
   });
   define('player-browser.isLR2SkinFilePath', {
     run: () => {
-      playerWebCoreAPI.isLR2SkinFilePath('theme/play_7.lr2skin');
+      playerBrowserAPI.isLR2SkinFilePath('theme/play_7.lr2skin');
     },
   });
   define('player-browser.loadAssetBytes', {
     run: async () => {
-      await playerWebCoreAPI.loadAssetBytes(BENCH_BYTES);
+      await playerBrowserAPI.loadAssetBytes(BENCH_BYTES);
     },
   });
   define('player-browser.loadAssetFile', {
     run: async () => {
-      await playerWebCoreAPI.loadAssetFile(BENCH_BYTES);
+      await playerBrowserAPI.loadAssetFile(BENCH_BYTES);
     },
   });
   define('player-browser.loadBeatorajaChartImages', {
     run: async () => {
       // The bench chart has no images, so the source is walked without decoding anything.
-      await playerWebCoreAPI.loadBeatorajaChartImages(BENCH_SONG, BENCH_SOURCE);
+      await playerBrowserAPI.loadBeatorajaChartImages(BENCH_SONG, BENCH_SOURCE);
     },
   });
   define('player-browser.loadBeatorajaChartImage', {
     run: async () => {
       // A path the bench source does not hold: the lookup misses without decoding anything.
-      await playerWebCoreAPI.loadBeatorajaChartImage(BENCH_SONG.chartPath, 'back.png', BENCH_SOURCE);
+      await playerBrowserAPI.loadBeatorajaChartImage(BENCH_SONG.chartPath, 'back.png', BENCH_SOURCE);
     },
   });
   define('player-browser.resolveBeatorajaChartImage', {
     run: () => {
-      playerWebCoreAPI.resolveBeatorajaChartImage({}, -100);
-      playerWebCoreAPI.resolveBeatorajaChartImage(undefined, -102);
+      playerBrowserAPI.resolveBeatorajaChartImage({}, -100);
+      playerBrowserAPI.resolveBeatorajaChartImage(undefined, -102);
     },
   });
   define('player-browser.loadBeatorajaFonts', {
     run: async () => {
-      const cache = await playerWebCoreAPI.loadBeatorajaFonts({
+      const cache = await playerBrowserAPI.loadBeatorajaFonts({
         files: BENCH_BEATORAJA_FILES,
         entryPath: 'skin/bench/play7.json',
         fonts: [],
@@ -753,22 +753,22 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.loadBeatorajaTexturesFromBundle', {
     run: async () => {
-      await playerWebCoreAPI.loadBeatorajaTexturesFromBundle(BENCH_BEATORAJA_SOURCE_BUNDLE);
+      await playerBrowserAPI.loadBeatorajaTexturesFromBundle(BENCH_BEATORAJA_SOURCE_BUNDLE);
     },
   });
   define('player-browser.loadBeatorajaThemeFromFiles', {
     run: async () => {
-      await playerWebCoreAPI.loadBeatorajaThemeFromFiles([]);
+      await playerBrowserAPI.loadBeatorajaThemeFromFiles([]);
     },
   });
   define('player-browser.createBeatorajaSceneKitCaches', {
     run: () => {
-      playerWebCoreAPI.createBeatorajaSceneKitCaches();
+      playerBrowserAPI.createBeatorajaSceneKitCaches();
     },
   });
   define('player-browser.defaultBeatorajaSkinConfig', {
     run: () => {
-      playerWebCoreAPI.defaultBeatorajaSkinConfig(
+      playerBrowserAPI.defaultBeatorajaSkinConfig(
         BENCH_BEATORAJA_KIT_HEADER,
         BENCH_BEATORAJA_KIT_FILES,
         BENCH_BEATORAJA_KIT_ENTRY_PATH,
@@ -777,14 +777,14 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.resolveBeatorajaSkinConfig', {
     run: () => {
-      const caches = playerWebCoreAPI.createBeatorajaSceneKitCaches();
-      playerWebCoreAPI.resolveBeatorajaSkinConfig(
+      const caches = playerBrowserAPI.createBeatorajaSceneKitCaches();
+      playerBrowserAPI.resolveBeatorajaSkinConfig(
         caches,
         BENCH_BEATORAJA_KIT_ENTRY_PATH,
         BENCH_BEATORAJA_KIT_HEADER,
         BENCH_BEATORAJA_KIT_FILES,
       );
-      playerWebCoreAPI.resolveBeatorajaSkinConfig(
+      playerBrowserAPI.resolveBeatorajaSkinConfig(
         caches,
         BENCH_BEATORAJA_KIT_ENTRY_PATH,
         BENCH_BEATORAJA_KIT_HEADER,
@@ -794,7 +794,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createBeatorajaSkinLoadContext', {
     run: () => {
-      const context = playerWebCoreAPI.createBeatorajaSkinLoadContext({
+      const context = playerBrowserAPI.createBeatorajaSkinLoadContext({
         difficulty: 4,
         skinConfig: { option: { 'Bench Option': 901 } },
       });
@@ -803,41 +803,41 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.loadBeatorajaSceneKit', {
     run: async () => {
-      const caches = playerWebCoreAPI.createBeatorajaSceneKitCaches();
-      await playerWebCoreAPI.loadBeatorajaSceneKit({
+      const caches = playerBrowserAPI.createBeatorajaSceneKitCaches();
+      await playerBrowserAPI.loadBeatorajaSceneKit({
         files: BENCH_BEATORAJA_KIT_FILES,
         entryPath: BENCH_BEATORAJA_KIT_ENTRY_PATH,
         caches,
       });
-      playerWebCoreAPI.releaseBeatorajaSceneKitAssets(caches);
+      playerBrowserAPI.releaseBeatorajaSceneKitAssets(caches);
     },
   });
   define('player-browser.releaseBeatorajaSceneKitAssets', {
     run: () => {
-      playerWebCoreAPI.releaseBeatorajaSceneKitAssets(playerWebCoreAPI.createBeatorajaSceneKitCaches());
+      playerBrowserAPI.releaseBeatorajaSceneKitAssets(playerBrowserAPI.createBeatorajaSceneKitCaches());
     },
   });
   define('player-browser.logger', {
     run: () => {
-      playerWebCoreAPI.logger('bench');
+      playerBrowserAPI.logger('bench');
     },
   });
   define('player-browser.loadChartCollectionFromDrop', {
     run: async () => {
-      await playerWebCoreAPI.loadChartCollectionFromDrop({
+      await playerBrowserAPI.loadChartCollectionFromDrop({
         files: [BENCH_BMS_FILE, BENCH_WAV_FILE],
       } as unknown as DataTransfer);
     },
   });
   define('player-browser.loadChartCollectionFromFiles', {
     run: async () => {
-      await playerWebCoreAPI.loadChartCollectionFromFiles([BENCH_BMS_FILE, BENCH_WAV_FILE]);
+      await playerBrowserAPI.loadChartCollectionFromFiles([BENCH_BMS_FILE, BENCH_WAV_FILE]);
     },
   });
   define('player-browser.loadTextureFromBytes', {
     run: async () => {
-      await playerWebCoreAPI.loadTextureFromBytes('bench.png', BENCH_BYTES);
-      await playerWebCoreAPI.loadTextureFromBytes(
+      await playerBrowserAPI.loadTextureFromBytes('bench.png', BENCH_BYTES);
+      await playerBrowserAPI.loadTextureFromBytes(
         'keyed.png',
         Uint8Array.from(
           atob(
@@ -852,31 +852,31 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.makeWebMSeekable', {
     run: async () => {
-      await playerWebCoreAPI.makeWebMSeekable(new Blob([BENCH_BYTES]));
+      await playerBrowserAPI.makeWebMSeekable(new Blob([BENCH_BYTES]));
     },
     interactive: true,
   });
   define('player-browser.materializeDroppedFiles', {
     run: async () => {
-      await playerWebCoreAPI.materializeDroppedFiles([
+      await playerBrowserAPI.materializeDroppedFiles([
         BENCH_BMS_FILE,
-        new playerWebCoreAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav'),
+        new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav'),
       ]);
     },
   });
   define('player-browser.parseCompressorMode', {
     run: () => {
-      playerWebCoreAPI.parseCompressorMode('split');
+      playerBrowserAPI.parseCompressorMode('split');
     },
   });
   define('player-browser.sanitizeBusVolume', {
     run: () => {
-      playerWebCoreAPI.sanitizeBusVolume(0.75);
+      playerBrowserAPI.sanitizeBusVolume(0.75);
     },
   });
   define('player-browser.mergeCompressorParams', {
     run: () => {
-      playerWebCoreAPI.mergeCompressorParams(playerWebCoreAPI.KEY_BUS_COMPRESSOR_PARAMS, {
+      playerBrowserAPI.mergeCompressorParams(playerBrowserAPI.KEY_BUS_COMPRESSOR_PARAMS, {
         threshold: -12,
         attack: 0.02,
       });
@@ -884,143 +884,143 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.shouldCaptureFrame', {
     run: () => {
-      playerWebCoreAPI.shouldCaptureFrame(1033.3, 1000, 30);
+      playerBrowserAPI.shouldCaptureFrame(1033.3, 1000, 30);
     },
   });
   define('player-browser.resolveCaptureSize', {
     run: () => {
-      playerWebCoreAPI.resolveCaptureSize(2944, 2108, { width: 1920, height: 1080 });
+      playerBrowserAPI.resolveCaptureSize(2944, 2108, { width: 1920, height: 1080 });
     },
   });
   define('player-browser.alignAudioChunk', {
     run: () => {
-      playerWebCoreAPI.alignAudioChunk(47_000, 4096, 48_000, 48_000);
+      playerBrowserAPI.alignAudioChunk(47_000, 4096, 48_000, 48_000);
     },
   });
   define('player-browser.resolveFrameTimestamp', {
     run: () => {
-      playerWebCoreAPI.resolveFrameTimestamp(12.5, 10, 2.48);
+      playerBrowserAPI.resolveFrameTimestamp(12.5, 10, 2.48);
     },
   });
   define('player-browser.supportsWebCodecsRecording', {
     run: () => {
-      playerWebCoreAPI.supportsWebCodecsRecording({} as BaseAudioContext);
+      playerBrowserAPI.supportsWebCodecsRecording({} as BaseAudioContext);
     },
   });
   define('player-browser.sanitizeMasterVolume', {
     run: () => {
-      playerWebCoreAPI.sanitizeMasterVolume(1.5);
+      playerBrowserAPI.sanitizeMasterVolume(1.5);
     },
   });
   define('player-browser.setMasterVolume', {
     run: () => {
-      playerWebCoreAPI.setMasterVolume(1);
+      playerBrowserAPI.setMasterVolume(1);
     },
   });
   define('player-browser.getMasterVolume', {
     run: () => {
-      playerWebCoreAPI.getMasterVolume();
+      playerBrowserAPI.getMasterVolume();
     },
   });
   define('player-browser.masterOutput', {
     run: () => {
-      playerWebCoreAPI.masterOutput(BENCH_AUDIO_CONTEXT);
+      playerBrowserAPI.masterOutput(BENCH_AUDIO_CONTEXT);
     },
   });
   define('player-browser.getSystemAudioSession', {
     run: () => {
-      playerWebCoreAPI.getSystemAudioSession(BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.getSystemAudioSession(BENCH_AUDIO_SESSION_HOST);
     },
   });
   define('player-browser.supportsSystemAudioSession', {
     run: () => {
-      playerWebCoreAPI.supportsSystemAudioSession(BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.supportsSystemAudioSession(BENCH_AUDIO_SESSION_HOST);
     },
   });
   define('player-browser.applySystemAudioSessionType', {
     run: () => {
-      playerWebCoreAPI.applySystemAudioSessionType('ambient', BENCH_AUDIO_SESSION_HOST);
-      playerWebCoreAPI.applySystemAudioSessionType('auto', BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.applySystemAudioSessionType('ambient', BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.applySystemAudioSessionType('auto', BENCH_AUDIO_SESSION_HOST);
     },
   });
   define('player-browser.resolveSilentModeAudioSessionType', {
     run: () => {
-      playerWebCoreAPI.resolveSilentModeAudioSessionType(true);
-      playerWebCoreAPI.resolveSilentModeAudioSessionType(false);
+      playerBrowserAPI.resolveSilentModeAudioSessionType(true);
+      playerBrowserAPI.resolveSilentModeAudioSessionType(false);
     },
   });
   define('player-browser.applySilentModePlayback', {
     run: () => {
-      playerWebCoreAPI.applySilentModePlayback(true, BENCH_AUDIO_SESSION_HOST);
-      playerWebCoreAPI.applySilentModePlayback(false, BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.applySilentModePlayback(true, BENCH_AUDIO_SESSION_HOST);
+      playerBrowserAPI.applySilentModePlayback(false, BENCH_AUDIO_SESSION_HOST);
     },
   });
   define('player-browser.pickRecorderMIMEType', {
     run: () => {
-      playerWebCoreAPI.pickRecorderMIMEType((type) => type === 'video/webm');
+      playerBrowserAPI.pickRecorderMIMEType((type) => type === 'video/webm');
     },
   });
   define('player-browser.recorderMIMECandidates', {
     run: () => {
-      playerWebCoreAPI.recorderMIMECandidates({ container: 'mp4', videoCodec: 'avc' });
+      playerBrowserAPI.recorderMIMECandidates({ container: 'mp4', videoCodec: 'avc' });
     },
   });
   define('player-browser.recordingVideoCodecs', {
     run: () => {
-      playerWebCoreAPI.recordingVideoCodecs({ container: 'webm', videoCodec: 'vp8' });
+      playerBrowserAPI.recordingVideoCodecs({ container: 'webm', videoCodec: 'vp8' });
     },
   });
   define('player-browser.recordingAudioCodecs', {
     run: () => {
-      playerWebCoreAPI.recordingAudioCodecs('mp4');
+      playerBrowserAPI.recordingAudioCodecs('mp4');
     },
   });
   define('player-browser.describeRecordingFormat', {
     run: () => {
-      playerWebCoreAPI.describeRecordingFormat({ container: 'mp4', videoCodec: 'hevc' });
+      playerBrowserAPI.describeRecordingFormat({ container: 'mp4', videoCodec: 'hevc' });
     },
   });
   define('player-browser.describeRecordingQuality', {
     run: () => {
-      playerWebCoreAPI.describeRecordingQuality('very-high');
+      playerBrowserAPI.describeRecordingQuality('very-high');
     },
   });
   define('player-browser.resolveRecordingBitrates', {
     run: () => {
-      playerWebCoreAPI.resolveRecordingBitrates('high', { width: 1920, height: 1080, fps: 60 });
+      playerBrowserAPI.resolveRecordingBitrates('high', { width: 1920, height: 1080, fps: 60 });
     },
   });
   define('player-browser.recordingFileExtension', {
     run: () => {
-      playerWebCoreAPI.recordingFileExtension('video/mp4;codecs=avc1,mp4a.40.2');
+      playerBrowserAPI.recordingFileExtension('video/mp4;codecs=avc1,mp4a.40.2');
     },
   });
   define('player-browser.chartPlayVariantForBeatorajaVariant', {
     run: () => {
-      playerWebCoreAPI.chartPlayVariantForBeatorajaVariant('7');
-      playerWebCoreAPI.chartPlayVariantForBeatorajaVariant('24d');
+      playerBrowserAPI.chartPlayVariantForBeatorajaVariant('7');
+      playerBrowserAPI.chartPlayVariantForBeatorajaVariant('24d');
     },
   });
   define('player-browser.pickBeatorajaPlayableSkinVariant', {
     run: () => {
-      playerWebCoreAPI.pickBeatorajaPlayableSkinVariant(BENCH_BEATORAJA_PLAY_SKINS, '7');
+      playerBrowserAPI.pickBeatorajaPlayableSkinVariant(BENCH_BEATORAJA_PLAY_SKINS, '7');
     },
   });
   define('player-browser.pickBeatorajaPlayableVariant', {
     run: () => {
-      playerWebCoreAPI.pickBeatorajaPlayableVariant({ keys: 7, isDouble: false, isPMS: false });
-      playerWebCoreAPI.pickBeatorajaPlayableVariant({ keys: 9, isDouble: false, isPMS: true });
+      playerBrowserAPI.pickBeatorajaPlayableVariant({ keys: 7, isDouble: false, isPMS: false });
+      playerBrowserAPI.pickBeatorajaPlayableVariant({ keys: 9, isDouble: false, isPMS: true });
     },
   });
   define('player-browser.PixiSceneHost', {
     run: () => {
-      new playerWebCoreAPI.PixiSceneHost();
+      new playerBrowserAPI.PixiSceneHost();
     },
     interactive: true,
   });
   define('player-browser.SceneController', {
     run: () => {
-      const controller = new playerWebCoreAPI.SceneController(BENCH_SCENE_SESSION);
+      const controller = new playerBrowserAPI.SceneController(BENCH_SCENE_SESSION);
       const store = controller.createStore((frame) => frame);
       const unsubscribe = store.subscribe(() => undefined);
       controller.enter(0);
@@ -1032,10 +1032,10 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createSelectController', {
     run: () => {
-      const controller = playerWebCoreAPI.createSelectController({
+      const controller = playerBrowserAPI.createSelectController({
         library: { sources: [], charts: [BENCH_SONG], errors: [] },
         sounds: {},
-        audio: playerWebCoreAPI.createAudioService({ createContext: () => undefined }),
+        audio: playerBrowserAPI.createAudioService({ createContext: () => undefined }),
         on: { start: () => undefined },
         now: () => 0,
       });
@@ -1046,7 +1046,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.SessionScene', {
     run: async () => {
-      const scene = new playerWebCoreAPI.SessionScene(BENCH_SCENE_SESSION, BENCH_FAMILY_VIEW, { now: () => 0 });
+      const scene = new playerBrowserAPI.SessionScene(BENCH_SCENE_SESSION, BENCH_FAMILY_VIEW, { now: () => 0 });
       await scene.enter(BENCH_SCENE_HOST);
       scene.exit();
       scene.dispose();
@@ -1054,115 +1054,115 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.PlayOptionMismatchError', {
     run: () => {
-      void new playerWebCoreAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
+      void new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
     },
   });
   define('player-browser.dropEntries', {
     run: () => {
-      playerWebCoreAPI.dropEntries({ items: [] } as unknown as DataTransfer);
+      playerBrowserAPI.dropEntries({ items: [] } as unknown as DataTransfer);
     },
   });
   define('player-browser.readDropEntries', {
     run: async () => {
-      await playerWebCoreAPI.readDropEntries([]);
+      await playerBrowserAPI.readDropEntries([]);
     },
   });
   define('player-browser.readDroppedFiles', {
     run: async () => {
-      await playerWebCoreAPI.readDroppedFiles({ files: [BENCH_BMS_FILE] } as unknown as DataTransfer);
+      await playerBrowserAPI.readDroppedFiles({ files: [BENCH_BMS_FILE] } as unknown as DataTransfer);
     },
   });
   define('player-browser.readFilesIntoBytesMap', {
     ioBound: true,
     run: async () => {
-      await playerWebCoreAPI.readFilesIntoBytesMap([BENCH_BMS_FILE], { deferAudio: false });
+      await playerBrowserAPI.readFilesIntoBytesMap([BENCH_BMS_FILE], { deferAudio: false });
     },
   });
   define('player-browser.resolveChartAsset', {
     run: () => {
-      playerWebCoreAPI.resolveChartAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
+      playerBrowserAPI.resolveChartAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
     },
   });
   define('player-browser.resolveChartAudioAsset', {
     run: () => {
-      playerWebCoreAPI.resolveChartAudioAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
+      playerBrowserAPI.resolveChartAudioAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
     },
   });
   define('player-browser.resolveChartAudioAssetCandidates', {
     run: () => {
-      playerWebCoreAPI.resolveChartAudioAssetCandidates(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
+      playerBrowserAPI.resolveChartAudioAssetCandidates(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
     },
   });
   define('player-browser.resolveChartBGAAsset', {
     run: () => {
-      playerWebCoreAPI.resolveChartBGAAsset(BENCH_SOURCE, BENCH_SONG.chartPath, '_bga.mpg');
+      playerBrowserAPI.resolveChartBGAAsset(BENCH_SOURCE, BENCH_SONG.chartPath, '_bga.mpg');
     },
   });
   define('player-browser.resolveChartImageAsset', {
     run: () => {
-      playerWebCoreAPI.resolveChartImageAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'banner.bmp');
+      playerBrowserAPI.resolveChartImageAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'banner.bmp');
     },
   });
   define('player-browser.resolveDropFilePath', {
     run: () => {
-      playerWebCoreAPI.resolveDropFilePath(BENCH_BMS_FILE);
+      playerBrowserAPI.resolveDropFilePath(BENCH_BMS_FILE);
     },
   });
   define('player-browser.keyboardEventToTokens', {
     run: () => {
-      playerWebCoreAPI.keyboardEventToTokens({ code: 'ShiftLeft' });
+      playerBrowserAPI.keyboardEventToTokens({ code: 'ShiftLeft' });
     },
   });
   define('player-browser.effectiveControlKey', {
     run: () => {
-      playerWebCoreAPI.effectiveControlKey({ '1P-start': ['tab'] }, '1P-start');
+      playerBrowserAPI.effectiveControlKey({ '1P-start': ['tab'] }, '1P-start');
     },
   });
   define('player-browser.resolveControlButtons', {
     run: () => {
-      playerWebCoreAPI.resolveControlButtons({ laneKeys: { beat: { '11': ['a'] } } });
+      playerBrowserAPI.resolveControlButtons({ laneKeys: { beat: { '11': ['a'] } } });
     },
   });
   define('player-browser.controlActionKeys', {
     run: () => {
-      playerWebCoreAPI.controlActionKeys('select.back', 'lr2', { 'select.activate': ['KeyE'] });
+      playerBrowserAPI.controlActionKeys('select.back', 'lr2', { 'select.activate': ['KeyE'] });
     },
   });
   define('player-browser.resolveControlActions', {
     run: () => {
-      playerWebCoreAPI.resolveControlActions('beatoraja', { 'select.activate': ['KeyE'] }).is('select.activate', {
+      playerBrowserAPI.resolveControlActions('beatoraja', { 'select.activate': ['KeyE'] }).is('select.activate', {
         code: 'KeyE',
       });
     },
   });
   define('player-browser.resolveControlScheme', {
     run: () => {
-      playerWebCoreAPI.resolveControlScheme('built-in', 'beatoraja');
+      playerBrowserAPI.resolveControlScheme('built-in', 'beatoraja');
     },
   });
   define('player-browser.resolveRendererPreference', {
     run: () => {
-      playerWebCoreAPI.resolveRendererPreference('?renderer=webgl');
+      playerBrowserAPI.resolveRendererPreference('?renderer=webgl');
     },
   });
   define('player-browser.resolveRenderResolution', {
     run: () => {
-      playerWebCoreAPI.resolveRenderResolution(2, '?resolution=1.5');
+      playerBrowserAPI.resolveRenderResolution(2, '?resolution=1.5');
     },
   });
   define('player-browser.Rectangle', {
     run: () => {
-      new playerWebCoreAPI.Rectangle(0, 0, 320, 180);
+      new playerBrowserAPI.Rectangle(0, 0, 320, 180);
     },
   });
   define('player-browser.resolveChartSource', {
     run: () => {
-      playerWebCoreAPI.resolveChartSource(BENCH_COLLECTION, BENCH_SONG);
+      playerBrowserAPI.resolveChartSource(BENCH_COLLECTION, BENCH_SONG);
     },
   });
   define('player-browser.splitDroppedChartAndThemeFiles', {
     run: () => {
-      playerWebCoreAPI.splitDroppedChartAndThemeFiles([
+      playerBrowserAPI.splitDroppedChartAndThemeFiles([
         { name: 'main.bms', webkitRelativePath: 'Songs/Example/main.bms' },
         { name: 'kick.wav', webkitRelativePath: 'Songs/Example/kick.wav' },
         { name: 'play_7.lr2skin', webkitRelativePath: 'Theme/play_7.lr2skin' },
@@ -1171,7 +1171,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.summarizeBrowserCompat', {
     run: () => {
-      playerWebCoreAPI.summarizeBrowserCompat({
+      playerBrowserAPI.summarizeBrowserCompat({
         ok: false,
         items: [
           {
@@ -1187,7 +1187,7 @@ export function registerPlayerWebCoreExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.summarizeBeatorajaPlaySkins', {
     run: () => {
-      playerWebCoreAPI.summarizeBeatorajaPlaySkins(BENCH_BEATORAJA_PLAY_SKINS);
+      playerBrowserAPI.summarizeBeatorajaPlaySkins(BENCH_BEATORAJA_PLAY_SKINS);
     },
   });
 }
@@ -1203,7 +1203,7 @@ function makeBenchFile(path: string, body: string | Uint8Array<ArrayBuffer>): Fi
   return file;
 }
 
-function makeBenchSource(): playerWebCoreAPI.BrowserAssetSource {
+function makeBenchSource(): playerBrowserAPI.BrowserAssetSource {
   return {
     id: 'files:bench',
     kind: 'directory',
@@ -1249,8 +1249,8 @@ function makeBenchBeatorajaSkin(): BeatorajaSkin {
   };
 }
 
-function makeEmptyBeatorajaTextureCache(): playerWebCoreAPI.BeatorajaTextureCache {
-  const textures = new Map<never, NonNullable<ReturnType<playerWebCoreAPI.BeatorajaTextureCache['get']>>>();
+function makeEmptyBeatorajaTextureCache(): playerBrowserAPI.BeatorajaTextureCache {
+  const textures = new Map<never, NonNullable<ReturnType<playerBrowserAPI.BeatorajaTextureCache['get']>>>();
   return {
     get: () => undefined,
     values: () => textures.values(),

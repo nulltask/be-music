@@ -24,7 +24,7 @@ const log = logger('bga-video');
  * a WebGL context-loss event). Storing the URL on the texture itself lets the destroy site free both at once, without
  * forcing every texture map to carry a parallel `Map<Texture, string>`.
  */
-const TEXTURE_BLOB_URL = Symbol.for('be-music-player-web/texture-blob-url');
+const TEXTURE_BLOB_URL = Symbol.for('be-music-player-browser/texture-blob-url');
 
 interface TextureWithBlobURL extends Texture {
   [TEXTURE_BLOB_URL]?: string;

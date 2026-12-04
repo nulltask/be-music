@@ -1,8 +1,8 @@
-[English version](./player-web-media.md)
+[English version](./player-browser-media.md)
 
 # ブラウザープレイヤーの音声・BGA・録画
 
-[ブラウザープレイヤーの概要](./player-web.ja.md)
+[ブラウザープレイヤーの概要](./player-browser.ja.md)
 
 <details>
 <summary>目次</summary>

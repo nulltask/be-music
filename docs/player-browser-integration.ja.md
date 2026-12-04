@@ -1,8 +1,8 @@
-[English version](./player-web-integration.md)
+[English version](./player-browser-integration.md)
 
 # ブラウザープレイヤーの埋め込みとコントローラー
 
-[ブラウザープレイヤーの概要](./player-web.ja.md)
+[ブラウザープレイヤーの概要](./player-browser.ja.md)
 
 <details>
 <summary>目次</summary>
