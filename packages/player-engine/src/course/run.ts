@@ -265,7 +265,9 @@ export class CourseRun<
   /** A practice run's live result, without manufacturing or retaining a replay. */
   buildPracticeResult(): ReplayCourseResult | undefined {
     if (!this.practiceMode || this.played.length === 0) return undefined;
-    const id = this.played.at(-1)!.outcome.ruleset.split('/')[0];
+    const last = this.played.at(-1)!;
+    // A live outcome is labelled `be-music/native`; the stage replay names the ruleset it was judged under.
+    const id = last.replay?.play.judgeRuleset ?? last.outcome.ruleset.split('/')[0];
     const ruleset = isRulesetId(id) ? id : 'lr2';
     const outcomes = this.played.map((stage) => stage.outcome);
     const counts = this.stages.map(

@@ -2664,6 +2664,14 @@ html.touch-first .shell.in-gameplay.touch-play .touch-controls {
   text-align: start;
 }
 
+/*
+ * Basecoat caps a dialog's panel at the viewport's height less 2rem; a body taller than that (the RANDOM MIX conditions
+ * in a short window) scrolls, so its buttons stay reachable.
+ */
+.dialog > .account-dialog-body {
+  overflow-y: auto;
+}
+
 .skin-switch-preference {
   display: flex;
   align-items: center;

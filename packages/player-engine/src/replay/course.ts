@@ -483,13 +483,12 @@ export function createCourseReplay(options: {
       index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset),
     );
     const pick = played.at(-1)!.replay.play.gauge;
-    const result = aggregateCourseResult(
-      native[0]!.ruleset,
-      options.course,
-      native as ReplayRulesetResult[],
-      noteCounts,
-      pick,
-    );
+    // A live stage's result is labelled `be-music/native`: sum it under the judge ruleset so its course rules apply (an
+    // LR2 course given up is FAILED), and keep the label.
+    const result = {
+      ...aggregateCourseResult(ruleset, options.course, native as ReplayRulesetResult[], noteCounts, pick),
+      ruleset: native[0]!.ruleset,
+    };
     // The engine judged the run under its judge ruleset: lamp it by that ruleset's lamps, as a re-simulation does.
     log.results = { native: { ...result, lamp: resolveCourseLamp(ruleset, result, pick) } };
   }
