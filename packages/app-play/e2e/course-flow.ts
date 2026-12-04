@@ -81,13 +81,18 @@ export function courseFlowTests(setup: FamilyCase): void {
       });
       state = await player.cursorTo((bar) => bar.title === 'FIX MISSING STAGE', 'FIX MISSING STAGE');
       expect(state.cursor?.bar?.course).toMatchObject({ kind: 'expert', missingStages: 1, playable: false });
-      // Enter and the family's AUTO both say why, and the course does not start.
+      // Enter and the family's AUTO both say why and list the missing stages, and the course does not start. The list
+      // is modal, so it is closed before the next try.
+      const missing = player.page.locator('#course-missing .account-dialog-body');
       for (const start of [() => player.key('Enter'), () => setup.startAuto(player)]) {
         const shown = state.statusLog.length;
         await start();
         state = await player.waitFor((current) => current.statusLog.length > shown, 'a status line');
         expect(state.status).toBe('FIX MISSING STAGE: 1 stage is not in the collection');
         expect(state.scene.kind).toBe('select');
+        await expect(missing).toBeVisible();
+        await missing.getByRole('button', { name: 'OK' }).click();
+        await expect(missing).toBeHidden();
       }
     });
 
@@ -331,9 +336,7 @@ export function courseFlowTests(setup: FamilyCase): void {
       expect(state.results[1]).toMatchObject({ run: 'stage', title: 'Fixture B' });
     });
 
-    test('ESC on stage 2 of an AUTO run ends the course as a failed run that counts the stage given up', async ({
-      player,
-    }) => {
+    test("ESC on stage 2 of an AUTO run goes on under LR2's course gauge and fails the course", async ({ player }) => {
       await setup.open(player);
       await startCourse(player, setup, 'FIX GRADE', true);
       await player.waitFor(
@@ -341,17 +344,22 @@ export function courseFlowTests(setup: FamilyCase): void {
         'stage 2 under way',
       );
       await player.key('Escape');
-      const state = await player.waitForResult(0);
-      const result = state.results[0]!;
+      // The gauge holds and the stage judged a GOOD or better, so the run goes on to stage 3 (docs/course.md), and an
+      // AUTO run skips the result of the stage given up.
+      await playingStage(player, 'FIX GRADE', 3);
+      let state = await player.waitForResult(0);
+      expect(state.results[0]).toMatchObject({ run: 'stage', title: 'Fixture C' });
+      await player.leaveResult();
+      state = await player.waitForResult(1);
+      const result = state.results[1]!;
       expect(result).toMatchObject({
         run: 'course',
         title: 'FIX GRADE',
         lamp: 'FAILED',
-        course: { stagesPlayed: 2, aborted: true },
+        course: { stagesPlayed: 3, aborted: true },
       });
       const stages = stagesOf(result);
-      expect(stages[0]!.aborted).toBe(false);
-      expect(stages[1]!.aborted).toBe(true);
+      expect(stages.map((stage) => stage.aborted)).toEqual([false, true, false]);
       expect(stages[1]!.judged.pgreat).toBeGreaterThanOrEqual(2);
       if (setup.playTime) expect(result.playSeconds).toBeGreaterThan(0);
       await expectBackOnCourseBar(player, 'FIX GRADE');

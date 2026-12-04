@@ -1,7 +1,7 @@
 import { expect, SONGS, test } from './support.ts';
 
 test('closes the initial Drop card with its close button, even with an empty library', async ({ player }) => {
-  await player.open();
+  await player.open({}, {}, { keepDropCard: true });
   const card = player.page.locator('.drop-card');
   const close = card.getByRole('button', { name: 'Close drop card' });
   await close.click();
@@ -16,7 +16,7 @@ test('closes the initial Drop card with its close button, even with an empty lib
 });
 
 test('keeps the Drop card until a dropped folder adds a chart', async ({ player }) => {
-  await player.open();
+  await player.open({}, {}, { keepDropCard: true });
   const card = player.page.locator('.drop-card');
   await expect(card).toBeVisible();
 
@@ -38,7 +38,7 @@ test('keeps the Drop card until a dropped folder adds a chart', async ({ player 
 
 for (const skin of ['lr2', 'beatoraja'] as const) {
   test(`closes the Drop card when a ${skin} skin folder is dropped without charts`, async ({ player }) => {
-    await player.open();
+    await player.open({}, {}, { keepDropCard: true });
     const card = player.page.locator('.drop-card');
     await expect(card).toBeVisible();
 

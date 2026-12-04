@@ -84,7 +84,6 @@ test('cycles quick play options and opens the selected chart in the practice pic
   if (state.cursor?.bar?.kind === 'folder') {
     await player.openFolder(state.cursor.bar.title);
   }
-  await page.getByRole('button', { name: 'Close drop card' }).click();
   await player.cursorTo((bar) => bar.title === 'Afterimage', 'Afterimage');
   const option = (key: string) =>
     expect.poll(() =>
