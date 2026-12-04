@@ -18,22 +18,4 @@ See the [Player implementation specification](../../docs/player-spec.md), the [A
 
 The engine imports neither audio rendering nor Node output. A Node host sets `createAudioSession` from [`@be-music/player-node-audio`](../player-node-audio/README.md).
 
-## FREE ZONE (`17` / `27`)
-
-- Other than 9KEY and the 24KEY / 48KEY keyboard modes, it is treated as FREE ZONE.
-- Do not create an independent lane, but draw on top of the scratch lane (`16` / `26`).
-- The note length is fixed at a quarter note.
-- Since it is not subject to judgment, it is not included in `TOTAL` / `EX-SCORE` / `SCORE`.
-- When determining 9KEY or 24KEY / 48KEY, `17` / `27` is treated as the normal lane note.
-
-## Score and judgment
-
-- Judgment type: `PERFECT`, `GREAT`, `GOOD`, `BAD`, `POOR`
-- `FAST` / `SLOW` is added only when pressing `GREAT` / `GOOD` quickly or slowly.
-- A blank keystroke without a corresponding unjudged note fires LR2-style empty POOR: it does not change judgment counters, score, EX-SCORE, or combo, but it applies the empty-POOR gauge delta and triggers POOR BGA.
-- EX-SCORE:
-  - `PERFECT = +2`
-  - `GREAT = +1`
-- SCORE (200000 points):
-  - Judgment base points 150000 + Combo additional points 50000
-  - `BAD` / `POOR` does not add points, disconnects the combo
+See [FREE ZONE](../../docs/player-spec.md#free-zone) for how charts are read and [Player judgment, scoring, and gauges](../../docs/player-judgment.md) for judgment details.

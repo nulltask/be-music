@@ -29,6 +29,12 @@ const workspacePackages = [
 ] as const;
 
 /**
+ * The longest function body, in lines of code, before lint warns. Long preparation and dispatch functions gather the
+ * bugs a change touches; split one past this into named steps.
+ */
+const MAX_FUNCTION_LINES = 200;
+
+/**
  * Layering (docs/architecture.md): the chart model, the IR, the parser, the engine's core / replay / ruleset code
  * with the player entries a browser host imports (signals, lanes, display), the scene models and the LR2 and beatoraja
  * state resolvers run unchanged in the browser and in Node, so they import no
@@ -60,6 +66,9 @@ const runtimeNeutralSources = [
   'packages/player-engine/src/lane-lr2-double.ts',
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
+  'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-lr2-sort-objects.ts',
+  'packages/player-engine/src/lane-random-mode.ts',
   'packages/player-engine/src/playable-notes.ts',
   'packages/player-engine/src/replay/**/*.ts',
   'packages/player-engine/src/records/**/*.ts',
@@ -83,6 +92,9 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/lane-lr2-double.ts',
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
+  'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-lr2-sort-objects.ts',
+  'packages/player-engine/src/lane-random-mode.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',
   'packages/skin-lr2/src/state/**/*.ts',
   'packages/player-engine/src/core/judge-*.ts',
@@ -284,6 +296,10 @@ export default defineConfig({
             '@be-music/player-browser > @ffmpeg/ffmpeg',
             '@be-music/player-browser > @ffmpeg/util',
             '@be-music/player-browser > pixi.js',
+            '@be-music/player-ui-react > @lit/react',
+            '@be-music/player-ui-react > react',
+            '@be-music/player-ui-react > react-dom/client',
+            '@be-music/player-ui-vue > vue',
           ],
         },
         test: {
@@ -387,6 +403,13 @@ export default defineConfig({
               functions: 64,
               lines: 59,
             },
+            // The components count through their browser tests (`*.browser.test.ts`).
+            'packages/player-ui/src/**/*.ts': {
+              statements: 87,
+              branches: 72,
+              functions: 80,
+              lines: 90,
+            },
             'packages/chart-writer/src/**/*.ts': {
               statements: 87,
               branches: 77,
@@ -404,6 +427,8 @@ export default defineConfig({
   },
   staged: {
     '*': 'vp check --fix',
+    // Documentation-only commits skip CI (`[ci skip]`), so the English / Japanese pairs are checked here too.
+    '*.md': () => 'node scripts/lint/markdown-pairs.ts',
   },
   fmt: {
     printWidth: 120,
@@ -469,6 +494,8 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      // A file budget (`scripts/lint/file-size-budget.ts`) does not stop one function from growing to fill its file.
+      'max-lines-per-function': ['warn', { max: MAX_FUNCTION_LINES, skipBlankLines: true, skipComments: true }],
     },
     overrides: [
       {
@@ -477,6 +504,15 @@ export default defineConfig({
         files: ['**/*.test.ts'],
         rules: {
           'typescript/unbound-method': 'off',
+          // A `describe` block is one function however many cases it holds.
+          'max-lines-per-function': 'off',
+        },
+      },
+      {
+        // A package's benchmark cases register in one list function per entry, one `define` after another.
+        files: ['packages/*/scripts/*exports-cases.ts', 'packages/*/e2e/**/*.ts'],
+        rules: {
+          'max-lines-per-function': 'off',
         },
       },
       {

@@ -478,7 +478,7 @@ sequenceDiagram
 - `session/play/`：
   - `play-session.ts`：`PlaySession`。部品の組み立て、クロック、一時停止、録画、後片付け。`play-session-state.ts`：その状態。`play-options.ts`：そのオプション（`PlaySessionOptions`）。`play-session-theme.ts`：ビューに求めるもの（`PlaySessionTheme`）と、知らせるきっかけ（`PlayMoment`）
   - `play-scene-session.ts`：`SceneSession` としてのセッション、そのフレームとインテント。`play-view-events.ts`：ビューのイベントとしてのきっかけ
-  - `play-chart.ts`：`prepareChart`、レーンオプション（RANDOM、MIRROR、S-RANDOM、SCATTER、DP FLIP）、リプレイの配置、決定画面の抽選
+  - `play-chart.ts`：`prepareChart`、リプレイの配置、決定画面の抽選。レーンオプション（RANDOM、MIRROR、S-RANDOM、SCATTER、DP FLIP）はエンジンの `arrangeChartLanes`（`@be-music/player-engine/lanes`）が担います。配置はランタイムに依存せず、シードとセッションが渡す乱数だけから引きます
   - `play-media.ts`：オーディオグラフ、サンプル、BGA のテクスチャと動画、それらの後片付け
   - `play-engine.ts`：共通エンジンの起動、その UI シグナル、判定とレーンの演出、エンディングの開始
   - `play-input.ts`：ESC、F5、Pause / Tab、矢印キー、リプレイ用の START / SELECT、長押しでの終了、自動一時停止、ビューが送るタッチのレーン。`play-cover-keys.ts`：beatoraja のプレイと、内蔵の Plain・Native・Synesthesia のカバーのキー（`coverKeys`）

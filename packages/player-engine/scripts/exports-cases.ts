@@ -2004,6 +2004,50 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
       lanesAPI.prepareMineModifier(resolveChart(fixtures.sampleBmsJSON), 'ADD_RANDOM', { random: () => 0.95 });
     },
   });
+  define('player-engine.lanes.applyRandomMode', {
+    run: () => {
+      const keys = ['11', '12', '13', '14', '15', '18', '19'];
+      const notes = Array.from({ length: 64 }, (_, index) => ({ channel: keys[index % 7]!, seconds: index / 8 }));
+      lanesAPI.applyRandomMode(notes, keys, 'S-RANDOM', () => 0.5, { ruleset: 'lr2', playVariant: '7' });
+    },
+  });
+  define('player-engine.lanes.applyBattleRandomMode', {
+    run: () => {
+      const lanes1P = ['11', '12', '13', '14', '15', '18', '19'];
+      const lanes2P = ['21', '22', '23', '24', '25', '28', '29'];
+      const notes = [...lanes1P, ...lanes2P].map((channel) => ({ channel }));
+      lanesAPI.applyBattleRandomMode('SYMMETRY-RANDOM', lanes1P, lanes2P, () => 0.5, notes);
+    },
+  });
+  define('player-engine.lanes.arrangeChartLanes', {
+    run: (fixtures) => {
+      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.sampleBmsJSON, { playVariant: '7' }));
+      lanesAPI.arrangeChartLanes(prepared, {
+        selection: { random1P: 'RANDOM' },
+        randomSeed1P: '1234',
+        random: () => 0.5,
+      });
+    },
+  });
+  define('player-engine.lanes.collectLR2SortObjects', {
+    run: (fixtures) => {
+      lanesAPI.collectLR2SortObjects(resolveChart(fixtures.sampleBmsJSON, { playVariant: '7' }));
+    },
+  });
+  define('player-engine.lanes.flipDPChannel', {
+    run: () => {
+      for (const channel of ['11', '16', '21', '26', '01', 'D1']) lanesAPI.flipDPChannel(channel);
+    },
+  });
+  define('player-engine.lanes.pairTwoPlayerTwins', {
+    run: () => {
+      const objects = Array.from({ length: 32 }, (_, index) => ({
+        channel: `${index % 2 === 0 ? 1 : 2}${((index >> 1) % 5) + 1}`,
+        seconds: Math.floor(index / 10),
+      }));
+      lanesAPI.pairTwoPlayerTwins([objects]);
+    },
+  });
   define('player-engine.lanes.randomizeSpiralNotes', {
     run: () => {
       lanesAPI.randomizeSpiralNotes(
