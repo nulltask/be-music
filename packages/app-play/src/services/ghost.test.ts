@@ -41,7 +41,7 @@ describe('resolveGhostUnavailableReason', () => {
   test('lets a built-in single-play 5 / 7 KEY play with a replay show a second playfield', () => {
     expect(resolveGhostUnavailableReason(able)).toBeUndefined();
     expect(resolveGhostUnavailableReason({ ...able, playVariant: '5' })).toBeUndefined();
-    // A source only known once read (a Leaderboard run) does not hold it back.
+    // A source only known once read (a Scoreboard run) does not hold it back.
     expect(resolveGhostUnavailableReason({ mode: 'PLAYFIELD', family: 'built-in', playVariant: '7' })).toBeUndefined();
   });
 
@@ -88,7 +88,7 @@ describe('ghost settings', () => {
     expect(ghostSourceHasReplay('REPLAY_SLOT_2', kept, false)).toBe(true);
     expect(ghostSourceHasReplay('REPLAY_SLOT_1', kept, false)).toBe(false);
     expect(ghostSourceHasReplay('REPLAY_FILE', kept, true)).toBe(true);
-    expect(ghostSourceHasReplay('LEADERBOARD_TOP', kept, false)).toBeUndefined();
+    expect(ghostSourceHasReplay('SCOREBOARD_TOP', kept, false)).toBeUndefined();
   });
 });
 
@@ -101,7 +101,7 @@ describe('resolveGhostStatus', () => {
     expect(resolveGhostStatus('OWN_BEST', 'PLAYFIELD', undefined, noFile)).toBe('-');
     expect(resolveGhostStatus('OWN_BEST', 'PLAYFIELD', facts, noFile)).toBe('READY');
     expect(resolveGhostStatus('REPLAY_SLOT_2', 'PLAYFIELD', facts, noFile)).toBe('No replay kept');
-    expect(resolveGhostStatus('LEADERBOARD_TOP', 'PACEMAKER', facts, noFile)).toBe('READY');
+    expect(resolveGhostStatus('SCOREBOARD_TOP', 'PACEMAKER', facts, noFile)).toBe('READY');
     expect(resolveGhostStatus('OWN_BEST', 'PLAYFIELD', { ...facts, family: 'lr2' }, noFile)).toBe(
       'Built-in skins only',
     );
@@ -149,21 +149,21 @@ describe('createGhostSource', () => {
     expect([slot?.kind, slot?.label]).toEqual(['replay-slot', 'SLOT 3']);
     expect(createGhostSource('REPLAY_FILE', TARGET, { replayFile: new GhostReplayFile() })?.kind).toBe('replay-file');
     const fetched: string[] = [];
-    const top = createGhostSource('LEADERBOARD_TOP', TARGET, {
-      fetchLeaderboardTopReplay: (fingerprint) => {
+    const top = createGhostSource('SCOREBOARD_TOP', TARGET, {
+      fetchScoreboardTopReplay: (fingerprint) => {
         fetched.push(fingerprint);
         return Promise.resolve(undefined);
       },
     });
-    expect([top?.kind, top?.label]).toEqual(['leaderboard', 'TOP']);
+    expect([top?.kind, top?.label]).toEqual(['scoreboard', 'TOP']);
     await top?.load();
     expect(fetched).toEqual([TARGET.id]);
-    // A chart named only by its file hash is not on the Leaderboard.
+    // A chart named only by its file hash is not on the Scoreboard.
     expect(
       createGhostSource(
-        'LEADERBOARD_TOP',
+        'SCOREBOARD_TOP',
         { kind: 'chart', id: 'sha256:abc' },
-        { fetchLeaderboardTopReplay: () => Promise.resolve(undefined) },
+        { fetchScoreboardTopReplay: () => Promise.resolve(undefined) },
       ),
     ).toBeUndefined();
   });

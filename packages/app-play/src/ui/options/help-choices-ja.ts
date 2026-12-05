@@ -289,7 +289,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['NEXT RANK', '自己ベストの EX スコアがまだ届いていない最初のランク境界。'],
       [
         ['IR NEXT 1RANK', 'IR NEXT 2RANK', 'IR NEXT 3RANK', 'IR NEXT 4RANK', 'IR NEXT 5RANK', 'IR NEXT 10RANK'],
-        'その譜面の Leaderboard ランキングで、自分より n 位上のスコア。',
+        'その譜面の Scoreboard ランキングで、自分より n 位上のスコア。',
         'IR NEXT n RANK',
       ],
       [
@@ -323,7 +323,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'その譜面の、その番号のスロットのリプレイ。',
         'REPLAY SLOT 1 – 4',
       ],
-      ['LEADERBOARD TOP', 'その譜面の Leaderboard ランキング (今のルール) の 1 位のリプレイ。'],
+      ['SCOREBOARD TOP', 'その譜面の Scoreboard ランキング (今のルール) の 1 位のリプレイ。'],
       ['REPLAY FILE', 'Ghost replay file… で選んだファイル。その譜面で記録したものだけ使えます。'],
     ],
     'Ghost mode': [
@@ -457,7 +457,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['lr2', 'LR2 の挙動 (不具合も含む) のとおりにステージを置きます。BMS のステージだけ使えます。'],
     ],
   },
-  Leaderboard: {
+  Scoreboard: {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',

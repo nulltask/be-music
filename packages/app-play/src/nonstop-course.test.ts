@@ -7,7 +7,7 @@ import { simulateReplay } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { BrowserAssetSource } from '@be-music/player-browser/collection';
 import { describe, expect, test } from 'vite-plus/test';
-import { courseStageChartFingerprint, prepareCourseLeaderboardSubmission } from './leaderboard.ts';
+import { courseStageChartFingerprint, prepareCourseScoreboardSubmission } from './scoreboard.ts';
 import { prepareNonstopPlay } from './nonstop-course.ts';
 
 const MD5 = ['1', '2'].map((digit) => digit.repeat(32));
@@ -117,13 +117,13 @@ describe('a NONSTOP run in the player', () => {
     expect(second!.played && second!.replay.chart.notes).toHaveLength(3);
     expect(log.results?.native).toMatchObject({ noteCount: 6, stagesPlayed: 2 });
     expect(simulateReplay(log.nonstop!.replay, { ruleset: 'lr2' }).noteCount).toBe(6);
-    // Each stage names its chart, which keys the course on the Leaderboard.
+    // Each stage names its chart, which keys the course on the Scoreboard.
     expect(log.stages.map((entry) => entry.played && entry.replay.chart.chartFingerprint)).toEqual(
       [STAGE_A, STAGE_B].map(({ chart: entry }) => courseStageChartFingerprint(entry)),
     );
 
-    // The Leaderboard gets every stage chart to stitch again, and no documents.
-    const submission = prepareCourseLeaderboardSubmission(
+    // The Scoreboard gets every stage chart to stitch again, and no documents.
+    const submission = prepareCourseScoreboardSubmission(
       log,
       [STAGE_A, STAGE_B].map(({ chart: entry }) => ({ chart: entry.chart, chartPath: entry.chartPath })),
     );

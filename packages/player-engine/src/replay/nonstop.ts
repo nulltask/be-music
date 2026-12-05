@@ -37,7 +37,7 @@ export interface ReplayNonstopStage {
   rate: number;
   /**
    * The `#RANDOM` / `#SWITCH` draws the stage chart was resolved with before stitching, as `play.randomDraws` records a
-   * single play's. With the stage's source chart they rebuild the stitched chart (the Leaderboard verifies a NONSTOP run
+   * single play's. With the stage's source chart they rebuild the stitched chart (the Scoreboard verifies a NONSTOP run
    * that way). Absent for a chart without control flow, and in logs from before they were recorded.
    */
   randomDraws?: RandomDraw[];

@@ -9,7 +9,7 @@ import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
 import type { PlayTempoSettings } from './play-tempo-settings.ts';
 import type { ReplayAutoSaveRule } from './services/replay-slots.ts';
-import type { LeaderboardSubmitRule } from './leaderboard-submit-rule.ts';
+import type { ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 
 /** Every screen the player shows, each made by its `create*Scene`. */
 export type PlayerScene = SelectScene | DecideScene | PlayScene | ResultScene;
@@ -174,7 +174,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   guideSpeed: boolean;
   /**
    * The replay ghost shown with the play (`services/ghost.ts`): `'OFF'` (default), or the replay it plays — `'OWN_BEST'`
-   * (the player's best on the chart), a replay slot, the Leaderboard's top run, or a picked replay file. Latched at song
+   * (the player's best on the chart), a replay slot, the Scoreboard's top run, or a picked replay file. Latched at song
    * start.
    */
   ghost: import('./services/ghost.ts').GhostSourceSetting;
@@ -193,7 +193,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   /**
    * When true (off by default), a recorded replay keeps each controller's device name (its `Gamepad.id`, which often
    * names the vendor and product ids) in `play.inputSources`, wherever the replay goes: saved files, replay slots and
-   * Leaderboard submissions. Toggled from the Options dialog's "Record device names in replays" checkbox; latched at
+   * Scoreboard submissions. Toggled from the Options dialog's "Record device names in replays" checkbox; latched at
    * song start.
    */
   replayDeviceNames: boolean;
@@ -229,17 +229,17 @@ export interface PlayerGUIState extends PlayTempoSettings {
   replayView: ReplayPlaybackOptions;
   /** `tempoEnabled` / `tempoPercent` / `tempoPitchMode` / `tempoStretchAlgorithm`: see {@link PlayTempoSettings}. */
   /**
-   * When true (off by default), every finished play is sent to the Leaderboard when the result scene mounts — signing
-   * in anonymously the first time (docs/leaderboard.md). Toggled from the Options dialog's "Submit to Leaderboard"
+   * When true (off by default), every finished play is sent to the Scoreboard when the result scene mounts — signing
+   * in anonymously the first time (docs/scoreboard.md). Toggled from the Options dialog's "Submit to Scoreboard"
    * checkbox and latched at song start like the auto-save.
    */
-  submitToLeaderboard: boolean;
+  submitToScoreboard: boolean;
   /**
-   * When a finished play is sent once {@link submitToLeaderboard} is on (`LeaderboardSubmitRule`): only when its EX-SCORE
+   * When a finished play is sent once {@link submitToScoreboard} is on (`ScoreboardSubmitRule`): only when its EX-SCORE
    * beats the player's own best on the chart, the chart's first play included (default), or always. Latched at song
    * start with the toggle. Course runs are always sent.
    */
-  leaderboardSubmitRule: LeaderboardSubmitRule;
+  scoreboardSubmitRule: ScoreboardSubmitRule;
   /**
    * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / That-Which-Must-Not-Be-Named.
    * It owns every judge rule: the windows, note selection, empty POOR, the long-note style, the gauge and the score.

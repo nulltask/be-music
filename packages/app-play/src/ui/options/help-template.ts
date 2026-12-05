@@ -11,7 +11,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <ul class="help-list">
         <li>
           Click the <strong>Settings</strong> button (the gear) at the top right to open Options. Each tab gathers one
-          area: Play, View, Keys, Skin, Audio, Library, Leaderboard and Advanced; Play options and View split their many
+          area: Play, View, Keys, Skin, Audio, Library, Scoreboard and Advanced; Play options and View split their many
           options into pages. The <strong>?</strong> beside an option shows what it does.
         </li>
         <li>
@@ -41,7 +41,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Record kept</dt>
           <dd>
             What a play with the options picked keeps: its score, lamp and play count, or the lamp and play count only
-            when an assisted option is on, or nothing. It names the options that cause it and the Leaderboard board. An
+            when an assisted option is on, or nothing. It names the options that cause it and the Scoreboard board. An
             option that assists only a chart it changes is worded as conditional.
           </dd>
           <dt>Auto play</dt>
@@ -251,7 +251,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
             hear it, Shift-press or drag to pick a run of bars, then Start practice: the bars play again and again until
             Esc (no bars picked plays the whole chart). The dialog also sets the settings below, and Play without
             practice plays the chart as a regular play this time. A practice play saves no replay and no record, and is
-            never sent to the Leaderboard.
+            never sent to the Scoreboard.
           </dd>
           <dt>GAUGE TYPE</dt>
           <dd>
@@ -311,16 +311,16 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Target (beatoraja)</dt>
           <dd>
             The score the pacemaker aims at: a rank border from A- to MAX-, MAX, or NEXT RANK, the first rank your best
-            score has not reached. The IR targets read the chart's Leaderboard ranking: IR NEXT is that many places
-            above you, IR RANK that place, and IR RANK TOP that share of the players down. They appear a moment into the
-            play, and not on a chart without a ranking. SCORE RATE is the rate below. A ghost shown as the pacemaker
-            takes its place. Changes live.
+            score has not reached. The IR targets read the chart's Scoreboard ranking: IR NEXT is that many places above
+            you, IR RANK that place, and IR RANK TOP that share of the players down. They appear a moment into the play,
+            and not on a chart without a ranking. SCORE RATE is the rate below. A ghost shown as the pacemaker takes its
+            place. Changes live.
           </dd>
           <dt>Target score rate (%)</dt>
           <dd>The share of the maximum score the SCORE RATE target aims at. Changes live.</dd>
           <dt>Ghost</dt>
           <dd>
-            Shows a recorded play with yours: your best, a replay slot, the Leaderboard's top run or a replay file. OFF
+            Shows a recorded play with yours: your best, a replay slot, the Scoreboard's top run or a replay file. OFF
             shows none.
           </dd>
           <dt>Ghost mode</dt>
@@ -728,7 +728,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>
             Off by default. When on, a replay also keeps each controller's own name as the browser reports it, which
             often includes its vendor and product ids. Keyboards and touch have none. The name goes wherever the replay
-            goes, Leaderboard submissions included; judging never reads it.
+            goes, Scoreboard submissions included; judging never reads it.
           </dd>
           <dt>Local data…</dt>
           <dd>
@@ -798,10 +798,10 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </dl>
       </section>
       <section class="help-menu-folder">
-        <h4 class="help-menu-folder-title">Leaderboard</h4>
+        <h4 class="help-menu-folder-title">Scoreboard</h4>
         <dl class="help-menu-items">
-          <dt>Submit to Leaderboard</dt>
-          <dd>Sends each finished play to the Leaderboard (off by default).</dd>
+          <dt>Submit to Scoreboard</dt>
+          <dd>Sends each finished play to the Scoreboard (off by default).</dd>
           <dt>Submit when</dt>
           <dd>
             Sends a play only when it beats your best EX-SCORE on the chart, its first play always (default), or every

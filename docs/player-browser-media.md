@@ -12,7 +12,7 @@
   - [Loudness normalization](#loudness-normalization)
   - [BGA rendering](#bga-rendering)
   - [Recording and results](#recording-and-results)
-  - [Leaderboard submissions](#leaderboard-submissions)
+  - [Scoreboard submissions](#scoreboard-submissions)
   - [BGA video transcode](#bga-video-transcode)
   - [BGA camera](#bga-camera)
   - [Audio service](#audio-service)
@@ -80,22 +80,22 @@ BGA events can reference still images and video.
 - With **Record every play** on, the player downloads an MP4 or WebM after each result. **Recorded result duration (s)** sets how long to record after the result entrance, including the fade to black. The default is 3 seconds. Set 0 to end the recording as soon as the entrance finishes. The live screen stays visible until the recording finishes. Native uses Synesthesia for the play and result while recording.
 - See the [replay specification](./replay.md) for recording, downloads, and playback.
 
-### Leaderboard submissions
+### Scoreboard submissions
 
-Enable **Submit to Leaderboard** under Options → Leaderboard to submit completed manual plays. The setting defaults to off and takes effect at chart start, like replay auto-save. Sign in with a guest or regular account to submit.
+Enable **Submit to Scoreboard** under Options → Scoreboard to submit completed manual plays. The setting defaults to off and takes effect at chart start, like replay auto-save. Sign in with a guest or regular account to submit.
 
 **Submit when** controls which plays the browser sends. It also takes effect at chart start.
 
 - **EX-SCORE improves (first play always)** is the default. The player uses the chart’s local best for the active ruleset from `be-music.chart-best-records` at chart start. It sends the first play and any play that exceeds that score.
 - **Always** sends every eligible play.
 
-Course runs bypass this filter because they rank on more than EX-SCORE and produce few requests. The filter (`shouldSubmitPlay` in `leaderboard-submit-rule.ts`) controls submissions. The Leaderboard decides how to list and rank each play. The status line reports when the browser skips submission.
+Course runs bypass this filter because they rank on more than EX-SCORE and produce few requests. The filter (`shouldSubmitPlay` in `scoreboard-submit-rule.ts`) controls submissions. The Scoreboard decides how to list and rank each play. The status line reports when the browser skips submission.
 
-When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Leaderboard specification](./leaderboard.md)
+When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
-The deployed Worker forwards `/api/*` and `/leaderboard/*` to the Leaderboard Worker through a Service Binding. With `pnpm player:web`, start the local Leaderboard with `pnpm --filter @be-music/app-leaderboard run dev` or set `LEADERBOARD_DEV_ORIGIN` to choose the proxy destination.
+The deployed Worker forwards `/api/*` and `/scoreboard/*` to the Scoreboard Worker through a Service Binding. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
-To keep a guest account, choose **Keep this account** in Options → Leaderboard and register a passkey or link Google or Discord. The Leaderboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
+To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
 
 ### BGA video transcode
 

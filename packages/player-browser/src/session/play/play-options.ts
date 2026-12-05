@@ -292,7 +292,7 @@ export interface PlaySessionOptions {
   /**
    * A replay ghost to show beside the play (`ghost/ghost.ts`): the source of the replay it plays, read while the play
    * loads, and shown as {@link ghostMode} says. It is left out of a replay, a course stage and a NONSTOP run, and
-   * wherever its mode has no room. It only draws: the play's judging, records, replay and Leaderboard submission are
+   * wherever its mode has no room. It only draws: the play's judging, records, replay and Scoreboard submission are
    * its own.
    */
   ghost?: import('./ghost/ghost.ts').GhostSource;

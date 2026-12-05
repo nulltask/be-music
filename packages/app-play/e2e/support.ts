@@ -497,7 +497,7 @@ export const test = base.extend<{ player: Player }>({
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));
     page.on('console', (message) => {
-      // A Leaderboard API that is not running answers the session check with 502; the browser logs that itself.
+      // A Scoreboard API that is not running answers the session check with 502; the browser logs that itself.
       if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
         errors.push(`console: ${message.text()}`);
       }

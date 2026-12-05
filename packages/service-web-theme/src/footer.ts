@@ -1,8 +1,8 @@
 import type { BuildInfo } from './build-info.ts';
 import type { Locale } from './locale.ts';
 
-/** Dashboard, Accounts, Play, then Leaderboard. Donate is not in this row. */
-export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'leaderboard'] as const;
+/** Dashboard, Accounts, Play, then Scoreboard. Donate is not in this row. */
+export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'scoreboard'] as const;
 
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
@@ -11,7 +11,7 @@ export const SERVICE_LABELS: Record<ServiceName, string> = {
   dashboard: 'Dashboard',
   accounts: 'Accounts',
   play: 'Play',
-  leaderboard: 'Leaderboard',
+  scoreboard: 'Scoreboard',
 };
 
 /** The footer frame used on Accounts and Dashboard, with room for the four regions. */
@@ -21,7 +21,7 @@ export const SERVICE_FOOTER_NAV_CLASS = 'flex flex-wrap items-center gap-x-4 gap
 
 export const SERVICE_FOOTER_LINK_CLASS = 'underline underline-offset-4 hover:text-foreground';
 
-/** Holder and licence of the Be-Music repository (LICENSE), as on the Leaderboard. */
+/** Holder and licence of the Be-Music repository (LICENSE), as on the Scoreboard. */
 /**
  * The full-width, three-column footer: build line on the left, service links in the centre, copyright on the right.
  * Stacks centred on a narrow screen.
@@ -31,14 +31,14 @@ export const SERVICE_FOOTER_COLUMNS_CLASS =
 
 export const SERVICE_COPYRIGHT = '© 2026 nulltask · MIT License';
 
-const SERVICE_PREFIXES = ['accounts', 'play', 'leaderboard', 'donate'] as const;
+const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'donate'] as const;
 
 export interface ServiceFooterInput {
   /** The service this page is. Omit it on Donate, which is not in the link row. */
   current?: ServiceName;
   /**
    * Host of the page. Preview hosts link to preview siblings. An unknown host, including local development, uses
-   * production, as the Player and Leaderboard already do.
+   * production, as the Player and Scoreboard already do.
    */
   hostname?: string;
   /** Replaces the origin derived from `hostname` for that service. Keeps an env binding when one is already set. */
@@ -86,6 +86,6 @@ export function serviceOrigins(hostname: string): Record<ServiceName, string> {
     dashboard: `https://${site}/`,
     accounts: `https://${site}/account`,
     play: `https://play.${site}/`,
-    leaderboard: `https://leaderboard.${site}/`,
+    scoreboard: `https://scoreboard.${site}/`,
   };
 }

@@ -94,7 +94,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
       this.guiState.autoSaveReplay = value;
     });
   // Off by default: a replay then records each input's coarse device class only. On, it also keeps each controller's
-  // `Gamepad.id`, which often names its vendor and product ids, in every replay it records (files, slots, Leaderboard).
+  // `Gamepad.id`, which often names its vendor and product ids, in every replay it records (files, slots, Scoreboard).
   // Read as a play starts, so it is locked while one runs.
   this.trackPlayOption(
     this.place('replayDeviceNames')

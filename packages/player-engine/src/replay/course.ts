@@ -87,7 +87,7 @@ export type ReplayCourseStageEntry =
       md5?: string;
       /**
        * The stage chart's Be-Music chart fingerprint (`bmfp0:…`), as a played stage's `chart.chartFingerprint` would
-       * be: it keys the course on the Leaderboard (`computeCourseReplayFingerprint`). Absent in logs from before it was
+       * be: it keys the course on the Scoreboard (`computeCourseReplayFingerprint`). Absent in logs from before it was
        * recorded.
        */
       chartFingerprint?: string;

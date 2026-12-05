@@ -13,7 +13,7 @@ import { renderDashboard, type DashboardAccount } from './page.ts';
  */
 export interface Env extends AccountsEnv {
   PLAY_ORIGIN: string;
-  LEADERBOARD_ORIGIN: string;
+  SCOREBOARD_ORIGIN: string;
   DONATE_ORIGIN: string;
 }
 
@@ -61,7 +61,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         acceptLanguage: request.headers.get('accept-language') ?? undefined,
       }),
       requestURL: request.url,
-      links: { play: env.PLAY_ORIGIN, leaderboard: env.LEADERBOARD_ORIGIN, donate: env.DONATE_ORIGIN },
+      links: { play: env.PLAY_ORIGIN, scoreboard: env.SCOREBOARD_ORIGIN, donate: env.DONATE_ORIGIN },
     }),
     {
       headers: {
