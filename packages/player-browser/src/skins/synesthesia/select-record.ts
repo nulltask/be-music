@@ -1,4 +1,4 @@
-import { Graphics, type Container } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import {
   CLEAR_LAMP_COLORS,
   resolveClearLampLight,
@@ -11,24 +11,40 @@ import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_VOID, SYN_WHITE } f
 
 type AddText = (text: string, x: number, y: number, options?: SkinTextOptions) => Container;
 
+/** How much wider a lamp's glow swells on each flash. */
+const LAMP_GLOW_SWELL = 1.3;
+/** The glow's alpha between flashes, against 1 on a flash: it is drawn brighter by as much, so it rests as it was. */
+const LAMP_GLOW_REST_ALPHA = 0.6;
+
 /**
  * The lit clear lamps of one select rebuild: white shapes and text whose tint and alpha `tick` moves every frame, so a
  * lit lamp flickers and a FULL COMBO lamp cycles its hues without rebuilding the chrome. Each lamp keeps the alpha the
  * rebuild left it at (a row fading past the list's edge, the launch outro).
  */
 export class LampLights {
-  private lamps: { node: Container; lamp: BeMusicClearLamp; phase: number; base: number }[] = [];
+  private lamps: { node: Container; lamp: BeMusicClearLamp; phase: number; base: number; glow?: Container }[] = [];
 
   /** Forgets the last rebuild's lamps: their nodes are destroyed with its layer. */
   public reset(): void {
     this.lamps = [];
   }
 
-  /** Lights `node` (drawn white) as `lamp`, its hue cycle offset by `phase` (0..1). */
-  public add(node: Container, lamp: BeMusicClearLamp, phase: number, nowMs: number, still: boolean): void {
-    this.lamps.push({ node, lamp, phase, base: 1 });
+  /**
+   * Lights `node` (drawn white) as `lamp`, its hue cycle offset by `phase` (0..1). A `glow` inside it, drawn round
+   * x = 0, swells wider and brighter on each flash.
+   */
+  public add(
+    node: Container,
+    lamp: BeMusicClearLamp,
+    phase: number,
+    nowMs: number,
+    still: boolean,
+    glow?: Container,
+  ): void {
+    this.lamps.push({ node, lamp, phase, base: 1, ...(glow !== undefined ? { glow } : {}) });
     const light = lampLight(lamp, nowMs, phase, still);
     node.tint = light.color;
+    if (glow !== undefined) swellGlow(glow, light.flash);
   }
 
   /** Takes each lamp's alpha as the rebuild left it, which `tick` keeps. */
@@ -42,33 +58,64 @@ export class LampLights {
       const light = lampLight(entry.lamp, nowMs, entry.phase, still);
       entry.node.tint = light.color;
       entry.node.alpha = entry.base * light.alpha;
+      if (entry.glow !== undefined) swellGlow(entry.glow, light.flash);
     }
   }
 }
 
-/** A lamp's light, held still (its plain colour, never flickering) with effects off. */
-function lampLight(lamp: BeMusicClearLamp, nowMs: number, phase: number, still: boolean) {
-  return still ? { color: CLEAR_LAMP_COLORS[lamp], alpha: 1 } : resolveClearLampLight(lamp, nowMs, phase);
+function swellGlow(glow: Container, flash: boolean): void {
+  glow.scale.x = flash ? LAMP_GLOW_SWELL : 1;
+  glow.alpha = flash ? 1 : LAMP_GLOW_REST_ALPHA;
 }
 
-/** The halo around a lamp's bar, widest and faintest first: [width, alpha], centred on the bar. */
-const LAMP_HALO: ReadonlyArray<readonly [width: number, alpha: number]> = [
-  [15, 0.07],
-  [11, 0.11],
-  [7, 0.2],
+/** A lamp's light, held still (its plain colour, never flickering) with effects off. */
+function lampLight(lamp: BeMusicClearLamp, nowMs: number, phase: number, still: boolean) {
+  return still ? { color: CLEAR_LAMP_COLORS[lamp], alpha: 1, flash: false } : resolveClearLampLight(lamp, nowMs, phase);
+}
+
+/**
+ * How a lamp's light falls off with distance from its bar's edge: a bright, tight exponential that climbs steeply
+ * towards the bar, over a faint, wide one that carries the glow out. Each is [alpha at the edge, decay length].
+ */
+type GlowFalloff = readonly [tight: readonly [number, number], wide: readonly [number, number]];
+/** The halo either side of the bar. */
+const LAMP_HALO: GlowFalloff = [
+  [0.22, 0.9],
+  [0.08, 2.5],
 ];
-/** The light the lamp spills into its bar, nearest first: [width, alpha] steps running right from the lamp. */
-const LAMP_SPILL: ReadonlyArray<readonly [width: number, alpha: number]> = [
-  [6, 0.16],
-  [8, 0.09],
-  [10, 0.045],
-  [14, 0.018],
+/** The light the lamp spills right into its bar. */
+const LAMP_SPILL: GlowFalloff = [
+  [0.12, 2],
+  [0.06, 8],
 ];
+/**
+ * How far the glow reaches either side of the bar's centre, as far as the stepped glow it replaced (a 15-wide halo and
+ * a 38-long spill), and the width of the slices it is drawn in.
+ */
+const LAMP_HALO_REACH = 10;
+const LAMP_SPILL_REACH = 40;
+const LAMP_GLOW_SLICE = 0.5;
+
+function falloff([[tightAlpha, tightDecay], [wideAlpha, wideDecay]]: GlowFalloff, distance: number): number {
+  return tightAlpha * Math.exp(-distance / tightDecay) + wideAlpha * Math.exp(-distance / wideDecay);
+}
+
+/**
+ * A lamp's glow at `dx` from its bar's centre: a halo either side and a wash spilling right into the bar. Both rise
+ * exponentially towards the bar, so the light gathers hard at the crisp bar and thins smoothly away from it, with no
+ * visible steps. Alphas, before the rest dim.
+ */
+export function lampGlowAt(dx: number, barHalfWidth = 1.5): { halo: number; spill: number } {
+  const distance = Math.max(0, Math.abs(dx) - barHalfWidth);
+  const halo = falloff(LAMP_HALO, distance);
+  const spill = dx < barHalfWidth ? 0 : falloff(LAMP_SPILL, distance);
+  return { halo, spill };
+}
 
 /**
  * A select bar's clear lamp: a slim upright bar of light at (`x`, `y`), added to `layer` and lit by `lights`. It glows:
- * a soft halo round the bar and a wash of its light spilling into the bar, all added to what is under it. Nothing for
- * `NO_PLAY` or no record.
+ * a soft halo round the bar and a wash of its light spilling into the bar, all added to what is under it, swelling on
+ * each flash. Nothing for `NO_PLAY` or no record.
  */
 export function drawBarLamp(
   layer: Container,
@@ -82,21 +129,27 @@ export function drawBarLamp(
   still: boolean,
 ): void {
   if (lamp === undefined || lamp === 'NO_PLAY') return;
-  const node = new Graphics();
+  const node = new Container();
   node.label = `synesthesia-select/lamp[${lamp}]`;
-  node.blendMode = 'add';
   const centre = x + 1.5;
-  for (const [width, alpha] of LAMP_HALO) {
-    node.rect(centre - width / 2, y - 1, width, h + 2).fill({ color: SYN_WHITE, alpha });
+  // The glow is drawn round x = 0 at the bar's centre, so it swells from there.
+  const glow = new Graphics();
+  glow.blendMode = 'add';
+  glow.x = centre;
+  // Thin slices sample the smooth falloff, so the glow carries no visible edges, even swollen.
+  for (let dx = -LAMP_HALO_REACH; dx < LAMP_SPILL_REACH; dx += LAMP_GLOW_SLICE) {
+    const { halo, spill } = lampGlowAt(dx + LAMP_GLOW_SLICE / 2);
+    if (dx < LAMP_HALO_REACH) {
+      glow.rect(dx, y - 1, LAMP_GLOW_SLICE, h + 2).fill({ color: SYN_WHITE, alpha: halo / LAMP_GLOW_REST_ALPHA });
+    }
+    if (spill > 0) glow.rect(dx, y, LAMP_GLOW_SLICE, h).fill({ color: SYN_WHITE, alpha: spill / LAMP_GLOW_REST_ALPHA });
   }
-  let spillX = x + 3;
-  for (const [width, alpha] of LAMP_SPILL) {
-    node.rect(spillX, y, width, h).fill({ color: SYN_WHITE, alpha });
-    spillX += width;
-  }
-  node.rect(x, y, 3, h).fill({ color: SYN_WHITE, alpha: 1 });
+  const core = new Graphics();
+  core.blendMode = 'add';
+  core.rect(x, y, 3, h).fill({ color: SYN_WHITE, alpha: 1 });
+  node.addChild(glow, core);
   layer.addChild(node);
-  lights.add(node, lamp, phase, nowMs, still);
+  lights.add(node, lamp, phase, nowMs, still, glow);
 }
 
 /** The best-record strip's height on the focused-song card. */
