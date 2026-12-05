@@ -69,14 +69,15 @@ const MAX_LAMP_TINT_SATURATION = 0.32;
  * {@link CLEAR_LAMP_FLICKER_MS}, as LR2 and beatoraja select bars flicker their lamps. FULL COMBO and better also cycle
  * through the hues once every {@link FULL_COMBO_LAMP_CYCLE_MS} (`phase` 0..1 offsets a bar's cycle so a column of them
  * ripples), and the rest flicker on their {@link CLEAR_LAMP_COLORS}. The near-white HARD and MAX lamps take a deeper
- * tint between flashes so their flicker shows. `NO_PLAY` is not lit (`alpha` 0).
+ * tint between flashes so their flicker shows. `flash` says whether the lamp is mid-flash, for a skin that also swells
+ * its glow on it. `NO_PLAY` is not lit (`alpha` 0).
  */
 export function resolveClearLampLight(
   lamp: BeMusicClearLamp,
   nowMs: number,
   phase = 0,
-): { color: number; alpha: number } {
-  if (lamp === 'NO_PLAY') return { color: CLEAR_LAMP_COLORS.NO_PLAY, alpha: 0 };
+): { color: number; alpha: number; flash: boolean } {
+  if (lamp === 'NO_PLAY') return { color: CLEAR_LAMP_COLORS.NO_PLAY, alpha: 0, flash: false };
   const flash = Math.floor(Math.max(0, nowMs) / (CLEAR_LAMP_FLICKER_MS / 2)) % 2 === 0;
   let color = CLEAR_LAMP_COLORS[lamp];
   if (lamp === 'HARD' && !flash) color = HARD_LAMP_TINT;
@@ -87,7 +88,7 @@ export function resolveClearLampLight(
       lamp === 'FULL_COMBO' ? 0.55 : lamp === 'PERFECT' ? 0.32 : flash ? 0.16 : MAX_LAMP_TINT_SATURATION;
     color = hsvColor(turn, saturation, 1);
   }
-  return { color: flash ? washTowardsWhite(color, CLEAR_LAMP_FLASH_WASH) : color, alpha: 1 };
+  return { color: flash ? washTowardsWhite(color, CLEAR_LAMP_FLASH_WASH) : color, alpha: 1, flash };
 }
 
 function washTowardsWhite(color: number, amount: number): number {

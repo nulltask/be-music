@@ -70,16 +70,16 @@ describe('clear lamp labels and colours', () => {
 
 describe('resolveClearLampLight', () => {
   it('leaves NO PLAY unlit', () => {
-    expect(resolveClearLampLight('NO_PLAY', 0).alpha).toBe(0);
+    expect(resolveClearLampLight('NO_PLAY', 0)).toMatchObject({ alpha: 0, flash: false });
   });
 
   it('flickers every lit lamp at full brightness, flashing towards white', () => {
     const flash = CLEAR_LAMP_FLICKER_MS / 2;
     const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, color & 255];
     for (const lamp of ['FAILED', 'EASY', 'NORMAL'] as const) {
-      expect(resolveClearLampLight(lamp, flash)).toEqual({ color: CLEAR_LAMP_COLORS[lamp], alpha: 1 });
+      expect(resolveClearLampLight(lamp, flash)).toEqual({ color: CLEAR_LAMP_COLORS[lamp], alpha: 1, flash: false });
       const lit = resolveClearLampLight(lamp, 0);
-      expect(lit.alpha).toBe(1);
+      expect([lit.alpha, lit.flash]).toEqual([1, true]);
       channels(lit.color).forEach((channel, i) =>
         expect(channel).toBeGreaterThanOrEqual(channels(CLEAR_LAMP_COLORS[lamp])[i]!),
       );
