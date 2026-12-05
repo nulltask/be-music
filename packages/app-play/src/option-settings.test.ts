@@ -193,6 +193,7 @@ describe('captureOptionSettings', () => {
       loudnessNormalization: true,
       loudnessOffsetDb: 6,
       compressor: false,
+      compressorEngine: 'native',
       compressorKey: false,
       compressorBGM: false,
       compressorMaster: false,

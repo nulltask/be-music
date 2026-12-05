@@ -39,6 +39,7 @@ function inputOf(): LoudnessMixInput {
     tempo: 1,
     bus: {
       mode: 'off',
+      engine: 'native',
       stages: { key: true, bgm: true, master: true },
       volumes: { key: 1, bgm: 1 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
