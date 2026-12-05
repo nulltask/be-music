@@ -32,6 +32,7 @@ const RESERVED_HANDLES = new Set([
   'players',
   'root',
   'score',
+  'scoreboard',
   'scores',
   'settings',
   'staff',
@@ -205,7 +206,7 @@ export function keptDisplayName(displayName: string): string {
 }
 
 /**
- * A guest kept the account (a passkey, Google or Discord): the placeholder name becomes `Player`, as the Leaderboard
+ * A guest kept the account (a passkey, Google or Discord): the placeholder name becomes `Player`, as the Scoreboard
  * renames it, and the welcome shows again so the player can name the account they now keep.
  */
 export async function onAccountKept(db: Database, userId: string): Promise<void> {

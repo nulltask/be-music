@@ -311,7 +311,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['NEXT RANK', 'The first rank border your best EX score has not reached.'],
       [
         ['IR NEXT 1RANK', 'IR NEXT 2RANK', 'IR NEXT 3RANK', 'IR NEXT 4RANK', 'IR NEXT 5RANK', 'IR NEXT 10RANK'],
-        "The score n places above you on the chart's Leaderboard ranking.",
+        "The score n places above you on the chart's Scoreboard ranking.",
         'IR NEXT n RANK',
       ],
       [
@@ -345,7 +345,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'The replay in that slot of the chart.',
         'REPLAY SLOT 1 – 4',
       ],
-      ['LEADERBOARD TOP', "The first run on the chart's Leaderboard ranking under the rules in force."],
+      ['SCOREBOARD TOP', "The first run on the chart's Scoreboard ranking under the rules in force."],
       ['REPLAY FILE', 'The file picked with Ghost replay file…, when it was recorded on the chart.'],
     ],
     'Ghost mode': [
@@ -473,7 +473,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['lr2', 'Places the stages exactly as LR2 does, its quirks included; BMS stages only.'],
     ],
   },
-  Leaderboard: {
+  Scoreboard: {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',

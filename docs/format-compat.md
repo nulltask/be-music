@@ -352,7 +352,7 @@ These are the places where an LRX chart under the `plugout` ruleset does not pla
 **Screens and data outside play**
 
 - **plugout4 -ARCADE EDITION-** Its select, result and operator screens, unlocks (`phase`, `unlock`, `songid`), course lists and score database
-- **Be-Music** Be-Music's own screens, NONSTOP courses and the Leaderboard. The header values are kept in `lrx` but unused
+- **Be-Music** Be-Music's own screens, NONSTOP courses and the Scoreboard. The header values are kept in `lrx` but unused
 - **Why** Out of scope
 
 **Courses**

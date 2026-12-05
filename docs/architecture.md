@@ -207,7 +207,7 @@ flowchart TD
     player["app-play"]
     tui["player-terminal"]
     nodeaudio["player-node-audio"]
-    lb["app-leaderboard"]
+    lb["app-scoreboard"]
     dashboard["app-dashboard"]
   end
 
@@ -237,7 +237,7 @@ An arrow points from a layer to a layer built on it.
 - **Reusable UI** (`player-ui`, `player-ui-react`, `player-ui-vue`). Lit Web Components receive SDK presentation data and emit operation requests. Native Skin adapts scene frames and actions to these components; React and Vue wrappers expose their properties, events and refs. The UI owns no play loop or audio, and the SDK does not depend on Lit ([Player UI](../packages/player-ui/README.md), [ADR 0013](./adr/0013-player-ui-components.md)).
 
 - **Web runtime** (`@be-music/player-browser`). A scene session (`session/`) owns each screen's behaviour once, for every skin family: chart preparation, RANDOM / FLIP, audio and BGA, engine options, input, endings. A family view (`view/`) only draws the session's frames and returns intents ([ADR 0001](./adr/0001-skin-families-only-draw.md)). The host API (`./host`) makes every screen with `createSelectScene`, `createDecideScene`, `createPlayScene` or `createResultScene` from a family kit, as a `SessionScene` with the one scene lifecycle (`PixiScene`) that `PixiSceneHost` shows. Every sound outside a play's chart goes through one audio service (`./audio`, [ADR 0007](./adr/0007-one-system-audio-context.md)). See [Browser player — Scene sessions and family views](./player-browser-scenes.md#scene-sessions-and-family-views).
-- **Hosts.** The web player is a set of services (`services/`) and routes (`app/routes/`: select, decide, play, result, replay, course and NONSTOP) that its composition root (`app/app.ts`) wires together, with one scene router (`app/scene-router.ts`) owning every transition ([ADR 0006](./adr/0006-scene-router.md)). `main.ts` only boots it, and a service imports no UI (`ui/`) or app (`app/`) module ([Browser player — How the player is built](./player-browser-scenes.md#how-the-player-is-built)). The terminal player plays through the engine and its `./signals`, `./lanes` and `./display` entries, and the Leaderboard checks and ranks runs with the rules (`./course`, `./replay`, `./ruleset`).
+- **Hosts.** The web player is a set of services (`services/`) and routes (`app/routes/`: select, decide, play, result, replay, course and NONSTOP) that its composition root (`app/app.ts`) wires together, with one scene router (`app/scene-router.ts`) owning every transition ([ADR 0006](./adr/0006-scene-router.md)). `main.ts` only boots it, and a service imports no UI (`ui/`) or app (`app/`) module ([Browser player — How the player is built](./player-browser-scenes.md#how-the-player-is-built)). The terminal player plays through the engine and its `./signals`, `./lanes` and `./display` entries, and the Scoreboard checks and ranks runs with the rules (`./course`, `./replay`, `./ruleset`).
 
 Rules that keep it cheap to change:
 

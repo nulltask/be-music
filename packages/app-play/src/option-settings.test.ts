@@ -114,6 +114,17 @@ describe('parseOptionSettingsDocument', () => {
     expect(parse({})).toBeUndefined();
   });
 
+  test('reads the Scoreboard settings a browser saved under their Leaderboard names', () => {
+    const parse = (settings: Record<string, unknown>) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings;
+    expect(parse({ submitToLeaderboard: true, leaderboardSubmitRule: 'always', ghost: 'LEADERBOARD_TOP' })).toEqual({
+      submitToScoreboard: true,
+      scoreboardSubmitRule: 'always',
+      ghost: 'SCOREBOARD_TOP',
+    });
+    expect(parse({ submitToScoreboard: false, submitToLeaderboard: true })).toEqual({ submitToScoreboard: false });
+  });
+
   test('drops the removed Judged notes setting a browser saved before', () => {
     const document = parseOptionSettingsDocument(
       JSON.stringify({ version: 0, updatedAt: 10, settings: { judgedNoteDisplay: 'HIDE', autoPlay: true } }),
@@ -227,15 +238,15 @@ describe('captureOptionSettings', () => {
       guideStop: true,
       guideScroll: true,
       guideSpeed: false,
-      ghost: 'LEADERBOARD_TOP',
+      ghost: 'SCOREBOARD_TOP',
       ghostMode: 'LANE_OVERLAY',
       autoSaveReplay: true,
       replayDeviceNames: true,
       bemuseReplayGain: false,
       courseAutoAdvance: true,
       nonstopPlacement: 'lr2',
-      submitToLeaderboard: true,
-      leaderboardSubmitRule: 'always',
+      submitToScoreboard: true,
+      scoreboardSubmitRule: 'always',
       judgeRuleset: 'beatoraja',
       gauge: 'HARD',
       random1P: 'SCATTER',

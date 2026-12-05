@@ -127,7 +127,7 @@ export function checkBrowserCompat(): BrowserCompatReport {
       label: 'Web Crypto',
       required: false,
       supported: detectWebCrypto(),
-      note: 'Chart hashes that key records, replays and the Leaderboard',
+      note: 'Chart hashes that key records, replays and the Scoreboard',
     },
     {
       id: 'indexed-db',
@@ -141,7 +141,7 @@ export function checkBrowserCompat(): BrowserCompatReport {
       label: 'Compression Streams',
       required: false,
       supported: detectCompressionStreams(),
-      note: 'Leaderboard uploads and replay slots',
+      note: 'Scoreboard uploads and replay slots',
     },
     {
       id: 'service-worker',

@@ -5,14 +5,14 @@ import {
   accountProviderFromAction,
   accountSignInPath,
   describeAccountChip,
-  describeLeaderboardAccount,
+  describeScoreboardAccount,
   describeProfileError,
-  describeLeaderboardAccountForm,
+  describeScoreboardAccountForm,
   describeStartAccount,
   saveProfile,
   shouldTurnOnSubmitting,
-  loadLeaderboardAccount,
-  readLeaderboardAccount,
+  loadScoreboardAccount,
+  readScoreboardAccount,
   readStartAccountState,
   rememberStartAccountState,
   START_ACCOUNT_STATE_KEY,
@@ -23,26 +23,26 @@ import { PLAYER_APP_TEMPLATE } from './dom-template.ts';
 
 const PLAYER_APP_HTML = collectResultSync(render(PLAYER_APP_TEMPLATE));
 
-describe('describeLeaderboardAccount', () => {
+describe('describeScoreboardAccount', () => {
   test('summarizes the session state', () => {
-    expect(describeLeaderboardAccount(undefined)).toBe('Not signed in');
+    expect(describeScoreboardAccount(undefined)).toBe('Not signed in');
     expect(
-      describeLeaderboardAccount({ handle: 'player-abc', displayName: 'Anonymous', anonymous: true, passkeys: 0 }),
+      describeScoreboardAccount({ handle: 'player-abc', displayName: 'Anonymous', anonymous: true, passkeys: 0 }),
     ).toBe('player-abc (guest)');
     expect(
-      describeLeaderboardAccount({ handle: 'player-abc', displayName: 'Player', anonymous: false, passkeys: 1 }),
+      describeScoreboardAccount({ handle: 'player-abc', displayName: 'Player', anonymous: false, passkeys: 1 }),
     ).toBe('Player @player-abc · 1 passkey');
-    expect(describeLeaderboardAccount({ handle: 'p', displayName: 'Q', anonymous: false, passkeys: 2 })).toBe(
+    expect(describeScoreboardAccount({ handle: 'p', displayName: 'Q', anonymous: false, passkeys: 2 })).toBe(
       'Q @p · 2 passkeys',
     );
   });
 
   test('leaves out the passkey count of an account kept with Google or Discord alone', () => {
-    expect(describeLeaderboardAccount({ handle: 'p', displayName: 'Q', anonymous: false, passkeys: 0 })).toBe('Q @p');
+    expect(describeScoreboardAccount({ handle: 'p', displayName: 'Q', anonymous: false, passkeys: 0 })).toBe('Q @p');
   });
 });
 
-describe('loadLeaderboardAccount', () => {
+describe('loadScoreboardAccount', () => {
   test('reads /api/v0/me, and reports no account without a session or a server', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: false, passkeys: 1 };
     const requested: string[] = [];
@@ -59,12 +59,12 @@ describe('loadLeaderboardAccount', () => {
     const offline = (async () => {
       throw new TypeError('Failed to fetch');
     }) as typeof fetch;
-    expect(await loadLeaderboardAccount(ok)).toEqual(account);
+    expect(await loadScoreboardAccount(ok)).toEqual(account);
     expect(requested.splice(0)).toEqual(['/api/auth/get-session', '/api/v0/me']);
     // Signed out: /me is never asked, so the browser logs no 401.
-    expect(await loadLeaderboardAccount(signedOut)).toBeUndefined();
+    expect(await loadScoreboardAccount(signedOut)).toBeUndefined();
     expect(requested.splice(0)).toEqual(['/api/auth/get-session']);
-    expect(await loadLeaderboardAccount(offline)).toBeUndefined();
+    expect(await loadScoreboardAccount(offline)).toBeUndefined();
   });
 });
 
@@ -169,12 +169,12 @@ describe('account sign-in', () => {
   });
 
   test('the sign-in dialog offers Google and Discord as actions', () => {
-    expect(PLAYER_APP_HTML).toContain('id="leaderboard-sign-in"');
-    expect(PLAYER_APP_HTML).toContain('id="leaderboard-sign-up"');
+    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-in"');
+    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-up"');
     const panels = collectResultSync(
       render([
-        authPanelTemplate({ id: 'leaderboard-sign-in', locale: 'en', mode: 'sign-in' }),
-        authPanelTemplate({ id: 'leaderboard-sign-up', locale: 'en', mode: 'sign-up' }),
+        authPanelTemplate({ id: 'scoreboard-sign-in', locale: 'en', mode: 'sign-in' }),
+        authPanelTemplate({ id: 'scoreboard-sign-up', locale: 'en', mode: 'sign-up' }),
       ]),
     );
     expect(panels).toContain('data-auth-action="sign-in-google"');
@@ -199,33 +199,33 @@ describe('shouldTurnOnSubmitting', () => {
   });
 });
 
-describe('readLeaderboardAccount', () => {
-  test('tells a signed-out answer from a Leaderboard that did not answer', async () => {
+describe('readScoreboardAccount', () => {
+  test('tells a signed-out answer from a Scoreboard that did not answer', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: true, passkeys: 0 };
     const respond = (session: Response, me?: Response) =>
       (async (input: RequestInfo | URL) =>
         String(input).endsWith('/get-session') ? session : (me ?? new Response('null'))) as typeof fetch;
-    expect(await readLeaderboardAccount(respond(new Response('{}'), new Response(JSON.stringify(account))))).toEqual({
+    expect(await readScoreboardAccount(respond(new Response('{}'), new Response(JSON.stringify(account))))).toEqual({
       account,
       reached: true,
     });
-    expect(await readLeaderboardAccount(respond(new Response('null')))).toEqual({ account: undefined, reached: true });
-    expect(await readLeaderboardAccount(respond(new Response('{}'), new Response('', { status: 401 })))).toEqual({
+    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(respond(new Response('{}'), new Response('', { status: 401 })))).toEqual({
       account: undefined,
       reached: true,
     });
-    expect(await readLeaderboardAccount(respond(new Response('{}'), new Response('', { status: 502 })))).toEqual({
+    expect(await readScoreboardAccount(respond(new Response('{}'), new Response('', { status: 502 })))).toEqual({
       account: undefined,
       reached: false,
     });
-    expect(await readLeaderboardAccount(respond(new Response('', { status: 503 })))).toEqual({
+    expect(await readScoreboardAccount(respond(new Response('', { status: 503 })))).toEqual({
       account: undefined,
       reached: false,
     });
     const aborted = (async () => {
       throw new DOMException('aborted', 'AbortError');
     }) as typeof fetch;
-    expect(await readLeaderboardAccount(aborted)).toEqual({ account: undefined, reached: false });
+    expect(await readScoreboardAccount(aborted)).toEqual({ account: undefined, reached: false });
   });
 });
 
@@ -267,9 +267,9 @@ describe('start account placeholder', () => {
   });
 });
 
-describe('describeLeaderboardAccountForm', () => {
+describe('describeScoreboardAccountForm', () => {
   test('is a sign-in form while signed out: a passkey first, then Google and Discord, and signing up', () => {
-    expect(describeLeaderboardAccountForm(undefined)).toMatchObject({
+    expect(describeScoreboardAccountForm(undefined)).toMatchObject({
       state: 'signed-out',
       title: 'Sign in',
       actions: ['sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-up'],
@@ -278,7 +278,7 @@ describe('describeLeaderboardAccountForm', () => {
 
   test('offers a guest keeping the account first, signing in to another, and signing out', () => {
     expect(
-      describeLeaderboardAccountForm({ handle: 'guest_1', displayName: 'Guest', anonymous: true, passkeys: 0 }),
+      describeScoreboardAccountForm({ handle: 'guest_1', displayName: 'Guest', anonymous: true, passkeys: 0 }),
     ).toMatchObject({
       state: 'anonymous',
       title: undefined,
@@ -288,7 +288,7 @@ describe('describeLeaderboardAccountForm', () => {
 
   test('shows a kept account with signing out only', () => {
     expect(
-      describeLeaderboardAccountForm({ handle: 'taro', displayName: 'Taro', anonymous: false, passkeys: 1 }),
+      describeScoreboardAccountForm({ handle: 'taro', displayName: 'Taro', anonymous: false, passkeys: 1 }),
     ).toMatchObject({ state: 'signed-in', actions: ['sign-out'] });
   });
 });

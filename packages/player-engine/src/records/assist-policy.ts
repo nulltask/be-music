@@ -267,8 +267,8 @@ export interface RecordPolicy {
   recordSlot: RecordSlot;
   /** Whether a course run with a stage of this class keeps a course record, and the stage its chart's (LR2 and beatoraja: no). */
   keepsCourseRecord: boolean;
-  /** Where the Leaderboard puts the play: the main board, the assisted board, or stored without ranking. */
-  leaderboard: 'main' | 'assisted' | 'unranked';
+  /** Where the Scoreboard puts the play: the main board, the assisted board, or stored without ranking. */
+  scoreboard: 'main' | 'assisted' | 'unranked';
   /** The replay is always kept: it is what the records are derived from. */
   keepsReplay: true;
 }
@@ -285,7 +285,7 @@ export interface RecordPolicy {
  *   score open and both LR2 and beatoraja block it.
  *
  * `no-save` keeps nothing under any ruleset. A course run with any assisted stage keeps no course record (LR2's
- * `CheckScoreSaveConditon`, beatoraja's `updateCourseScore`). The Leaderboard ranks `none` on the main board, `light` and
+ * `CheckScoreSaveConditon`, beatoraja's `updateCourseScore`). The Scoreboard ranks `none` on the main board, `light` and
  * `assist` on the assisted board, and stores `no-save` unranked.
  */
 export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset: RulesetId): RecordPolicy {
@@ -298,7 +298,7 @@ export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset:
       updatesScore: true,
       recordSlot: 'main',
       keepsCourseRecord: true,
-      leaderboard: 'main',
+      scoreboard: 'main',
     };
   if (assistClass === 'no-save')
     return {
@@ -307,14 +307,14 @@ export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset:
       updatesScore: false,
       recordSlot: 'main',
       keepsCourseRecord: false,
-      leaderboard: 'unranked',
+      scoreboard: 'unranked',
     };
   const assisted = {
     ...base,
     keepsRecord: true,
     updatesScore: false,
     keepsCourseRecord: false,
-    leaderboard: 'assisted' as const,
+    scoreboard: 'assisted' as const,
   };
   if (ruleset === 'lr2') {
     const slot = findings.find((finding) => finding.lr2Slot !== undefined)?.lr2Slot;
