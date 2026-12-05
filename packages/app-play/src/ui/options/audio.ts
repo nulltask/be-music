@@ -86,7 +86,7 @@ export function buildAudioFolder(this: OptionsDialog): void {
     this.guiState,
     'outputLatencyCompensation',
     'Latency compensation (next play)',
-    { Auto: 'auto', Off: 'off' },
+    { Off: 'off', Auto: 'auto' },
   );
   this.outputLatencyLiveController = this.place('outputLatencyLive').addBinding(this.outputLatencyLive, 'text', {
     label: 'Output latency (now)',

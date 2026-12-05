@@ -263,10 +263,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     'Latency compensation (next play)': [
       [
-        'Auto',
-        'Measures the output latency before the chart starts and moves the notes and judgment to the sound you hear (default).',
+        'Off',
+        'Keeps the notes and judgment on the audio clock, as LR2 and beatoraja do: ahead of the sound by the output latency, with keysounds in time with the BGM (default).',
       ],
-      ['Off', 'Keeps the notes and judgment on the audio clock, ahead of the sound by the output latency.'],
+      [
+        'Auto',
+        'Measures the output latency before the chart starts and moves the notes and judgment to the sound you hear; keysounds then sound behind the BGM.',
+      ],
     ],
     Engine: [
       ['Low latency', 'Compresses without looking ahead, so keysounds and BGM sound without added delay (default).'],

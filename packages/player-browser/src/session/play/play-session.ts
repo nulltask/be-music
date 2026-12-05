@@ -44,6 +44,7 @@ import {
 } from '../../runtime/play-tempo.ts';
 import {
   OUTPUT_LATENCY_SAMPLE_INTERVAL_MS,
+  compensatesOutputLatency,
   readOutputLatencySeconds,
   resolvePlayOutputLatency,
 } from '../../runtime/output-latency.ts';
@@ -348,7 +349,7 @@ export class PlaySession extends PlaySessionState {
     // The output latency is read until the chart starts, while the intro plays; with compensation off too, so the host
     // can show what it would be.
     let chartStarted = false;
-    const compensateOutputLatency = (this.options.outputLatencyCompensation ?? 'auto') === 'auto';
+    const compensateOutputLatency = compensatesOutputLatency(this.options.outputLatencyCompensation);
     const sampleOutputLatency = (): void => {
       if (!isCurrent() || chartStarted || this.audioContext === undefined) return;
       if (this.audioContext.state === 'running') {

@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   MAX_OUTPUT_LATENCY_SECONDS,
+  compensatesOutputLatency,
   createOutputLatencySampler,
   estimateOutputLatencySeconds,
   readOutputLatencySeconds,
   resolvePlayOutputLatency,
 } from './output-latency.ts';
+
+describe('compensatesOutputLatency', () => {
+  it('compensates only with auto, and is off when the setting is omitted, as in LR2 and beatoraja', () => {
+    expect(compensatesOutputLatency('auto')).toBe(true);
+    expect(compensatesOutputLatency('off')).toBe(false);
+    expect(compensatesOutputLatency(undefined)).toBe(false);
+  });
+});
 
 describe('readOutputLatencySeconds', () => {
   it('measures how far currentTime runs ahead of the time heard now', () => {
