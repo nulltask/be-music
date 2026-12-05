@@ -1,5 +1,5 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, latency
-// compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, the output
+// buffer, latency compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { selectBinding } from '../../pane-controls.ts';
 import { storeVolumes } from '../../services/settings.ts';
@@ -76,6 +76,10 @@ export function buildAudioFolder(this: OptionsDialog): void {
     min: -LOUDNESS_OFFSET_MAX_DB,
     max: LOUDNESS_OFFSET_MAX_DB,
     step: 1,
+  });
+  selectBinding(this.place('outputBuffer'), this.guiState, 'outputBuffer', 'Output buffer (next play)', {
+    Standard: 'standard',
+    Small: 'small',
   });
   selectBinding(
     this.place('outputLatencyCompensation'),

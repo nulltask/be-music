@@ -2,7 +2,12 @@
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
 
-import { LOUDNESS_OFFSET_MAX_DB, type CompressorEngine, type TunableCompressor } from '@be-music/player-browser/audio';
+import {
+  LOUDNESS_OFFSET_MAX_DB,
+  type AudioOutputBuffer,
+  type CompressorEngine,
+  type TunableCompressor,
+} from '@be-music/player-browser/audio';
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -76,6 +81,7 @@ export interface OptionSettings {
   showFPS: boolean;
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
+  outputBuffer: AudioOutputBuffer;
   outputLatencyCompensation: 'auto' | 'off';
   compressor: boolean;
   compressorEngine: CompressorEngine;
@@ -374,6 +380,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
+  assign(settings, 'outputBuffer', oneOf(raw.outputBuffer, ['standard', 'small'] as const));
   assign(settings, 'outputLatencyCompensation', oneOf(raw.outputLatencyCompensation, ['auto', 'off'] as const));
   if (
     typeof raw.loudnessOffsetDb === 'number' &&
@@ -739,6 +746,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('showFPS');
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
+  assignState('outputBuffer');
   assignState('outputLatencyCompensation');
   assignState('compressor');
   assignState('compressorEngine');
@@ -929,6 +937,7 @@ export function captureOptionSettings(
     showFPS: state.showFPS,
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
+    outputBuffer: state.outputBuffer,
     outputLatencyCompensation: state.outputLatencyCompensation,
     compressor: state.compressor,
     compressorEngine: state.compressorEngine,
