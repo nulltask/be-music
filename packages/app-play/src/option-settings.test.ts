@@ -84,6 +84,16 @@ describe('parseOptionSettingsDocument', () => {
     expect(offsetOf('6')).toBeUndefined();
   });
 
+  test('keeps an output buffer of standard or small and drops anything else', () => {
+    const bufferOf = (outputBuffer: unknown) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { outputBuffer } }))?.settings
+        .outputBuffer;
+    expect(bufferOf('standard')).toBe('standard');
+    expect(bufferOf('small')).toBe('small');
+    expect(bufferOf('tiny')).toBeUndefined();
+    expect(bufferOf(0)).toBeUndefined();
+  });
+
   test('keeps a latency compensation of auto or off and drops anything else', () => {
     const compensationOf = (outputLatencyCompensation: unknown) =>
       parseOptionSettingsDocument(
@@ -203,6 +213,7 @@ describe('captureOptionSettings', () => {
       showFPS: true,
       loudnessNormalization: true,
       loudnessOffsetDb: 6,
+      outputBuffer: 'small',
       outputLatencyCompensation: 'off',
       compressor: false,
       compressorEngine: 'native',

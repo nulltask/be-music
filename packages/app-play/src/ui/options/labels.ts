@@ -249,6 +249,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Silent switch': '消音スイッチ',
   'Loudness normalization (next play)': '音量の正規化 (次のプレイから)',
   'Loudness offset (dB)': '正規化の音量補正 (dB)',
+  'Output buffer (next play)': '出力バッファ (次のプレイから)',
   'Latency compensation (next play)': '出力遅延の補正 (次のプレイから)',
   'Output latency (now)': '出力遅延 (現在)',
   'Output latency (last play)': '出力遅延 (前回のプレイ)',

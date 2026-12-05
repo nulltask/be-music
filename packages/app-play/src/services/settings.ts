@@ -238,6 +238,8 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     loudnessNormalization: optionDefault('loudnessNormalization'),
     // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
     loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
+    // A play renders through the standard buffer until the Options dialog picks the small one.
+    outputBuffer: optionDefault('outputBuffer'),
     // The clocks follow the sound the speakers play unless the Options dialog turns it off.
     outputLatencyCompensation: optionDefault('outputLatencyCompensation'),
     compressor: optionDefault('compressorEnabled'),
