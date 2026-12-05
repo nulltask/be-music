@@ -679,6 +679,7 @@ export class PlayRoute {
           this.optionsDialog.scheduleSettingsSave?.();
         },
         tempo: onTempoChange,
+        outputLatency: (latency) => this.optionsDialog.showOutputLatency?.(latency),
         // LR2's skin moves carry over to the next play.
         skinAdjust: (adjust) => {
           this.skinAdjust = adjust;

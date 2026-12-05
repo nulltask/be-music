@@ -76,6 +76,7 @@ export interface OptionSettings {
   showFPS: boolean;
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
+  outputLatencyCompensation: 'auto' | 'off';
   compressor: boolean;
   compressorEngine: CompressorEngine;
   compressorKey: boolean;
@@ -373,6 +374,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
+  assign(settings, 'outputLatencyCompensation', oneOf(raw.outputLatencyCompensation, ['auto', 'off'] as const));
   if (
     typeof raw.loudnessOffsetDb === 'number' &&
     Number.isFinite(raw.loudnessOffsetDb) &&
@@ -737,6 +739,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('showFPS');
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
+  assignState('outputLatencyCompensation');
   assignState('compressor');
   assignState('compressorEngine');
   assignState('compressorKey');
@@ -926,6 +929,7 @@ export function captureOptionSettings(
     showFPS: state.showFPS,
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
+    outputLatencyCompensation: state.outputLatencyCompensation,
     compressor: state.compressor,
     compressorEngine: state.compressorEngine,
     compressorKey: state.compressorKey,

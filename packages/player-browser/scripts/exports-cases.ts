@@ -27,6 +27,11 @@ const BENCH_AUDIO_CONTEXT = {
 const BENCH_SYSTEM_AUDIO_CONTEXT = createFakeSystemAudioContext();
 const BENCH_AUDIO_OWNER = {};
 
+/** A context whose speakers play context time 1.98 at 1000 ms, while `currentTime` reads 2.02. */
+const BENCH_OUTPUT_LATENCY_SOURCE: playerBrowserAPI.OutputLatencySource = {
+  currentTime: 2.02,
+  getOutputTimestamp: () => ({ contextTime: 1.98, performanceTime: 1000 }),
+};
 /** Stand-in for `navigator` with an audio session (Node has none), so the session helpers take their applying path. */
 const BENCH_AUDIO_SESSION_HOST: playerBrowserAPI.SystemAudioSessionHost = { audioSession: { type: 'auto' } };
 
@@ -935,6 +940,18 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.getSystemAudioSession', {
     run: () => {
       playerBrowserAPI.getSystemAudioSession(BENCH_AUDIO_SESSION_HOST);
+    },
+  });
+  define('player-browser.readOutputLatencySeconds', {
+    run: () => {
+      playerBrowserAPI.readOutputLatencySeconds(BENCH_OUTPUT_LATENCY_SOURCE, 1010);
+    },
+  });
+  define('player-browser.createOutputLatencySampler', {
+    run: () => {
+      const sampler = playerBrowserAPI.createOutputLatencySampler();
+      for (let index = 0; index < 64; index += 1) sampler.add(0.02 + (index % 7) / 1000);
+      sampler.estimate();
     },
   });
   define('player-browser.supportsSystemAudioSession', {

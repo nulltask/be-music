@@ -41,6 +41,7 @@ export type PlaySceneGUIState = Pick<
   | 'keyVolume'
   | 'bgmVolume'
   | 'loudnessNormalization'
+  | 'outputLatencyCompensation'
   | 'loudnessOffsetDb'
   | 'compressor'
   | 'compressorEngine'
@@ -242,6 +243,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     replayView: { ...guiState.replayView },
     audioVolumes: { key: guiState.keyVolume / 100, bgm: guiState.bgmVolume / 100 },
     ...(guiState.loudnessNormalization ? { loudnessNormalization: true } : {}),
+    outputLatencyCompensation: guiState.outputLatencyCompensation,
     ...(guiState.loudnessNormalization && guiState.loudnessOffsetDb !== 0
       ? { loudnessOffsetDb: guiState.loudnessOffsetDb }
       : {}),

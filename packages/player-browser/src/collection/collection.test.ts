@@ -128,7 +128,8 @@ describe('loadChartCollectionFromFiles with the chart keys a host kept', () => {
       chartKeys: { known: () => undefined, learned: (path, key) => learned.set(path, key) },
     });
     expect(collection.charts.map((chartEntry) => chartEntry.title)).toEqual(['Alpha', 'Beta']);
-    expect([...learned.keys()]).toEqual(['Pack/a.bms', 'Pack/b.bms']);
+    // The files are read concurrently, so the keys arrive in the order the reads finish.
+    expect([...learned.keys()].sort()).toEqual(['Pack/a.bms', 'Pack/b.bms']);
     expect([...learned.values()].sort()).toEqual([...entries.keys()].sort());
   });
 

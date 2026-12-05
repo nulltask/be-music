@@ -17,6 +17,7 @@ import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
 import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
+import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
 import type { BGATranscodeQuality } from '../../media/bga-stream/ffmpeg-args.ts';
 import type { BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
@@ -380,6 +381,19 @@ export interface PlaySessionOptions {
    * the play. Off when omitted: the play runs no analysis.
    */
   loudnessNormalization?: boolean;
+  /**
+   * Whether the play compensates the audio output latency (`runtime/output-latency.ts`; `'auto'` when omitted). `'auto'`
+   * reads the latency while the play waits to start and runs the judge and playfield clocks that far behind the audio
+   * context, so a note reaches the judgment line and is judged on time when its sound is heard; the latency then holds
+   * for the play. Keysounds still sound that long after the key goes down: no clock can move that. `'off'` runs the
+   * clocks on the audio context.
+   */
+  outputLatencyCompensation?: OutputLatencyCompensation;
+  /**
+   * Called as the play starts with the output latency it measured and the one it applies ({@link
+   * outputLatencyCompensation}), so a host can show them. Also called with compensation off.
+   */
+  onOutputLatency?: (latency: PlayOutputLatency) => void;
   /**
    * With {@link loudnessNormalization}, moves its target by this many dB (−12 to +12; 0 when omitted): +6 plays every
    * chart at about −12 LUFS. The true peak ceiling and the boost cap still bound the gain, so a loud chart may come up

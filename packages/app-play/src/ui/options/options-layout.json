@@ -328,6 +328,9 @@
             { "option": "silentModeNote", "kind": "monitor" },
             { "option": "loudnessNormalization", "kind": "toggle", "default": false },
             { "option": "loudnessOffsetDb", "kind": "slider", "default": 0 },
+            { "option": "outputLatencyCompensation", "kind": "select", "default": "auto" },
+            { "option": "outputLatencyLive", "kind": "monitor" },
+            { "option": "outputLatencyStatus", "kind": "monitor" },
             {
               "folder": "compressor",
               "title": "Compressor",
