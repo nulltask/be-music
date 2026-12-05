@@ -49,7 +49,7 @@ import { AudioAnalyzer, SILENT_AUDIO, type AudioFeatures } from './audio-analysi
 import type { BuildAudioBusOptions, CompressorMode } from './audio-bus.ts';
 import { createChartSampleCache, type ChartSampleCache } from './chart-sample-cache.ts';
 import { masterOutput } from './master-volume.ts';
-import { createPlayAudioGraph, type PlayAudioGraph } from './play-audio-graph.ts';
+import { createPlayAudioGraph, type PlayAudioGraph, type PlayAudioGraphOptions } from './play-audio-graph.ts';
 
 const log = logger('audio-service');
 
@@ -161,6 +161,7 @@ export interface AudioServiceOptions {
     chart: BeMusicJSON,
     compressorMode: CompressorMode,
     busOptions?: BuildAudioBusOptions,
+    graphOptions?: PlayAudioGraphOptions,
   ) => PlayAudioGraph;
   /** Options for the chart preview engine (focus delay, fallback length, looping). */
   readonly preview?: Omit<ChartPreviewEngineOptions, 'onPlaybackStart' | 'onPlaybackStop'>;
@@ -208,14 +209,15 @@ export interface AudioService {
   /** The music bus analysis for audio-reactive skins. */
   readonly analyzer: AudioServiceAnalyzer;
   /**
-   * Opens a play's graph: its own `interactive` context and audio bus with the chart's `#VOLWAV`, as
-   * {@link createPlayAudioGraph} builds it. Throws where Web Audio is missing, as that does.
+   * Opens a play's graph: its own context (`interactive`, or the smallest buffer with `outputBuffer: 'small'`) and audio
+   * bus with the chart's `#VOLWAV`, as {@link createPlayAudioGraph} builds it. The system context keeps its own
+   * `interactive` buffer. Throws where Web Audio is missing, as that does.
    */
   openPlayGraph(
     chart: BeMusicJSON,
     compressorMode: CompressorMode,
     busOptions?: BuildAudioBusOptions,
-    options?: { readonly owner?: AudioOwner },
+    options?: { readonly owner?: AudioOwner } & PlayAudioGraphOptions,
   ): PlayAudioHandle;
   /**
    * The decoded samples of the chart played last, for a quick retry of it or a play of another chart of its track
@@ -687,7 +689,7 @@ export function createAudioService(options: AudioServiceOptions = {}): AudioServ
       },
     },
     openPlayGraph(chart, compressorMode, busOptions, graphOptions = {}) {
-      const graph = createPlayGraph(chart, compressorMode, busOptions);
+      const graph = createPlayGraph(chart, compressorMode, busOptions, { outputBuffer: graphOptions.outputBuffer });
       const analyzer = new AudioAnalyzer(graph.audioContext);
       graph.audioBus.outputNode.connect(analyzer.input);
       const entry: OpenPlayGraph = {

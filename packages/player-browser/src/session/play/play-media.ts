@@ -48,6 +48,7 @@ export interface PlayMediaContext {
       | 'audioCompressor'
       | 'audioCompressorMode'
       | 'audioCompressorStages'
+      | 'audioOutputBuffer'
       | 'loudnessNormalization'
       | 'loudnessOffsetDb'
       | 'loudnessAnalysisWaitMs'
@@ -156,14 +157,15 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
     initialCompressorParams: ctx.audioCompressorParams,
   };
   const audio = ctx.options.audio;
+  const outputBuffer = ctx.options.audioOutputBuffer;
   if (audio !== undefined) {
-    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx });
+    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx, outputBuffer });
     ctx.playAudio = handle;
     ctx.audioContext = handle.audioContext;
     ctx.audioBus = handle.audioBus;
     ctx.audioAnalyzer = handle.analyzer;
   } else {
-    const graph = createPlayAudioGraph(chart, initialMode, busOptions);
+    const graph = createPlayAudioGraph(chart, initialMode, busOptions, { outputBuffer });
     ctx.audioContext = graph.audioContext;
     ctx.audioBus = graph.audioBus;
     // Audio-reactive skins read the post-mix signal from the bus's analysis tap.

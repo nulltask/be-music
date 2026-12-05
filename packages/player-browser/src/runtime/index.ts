@@ -17,6 +17,8 @@ export {
   type OutputLatencySource,
 } from './output-latency.ts';
 export * from './audio-service.ts';
+// The buffer a play's own context renders through (`PlaySessionOptions.audioOutputBuffer`).
+export type { AudioOutputBuffer, PlayAudioGraphOptions } from './play-audio-graph.ts';
 // The decoded samples of the chart played last (`AudioService.chartSamples`).
 export type {
   CachedChartSample,

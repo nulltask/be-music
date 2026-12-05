@@ -615,6 +615,14 @@ export const OPTIONS_HELP_TEMPLATE = html`
             raise this to keep them louder. The −3 dBTP peak ceiling and the +12 dB boost cap still apply, so a loud
             chart may come up by less. It changes no measurement, so no chart is analyzed again.
           </dd>
+          <dt>Output buffer (next play)</dt>
+          <dd>
+            How much sound the browser renders ahead for the play. <strong>Standard</strong> keeps the browser's
+            interactive buffer. <strong>Small</strong> asks for the smallest one: in Chrome on a Mac it halves the
+            buffer and cuts the output latency by 5–7 ms, so keysounds answer sooner. With less in reserve, a moment of
+            heavy work, such as loading, can make the sound drop out. The select screen and other sounds outside the
+            play keep the standard buffer. Where the browser has no smaller buffer, both behave the same.
+          </dd>
           <dt>Latency compensation (next play)</dt>
           <dd>
             Speakers and headphones play each sound some time after the browser renders it: a few milliseconds over a

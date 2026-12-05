@@ -232,6 +232,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
   },
   Audio: {
+    'Output buffer (next play)': [
+      ['Standard', 'ブラウザの interactive なバッファでプレイの音を鳴らします (既定)。'],
+      [
+        'Small',
+        'いちばん小さいバッファを求めます。ブラウザが対応していれば遅延が数ミリ秒縮みますが、余裕が減るので、処理が重い瞬間に音が途切れることがあります。',
+      ],
+    ],
     'Latency compensation (next play)': [
       [
         'Off',
