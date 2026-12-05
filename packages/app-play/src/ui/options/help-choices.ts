@@ -254,6 +254,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
   },
   Audio: {
+    'Output buffer (next play)': [
+      ['Standard', "Renders the play through the browser's interactive buffer (default)."],
+      [
+        'Small',
+        'Asks for the smallest buffer: a few milliseconds less latency where the browser offers one, with less headroom, so a busy moment can drop out.',
+      ],
+    ],
     'Latency compensation (next play)': [
       [
         'Off',
