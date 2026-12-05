@@ -449,6 +449,12 @@ const en = {
       unsupported: 'This browser cannot open a camera here. Showing the BGA.',
     },
   },
+  latency: {
+    pending: 'Measured when a play starts.',
+    applied: (ms: number) => `${ms} ms, compensated in the last play.`,
+    notApplied: (ms: number) => `${ms} ms measured in the last play; not compensated (Off).`,
+    unreported: 'This browser reported no output latency in the last play, so nothing was compensated.',
+  },
   embed: {
     needTrack: 'Add ?track= with the URL of a chart archive (.zip) to preview it.',
     loadFailed: (message: string) => `Could not load the track: ${message}`,
@@ -895,6 +901,12 @@ const ja: typeof en = {
       busy: 'カメラを起動できませんでした。BGA を映します。',
       unsupported: 'このブラウザではカメラを使えません。BGA を映します。',
     },
+  },
+  latency: {
+    pending: 'プレイの開始時に測ります。',
+    applied: (ms) => `${ms} ms。前回のプレイで補正しました。`,
+    notApplied: (ms) => `前回のプレイで ${ms} ms を測りました。Off のため補正していません。`,
+    unreported: '前回のプレイでは、このブラウザが出力遅延を返さなかったため補正していません。',
   },
   embed: {
     needTrack: 'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に指定してください。',

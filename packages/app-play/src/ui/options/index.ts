@@ -87,6 +87,8 @@ import { relabelOptions } from './labels.ts';
 import { buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
+import { describeOutputLatency } from '../../services/output-latency-status.ts';
+import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
@@ -337,6 +339,12 @@ export class OptionsDialog {
   public ghostStatusController: PaneBinding | undefined;
   /** What "Ghost status" shows. */
   public readonly ghostStatus = { text: '-' };
+  /** "Output latency" (Audio): what the last play measured as it started, and whether it compensated it. */
+  public outputLatencyController: PaneBinding | undefined;
+  /** What "Output latency" shows. */
+  public readonly outputLatencyStatus = { text: describeOutputLatency(undefined) };
+  /** The last play's output latency, kept to show again in another language. */
+  private lastOutputLatency: PlayOutputLatency | undefined;
   /** Whether a play runs, which disables "Ghost" with the other play options. */
   public ghostLocked = false;
   /** What the select screen knows of the bar under the cursor ({@link setGhostAvailability}). */
@@ -561,6 +569,7 @@ export class OptionsDialog {
     onPlayerLangChange(() => {
       relabelOptions(gui, playerLang());
       this.refreshRecordConsequence();
+      this.showOutputLatency(this.lastOutputLatency);
     });
     this.refreshRecordConsequence();
   }
@@ -627,6 +636,12 @@ export class OptionsDialog {
       this.deps.ghostReplayFile,
     );
     this.ghostStatusController?.refresh();
+  }
+  /** Shows what a play measured of the output latency as it started (`undefined`: no play yet). */
+  public showOutputLatency(latency: PlayOutputLatency | undefined): void {
+    this.lastOutputLatency = latency;
+    this.outputLatencyStatus.text = describeOutputLatency(latency);
+    this.outputLatencyController?.refresh();
   }
   /** Repaints the status row with the status line just set. */
   public refreshStatus(): void {}
