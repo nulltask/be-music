@@ -747,6 +747,59 @@ describe('createWebAudioSession', () => {
     expect(trackedBufferSources[1]!.node.start).toHaveBeenCalledWith(1.25);
   });
 
+  test('runs its clock the output latency behind the context once started, and schedules sounds to be heard on it', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    let measured = 0.03;
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
+      wavCmdVolumeMultipliers: new Map(),
+      chartStartDelayMs: 10,
+      getOutputDelaySeconds: () => measured,
+    });
+    const clockAt = (seconds: number) => {
+      (audioContext as { currentTime: number }).currentTime = seconds;
+      return session.getClockState!();
+    };
+    // Not started: the context's clock and the session's own start delay.
+    expect(clockAt(1).outputSeconds).toBeCloseTo(1, 9);
+    expect(session.chartStartDelayMs).toBe(10);
+
+    session.start();
+    // Read once at the start, held after.
+    measured = 0.2;
+    expect(session.chartStartDelayMs).toBeCloseTo(40, 9);
+    const clock = clockAt(2);
+    expect(clock.outputSeconds).toBeCloseTo(1.97, 9);
+    // The write head stays on the context, where the sounds go out.
+    expect(clock.scheduledSeconds).toBeCloseTo(2 + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS, 9);
+    // A sound due at 2.01 on the clock goes out at context time 2.01 and is heard when the clock reads 2.01.
+    session.scheduleEventAt(mkEvent('01', '03'), 2.01);
+    expect(trackedBufferSources[0]!.node.start).toHaveBeenCalledWith(2.01);
+    // Never behind zero.
+    expect(clockAt(0.01).outputSeconds).toBe(0);
+  });
+
+  test('ignores a missing or invalid output latency', () => {
+    const { audioContext, audioBus } = createMocks();
+    for (const delay of [Number.NaN, -0.1]) {
+      const session = createWebAudioSession({
+        audioContext,
+        audioBus,
+        chart: makeChartWithSamples(),
+        decodedSamples: new Map(),
+        wavCmdVolumeMultipliers: new Map(),
+        getOutputDelaySeconds: () => delay,
+      });
+      session.start();
+      (audioContext as { currentTime: number }).currentTime = 1;
+      expect(session.getClockState!().outputSeconds).toBeCloseTo(1, 9);
+      expect(session.chartStartDelayMs).toBe(0);
+    }
+  });
+
   test('a volume change scheduled ahead applies to the voices that start from its time', () => {
     const { audioContext, audioBus, createdGains } = createMocks();
     const session = createWebAudioSession({

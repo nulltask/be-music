@@ -8,6 +8,7 @@
  * audio graph) stay internal: they back the audio service and the play session but aren't part of the public contract.
  */
 export * from './audio-bus.ts';
+export type { OutputLatencyCompensation } from './output-latency.ts';
 export * from './audio-service.ts';
 // The decoded samples of the chart played last (`AudioService.chartSamples`).
 export type {
