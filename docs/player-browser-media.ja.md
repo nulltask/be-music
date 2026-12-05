@@ -48,7 +48,7 @@
 - **時計**: エンジンのオーディオセッションは、出力の時計（`getClockState().outputSeconds`）を `currentTime` よりその分だけ遅らせて返し、プレイフィールドも同じ時計で描きます。入力の時刻も同じ時計で決まるので、聴こえる音に合わせて押した鍵盤はちょうどと判定されます。
 - **音**: 音の予約は `currentTime` のままです。エンジンが自分の時計の時刻 `t` に予約した音は、context の時刻 `t` に出力され、時計が `t` を指すときに聴こえます。譜面は遅延の分だけ遅れて始まり（`chartStartDelayMs`）、最初の音が過去に予約されることはありません。
 - **固定**: 遅延はプレイの開始時に一度だけ読み、プレイ中は変えません。デバイスの報告値が変わってもノーツは飛びません。デバイスを替えた場合は次のプレイから反映されます。
-- **通知**: プレイは開始時に、測った値と補正に使った値を `PlaySessionOptions.onOutputLatency`（ホスト API では `on.outputLatency`）に渡します。補正が Off でも測ります。オプションの下の **Output latency** の行に、前回のプレイの値を表示します。
+- **通知**: プレイは開始時に、測った値と補正に使った値を `PlaySessionOptions.onOutputLatency`（ホスト API では `on.outputLatency`）に渡します。補正が Off でも測ります。オプションの下の **Output latency (last play)** にその値を、**Output latency (now)** にオーディオサービスのいまの遅延を表示します。後者は Options ダイアログを開いている間だけ 50 ms ごとに読みます（`@be-music/player-browser/audio` の `createOutputLatencySampler` と `readOutputLatencySeconds`）。表示のためだけの値で、プレイ中のプレイには影響しません。
 
 補正で動かせないものもあります。キー音は鍵盤を押してから遅延の分だけ遅れて鳴り、画面側の遅延（1〜2 フレーム）は測りません。**Off** では時計を `currentTime` のまま動かします。
 
