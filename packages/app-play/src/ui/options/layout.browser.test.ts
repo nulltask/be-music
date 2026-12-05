@@ -173,7 +173,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     bgmVolume: 100,
     loudnessNormalization: false,
     loudnessOffsetDb: 0,
-    outputLatencyCompensation: 'auto',
+    outputLatencyCompensation: 'off',
     compressor: false,
     compressorEngine: 'low-latency',
     compressorKey: true,
