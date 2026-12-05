@@ -72,6 +72,25 @@ export function estimateOutputLatencySeconds(readings: readonly number[]): numbe
   return Math.min(MAX_OUTPUT_LATENCY_SECONDS, Math.max(0, median));
 }
 
+/** The output latency of a play, as it starts. */
+export interface PlayOutputLatency {
+  /** The latency measured ({@link estimateOutputLatencySeconds}); `undefined` when the browser reported none. */
+  readonly measuredSeconds: number | undefined;
+  /** The latency the play's clocks run behind the audio context: the measured one with compensation on, else 0. */
+  readonly appliedSeconds: number;
+  /** Whether compensation was on (`'auto'`). */
+  readonly compensated: boolean;
+}
+
+/** A play's {@link PlayOutputLatency} from its readings, `compensate` being whether `'auto'` compensation is on. */
+export function resolvePlayOutputLatency(
+  sampler: Pick<OutputLatencySampler, 'estimate' | 'size'>,
+  compensate: boolean,
+): PlayOutputLatency {
+  const measuredSeconds = sampler.size > 0 ? sampler.estimate() : undefined;
+  return { measuredSeconds, appliedSeconds: compensate ? (measuredSeconds ?? 0) : 0, compensated: compensate };
+}
+
 /** Collects latency readings, keeping the last {@link OUTPUT_LATENCY_SAMPLE_CAPACITY}. */
 export interface OutputLatencySampler {
   /** Adds a reading; `undefined` (no reading) is ignored. */

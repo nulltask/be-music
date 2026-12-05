@@ -4,6 +4,7 @@ import {
   createOutputLatencySampler,
   estimateOutputLatencySeconds,
   readOutputLatencySeconds,
+  resolvePlayOutputLatency,
 } from './output-latency.ts';
 
 describe('readOutputLatencySeconds', () => {
@@ -57,5 +58,37 @@ describe('createOutputLatencySampler', () => {
     for (const reading of [0.5, 0.5, 0.02, 0.03, 0.04]) sampler.add(reading);
     expect(sampler.size).toBe(3);
     expect(sampler.estimate()).toBeCloseTo(0.03, 10);
+  });
+});
+
+describe('resolvePlayOutputLatency', () => {
+  const sampler = (readings: number[]) => {
+    const collected = createOutputLatencySampler();
+    for (const reading of readings) collected.add(reading);
+    return collected;
+  };
+
+  it('applies the measured latency with compensation on', () => {
+    expect(resolvePlayOutputLatency(sampler([0.02, 0.03, 0.04]), true)).toEqual({
+      measuredSeconds: 0.03,
+      appliedSeconds: 0.03,
+      compensated: true,
+    });
+  });
+
+  it('reports the measured latency but applies none with compensation off', () => {
+    expect(resolvePlayOutputLatency(sampler([0.03]), false)).toEqual({
+      measuredSeconds: 0.03,
+      appliedSeconds: 0,
+      compensated: false,
+    });
+  });
+
+  it('reports no measurement when the browser reported none', () => {
+    expect(resolvePlayOutputLatency(sampler([]), true)).toEqual({
+      measuredSeconds: undefined,
+      appliedSeconds: 0,
+      compensated: true,
+    });
   });
 });

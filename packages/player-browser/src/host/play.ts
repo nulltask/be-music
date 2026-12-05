@@ -29,6 +29,7 @@ import type { AudioBusChannel, CompressorParams, CompressorStage, TunableCompres
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
+import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
@@ -70,6 +71,7 @@ export type PlaySceneSettings = Omit<
   | 'onSkinAdjustChange'
   | 'onTempoChange'
   | 'onLoudnessAnalysis'
+  | 'onOutputLatency'
   | 'replay'
   | 'preResolved'
   | 'audio'
@@ -107,6 +109,8 @@ export interface PlaySceneEvents {
    * the host can say so and offer {@link PlayScene.skipLoudnessAnalysis}, then `ready` or `fallback` (unity gain).
    */
   loudnessAnalysis?(status: PlayLoudnessStatus): void;
+  /** The play measured the output latency as it started, and applied it with `settings.outputLatencyCompensation`. */
+  outputLatency?(latency: PlayOutputLatency): void;
 }
 
 export interface PlaySceneOptions extends SessionSceneOptions {
@@ -791,6 +795,9 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),
       ...(on.loudnessAnalysis !== undefined
         ? { onLoudnessAnalysis: (status: PlayLoudnessStatus) => on.loudnessAnalysis?.(status) }
+        : {}),
+      ...(on.outputLatency !== undefined
+        ? { onOutputLatency: (latency: PlayOutputLatency) => on.outputLatency?.(latency) }
         : {}),
     },
     theme,

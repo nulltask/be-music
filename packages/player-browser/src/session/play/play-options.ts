@@ -17,7 +17,7 @@ import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
 import type { CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
-import type { OutputLatencyCompensation } from '../../runtime/output-latency.ts';
+import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
 import type { BGATranscodeQuality } from '../../media/bga-stream/ffmpeg-args.ts';
 import type { BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
@@ -389,6 +389,11 @@ export interface PlaySessionOptions {
    * clocks on the audio context.
    */
   outputLatencyCompensation?: OutputLatencyCompensation;
+  /**
+   * Called as the play starts with the output latency it measured and the one it applies ({@link
+   * outputLatencyCompensation}), so a host can show them. Also called with compensation off.
+   */
+  onOutputLatency?: (latency: PlayOutputLatency) => void;
   /**
    * With {@link loudnessNormalization}, moves its target by this many dB (−12 to +12; 0 when omitted): +6 plays every
    * chart at about −12 LUFS. The true peak ceiling and the boost cap still bound the gain, so a loud chart may come up
