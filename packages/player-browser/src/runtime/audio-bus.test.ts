@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
   BGM_BUS_COMPRESSOR_PARAMS,
   COMPRESSOR_INPUT_TRIM_GAIN_LINEAR,
@@ -12,6 +12,7 @@ import {
   MIXER_HEADROOM_GAIN_LINEAR,
   buildAudioBus,
   mergeCompressorParams,
+  parseCompressorEngine,
   parseCompressorMode,
   sanitizeBusVolume,
   type CompressorMode,
@@ -37,7 +38,7 @@ interface FakeAudioParam {
 }
 
 interface FakeNode {
-  type: 'gain' | 'compressor' | 'destination';
+  type: 'gain' | 'compressor' | 'worklet' | 'destination';
   id: number;
   outgoing: Set<FakeNode>;
   threshold?: FakeAudioParam;
@@ -805,5 +806,125 @@ describe('buildAudioBus exit-fade gain', () => {
     const tap = bus.outputNode as unknown as FakeNode;
     bus.fadeOutAudibleTo(0, 100);
     expect(tap.gain?.value).toBe(1);
+  });
+});
+
+// -- Compressor engine ------------------------------------------------------
+
+describe('parseCompressorEngine', () => {
+  it('returns the canonical engine for valid values (case-insensitive)', () => {
+    expect(parseCompressorEngine('low-latency')).toBe('low-latency');
+    expect(parseCompressorEngine(' Native ')).toBe('native');
+  });
+
+  it('returns undefined for missing / unrecognized values', () => {
+    expect(parseCompressorEngine(null)).toBeUndefined();
+    expect(parseCompressorEngine(undefined)).toBeUndefined();
+    expect(parseCompressorEngine('worklet')).toBeUndefined();
+  });
+});
+
+/** Gives a fake context an audio worklet whose nodes are recorded as `'worklet'` nodes. */
+function withFakeWorklet(context: AudioContext): { messages: unknown[]; modules: string[] } {
+  const messages: unknown[] = [];
+  const modules: string[] = [];
+  Object.assign(context, {
+    audioWorklet: {
+      addModule: async (url: string) => {
+        modules.push(url);
+      },
+    },
+  });
+  class FakeAudioWorkletNode {
+    type = 'worklet' as const;
+    outgoing = new Set<FakeNode>();
+    port = { postMessage: (message: unknown) => messages.push(message) };
+    connect(target: FakeNode): void {
+      this.outgoing.add(target);
+    }
+    disconnect(target?: FakeNode): void {
+      if (target === undefined) this.outgoing.clear();
+      else this.outgoing.delete(target);
+    }
+  }
+  vi.stubGlobal('AudioWorkletNode', FakeAudioWorkletNode);
+  return { messages, modules };
+}
+
+function workletsReachableFrom(start: FakeNode): number {
+  return [...reachable(start)].filter((node) => node.type === 'worklet').length;
+}
+
+describe('buildAudioBus compressor engine', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks for the low-latency engine by default and stays native without audio worklets', async () => {
+    const { context, destination } = createFakeAudioContext();
+    const bus = buildAudioBus(context, 'split');
+    await bus.ready;
+    expect(bus.getEngine()).toBe('low-latency');
+    expect(bus.getActiveEngine()).toBe('native');
+    const keyMixer = bus.keyMixer as unknown as FakeNode;
+    expect(compressorsReachableFrom(keyMixer)).toBe(2);
+    expect(reachesDestination(keyMixer, destination)).toBe(true);
+  });
+
+  it('threads both buses through the worklet compressors once the module loads', async () => {
+    const { context, destination } = createFakeAudioContext();
+    const { modules } = withFakeWorklet(context);
+    const bus = buildAudioBus(context, 'split');
+    await bus.ready;
+    expect(modules).toHaveLength(1);
+    expect(bus.getActiveEngine()).toBe('low-latency');
+    const keyMixer = bus.keyMixer as unknown as FakeNode;
+    const bgmMixer = bus.bgmMixer as unknown as FakeNode;
+    expect(compressorsReachableFrom(keyMixer)).toBe(0);
+    expect(workletsReachableFrom(keyMixer)).toBe(2);
+    expect(workletsReachableFrom(bgmMixer)).toBe(2);
+    expect(reachesDestination(keyMixer, destination)).toBe(true);
+    bus.setMode('legacy');
+    expect(workletsReachableFrom(keyMixer)).toBe(1);
+  });
+
+  it('builds a later bus on the same context on its engine at once', async () => {
+    const { context } = createFakeAudioContext();
+    const { modules } = withFakeWorklet(context);
+    await buildAudioBus(context, 'split').ready;
+    const bus = buildAudioBus(context, 'split');
+    expect(bus.getActiveEngine()).toBe('low-latency');
+    expect(modules).toHaveLength(1);
+  });
+
+  it('starts native when asked and switches engines live', async () => {
+    const { context } = createFakeAudioContext();
+    withFakeWorklet(context);
+    const bus = buildAudioBus(context, 'split', { initialEngine: 'native' });
+    await bus.ready;
+    const keyMixer = bus.keyMixer as unknown as FakeNode;
+    expect(bus.getActiveEngine()).toBe('native');
+    expect(compressorsReachableFrom(keyMixer)).toBe(2);
+    await bus.setEngine('low-latency');
+    expect(workletsReachableFrom(keyMixer)).toBe(2);
+    expect(compressorsReachableFrom(keyMixer)).toBe(0);
+    await bus.setEngine('native');
+    expect(bus.getEngine()).toBe('native');
+    expect(workletsReachableFrom(keyMixer)).toBe(0);
+    expect(compressorsReachableFrom(keyMixer)).toBe(2);
+  });
+
+  it('retunes the worklet compressors and lets them stop on dispose', async () => {
+    const { context } = createFakeAudioContext();
+    const { messages } = withFakeWorklet(context);
+    const bus = buildAudioBus(context, 'split');
+    await bus.ready;
+    bus.setCompressorParams('key', { threshold: -12 });
+    expect(messages).toContainEqual({
+      type: 'params',
+      params: { ...KEY_BUS_COMPRESSOR_PARAMS, threshold: -12 },
+    });
+    bus.dispose();
+    expect(messages.filter((message) => (message as { type: string }).type === 'dispose')).toHaveLength(4);
   });
 });

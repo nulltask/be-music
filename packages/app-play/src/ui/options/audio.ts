@@ -1,8 +1,8 @@
 // The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, latency
 // compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
-import { storeVolumes } from '../../services/settings.ts';
 import { selectBinding } from '../../pane-controls.ts';
+import { storeVolumes } from '../../services/settings.ts';
 import {
   SILENT_MODE_STRINGS,
   mountStartSilentModeOption,
@@ -98,6 +98,10 @@ export function buildAudioFolder(this: OptionsDialog): void {
       this.gameplayView?.setAudioCompressor(value);
       this.refreshCompressorStageVisibility();
     });
+  selectBinding(this.place('compressorEngine'), this.guiState, 'compressorEngine', 'Engine', {
+    'Low latency': 'low-latency',
+    'Browser (look-ahead)': 'native',
+  }).on('change', ({ value }) => this.gameplayView?.setAudioCompressorEngine(value));
   this.layout?.folder('compressorStages').element.setAttribute('data-hide-empty-options-folder', '');
   for (const [key, label, stage] of [
     ['compressorKey', 'Key', 'key'],

@@ -1,3 +1,10 @@
+import {
+  createLowLatencyCompressorNode,
+  disposeLowLatencyCompressorNode,
+  isLowLatencyCompressorLoaded,
+  loadLowLatencyCompressor,
+  setLowLatencyCompressorParams,
+} from './low-latency-compressor.ts';
 import { masterOutput } from './master-volume.ts';
 /**
  * Audio routing for the gameplay scene.
@@ -24,11 +31,26 @@ import { masterOutput } from './master-volume.ts';
  * rather than a full rebuild. That matters because hundreds of one-shot `BufferSourceNode`s come and go per second on
  * dense charts; rebuilding their connection point would be a real performance hazard.
  *
+ * Each compressor runs on one of two engines ({@link CompressorEngine}): the browser's `DynamicsCompressorNode`, which
+ * delays its output by a fixed 6 ms look-ahead (12 ms through the split bus's two stages), or the low-latency audio
+ * worklet, which has no look-ahead and soft-clips the last stage instead. Both take the same parameters.
+ *
  * Compressor parameter values are exported as plain readonly objects so they're easy to unit-test (no `AudioContext`
  * required) and easy to tweak in one place. See `audio-bus.test.ts` for sanity-range coverage.
  */
 
 export type CompressorMode = 'split' | 'legacy' | 'off';
+
+/**
+ * What runs the compressors:
+ *
+ * - `'low-latency'` (default) — an audio worklet with no look-ahead (`compressor-kernel.ts`). Sound leaves each stage on
+ *   the sample it arrives; the last stage (`master`, or `legacy`) soft-clips under full scale to catch what its attack
+ *   lets through. A context without audio worklets falls back to `'native'`.
+ * - `'native'` — the browser's `DynamicsCompressorNode`, which delays its output by 6 ms (Chromium, Firefox and WebKit
+ *   alike) to see peaks coming: 12 ms through the split bus, 6 ms through the legacy one.
+ */
+export type CompressorEngine = 'low-latency' | 'native';
 
 /**
  * `DynamicsCompressorNode` parameter set (in spec units — same names as the Web Audio properties). Exported so the player
@@ -253,6 +275,21 @@ export interface AudioBusHandle {
   setMode(next: CompressorMode): void;
   getMode(): CompressorMode;
   /**
+   * Settles once the requested engine is in place: at once for `'native'`, after the worklet module loads for
+   * `'low-latency'` (the bus runs on the native compressors until then). Never rejects. A play awaits it before its
+   * chart starts, so the delay of the sound does not change mid-play.
+   */
+  readonly ready: Promise<void>;
+  /**
+   * Switches the compressor engine. Mid-play safe like {@link setMode}, though each compressor's gain starts over and
+   * the sound moves by the difference in look-ahead. Resolves when the engine is in place (see {@link ready}).
+   */
+  setEngine(next: CompressorEngine): Promise<void>;
+  /** The requested engine. */
+  getEngine(): CompressorEngine;
+  /** The engine the compressors run on now: `'native'` until the worklet loads, or when the context has none. */
+  getActiveEngine(): CompressorEngine;
+  /**
    * Toggle one compressor stage in `'split'` mode. With every stage off the split bus collapses to
    * `keyMixer → input trim → makeup → destination` and `bgmMixer → input trim → makeup → destination` (the per-bus /
    * master compressors are all bypassed but compressed-mode gain staging still applies, distinct from the global
@@ -329,6 +366,8 @@ export interface BuildAudioBusOptions {
   initialStages?: Partial<CompressorStages>;
   /** Initial user volume per source bus (linear, 1 = unity). Missing fields default to `1`. */
   initialVolumes?: Partial<Record<AudioBusChannel, number>>;
+  /** The compressor engine (default `'low-latency'`). */
+  initialEngine?: CompressorEngine;
   /** Initial parameter overrides per compressor, merged over {@link DEFAULT_COMPRESSOR_PARAMS}. */
   initialCompressorParams?: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
   /**
@@ -392,6 +431,10 @@ export function buildAudioBus(
     master: masterComp,
     legacy: legacyComp,
   };
+  // The low-latency engine's nodes, created once its worklet module has loaded into the context.
+  let lowLatencyNodes: Record<TunableCompressor, AudioWorkletNode> | undefined;
+  let requestedEngine: CompressorEngine = options.initialEngine ?? 'low-latency';
+  let disposed = false;
   const makeup = audioContext.createGain();
   makeup.gain.value = MASTER_MAKEUP_GAIN_LINEAR;
   // BMS spec — `#VOLWAV <0..ZZ>` declares the chart's master volume scaling (100 = unity). Implemented as a dedicated
@@ -432,6 +475,34 @@ export function buildAudioBus(
   };
 
   let activeMode: CompressorMode = initialMode;
+
+  /** The compressors the routing threads through: the worklet's once loaded and requested, else the native ones. */
+  function activeCompressors(): Record<TunableCompressor, AudioNode> {
+    return requestedEngine === 'low-latency' && lowLatencyNodes !== undefined ? lowLatencyNodes : compressorNodes;
+  }
+
+  /** Puts the requested engine in place, loading the worklet first when it needs it. */
+  async function applyEngine(): Promise<void> {
+    if (requestedEngine === 'low-latency' && lowLatencyNodes === undefined) {
+      if (!isLowLatencyCompressorLoaded(audioContext) && !(await loadLowLatencyCompressor(audioContext))) return;
+      if (disposed || requestedEngine !== 'low-latency' || lowLatencyNodes !== undefined) return;
+      lowLatencyNodes = createLowLatencyNodes();
+    }
+    if (!disposed) applyRouting();
+  }
+
+  function createLowLatencyNodes(): Record<TunableCompressor, AudioWorkletNode> {
+    // The stage each path ends in soft-clips: it has no look-ahead to bring the gain down before a peak.
+    const create = (compressor: TunableCompressor, softClip: boolean): AudioWorkletNode =>
+      createLowLatencyCompressorNode(audioContext, { params: compressorParams[compressor], softClip });
+    return {
+      key: create('key', false),
+      bgm: create('bgm', false),
+      master: create('master', true),
+      legacy: create('legacy', true),
+    };
+  }
+
   // Stage on/off state. Persisted across mode changes so a UI checkbox can flip the architecture mid-play without
   // forgetting which stages the user had disabled. `initialStages` lets the host seed this from a pre-mount UI
   // selection.
@@ -441,6 +512,12 @@ export function buildAudioBus(
     master: options.initialStages?.master ?? true,
   };
   applyRouting();
+  // Synchronous when the module is already in this context, so a later play's bus starts on its engine.
+  if (requestedEngine === 'low-latency' && isLowLatencyCompressorLoaded(audioContext)) {
+    lowLatencyNodes = createLowLatencyNodes();
+    applyRouting();
+  }
+  let ready: Promise<void> = applyEngine();
 
   /**
    * Rebuilds every downstream edge based on the current `activeMode` + `stages`. Source-side connections (TO `keyMixer`
@@ -452,10 +529,9 @@ export function buildAudioBus(
     bgmMixer.disconnect();
     keyCompressorInput.disconnect();
     bgmCompressorInput.disconnect();
-    keyComp.disconnect();
-    bgmComp.disconnect();
-    masterComp.disconnect();
-    legacyComp.disconnect();
+    for (const node of Object.values(compressorNodes)) node.disconnect();
+    if (lowLatencyNodes !== undefined) for (const node of Object.values(lowLatencyNodes)) node.disconnect();
+    const active = activeCompressors();
     if (activeMode === 'off') {
       // Bypass every compressor + makeup — but route through the master-gain (#VOLWAV) and shared `tap` nodes anyway so
       // the recorder (and any other tap-side consumer) sees the signal. `tap.gain = 1.0` keeps this transparent for the
@@ -470,9 +546,9 @@ export function buildAudioBus(
       // persist so toggling back to split mode picks them up.
       keyMixer.connect(keyCompressorInput);
       bgmMixer.connect(bgmCompressorInput);
-      keyCompressorInput.connect(legacyComp);
-      bgmCompressorInput.connect(legacyComp);
-      legacyComp.connect(makeup);
+      keyCompressorInput.connect(active.legacy);
+      bgmCompressorInput.connect(active.legacy);
+      active.legacy.connect(makeup);
       return;
     }
     // 'split' — 3-stage architecture with per-stage bypass.
@@ -484,14 +560,14 @@ export function buildAudioBus(
     // Sample-source mixers never see the difference.
     keyMixer.connect(keyCompressorInput);
     bgmMixer.connect(bgmCompressorInput);
-    const keyTail: AudioNode = stages.key ? keyComp : keyCompressorInput;
-    const bgmTail: AudioNode = stages.bgm ? bgmComp : bgmCompressorInput;
-    if (stages.key) keyCompressorInput.connect(keyComp);
-    if (stages.bgm) bgmCompressorInput.connect(bgmComp);
+    const keyTail: AudioNode = stages.key ? active.key : keyCompressorInput;
+    const bgmTail: AudioNode = stages.bgm ? active.bgm : bgmCompressorInput;
+    if (stages.key) keyCompressorInput.connect(active.key);
+    if (stages.bgm) bgmCompressorInput.connect(active.bgm);
     if (stages.master) {
-      keyTail.connect(masterComp);
-      bgmTail.connect(masterComp);
-      masterComp.connect(makeup);
+      keyTail.connect(active.master);
+      bgmTail.connect(active.master);
+      active.master.connect(makeup);
     } else {
       keyTail.connect(makeup);
       bgmTail.connect(makeup);
@@ -512,6 +588,21 @@ export function buildAudioBus(
     },
     getMode(): CompressorMode {
       return activeMode;
+    },
+    get ready(): Promise<void> {
+      return ready;
+    },
+    setEngine(next: CompressorEngine): Promise<void> {
+      if (requestedEngine === next) return ready;
+      requestedEngine = next;
+      ready = applyEngine();
+      return ready;
+    },
+    getEngine(): CompressorEngine {
+      return requestedEngine;
+    },
+    getActiveEngine(): CompressorEngine {
+      return requestedEngine === 'low-latency' && lowLatencyNodes !== undefined ? 'low-latency' : 'native';
     },
     setStageEnabled(stage: CompressorStage, enabled: boolean): void {
       if (stages[stage] === enabled) return;
@@ -535,6 +626,9 @@ export function buildAudioBus(
     setCompressorParams(compressor: TunableCompressor, params: Partial<CompressorParams>): void {
       compressorParams[compressor] = mergeCompressorParams(compressorParams[compressor], params);
       applyCompressorParams(compressorNodes[compressor], compressorParams[compressor]);
+      if (lowLatencyNodes !== undefined) {
+        setLowLatencyCompressorParams(lowLatencyNodes[compressor], compressorParams[compressor]);
+      }
     },
     getCompressorParams(compressor: TunableCompressor): CompressorParams {
       return { ...compressorParams[compressor] };
@@ -592,6 +686,10 @@ export function buildAudioBus(
       param.setValueAtTime(1, now);
     },
     dispose(): void {
+      disposed = true;
+      if (lowLatencyNodes !== undefined) {
+        for (const node of Object.values(lowLatencyNodes)) disposeLowLatencyCompressorNode(node);
+      }
       try {
         keyMixer.disconnect();
         bgmMixer.disconnect();
@@ -639,4 +737,14 @@ export function parseCompressorMode(raw: string | null | undefined): CompressorM
     return lower;
   }
   return undefined;
+}
+
+/**
+ * Parses a stored or URL compressor engine value into a {@link CompressorEngine}, or `undefined` when it is missing or
+ * unrecognized.
+ */
+export function parseCompressorEngine(raw: string | null | undefined): CompressorEngine | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const lower = raw.trim().toLowerCase();
+  return lower === 'low-latency' || lower === 'native' ? lower : undefined;
 }

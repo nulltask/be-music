@@ -143,6 +143,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'outputLatencyLive', kind: 'monitor' },
         { option: 'outputLatencyStatus', kind: 'monitor' },
         { option: 'compressorEnabled', kind: 'toggle' },
+        { option: 'compressorEngine', kind: 'select' },
         {
           folder: 'compressorStages',
           title: 'Stages',
@@ -174,6 +175,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     loudnessOffsetDb: 0,
     outputLatencyCompensation: 'auto',
     compressor: false,
+    compressorEngine: 'low-latency',
     compressorKey: true,
     compressorBGM: true,
     compressorMaster: true,

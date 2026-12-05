@@ -16,7 +16,7 @@ import type {
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
-import type { CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
+import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
 import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
 import type { BGATranscodeQuality } from '../../media/bga-stream/ffmpeg-args.ts';
 import type { BPMGuideKinds } from '../../chart/bpm-guide.ts';
@@ -426,6 +426,12 @@ export interface PlaySessionOptions {
    * user- facing toggle, this option only chooses **which** compressed topology to use when compression is on.
    */
   audioCompressorMode?: 'split' | 'legacy';
+  /**
+   * What runs the compressors (see `CompressorEngine`): `'low-latency'` (default), an audio worklet with no look-ahead,
+   * or `'native'`, the browser's `DynamicsCompressorNode`, which delays the sound by 6 ms per stage (12 ms through the
+   * split bus). A browser without audio worklets runs `'native'`. `PlaySession.setAudioCompressorEngine` switches it live.
+   */
+  audioCompressorEngine?: CompressorEngine;
   /**
    * Initial per-stage on/off flags for the split-bus architecture. Defaults to all `true` (every stage engaged). Hosts
    * that surface a UI for per-stage bypass should pass the current UI state here so the bus comes up matching the

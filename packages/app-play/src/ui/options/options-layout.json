@@ -336,6 +336,7 @@
               "title": "Compressor",
               "items": [
                 { "option": "compressorEnabled", "kind": "toggle", "default": true },
+                { "option": "compressorEngine", "kind": "select", "default": "low-latency" },
                 {
                   "folder": "compressorStages",
                   "title": "Stages",

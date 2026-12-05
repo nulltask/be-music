@@ -44,6 +44,7 @@ export type PlaySceneGUIState = Pick<
   | 'outputLatencyCompensation'
   | 'loudnessOffsetDb'
   | 'compressor'
+  | 'compressorEngine'
   | 'compressorKey'
   | 'compressorBGM'
   | 'compressorMaster'
@@ -249,6 +250,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     audioCompressorParams: input.audioCompressorParams,
     audioCompressor: guiState.compressor,
     audioCompressorMode: input.audioCompressorMode,
+    audioCompressorEngine: guiState.compressorEngine,
     audioCompressorStages: {
       key: guiState.compressorKey,
       bgm: guiState.compressorBGM,

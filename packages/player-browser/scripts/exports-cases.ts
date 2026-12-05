@@ -874,6 +874,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.parseCompressorMode('split');
     },
   });
+  define('player-browser.parseCompressorEngine', {
+    run: () => {
+      playerBrowserAPI.parseCompressorEngine('low-latency');
+    },
+  });
   define('player-browser.sanitizeBusVolume', {
     run: () => {
       playerBrowserAPI.sanitizeBusVolume(0.75);
