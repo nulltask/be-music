@@ -612,6 +612,11 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Enabled</dt>
         <dd>(Compressor) コンプレッサーをオンにします。プレイ中にも反映されます。</dd>
+        <dt>Engine</dt>
+        <dd>
+          (Compressor)
+          コンプレッサーの方式。遅延のない低遅延方式か、先読みのぶん音が遅れるブラウザ標準の方式か。プレイ中にも反映されます。
+        </dd>
         <dt>Key</dt>
         <dd>(段ごとのオン / オフ) 分割コンプレッサーのキー音の段を使うか。プレイ中にも反映されます。</dd>
         <dt>BGM</dt>

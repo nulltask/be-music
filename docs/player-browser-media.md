@@ -30,6 +30,7 @@ Chart preview and gameplay use Web Audio.
 - Gameplay audio separates key, BGM, and master compressor stages in the default split topology.
 - `?compressor=legacy` keeps the old single-compressor shape for comparison.
 - `?compressor=off` disables compressor construction in the player.
+- **Options → Audio → Compressor → Engine** (`PlaySessionOptions.audioCompressorEngine`) picks what runs the compressors. **Low latency** (the default) runs them in an audio worklet with no look-ahead, so a keysound leaves the bus on the sample it starts. **Browser (look-ahead)** uses the browser's `DynamicsCompressorNode`, whose fixed 6 ms pre-delay (Chromium, Firefox and WebKit) delays the sound by 12 ms through the split topology and 6 ms through the legacy one. Both take the same parameters, and the low-latency engine soft-clips the last stage under full scale to catch the peaks its attack lets through. A browser without audio worklets uses the native compressors.
 - beatoraja theme audio uses the same browser bundle lookup for Lua `main_state.audio_play` / `audio_loop` calls, select BGM, navigation system sounds, decide BGM, and result jingles.
 
 ### Loudness normalization

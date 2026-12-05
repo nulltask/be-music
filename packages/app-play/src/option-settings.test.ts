@@ -205,6 +205,7 @@ describe('captureOptionSettings', () => {
       loudnessOffsetDb: 6,
       outputLatencyCompensation: 'off',
       compressor: false,
+      compressorEngine: 'native',
       compressorKey: false,
       compressorBGM: false,
       compressorMaster: false,

@@ -37,6 +37,7 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -224,6 +225,8 @@ export class PlaySessionState extends PlayPresentation {
    * `audioCompressorMode` the constructor / URL flag selected).
    */
   audioCompressorMode: CompressorMode = 'split';
+  /** The compressor engine, seeded from the options and kept across audio-bus rebuilds. */
+  audioCompressorEngine: CompressorEngine = 'low-latency';
   /** Compressor tuning overrides, seeded from the options and kept across audio-bus rebuilds. */
   audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>> = {};
   /** User keysound / BGM bus volumes, seeded from the options and kept across audio-bus rebuilds. */

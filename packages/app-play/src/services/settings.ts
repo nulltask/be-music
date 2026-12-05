@@ -241,6 +241,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // The clocks follow the sound the speakers play unless the Options dialog turns it off.
     outputLatencyCompensation: optionDefault('outputLatencyCompensation'),
     compressor: optionDefault('compressorEnabled'),
+    compressorEngine: optionDefault('compressorEngine'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
     compressorMaster: optionDefault('compressorMaster'),

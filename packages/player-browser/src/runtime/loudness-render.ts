@@ -26,6 +26,7 @@ import {
   buildAudioBus,
   type AudioBusChannel,
   type AudioBusHandle,
+  type CompressorEngine,
   type CompressorMode,
   type CompressorParams,
   type CompressorStages,
@@ -63,6 +64,7 @@ export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v3';
 /** The play's audio bus as the analysis rebuilds it ({@link snapshotAudioBusSettings}). */
 export interface LoudnessBusSettings {
   readonly mode: CompressorMode;
+  readonly engine: CompressorEngine;
   readonly stages: Readonly<CompressorStages>;
   readonly volumes: Readonly<Record<AudioBusChannel, number>>;
   readonly compressorParams: Readonly<Record<TunableCompressor, Readonly<CompressorParams>>>;
@@ -72,10 +74,11 @@ const TUNABLE_COMPRESSORS: readonly TunableCompressor[] = ['key', 'bgm', 'master
 
 /** What the analysis needs of the play's bus: everything that shapes its mix before the master-gain stage. */
 export function snapshotAudioBusSettings(
-  bus: Pick<AudioBusHandle, 'getMode' | 'getStageEnabled' | 'getBusVolume' | 'getCompressorParams'>,
+  bus: Pick<AudioBusHandle, 'getMode' | 'getEngine' | 'getStageEnabled' | 'getBusVolume' | 'getCompressorParams'>,
 ): LoudnessBusSettings {
   return {
     mode: bus.getMode(),
+    engine: bus.getEngine(),
     stages: { key: bus.getStageEnabled('key'), bgm: bus.getStageEnabled('bgm'), master: bus.getStageEnabled('master') },
     volumes: { key: bus.getBusVolume('key'), bgm: bus.getBusVolume('bgm') },
     compressorParams: Object.fromEntries(
@@ -451,10 +454,13 @@ async function renderLoudnessSegment(
   const audioContext = context as unknown as AudioContext;
   const bus = buildAudioBus(audioContext, input.bus.mode, {
     initialStages: input.bus.stages,
+    initialEngine: input.bus.engine,
     initialVolumes: input.bus.volumes,
     initialCompressorParams: input.bus.compressorParams,
     output: context.destination,
   });
+  // The play's compressors, so the mix measures as it sounds.
+  await bus.ready;
   // Unity master gain: `#VOLWAV` applies to the measurement instead (see the module comment).
   const session = createWebAudioSession({
     audioContext,

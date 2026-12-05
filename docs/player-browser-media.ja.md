@@ -30,6 +30,7 @@
 - gameplay audio は既定の split topology で key、BGM、master compressor stage を分けます。
 - `?compressor=legacy` は比較用に旧 single-compressor 構成を維持します。
 - `?compressor=off` は player で compressor construction を無効化します。
+- **Options → Audio → Compressor → Engine**（`PlaySessionOptions.audioCompressorEngine`）で、コンプレッサーを動かす方式を選びます。**Low latency**（既定）は先読みのない audio worklet で動かし、キー音は鳴り始めたサンプルのままバスを出ます。**Browser (look-ahead)** はブラウザーの `DynamicsCompressorNode` を使います。その固定 6 ms の pre-delay（Chromium、Firefox、WebKit 共通）のため、split 構成では 12 ms、legacy 構成では 6 ms 音が遅れます。パラメーターはどちらも同じで、低遅延方式は attack が通したピークを抑えるため、最後の段で full scale の手前にソフトクリップします。audio worklet のないブラウザーでは native のコンプレッサーを使います。
 - beatoraja theme audio は Lua `main_state.audio_play` / `audio_loop` call、select BGM、navigation system sound、decide BGM、result jingle に同じ browser bundle lookup を使います。
 
 ### 音量の正規化
