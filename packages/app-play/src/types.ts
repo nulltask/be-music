@@ -1,6 +1,7 @@
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from '@be-music/player-browser/host';
 import type { DecideScene, PlayScene, ResultScene, SelectScene } from '@be-music/player-browser/host';
+import type { CompressorEngine } from '@be-music/player-browser/audio';
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
@@ -113,6 +114,8 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   loudnessOffsetDb: number;
   compressor: boolean;
+  /** What runs the compressors (`PlaySessionOptions.audioCompressorEngine`): no look-ahead, or the browser's own. */
+  compressorEngine: CompressorEngine;
   compressorKey: boolean;
   compressorBGM: boolean;
   compressorMaster: boolean;
