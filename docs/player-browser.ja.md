@@ -498,7 +498,7 @@ PixiJS scene wiring は browser rendering や WebAudio resource に依存する�
 
 コースの期待動作は本書の「コースと段位認定」と[コース仕様](./course.ja.md)に従います。テスト用スキンは `scripts/course-checklist/skins/`、手動確認用データの生成は `node scripts/course-checklist/fixtures.ts <dir>` です。実際のスキンの描画と音声は、そのスキンを読み込んで確認します。
 
-- **CI では**（[`e2e.yml`](../.github/workflows/e2e.yml)）、プレイヤーかそれが取り込むパッケージを変えるプルリクエストでスモークを実行します。`@smoke` のタグ（`support.ts` の `SMOKE`）を付けたテストで、領域とスキンの種類ごとに 1 つの流れを確かめます（手元では `pnpm run test:e2e --grep @smoke`）。毎晩 3 時（日本時間）には `devel` で全件を実行し、手動の実行ではどちらかを選べます。CI では失敗したテストをもう一度実行し、そこで通れば不安定なテスト（flaky）として数えます。失敗した実行は HTML のレポートとトレースを残します。新しいテストに `@smoke` を付けるのは、スモークがまだ通っていない流れを確かめるときだけにします。
+- **CI では**（[`e2e.yml`](../.github/workflows/e2e.yml)）、プレイヤーかそれが取り込むパッケージを変えるプルリクエストでスモークを実行します。`@smoke` のタグ（`support.ts` の `SMOKE`）を付けたテストで、領域とスキンの種類ごとに 1 つの流れを確かめます（手元では `pnpm run test:e2e --grep @smoke`）。毎晩 3 時（日本時間）には `devel` で全件を実行し、手動の実行ではどちらかを選べます。CI では失敗したテストをもう一度実行し、そこで通れば不安定なテスト（flaky）として数えます。失敗した実行は HTML のレポートとトレースを残します。`devel` での全件の実行（毎晩の実行と手動の実行）が失敗すると、Issue「Nightly E2E is failing on devel」を立てます。その Issue が開いている間は、失敗のたびにコメントを追加します。次に全件の実行が通ると、その Issue を閉じます。新しいテストに `@smoke` を付けるのは、スモークがまだ通っていない流れを確かめるときだけにします。
 
 `bmson-bga-sequences.spec.ts` は Native・Canvas・LR2・beatoraja で、判定連動 PLAY の画像セット選択・半透明合成・一時停止・500 ms を超えるシーケンス付き MISS・終端・短い MISS の終了後に古い POOR が再表示されないこと・ALWAYS 動画の再起動を確認します。作成した bmson／PNG と所有する VP9 fixture をドロップし、スクリーンショットのピクセルを検証します。シーケンスの候補は実際の表示面に読み込み、base／layer／POOR の動画ハンドルは独立させます。シーケンスの NONSTOP 配置は #826 で継続します。
 
