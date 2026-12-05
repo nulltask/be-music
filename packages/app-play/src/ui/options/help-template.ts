@@ -624,6 +624,11 @@ export const OPTIONS_HELP_TEMPLATE = html`
             latency is measured once per play, and only where the browser reports it. With <strong>Off</strong>, notes
             and judgment run ahead of the sound by the latency, as in earlier versions.
           </dd>
+          <dt>Output latency</dt>
+          <dd>
+            The output latency the last play measured as it started, and whether it was compensated. It is measured with
+            compensation off too, so you can see what Auto would do.
+          </dd>
           <dt>Compressor</dt>
           <dd>
             Evens out loud keysounds and BGM: turn it on, pick the stages, and tune each compressor (with a reset).

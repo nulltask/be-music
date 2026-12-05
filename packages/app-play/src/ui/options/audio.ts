@@ -84,6 +84,10 @@ export function buildAudioFolder(this: OptionsDialog): void {
     'Latency compensation (next play)',
     { Auto: 'auto', Off: 'off' },
   );
+  this.outputLatencyController = this.place('outputLatencyStatus').addBinding(this.outputLatencyStatus, 'text', {
+    label: 'Output latency',
+    readonly: true,
+  });
   this.place('compressorEnabled')
     .addBinding(this.guiState, 'compressor', { label: 'Enabled' })
     .on('change', ({ value }) => {

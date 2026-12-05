@@ -140,6 +140,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'loudnessNormalization', kind: 'toggle' },
         { option: 'loudnessOffsetDb', kind: 'slider' },
         { option: 'outputLatencyCompensation', kind: 'select' },
+        { option: 'outputLatencyStatus', kind: 'monitor' },
         { option: 'compressorEnabled', kind: 'toggle' },
         {
           folder: 'compressorStages',
@@ -182,6 +183,8 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     compressorMode: 'split',
     compressorStageControllers: [],
     loudnessOffsetController: undefined as OptionRow | undefined,
+    outputLatencyController: undefined as OptionRow | undefined,
+    outputLatencyStatus: { text: '-' },
     buildCompressorTuningGUI: vi.fn(),
   };
   const options = menu as unknown as OptionsDialog;
