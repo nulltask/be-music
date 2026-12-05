@@ -43,7 +43,7 @@ Chart preview and gameplay use Web Audio.
 
 The speakers play a sound some time after `AudioContext.currentTime` reaches it: the context's processing latency plus the device's output latency, a few milliseconds over a cable and often more than 100 ms over Bluetooth. The judge, the playfield and the BGM schedule all run on `currentTime`, so without compensation a note reaches the judgment line, and is judged on time, that long before its sound is heard.
 
-**Options → Audio → Latency compensation (next play)** (`PlaySessionOptions.outputLatencyCompensation`, `'auto'` by default) measures the latency while the play waits to start and runs the judge and playfield clocks that far behind `currentTime`:
+**Options → Audio → Latency compensation (next play)** (`PlaySessionOptions.outputLatencyCompensation`) is **Off** by default. With **Auto**, the play measures the latency while it waits to start and runs the judge and playfield clocks that far behind `currentTime`:
 
 - **Measurement** (`runtime/output-latency.ts`): every 23 ms until the play-start gate, the play reads how far `currentTime` runs ahead of the time the speakers play, from `AudioContext.getOutputTimestamp()`. Before the context has a timestamp, it uses `baseLatency + outputLatency`. It takes the median of the last 64 readings, held to 0–500 ms. A browser that reports neither gets no compensation.
 - **Clocks**: the engine's audio session reports its output clock (`getClockState().outputSeconds`) that far behind `currentTime`, and the playfield draws on the same clock. Input stamps move with it, so a key pressed in time with the sound you hear is judged on time.
@@ -53,7 +53,15 @@ The speakers play a sound some time after `AudioContext.currentTime` reaches it:
 
 What compensation cannot move: a keysound still sounds the latency after its key goes down, and the display's own latency (a frame or two) is not measured. **Off** keeps the clocks on `currentTime`.
 
-Neither LR2 nor beatoraja compensates the output latency: both play through low-latency native audio. Be-Music adds it for the browser's audio path. Replays record inputs on chart time after compensation, so re-judging a replay does not depend on the latency.
+The two settings trade one alignment for another. With latency L:
+
+|                                               | Off (default) | Auto           |
+| --------------------------------------------- | ------------- | -------------- |
+| BGM against the playfield                     | L behind      | in time        |
+| Your keysounds against the BGM                | in time       | L behind       |
+| A key pressed in time with the sound you hear | judged L late | judged on time |
+
+Neither LR2 nor beatoraja compensates the output latency: both play through low-latency native audio, and their players tune the rest with the judge timing. Be-Music follows them by default, so a player who plays to the playfield hears their keysounds in time with the BGM; a keysound that falls behind the BGM, even by 20–30 ms, pulls a strong player into pressing early. Auto suits playing by ear and long Bluetooth latencies. Replays record inputs on chart time after compensation, so re-judging a replay does not depend on the latency.
 
 ### BGA rendering
 
