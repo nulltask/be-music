@@ -41,6 +41,7 @@ import {
   supportsLiveTempoChange,
   type ReplayTempo,
 } from '../../runtime/play-tempo.ts';
+import { OUTPUT_LATENCY_SAMPLE_INTERVAL_MS, readOutputLatencySeconds } from '../../runtime/output-latency.ts';
 import { NO_SKIN_ADJUST, type PlayDisposeOptions, type PlaySessionOptions, type SkinAdjust } from './play-options.ts';
 import { resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
 import { FALLBACK_INTRO_DELAY_MS, KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
@@ -338,6 +339,17 @@ export class PlaySession extends PlaySessionState {
     // bail out instead of mutating a fresh play's state.
     const sceneEpoch = this.sceneStartTime;
     const isCurrent = () => !this.disposed && !this.exiting && this.sceneStartTime === sceneEpoch;
+    // The output latency is read until the chart starts, while the intro plays.
+    let chartStarted = false;
+    const compensateOutputLatency = (this.options.outputLatencyCompensation ?? 'auto') === 'auto';
+    const sampleOutputLatency = (): void => {
+      if (!isCurrent() || chartStarted || this.audioContext === undefined) return;
+      if (this.audioContext.state === 'running') {
+        this.outputLatencySampler.add(readOutputLatencySeconds(this.audioContext, performance.now()));
+      }
+      this.setSceneStageTimeout(sampleOutputLatency, OUTPUT_LATENCY_SAMPLE_INTERVAL_MS);
+    };
+    if (compensateOutputLatency) sampleOutputLatency();
     const bgaReady = (this.assetsReadyPromise ?? Promise.resolve()).then(async () => {
       if (!isCurrent()) return;
       const layoutReady = this.theme.beginLoadingLayout?.();
@@ -372,6 +384,15 @@ export class PlaySession extends PlaySessionState {
       this.startTime = performance.now();
       // The normalization gain is settled now (the assets gate waited for it) and holds for the whole play.
       applyPlayLoudnessGain(this.audioBus, this.loudness);
+      // The clocks run the output latency behind the audio context from here on; the engine's session reads it as it
+      // starts (`getOutputDelaySeconds`).
+      chartStarted = true;
+      if (compensateOutputLatency && this.audioContext !== undefined) {
+        this.outputLatencySampler.add(readOutputLatencySeconds(this.audioContext, performance.now()));
+        this.outputDelaySeconds = this.outputLatencySampler.estimate();
+      } else {
+        this.outputDelaySeconds = 0;
+      }
       // The chart's clock until the engine's first frame; the engine's audio session schedules a NONSTOP chart's fades.
       if (this.audioContext) this.audioContextStartTime = this.audioContext.currentTime;
       // The engine is prepared already; opening its gate starts chart time and audio together.
@@ -1011,12 +1032,16 @@ export class PlaySession extends PlaySessionState {
     const context = this.audioContext;
     const frame = this.engineFrame;
     if (context !== undefined && frame !== undefined) {
-      const contextSeconds = this.drawClock.read(context.currentTime, performance.now(), context.state === 'running');
+      // The frames carry the engine's clock, which runs the output latency behind the context.
+      const contextSeconds =
+        this.drawClock.read(context.currentTime, performance.now(), context.state === 'running') -
+        this.outputDelaySeconds;
       const seconds = chartSecondsFromFrame(frame, contextSeconds);
       if (seconds !== undefined) return seconds;
     }
     if (context !== undefined && this.audioContextStartTime > 0) {
-      return (context.currentTime - this.audioContextStartTime) * this.playbackTempo;
+      // The engine starts the chart the output latency after the gate, on its own clock as far behind.
+      return (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo;
     }
     const nowMs = this.paused ? this.pauseTime : performance.now();
     return ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;

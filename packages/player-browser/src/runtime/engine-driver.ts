@@ -40,6 +40,8 @@ export interface EngineDriverAudioContext {
   tempo?: number;
   /** Fades the play in and crossfades its seeks (a PRACTICE play's loop), as `WebAudioSessionContext` takes it. */
   seekCrossfadeSeconds?: number;
+  /** The output latency to compensate, read as the play starts (`WebAudioSessionContext.getOutputDelaySeconds`). */
+  getOutputDelaySeconds?: () => number;
 }
 
 /**
@@ -134,6 +136,7 @@ export async function runEngineDriver(options: EngineDriverOptions): Promise<Eng
       ...(audio.playbackRateFollowsTempo === true ? { playbackRateFollowsTempo: true } : {}),
       ...(audio.tempo !== undefined ? { tempo: audio.tempo } : {}),
       ...(audio.seekCrossfadeSeconds !== undefined ? { seekCrossfadeSeconds: audio.seekCrossfadeSeconds } : {}),
+      ...(audio.getOutputDelaySeconds !== undefined ? { getOutputDelaySeconds: audio.getOutputDelaySeconds } : {}),
     });
   };
   const createInputRuntime = createWebInputRuntimeFactory({
