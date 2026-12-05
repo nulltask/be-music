@@ -24,6 +24,7 @@ import { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -80,6 +81,7 @@ export interface PlayMediaContext {
   /** The play's graph as the host's audio service opened it (`options.audio`); undefined when the play made its own. */
   playAudio: PlayAudioHandle | undefined;
   audioCompressorMode: CompressorMode;
+  readonly audioCompressorEngine: CompressorEngine;
   readonly audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
   readonly audioVolumes: Record<AudioBusChannel, number>;
   webAudioSession: WebAudioSession | undefined;
@@ -149,6 +151,7 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
   // (`openPlayGraph`, ADR 0007), which taps the bus for the analyser and owns the context's teardown.
   const busOptions = {
     initialStages: ctx.options.audioCompressorStages,
+    initialEngine: ctx.audioCompressorEngine,
     initialVolumes: ctx.audioVolumes,
     initialCompressorParams: ctx.audioCompressorParams,
   };
@@ -205,6 +208,9 @@ export async function decodePlayAudio(
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
+  // The compressors' engine is in place before the chart starts, so the delay of the sound never changes mid-play. The
+  // worklet module loads while the samples decode; this only waits when it is slower.
+  await ctx.audioBus?.ready;
   // GUIDE SE: the sound set's judgment sounds. A SILENT play has no sound of its own, so none of these either.
   const guideSounds = silent
     ? new Map<GuideSound, AudioBuffer>()
