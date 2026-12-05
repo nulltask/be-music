@@ -110,7 +110,7 @@ The analysis mix is what an AUTO play of the chart sounds before the normalizati
 
 **How it sounds it:**
 
-- A `WebAudioSession` plays the sounds through an audio bus built like the play's: the same compressor mode, stages, parameters and bus volumes. `#WAVCMD` / `#EXWAV` gains, monophonic retriggers, bmson slices and LRX voices are those of the play.
+- A `WebAudioSession` plays the sounds through an audio bus built like the play's: the same compressor mode, engine, stages, parameters and bus volumes. `#WAVCMD` / `#EXWAV` gains, monophonic retriggers, bmson slices and LRX voices are those of the play.
 - It renders in a stereo `OfflineAudioContext` at unity master gain, before `#VOLWAV`.
 - The rate is the one most of the mix's samples decoded at, which is the play's `AudioContext` rate, so no sample is resampled. With no decoded sample it is 48 kHz.
 - The render queues each sound about 2 s before it plays and stops every second to queue more, as the play's engine queues ahead of the audio clock. Queueing a whole chart at once made a long chart render many times slower.
