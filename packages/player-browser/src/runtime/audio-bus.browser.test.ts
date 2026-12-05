@@ -45,3 +45,59 @@ test('mode changes keep both inputs connected and the playback fade leaves the r
     setMasterVolume(volume);
   }
 });
+
+/** Renders a click into the key bus and returns how many frames late its first sample reaches the speakers. */
+async function measureKeyBusDelayFrames(mode: 'split' | 'legacy', engine: 'native' | 'low-latency'): Promise<number> {
+  const sampleRate = 48_000;
+  const context = new OfflineAudioContext(2, sampleRate / 10, sampleRate);
+  const bus = buildAudioBus(context as unknown as AudioContext, mode, { initialEngine: engine });
+  try {
+    await bus.ready;
+    expect(bus.getActiveEngine()).toBe(engine);
+    const click = context.createBuffer(1, 64, sampleRate);
+    click.getChannelData(0).fill(0.25);
+    const source = context.createBufferSource();
+    source.buffer = click;
+    source.connect(bus.keyMixer);
+    const startFrame = 1_024;
+    source.start(startFrame / sampleRate);
+    const rendered = (await context.startRendering()).getChannelData(0);
+    return rendered.findIndex((sample) => Math.abs(sample) > 1e-6) - startFrame;
+  } finally {
+    bus.dispose();
+  }
+}
+
+test('the low-latency engine sounds a keysound on the frame it starts; the native one 6 ms per stage later', async () => {
+  // 6 ms at 48 kHz is 288 frames.
+  expect(await measureKeyBusDelayFrames('split', 'native')).toBe(576);
+  expect(await measureKeyBusDelayFrames('legacy', 'native')).toBe(288);
+  expect(await measureKeyBusDelayFrames('split', 'low-latency')).toBe(0);
+  expect(await measureKeyBusDelayFrames('legacy', 'low-latency')).toBe(0);
+});
+
+test('the low-latency engine keeps a steady level close to the native one', async () => {
+  const sampleRate = 48_000;
+  const levelOf = async (engine: 'native' | 'low-latency'): Promise<number> => {
+    const context = new OfflineAudioContext(1, sampleRate / 2, sampleRate);
+    const bus = buildAudioBus(context as unknown as AudioContext, 'split', { initialEngine: engine });
+    try {
+      await bus.ready;
+      const tone = context.createOscillator();
+      tone.frequency.value = 440;
+      const level = context.createGain();
+      level.gain.value = 0.5;
+      tone.connect(level).connect(bus.keyMixer);
+      tone.start(0);
+      const rendered = (await context.startRendering()).getChannelData(0);
+      // The RMS of the last 100 ms, once both have settled.
+      const tail = rendered.subarray(rendered.length - sampleRate / 10);
+      return Math.sqrt(tail.reduce((sum, sample) => sum + sample * sample, 0) / tail.length);
+    } finally {
+      bus.dispose();
+    }
+  };
+  const native = await levelOf('native');
+  const lowLatency = await levelOf('low-latency');
+  expect(Math.abs(20 * Math.log10(lowLatency / native))).toBeLessThan(1.5);
+});

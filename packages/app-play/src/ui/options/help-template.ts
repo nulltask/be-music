@@ -621,6 +621,11 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Enabled</dt>
           <dd>(Compressor) Turns the compressor on. Applies live.</dd>
+          <dt>Engine</dt>
+          <dd>
+            (Compressor) What runs the compressor: low latency, which adds no delay, or the browser's own, which looks
+            ahead and delays the sound. Applies live.
+          </dd>
           <dt>Key</dt>
           <dd>(Stages) Whether the split compressor's key sound stage runs. Applies live.</dd>
           <dt>BGM</dt>

@@ -140,6 +140,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'loudnessNormalization', kind: 'toggle' },
         { option: 'loudnessOffsetDb', kind: 'slider' },
         { option: 'compressorEnabled', kind: 'toggle' },
+        { option: 'compressorEngine', kind: 'select' },
         {
           folder: 'compressorStages',
           title: 'Stages',
@@ -170,6 +171,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     loudnessNormalization: false,
     loudnessOffsetDb: 0,
     compressor: false,
+    compressorEngine: 'low-latency',
     compressorKey: true,
     compressorBGM: true,
     compressorMaster: true,

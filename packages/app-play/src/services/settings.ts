@@ -239,6 +239,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
     loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
     compressor: optionDefault('compressorEnabled'),
+    compressorEngine: optionDefault('compressorEngine'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
     compressorMaster: optionDefault('compressorMaster'),

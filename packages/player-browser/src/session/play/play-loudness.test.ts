@@ -44,6 +44,7 @@ function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }, withKeysoun
     tempo: 1,
     bus: {
       mode: 'split',
+      engine: 'native',
       stages: { key: true, bgm: true, master: true },
       volumes: { key: 1, bgm: 1 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,
@@ -365,6 +366,7 @@ describe('startPlayLoudnessAnalysis', () => {
       disposed: false,
       audioBus: {
         getMode: () => 'split',
+        getEngine: () => 'low-latency',
         getStageEnabled: () => true,
         getBusVolume: () => 1,
         getCompressorParams: (compressor: 'key') => DEFAULT_COMPRESSOR_PARAMS[compressor],

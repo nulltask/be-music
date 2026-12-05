@@ -31,6 +31,7 @@ import {
 import {
   sanitizeBusVolume,
   type AudioBusChannel,
+  type CompressorEngine,
   type CompressorParams,
   type CompressorStage,
   type TunableCompressor,
@@ -165,6 +166,7 @@ export class PlaySession extends PlaySessionState {
       bgm: sanitizeBusVolume(options.audioVolumes?.bgm ?? 1),
     };
     this.audioCompressorParams = { ...options.audioCompressorParams };
+    this.audioCompressorEngine = options.audioCompressorEngine ?? 'low-latency';
   }
 
   /**
@@ -530,6 +532,15 @@ export class PlaySession extends PlaySessionState {
     if (this.audioBus && this.audioBus.getMode() !== 'off') {
       this.audioBus.setMode(mode);
     }
+  }
+
+  /**
+   * Switches the compressor engine (`'low-latency'` or `'native'`). Applies live to a running chart, where the sound
+   * moves by the difference in look-ahead; before the audio bus exists the choice is kept for when it is built.
+   */
+  public setAudioCompressorEngine(engine: CompressorEngine): void {
+    this.audioCompressorEngine = engine;
+    void this.audioBus?.setEngine(engine);
   }
 
   /**

@@ -231,6 +231,15 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['LR2', 'beatoraja の LR2 風のゲージの表を使います。'],
     ],
   },
+  Audio: {
+    Engine: [
+      ['Low latency', '先読みせずに圧縮し、キー音と BGM を遅らせずに鳴らします (既定)。'],
+      [
+        'Browser (look-ahead)',
+        'ブラウザ標準のコンプレッサー。ピークを先読みするため、1 段ごとに 6 ms、計 12 ms 音が遅れます。',
+      ],
+    ],
+  },
   Tempo: {
     Pitch: [
       ['Pitch follows tempo (LR2)', '音を速く、または遅く再生します。ピッチはテンポに合わせて変わります (既定)。'],

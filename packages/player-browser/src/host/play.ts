@@ -25,7 +25,13 @@ import type { Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { GameplayRecorderResult } from '../recording/gameplay-recorder.ts';
 import type { RecordingFormat, RecordingQuality } from '../recording/recording-format.ts';
-import type { AudioBusChannel, CompressorParams, CompressorStage, TunableCompressor } from '../runtime/audio-bus.ts';
+import type {
+  AudioBusChannel,
+  CompressorEngine,
+  CompressorParams,
+  CompressorStage,
+  TunableCompressor,
+} from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
@@ -223,6 +229,7 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
   setAudioCompressor(enabled: boolean): void;
   setAudioCompressorMode(mode: 'split' | 'legacy'): void;
   setAudioCompressorStageEnabled(stage: CompressorStage, enabled: boolean): void;
+  setAudioCompressorEngine(engine: CompressorEngine): void;
   setAudioCompressorParams(compressor: TunableCompressor, params: Partial<CompressorParams>): void;
   setAutoPauseOnBlur(enabled: boolean): void;
   setShowInvisibleNotes(enabled: boolean): void;
@@ -542,6 +549,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
 
   public setAudioCompressorStageEnabled(stage: CompressorStage, enabled: boolean): void {
     this.play.setAudioCompressorStageEnabled(stage, enabled);
+  }
+
+  public setAudioCompressorEngine(engine: CompressorEngine): void {
+    this.play.setAudioCompressorEngine(engine);
   }
 
   public setAudioCompressorParams(compressor: TunableCompressor, params: Partial<CompressorParams>): void {

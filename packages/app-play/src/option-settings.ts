@@ -2,7 +2,7 @@
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
 
-import { LOUDNESS_OFFSET_MAX_DB, type TunableCompressor } from '@be-music/player-browser/audio';
+import { LOUDNESS_OFFSET_MAX_DB, type CompressorEngine, type TunableCompressor } from '@be-music/player-browser/audio';
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -77,6 +77,7 @@ export interface OptionSettings {
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
   compressor: boolean;
+  compressorEngine: CompressorEngine;
   compressorKey: boolean;
   compressorBGM: boolean;
   compressorMaster: boolean;
@@ -380,6 +381,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     settings.loudnessOffsetDb = raw.loudnessOffsetDb;
   }
   assign(settings, 'compressor', booleanOf(raw.compressor));
+  assign(settings, 'compressorEngine', oneOf(raw.compressorEngine, ['low-latency', 'native'] as const));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
   assign(settings, 'compressorMaster', booleanOf(raw.compressorMaster));
@@ -736,6 +738,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
   assignState('compressor');
+  assignState('compressorEngine');
   assignState('compressorKey');
   assignState('compressorBGM');
   assignState('compressorMaster');
@@ -924,6 +927,7 @@ export function captureOptionSettings(
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
     compressor: state.compressor,
+    compressorEngine: state.compressorEngine,
     compressorKey: state.compressorKey,
     compressorBGM: state.compressorBGM,
     compressorMaster: state.compressorMaster,
