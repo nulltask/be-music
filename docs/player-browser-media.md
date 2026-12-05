@@ -48,6 +48,7 @@ The speakers play a sound some time after `AudioContext.currentTime` reaches it:
 - **Clocks**: the engine's audio session reports its output clock (`getClockState().outputSeconds`) that far behind `currentTime`, and the playfield draws on the same clock. Input stamps move with it, so a key pressed in time with the sound you hear is judged on time.
 - **Sounds**: the sounds stay scheduled on `currentTime`. A sound the engine schedules for its clock's time `t` goes out at context time `t` and is heard when the clock reads `t`. The chart starts the latency later (`chartStartDelayMs`), so its first sounds are not scheduled in the past.
 - **Holding**: the latency is read once, as the play starts, and holds for the play, so the notes never jump when the device's report changes. A changed device takes effect from the next play.
+- **Reporting**: the play passes what it measured and applied to `PlaySessionOptions.onOutputLatency` (the host API's `on.outputLatency`) as it starts. It measures with compensation off too. The **Output latency** row under the option shows the last play's value.
 
 What compensation cannot move: a keysound still sounds the latency after its key goes down, and the display's own latency (a frame or two) is not measured. **Off** keeps the clocks on `currentTime`.
 
