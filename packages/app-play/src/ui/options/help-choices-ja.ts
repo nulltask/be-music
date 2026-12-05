@@ -232,6 +232,10 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
   },
   Audio: {
+    'Latency compensation (next play)': [
+      ['Auto', '譜面が始まる前に出力遅延を測り、ノーツと判定を聴こえる音に合わせます (既定)。'],
+      ['Off', 'ノーツと判定をオーディオの時計のまま進めます。聴こえる音より出力遅延の分だけ先行します。'],
+    ],
     Engine: [
       ['Low latency', '先読みせずに圧縮し、キー音と BGM を遅らせずに鳴らします (既定)。'],
       [

@@ -172,6 +172,8 @@ export interface PlayEngineContext
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly nonstopMixer: NonstopStageMixer | undefined;
+  /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
+  readonly outputDelaySeconds: number;
   readonly replayTempo: ReplayTempo | undefined;
   readonly liveTempo: LiveTempo;
   sharedEnginePromise: Promise<unknown> | undefined;
@@ -651,6 +653,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       ...(!ctx.options.replay && ctx.options.practiceRange !== undefined
         ? { seekCrossfadeSeconds: PRACTICE_LOOP_CROSSFADE_SECONDS }
         : {}),
+      // Read as the engine's session starts, after the play-start gate has measured it.
+      getOutputDelaySeconds: () => ctx.outputDelaySeconds,
     },
     mode: ctx.options.autoPlay ? 'auto' : 'manual',
     ui: callbacks,

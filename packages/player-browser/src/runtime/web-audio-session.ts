@@ -105,6 +105,15 @@ export interface WebAudioSessionContext {
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
   chartStartDelayMs?: number;
+  /**
+   * The output latency (seconds) to compensate (`runtime/output-latency.ts`), read once as the play starts
+   * ({@link AudioSession.start}) and held for the session. The clock {@link AudioSession.getClockState} reports runs this
+   * far behind `currentTime`, on the time the speakers play, while the sounds stay scheduled on `currentTime`: a sound
+   * the engine schedules for its clock's `t` goes out at context time `t` and is heard when that clock reads `t`. The
+   * chart starts this much later ({@link AudioSession.chartStartDelayMs}), so its first sounds are not scheduled in the
+   * past. Omitted or 0: the clock is `currentTime`.
+   */
+  getOutputDelaySeconds?: () => number;
   /** Human-readable label surfaced on the engine's "Audio backend: ..." log line. Defaults to `'web-audio'`. */
   backendLabel?: string;
   /**
@@ -373,9 +382,13 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
   /** The chart second the audio clock reads now, from the last anchor at the tempo in force (paused: the context holds). */
   const chartSecondsNow = (): number | undefined =>
     anchor === undefined ? undefined : anchor.chart + (audioContext.currentTime - anchor.context) * tempo;
-  /** Re-anchors the chart at `chartSeconds` now and moves a NONSTOP chart's fades to fall where the chart now runs. */
-  const anchorChartAt = (chartSeconds: number): void => {
-    const now = audioContext.currentTime;
+  /** The output latency the clock runs behind `currentTime` (`getOutputDelaySeconds`), set as the session starts. */
+  let outputDelaySeconds = 0;
+  /**
+   * Re-anchors the chart at `chartSeconds` at context time `now` (default: `currentTime`) and moves a NONSTOP chart's
+   * fades to fall where the chart now runs.
+   */
+  const anchorChartAt = (chartSeconds: number, now = audioContext.currentTime): void => {
     anchor = { context: now, chart: chartSeconds };
     stageMixer?.retime?.(chartSeconds, (seconds) => now + (seconds - chartSeconds) / tempo);
   };
@@ -718,12 +731,17 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
         }
       : {}),
     backendLabel: context.backendLabel ?? 'web-audio',
-    chartStartDelayMs: context.chartStartDelayMs ?? 0,
+    // The engine reads it after `start`: the output latency is in it from then on.
+    get chartStartDelayMs(): number {
+      return (context.chartStartDelayMs ?? 0) + outputDelaySeconds * 1000;
+    },
     start: (): void => {
       // Defensive — repeat starts are a no-op so a host that re-invokes `start()` after pause / resume doesn't reset
       // the active-source tracking (which would lose `stopChannel` reach to in-flight LN samples).
       if (started) return;
       started = true;
+      const delay = context.getOutputDelaySeconds?.() ?? 0;
+      outputDelaySeconds = Number.isFinite(delay) && delay > 0 ? delay : 0;
       // Chart second 0 is now (after the backend's own start delay): a NONSTOP chart's fades fall from here.
       const delaySeconds = (context.chartStartDelayMs ?? 0) / 1000;
       anchorChartAt(delaySeconds > 0 ? -delaySeconds * tempo : 0);
@@ -749,13 +767,16 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
      */
     getClockState: () => {
       const chartStart = resolveChartStartContextTime();
-      const outputSeconds = Math.max(0, audioContext.currentTime - chartStart);
+      const contextSeconds = audioContext.currentTime - chartStart;
+      // The time the speakers play: `currentTime` less the output latency.
+      const outputSeconds = Math.max(0, contextSeconds - outputDelaySeconds);
       // We don't actually buffer ahead on the web (Web Audio's BufferSource handles its own scheduling), so the
       // scheduled head matches the output head. Reporting the same value lets the engine's
       // `createAudioPlaybackClockSource` short-circuit its `Math.max` between the two.
       // The write head runs ahead: the engine queues the chart's realtime sounds that early and `scheduleEventAt`
       // starts each at its due time (`WEB_AUDIO_SCHEDULE_AHEAD_SECONDS`).
-      return { outputSeconds, scheduledSeconds: outputSeconds + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS };
+      // The sounds go out on `currentTime`, so the write head is that far ahead of the output clock too.
+      return { outputSeconds, scheduledSeconds: Math.max(0, contextSeconds) + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS };
     },
     finish: async (): Promise<void> => {
       // Engine finished playback gracefully — let any tail samples ring out naturally. Drop our tracking so a
@@ -802,7 +823,8 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       playSampleEvent(event, audioContextStartSeconds);
     },
     scheduleEventAt: (event: BeMusicEvent, outputSeconds: number): void => {
-      // The output clock `getClockState` reports is the context's, from the chart's start.
+      // The output clock `getClockState` reports runs the output latency behind the context: a sound that goes out at
+      // context time `outputSeconds` is heard when that clock reads `outputSeconds`.
       const at = resolveChartStartContextTime() + outputSeconds;
       if (isDynamicVolumeEvent(event)) {
         applyDynamicVolumeEvent(event, at);
@@ -834,7 +856,8 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       forgetAllVoices();
       // The engine applies the volume changes before `seconds` again, from the chart's start values.
       dynamicGains.reset();
-      anchorChartAt(seconds);
+      // The engine's clock, on which the chart is at `seconds` now, runs the output latency behind the context.
+      anchorChartAt(seconds, audioContext.currentTime - outputDelaySeconds);
     },
     stopChannel: (channel: string): void => {
       const handle = activeByChannel.get(normalizeChannel(channel));

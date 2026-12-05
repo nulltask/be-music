@@ -254,6 +254,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
   },
   Audio: {
+    'Latency compensation (next play)': [
+      [
+        'Auto',
+        'Measures the output latency before the chart starts and moves the notes and judgment to the sound you hear (default).',
+      ],
+      ['Off', 'Keeps the notes and judgment on the audio clock, ahead of the sound by the output latency.'],
+    ],
     Engine: [
       ['Low latency', 'Compresses without looking ahead, so keysounds and BGM sound without added delay (default).'],
       [

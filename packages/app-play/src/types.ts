@@ -3,6 +3,7 @@ import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from 
 import type { DecideScene, PlayScene, ResultScene, SelectScene } from '@be-music/player-browser/host';
 import type { CompressorEngine } from '@be-music/player-browser/audio';
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
+import type { OutputLatencyCompensation } from '@be-music/player-browser/audio';
 import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
@@ -108,6 +109,12 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
    */
   loudnessNormalization: boolean;
+  /**
+   * Whether the next play runs its judge and playfield clocks behind the audio by the measured output latency
+   * (`PlaySessionOptions.outputLatencyCompensation`): `'auto'` by default, `'off'` to keep them on the audio context.
+   * Remembered with the other Options dialog settings. Takes the next play, not the one already running.
+   */
+  outputLatencyCompensation: OutputLatencyCompensation;
   /**
    * With loudness normalization on, how many dB the next play moves its target, −12 to +12 (0 by default,
    * `PlaySessionOptions.loudnessOffsetDb`). Remembered with the other Options dialog settings.

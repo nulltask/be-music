@@ -87,6 +87,14 @@ import { relabelOptions } from './labels.ts';
 import { buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
+import { describeLiveOutputLatency, describeOutputLatency } from '../../services/output-latency-status.ts';
+import {
+  createOutputLatencyMonitor,
+  type LiveOutputLatency,
+  type OutputLatencyMonitor,
+  type OutputLatencyMonitorContext,
+} from '../../services/output-latency-monitor.ts';
+import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
@@ -137,6 +145,8 @@ export interface OptionsDialogDeps {
   readonly beatorajaSkinOverridesByType: Map<number, string>;
   /** The compressor architecture every play mounts with (`?compressor=`), read once at boot. */
   readonly compressorMode: 'split' | 'legacy';
+  /** The audio service's context, whose output latency "Output latency (now)" shows while the dialog is open. */
+  readonly audioContext: () => OutputLatencyMonitorContext | undefined;
   /**
    * The player shell. "Toggle fullscreen" covers the play surface inside it (`#main`), where this menu is mounted, so
    * the site header and the site footer stay outside fullscreen.
@@ -337,6 +347,20 @@ export class OptionsDialog {
   public ghostStatusController: PaneBinding | undefined;
   /** What "Ghost status" shows. */
   public readonly ghostStatus = { text: '-' };
+  /** "Output latency (now)" (Audio): the audio service's output latency, read while the dialog is open. */
+  public outputLatencyLiveController: PaneBinding | undefined;
+  /** What "Output latency (now)" shows. */
+  public readonly outputLatencyLive = { text: describeLiveOutputLatency({ kind: 'idle' }) };
+  /** "Output latency (last play)" (Audio): what the last play measured as it started, and whether it compensated it. */
+  public outputLatencyController: PaneBinding | undefined;
+  /** What "Output latency (last play)" shows. */
+  public readonly outputLatencyStatus = { text: describeOutputLatency(undefined) };
+  /** The last play's output latency, kept to show again in another language. */
+  private lastOutputLatency: PlayOutputLatency | undefined;
+  /** The latest live reading, kept to show again in another language. */
+  private liveOutputLatency: LiveOutputLatency = { kind: 'idle' };
+  /** Reads the live output latency while the dialog is open. */
+  private outputLatencyMonitor: OutputLatencyMonitor | undefined;
   /** Whether a play runs, which disables "Ghost" with the other play options. */
   public ghostLocked = false;
   /** What the select screen knows of the bar under the cursor ({@link setGhostAvailability}). */
@@ -404,6 +428,10 @@ export class OptionsDialog {
     this.skinSettings = deps.skinSettings;
     this.beatorajaSkinOverridesByType = deps.beatorajaSkinOverridesByType;
     this.compressorMode = deps.compressorMode;
+    this.outputLatencyMonitor = createOutputLatencyMonitor({
+      getContext: deps.audioContext,
+      onChange: (latency) => this.showLiveOutputLatency(latency),
+    });
   }
   /** The play: loading behind a decide screen, or on the stage. */
   public get gameplayView(): PlayScene | undefined {
@@ -507,6 +535,9 @@ export class OptionsDialog {
       }
       // The select screen's keys change options too, so the row is read again as the dialog opens.
       if (event.expanded) this.refreshRecordConsequence();
+      // The live output latency is read only while the dialog shows it.
+      if (event.expanded) this.outputLatencyMonitor?.start();
+      else this.outputLatencyMonitor?.stop();
       this.reportExpanded?.(event.expanded);
     });
     // Closed, the keys go back to the play: left on the gear, Enter (meant to start the chart) would open it again.
@@ -561,6 +592,8 @@ export class OptionsDialog {
     onPlayerLangChange(() => {
       relabelOptions(gui, playerLang());
       this.refreshRecordConsequence();
+      this.showOutputLatency(this.lastOutputLatency);
+      this.showLiveOutputLatency(this.liveOutputLatency);
     });
     this.refreshRecordConsequence();
   }
@@ -627,6 +660,18 @@ export class OptionsDialog {
       this.deps.ghostReplayFile,
     );
     this.ghostStatusController?.refresh();
+  }
+  /** Shows the live output latency. */
+  public showLiveOutputLatency(latency: LiveOutputLatency): void {
+    this.liveOutputLatency = latency;
+    this.outputLatencyLive.text = describeLiveOutputLatency(latency);
+    this.outputLatencyLiveController?.refresh();
+  }
+  /** Shows what a play measured of the output latency as it started (`undefined`: no play yet). */
+  public showOutputLatency(latency: PlayOutputLatency | undefined): void {
+    this.lastOutputLatency = latency;
+    this.outputLatencyStatus.text = describeOutputLatency(latency);
+    this.outputLatencyController?.refresh();
   }
   /** Repaints the status row with the status line just set. */
   public refreshStatus(): void {}

@@ -139,6 +139,9 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'bgmVolume', kind: 'slider' },
         { option: 'loudnessNormalization', kind: 'toggle' },
         { option: 'loudnessOffsetDb', kind: 'slider' },
+        { option: 'outputLatencyCompensation', kind: 'select' },
+        { option: 'outputLatencyLive', kind: 'monitor' },
+        { option: 'outputLatencyStatus', kind: 'monitor' },
         { option: 'compressorEnabled', kind: 'toggle' },
         { option: 'compressorEngine', kind: 'select' },
         {
@@ -170,6 +173,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     bgmVolume: 100,
     loudnessNormalization: false,
     loudnessOffsetDb: 0,
+    outputLatencyCompensation: 'auto',
     compressor: false,
     compressorEngine: 'low-latency',
     compressorKey: true,
@@ -182,6 +186,10 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     compressorMode: 'split',
     compressorStageControllers: [],
     loudnessOffsetController: undefined as OptionRow | undefined,
+    outputLatencyController: undefined as OptionRow | undefined,
+    outputLatencyStatus: { text: '-' },
+    outputLatencyLiveController: undefined as OptionRow | undefined,
+    outputLatencyLive: { text: '-' },
     buildCompressorTuningGUI: vi.fn(),
   };
   const options = menu as unknown as OptionsDialog;

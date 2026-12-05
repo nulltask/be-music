@@ -39,6 +39,22 @@ Chart preview and gameplay use Web Audio.
 
 [Loudness normalization](./loudness-normalization.md) specifies the gain, the analysis mix, the meter, the kept measurements, the loading progress and the host API.
 
+### Output latency compensation
+
+The speakers play a sound some time after `AudioContext.currentTime` reaches it: the context's processing latency plus the device's output latency, a few milliseconds over a cable and often more than 100 ms over Bluetooth. The judge, the playfield and the BGM schedule all run on `currentTime`, so without compensation a note reaches the judgment line, and is judged on time, that long before its sound is heard.
+
+**Options → Audio → Latency compensation (next play)** (`PlaySessionOptions.outputLatencyCompensation`, `'auto'` by default) measures the latency while the play waits to start and runs the judge and playfield clocks that far behind `currentTime`:
+
+- **Measurement** (`runtime/output-latency.ts`): every 23 ms until the play-start gate, the play reads how far `currentTime` runs ahead of the time the speakers play, from `AudioContext.getOutputTimestamp()`. Before the context has a timestamp, it uses `baseLatency + outputLatency`. It takes the median of the last 64 readings, held to 0–500 ms. A browser that reports neither gets no compensation.
+- **Clocks**: the engine's audio session reports its output clock (`getClockState().outputSeconds`) that far behind `currentTime`, and the playfield draws on the same clock. Input stamps move with it, so a key pressed in time with the sound you hear is judged on time.
+- **Sounds**: the sounds stay scheduled on `currentTime`. A sound the engine schedules for its clock's time `t` goes out at context time `t` and is heard when the clock reads `t`. The chart starts the latency later (`chartStartDelayMs`), so its first sounds are not scheduled in the past.
+- **Holding**: the latency is read once, as the play starts, and holds for the play, so the notes never jump when the device's report changes. A changed device takes effect from the next play.
+- **Reporting**: the play passes what it measured and applied to `PlaySessionOptions.onOutputLatency` (the host API's `on.outputLatency`) as it starts. It measures with compensation off too. Under the option, **Output latency (last play)** shows that value, and **Output latency (now)** shows the audio service's latency, read every 50 ms while the Options dialog is open (`createOutputLatencySampler` and `readOutputLatencySeconds` from `@be-music/player-browser/audio`). The live value is for display only: it never changes a running play.
+
+What compensation cannot move: a keysound still sounds the latency after its key goes down, and the display's own latency (a frame or two) is not measured. **Off** keeps the clocks on `currentTime`.
+
+Neither LR2 nor beatoraja compensates the output latency: both play through low-latency native audio. Be-Music adds it for the browser's audio path. Replays record inputs on chart time after compensation, so re-judging a replay does not depend on the latency.
+
 ### BGA rendering
 
 BGA events can reference still images and video.
