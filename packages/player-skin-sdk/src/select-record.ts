@@ -50,15 +50,18 @@ export const CLEAR_LAMP_COLORS: Readonly<Record<BeMusicClearLamp, number>> = {
   MAX: 0xffffff,
 };
 
-/** How long one FAILED blink takes, on and off (LR2's select bar flashes a FAILED lamp). */
-export const FAILED_LAMP_BLINK_MS = 500;
+/** How long one flicker of a lit lamp takes, flashing and back: fast enough to read as a lamp flickering, not pulsing. */
+export const CLEAR_LAMP_FLICKER_MS = 100;
+/** How far a flickering lamp's flash washes its colour towards white (0 none, 1 white). */
+const CLEAR_LAMP_FLASH_WASH = 0.5;
 /** How long a FULL COMBO (and better) lamp takes to cycle once through the hues. */
 export const FULL_COMBO_LAMP_CYCLE_MS = 2000;
 
 /**
- * A lamp's light at `nowMs`: FAILED blinks (full, then dim, every {@link FAILED_LAMP_BLINK_MS}), FULL COMBO and better
- * cycle through the hues once every {@link FULL_COMBO_LAMP_CYCLE_MS} (`phase` 0..1 offsets a bar's cycle so a column of
- * them ripples), and the rest hold their {@link CLEAR_LAMP_COLORS}. `NO_PLAY` is not lit (`alpha` 0).
+ * A lamp's light at `nowMs`: every lit lamp flickers at full brightness, flashing towards white for half of each
+ * {@link CLEAR_LAMP_FLICKER_MS}, as LR2 and beatoraja select bars flicker their lamps. FULL COMBO and better also cycle
+ * through the hues once every {@link FULL_COMBO_LAMP_CYCLE_MS} (`phase` 0..1 offsets a bar's cycle so a column of them
+ * ripples), and the rest flicker on their {@link CLEAR_LAMP_COLORS}. `NO_PLAY` is not lit (`alpha` 0).
  */
 export function resolveClearLampLight(
   lamp: BeMusicClearLamp,
@@ -66,17 +69,20 @@ export function resolveClearLampLight(
   phase = 0,
 ): { color: number; alpha: number } {
   if (lamp === 'NO_PLAY') return { color: CLEAR_LAMP_COLORS.NO_PLAY, alpha: 0 };
-  if (lamp === 'FAILED') {
-    const on = Math.floor(Math.max(0, nowMs) / FAILED_LAMP_BLINK_MS) % 2 === 0;
-    return { color: CLEAR_LAMP_COLORS.FAILED, alpha: on ? 1 : 0.35 };
-  }
+  let color = CLEAR_LAMP_COLORS[lamp];
   if (lamp === 'FULL_COMBO' || lamp === 'PERFECT' || lamp === 'MAX') {
     const turn = (((nowMs / FULL_COMBO_LAMP_CYCLE_MS + phase) % 1) + 1) % 1;
     // PERFECT and MAX wash the hues towards white, as the brighter lamps.
     const saturation = lamp === 'FULL_COMBO' ? 0.55 : lamp === 'PERFECT' ? 0.32 : 0.16;
-    return { color: hsvColor(turn, saturation, 1), alpha: 1 };
+    color = hsvColor(turn, saturation, 1);
   }
-  return { color: CLEAR_LAMP_COLORS[lamp], alpha: 1 };
+  const flash = Math.floor(Math.max(0, nowMs) / (CLEAR_LAMP_FLICKER_MS / 2)) % 2 === 0;
+  return { color: flash ? washTowardsWhite(color, CLEAR_LAMP_FLASH_WASH) : color, alpha: 1 };
+}
+
+function washTowardsWhite(color: number, amount: number): number {
+  const wash = (channel: number) => Math.round(channel + (255 - channel) * amount);
+  return (wash((color >> 16) & 255) << 16) | (wash((color >> 8) & 255) << 8) | wash(color & 255);
 }
 
 /** The player's best record on a chart as a select screen shows it. */
