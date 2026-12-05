@@ -76,7 +76,7 @@ describe('resolveClearLampLight', () => {
   it('flickers every lit lamp at full brightness, flashing towards white', () => {
     const flash = CLEAR_LAMP_FLICKER_MS / 2;
     const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, color & 255];
-    for (const lamp of ['FAILED', 'EASY', 'HARD'] as const) {
+    for (const lamp of ['FAILED', 'EASY', 'NORMAL'] as const) {
       expect(resolveClearLampLight(lamp, flash)).toEqual({ color: CLEAR_LAMP_COLORS[lamp], alpha: 1 });
       const lit = resolveClearLampLight(lamp, 0);
       expect(lit.alpha).toBe(1);
@@ -87,6 +87,19 @@ describe('resolveClearLampLight', () => {
     }
     expect(resolveClearLampLight('EASY', 0).color).not.toBe(CLEAR_LAMP_COLORS.EASY);
     expect(resolveClearLampLight('FAILED', -flash).alpha).toBe(1);
+  });
+
+  it('flickers every lit lamp visibly, the near-white HARD and MAX included', () => {
+    const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, color & 255];
+    const distance = (a: number, b: number) =>
+      Math.max(...channels(a).map((channel, i) => Math.abs(channel - channels(b)[i]!)));
+    for (const lamp of CLEAR_LAMPS) {
+      if (lamp === 'NO_PLAY') continue;
+      const flash = resolveClearLampLight(lamp, 0);
+      const between = resolveClearLampLight(lamp, CLEAR_LAMP_FLICKER_MS / 2);
+      expect([flash.alpha, between.alpha]).toEqual([1, 1]);
+      expect(distance(flash.color, between.color), lamp).toBeGreaterThanOrEqual(40);
+    }
   });
 
   it('cycles FULL COMBO through the hues, offset by phase', () => {

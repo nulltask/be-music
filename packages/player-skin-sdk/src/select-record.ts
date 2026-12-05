@@ -56,12 +56,20 @@ export const CLEAR_LAMP_FLICKER_MS = 100;
 const CLEAR_LAMP_FLASH_WASH = 0.5;
 /** How long a FULL COMBO (and better) lamp takes to cycle once through the hues. */
 export const FULL_COMBO_LAMP_CYCLE_MS = 2000;
+/**
+ * The ice-blue tint a HARD lamp takes between flashes. Its white light barely changes when washed towards white, so the
+ * flicker shows as a change of tint instead, at full brightness.
+ */
+const HARD_LAMP_TINT = 0xb4d2ff;
+/** How saturated a MAX lamp's hues run between flashes, for the same reason: as deep as PERFECT's, never darker. */
+const MAX_LAMP_TINT_SATURATION = 0.32;
 
 /**
  * A lamp's light at `nowMs`: every lit lamp flickers at full brightness, flashing towards white for half of each
  * {@link CLEAR_LAMP_FLICKER_MS}, as LR2 and beatoraja select bars flicker their lamps. FULL COMBO and better also cycle
  * through the hues once every {@link FULL_COMBO_LAMP_CYCLE_MS} (`phase` 0..1 offsets a bar's cycle so a column of them
- * ripples), and the rest flicker on their {@link CLEAR_LAMP_COLORS}. `NO_PLAY` is not lit (`alpha` 0).
+ * ripples), and the rest flicker on their {@link CLEAR_LAMP_COLORS}. The near-white HARD and MAX lamps take a deeper
+ * tint between flashes so their flicker shows. `NO_PLAY` is not lit (`alpha` 0).
  */
 export function resolveClearLampLight(
   lamp: BeMusicClearLamp,
@@ -69,14 +77,16 @@ export function resolveClearLampLight(
   phase = 0,
 ): { color: number; alpha: number } {
   if (lamp === 'NO_PLAY') return { color: CLEAR_LAMP_COLORS.NO_PLAY, alpha: 0 };
+  const flash = Math.floor(Math.max(0, nowMs) / (CLEAR_LAMP_FLICKER_MS / 2)) % 2 === 0;
   let color = CLEAR_LAMP_COLORS[lamp];
+  if (lamp === 'HARD' && !flash) color = HARD_LAMP_TINT;
   if (lamp === 'FULL_COMBO' || lamp === 'PERFECT' || lamp === 'MAX') {
     const turn = (((nowMs / FULL_COMBO_LAMP_CYCLE_MS + phase) % 1) + 1) % 1;
     // PERFECT and MAX wash the hues towards white, as the brighter lamps.
-    const saturation = lamp === 'FULL_COMBO' ? 0.55 : lamp === 'PERFECT' ? 0.32 : 0.16;
+    const saturation =
+      lamp === 'FULL_COMBO' ? 0.55 : lamp === 'PERFECT' ? 0.32 : flash ? 0.16 : MAX_LAMP_TINT_SATURATION;
     color = hsvColor(turn, saturation, 1);
   }
-  const flash = Math.floor(Math.max(0, nowMs) / (CLEAR_LAMP_FLICKER_MS / 2)) % 2 === 0;
   return { color: flash ? washTowardsWhite(color, CLEAR_LAMP_FLASH_WASH) : color, alpha: 1 };
 }
 
