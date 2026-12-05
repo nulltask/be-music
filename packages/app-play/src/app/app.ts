@@ -687,6 +687,7 @@ export class PlayApp {
       sceneHost: this.sceneHost,
       showFPSOverlay: (shown) => this.fpsOverlay.setShown(shown),
       silentMode: this.silentMode,
+      audioContext: () => this.audio.getContext(),
       bgaCamera: this.bgaCamera,
       leaderboard: this.leaderboard,
       library: this.library,
