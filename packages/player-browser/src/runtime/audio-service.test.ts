@@ -376,7 +376,7 @@ describe('createAudioService', () => {
     const chart = createEmptyJSON('bms');
 
     const first = service.openPlayGraph(chart, 'split', undefined, { owner: scene });
-    expect(createPlayGraph).toHaveBeenCalledWith(chart, 'split', undefined);
+    expect(createPlayGraph).toHaveBeenCalledWith(chart, 'split', undefined, { outputBuffer: undefined });
     expect(first.audioContext).toBe(opened[0]!.context.context);
     expect((first.audioBus.outputNode as unknown as FakeNode).connections).toContain(first.analyzer.input);
     const beforeClose = vi.fn();
@@ -390,7 +390,9 @@ describe('createAudioService', () => {
     expect(opened[0]!.bus.dispose).toHaveBeenCalledTimes(1);
     expect(opened[0]!.context.raw.close).toHaveBeenCalledTimes(1);
 
-    service.openPlayGraph(chart, 'off', undefined, { owner: scene });
+    service.openPlayGraph(chart, 'off', undefined, { owner: scene, outputBuffer: 'small' });
+    // The play graph's buffer reaches the graph; the system context keeps its own.
+    expect(createPlayGraph).toHaveBeenLastCalledWith(chart, 'off', undefined, { outputBuffer: 'small' });
     service.openPlayGraph(chart, 'off', undefined, { owner: other });
     service.stopOwned(scene);
     expect(opened[1]!.context.raw.close).toHaveBeenCalledTimes(1);
