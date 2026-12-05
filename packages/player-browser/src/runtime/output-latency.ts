@@ -83,7 +83,7 @@ export interface OutputLatencySampler {
 }
 
 /** Creates an {@link OutputLatencySampler}. */
-export function createOutputLatencySampler(capacity = OUTPUT_LATENCY_SAMPLE_CAPACITY): OutputLatencySampler {
+export function createOutputLatencySampler(capacity: number = OUTPUT_LATENCY_SAMPLE_CAPACITY): OutputLatencySampler {
   const readings: number[] = [];
   return {
     add(reading) {
