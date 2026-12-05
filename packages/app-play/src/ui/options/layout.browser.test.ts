@@ -139,6 +139,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
         { option: 'bgmVolume', kind: 'slider' },
         { option: 'loudnessNormalization', kind: 'toggle' },
         { option: 'loudnessOffsetDb', kind: 'slider' },
+        { option: 'outputLatencyCompensation', kind: 'select' },
         { option: 'compressorEnabled', kind: 'toggle' },
         {
           folder: 'compressorStages',
@@ -169,6 +170,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
     bgmVolume: 100,
     loudnessNormalization: false,
     loudnessOffsetDb: 0,
+    outputLatencyCompensation: 'auto',
     compressor: false,
     compressorKey: true,
     compressorBGM: true,

@@ -352,6 +352,12 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['Hide', 'AUTO SCRATCH が演奏するスクラッチのレーンにノーツを表示しません。キービームとボムは表示します。'],
     ],
   },
+  Audio: {
+    'Latency compensation (next play)': [
+      ['Auto', '譜面が始まる前に出力遅延を測り、ノーツと判定を聴こえる音に合わせます (既定)。'],
+      ['Off', 'ノーツと判定をオーディオの時計のまま進めます。聴こえる音より出力遅延の分だけ先行します。'],
+    ],
+  },
   'Key config': {
     'Built-in skin controls': [
       ['LR2', '内蔵スキンの画面が LR2 のキー操作に従います (既定)。'],
