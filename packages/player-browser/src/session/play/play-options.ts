@@ -382,11 +382,12 @@ export interface PlaySessionOptions {
    */
   loudnessNormalization?: boolean;
   /**
-   * Whether the play compensates the audio output latency (`runtime/output-latency.ts`; `'auto'` when omitted). `'auto'`
+   * Whether the play compensates the audio output latency (`runtime/output-latency.ts`; `'off'` when omitted). `'auto'`
    * reads the latency while the play waits to start and runs the judge and playfield clocks that far behind the audio
    * context, so a note reaches the judgment line and is judged on time when its sound is heard; the latency then holds
    * for the play. Keysounds still sound that long after the key goes down: no clock can move that. `'off'` runs the
-   * clocks on the audio context.
+   * clocks on the audio context, as LR2 and beatoraja do: notes and judgment run ahead of the sound by the latency, while
+   * keysounds stay in time with the BGM.
    */
   outputLatencyCompensation?: OutputLatencyCompensation;
   /**

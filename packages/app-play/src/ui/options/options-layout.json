@@ -328,7 +328,7 @@
             { "option": "silentModeNote", "kind": "monitor" },
             { "option": "loudnessNormalization", "kind": "toggle", "default": false },
             { "option": "loudnessOffsetDb", "kind": "slider", "default": 0 },
-            { "option": "outputLatencyCompensation", "kind": "select", "default": "auto" },
+            { "option": "outputLatencyCompensation", "kind": "select", "default": "off" },
             { "option": "outputLatencyLive", "kind": "monitor" },
             { "option": "outputLatencyStatus", "kind": "monitor" },
             {

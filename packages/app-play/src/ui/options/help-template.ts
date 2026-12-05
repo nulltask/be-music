@@ -618,11 +618,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Latency compensation (next play)</dt>
           <dd>
             Speakers and headphones play each sound some time after the browser renders it: a few milliseconds over a
-            cable, often more than 100 over Bluetooth. With <strong>Auto</strong>, the play measures this output latency
-            before the chart starts and runs the notes and judgment that far behind, so a note reaches the judgment line
-            and is judged on time when its sound is heard. Keysounds still sound that long after the key goes down. The
-            latency is measured once per play, and only where the browser reports it. With <strong>Off</strong>, notes
-            and judgment run ahead of the sound by the latency, as in earlier versions.
+            cable, often more than 100 over Bluetooth. With <strong>Off</strong> (the default, as in LR2 and beatoraja),
+            notes and judgment run ahead of the sound by the latency, and your keysounds stay in time with the BGM. With
+            <strong>Auto</strong>, the play measures this output latency before the chart starts and runs the notes and
+            judgment that far behind, so a note reaches the judgment line and is judged on time when its sound is heard.
+            Keysounds still sound that long after the key goes down, so they fall behind the BGM. The latency is
+            measured once per play, and only where the browser reports it.
           </dd>
           <dt>Output latency (now)</dt>
           <dd>
