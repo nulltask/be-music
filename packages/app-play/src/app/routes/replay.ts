@@ -178,7 +178,7 @@ export class ReplayRoute {
   /**
    * Parses a dropped course replay and plays it back as its course, as LR2 and beatoraja replay a course: only when every
    * stage's chart is loaded (matched by the hashes the log records), else the missing charts are listed and nothing
-   * starts. The log's source does not matter here: a course replay from elsewhere (the Leaderboard) plays the same way
+   * starts. The log's source does not matter here: a course replay from elsewhere (the Scoreboard) plays the same way
    * through {@link startCourseReplayFromLog}.
    */
   public async startCourseReplayFromFile(file: Pick<BrowserDroppedFile, 'text'>): Promise<void> {

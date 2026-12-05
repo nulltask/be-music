@@ -12,7 +12,7 @@
   - [音量の正規化](#音量の正規化)
   - [BGA の描画](#bga-の描画)
   - [録画とリザルト](#録画とリザルト)
-  - [Leaderboard への送信](#leaderboard-への送信)
+  - [Scoreboard への送信](#scoreboard-への送信)
   - [BGA 動画の transcode](#bga-動画の-transcode)
   - [BGA カメラ](#bga-カメラ)
   - [オーディオサービス](#オーディオサービス)
@@ -79,22 +79,22 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 - **毎回プレイを録画** をオンにすると、プレイごとに MP4 または WebM を自動でダウンロードします。**録画のリザルト表示時間（秒）** で、演出後からフェードアウトの終わりまでの時間を指定します。既定は 3 秒です。0 秒にすると、演出が終わった時点で録画を終了します。保存が終わるまで画面にはリザルトが残ります。Native スキンで録画するときは、プレイ画面とリザルト画面に Synesthesia が適用されます。
 - リプレイの記録・ダウンロード・再生は [リプレイ仕様](./replay.ja.md) を参照してください。
 
-### Leaderboard への送信
+### Scoreboard への送信
 
-手動プレイの結果を送るには、Options の Leaderboard で「Submit to Leaderboard」をオンにします。既定ではオフです。リプレイの自動保存と同じく、プレイ開始時の設定が適用されます。送信にはログインが必要で、ゲストアカウントも使えます。
+手動プレイの結果を送るには、Options の Scoreboard で「Submit to Scoreboard」をオンにします。既定ではオフです。リプレイの自動保存と同じく、プレイ開始時の設定が適用されます。送信にはログインが必要で、ゲストアカウントも使えます。
 
 送信するプレイは「Submit when」で選びます。この設定もプレイ開始時に確定します。
 
 - 「EX-SCORE improves (first play always)」が既定です。開始時に、その譜面と判定ルールの自己ベストを `be-music.chart-best-records` から読みます。EX-SCORE の記録がない初回と、自己ベストを上回ったプレイを送ります。
 - 「Always」では、送信条件を満たすプレイをすべて送ります。
 
-コースは EX-SCORE 以外の指標も順位に使い、送信回数も少ないため、この設定による絞り込みの対象外です。`leaderboard-submit-rule.ts` の `shouldSubmitPlay` が送信の要否を決め、送った結果の表示は Leaderboard が決めます。送信を見送った場合はステータス行に表示します。
+コースは EX-SCORE 以外の指標も順位に使い、送信回数も少ないため、この設定による絞り込みの対象外です。`scoreboard-submit-rule.ts` の `shouldSubmitPlay` が送信の要否を決め、送った結果の表示は Scoreboard が決めます。送信を見送った場合はステータス行に表示します。
 
-リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Leaderboard 仕様](./leaderboard.ja.md)
+リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Scoreboard 仕様](./scoreboard.ja.md)
 
-デプロイ先の Worker は `/api/*` と `/leaderboard/*` を Service Binding 経由で Leaderboard の Worker に転送します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-leaderboard run dev` で起動したローカルの Leaderboard か、`LEADERBOARD_DEV_ORIGIN` で指定した先にプロキシします。
+デプロイ先の Worker は `/api/*` と `/scoreboard/*` を Service Binding 経由で Scoreboard の Worker に転送します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 
-ゲストアカウントを引き継ぐには Options → Leaderboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
+ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
 
 ### BGA 動画の transcode
 

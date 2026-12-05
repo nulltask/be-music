@@ -39,7 +39,7 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer).not.toContain('>Play</a>');
   expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
   expect(footer).toContain('href="https://be-music.app/account">Accounts</a>');
-  expect(footer).toContain('href="https://leaderboard.be-music.app/">Leaderboard</a>');
+  expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
   expect(footer).toContain('© 2026 nulltask · MIT License');
   // Build line on the left, service links in the centre, copyright on the right.
   expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
@@ -48,7 +48,7 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer).not.toContain('data-public-beta-notice');
   const dropCard = pageHTML.slice(
     pageHTML.indexOf('class="card drop-card'),
-    pageHTML.indexOf('id="leaderboard-sign-in"'),
+    pageHTML.indexOf('id="scoreboard-sign-in"'),
   );
   expect(dropCard).toContain(
     '<p data-public-beta-notice="en" lang="en">Public Beta. Data may be deleted without notice.</p>',

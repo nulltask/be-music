@@ -172,7 +172,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     now: () => ENDED_AT,
     random: () => 0.5,
     replayAutoSave: { saveCourse: vi.fn<CourseRouteDeps['replayAutoSave']['saveCourse']>() },
-    leaderboard: { maybeSubmitCourse: vi.fn<CourseRouteDeps['leaderboard']['maybeSubmitCourse']>() },
+    scoreboard: { maybeSubmitCourse: vi.fn<CourseRouteDeps['scoreboard']['maybeSubmitCourse']>() },
     familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
     replayRecorder: { name: 'be-music-web' },
     selectNavigation: () => AT_COURSE_BAR,
@@ -442,7 +442,7 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(h.deps.records.recordCourseResult.mock.calls[0]![0]?.key).toMatch(/^lr2:course:grade:/);
     // `Dan` names no dan rank, so the run certifies none.
     expect(h.deps.records.recordDanRank).toHaveBeenCalledWith(undefined);
-    expect(h.deps.leaderboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, active.run.stages);
+    expect(h.deps.scoreboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, active.run.stages);
     const [data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', chart: { title: 'Dan' }, cleared: true });
     expect(mode.course).toMatchObject({ title: 'Dan' });
@@ -525,7 +525,7 @@ test('a practice course shows its summed result without recording, ranking or au
   expect(h.deps.showResult.mock.calls[0]?.[1].courseLog).toBeUndefined();
   expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
   expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
-  expect(h.deps.leaderboard.maybeSubmitCourse).not.toHaveBeenCalled();
+  expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
 });
 
 describe('CourseRoute kept draws', () => {
@@ -637,7 +637,7 @@ describe('CourseRoute: a course replay', () => {
     // A replay keeps no course record, saves no replay and ranks nothing.
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmitCourse).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
   });
 
   test('a stage the recorded run gave up and ended on ends the playback there, as given up', async () => {

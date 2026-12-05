@@ -24,7 +24,7 @@
 - [コースと段位認定](course.ja.md)
 - [ブラウザー検証](player-browser.ja.md#ブラウザー検証)
 - [Be-Music Fingerprint 仕様](fingerprint-spec.ja.md)
-- [Leaderboard 仕様](leaderboard.ja.md)
+- [Scoreboard 仕様](scoreboard.ja.md)
 - [サービスと環境](services.ja.md)
 - [LR2 skin 実装メモ](lr2-skin.ja.md)
 - [beatoraja skin 実装メモ](beatoraja-skin.ja.md)

@@ -8,7 +8,7 @@ export const OPTIONS_HELP_JA = html`
     <ul class="help-list">
       <li>
         右上の <strong>Settings</strong> ボタン (歯車) で Options が開きます。タブごとに Play、View、Keys、Skin、
-        Audio、Library、Leaderboard、Advanced の設定がまとまっています。Play options と View
+        Audio、Library、Scoreboard、Advanced の設定がまとまっています。Play options と View
         は項目が多いのでページに分かれています。各項目の横の <strong>?</strong> にカーソルを合わせると説明が出ます。
       </li>
       <li>
@@ -37,7 +37,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Record kept</dt>
         <dd>
           選んだオプションでプレイしたときに残る記録です。スコア・ランプ・プレイ回数のすべて、アシストのオプションが
-          オンならランプとプレイ回数のみ、または何も残りません。原因のオプションと Leaderboard のボードも示します。
+          オンならランプとプレイ回数のみ、または何も残りません。原因のオプションと Scoreboard のボードも示します。
           譜面を実際に変えたときだけアシストになるオプションは、条件付きの文で示します。
         </dd>
         <dt>Auto play</dt>
@@ -232,7 +232,7 @@ export const OPTIONS_HELP_JA = html`
           その小節を試聴し、Shift
           を押しながら押すかドラッグすると連続した小節を選べます。「練習を始める」を押すと、選んだ小節を Esc
           を押すまで繰り返します
-          (小節を選ばなければ譜面全体)。下の設定もダイアログで変えられ、「練習せずに遊ぶ」では今回は通常のプレイになります。練習のプレイはリプレイも記録も残さず、Leaderboard
+          (小節を選ばなければ譜面全体)。下の設定もダイアログで変えられ、「練習せずに遊ぶ」では今回は通常のプレイになります。練習のプレイはリプレイも記録も残さず、Scoreboard
           にも送りません。
         </dd>
         <dt>GAUGE TYPE</dt>
@@ -288,9 +288,8 @@ export const OPTIONS_HELP_JA = html`
         <dd>
           ペースメーカーが目指すスコアです。A- から MAX- までのランク境界、MAX、NEXT RANK
           (自己ベストがまだ届いていない最初のランク) から選びます。ゴーストをペースメーカーとして
-          表示しているときはゴーストが優先されます。IR のターゲットはその譜面の Leaderboard ランキングを読みます。IR
-          NEXT は自分より指定の順位だけ上、IR RANK はその順位、IR RANK TOP
-          は上位からその割合の位置です。プレイが始まって
+          表示しているときはゴーストが優先されます。IR のターゲットはその譜面の Scoreboard ランキングを読みます。IR NEXT
+          は自分より指定の順位だけ上、IR RANK はその順位、IR RANK TOP は上位からその割合の位置です。プレイが始まって
           少ししてから表示され、ランキングのない譜面では表示されません。SCORE RATE は下の割合です。
           プレイ中にも切り替えられます。
         </dd>
@@ -298,7 +297,7 @@ export const OPTIONS_HELP_JA = html`
         <dd>SCORE RATE のターゲットが目指す、最大スコアに対する割合。プレイ中にも変えられます。</dd>
         <dt>Ghost</dt>
         <dd>
-          記録されたプレイを自分のプレイと一緒に見せます。自己ベスト、リプレイスロット、Leaderboard の 1
+          記録されたプレイを自分のプレイと一緒に見せます。自己ベスト、リプレイスロット、Scoreboard の 1
           位、リプレイファイルから選びます。OFF なら見せません。
         </dd>
         <dt>Ghost mode</dt>
@@ -695,7 +694,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Record device names in replays</dt>
         <dd>
           既定はオフです。オンにすると、ブラウザが報告するコントローラーの名前 (多くはベンダー ID と製品 ID を含みます)
-          もリプレイに記録します。キーボードとタッチには名前がありません。名前はリプレイと一緒に、Leaderboard
+          もリプレイに記録します。キーボードとタッチには名前がありません。名前はリプレイと一緒に、Scoreboard
           への送信にも含まれます。判定には使いません。
         </dd>
         <dt>Local data…</dt>
@@ -764,10 +763,10 @@ export const OPTIONS_HELP_JA = html`
       </dl>
     </section>
     <section class="help-menu-folder">
-      <h4 class="help-menu-folder-title">Leaderboard</h4>
+      <h4 class="help-menu-folder-title">Scoreboard</h4>
       <dl class="help-menu-items">
-        <dt>Submit to Leaderboard</dt>
-        <dd>プレイが終わるたびに Leaderboard へ送ります (既定はオフ)。</dd>
+        <dt>Submit to Scoreboard</dt>
+        <dd>プレイが終わるたびに Scoreboard へ送ります (既定はオフ)。</dd>
         <dt>Submit when</dt>
         <dd>
           その譜面の自己ベスト EX-SCORE を超えたプレイだけ (初回は必ず、既定)

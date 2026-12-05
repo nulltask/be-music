@@ -15,7 +15,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   Skin: 'スキン',
   Audio: 'サウンド',
   Library: 'ライブラリ',
-  Leaderboard: 'Leaderboard',
+  Scoreboard: 'Scoreboard',
   Advanced: '詳細',
   'Judge & gauge': '判定とゲージ',
   Arrangement: '配置',
@@ -290,8 +290,8 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   High: '高',
   'Very high': '最高',
   '📸 Screenshot': '📸 スクリーンショット',
-  // Leaderboard
-  'Submit to Leaderboard': 'Leaderboard に送信',
+  // Scoreboard
+  'Submit to Scoreboard': 'Scoreboard に送信',
   'Submit when': '送信する条件',
   'EX-SCORE improves (first play always)': 'EX-SCORE 更新時 (初回は必ず)',
   Always: '毎回',

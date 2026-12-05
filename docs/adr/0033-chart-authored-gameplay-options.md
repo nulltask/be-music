@@ -21,7 +21,7 @@ nanasigroove lets a chart's initial `#OPTION` force `774:RANDOM_*` (MIRROR, RAND
 | `HELLJUDGE`             | Every judge window (PGREAT to BAD, notes and long-note ends) at half its width, rounded to whole microseconds; the empty-POOR window is unchanged                                                                                                        |
 | `ADDMINE`               | The existing ADD_RANDOM mine modifier: a mine at each blank cell with an independent draw above 0.9                                                                                                                                                      |
 
-**Precedence.** The chart's option replaces the player's choice of the same item: its arrangement replaces both sides' lane options, and ADDMINE replaces the mine option. A course's lane lock (`grade`, `grade_mirror`) does not suppress the chart either; the Leaderboard's course check accepts a stage whose chart forced its arrangement. The judge modifiers compose with a course's `no_good` / `no_great` constraint, the stricter collapse winning, after HELLJUDGE halves the windows. NONSTOP does not apply them: one stitched play runs one ruleset and one arrangement, so each stage's declarations are diagnosed as `unsupported-option` with the stage.
+**Precedence.** The chart's option replaces the player's choice of the same item: its arrangement replaces both sides' lane options, and ADDMINE replaces the mine option. A course's lane lock (`grade`, `grade_mirror`) does not suppress the chart either; the Scoreboard's course check accepts a stage whose chart forced its arrangement. The judge modifiers compose with a course's `no_good` / `no_great` constraint, the stricter collapse winning, after HELLJUDGE halves the windows. NONSTOP does not apply them: one stitched play runs one ruleset and one arrangement, so each stage's declarations are diagnosed as `unsupported-option` with the stage.
 
 **Where they run.** The judge modifiers are part of `resolveRuleset` (`chartJudge`), which the live engine and the replay simulator share, so the server's re-simulation reproduces them. The browser host applies the arrangement and ADDMINE while preparing the chart (`applyChartPlayOptions`), before the notes go to the engine. The terminal has no lane or mine options, so it applies only the judge modifiers.
 
@@ -31,9 +31,9 @@ nanasigroove lets a chart's initial `#OPTION` force `774:RANDOM_*` (MIRROR, RAND
 
 ## Consequences
 
-Charts that force these options play as their author staged them, deterministically on replay and on the server. Lamps and rankings of such a chart compare plays under the same compulsory options. Two limits remain. A Leaderboard that cannot read the chart trusts the recorded program, so a log could strip or add it. And `NOTES_*`, NONSTOP application and terminal arrangements are not implemented.
+Charts that force these options play as their author staged them, deterministically on replay and on the server. Lamps and rankings of such a chart compare plays under the same compulsory options. Two limits remain. A Scoreboard that cannot read the chart trusts the recorded program, so a log could strip or add it. And `NOTES_*`, NONSTOP application and terminal arrangements are not implemented.
 
-[ADR 0035](./0035-chart-authored-notes-options.md) later implemented `NOTES_*` and the terminal's arrangement and ADDMINE, and the Leaderboard now checks the recorded program against the chart's fingerprint documents.
+[ADR 0035](./0035-chart-authored-notes-options.md) later implemented `NOTES_*` and the terminal's arrangement and ADDMINE, and the Scoreboard now checks the recorded program against the chart's fingerprint documents.
 
 ## Amendment: nanasigroove's own readings (#1177, #1185)
 

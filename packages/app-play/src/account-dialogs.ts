@@ -5,8 +5,8 @@ import type { BeMusicStatusElement } from '@be-music/service-web-theme/client';
 import {
   accountProviderFromAction,
   signInWithAccountProvider,
-  signInToLeaderboard,
-  signUpForLeaderboard,
+  signInToScoreboard,
+  signUpForScoreboard,
   type AccountActionResult,
 } from './account.ts';
 import { playerLang, playerText } from './player-copy.ts';
@@ -14,7 +14,7 @@ import { playerLang, playerText } from './player-copy.ts';
 /** Which account dialog to open: sign-in, sign-up, or sign-up for the anonymous account already in this browser. */
 export type AccountDialog = 'sign-in' | 'sign-up' | 'keep';
 
-const DIALOG_IDS = { 'sign-in': '#leaderboard-sign-in', 'sign-up': '#leaderboard-sign-up' } as const;
+const DIALOG_IDS = { 'sign-in': '#scoreboard-sign-in', 'sign-up': '#scoreboard-sign-up' } as const;
 
 /** What the dialogs report back: any change to the account, and a sign-in or sign-up that went through. */
 export interface AccountDialogHandlers {
@@ -25,7 +25,7 @@ export interface AccountDialogHandlers {
 }
 
 /**
- * Wires the Leaderboard sign-in and sign-up dialogs (`#leaderboard-sign-in`, `#leaderboard-sign-up`). Returns the
+ * Wires the Scoreboard sign-in and sign-up dialogs (`#scoreboard-sign-in`, `#scoreboard-sign-up`). Returns the
  * function that opens one.
  */
 export function wireAccountDialogs(handlers: AccountDialogHandlers): (dialog: AccountDialog) => void {
@@ -63,7 +63,7 @@ export function wireAccountDialogs(handlers: AccountDialogHandlers): (dialog: Ac
     else if (action === 'open-sign-up') open('sign-up');
     else if (action === 'sign-in') {
       const dialog = button.closest('dialog');
-      void run(button, dialog, signInToLeaderboard, () => playerText().account.signInFailed, handlers);
+      void run(button, dialog, signInToScoreboard, () => playerText().account.signInFailed, handlers);
     } else {
       const provider = accountProviderFromAction(action);
       if (provider !== undefined) {
@@ -92,7 +92,7 @@ export function wireAccountDialogs(handlers: AccountDialogHandlers): (dialog: Ac
     void run(
       submit,
       form.closest('dialog'),
-      () => signUpForLeaderboard({ handle: text('handle'), displayName: text('displayName') }),
+      () => signUpForScoreboard({ handle: text('handle'), displayName: text('displayName') }),
       () => playerText().account.signUpFailed,
       handlers,
     );

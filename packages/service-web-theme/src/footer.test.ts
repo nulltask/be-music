@@ -20,7 +20,7 @@ describe('serviceSite', () => {
     expect(serviceSite('accounts.be-music.app')).toBe('be-music.app');
     expect(serviceSite('accounts.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('play.preview.be-music.app')).toBe('preview.be-music.app');
-    expect(serviceSite('leaderboard.be-music.app')).toBe('be-music.app');
+    expect(serviceSite('scoreboard.be-music.app')).toBe('be-music.app');
     expect(serviceSite('donate.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('PLAY.be-music.app')).toBe('be-music.app');
   });
@@ -28,7 +28,7 @@ describe('serviceSite', () => {
   test('follows a branch Preview of the preview Player and uses production elsewhere', () => {
     expect(serviceSite('feature-x-play-preview.be-music.workers.dev')).toBe('preview.be-music.app');
     expect(serviceSite('localhost')).toBe('be-music.app');
-    expect(serviceSite('leaderboard.example')).toBe('example');
+    expect(serviceSite('scoreboard.example')).toBe('example');
   });
 });
 
@@ -38,9 +38,9 @@ describe('serviceOrigins', () => {
       dashboard: 'https://be-music.app/',
       accounts: 'https://be-music.app/account',
       play: 'https://play.be-music.app/',
-      leaderboard: 'https://leaderboard.be-music.app/',
+      scoreboard: 'https://scoreboard.be-music.app/',
     });
-    expect(serviceOrigins('leaderboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
+    expect(serviceOrigins('scoreboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
     expect(serviceOrigins('localhost').dashboard).toBe('https://be-music.app/');
   });
 });
@@ -55,7 +55,7 @@ describe('renderServiceFooter', () => {
       `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/">Dashboard</a>`,
     );
     expect(html).toContain('href="https://play.preview.be-music.app/">Play</a>');
-    expect(html).toContain('href="https://leaderboard.preview.be-music.app/">Leaderboard</a>');
+    expect(html).toContain('href="https://scoreboard.preview.be-music.app/">Scoreboard</a>');
     expect(html).not.toContain('Donate');
     expect(html).toContain(`<p>${SERVICE_COPYRIGHT}</p>`);
     expect(html).toContain('<p lang="en">Public Beta. Data may be deleted without notice.</p>');
@@ -111,14 +111,14 @@ describe('renderServiceFooter', () => {
       origins: { play: 'https://play.example/?a=1&b="<' },
     });
     expect(html).toContain('href="https://play.example/?a=1&amp;b=&quot;&lt;">Play</a>');
-    expect(html).toContain('href="https://leaderboard.be-music.app/">Leaderboard</a>');
+    expect(html).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
     expect(html).toContain('<span aria-current="page">Dashboard</span>');
   });
 
   test('orders site content, copyright, and the build line', () => {
     const html = renderServiceFooter({
-      current: 'leaderboard',
-      hostname: 'leaderboard.be-music.app',
+      current: 'scoreboard',
+      hostname: 'scoreboard.be-music.app',
       navLabel: 'サービス',
       siteHTML: '<a href="/about">About</a>',
       buildInfo: { builtAt: '2026-10-20T08:00:00Z', revision: '0123456789abcdef' },
@@ -133,7 +133,7 @@ describe('renderServiceFooter', () => {
     expect(copyright).toBeLessThan(built);
     expect(html).toContain('aria-label="サービス"');
     expect(html).toContain('>01234567</code>');
-    expect(html).toContain('<span aria-current="page">Leaderboard</span>');
+    expect(html).toContain('<span aria-current="page">Scoreboard</span>');
   });
 
   test('omits an empty site row and an absent build line', () => {
@@ -146,7 +146,7 @@ describe('renderServiceFooter', () => {
 
   test('on Donate, every one of the four services is a link', () => {
     const html = renderServiceFooter({ hostname: 'donate.be-music.app' });
-    for (const label of ['Dashboard', 'Accounts', 'Play', 'Leaderboard']) {
+    for (const label of ['Dashboard', 'Accounts', 'Play', 'Scoreboard']) {
       expect(html).toContain(`>${label}</a>`);
       expect(html).not.toContain(`>${label}</span>`);
     }

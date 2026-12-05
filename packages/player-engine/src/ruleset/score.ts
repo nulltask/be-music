@@ -1,6 +1,6 @@
 /**
  * The score vocabulary: the judgment counts and scores of a play, its score rate, its DJ Rank and LR2's money score.
- * Every judge ruleset scores with it, and hosts, skins and the Leaderboard read a result with it
+ * Every judge ruleset scores with it, and hosts, skins and the Scoreboard read a result with it
  * (`@be-music/player-engine/ruleset`). The engine's running combo and the trackers that fill a summary stay in `core/scoring`.
  */
 

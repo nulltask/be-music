@@ -52,7 +52,7 @@ export function cloudflareAccountId(): string | undefined {
   return resolveCloudflareEnv('CLOUDFLARE_ACCOUNT_ID', process.env, commandArgs(), undefined);
 }
 
-/** A D1 database ID from `name`, e.g. `LEADERBOARD_D1_PREVIEW_ID`. */
+/** A D1 database ID from `name`, e.g. `SCOREBOARD_D1_PREVIEW_ID`. */
 export function d1DatabaseId(name: string, argv: readonly string[] = commandArgs()): string {
   loadCloudflareEnvFile();
   return resolveCloudflareEnv(name, process.env, argv, LOCAL_D1_DATABASE_ID);

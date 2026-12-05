@@ -34,7 +34,7 @@ import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
 import { captureOptionSettings } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseMakerService } from '../../services/course-maker.ts';
 import {
   resolveGhostStatus,
@@ -118,8 +118,8 @@ export interface OptionsDialogDeps {
   readonly showFPSOverlay: (shown: boolean) => void;
   /** "Play in silent mode": the Audio folder's checkbox and the start card's option drive it. */
   readonly silentMode: SilentModeSetting;
-  /** The Leaderboard panel, which fills its own folder. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'buildFolder'>;
+  /** The Scoreboard panel, which fills its own folder. */
+  readonly scoreboard: Pick<ScoreboardPanel, 'buildFolder'>;
   /**
    * The library service: the difficulty tables, "Load from URLs" and the Bemuse music servers add to the library through
    * it, a removed table leaves it, and "Reload folders" reads it again.
@@ -567,7 +567,7 @@ export class OptionsDialog {
     this.buildSkinFolder();
     this.buildAudioFolder();
     this.buildBGACameraFolder(this.deps.bgaCamera);
-    this.deps.leaderboard.buildFolder((id) => layout.place(id));
+    this.deps.scoreboard.buildFolder((id) => layout.place(id));
     this.buildDeveloperFolder();
     layout.installSectionResets(runtimeOptionDefaults(() => this.deps.availableLR2Themes()[0]?.name));
     // An option of the layout no code made is one this browser lacks (Play in silent mode), or a mistake.

@@ -282,13 +282,13 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
     },
-    // The deployed Worker forwards `/api/*` to the Leaderboard Worker; in development it goes to a
-    // local one (`pnpm --filter @be-music/app-leaderboard run dev`, port 8787 unless LEADERBOARD_DEV_ORIGIN says
-    // otherwise). The Host header is kept, so the Leaderboard sees this dev origin like it sees the real one.
+    // The deployed Worker forwards `/api/*` to the Scoreboard Worker; in development it goes to a
+    // local one (`pnpm --filter @be-music/app-scoreboard run dev`, port 8787 unless SCOREBOARD_DEV_ORIGIN says
+    // otherwise). The Host header is kept, so the Scoreboard sees this dev origin like it sees the real one.
     proxy: Object.fromEntries(
       ['/api'].map((prefix) => [
         prefix,
-        { target: process.env.LEADERBOARD_DEV_ORIGIN ?? 'http://localhost:8787', changeOrigin: false },
+        { target: process.env.SCOREBOARD_DEV_ORIGIN ?? 'http://localhost:8787', changeOrigin: false },
       ]),
     ),
   },

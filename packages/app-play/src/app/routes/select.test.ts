@@ -663,7 +663,7 @@ describe('the folder reload', () => {
 describe('LR2’s held keys on the select screen', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  test('key 4 held opens the chart’s ranking on the Leaderboard', async () => {
+  test('key 4 held opens the chart’s ranking on the Scoreboard', async () => {
     const open = vi.fn();
     vi.stubGlobal('window', { open });
     vi.stubGlobal('location', { hostname: 'play.be-music.app' });
@@ -671,7 +671,7 @@ describe('LR2’s held keys on the select screen', () => {
     await h.route.showSelect();
     lastMade(h).options.on.ranking!(chartEntry('a'));
     expect(open).toHaveBeenCalledWith(
-      expect.stringMatching(/^https:\/\/leaderboard\.be-music\.app\/charts\//u),
+      expect.stringMatching(/^https:\/\/scoreboard\.be-music\.app\/charts\//u),
       '_blank',
       'noopener',
     );

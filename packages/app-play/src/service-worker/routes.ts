@@ -2,7 +2,7 @@
 // and the caches it keeps. Pure, so the rules are tested in Node; `service-worker.ts` applies them.
 //
 // The worker only touches what makes the app shell start offline (with the ffmpeg core and the UI fonts). Everything dynamic goes straight to the network and
-// is never cached: the Worker's own routes (`/api/*` with sign-in, accounts, player settings and the Leaderboard API,
+// is never cached: the Worker's own routes (`/api/*` with sign-in, accounts, player settings and the Scoreboard API,
 // `/__url-load-proxy`), the embed page (`/embed/`), the archives a `?music=` / `?skin=` link loads (through the proxy or
 // cross-origin), every request that is not a GET, range requests, and cross-origin requests other than the UI fonts.
 

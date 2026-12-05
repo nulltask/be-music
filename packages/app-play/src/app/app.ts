@@ -24,8 +24,8 @@ import { downloadBlob } from '@be-music/player-browser/recording';
 import { resolveChartSource } from '@be-music/player-browser/collection';
 import { logger } from '@be-music/player-browser';
 import { BeatorajaSkinOptionsPanel, type BeatorajaSkinOptionsPanelDeps } from '../ui/beatoraja-skin-options.ts';
-import { LeaderboardPanel } from '../leaderboard-ui.ts';
-import { fetchLeaderboardRankingPage, fetchLeaderboardTopReplay } from '../leaderboard.ts';
+import { ScoreboardPanel } from '../scoreboard-ui.ts';
+import { fetchScoreboardRankingPage, fetchScoreboardTopReplay } from '../scoreboard.ts';
 import { GhostReplayFile } from '../services/ghost.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../fullscreen.ts';
 import { bindPlayerHeader, runPlayerHeaderAction, setPlayerHeaderSettingsOpen } from '../player-header.ts';
@@ -92,7 +92,7 @@ export interface PlayAppOptions {
 
 /**
  * The player's composition root: it makes the services, the scene router and the routes, and wires them to each other,
- * the Options dialog and the Leaderboard. `main.ts` makes it, installs the test hook over it and starts it.
+ * the Options dialog and the Scoreboard. `main.ts` makes it, installs the test hook over it and starts it.
  */
 export class PlayApp {
   /** The LR2 theme: every theme the drops brought, the one mounted, and its skins, BGM and system sounds. */
@@ -243,8 +243,8 @@ export class PlayApp {
    * + `controller.updateDisplay()`.
    */
   private readonly guiState: PlayerGUIState;
-  /** The Leaderboard's Options dialog folder, account chip and play submission. */
-  private readonly leaderboard = new LeaderboardPanel({
+  /** The Scoreboard's Options dialog folder, account chip and play submission. */
+  private readonly scoreboard = new ScoreboardPanel({
     // Read on use: `guiState` is initialized after this field.
     settings: () => this.guiState,
     setStatus: (text) => this.status.set(text),
@@ -446,7 +446,7 @@ export class PlayApp {
       records: this.records,
       guiState: this.guiState,
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       replayRecorder: REPLAY_RECORDER,
       testHook: this.testHook,
@@ -469,7 +469,7 @@ export class PlayApp {
       promptRandomMix: (request) => promptRandomMixConditions(request),
       promptRandomMixSave: (request) => promptRandomMixSave(request),
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       replayRecorder: REPLAY_RECORDER,
       selectNavigation: () => this.selectView?.snapshot() ?? this.lastSelectNavigation,
@@ -590,7 +590,7 @@ export class PlayApp {
       beatoraja: this.beatoraja,
       builtIn: this.builtIn,
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       audio: this.audio,
       testHook: this.testHook,
       lastPlay: () => this.playRoute.lastPlay,
@@ -617,7 +617,7 @@ export class PlayApp {
       elements,
       library: this.library,
       records: this.records,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       beatoraja: this.beatoraja,
       courses: this.courses,
@@ -630,12 +630,12 @@ export class PlayApp {
         replays: this.replaySlots.store,
         replayFile: this.ghostReplayFile,
         // The top run under the ruleset the play is judged by.
-        fetchLeaderboardTopReplay: (chartFingerprint) =>
-          fetchLeaderboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
+        fetchScoreboardTopReplay: (chartFingerprint) =>
+          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
       },
       // The ranking under the ruleset the play is judged by, as the ghost's top run is.
       fetchRankingPage: (chartFingerprint, offset, limit) =>
-        fetchLeaderboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit),
+        fetchScoreboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit),
       optionsDialog: this.optionsDialog,
       compressorMode: this.compressorMode,
       deviceProfile,
@@ -689,7 +689,7 @@ export class PlayApp {
       silentMode: this.silentMode,
       audioContext: () => this.audio.getContext(),
       bgaCamera: this.bgaCamera,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       library: this.library,
       records: this.records,
       courseMaker: this.courseMaker,
@@ -777,7 +777,7 @@ export class PlayApp {
     this.optionsDialog.buildGUI();
     bindPlayerHeader({
       toggleOptions: () => this.optionsDialog.toggle(),
-      openSignIn: () => this.leaderboard.openSignIn(),
+      openSignIn: () => this.scoreboard.openSignIn(),
     });
     this.courseMaker.start();
     // The replay slots load once; the select screen draws them again whenever they change.
@@ -999,13 +999,13 @@ export class PlayApp {
   private lockReplayOptionsForPlay(liveTempo = false, chartEntry?: LibraryChart): void {
     this.library.pauseBackgroundRefresh();
     this.replayAutoSave.latch(this.guiState.autoSaveReplay);
-    this.leaderboard.lockForPlay(chartEntry);
+    this.scoreboard.lockForPlay(chartEntry);
     this.optionsDialog.lockForPlay(liveTempo);
   }
 
   /** Re-enables the replay option controllers, and the skin controls, once no play is in flight. */
   private unlockReplayOptions(): void {
-    this.leaderboard.unlock();
+    this.scoreboard.unlock();
     this.optionsDialog.unlockAfterPlay();
   }
 

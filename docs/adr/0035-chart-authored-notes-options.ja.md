@@ -6,7 +6,7 @@
 
 [ADR 0033](./0033-chart-authored-gameplay-options.ja.md) は `774:NOTES_*` を診断のまま残しました。DOUBLE と COPY はすべてのホストが描くレーンを変え、COPY はシングルプレイの譜面をダブルプレイにします（#932）。記述は [hitkey 氏のカタログ](https://hitkey.nekokan.dyndns.info/option.htm) だけです。DOUBLE は「特殊ライン以外のノーツを倍にする」（特殊ラインはターンテーブルとフットペダル）。COPY はシングルプレイの譜面を特殊ラインを除いて左右反転し、2P 側に写します（DBM）。5 KEY の `[11..15, 16]` は 2P が `[15..11, 16]` の 10 KEY に、9 KEY は 18 KEY になります。10・14・18 KEY と OCT/FP では「何も起きない」。DBLCOPY は DOUBLE と COPY の組み合わせです。`NOTES_OFF` で解除でき、`CRAZY_OFF` では解除されません。いずれも初期指定のみで、旧 ID は `CRA-HYPER` / `CRA-CPDOUBLE` です。DOUBLE の配置規則、コースの規則、記録の規則は書かれていません。
 
-キーモードの変化は、ホストが描くスキン、記録（譜面ごと）、コース（1 コース 1 キーモード）、リプレイに及びます。また Leaderboard は譜面そのものを受け取らず Be-Music Fingerprint の文書だけを受け取り、その文書は `#OPTION` を除いていたため、`chart.chartPlayOptions` を検証できませんでした。
+キーモードの変化は、ホストが描くスキン、記録（譜面ごと）、コース（1 コース 1 キーモード）、リプレイに及びます。また Scoreboard は譜面そのものを受け取らず Be-Music Fingerprint の文書だけを受け取り、その文書は `#OPTION` を除いていたため、`chart.chartPlayOptions` を検証できませんでした。
 
 ## 決定
 
@@ -26,13 +26,13 @@
 
 **コース。** コースのキーモードは 1 つなので、コースのステージ（GRADE、EXPERT、NONSTOP）では COPY を外し、DBLCOPY は DOUBLE を残します。効果を失った指定は `unsupported-option` と診断します。そのステージは譜面の記録（ダブルプレイの譜面の記録）を更新しません（`RecordPlayKind.chartCopyLeftOut`）。NONSTOP は従来どおり、ステージのゲームプレイオプションを適用しません。
 
-**実効プログラム。** `resolveEffectiveChartPlayOptions` は、譜面の配置とコースのステージかどうかから、コンパイルしたプログラムをそのプレイで効くものに絞ります。ブラウザ、エンジン自身の譜面準備（ターミナル）、Leaderboard が共有します。リプレイは実効プログラムだけを記録します。結果はノーツに、ダブルプレイのモードは `chart.laneMode` に入っています。再生は記録した `notes` で変換し、BATTLE のリプレイと同じく 2P 側の地雷とロングノーツの配置を 1P 側から作り直します。
+**実効プログラム。** `resolveEffectiveChartPlayOptions` は、譜面の配置とコースのステージかどうかから、コンパイルしたプログラムをそのプレイで効くものに絞ります。ブラウザ、エンジン自身の譜面準備（ターミナル）、Scoreboard が共有します。リプレイは実効プログラムだけを記録します。結果はノーツに、ダブルプレイのモードは `chart.laneMode` に入っています。再生は記録した `notes` で変換し、BATTLE のリプレイと同じく 2P 側の地雷とロングノーツの配置を 1P 側から作り直します。
 
 **ターミナル。** ホストが譜面を準備しないとき、エンジン自身が譜面の配置と ADDMINE を適用します。そのためターミナルでも譜面の RANDOM・ADDMINE・NOTES が効くようになります。RANDOM の並べ替えは、移動先ごとに一様に引きます。ターミナルにはレーンオプションも記録するシードもありません。
 
 **記録。** 譜面のフリープレイには常に変換がかかるため、譜面の記録のキーモードは 1 つです。他の譜面指定と同じく、変換はアシストではありません（ADR 0031）。譜面をプレイする全員に適用されるためです。
 
-**Leaderboard。** フィンガープリントの文書は、コンパイルしたゲームプレイオプションをヘッダーの `playOptions` として持ちます（`#RANDOM` の分岐にも入ります）。オプションがなければ省きます。ゲームプレイオプションのない譜面のフィンガープリントは変わりません。ある譜面は、ノーツと判定を変えるため新しいフィンガープリントになります。投稿時、サーバーはプレイ文書（プレイのフィンガープリントで検証済み、L3）から `playOptions` と `laneMode` を読みます。それをプレイの状況に合わせて絞り、`chart.chartPlayOptions` が違うリプレイを `chart-play-options-mismatch`（422）で拒否します。NONSTOP のつなげたプレイは何も記録していなければなりません。
+**Scoreboard。** フィンガープリントの文書は、コンパイルしたゲームプレイオプションをヘッダーの `playOptions` として持ちます（`#RANDOM` の分岐にも入ります）。オプションがなければ省きます。ゲームプレイオプションのない譜面のフィンガープリントは変わりません。ある譜面は、ノーツと判定を変えるため新しいフィンガープリントになります。投稿時、サーバーはプレイ文書（プレイのフィンガープリントで検証済み、L3）から `playOptions` と `laneMode` を読みます。それをプレイの状況に合わせて絞り、`chart.chartPlayOptions` が違うリプレイを `chart-play-options-mismatch`（422）で拒否します。NONSTOP のつなげたプレイは何も記録していなければなりません。
 
 ## 結果
 
@@ -61,7 +61,7 @@ nanasigroove は 24 / 48 KEY の DOUBLE を定めていないので、そこで�
 
 **COPY** は上と同じく 1P 側を 2P に鏡写しにしますが、地雷は 1P に残します。**DBLCOPY** は先に写し、10 / 14 KEY になったダブルプレイ譜面の両サイドを倍にします。nanasigroove の COPY は 9 KEY を 18 KEY にもしますが、Be-Music には 18 KEY がないので未対応のままです。コースの規則は Be-Music のままです。
 
-**プレイヤーも選べます。** Options ダイアログの **nanasigroove** フォルダーの **NOTES** で OFF・DOUBLE・COPY・DBLCOPY を選べます。譜面自身の `774:NOTES_*` が優先します（`withPlayerChartPlayOptions`）。Leaderboard は、譜面が指定しない系統にプレイヤーの GOOD2BAD / GREAT2BAD・HELLJUDGE・NOTES を足したプログラムのリプレイを受け付け、リプレイ自身の版でプログラムを絞り込みます。
+**プレイヤーも選べます。** Options ダイアログの **nanasigroove** フォルダーの **NOTES** で OFF・DOUBLE・COPY・DBLCOPY を選べます。譜面自身の `774:NOTES_*` が優先します（`withPlayerChartPlayOptions`）。Scoreboard は、譜面が指定しない系統にプレイヤーの GOOD2BAD / GREAT2BAD・HELLJUDGE・NOTES を足したプログラムのリプレイを受け付け、リプレイ自身の版でプログラムを絞り込みます。
 
 **リプレイ。** NOTES を持つプログラムは、[ADR 0033](./0033-chart-authored-gameplay-options.ja.md) の CRAZY オプションと同じく版 3 になります。版 1・2 のプログラムは上の読み方（キーレーンのあるすべてのキーモードでの鏡のレーンへの DOUBLE、地雷も写す COPY、倍にしてから写す DBLCOPY）を保つので、既存のリプレイと記録のノートは変わりません。
 
@@ -77,6 +77,6 @@ Be-Music は `.crs` を読みません。Be-Music のコースは LR2 と beator
 
 リプレイは、プレイで使ったプログラムだけを記録していました。このプログラムは `withPlayerChartPlayOptions` が譜面の `#OPTION` とプレイヤーの選択を合わせたものです。そのため、COPY を強制する譜面と、COPY を選んだプレイヤーとが同じに見え、7 KEY 譜面をプレイヤーの COPY で遊んだプレイがその譜面の記録に入っていました。
 
-nanasigroove 1.552 のマニュアルによると、FREE モードではすべてのオプションが使え、スコアも記録されます。記録しないのは AUTO と VISUAL だけで、AUTO-SC は EASY クリア扱いです [C]。NOTES や CRAZY に制限は書かれていません。一方 Be-Music の記録は、譜面とそのキーモードごとのものです。COPY を強制する譜面の記録はダブルプレイ譜面のもので、写しを外したコースのステージはそれを更新しません（上記）。プレイヤーの COPY で写したプレイも譜面のキーモードのプレイではないので、Be-Music はそれを `no-save`（出典 `be-music`、オプション `nanasi-notes:COPY` か `nanasi-notes:DBLCOPY`）とします。ローカルの記録は残さず、Leaderboard は順位に入れずに保存します。これは nanasigroove ではなく Be-Music の規則です。プレイヤーの DOUBLE・GOOD2BAD / GREAT2BAD・HELLJUDGE は譜面のキーモードを保ち、プレイを難しくするだけなので、nanasigroove が記録するとおり普通のプレイのままです。
+nanasigroove 1.552 のマニュアルによると、FREE モードではすべてのオプションが使え、スコアも記録されます。記録しないのは AUTO と VISUAL だけで、AUTO-SC は EASY クリア扱いです [C]。NOTES や CRAZY に制限は書かれていません。一方 Be-Music の記録は、譜面とそのキーモードごとのものです。COPY を強制する譜面の記録はダブルプレイ譜面のもので、写しを外したコースのステージはそれを更新しません（上記）。プレイヤーの COPY で写したプレイも譜面のキーモードのプレイではないので、Be-Music はそれを `no-save`（出典 `be-music`、オプション `nanasi-notes:COPY` か `nanasi-notes:DBLCOPY`）とします。ローカルの記録は残さず、Scoreboard は順位に入れずに保存します。これは nanasigroove ではなく Be-Music の規則です。プレイヤーの DOUBLE・GOOD2BAD / GREAT2BAD・HELLJUDGE は譜面のキーモードを保ち、プレイを難しくするだけなので、nanasigroove が記録するとおり普通のプレイのままです。
 
-リプレイは、プレイヤーが足したオプションを `play.playerChartPlayOptions` に記録するようになりました（`playerChartPlayOptionsOf`）。効いたプログラムのうち譜面の宣言が指定していないものを、効いたとおりに記録します。そのため、プレイヤーの COPY を外したコースのステージは何も記録せず、DOUBLE だけが残った DBLCOPY は DOUBLE と記録します。どの値もプログラムの値と同じでなければなりません。Leaderboard は、このフィールドが play document の `playOptions` が宣言していないオプションをちょうど示しているかを確かめます。リプレイ形式はまだ開発用のリビジョンなので、版を上げずにこのフィールドを加えます（[ADR 0019](./0019-source-qualified-option-values.ja.md)）。プレイヤーの NOTES はまだリリースしていないので、このフィールドを欠いた以前のリプレイはありません。
+リプレイは、プレイヤーが足したオプションを `play.playerChartPlayOptions` に記録するようになりました（`playerChartPlayOptionsOf`）。効いたプログラムのうち譜面の宣言が指定していないものを、効いたとおりに記録します。そのため、プレイヤーの COPY を外したコースのステージは何も記録せず、DOUBLE だけが残った DBLCOPY は DOUBLE と記録します。どの値もプログラムの値と同じでなければなりません。Scoreboard は、このフィールドが play document の `playOptions` が宣言していないオプションをちょうど示しているかを確かめます。リプレイ形式はまだ開発用のリビジョンなので、版を上げずにこのフィールドを加えます（[ADR 0019](./0019-source-qualified-option-values.ja.md)）。プレイヤーの NOTES はまだリリースしていないので、このフィールドを欠いた以前のリプレイはありません。
