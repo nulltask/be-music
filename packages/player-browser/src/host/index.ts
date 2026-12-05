@@ -41,6 +41,7 @@ export {
 export { PlayOptionMismatchError } from '../session/play/play-option-mismatch.ts';
 export type { SkinAdjust } from '../session/play/play-options.ts';
 export type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
+export type { PlayOutputLatency } from '../runtime/output-latency.ts';
 export type {
   GhostPresentation,
   GhostPresentationMode,
