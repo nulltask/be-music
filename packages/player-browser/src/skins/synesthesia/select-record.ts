@@ -9,15 +9,12 @@ import type { SkinTextOptions } from '../pixi-kit/index.ts';
 import { drawReticle } from './draw.ts';
 import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_VOID, SYN_WHITE } from './style.ts';
 
-/** How long a lit lamp takes to breathe in and out once. */
-const LAMP_BREATH_MS = 2400;
-
 type AddText = (text: string, x: number, y: number, options?: SkinTextOptions) => Container;
 
 /**
  * The lit clear lamps of one select rebuild: white shapes and text whose tint and alpha `tick` moves every frame, so a
- * FAILED lamp blinks and a FULL COMBO lamp cycles its hues without rebuilding the chrome. Each lamp keeps the alpha the
- * rebuild left it at (a row fading past the list's edge, the launch outro) and blinks within it.
+ * lit lamp flickers and a FULL COMBO lamp cycles its hues without rebuilding the chrome. Each lamp keeps the alpha the
+ * rebuild left it at (a row fading past the list's edge, the launch outro).
  */
 export class LampLights {
   private lamps: { node: Container; lamp: BeMusicClearLamp; phase: number; base: number }[] = [];
@@ -34,7 +31,7 @@ export class LampLights {
     node.tint = light.color;
   }
 
-  /** Takes each lamp's alpha as the rebuild left it, before `tick` blinks within it. */
+  /** Takes each lamp's alpha as the rebuild left it, which `tick` keeps. */
   public settle(): void {
     for (const entry of this.lamps) entry.base = entry.node.alpha;
   }
@@ -43,15 +40,13 @@ export class LampLights {
     for (const entry of this.lamps) {
       if (entry.node.destroyed) continue;
       const light = lampLight(entry.lamp, nowMs, entry.phase, still);
-      // The lit lamps breathe gently, rippling down the list with their phase.
-      const breath = still ? 1 : 0.86 + 0.14 * Math.sin((nowMs / LAMP_BREATH_MS + entry.phase) * Math.PI * 2);
       entry.node.tint = light.color;
-      entry.node.alpha = entry.base * light.alpha * breath;
+      entry.node.alpha = entry.base * light.alpha;
     }
   }
 }
 
-/** A lamp's light, held still (its plain colour, never blinking) with effects off. */
+/** A lamp's light, held still (its plain colour, never flickering) with effects off. */
 function lampLight(lamp: BeMusicClearLamp, nowMs: number, phase: number, still: boolean) {
   return still ? { color: CLEAR_LAMP_COLORS[lamp], alpha: 1 } : resolveClearLampLight(lamp, nowMs, phase);
 }
