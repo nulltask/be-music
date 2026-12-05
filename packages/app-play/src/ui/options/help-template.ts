@@ -624,7 +624,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
             latency is measured once per play, and only where the browser reports it. With <strong>Off</strong>, notes
             and judgment run ahead of the sound by the latency, as in earlier versions.
           </dd>
-          <dt>Output latency</dt>
+          <dt>Output latency (now)</dt>
+          <dd>
+            The output latency of the current audio device, measured while this dialog is open. It changes as you switch
+            speakers or headphones. Display only: a play measures its own as it starts and keeps it for the play.
+          </dd>
+          <dt>Output latency (last play)</dt>
           <dd>
             The output latency the last play measured as it started, and whether it was compensated. It is measured with
             compensation off too, so you can see what Auto would do.
