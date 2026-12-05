@@ -84,6 +84,17 @@ describe('parseOptionSettingsDocument', () => {
     expect(offsetOf('6')).toBeUndefined();
   });
 
+  test('keeps a latency compensation of auto or off and drops anything else', () => {
+    const compensationOf = (outputLatencyCompensation: unknown) =>
+      parseOptionSettingsDocument(
+        JSON.stringify({ version: 0, updatedAt: 10, settings: { outputLatencyCompensation } }),
+      )?.settings.outputLatencyCompensation;
+    expect(compensationOf('auto')).toBe('auto');
+    expect(compensationOf('off')).toBe('off');
+    expect(compensationOf('manual')).toBeUndefined();
+    expect(compensationOf(true)).toBeUndefined();
+  });
+
   test('keeps STOP labels for a player who had BPM GUIDE on before Guide: STOP had its own switch', () => {
     const parse = (settings: Record<string, unknown>) =>
       parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings.guideStop;
@@ -192,6 +203,7 @@ describe('captureOptionSettings', () => {
       showFPS: true,
       loudnessNormalization: true,
       loudnessOffsetDb: 6,
+      outputLatencyCompensation: 'off',
       compressor: false,
       compressorKey: false,
       compressorBGM: false,

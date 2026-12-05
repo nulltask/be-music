@@ -371,6 +371,15 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['Hide', 'Draws no note on a scratch lane AUTO SCRATCH plays; its key beam and bomb still show.'],
     ],
   },
+  Audio: {
+    'Latency compensation (next play)': [
+      [
+        'Auto',
+        'Measures the output latency before the chart starts and moves the notes and judgment to the sound you hear (default).',
+      ],
+      ['Off', 'Keeps the notes and judgment on the audio clock, ahead of the sound by the output latency.'],
+    ],
+  },
   'Key config': {
     'Built-in skin controls': [
       ['LR2', "The built-in skins' screens read LR2's keys (default)."],

@@ -615,6 +615,15 @@ export const OPTIONS_HELP_TEMPLATE = html`
             raise this to keep them louder. The −3 dBTP peak ceiling and the +12 dB boost cap still apply, so a loud
             chart may come up by less. It changes no measurement, so no chart is analyzed again.
           </dd>
+          <dt>Latency compensation (next play)</dt>
+          <dd>
+            Speakers and headphones play each sound some time after the browser renders it: a few milliseconds over a
+            cable, often more than 100 over Bluetooth. With <strong>Auto</strong>, the play measures this output latency
+            before the chart starts and runs the notes and judgment that far behind, so a note reaches the judgment line
+            and is judged on time when its sound is heard. Keysounds still sound that long after the key goes down. The
+            latency is measured once per play, and only where the browser reports it. With <strong>Off</strong>, notes
+            and judgment run ahead of the sound by the latency, as in earlier versions.
+          </dd>
           <dt>Compressor</dt>
           <dd>
             Evens out loud keysounds and BGM: turn it on, pick the stages, and tune each compressor (with a reset).

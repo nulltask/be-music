@@ -1,7 +1,8 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, and the
-// Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, latency
+// compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { storeVolumes } from '../../services/settings.ts';
+import { selectBinding } from '../../pane-controls.ts';
 import {
   SILENT_MODE_STRINGS,
   mountStartSilentModeOption,
@@ -76,6 +77,13 @@ export function buildAudioFolder(this: OptionsDialog): void {
     max: LOUDNESS_OFFSET_MAX_DB,
     step: 1,
   });
+  selectBinding(
+    this.place('outputLatencyCompensation'),
+    this.guiState,
+    'outputLatencyCompensation',
+    'Latency compensation (next play)',
+    { Auto: 'auto', Off: 'off' },
+  );
   this.place('compressorEnabled')
     .addBinding(this.guiState, 'compressor', { label: 'Enabled' })
     .on('change', ({ value }) => {
