@@ -16,7 +16,7 @@ import { optionSettingsSync } from './option-settings-sync.ts';
 // (`app/app.ts`) once the UI fonts are ready, with the test hook installed over it before it starts.
 import { checkBrowserCompat } from '@be-music/player-browser/collection';
 import { PlayApp } from './app/app.ts';
-import { renderStartAccountLoading } from './leaderboard-ui.ts';
+import { renderStartAccountLoading } from './scoreboard-ui.ts';
 import { wireHelpModal, applyPlayerLanguage } from './help-modal.ts';
 import { wireInstallButton } from './install-button.ts';
 import { installDialogShortcuts } from './ui/dialog-shortcuts.ts';

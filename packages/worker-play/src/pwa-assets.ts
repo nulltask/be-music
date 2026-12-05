@@ -5,7 +5,7 @@
  * - `/sw.js` is revalidated on every update check (`no-cache`), so a deploy reaches browsers at their next start. It
  *   sits at the origin's root, so its default scope already covers the player and it needs no
  *   `Service-Worker-Allowed` header.
- * - `/manifest.webmanifest` gets the manifest media type and a short cache, like the Leaderboard's.
+ * - `/manifest.webmanifest` gets the manifest media type and a short cache, like the Scoreboard's.
  */
 const PWA_ASSET_HEADERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   '/sw.js': {

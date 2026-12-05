@@ -2,7 +2,7 @@
 
 # @be-music/worker-play
 
-Cloudflare Workers で動くプレイヤー配信用の Worker です。build した player（[`@be-music/app-play`](../app-play/README.ja.md)）を Static Assets で配信し、OIDC セッション、プレイヤーの設定、Leaderboard の API への転送、URL・メディアのプロキシを扱います。ffmpeg core を R2 から返す処理も受け持ちます。
+Cloudflare Workers で動くプレイヤー配信用の Worker です。build した player（[`@be-music/app-play`](../app-play/README.ja.md)）を Static Assets で配信し、OIDC セッション、プレイヤーの設定、Scoreboard の API への転送、URL・メディアのプロキシを扱います。ffmpeg core を R2 から返す処理も受け持ちます。
 
 [サービスと環境](../../docs/services.ja.md) を参照してください。
 

@@ -1131,14 +1131,14 @@ textarea {
 }
 
 /*
- * Leaderboard row of the start card: the submission checkbox, then the
+ * Scoreboard row of the start card: the submission checkbox, then the
  * account the plays go to with its sign-in / sign-up buttons. Only on the
  * initial card; a drag over loaded songs shows the bare drop hint.
  * `.drop` ignores the pointer (drops land on the stage), so the
  * interactive parts take it back.
  */
 /* Basecoat pads a card's sections; these line up with the rest of the card instead. */
-.start-leaderboard,
+.start-scoreboard,
 .start-audio,
 .compat-panel {
   align-self: stretch;
@@ -1148,19 +1148,19 @@ textarea {
   text-align: left;
 }
 
-.shell:not(.drop-prompt-open) .start-leaderboard,
+.shell:not(.drop-prompt-open) .start-scoreboard,
 .shell:not(.drop-prompt-open) .start-audio,
 .shell:not(.drop-prompt-open) .compat-panel {
   display: none;
 }
 
-.start-leaderboard {
+.start-scoreboard {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.start-leaderboard-row {
+.start-scoreboard-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1226,7 +1226,7 @@ textarea {
 
 /*
  * "Play in silent mode" row of the start card (Safari / iOS only): the same
- * checkbox as the Leaderboard's, with a note on what it costs underneath.
+ * checkbox as the Scoreboard's, with a note on what it costs underneath.
  */
 .start-audio {
   display: flex;
@@ -3002,7 +3002,7 @@ html.touch-first .search-input.search-inline:focus {
 .shell:not(.drop-prompt-open) .start-load-actions {
   display: none;
 }
-.start-leaderboard {
+.start-scoreboard {
   border-top: 1px solid var(--border);
   padding-top: 16px;
 }

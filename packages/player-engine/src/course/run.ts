@@ -303,7 +303,7 @@ export class CourseRun<
   /**
    * The course replay: the stages played, then every stage the run never reached, with its chart facts
    * (`resolveChartRulesetFacts`), its file hashes from the course definition and its chart fingerprint (which keys the
-   * course on the Leaderboard), all read from the chart as the course plays it.
+   * course on the Scoreboard), all read from the chart as the course plays it.
    */
   buildReplay(options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {}): BeMusicCourseReplay {
     if (this.practiceMode) throw new Error('A practice course cannot produce a replay');

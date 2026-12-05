@@ -264,7 +264,7 @@ fingerprint は **Be-Music による譜面の解釈** の上で定義します�
 - 個数や番号も含め、数値はすべて文字列です。整数は `"n"`、それ以外の有理数は分母が正の既約分数 `"p/q"` で、符号は分子に付けます（`"-3/4"`）。浮動小数点、指数表記、`+` 記号は使いません。フラグ（プレイドキュメントの `fz`、`player3`、`barLines`）は JSON の真偽値です。
 - `notes` は `(m, p, lane)`、次に `end`（ないものが先）、`ln`、`fz` の順、`mines` は `(m, p, lane, damage)` の順、`timeline` は `(m, p, type, v)` の順、`lengths` は小節の順に並べます。`lane` と `type` は文字列として比較し、数値のフィールドはテキストではなく値で並べます。差分のリストも同じように並べます。
 - 値のないフィールドは省略します（通常ノーツの `end` / `ln`、空の差分リスト）。ただし `baseBPM` と `total` は常に存在し、`null` になることがあります。
-- `playOptions` は譜面のゲームプレイオプションをコンパイルしたもの（初期宣言の `compileChartPlayOptions`。`random`・`judge`・`hellJudge`・`addMine`・`notes`）で、文字列と `true` のフラグです。宣言がなければ省略するため、その譜面の fingerprint は変わりません。chart document ではヘッダの値で、最上位は制御構文の外のオプションを、分岐の `header.playOptions` はその結果のオプション全体（なければ `{}`）を持ちます。Leaderboard はこれでリプレイの `chart.chartPlayOptions` を確認します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
+- `playOptions` は譜面のゲームプレイオプションをコンパイルしたもの（初期宣言の `compileChartPlayOptions`。`random`・`judge`・`hellJudge`・`addMine`・`notes`）で、文字列と `true` のフラグです。宣言がなければ省略するため、その譜面の fingerprint は変わりません。chart document ではヘッダの値で、最上位は制御構文の外のオプションを、分岐の `header.playOptions` はその結果のオプション全体（なければ `{}`）を持ちます。Scoreboard はこれでリプレイの `chart.chartPlayOptions` を確認します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
 - ドキュメントは JSON Canonicalization Scheme（[RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)）でシリアライズします。オブジェクトのキーはソートし、空白は入れず、UTF-8 です。
 
 ## 5. 出力とバージョン
@@ -275,7 +275,7 @@ bmfp0:<正規 JSON のバイト列の SHA-256 を小文字 16 進で表したも
 
 `bmfp0` の接頭辞はアルゴリズムのバージョンを表します。fingerprint を比べられるのは同じバージョンどうしだけです。
 
-**`bmfp0` は開発用のバージョンです。** まだ定義中で、バージョンを上げずに変わることがあるので、`bmfp0` の fingerprint が同じ値になると保証されるのは `@be-music/chart-model` の同じリリースの中だけです。これをキーにする保存先（Leaderboard など）は、定義が変わったときにデータを捨てる前提で扱います。最初の安定版の定義は `bmfp1` になります。
+**`bmfp0` は開発用のバージョンです。** まだ定義中で、バージョンを上げずに変わることがあるので、`bmfp0` の fingerprint が同じ値になると保証されるのは `@be-music/chart-model` の同じリリースの中だけです。これをキーにする保存先（Scoreboard など）は、定義が変わったときにデータを捨てる前提で扱います。最初の安定版の定義は `bmfp1` になります。
 
 **`bmfp1` 以降、既存の譜面のドキュメントを変える変更には、新しいバージョン（`bmfp2` など）が必要です。** 含めるものの変更、正規化の変更、ドキュメントのスキーマの変更、そして fingerprint が読む **パーサーや Resolved レイヤーの振る舞い** の変更（イベントの生成、`#LNOBJ` / `#LNTYPE` の対応づけ、レーンと位置ごとに 1 つの判定ノーツ、STOP と SPEED の規則、レーンの対応づけとレーン構成の判定、制御構文の意味、エンジンのフォールバック）がこれにあたります。`@be-music/chart-model` のゴールデンコーパスのテスト（`packages/chart-model/src/fingerprint-golden.test.ts`）は代表的な譜面の fingerprint を固定していて、こうした変更が気づかれずに入るのを防ぎます。安定版のバージョンでは、ゴールデン値を更新することはバージョンを上げることを意味します。
 

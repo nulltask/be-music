@@ -48,7 +48,7 @@ describe('Options dialog folder layout', () => {
       'Camera',
       'Library',
       'Capture',
-      'Leaderboard',
+      'Scoreboard',
       'Advanced',
     ]);
   });

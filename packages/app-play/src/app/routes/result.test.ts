@@ -192,7 +192,7 @@ async function harness(options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPla
     },
     builtIn: { builtInKit: BUILT_IN_KIT },
     replayAutoSave: { savePlay: vi.fn<ResultRouteDeps['replayAutoSave']['savePlay']>() },
-    leaderboard: { maybeSubmit: vi.fn<ResultRouteDeps['leaderboard']['maybeSubmit']>() },
+    scoreboard: { maybeSubmit: vi.fn<ResultRouteDeps['scoreboard']['maybeSubmit']>() },
     audio: {} as AudioService,
     testHook: { recordReplay: vi.fn(), recordResult: vi.fn() },
     lastPlay: vi.fn<ResultRouteDeps['lastPlay']>(() => options.lastPlay),
@@ -247,7 +247,7 @@ describe('ResultRoute.showResult: a single play', () => {
     expect(h.deps.testHook.recordResult).toHaveBeenCalledWith(resultFromData(data, 'single', 'built-in', 'jingle'));
     expect(h.deps.records.recordActivePlay).toHaveBeenCalledWith(recordPlayFromResult(data), data.replay);
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-    expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
   });
 
@@ -296,7 +296,7 @@ describe('ResultRoute.showResult: a single play', () => {
     expect(h.deps.testHook.recordResult).not.toHaveBeenCalled();
     expect(h.deps.records.recordActivePlay).toHaveBeenCalledOnce();
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledOnce();
-    expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledOnce();
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledOnce();
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
   });
 });
@@ -318,7 +318,7 @@ describe('ResultRoute.showResult: a course', () => {
     // No quick retry in a course, and its stages are saved and ranked as the course.
     expect(result.options.on.retry).toBeUndefined();
     expect(h.deps.replayAutoSave.savePlay).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmit).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
 
     result.options.on.continue();
     await vi.waitFor(() => expect(h.deps.courseRoute.continueCourse).toHaveBeenCalledOnce());
@@ -371,7 +371,7 @@ describe('ResultRoute.showResult: a course', () => {
     shown(h).options.on.retry!();
     await vi.waitFor(() => expect(retry).toHaveBeenCalledOnce());
     expect(h.deps.replayAutoSave.savePlay).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmit).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     expect(h.deps.records.recordActivePlay).toHaveBeenCalledOnce();
   });
 });
@@ -453,7 +453,7 @@ describe('ResultRoute: the beatoraja result', () => {
     expect(h.deps.records.recordActivePlay).toHaveBeenCalledWith(recordPlayFromResult(data), data.replay);
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-    expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
   });
 
@@ -488,7 +488,7 @@ describe('practice results', () => {
       expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
       expect(h.deps.records.recordActiveCourseStage).not.toHaveBeenCalled();
       expect(h.deps.replayAutoSave.savePlay).not.toHaveBeenCalled();
-      expect(h.deps.leaderboard.maybeSubmit).not.toHaveBeenCalled();
+      expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     });
   }
 });
@@ -523,7 +523,7 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
     else await h.route.showResult(data);
     expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-    expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(data.replay, data.chart, data.score.exScore);
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, data.chart, data.score.exScore);
   });
 }
 

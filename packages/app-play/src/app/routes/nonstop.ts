@@ -17,7 +17,7 @@ import {
 import { describeNonstopPrepareFailure, resolveCourseBestRecordUpdate } from '../../course-flow.ts';
 import { buildCourseResultData, courseBestRecordKey } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { prepareNonstopPlay, type PreparedNonstopPlay } from '../../nonstop-course.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
@@ -49,7 +49,7 @@ export interface NonstopRouteDeps {
   /** The course replay's auto-save, by the setting latched at the play's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'saveCourse'>;
   /** Ranks the NONSTOP run as one course run. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'maybeSubmitCourse'>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmitCourse'>;
   /** The family the result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** This app as the recorder of its replays (`recorder` in the course replay). */
@@ -103,7 +103,7 @@ export class NonstopRoute {
   private readonly records: NonstopRouteDeps['records'];
   private readonly guiState: NonstopRouteDeps['guiState'];
   private readonly replayAutoSave: NonstopRouteDeps['replayAutoSave'];
-  private readonly leaderboard: NonstopRouteDeps['leaderboard'];
+  private readonly scoreboard: NonstopRouteDeps['scoreboard'];
   private readonly familyKits: NonstopRouteDeps['familyKits'];
   private readonly replayRecorder: NonstopRouteDeps['replayRecorder'];
   private readonly testHook: NonstopRouteDeps['testHook'];
@@ -123,7 +123,7 @@ export class NonstopRoute {
     this.records = deps.records;
     this.guiState = deps.guiState;
     this.replayAutoSave = deps.replayAutoSave;
-    this.leaderboard = deps.leaderboard;
+    this.scoreboard = deps.scoreboard;
     this.familyKits = deps.familyKits;
     this.replayRecorder = deps.replayRecorder;
     this.testHook = deps.testHook;
@@ -265,8 +265,8 @@ export class NonstopRoute {
       update !== undefined && kept !== undefined ? { play: update.play, previous: kept.previous } : undefined,
     );
     this.replayAutoSave.saveCourse(courseLog);
-    // Ranked as one course run: the Leaderboard stitches the stage charts again to check the stitched play.
-    this.leaderboard.maybeSubmitCourse(
+    // Ranked as one course run: the Scoreboard stitches the stage charts again to check the stitched play.
+    this.scoreboard.maybeSubmitCourse(
       courseLog,
       nonstop.course.stages.flatMap((stage) => (stage.chart !== undefined ? [stage.chart] : [])),
     );
@@ -293,7 +293,7 @@ export class NonstopRoute {
 
   /**
    * The course result of a NONSTOP course replay played back: the run it recorded, shown as the live run's is, with
-   * its replay flag on. Nothing is kept: no course record, no saved replay, no Leaderboard run. R plays it again.
+   * its replay flag on. Nothing is kept: no course record, no saved replay, no Scoreboard run. R plays it again.
    */
   private async showNonstopReplayResult(
     nonstop: NonstopPlay,

@@ -23,7 +23,8 @@ describe('normalizeHandle', () => {
 
   test('refuses reserved handles in any case', () => {
     expect(normalizeHandle('Admin')).toEqual({ ok: false, reason: 'reserved' });
-    expect(normalizeHandle('LEADERBOARD')).toEqual({ ok: false, reason: 'reserved' });
+    expect(normalizeHandle('SCOREBOARD')).toEqual({ ok: false, reason: 'reserved' });
+    expect(normalizeHandle('Leaderboard')).toEqual({ ok: false, reason: 'reserved' });
   });
 
   test('generated handles follow the rules', () => {

@@ -287,10 +287,10 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     ...readStoredPlayTempoSettings(storage),
     // What a replay reproduces of the recorded view, remembered from the last visit.
     replayView: readStoredReplayView(storage),
-    // Leaderboard submission is opt-in: a play is only sent once the player turns it on.
-    submitToLeaderboard: optionDefault('submitToLeaderboard'),
+    // Scoreboard submission is opt-in: a play is only sent once the player turns it on.
+    submitToScoreboard: optionDefault('submitToScoreboard'),
     // Once on, a play is sent when it improves the player's EX-SCORE on the chart (its first play always).
-    leaderboardSubmitRule: optionDefault('leaderboardSubmitRule'),
+    scoreboardSubmitRule: optionDefault('scoreboardSubmitRule'),
     // Play options (playMode / chartOptions / assists / judge / gauge equivalents). Two-way synced with the LR2
     // select scene's PLAY OPTION panel where a counterpart exists; latched at song start and disabled during a
     // play. The judge ruleset has no in-skin counterpart — the Options dialog is its only surface.

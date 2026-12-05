@@ -14,7 +14,7 @@ import {
   stepChartLevel,
   writeChartLevelEdits,
 } from '../../chart-level-edits.ts';
-import { chartRankingURL } from '../../leaderboard.ts';
+import { chartRankingURL } from '../../scoreboard.ts';
 import {
   createSelectScene,
   type PlayScene,
@@ -373,7 +373,7 @@ export class SelectRoute {
         },
         // LR2's F2: the Options dialog on its LR2 mania options section, where LR2 prints its own panel.
         maniaOptions: () => this.optionsDialog.openLR2ManiaOptions(),
-        // LR2's key 4 held: the chart's ranking on the Leaderboard (LR2's IR).
+        // LR2's key 4 held: the chart's ranking on the Scoreboard (LR2's IR).
         ranking: (chart) => {
           window.open(chartRankingURL(chart, location.hostname), '_blank', 'noopener');
         },

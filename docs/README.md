@@ -24,7 +24,7 @@ These specifications cover chart formats, playback, skins, and services in `be-m
 - [Courses and dan certification](./course.md)
 - [Browser verification](./player-browser.md#browser-verification)
 - [Be-Music Fingerprint specification](./fingerprint-spec.md)
-- [Leaderboard specification](./leaderboard.md)
+- [Scoreboard specification](./scoreboard.md)
 - [Services and environments](./services.md)
 - [LR2 skin implementation notes](./lr2-skin.md)
 - [beatoraja skin implementation notes](./beatoraja-skin.md)

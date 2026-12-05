@@ -352,7 +352,7 @@ LRX は plugout4 -ARCADE EDITION-（2012 年）の譜面形式で、プレイヤ
 **プレイ以外の画面とデータ**
 
 - **plugout4 -ARCADE EDITION-** 選曲・リザルト・オペレーター画面、解禁（`phase`、`unlock`、`songid`）、コースの一覧、スコアデータベース
-- **Be-Music** Be-Music 自身の画面、NONSTOP コース、Leaderboard。ヘッダの値は `lrx` に残すが使わない
+- **Be-Music** Be-Music 自身の画面、NONSTOP コース、Scoreboard。ヘッダの値は `lrx` に残すが使わない
 - **理由** 対象外
 
 **コース**

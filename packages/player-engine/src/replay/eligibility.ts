@@ -15,7 +15,7 @@ export type ReplayIneligibleReason = 'auto-play' | 'two-player' | 'missing-finge
 /**
  * Why a submitted play is stored but not ranked: a play at another tempo (`tempo`), a course stage played on its own
  * submission (`course-stage`), bmson zero-total no-recovery (`bmson-total`), or an option whose source saves no data
- * from the play (`no-save`, the `no-save` assist class). The Leaderboard decides what to show; these are the facts it
+ * from the play (`no-save`, the `no-save` assist class). The Scoreboard decides what to show; these are the facts it
  * decides on.
  */
 export type ReplayUnrankedReason = 'tempo' | 'course-stage' | 'bmson-total' | 'no-save';
@@ -34,7 +34,7 @@ export type ReplayEligibility =
   | { eligible: false; reason: ReplayIneligibleReason };
 
 /**
- * Decides whether a play can be submitted and whether it ranks (docs/leaderboard.md section 6), for both the client
+ * Decides whether a play can be submitted and whether it ranks (docs/scoreboard.md section 6), for both the client
  * that submits it and the server that stores it. Every play is submitted except a two-player play (which has no
  * single-player ranking), an auto play (replay playback records no new replay, so it never reaches here) and a log
  * without both fingerprints, since the chart fingerprint is the ranking key and the play fingerprint is what the server

@@ -22,7 +22,7 @@ export type NonstopPlayFailure = 'missing-stage' | NonstopPrepareFailure;
 
 /**
  * Stitches a NONSTOP course from the collection with the shared pipeline (`prepareNonstopCourse` in
- * `@be-music/player-engine/course`, which the Leaderboard rebuilds runs with): each stage's `#RANDOM` drawn with `random`, the
+ * `@be-music/player-engine/course`, which the Scoreboard rebuilds runs with): each stage's `#RANDOM` drawn with `random`, the
  * course's long-note constraint applied, and the stages stitched with the course's connections. The player's part is the
  * asset plumbing (each stage's files found in its own source, `createNonstopAssets`) and the song entry the scenes play.
  * `hashesOf` gives each stage's file hashes, which its cut-out replay records. A recorded run is stitched again as it was
