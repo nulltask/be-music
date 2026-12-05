@@ -117,7 +117,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   outputBuffer: AudioOutputBuffer;
   /**
    * Whether the next play runs its judge and playfield clocks behind the audio by the measured output latency
-   * (`PlaySessionOptions.outputLatencyCompensation`): `'auto'` by default, `'off'` to keep them on the audio context.
+   * (`PlaySessionOptions.outputLatencyCompensation`): `'off'` by default, which keeps them on the audio context as LR2 and beatoraja do, or `'auto'`.
    * Remembered with the other Options dialog settings. Takes the next play, not the one already running.
    */
   outputLatencyCompensation: OutputLatencyCompensation;
