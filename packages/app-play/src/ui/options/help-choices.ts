@@ -253,6 +253,15 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LR2', "Uses beatoraja's LR2-style gauge table."],
     ],
   },
+  Audio: {
+    Engine: [
+      ['Low latency', 'Compresses without looking ahead, so keysounds and BGM sound without added delay (default).'],
+      [
+        'Browser (look-ahead)',
+        "The browser's own compressor, which delays the sound 6 ms per stage to see peaks coming: 12 ms in all.",
+      ],
+    ],
+  },
   Tempo: {
     Pitch: [
       ['Pitch follows tempo (LR2)', 'Plays the samples faster or slower, so the pitch moves with the tempo (default).'],

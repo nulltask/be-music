@@ -208,6 +208,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Reset keys to defaults': 'キーを既定に戻す',
   // Tempo & course
   Enabled: '有効',
+  Engine: '方式',
   'Tempo (%)': 'テンポ (%)',
   Pitch: 'ピッチ',
   'Keep-pitch stretcher': 'ピッチを保つ伸縮方式',
