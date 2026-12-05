@@ -2,11 +2,19 @@
  * The output latency of an audio context: how long after `AudioContext.currentTime` the speakers play the sound of that
  * time. The play's clocks run on `currentTime`, so without compensation a note reaches the judgment line, and is judged
  * on time, that long before its sound is heard. A play measures the latency before it starts and runs its judge and
- * playfield clocks that much behind `currentTime` (`OutputLatencyCompensation` `'auto'`).
+ * playfield clocks that much behind `currentTime` (`OutputLatencyCompensation` `'auto'`; off by default).
  */
 
-/** Whether a play compensates the output latency: `'auto'` measures it before the play starts, `'off'` ignores it. */
+/**
+ * Whether a play compensates the output latency: `'auto'` measures it before the play starts, `'off'` (the default, as
+ * in LR2 and beatoraja) ignores it.
+ */
 export type OutputLatencyCompensation = 'auto' | 'off';
+
+/** Whether `setting` compensates the output latency: only `'auto'` does, so an omitted setting is `'off'`. */
+export function compensatesOutputLatency(setting: OutputLatencyCompensation | undefined): boolean {
+  return setting === 'auto';
+}
 
 /** The most output latency (seconds) a play compensates: a larger reading is taken as a broken one. */
 export const MAX_OUTPUT_LATENCY_SECONDS = 0.5;
