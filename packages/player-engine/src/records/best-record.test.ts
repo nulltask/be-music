@@ -91,7 +91,7 @@ describe('recordPlayFromResult', () => {
 
   it('reads the lamp, EX score, max combo, and BAD + POOR + empty POOR', () => {
     const result: RecordPlayResult = { score, maxCombo: 6, cleared: true, lamp: 'EASY' };
-    // Empty POORs count in BP, as LR2, beatoraja and the Leaderboard count them.
+    // Empty POORs count in BP, as LR2, beatoraja and the Scoreboard count them.
     expect(recordPlayFromResult(result)).toEqual({ lamp: 'EASY', exScore: 12, maxCombo: 6, missCount: 6 });
   });
 

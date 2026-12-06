@@ -1,5 +1,5 @@
 /* Loading placeholders (skeleton-template.ts). Plain CSS, so it works without Tailwind scanning the template: Play,
-   Leaderboard and this package's theme import it. The colors mix the page's own foreground into transparency, so the
+   Scoreboard and this package's theme import it. The colors mix the page's own foreground into transparency, so the
    same rules read on light and dark themes and on any surface.
    They sit in the components layer, so a utility on the same element (`hidden`, `sm:inline-block`) wins. */
 @layer components {

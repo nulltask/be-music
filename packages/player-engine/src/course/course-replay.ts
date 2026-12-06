@@ -23,7 +23,7 @@ export function resolveReplayCourseInfo(
 
 /**
  * The chart fingerprint of a course stage's chart, as the recorder would record it had the stage been played: it names
- * the stage in the course replay and keys the course on the Leaderboard. `undefined` when the chart cannot be
+ * the stage in the course replay and keys the course on the Scoreboard. `undefined` when the chart cannot be
  * fingerprinted.
  */
 export function computeStageChartFingerprint(chart: BeMusicJSON, chartPath: string | undefined): string | undefined {

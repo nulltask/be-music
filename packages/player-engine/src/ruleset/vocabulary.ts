@@ -1,5 +1,5 @@
 /**
- * `@be-music/player-engine/ruleset`: the vocabulary hosts, skins and the Leaderboard share about how a play is judged — the
+ * `@be-music/player-engine/ruleset`: the vocabulary hosts, skins and the Scoreboard share about how a play is judged — the
  * judge rulesets and how each plays long notes, the judge windows a play is judged by, the gauge the player picks,
  * clear lamps and BP, the score a play earns (its judgment counts, score rate, DJ Rank and LR2's money score) — and the
  * one rule that lamps a play or a course run.

@@ -3,7 +3,7 @@ import { resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
 import { preparePlaybackChart } from '@be-music/player-engine';
-import { flipDPChannel as flipPreparedChannel } from '../../session/play/play-chart.ts';
+import { flipDPChannel as flipPreparedChannel } from '@be-music/player-engine/lanes';
 import { flipDPChannel, flipDPChart } from './dp-flip.ts';
 
 describe('flipDPChannel', () => {

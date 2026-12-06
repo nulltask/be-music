@@ -2,6 +2,7 @@ import {
   BE_MUSIC_SKIN_API_VERSION,
   cabinetStage,
   defineBeMusicSkin,
+  narrowCabinetStage,
   tallStage,
   type BeMusicSkin,
 } from '@be-music/player-skin-sdk';
@@ -30,8 +31,10 @@ export const plainSkin: BeMusicSkin = defineBeMusicSkin({
   license: 'MIT',
   fontLoads: [],
   context: '2d',
-  // The 16:9 cabinet stage while the screen is wider than tall, the portrait one otherwise.
+  // The 16:9 cabinet stage while the screen is wider than tall (a narrower one for play on a 4:3 tablet), the portrait
+  // one otherwise.
   stage: cabinetStage,
+  narrowStage: narrowCabinetStage,
   portraitStage: tallStage,
   // Plain's ink with its line grey in faint stripes, and the line grey along the edge the notes come from.
   gameplay: {

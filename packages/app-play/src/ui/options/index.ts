@@ -34,7 +34,7 @@ import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
 import { captureOptionSettings } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseMakerService } from '../../services/course-maker.ts';
 import {
   resolveGhostStatus,
@@ -51,7 +51,7 @@ import type { StoredSkinSettings } from '../../skin-settings.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../../types.ts';
 import type { ActiveBeatorajaPlay } from '../beatoraja-skin-options.ts';
 import type { SkinDropFamily } from '../skin-drop-prompt.ts';
-import { buildAudioFolder } from './audio.ts';
+import { buildAudioFolder, refreshLoudnessOffsetVisibility } from './audio.ts';
 import { buildBGACameraFolder } from './bga-camera.ts';
 import { buildCaptureFolder } from './capture.ts';
 import {
@@ -87,6 +87,14 @@ import { relabelOptions } from './labels.ts';
 import { buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
+import { describeLiveOutputLatency, describeOutputLatency } from '../../services/output-latency-status.ts';
+import {
+  createOutputLatencyMonitor,
+  type LiveOutputLatency,
+  type OutputLatencyMonitor,
+  type OutputLatencyMonitorContext,
+} from '../../services/output-latency-monitor.ts';
+import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
@@ -110,8 +118,8 @@ export interface OptionsDialogDeps {
   readonly showFPSOverlay: (shown: boolean) => void;
   /** "Play in silent mode": the Audio folder's checkbox and the start card's option drive it. */
   readonly silentMode: SilentModeSetting;
-  /** The Leaderboard panel, which fills its own folder. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'buildFolder'>;
+  /** The Scoreboard panel, which fills its own folder. */
+  readonly scoreboard: Pick<ScoreboardPanel, 'buildFolder'>;
   /**
    * The library service: the difficulty tables, "Load from URLs" and the Bemuse music servers add to the library through
    * it, a removed table leaves it, and "Reload folders" reads it again.
@@ -137,6 +145,8 @@ export interface OptionsDialogDeps {
   readonly beatorajaSkinOverridesByType: Map<number, string>;
   /** The compressor architecture every play mounts with (`?compressor=`), read once at boot. */
   readonly compressorMode: 'split' | 'legacy';
+  /** The audio service's context, whose output latency "Output latency (now)" shows while the dialog is open. */
+  readonly audioContext: () => OutputLatencyMonitorContext | undefined;
   /**
    * The player shell. "Toggle fullscreen" covers the play surface inside it (`#main`), where this menu is mounted, so
    * the site header and the site footer stay outside fullscreen.
@@ -253,9 +263,10 @@ export class OptionsDialog {
    */
   public gui: OptionFolder | undefined;
   public readonly compressorStageControllers: OptionRow[] = [];
+  /** The loudness offset, shown only while loudness normalization is on. */
+  public loudnessOffsetController: OptionRow | undefined;
   /** Compressor tuning in slider units, restored from the last visit; seeds every gameplay mount. */
   public readonly compressorTunings: Record<TunableCompressor, CompressorTuning> = readStoredCompressorTunings();
-  public recordController: OptionButton | undefined;
   /** The Capture folder's Video format and Video quality, locked while a recording runs. */
   public recordingSettingControllers: PaneBinding[] = [];
   /**
@@ -336,6 +347,20 @@ export class OptionsDialog {
   public ghostStatusController: PaneBinding | undefined;
   /** What "Ghost status" shows. */
   public readonly ghostStatus = { text: '-' };
+  /** "Output latency (now)" (Audio): the audio service's output latency, read while the dialog is open. */
+  public outputLatencyLiveController: PaneBinding | undefined;
+  /** What "Output latency (now)" shows. */
+  public readonly outputLatencyLive = { text: describeLiveOutputLatency({ kind: 'idle' }) };
+  /** "Output latency (last play)" (Audio): what the last play measured as it started, and whether it compensated it. */
+  public outputLatencyController: PaneBinding | undefined;
+  /** What "Output latency (last play)" shows. */
+  public readonly outputLatencyStatus = { text: describeOutputLatency(undefined) };
+  /** The last play's output latency, kept to show again in another language. */
+  private lastOutputLatency: PlayOutputLatency | undefined;
+  /** The latest live reading, kept to show again in another language. */
+  private liveOutputLatency: LiveOutputLatency = { kind: 'idle' };
+  /** Reads the live output latency while the dialog is open. */
+  private outputLatencyMonitor: OutputLatencyMonitor | undefined;
   /** Whether a play runs, which disables "Ghost" with the other play options. */
   public ghostLocked = false;
   /** What the select screen knows of the bar under the cursor ({@link setGhostAvailability}). */
@@ -377,6 +402,7 @@ export class OptionsDialog {
   private readonly buildDeveloperFolder = buildDeveloperFolder;
   public readonly buildCompressorTuningGUI = buildCompressorTuningGUI;
   public readonly refreshCompressorStageVisibility = refreshCompressorStageVisibility;
+  public readonly refreshLoudnessOffsetVisibility = refreshLoudnessOffsetVisibility;
   /** Bus `CompressorParams` for every compressor, from the tuning: what each play mounts with. */
   public readonly resolveCompressorParamOverrides = resolveCompressorParamOverrides;
   /** Rebuilds the Skin system picker's options: on every theme load. */
@@ -402,6 +428,10 @@ export class OptionsDialog {
     this.skinSettings = deps.skinSettings;
     this.beatorajaSkinOverridesByType = deps.beatorajaSkinOverridesByType;
     this.compressorMode = deps.compressorMode;
+    this.outputLatencyMonitor = createOutputLatencyMonitor({
+      getContext: deps.audioContext,
+      onChange: (latency) => this.showLiveOutputLatency(latency),
+    });
   }
   /** The play: loading behind a decide screen, or on the stage. */
   public get gameplayView(): PlayScene | undefined {
@@ -470,7 +500,7 @@ export class OptionsDialog {
   }
   /**
    * Builds the Options dialog (`#options-modal`) and wires every controller to the gameplay / scene state. Centralizing
-   * this in one method lets us bind handles to specific controllers (`recordController`, `compressorStageControllers`)
+   * this in one method lets us bind handles to specific controllers (`compressorStageControllers`)
    * up-front, so runtime code can address them by name (renaming the record button when capture starts, hiding the
    * per-stage controls on compressor mode change) without re-querying the DOM.
    *
@@ -505,6 +535,9 @@ export class OptionsDialog {
       }
       // The select screen's keys change options too, so the row is read again as the dialog opens.
       if (event.expanded) this.refreshRecordConsequence();
+      // The live output latency is read only while the dialog shows it.
+      if (event.expanded) this.outputLatencyMonitor?.start();
+      else this.outputLatencyMonitor?.stop();
       this.reportExpanded?.(event.expanded);
     });
     // Closed, the keys go back to the play: left on the gear, Enter (meant to start the chart) would open it again.
@@ -534,15 +567,17 @@ export class OptionsDialog {
     this.buildSkinFolder();
     this.buildAudioFolder();
     this.buildBGACameraFolder(this.deps.bgaCamera);
-    this.deps.leaderboard.buildFolder((id) => layout.place(id));
+    this.deps.scoreboard.buildFolder((id) => layout.place(id));
     this.buildDeveloperFolder();
     layout.installSectionResets(runtimeOptionDefaults(() => this.deps.availableLR2Themes()[0]?.name));
     // An option of the layout no code made is one this browser lacks (Play in silent mode), or a mistake.
     const unclaimed = layout.unclaimed().filter((id) => !OPTIONAL_OPTIONS.has(id));
     if (unclaimed.length > 0) console.error(`Options layout: no code builds ${unclaimed.join(', ')}`);
     this.refreshCompressorStageVisibility();
+    this.refreshLoudnessOffsetVisibility();
     gui.on('change', () => {
       this.scheduleSettingsSave();
+      this.refreshLoudnessOffsetVisibility();
       this.refreshRecordConsequence();
       // The quick options panel reads the same values.
       this.quickOptionsPanel?.refresh();
@@ -557,6 +592,8 @@ export class OptionsDialog {
     onPlayerLangChange(() => {
       relabelOptions(gui, playerLang());
       this.refreshRecordConsequence();
+      this.showOutputLatency(this.lastOutputLatency);
+      this.showLiveOutputLatency(this.liveOutputLatency);
     });
     this.refreshRecordConsequence();
   }
@@ -623,6 +660,18 @@ export class OptionsDialog {
       this.deps.ghostReplayFile,
     );
     this.ghostStatusController?.refresh();
+  }
+  /** Shows the live output latency. */
+  public showLiveOutputLatency(latency: LiveOutputLatency): void {
+    this.liveOutputLatency = latency;
+    this.outputLatencyLive.text = describeLiveOutputLatency(latency);
+    this.outputLatencyLiveController?.refresh();
+  }
+  /** Shows what a play measured of the output latency as it started (`undefined`: no play yet). */
+  public showOutputLatency(latency: PlayOutputLatency | undefined): void {
+    this.lastOutputLatency = latency;
+    this.outputLatencyStatus.text = describeOutputLatency(latency);
+    this.outputLatencyController?.refresh();
   }
   /** Repaints the status row with the status line just set. */
   public refreshStatus(): void {}

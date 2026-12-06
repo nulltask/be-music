@@ -70,7 +70,7 @@ LR2 reads a skin each time its scene starts, so an `#IF` block can test state th
 
 The theme is parsed once, with these ops off. `LR2ThemeSkins.loadSkin({ kind, playVariant, parseOps })` parses one of its skins again from the files already read, with extra ops held true while `#IF` / `#ELSEIF` are evaluated (`LoadLR2SkinOptions.parseOps`). `pickLR2PlaySkinVariant` names the play-skin variant a chart plays on, so a host can parse that skin again for a course stage.
 
-The values a course skin reads (numbers 250-259, texts 150-170, the course combo on 104 / 105) are scene state: [`@be-music/skin-lr2/state`](#scene-state) resolves them from the course's `CourseView`, which the host builds (`resolveCourseView`, `@be-music/player-scene-model`) and hands to `@be-music/player-browser`'s scenes. See [Courses and dan certification](./player-web.md#courses-and-dan-certification).
+The values a course skin reads (numbers 250-259, texts 150-170, the course combo on 104 / 105) are scene state: [`@be-music/skin-lr2/state`](#scene-state) resolves them from the course's `CourseView`, which the host builds (`resolveCourseView`, `@be-music/player-scene-model`) and hands to `@be-music/player-browser`'s scenes. See [Courses and dan certification](./player-browser.md#courses-and-dan-certification).
 
 ## Id tables
 

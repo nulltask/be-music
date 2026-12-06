@@ -38,7 +38,7 @@ lr2oraja は beatoraja の `master` を追い、定期的に取り込みます�
 | [D5](#d5-段位コースのオプションの制限)                           | オプションの制限                    | beatoraja のもの                                 | `CLASS` / `MIRROR` / `RANDOM` | GRADE ではより広く戻す            | beatoraja のもの、LR2 の GRADE には LR2 の戻し     | 変更なし                   |
 | [D6](#d6-ステージの失敗と中断)                                   | ステージの失敗、ESC                 | beatoraja のもの（ESC でコース失敗）             | 同じ                          | HP が 2 以上なら ESC でも次へ進む | ESC でコース失敗（意図的）                         | 変更なし                   |
 | [D7](#d7-コースの結果と記録)                                     | コースの結果、記録                  | beatoraja のもの、ルールは `LR2`                 | 同じ、ルールはモードで選ぶ    | `CheckCourseClear`                | ルールセットごと                                   | 変更なし                   |
-| [D8](#d8-ir)                                                     | IR                                  | beatoraja のもの。Endless Dream は送信条件を追加 | `release` とスコアの更新      | LR2IR                             | Leaderboard                                        | 変更なし                   |
+| [D8](#d8-ir)                                                     | IR                                  | beatoraja のもの。Endless Dream は送信条件を追加 | `release` とスコアの更新      | LR2IR                             | Scoreboard                                         | 変更なし                   |
 | [D9](#d9-endless-dream-は-constant-をアシストとして扱う)         | CONSTANT                            | Endless Dream: アシスト扱いで ASSIST EASY        | アシストにしない              | その設定はない                    | アシストにしない                                   | 変更なし                   |
 | [D10](#d10-endless-dream-のコースまわりのツール)                 | ダウンローダー、トレーナー          | Endless Dream のみ                               | なし                          | なし                              | なし                                               | 対象外                     |
 
@@ -116,7 +116,7 @@ lr2oraja が beatoraja の LR2 段位ゲージで変えたのは死亡ライン�
 
 - **lr2oraja。** beatoraja のコースの IR の経路は変わっていません。コースのスコアは更新の可能性があり、コースが `release` なら送信します（[CourseResult.java L96](https://github.com/wcko87/lr2oraja/blob/3db78adff969b854fb3bcc68966449bd36cf7a5b/src/bms/player/beatoraja/result/CourseResult.java#L96)）。README は IR での利用を想定していないと書いています（[README.md](https://github.com/wcko87/lr2oraja/blob/c40f03cc0ad3e9cf2065e99abdd791197c39096d/README.md)）。
 - **Endless Dream。** コースの送信に `!isForceNoIRSend()` を加えましたが（[CourseResult.java L98](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/result/CourseResult.java#L98)）、このフラグを立てるのは FREQ トレーナーだけで、トレーナーはコースでは無効です（[BMSPlayer.java L249-L267](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/play/BMSPlayer.java#L249-L267)）。そのためコースの送信は beatoraja と同じに振る舞います。LR2IR の閲覧は読み取り専用で譜面の MD5 ごとであり、コースのランキングはありません（[LR2IRAccessor.java L100-L111](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/ir/LR2IRAccessor.java#L100-L111)）。
-- **Be-Music。** Leaderboard は完全な AUTO とリプレイ再生を除くすべての挑戦を受け取り、独自の規則で順位を付け、`release: false` のコースはランキングに載せず、別のテンポでの挑戦は記録にしません（`courseRunKeepsRecord`）。
+- **Be-Music。** Scoreboard は完全な AUTO とリプレイ再生を除くすべての挑戦を受け取り、独自の規則で順位を付け、`release: false` のコースはランキングに載せず、別のテンポでの挑戦は記録にしません（`courseRunKeepsRecord`）。
 
 **判定: 変更なし。**
 
@@ -124,7 +124,7 @@ lr2oraja が beatoraja の LR2 段位ゲージで変えたのは死亡ライン�
 
 - **Endless Dream。** beatoraja 0.8.8 の表示の CONSTANT でアシストのレベルを 2 にするので（[BMSPlayer.java L298-L302](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/play/BMSPlayer.java#L298-L302)、[issue #42](https://github.com/seraxis/lr2oraja-endlessdream/issues/42)）、これを使ってクリアしたコースは ASSIST EASY になります（[MusicResult.java L415-L417](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/result/MusicResult.java#L415-L417)）。プロジェクト自身の記述は食い違っており、`CHANGELOG.md` の 0.4.0 は CONSTANT のコースがアシストクリアに「ならなくなった」と書き（PR [#86](https://github.com/seraxis/lr2oraja-endlessdream/pull/86)）、`doc/WHATSNEW.md` は ASSIST CLEAR になったと書いています。本書は固定したコミットのコードを読み、それは ASSIST EASY を付けます。
 - **beatoraja 0.8.9。** CONSTANT をアシストにしません。**LR2** にその設定はありません。
-- **Be-Music。** 表示の CONSTANT は描画の設定でアシストにせず、何を順位に入れるかは Leaderboard が決めます（[play-options.ja.md、表示用 CONSTANT](../play-options.ja.md#表示用-constant)）。
+- **Be-Music。** 表示の CONSTANT は描画の設定でアシストにせず、何を順位に入れるかは Scoreboard が決めます（[play-options.ja.md、表示用 CONSTANT](../play-options.ja.md#表示用-constant)）。
 
 **判定: 変更なし。** 1 つの派生物のコミュニティのスコア方針で、LR2 や beatoraja の挙動ではありません。
 

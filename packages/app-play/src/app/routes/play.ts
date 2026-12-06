@@ -47,8 +47,8 @@ import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
 import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import { allowsLiveTempo, describePlayingStatus, tempoPercentFromTempo } from '../../play-tempo-settings.ts';
-import { startArmedRecording, type RecordingDeps } from '../../recording-controller.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import {
@@ -64,7 +64,7 @@ import { resolveRankingTargetEXScore, type RankingPage } from '../../services/ra
 import type { BeatorajaPlayEntry, BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import { chartCopiesItself, courseStageRecordKey, playRecordKey } from '../../chart-best-records.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
 import { resolvePlaySceneOptions, type PlaySceneGUIState } from '../play-scene-options.ts';
@@ -102,7 +102,7 @@ export interface PlayRouteDeps {
   /** The select route: where its screen was, for its next showing to come back to. */
   readonly selectRoute: Pick<SelectRoute, 'lastSelectNavigation' | 'endAutoPlaylist'>;
   /** The page: the shell's `playing` class. */
-  readonly elements: Pick<PlayerWebElements, 'shell'>;
+  readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
   readonly library: Pick<LibraryService, 'collection'>;
   /** The chart hashes the play's log records, and the record keys of the play in flight. */
@@ -117,8 +117,8 @@ export interface PlayRouteDeps {
     | 'takeActivePlayRecordKey'
     | 'recordPlayUnder'
   >;
-  /** The Leaderboard: a single play given up with ESC is sent as a failed play. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'maybeSubmit'> & Partial<Pick<LeaderboardPanel, 'playerName'>>;
+  /** The Scoreboard: a single play given up with ESC is sent as a failed play. */
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
   /** The kit the play is drawn with. */
   readonly familyKits: Pick<FamilyKits, 'resolvePlayKit' | 'selectSoundSet'>;
   /** The beatoraja play entry in force, which the Options dialog's skin pickers and the skin-options panel apply to. */
@@ -138,12 +138,12 @@ export interface PlayRouteDeps {
   readonly guiState: PlaySceneGUIState &
     Pick<PlayerGUIState, 'courseAutoAdvance' | 'playLayout' | 'ghost' | 'ghostMode'>;
   /**
-   * Where a ghost's replay is read from (the replay slots, the Leaderboard, a picked replay file); a source it has no
+   * Where a ghost's replay is read from (the replay slots, the Scoreboard, a picked replay file); a source it has no
    * reader for shows no ghost.
    */
   readonly ghostSources?: GhostSourceDeps;
   /**
-   * Reads a stretch of a chart's Leaderboard ranking, for the score target's ranking places; without it they show
+   * Reads a stretch of a chart's Scoreboard ranking, for the score target's ranking places; without it they show
    * nothing.
    */
   readonly fetchRankingPage?: (
@@ -164,7 +164,7 @@ export interface PlayRouteDeps {
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
   /** `window.__beMusicTest`, when installed: the replay of a stage that shows no result. */
   readonly testHook: Pick<TestHookRecorder, 'recordReplay'> | undefined;
-  /** The video recording's deps: a recording armed on the select screen starts with the play. */
+  /** The video recording's deps: automatic recording starts with the play. */
   readonly recordingDeps: () => RecordingDeps;
   /** Names the next saved recording after the chart. */
   readonly setRecordingFilenameBase: (base: string) => void;
@@ -219,7 +219,7 @@ export class PlayRoute {
   private readonly elements: PlayRouteDeps['elements'];
   private readonly library: PlayRouteDeps['library'];
   private readonly records: PlayRouteDeps['records'];
-  private readonly leaderboard: PlayRouteDeps['leaderboard'];
+  private readonly scoreboard: PlayRouteDeps['scoreboard'];
   private readonly familyKits: PlayRouteDeps['familyKits'];
   private readonly beatoraja: PlayRouteDeps['beatoraja'];
   private readonly courses: PlayRouteDeps['courses'];
@@ -256,7 +256,7 @@ export class PlayRoute {
     this.elements = deps.elements;
     this.library = deps.library;
     this.records = deps.records;
-    this.leaderboard = deps.leaderboard;
+    this.scoreboard = deps.scoreboard;
     this.familyKits = deps.familyKits;
     this.beatoraja = deps.beatoraja;
     this.courses = deps.courses;
@@ -314,8 +314,8 @@ export class PlayRoute {
   }
 
   /**
-   * The score at a ranking target's place on the chart's Leaderboard ranking, counted from the best record for NEXT.
-   * The Leaderboard keys charts by their chart fingerprint, so a chart with only a file hash has no ranking.
+   * The score at a ranking target's place on the chart's Scoreboard ranking, counted from the best record for NEXT.
+   * The Scoreboard keys charts by their chart fingerprint, so a chart with only a file hash has no ranking.
    */
   private rankingTargetOf(
     chartEntry: LibraryChart,
@@ -512,8 +512,8 @@ export class PlayRoute {
           return;
         }
         // A single play given up is saved as a failed play, as LR2 and beatoraja save one: its record (the notes it
-        // never reached counted in its BP) and its Leaderboard entry. One that judged no note yet saves nothing. One
-        // that keeps no record but is the player's own (at another tempo) still goes to the Leaderboard, which decides
+        // never reached counted in its BP) and its Scoreboard entry. One that judged no note yet saves nothing. One
+        // that keeps no record but is the player's own (at another tempo) still goes to the Scoreboard, which decides
         // whether it ranks; an AUTO play and a replay go nowhere.
         const source = this.gameplayView?.resolved?.chart;
         const total = source === undefined ? undefined : resolveChart(source).total;
@@ -533,7 +533,7 @@ export class PlayRoute {
           if (recordKey !== undefined || sends) {
             void view?.waitForReplay().then((abortedReplay) => {
               if (recordKey !== undefined) this.records.recordPlayUnder(recordKey, aborted, abortedReplay);
-              if (sends) this.leaderboard.maybeSubmit(abortedReplay, chartEntry, aborted.exScore);
+              if (sends) this.scoreboard.maybeSubmit(abortedReplay, chartEntry, aborted.exScore);
             });
           }
         }
@@ -666,7 +666,7 @@ export class PlayRoute {
           : (this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0),
       },
       ...(rankingTarget !== undefined ? { rankingTarget } : {}),
-      ...(this.leaderboard.playerName !== undefined ? { playerName: this.leaderboard.playerName } : {}),
+      ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       on: {
         exit: onExit,
         finish: (result) => onChartFinished(result),
@@ -679,6 +679,7 @@ export class PlayRoute {
           this.optionsDialog.scheduleSettingsSave?.();
         },
         tempo: onTempoChange,
+        outputLatency: (latency) => this.optionsDialog.showOutputLatency?.(latency),
         // LR2's skin moves carry over to the next play.
         skinAdjust: (adjust) => {
           this.skinAdjust = adjust;
@@ -808,17 +809,13 @@ export class PlayRoute {
       });
       return;
     }
+    startAutomaticRecording(this.recordingDeps());
     view.start();
-    // Consume the "user pressed Record on the select screen" flag now that gameplay is prepared — `startRecording`
-    // requires the gameplay AudioContext to exist, which only happens after `prepare`. Failing here is non-fatal: the
-    // select-screen click already nudged the user that capture would start; if it doesn't (codec missing / no
-    // MediaRecorder), the surfaced error replaces the armed status without breaking gameplay.
-    startArmedRecording(this.recordingDeps());
   }
 
   /**
    * Follows a tempo change during the play: the status line shows the new tempo, and a play that ran at another tempo
-   * at any point is practice, so it leaves the records alone (the Leaderboard refuses its log as `tempo`).
+   * at any point is practice, so it leaves the records alone (the Scoreboard refuses its log as `tempo`).
    */
   private followLiveTempo(tempo: number): void {
     const title = this.lastPlay?.chart.title;

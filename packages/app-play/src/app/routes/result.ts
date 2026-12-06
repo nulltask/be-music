@@ -40,7 +40,7 @@ import {
 import { activeCourseInfo, recordCourseStage, resolveResultRetry, type ActiveCourse } from '../../course-flow.ts';
 import { resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { resolveResultSoundSet, resolveResultViewJingles } from '../../result-jingles.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
@@ -72,7 +72,7 @@ export interface ResultRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
   /** The scene router: the result takes the stage from the play, and leaves it before the next stage or a retry. */
-  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'show' | 'leave'>;
+  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'show' | 'leave' | 'play'>;
   /** The library: the chart's asset source. */
   readonly library: Pick<LibraryService, 'collection'>;
   /**
@@ -99,11 +99,11 @@ export interface ResultRouteDeps {
   /** The beatoraja theme's result entries, loaded as kits, and its jingles. */
   readonly beatoraja: Pick<BeatorajaThemeService, 'loadBeatorajaResultKit' | 'beatorajaThemeBGM'>;
   /** The Be-Music Skin the built-in family draws with. */
-  readonly builtIn: Pick<BuiltInThemeService, 'builtInKit'>;
+  readonly builtIn: Pick<BuiltInThemeService, 'builtInKit'> & Partial<Pick<BuiltInThemeService, 'recordableKit'>>;
   /** A single play's replay auto-save, by the setting latched at the play's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'savePlay'>;
   /** Ranks a single play. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'maybeSubmit'>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'>;
   readonly audio: AudioService;
   /** `window.__beMusicTest`, when installed: every result screen shown, and the replay it shows. */
   readonly testHook: Pick<TestHookRecorder, 'recordReplay' | 'recordResult'> | undefined;
@@ -152,7 +152,7 @@ export class ResultRoute {
   private readonly beatoraja: ResultRouteDeps['beatoraja'];
   private readonly builtIn: ResultRouteDeps['builtIn'];
   private readonly replayAutoSave: ResultRouteDeps['replayAutoSave'];
-  private readonly leaderboard: ResultRouteDeps['leaderboard'];
+  private readonly scoreboard: ResultRouteDeps['scoreboard'];
   private readonly audio: ResultRouteDeps['audio'];
   private readonly testHook: ResultRouteDeps['testHook'];
   private readonly lastPlay: ResultRouteDeps['lastPlay'];
@@ -178,7 +178,7 @@ export class ResultRoute {
     this.beatoraja = deps.beatoraja;
     this.builtIn = deps.builtIn;
     this.replayAutoSave = deps.replayAutoSave;
-    this.leaderboard = deps.leaderboard;
+    this.scoreboard = deps.scoreboard;
     this.audio = deps.audio;
     this.testHook = deps.testHook;
     this.lastPlay = deps.lastPlay;
@@ -262,7 +262,7 @@ export class ResultRoute {
   /**
    * The result of a play on the beatoraja play screen, on the theme's result skin: a course stage is recorded on the run
    * (its result shown unless the theme has no result skin, when the course goes straight on), a single play keeps its
-   * record, saves its replay and goes to the Leaderboard. Without a result skin a single play goes back to select.
+   * record, saves its replay and goes to the Scoreboard. Without a result skin a single play goes back to select.
    */
   public async showBeatorajaPlayResult(data: PlayResult, courseStage: boolean): Promise<void> {
     this.testHook?.recordReplay(data.replay);
@@ -298,7 +298,7 @@ export class ResultRoute {
     if (!mounted) await this.showSelect();
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
     if (!data.practice) this.replayAutoSave.savePlay(data.replay);
-    if (recorded) this.leaderboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
+    if (recorded) this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     this.unlockReplayOptions();
   }
 
@@ -401,6 +401,7 @@ export class ResultRoute {
     // or the course asked for its result, so it carries the run on.
     const shown = await this.router.show(resultScene, {
       role: 'result',
+      resultRecordingEntranceMs: resultScene.recordingEntranceMs,
       playDispose: disposeKeepingAudioTail,
       continuesRun: true,
     });
@@ -525,8 +526,10 @@ export class ResultRoute {
         : undefined;
     // A single play's slots, or the course run's; a course stage has none (beatoraja saves the course as one run).
     const replaySlots = run === 'single' ? this.playReplaySlots(data, kept) : mode.replaySlots;
-    const kit: ResultSceneKit =
-      lr2ResultSkin !== undefined ? { family: 'lr2', skin: lr2ResultSkin } : this.builtIn.builtInKit;
+    const builtInKit = this.router.play?.recording?.isRecording()
+      ? (this.builtIn.recordableKit ?? this.builtIn.builtInKit)
+      : this.builtIn.builtInKit;
+    const kit: ResultSceneKit = lr2ResultSkin !== undefined ? { family: 'lr2', skin: lr2ResultSkin } : builtInKit;
     const resultScene = createResultScene(kit, {
       controls: this.controls(),
       // The LR2 skin shows the course of the result (`result.course`): the stage's course, or the course run.
@@ -547,12 +550,13 @@ export class ResultRoute {
     // or the course asked for its result, so it carries the run on.
     const shown = await this.router.show(resultScene, {
       role: 'result',
+      resultRecordingEntranceMs: resultScene.recordingEntranceMs,
       playDispose: disposeKeepingAudioTail,
       continuesRun: true,
     });
     // A newer navigation that took the stage first keeps its own status; the play is still kept, saved and ranked.
     if (shown) {
-      // What the play did to its record, from the policy the record went through; the Leaderboard's line follows it.
+      // What the play did to its record, from the policy the record went through; the Scoreboard's line follows it.
       const record = run === 'single' ? describeResultRecord(data, kept !== undefined) : undefined;
       this.setPlayStatus(`Result: ${data.chart.title}${record !== undefined ? ` — ${record}` : ''}`);
       // The built-in, Native and LR2 skins have no replay-slot UI: the card stands in for one.
@@ -578,7 +582,7 @@ export class ResultRoute {
     // A course's stages are saved and ranked as the course, not one by one (a NONSTOP run's course log already was).
     if (!data.practice && presentation.quickRetry && mode.nonstop === undefined) {
       this.replayAutoSave.savePlay(data.replay);
-      if (recorded) this.leaderboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
+      if (recorded) this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     }
     this.unlockReplayOptions();
   }

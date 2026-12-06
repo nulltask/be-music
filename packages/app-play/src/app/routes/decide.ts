@@ -20,12 +20,12 @@ import { systemSoundSetFromBeatoraja, type LibraryChart } from '@be-music/player
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
-import { startArmedRecording, type RecordingDeps } from '../../recording-controller.ts';
+import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import { settleDecidePreload, type DecidePreload } from '../decide-handoff.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
@@ -77,7 +77,7 @@ export interface DecideRouteDeps {
   /** The select route: where its screen was, for its next showing to come back to. */
   readonly selectRoute: Pick<SelectRoute, 'lastSelectNavigation'>;
   /** The page: the shell's `playing` class. */
-  readonly elements: Pick<PlayerWebElements, 'shell'>;
+  readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
   readonly library: Pick<LibraryService, 'collection'>;
   /** The chart hashes the play's log records. */
@@ -95,7 +95,7 @@ export interface DecideRouteDeps {
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
   /** The play last made: whether it is a replay. */
   readonly lastPlay: () => { readonly overrides: { readonly replay?: BeMusicReplay } } | undefined;
-  /** The video recording's deps: a recording armed on the select screen starts with the play. */
+  /** The video recording's deps: automatic recording starts with the play. */
   readonly recordingDeps: () => RecordingDeps;
   /** Names the next saved recording after the chart. */
   readonly setRecordingFilenameBase: (base: string) => void;
@@ -401,8 +401,8 @@ export class DecideRoute {
       }),
       chartEntry,
     );
+    startAutomaticRecording(this.recordingDeps());
     view.start();
-    startArmedRecording(this.recordingDeps());
     this.beatorajaSkinOptions.refreshBeatorajaPlaySkinOptions();
   }
 }

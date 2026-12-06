@@ -40,7 +40,7 @@
 
 ソースの識別子と本プロジェクトの出力値には `____`、画面上のゲーム名には `????`、ゲーム自体の説明には日本語では「**名前を言ってはいけないあのゲーム**」、英語では **That-Which-Must-Not-Be-Named** を使います。旧識別子の互換読み込み・移行は行いません。
 
-プロダクト名は、文章と画面の文言（ドキュメント、README、ソースコメント、UI の文言、ページのメタデータ、パッケージの説明）ではすべて **Be-Music** と書きます。サービス名（**Be-Music Play**、**Be-Music Leaderboard**、**Be-Music Accounts**、**Be-Music Dashboard**）と、この名前を使う用語も同じです。コードで書くスキンは英語でも日本語でも **Be-Music Skin**（複数形は **Be-Music Skins**）と、S を大文字で書きます。小文字の `be-music` は、識別子や機械が読む値にだけ残します。パッケージ名（`@be-music/*`）、コード表記のリポジトリ名、ドメインと URL（`be-music.app`）、ファイル・形式・MIME の名前（`be-music-playlog`、`.bmplay`）、カスタム要素と CSS の名前（`be-music-*`）、OAuth のスコープとクライアント ID（`be-music:api`）、パスキーの `rpID`、ストレージのキー、データベースの値、ログのパス（`~/.be-music/...`）など、保存したりコードが比較したりするものです。既存の CHANGELOG の記述はそのままにします。
+プロダクト名は、文章と画面の文言（ドキュメント、README、ソースコメント、UI の文言、ページのメタデータ、パッケージの説明）ではすべて **Be-Music** と書きます。サービス名（**Be-Music Play**、**Be-Music Scoreboard**、**Be-Music Accounts**、**Be-Music Dashboard**）と、この名前を使う用語も同じです。コードで書くスキンは英語でも日本語でも **Be-Music Skin**（複数形は **Be-Music Skins**）と、S を大文字で書きます。小文字の `be-music` は、識別子や機械が読む値にだけ残します。パッケージ名（`@be-music/*`）、コード表記のリポジトリ名、ドメインと URL（`be-music.app`）、ファイル・形式・MIME の名前（`be-music-playlog`、`.bmplay`）、カスタム要素と CSS の名前（`be-music-*`）、OAuth のスコープとクライアント ID（`be-music:api`）、パスキーの `rpID`、ストレージのキー、データベースの値、ログのパス（`~/.be-music/...`）など、保存したりコードが比較したりするものです。既存の CHANGELOG の記述はそのままにします。
 
 ## 譜面とリソース
 
@@ -99,7 +99,7 @@
 - **built-in family（default skin family）**: 外部 theme がない場合、または host が明示的に選ぶ場合に使う skin family です。select、play、result（スキンが宣言していれば decide も）を Be-Music Skin で描きます。play view は LR2 と同じく共通のプレイフィールドを描き、そのまわりの chrome はスキンが描きます。
 - **Be-Music Skin**: `@be-music/player-skin-sdk` に沿って書くコードベースのスキンです。表示用フレームを受け取り、Canvas 描画と任意の DOM 画面を組み合わせます。DOM は選曲・決定・リザルトを置き換え、ゲームプレイでは Canvas のプレイフィールドに HUD を追加します。`gameplay.drawsOnDOM` を設定したスキンはプレイフィールドも DOM で描きます。
 - **built-in skins**: browser player に同梱する Be-Music Skin です。既定の Synesthesia、Plain、Native（DOM + Canvas）があります。Native は `@be-music/player-ui` の再利用可能な部品を使います。
-- **touch layout / portrait stage**: タッチ主体の端末向けの gameplay layout です。touch layout は等幅のレーンをステージいっぱいに並べます。`portraitStage` を持つスキンは縦向き（9:16）のステージでも表示できます。
+- **touch layout / portrait stage**: タッチ主体の端末向けの gameplay layout です。touch layout は等幅のレーンをステージいっぱいに並べます。`portraitStage` を持つスキンは縦向き（9:16）のステージでも表示できます。`narrowStage` を持つスキンは、4:3 に近いタブレットの画面では幅の狭い横向きのステージでプレイします。
 - **LR2 skin**: `@be-music/skin-lr2` が扱う Lunatic Rave 2 CSV skin format です。この package は PixiJS に依存せず、skin file の parse と theme asset 解決を行います。
 - **beatoraja skin**: `@be-music/skin-beatoraja` が扱う beatoraja JSON / Lua skin format です。この package は PixiJS に依存せず、header / full skin の parse、option / asset 解決、element normalization を行います。
 
@@ -154,7 +154,7 @@
 - **structured log**: TUI 出力とは分離して書き出す NDJSON 実行ログです。通常は `~/.be-music/logs/player.ndjson` に出力します。
 - **video BGA streaming**: gameplay 開始前には動画 BGA の最初の frame だけを確保し、残りを gameplay 開始後に段階的に decode する方針です。
 - **リプレイ（replay）**: 1 回のプレイを決定的に再現するための記録（`*.bmplay.json`）です。解決済み譜面・入力イベント・プレイ設定を持ち、プレイ結果の集計や、複数のプレイからなるプレイ履歴とは区別します。`bms-replay` は LR2、beatoraja、名前を言ってはいけないあのゲームのルールセットでこれを再シミュレーションします。
-- **ゴースト（ghost）**: 記録されたプレイを今のプレイの横に見せるもので、そのリプレイから導き直します。描くだけで、今のプレイの判定、記録、リプレイはゴーストを見ません。ゴーストの **ソース（source）** はどのリプレイを再生するか（自己ベスト、リプレイスロット、Leaderboard のラン、リプレイファイル）、**見せ方（presentation）** はどう見せるか（2 つ目のプレイフィールド、ペースメーカー、記録された入力を自分のレーンに重ねるペースメーカー）を決めます。[replay.ja.md](./replay-browser.ja.md#ゴースト) を参照してください。
+- **ゴースト（ghost）**: 記録されたプレイを今のプレイの横に見せるもので、そのリプレイから導き直します。描くだけで、今のプレイの判定、記録、リプレイはゴーストを見ません。ゴーストの **ソース（source）** はどのリプレイを再生するか（自己ベスト、リプレイスロット、Scoreboard のラン、リプレイファイル）、**見せ方（presentation）** はどう見せるか（2 つ目のプレイフィールド、ペースメーカー、記録された入力を自分のレーンに重ねるペースメーカー）を決めます。[replay.ja.md](./replay-browser.ja.md#ゴースト) を参照してください。
 - **PlayerSummary**: 再生終了後の集計結果です。判定数、FAST/SLOW、EX-SCORE、SCORE、gauge、clear state などを含みます。
 
 ## コース・記録・表示
@@ -206,7 +206,7 @@
 - [Bemuse 実装仕様](./bemuse-spec.ja.md)
 - [Player 実装仕様](./player-spec.ja.md)
 - [Terminal player 実装メモ](./player-tui.ja.md)
-- [Browser player 実装メモ](./player-web.ja.md)
+- [Browser player 実装メモ](./player-browser.ja.md)
 - [シーンモデル](./scene-model.ja.md)
 - [アーキテクチャ](./architecture.ja.md)
 - [リプレイ（プレイ履歴）仕様](./replay.ja.md)

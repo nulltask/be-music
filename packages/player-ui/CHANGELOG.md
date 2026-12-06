@@ -1,5 +1,28 @@
 # @be-music/player-ui
 
+## 0.10.3
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-skin-sdk@0.15.1`
+
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-skin-sdk@0.15.0`
+
+## 0.10.1
+
+### Patch Changes
+
+- e79522c: Dim unavailable Bemuse server rows in the Native skin and announce their disabled state while keeping them in the keyboard navigation order.
+- 3bf03d9: The playfield's judge detail milliseconds are drawn with tabular figures, so they keep their place from hit to hit.
+- 227d15a: Paint the Native playfield's SUDDEN+, HIDDEN+ and LIFT covers opaque instead of 92 % black, with faint blue diagonal stripes that move with each cover's inner edge and a line along that edge.
+- 6da4308: Draw the disabled Play button in `<be-music-chart-details>` as an outline, like Auto play and Readme, while the cursor is on a folder or nothing is selected. It used to keep its filled look, only dimmed, so it still read as the button to press.
+- fbb1733: Skip redundant canvas updates when a gameplay frame supplies the same playfield rectangle and unchanged display data.
+- Updated dependencies: `@be-music/player-skin-sdk@0.14.0`, `@be-music/chart-model@0.13.0`
+
 ## 0.10.0
 
 ### Minor Changes

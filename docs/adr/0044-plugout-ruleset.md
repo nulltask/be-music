@@ -4,7 +4,7 @@
 
 LRX charts come from plugout4 -ARCADE EDITION- ([ADR 0043](./0043-lrx-charts.md)), whose judging differs from LR2's and beatoraja's on every surface a ruleset owns. Its judge windows are fixed per rank. A long note's end is a release with its own rules. It has eight gauges, four of them EX variants, plus course gauges with a carry and a life count. Its score is out of 100,000, and its lamps stop at PERFECT. Read through `#RANK` and an absolute TOTAL under `lr2`, an LRX chart plays, but not as plugout plays it.
 
-Be-Music adds a fourth judge ruleset, `plugout` (revision `plugout/0`), beside `lr2`, `beatoraja` and `____`. Its rules were read in `plugout4.exe` and are cited by address in [`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts). Like the others, it plays any chart, and it is selectable for BMS and bmson too. The live engine and the replay simulator share its tables, and the Leaderboard simulates every play under it as it does under the other three.
+Be-Music adds a fourth judge ruleset, `plugout` (revision `plugout/0`), beside `lr2`, `beatoraja` and `____`. Its rules were read in `plugout4.exe` and are cited by address in [`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts). Like the others, it plays any chart, and it is selectable for BMS and bmson too. The live engine and the replay simulator share its tables, and the Scoreboard simulates every play under it as it does under the other three.
 
 ## What the ruleset holds
 
@@ -65,6 +65,6 @@ A plugout course stage fails only by a mid-play death. A gauge left on lives doe
 
 ## Consequences
 
-- Replays name the ruleset `plugout` in `play.judgeRuleset`, and the Leaderboard keeps a board for it. A reader older than this change does not know the id and rejects the replay (`ReplayParseError`) rather than reading it as another ruleset.
+- Replays name the ruleset `plugout` in `play.judgeRuleset`, and the Scoreboard keeps a board for it. A reader older than this change does not know the id and rejects the replay (`ReplayParseError`) rather than reading it as another ruleset.
 - The live engine and the replay simulator gain one rule each that only `plugout` sets (`heldChargeTail`): a long note held past its end, and a release before any tail window. The characterization and driver-drift suites run under all four rulesets.
 - EX-SCORE and DJ LEVEL stay as they are for every ruleset. plugout's own score is reported beside them, as LR2's money score is.

@@ -193,7 +193,6 @@ describe('createPlayerGUIState', () => {
   const actions = {
     openFolder: vi.fn(),
     openFiles: vi.fn(),
-    record: vi.fn(),
     screenshot: vi.fn(),
   };
   const create = (storage: SettingStorage, overrides: { devicePixelRatio?: number; signals?: DeviceSignals } = {}) =>
@@ -214,7 +213,8 @@ describe('createPlayerGUIState', () => {
       keyVolume: 100,
       bgmVolume: 100,
       playInSilentMode: true,
-      peakGain: false,
+      loudnessNormalization: false,
+      loudnessOffsetDb: 0,
       compressor: true,
       autoSaveReplay: false,
       // Device names stay out of replays until the player opts in.
@@ -236,7 +236,8 @@ describe('createPlayerGUIState', () => {
       status: 'Ready',
     });
     expect(state.openFolder).toBe(actions.openFolder);
-    expect(state.record).toBe(actions.record);
+    expect(state.recordGameplay).toBe(false);
+    expect(state.recordingResultSeconds).toBe(3);
   });
 
   test('picks up every remembered setting from its be-music.* key', () => {
@@ -289,11 +290,16 @@ describe('createPlayerGUIState', () => {
         [OPTION_SETTINGS_STORAGE_KEY]: JSON.stringify({
           version: 0,
           updatedAt: 1,
-          settings: { gauge: 'HARD', autoPlay: true, peakGain: true, judgeRuleset: 'beatoraja' },
+          settings: { gauge: 'HARD', autoPlay: true, loudnessNormalization: true, judgeRuleset: 'beatoraja' },
         }),
       }),
     );
-    expect(state).toMatchObject({ gauge: 'HARD', autoPlay: true, peakGain: true, judgeRuleset: 'beatoraja' });
+    expect(state).toMatchObject({
+      gauge: 'HARD',
+      autoPlay: true,
+      loudnessNormalization: true,
+      judgeRuleset: 'beatoraja',
+    });
   });
 
   test('starts from the defaults when storage is blocked', () => {

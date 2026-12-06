@@ -113,7 +113,7 @@ export function playResultRun(result: Pick<PlayResult, 'run'>): PlayRunKind {
 
 /**
  * Whether a result is of a full AUTO play: its `autoPlay` flag, or the replay it recorded being an AUTO play's (the
- * replay's `play.mode`, which also tells the Leaderboard to take no AUTO play).
+ * replay's `play.mode`, which also tells the Scoreboard to take no AUTO play).
  */
 export function isAutoPlayResult(result: Pick<PlayResult, 'autoPlay' | 'replay'>): boolean {
   return result.autoPlay === true || result.replay?.play.mode === 'auto';

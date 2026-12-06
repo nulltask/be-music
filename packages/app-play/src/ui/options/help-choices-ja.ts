@@ -231,6 +231,32 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['LR2', 'beatoraja の LR2 風のゲージの表を使います。'],
     ],
   },
+  Audio: {
+    'Output buffer (next play)': [
+      ['Standard', 'ブラウザの interactive なバッファでプレイの音を鳴らします (既定)。'],
+      [
+        'Small',
+        'いちばん小さいバッファを求めます。ブラウザが対応していれば遅延が数ミリ秒縮みますが、余裕が減るので、処理が重い瞬間に音が途切れることがあります。',
+      ],
+    ],
+    'Latency compensation (next play)': [
+      [
+        'Off',
+        'LR2 や beatoraja と同じく、ノーツと判定をオーディオの時計のまま進めます。聴こえる音より出力遅延の分だけ先行し、キー音は BGM とそろいます (既定)。',
+      ],
+      [
+        'Auto',
+        '譜面が始まる前に出力遅延を測り、ノーツと判定を聴こえる音に合わせます。キー音は BGM より遅れて聴こえます。',
+      ],
+    ],
+    Engine: [
+      ['Low latency', '先読みせずに圧縮し、キー音と BGM を遅らせずに鳴らします (既定)。'],
+      [
+        'Browser (look-ahead)',
+        'ブラウザ標準のコンプレッサー。ピークを先読みするため、1 段ごとに 6 ms、計 12 ms 音が遅れます。',
+      ],
+    ],
+  },
   Tempo: {
     Pitch: [
       ['Pitch follows tempo (LR2)', '音を速く、または遅く再生します。ピッチはテンポに合わせて変わります (既定)。'],
@@ -263,7 +289,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['NEXT RANK', '自己ベストの EX スコアがまだ届いていない最初のランク境界。'],
       [
         ['IR NEXT 1RANK', 'IR NEXT 2RANK', 'IR NEXT 3RANK', 'IR NEXT 4RANK', 'IR NEXT 5RANK', 'IR NEXT 10RANK'],
-        'その譜面の Leaderboard ランキングで、自分より n 位上のスコア。',
+        'その譜面の Scoreboard ランキングで、自分より n 位上のスコア。',
         'IR NEXT n RANK',
       ],
       [
@@ -297,7 +323,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'その譜面の、その番号のスロットのリプレイ。',
         'REPLAY SLOT 1 – 4',
       ],
-      ['LEADERBOARD TOP', 'その譜面の Leaderboard ランキング (今のルール) の 1 位のリプレイ。'],
+      ['SCOREBOARD TOP', 'その譜面の Scoreboard ランキング (今のルール) の 1 位のリプレイ。'],
       ['REPLAY FILE', 'Ghost replay file… で選んだファイル。その譜面で記録したものだけ使えます。'],
     ],
     'Ghost mode': [
@@ -431,7 +457,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['lr2', 'LR2 の挙動 (不具合も含む) のとおりにステージを置きます。BMS のステージだけ使えます。'],
     ],
   },
-  Leaderboard: {
+  Scoreboard: {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',

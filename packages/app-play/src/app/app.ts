@@ -1,7 +1,9 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
+import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
 import { playerText } from '../player-copy.ts';
+import { readStoredSelectPosition, storeSelectPosition } from '../select-position-storage.ts';
 import { BGACameraService } from '../services/bga-camera.ts';
 import { requestPlayerWindowClose } from '../ui/close-window.ts';
 import { DialogPauseController } from '../ui/dialog-pause.ts';
@@ -22,8 +24,8 @@ import { downloadBlob } from '@be-music/player-browser/recording';
 import { resolveChartSource } from '@be-music/player-browser/collection';
 import { logger } from '@be-music/player-browser';
 import { BeatorajaSkinOptionsPanel, type BeatorajaSkinOptionsPanelDeps } from '../ui/beatoraja-skin-options.ts';
-import { LeaderboardPanel } from '../leaderboard-ui.ts';
-import { fetchLeaderboardRankingPage, fetchLeaderboardTopReplay } from '../leaderboard.ts';
+import { ScoreboardPanel } from '../scoreboard-ui.ts';
+import { fetchScoreboardRankingPage, fetchScoreboardTopReplay } from '../scoreboard.ts';
 import { GhostReplayFile } from '../services/ghost.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../fullscreen.ts';
 import { bindPlayerHeader, runPlayerHeaderAction, setPlayerHeaderSettingsOpen } from '../player-header.ts';
@@ -44,8 +46,8 @@ import { showPlayOptionMismatch } from '../ui/play-option-mismatch.ts';
 import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
-import { captureScreenshot, finalizeRecordingIfActive, toggleRecording } from '../recording-controller.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements, SkinFamilyOverride } from '../types.ts';
+import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements, SkinFamilyOverride } from '../types.ts';
 import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
@@ -80,8 +82,8 @@ import { nameResultJingle, type LiveTestHookDeps } from '../services/test-hook.t
 const gamereplay = logger('gameplay');
 
 /** What the app is made with: the page's elements, the device it runs on, and the test hook's recorder when enabled. */
-export interface PlayerWebAppOptions {
-  readonly elements: PlayerWebElements;
+export interface PlayAppOptions {
+  readonly elements: PlayAppElements;
   /** Phone or tablet, from the device's signals (`resolveDeviceProfile`). */
   readonly deviceProfile: DeviceProfile;
   /** `window.__beMusicTest`'s recorder (`?e2e=1` or a development build; `test-hook.ts`), or none. */
@@ -90,9 +92,9 @@ export interface PlayerWebAppOptions {
 
 /**
  * The player's composition root: it makes the services, the scene router and the routes, and wires them to each other,
- * the Options dialog and the Leaderboard. `main.ts` makes it, installs the test hook over it and starts it.
+ * the Options dialog and the Scoreboard. `main.ts` makes it, installs the test hook over it and starts it.
  */
-export class PlayerWebApp {
+export class PlayApp {
   /** The LR2 theme: every theme the drops brought, the one mounted, and its skins, BGM and system sounds. */
   private readonly lr2: LR2ThemeService;
   /** The beatoraja theme: its bundle, BGM and system sounds, and its entries loaded as scene kits. */
@@ -110,14 +112,12 @@ export class PlayerWebApp {
   private readonly fpsOverlay = createFpsOverlay(
     document.querySelector<HTMLElement>('#fps-overlay') ?? document.createElement('div'),
   );
-  private readonly chartDiagnostics = createChartDiagnosticsPanel(
-    document.querySelector<HTMLElement>('#chart-diagnostics') ?? document.createElement('div'),
-  );
+  private readonly chartDiagnostics = createChartDiagnosticsPanel();
   /** Mounting {@link sceneHost} on the page, started as the first scene shows (`mountStage`). */
   private stageMount: Promise<void> | undefined;
   /**
-   * The one owner of the scene on the stage (ADR 0006): every transition finalizes a video recording in progress, hands
-   * the stage to the next scene (the one showing exits as it enters) and then disposes the scene that left, unless it is
+   * The scene router (ADR 0006) hands the stage to the next scene (the one showing exits as it enters) and disposes
+   * the scene that left once its recording finishes, unless it is
    * the select scene, which it keeps across a decide, play and result. Transitions run one at a time, and a scene made
    * for a navigation a newer one replaced is disposed instead of shown.
    */
@@ -127,6 +127,8 @@ export class PlayerWebApp {
         if (role === 'decide' || role === 'play') this.library.pauseBackgroundRefresh();
         await this.mountStage();
         this.chartDiagnostics.show();
+        // The dock shows only the panels that belong to the screen coming in (`ui/auxiliary-dock.ts`).
+        setAuxiliaryDockScreen(role ?? 'start');
         await this.sceneHost.setScene(scene);
         // The quick options belong to choosing a chart and playing it.
         this.optionsDialog?.setQuickOptionsShown(role === 'select' || role === 'play');
@@ -137,7 +139,10 @@ export class PlayerWebApp {
         this.replaySlotsPanel.hide();
       },
     },
-    recorder: { finalize: () => finalizeRecordingIfActive(this.recording.deps()) },
+    recorder: {
+      finalize: () => finalizeRecordingIfActive(this.recording.deps()),
+      prepareResult: (play) => this.recording.prepareResult(play.recording),
+    },
     // A navigation the scenes did not ask for (a drop, a skin or theme change, files or a replay loaded) ends the
     // course run, so the next single play is not taken for its next stage.
     onInterrupt: () => {
@@ -234,12 +239,12 @@ export class PlayerWebApp {
   private compressorMode: 'split' | 'legacy' = 'split';
   /**
    * GUI state object the Tweakpane controllers read / write. Held on the instance so the GUI build code and the runtime
-   * handlers (`toggleRecording` etc.) share a single source of truth — programmatic updates go through `state.foo = …`
+   * handlers share a single source of truth — programmatic updates go through `state.foo = …`
    * + `controller.updateDisplay()`.
    */
   private readonly guiState: PlayerGUIState;
-  /** The Leaderboard's Options dialog folder, account chip and play submission. */
-  private readonly leaderboard = new LeaderboardPanel({
+  /** The Scoreboard's Options dialog folder, account chip and play submission. */
+  private readonly scoreboard = new ScoreboardPanel({
     // Read on use: `guiState` is initialized after this field.
     settings: () => this.guiState,
     setStatus: (text) => this.status.set(text),
@@ -305,8 +310,8 @@ export class PlayerWebApp {
   private readonly testHook: TestHookRecorder | undefined;
   /** The page around the stage: its gameplay state, fullscreen and touch controls (`app/shell.ts`). */
   private readonly shell: PlayerShell;
-  private readonly elements: PlayerWebElements;
-  public constructor({ elements, deviceProfile, testHook }: PlayerWebAppOptions) {
+  private readonly elements: PlayAppElements;
+  public constructor({ elements, deviceProfile, testHook }: PlayAppOptions) {
     this.elements = elements;
     this.testHook = testHook;
     this.guiState = createPlayerGUIState({
@@ -316,9 +321,6 @@ export class PlayerWebApp {
       actions: {
         openFolder: () => void this.dropTarget.openFolder(),
         openFiles: () => this.elements.filesInput.click(),
-        record: () => {
-          void toggleRecording(this.recording.deps());
-        },
         screenshot: () => {
           void captureScreenshot(this.recording.deps());
         },
@@ -331,7 +333,6 @@ export class PlayerWebApp {
     });
     this.recording = new RecordingService({
       sceneHost: this.sceneHost,
-      recordController: () => this.optionsDialog.recordController,
       activeGameplay: () => this.gameplayView?.recording,
       settings: this.guiState,
       setStatus: (text) => this.status.set(text),
@@ -445,7 +446,7 @@ export class PlayerWebApp {
       records: this.records,
       guiState: this.guiState,
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       replayRecorder: REPLAY_RECORDER,
       testHook: this.testHook,
@@ -468,7 +469,7 @@ export class PlayerWebApp {
       promptRandomMix: (request) => promptRandomMixConditions(request),
       promptRandomMixSave: (request) => promptRandomMixSave(request),
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       replayRecorder: REPLAY_RECORDER,
       selectNavigation: () => this.selectView?.snapshot() ?? this.lastSelectNavigation,
@@ -589,7 +590,7 @@ export class PlayerWebApp {
       beatoraja: this.beatoraja,
       builtIn: this.builtIn,
       replayAutoSave: this.replayAutoSave,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       audio: this.audio,
       testHook: this.testHook,
       lastPlay: () => this.playRoute.lastPlay,
@@ -616,7 +617,7 @@ export class PlayerWebApp {
       elements,
       library: this.library,
       records: this.records,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       beatoraja: this.beatoraja,
       courses: this.courses,
@@ -629,12 +630,12 @@ export class PlayerWebApp {
         replays: this.replaySlots.store,
         replayFile: this.ghostReplayFile,
         // The top run under the ruleset the play is judged by.
-        fetchLeaderboardTopReplay: (chartFingerprint) =>
-          fetchLeaderboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
+        fetchScoreboardTopReplay: (chartFingerprint) =>
+          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
       },
       // The ranking under the ruleset the play is judged by, as the ghost's top run is.
       fetchRankingPage: (chartFingerprint, offset, limit) =>
-        fetchLeaderboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit),
+        fetchScoreboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit),
       optionsDialog: this.optionsDialog,
       compressorMode: this.compressorMode,
       deviceProfile,
@@ -686,8 +687,9 @@ export class PlayerWebApp {
       sceneHost: this.sceneHost,
       showFPSOverlay: (shown) => this.fpsOverlay.setShown(shown),
       silentMode: this.silentMode,
+      audioContext: () => this.audio.getContext(),
       bgaCamera: this.bgaCamera,
-      leaderboard: this.leaderboard,
+      scoreboard: this.scoreboard,
       library: this.library,
       records: this.records,
       courseMaker: this.courseMaker,
@@ -775,7 +777,7 @@ export class PlayerWebApp {
     this.optionsDialog.buildGUI();
     bindPlayerHeader({
       toggleOptions: () => this.optionsDialog.toggle(),
-      openSignIn: () => this.leaderboard.openSignIn(),
+      openSignIn: () => this.scoreboard.openSignIn(),
     });
     this.courseMaker.start();
     // The replay slots load once; the select screen draws them again whenever they change.
@@ -794,11 +796,20 @@ export class PlayerWebApp {
       await this.library
         .finishStartupCache()
         .catch((error: unknown) => console.warn('Library cache setup failed', error));
+      // The first screen opens where the last visit left, over the library the caches listed.
+      this.lastSelectNavigation ??= readStoredSelectPosition();
       await this.showSelect();
       startRefresh();
     });
     // A page put away (closed, or into the back/forward cache) keeps no decoded samples for a retry.
     window.addEventListener('pagehide', () => this.audio.chartSamples.release());
+    // The select screen's position, for the next visit: kept as the page is put away or hidden (a mobile browser may
+    // discard a hidden page without a pagehide). A place a drop or a play set for the next showing wins over the screen's.
+    const keepSelectPosition = () => storeSelectPosition(this.lastSelectNavigation ?? this.selectView?.snapshot());
+    window.addEventListener('pagehide', keepSelectPosition);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') keepSelectPosition();
+    });
 
     // The Options dialog's file pickers, and files dragged onto the page.
     this.dropTarget.wire();
@@ -988,13 +999,13 @@ export class PlayerWebApp {
   private lockReplayOptionsForPlay(liveTempo = false, chartEntry?: LibraryChart): void {
     this.library.pauseBackgroundRefresh();
     this.replayAutoSave.latch(this.guiState.autoSaveReplay);
-    this.leaderboard.lockForPlay(chartEntry);
+    this.scoreboard.lockForPlay(chartEntry);
     this.optionsDialog.lockForPlay(liveTempo);
   }
 
   /** Re-enables the replay option controllers, and the skin controls, once no play is in flight. */
   private unlockReplayOptions(): void {
-    this.leaderboard.unlock();
+    this.scoreboard.unlock();
     this.optionsDialog.unlockAfterPlay();
   }
 

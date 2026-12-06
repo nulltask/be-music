@@ -1,6 +1,6 @@
 // The page around the stage: the shell's state as the scenes change (the play's overlays, the touch controls shown, the
 // pinch zoom), the canvas's fullscreen toggle with its Escape handling, and the on-screen pause and quit buttons. The
-// app wires it once the scene host is mounted (`PlayerWebApp.mountStage`).
+// app wires it once the scene host is mounted (`PlayApp.mountStage`).
 
 import { logger } from '@be-music/player-browser';
 import type { PixiSceneHost, PlayScene, SceneKind } from '@be-music/player-browser/host';
@@ -16,7 +16,7 @@ import {
   toggleFullscreen,
 } from '../fullscreen.ts';
 import type { InlineSearch } from '../inline-search.ts';
-import type { PlayerWebElements } from '../types.ts';
+import type { PlayAppElements } from '../types.ts';
 import { resolveShellState, shellStateKey } from './shell-state.ts';
 
 const fullscreenLog = logger('fullscreen');
@@ -24,7 +24,7 @@ const fullscreenLog = logger('fullscreen');
 /** What the shell reads of the app: the stage, the shell element, the search field, the device and the play. */
 export interface PlayerShellDeps {
   readonly sceneHost: PixiSceneHost;
-  readonly elements: Pick<PlayerWebElements, 'shell'>;
+  readonly elements: Pick<PlayAppElements, 'shell'>;
   readonly search: Pick<InlineSearch, 'skinHasBox'> & Partial<Pick<InlineSearch, 'ownsNativeInput'>>;
   readonly deviceProfile: Pick<DeviceProfile, 'phone'>;
   /** The play, whichever family draws it: loading behind a decide screen, or on the stage. */

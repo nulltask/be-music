@@ -28,8 +28,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DASHBOARD_D1_PREVIEW_ID: ${{ secrets.DASHBOARD_D1_PREVIEW_ID }}
       DASHBOARD_D1_PRODUCTION_ID: ${{ secrets.DASHBOARD_D1_PRODUCTION_ID }}
-      LEADERBOARD_D1_PREVIEW_ID: ${{ secrets.LEADERBOARD_D1_PREVIEW_ID }}
-      LEADERBOARD_D1_PRODUCTION_ID: ${{ secrets.LEADERBOARD_D1_PRODUCTION_ID }}
+      SCOREBOARD_D1_PREVIEW_ID: ${{ secrets.SCOREBOARD_D1_PREVIEW_ID }}
+      SCOREBOARD_D1_PRODUCTION_ID: ${{ secrets.SCOREBOARD_D1_PRODUCTION_ID }}
       # `deploy` scripts for production, `deploy:preview` for the preview. Test for the preview: `''` is falsy, so
       # `main && '' || ':preview'` would always pick the preview.
       SUFFIX: ${{ github.ref_name != 'main' && ':preview' || '' }}
@@ -53,10 +53,10 @@ jobs:
       - name: Build shared utilities
         run: pnpm --filter @be-music/shared-utils build
 
-      # Migrations run before the Leaderboard deploys, so each must work with the code still running (expand →
-      # switch → contract; docs/leaderboard.md section 2.1).
-      - name: Migrate the Leaderboard database
-        run: pnpm --filter @be-music/app-leaderboard run "db:migrate:$DB_ENV"
+      # Migrations run before the Scoreboard deploys, so each must work with the code still running (expand →
+      # switch → contract; docs/scoreboard.md section 2.1).
+      - name: Migrate the Scoreboard database
+        run: pnpm --filter @be-music/app-scoreboard run "db:migrate:$DB_ENV"
 
       - name: Migrate Accounts
         run: pnpm --filter @be-music/app-dashboard run "db:migrate:$DB_ENV"
@@ -65,8 +65,8 @@ jobs:
       - name: Deploy the Dashboard
         run: pnpm --filter @be-music/app-dashboard run "deploy$SUFFIX"
 
-      - name: Deploy the Leaderboard
-        run: pnpm --filter @be-music/app-leaderboard run "deploy$SUFFIX"
+      - name: Deploy the Scoreboard
+        run: pnpm --filter @be-music/app-scoreboard run "deploy$SUFFIX"
 
       - name: Deploy the Player
         run: pnpm --filter @be-music/worker-play run "deploy$SUFFIX"

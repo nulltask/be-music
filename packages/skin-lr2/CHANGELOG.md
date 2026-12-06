@@ -1,5 +1,17 @@
 # @be-music/skin-lr2
 
+## 0.7.7
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-scene-model@0.12.0`
+
+## 0.7.6
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/player-engine@0.19.1`, `@be-music/shared-utils@0.8.1`, `@be-music/player-scene-model@0.11.0`, `@be-music/chart-model@0.13.0`
+
 ## 0.7.5
 
 ### Patch Changes

@@ -79,7 +79,6 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
   drawLanes(ctx, frame);
   drawNotes(ctx, frame);
   drawHolds(ctx, frame);
-  drawBombs(ctx, frame);
   if (portrait) {
     const hud = resolvePortraitGameplayHUD(layout);
     drawJudgement(ctx, frame, hud.judgeY);
@@ -92,6 +91,8 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
     drawJudgement(ctx, frame, 220);
     drawHUD(ctx, frame, width, height);
   }
+  // Last, so a bomb's ring stays whole over the keys and the HUD under the judgement line.
+  drawBombs(ctx, frame);
 }
 
 /** How far down the lanes the judgement word sits on the cabinet layout: low, just above the judgement line. */
@@ -332,6 +333,15 @@ function drawJudgement(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFram
         { size: 10, weight: 700, color: JUDGE_DETAIL_COLORS[detail.tone], align: 'center' },
       );
     });
+    // The target difference on its own row above the detail, or in the detail's place without one.
+    if (side.targetDiff) {
+      tabularText(ctx, side.targetDiff.text, x, detailY - (details.length > 0 ? JUDGE_DETAIL_ROW : 0), {
+        size: 10,
+        weight: 700,
+        color: TARGET_DIFF_COLORS[side.targetDiff.tone],
+        align: 'center',
+      });
+    }
   }
 }
 
@@ -339,6 +349,9 @@ function drawJudgement(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFram
 const JUDGE_DETAIL_COLORS = { fast: ACCENT, slow: DANGER, just: TEXT } as const;
 const JUDGE_DETAIL_LANES = { keys: 'KEY', scratch: 'SCR' } as const;
 const JUDGE_DETAIL_SPREAD = 84;
+/** The target difference's colours, ahead of the target, behind it and level, and how far above the detail it sits. */
+const TARGET_DIFF_COLORS = { ahead: TEXT, behind: DANGER, even: MUTED } as const;
+const JUDGE_DETAIL_ROW = 14;
 
 function judgeColor(judge: string): string {
   if (judge === 'GOOD') return ACCENT;

@@ -14,7 +14,7 @@ test('copies binary bytes and metadata, verifies retries, and refuses unauthenti
       bindings: {
         COPY_SECRET: 'test-copy-secret',
         SOURCE_NAME: 'be-music-leaderboard',
-        DESTINATION_NAME: 'leaderboard',
+        DESTINATION_NAME: 'scoreboard',
       },
     }),
   );
@@ -31,7 +31,7 @@ test('copies binary bytes and metadata, verifies retries, and refuses unauthenti
         'https://copy.example' +
           path +
           (path.includes('?') ? '&' : '?') +
-          'source=be-music-leaderboard&destination=leaderboard',
+          'source=be-music-leaderboard&destination=scoreboard',
         {
           method: 'POST',
           headers: { authorization: 'Bearer test-copy-secret' },
@@ -49,7 +49,7 @@ test('copies binary bytes and metadata, verifies retries, and refuses unauthenti
     expect((await call('/copy?excludeAvatars=true')).status).toBe(200);
     await destination.put('replays/test.gz', 'wrong');
     expect((await call('/copy?excludeAvatars=true')).status).toBe(500);
-    const emptyURL = 'https://copy.example/empty-source?source=be-music-leaderboard&destination=leaderboard';
+    const emptyURL = 'https://copy.example/empty-source?source=be-music-leaderboard&destination=scoreboard';
     expect(
       (await mf.dispatchFetch(emptyURL, { method: 'DELETE', headers: { authorization: 'Bearer test-copy-secret' } }))
         .status,

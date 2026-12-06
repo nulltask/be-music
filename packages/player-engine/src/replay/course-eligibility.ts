@@ -50,7 +50,7 @@ export type CourseReplayEligibility =
 type Ineligible = Extract<CourseReplayEligibility, { eligible: false }>;
 
 /**
- * Decides whether a course run can be submitted and whether it ranks (docs/leaderboard.md, course rankings), for the
+ * Decides whether a course run can be submitted and whether it ranks (docs/scoreboard.md, course rankings), for the
  * client that submits it and the server that stores it. Each played stage must pass the single-play check, except that
  * being a course stage is what it must be here; assists of any stage flag the run and mark it `unranked` (`assist`), as a
  * stage at another tempo or an unreleased course does. The last stage played may have been given up (ESC): a course

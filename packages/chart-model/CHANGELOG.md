@@ -1,5 +1,16 @@
 # @be-music/chart-model
 
+## 0.13.0
+
+### Minor Changes
+
+- c11ad5c: Add `sortEventsInPlace`, which sorts a large event list measure by measure in `compareEvents` order. Compare in-range integer positions in `compareEvents` with plain arithmetic, and reuse the key order of the previous object while canonicalizing a fingerprint document, which makes fingerprinting a large chart about 6% faster.
+
+### Patch Changes
+
+- 1b03794: Resolve signed initial BMS tempo and the exact position at a negative STOP boundary using LR2 timing.
+- Updated dependencies: `@be-music/chart-source@0.9.1`, `@be-music/shared-utils@0.8.1`
+
 ## 0.12.0
 
 ### Minor Changes

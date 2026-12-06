@@ -1,5 +1,12 @@
 # @be-music/chart-source
 
+## 0.9.1
+
+### Patch Changes
+
+- c11ad5c: Collect a bmson node's unknown fields without allocating when it has none, which makes parsing a large bmson chart about 25% faster. Leave `bmson` unset on a cloned event that has none, so clones share the object shape of parsed events.
+- Updated dependencies: `@be-music/shared-utils@0.8.1`
+
 ## 0.9.0
 
 ### Minor Changes

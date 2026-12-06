@@ -26,6 +26,7 @@ import {
 import { type AudioBusHandle } from './audio-bus.ts';
 import { getLatencyProbe } from './latency-probe.ts';
 import { prepareWAVPlaybackBuffer } from './wav-playback.ts';
+import { createDynamicGainSchedule } from './dynamic-gain-schedule.ts';
 
 interface WebAudioSourceHandle {
   node: AudioBufferSourceNode;
@@ -105,6 +106,15 @@ export interface WebAudioSessionContext {
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
   chartStartDelayMs?: number;
+  /**
+   * The output latency (seconds) to compensate (`runtime/output-latency.ts`), read once as the play starts
+   * ({@link AudioSession.start}) and held for the session. The clock {@link AudioSession.getClockState} reports runs this
+   * far behind `currentTime`, on the time the speakers play, while the sounds stay scheduled on `currentTime`: a sound
+   * the engine schedules for its clock's `t` goes out at context time `t` and is heard when that clock reads `t`. The
+   * chart starts this much later ({@link AudioSession.chartStartDelayMs}), so its first sounds are not scheduled in the
+   * past. Omitted or 0: the clock is `currentTime`.
+   */
+  getOutputDelaySeconds?: () => number;
   /** Human-readable label surfaced on the engine's "Audio backend: ..." log line. Defaults to `'web-audio'`. */
   backendLabel?: string;
   /**
@@ -211,6 +221,129 @@ export interface WebAudioSession extends AudioSession {
 }
 
 /**
+ * The gains each seek position's voices go through while seek crossfades are on: a seek fades the old position out
+ * under the new one. `stop` stops a voice, at once or at the given audio-clock time.
+ */
+function createCrossfadeGenerations(
+  audioContext: BaseAudioContext,
+  audioBus: AudioBusHandle,
+  crossfadeSeconds: number,
+  stop: (handle: WebAudioSourceHandle, stopAt?: number) => void,
+): {
+  /** The gain a voice bound for `bus` goes through: its position's, or `bus` itself while no crossfade is open. */
+  route(bus: AudioNode, partway: boolean): AudioNode;
+  open(): void;
+  close(voices: readonly WebAudioSourceHandle[]): void;
+  dispose(): void;
+} {
+  let generation: CrossfadeGeneration | undefined;
+  /** Opens the gains for a new position: those of its on-time voices at once, those of its partway ones fading in. */
+  const open = (): void => {
+    const now = audioContext.currentTime;
+    const open = (mixer: GainNode, fadeIn: boolean): GainNode => {
+      const gain = audioContext.createGain();
+      gain.connect(mixer);
+      if (fadeIn) {
+        gain.gain.value = 0;
+        rampGainTo(gain.gain, 1, now, crossfadeSeconds);
+      }
+      return gain;
+    };
+    generation = {
+      key: open(audioBus.keyMixer, false),
+      bgm: open(audioBus.bgmMixer, false),
+      partwayKey: open(audioBus.keyMixer, true),
+      partwayBGM: open(audioBus.bgmMixer, true),
+    };
+  };
+  /** Fades the position playing out over the crossfade, stopping its voices and dropping its gains at the end. */
+  const close = (voices: readonly WebAudioSourceHandle[]): void => {
+    const closing = generation;
+    generation = undefined;
+    const now = audioContext.currentTime;
+    const endAt = now + crossfadeSeconds;
+    const gains = closing === undefined ? [] : crossfadeGains(closing);
+    for (const gain of gains) rampGainTo(gain.gain, 0, now, crossfadeSeconds);
+    // A voice queued ahead of the audio clock that has not started belongs past the old position: it never plays.
+    for (const handle of voices) stop(handle, isQueued(handle, now) ? undefined : endAt);
+    if (closing === undefined) return;
+    setTimeout(
+      () => {
+        for (const gain of gains) {
+          try {
+            gain.disconnect();
+          } catch {
+            // Already disconnected, or the context closed first.
+          }
+        }
+      },
+      crossfadeSeconds * 1000 + 50,
+    );
+  };
+
+  return {
+    route(bus, partway) {
+      if (generation === undefined) return bus;
+      if (bus === audioBus.keyMixer) return partway ? generation.partwayKey : generation.key;
+      if (bus === audioBus.bgmMixer) return partway ? generation.partwayBGM : generation.bgm;
+      return bus;
+    },
+    open,
+    close,
+    dispose() {
+      for (const gain of generation === undefined ? [] : crossfadeGains(generation)) {
+        try {
+          gain.disconnect();
+        } catch {
+          // Already disconnected, or the context closed first.
+        }
+      }
+      generation = undefined;
+    },
+  };
+}
+
+/** Whether `event` changes a `#xxx97` / `#xxx98` volume instead of playing a sample. */
+function isDynamicVolumeEvent(event: BeMusicEvent): boolean {
+  return isBmsBGMVolumeChangeChannel(event.channel) || isBMSKeyVolumeChangeChannel(event.channel);
+}
+
+/**
+ * The buffer each WAV slot plays: the decoded sample, or one prepared for the slot's EXWAV playback modifiers, made once
+ * and kept until `clear`.
+ */
+function createSampleBufferCache(context: WebAudioSessionContext): {
+  get(path: string, key: string): AudioBuffer | undefined;
+  clear(): void;
+} {
+  const { audioContext, chart, decodedSamples } = context;
+  const playbackModifiers = collectBmsWAVPlaybackModifiers(chart);
+  const preparedBuffers = new Map<string, AudioBuffer>();
+  const get = (path: string, key: string): AudioBuffer | undefined => {
+    const cacheKey = decodedSampleKey(path, key);
+    const prepared = decodedSamples.get(cacheKey) ?? preparedBuffers.get(cacheKey);
+    if (prepared) return prepared;
+    const raw = decodedSamples.get(decodedSampleKey(path));
+    const modifiers = playbackModifiers.get(key);
+    if (!raw || !modifiers) return raw;
+    if (modifiers.frequencyHz !== undefined && !context.nativeSampleRates?.has(decodedSampleKey(path))) {
+      throw new Error(
+        'EXWAV frequency requires a prepared slot buffer or nativeSampleRates for externally decoded audio',
+      );
+    }
+    const buffer = prepareWAVPlaybackBuffer(
+      audioContext,
+      raw,
+      modifiers,
+      context.nativeSampleRates?.get(decodedSampleKey(path)),
+    );
+    preparedBuffers.set(cacheKey, buffer);
+    return buffer;
+  };
+  return { get, clear: () => preparedBuffers.clear() };
+}
+
+/**
  * Web Audio API implementation of the engine's {@link AudioSession} contract. Sole purpose is to plug a browser
  * runtime into the same judge / fallback / LN logic the TUI uses, so the web (Pixi) view doesn't need to keep its
  * own copy of the BMS sample triggering rules.
@@ -235,8 +368,7 @@ export interface WebAudioSession extends AudioSession {
  * of the most recent `BufferSourceNode` triggered for that channel and calls `node.stop()` when asked.
  */
 export function createWebAudioSession(context: WebAudioSessionContext): WebAudioSession {
-  const { audioContext, audioBus, chart, decodedSamples, wavCmdVolumeMultipliers, bmsonSlicePlayback, stageMixer } =
-    context;
+  const { audioContext, audioBus, chart, wavCmdVolumeMultipliers, bmsonSlicePlayback, stageMixer } = context;
   const resolveChartStartContextTime = context.getChartStartContextTime ?? (() => 0);
   let basePlaybackRate = context.playbackRate !== undefined && context.playbackRate > 0 ? context.playbackRate : 1;
   /** The play tempo in force: chart seconds per second of the audio clock. */
@@ -251,37 +383,19 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
   /** The chart second the audio clock reads now, from the last anchor at the tempo in force (paused: the context holds). */
   const chartSecondsNow = (): number | undefined =>
     anchor === undefined ? undefined : anchor.chart + (audioContext.currentTime - anchor.context) * tempo;
-  /** Re-anchors the chart at `chartSeconds` now and moves a NONSTOP chart's fades to fall where the chart now runs. */
-  const anchorChartAt = (chartSeconds: number): void => {
-    const now = audioContext.currentTime;
+  /** The output latency the clock runs behind `currentTime` (`getOutputDelaySeconds`), set as the session starts. */
+  let outputDelaySeconds = 0;
+  /**
+   * Re-anchors the chart at `chartSeconds` at context time `now` (default: `currentTime`) and moves a NONSTOP chart's
+   * fades to fall where the chart now runs.
+   */
+  const anchorChartAt = (chartSeconds: number, now = audioContext.currentTime): void => {
     anchor = { context: now, chart: chartSeconds };
     stageMixer?.retime?.(chartSeconds, (seconds) => now + (seconds - chartSeconds) / tempo);
   };
   const sampleIdBase = resolveBMSBase(chart);
   const wavResources = resolveBmsWAVResources(chart);
-  const playbackModifiers = collectBmsWAVPlaybackModifiers(chart);
-  const preparedBuffers = new Map<string, AudioBuffer>();
-  const sampleBuffer = (path: string, key: string): AudioBuffer | undefined => {
-    const cacheKey = decodedSampleKey(path, key);
-    const prepared = decodedSamples.get(cacheKey) ?? preparedBuffers.get(cacheKey);
-    if (prepared) return prepared;
-    const raw = decodedSamples.get(decodedSampleKey(path));
-    const modifiers = playbackModifiers.get(key);
-    if (!raw || !modifiers) return raw;
-    if (modifiers.frequencyHz !== undefined && !context.nativeSampleRates?.has(decodedSampleKey(path))) {
-      throw new Error(
-        'EXWAV frequency requires a prepared slot buffer or nativeSampleRates for externally decoded audio',
-      );
-    }
-    const buffer = prepareWAVPlaybackBuffer(
-      audioContext,
-      raw,
-      modifiers,
-      context.nativeSampleRates?.get(decodedSampleKey(path)),
-    );
-    preparedBuffers.set(cacheKey, buffer);
-    return buffer;
-  };
+  const sampleBuffers = createSampleBufferCache(context);
   /** The most recent source per WAV slot, for BMS monophonic retriggers. */
   const activeBySlot = new Map<string, WebAudioSourceHandle>();
   const activeBySlice = new Map<string, WebAudioSourceHandle>();
@@ -289,6 +403,13 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
    *  most recent keysound when the engine releases an LN early. */
   const activeByChannel = new Map<string, WebAudioSourceHandle>();
   const activeSources = new Set<WebAudioSourceHandle>();
+  /** Drops the tracking of every voice; the voices themselves play on unless stopped first. */
+  const forgetAllVoices = (): void => {
+    activeBySlot.clear();
+    activeBySlice.clear();
+    activeByChannel.clear();
+    activeSources.clear();
+  };
   let paused = false;
   let disposed = false;
   let started = false;
@@ -297,76 +418,14 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
   // `#xxx97` / `#xxx98` current dynamic gains. Spec (docs/bms-spec.md「#xxx97 / #xxx98」): a volume change applies to
   // voices triggered from that point on; already-playing voices are untouched. The gain is therefore captured
   // per-voice at build time instead of being written onto the shared bus mixers.
-  let currentBGMDynamicGain = 1;
-  let currentKeyDynamicGain = 1;
-  /** Volume changes queued ahead of the audio clock, by time: each applies to the voices that start from its time on. */
-  let pendingGainChanges: Array<{ at: number; bgm: boolean; gain: number }> = [];
-  /** Applies the queued volume changes that are due by `now`. */
-  const settleGainChanges = (now: number): void => {
-    while (pendingGainChanges.length > 0 && pendingGainChanges[0]!.at <= now + 1e-6) {
-      const change = pendingGainChanges.shift()!;
-      if (change.bgm) currentBGMDynamicGain = change.gain;
-      else currentKeyDynamicGain = change.gain;
-    }
-  };
-  /** The dynamic gain of a voice starting at `at`: the volume in force then, queued changes included. */
-  const dynamicGainAt = (bgm: boolean, at: number): number => {
-    let gain = bgm ? currentBGMDynamicGain : currentKeyDynamicGain;
-    for (const change of pendingGainChanges) {
-      if (change.at > at + 1e-6) break;
-      if (change.bgm === bgm) gain = change.gain;
-    }
-    return gain;
-  };
+  const dynamicGains = createDynamicGainSchedule();
   const crossfadeSeconds =
     context.seekCrossfadeSeconds !== undefined && Number.isFinite(context.seekCrossfadeSeconds)
       ? Math.max(0, context.seekCrossfadeSeconds)
       : 0;
-  /** The gains the voices of the position now playing go through, while crossfades are on. */
-  let generation: CrossfadeGeneration | undefined;
-  /** Opens the gains for a new position: those of its on-time voices at once, those of its partway ones fading in. */
-  const openGeneration = (): void => {
-    const now = audioContext.currentTime;
-    const open = (mixer: GainNode, fadeIn: boolean): GainNode => {
-      const gain = audioContext.createGain();
-      gain.connect(mixer);
-      if (fadeIn) {
-        gain.gain.value = 0;
-        rampGainTo(gain.gain, 1, now, crossfadeSeconds);
-      }
-      return gain;
-    };
-    generation = {
-      key: open(audioBus.keyMixer, false),
-      bgm: open(audioBus.bgmMixer, false),
-      partwayKey: open(audioBus.keyMixer, true),
-      partwayBGM: open(audioBus.bgmMixer, true),
-    };
-  };
-  /** Fades the position playing out over the crossfade, stopping its voices and dropping its gains at the end. */
-  const closeGeneration = (voices: readonly WebAudioSourceHandle[]): void => {
-    const closing = generation;
-    generation = undefined;
-    const now = audioContext.currentTime;
-    const endAt = now + crossfadeSeconds;
-    const gains = closing === undefined ? [] : crossfadeGains(closing);
-    for (const gain of gains) rampGainTo(gain.gain, 0, now, crossfadeSeconds);
-    // A voice queued ahead of the audio clock that has not started belongs past the old position: it never plays.
-    for (const handle of voices) stopSource(handle, isQueued(handle, now) ? undefined : endAt);
-    if (closing === undefined) return;
-    setTimeout(
-      () => {
-        for (const gain of gains) {
-          try {
-            gain.disconnect();
-          } catch {
-            // Already disconnected, or the context closed first.
-          }
-        }
-      },
-      crossfadeSeconds * 1000 + 50,
-    );
-  };
+  const crossfades = createCrossfadeGenerations(audioContext, audioBus, crossfadeSeconds, (handle, stopAt) =>
+    stopSource(handle, stopAt),
+  );
 
   /**
    * How far into its sample a sound that started `elapsedSeconds` of chart time ago is: the time it has played, at the
@@ -413,7 +472,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     partway = false,
     voice?: WebAudioSessionSlicePlayback,
   ): WebAudioSourceHandle | undefined => {
-    const buffer = sampleBuffer(path, sampleKey);
+    const buffer = sampleBuffers.get(path, sampleKey);
     if (!buffer) return undefined;
     const node = audioContext.createBufferSource();
     node.buffer = buffer;
@@ -424,10 +483,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       if (bus === audioBus.bgmMixer) bus = stageMixer!.bgmInput(stage) ?? bus;
     }
     // While crossfades are on, a voice goes through its position's gains.
-    if (generation !== undefined) {
-      if (bus === audioBus.keyMixer) bus = partway ? generation.partwayKey : generation.key;
-      else if (bus === audioBus.bgmMixer) bus = partway ? generation.partwayBGM : generation.bgm;
-    }
+    bus = crossfades.route(bus, partway);
     const voiceRate = voice?.rate !== undefined && voice.rate > 0 ? voice.rate : 1;
     const rate = basePlaybackRate * stageRate * voiceRate;
     if (rate !== 1) node.playbackRate.value = rate;
@@ -522,22 +578,29 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     const resolved = resolveSamplePath(event);
     if (!resolved) return;
     const { sampleKey, path } = resolved;
-    if (elapsedSeconds > 0 && !isStillRinging(event, sampleKey, path, elapsedSeconds)) return;
-
     const slice = bmsonSlicePlayback?.get(event);
     const sliceId =
       chart.sourceFormat === 'bmson'
         ? (slice?.sliceId ?? `${sampleKey}:${event.measure}:${event.position[0] / event.position[1]}`)
         : undefined;
+    if (elapsedSeconds > 0 && !isStillRinging(event, sampleKey, path, elapsedSeconds)) {
+      // It has rung out, but it cut the voice of its slot or slice that started before it: that one is silent too.
+      const cut = [
+        sliceId === undefined ? undefined : activeBySlice.get(sliceId),
+        usesMonophonicWAVPlayback(chart, sampleKey) ? activeBySlot.get(sampleKey) : undefined,
+      ];
+      for (const previous of cut) if (previous !== undefined) stopSource(previous);
+      return;
+    }
     const startAt =
       audioContextStartSeconds !== undefined
         ? Math.max(audioContext.currentTime, audioContextStartSeconds)
         : audioContext.currentTime;
     const previousSlice = sliceId === undefined ? undefined : activeBySlice.get(sliceId);
     if (previousSlice?.startContextSeconds === startAt) return;
-    settleGainChanges(audioContext.currentTime);
+    dynamicGains.settle(audioContext.currentTime);
 
-    const buffer = sampleBuffer(path, sampleKey);
+    const buffer = sampleBuffers.get(path, sampleKey);
     if (!buffer) return;
     const elapsed = elapsedSeconds > 0 ? elapsedInBuffer(sampleKey, elapsedSeconds) * voiceRateOf(slice) : 0;
     const sliceRate = sliceRateOf(sampleKey);
@@ -565,7 +628,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       sampleKey,
       path,
       bus,
-      dynamicGainAt(!isPlayerLane, startAt),
+      dynamicGains.gainAt(!isPlayerLane, startAt),
       hasEnvelope,
       elapsedSeconds > 0,
       slice,
@@ -619,7 +682,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
 
   /** Whether `event`'s sound, started `elapsedSeconds` ago, still has something left to play. */
   const isStillRinging = (event: BeMusicEvent, sampleKey: string, path: string, elapsedSeconds: number): boolean => {
-    const buffer = sampleBuffer(path, sampleKey);
+    const buffer = sampleBuffers.get(path, sampleKey);
     if (!buffer) return false;
     const slice = bmsonSlicePlayback?.get(event);
     const sliceRate = sliceRateOf(sampleKey);
@@ -639,14 +702,12 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     if (gain === undefined) return;
     const clamped = Math.max(0, Math.min(1, gain));
     const now = audioContext.currentTime;
-    settleGainChanges(now);
-    // Due ahead of the audio clock: it applies to the voices that start from then (`dynamicGainAt`).
+    dynamicGains.settle(now);
+    // Due ahead of the audio clock: it applies to the voices that start from then (`dynamicGains.gainAt`).
     if (audioContextSeconds !== undefined && audioContextSeconds > now + 1e-6) {
       const bgm = isBmsBGMVolumeChangeChannel(event.channel);
       if (!bgm && !isBMSKeyVolumeChangeChannel(event.channel)) return;
-      const at = audioContextSeconds;
-      const index = pendingGainChanges.findIndex((change) => change.at > at);
-      pendingGainChanges.splice(index < 0 ? pendingGainChanges.length : index, 0, { at, bgm, gain: clamped });
+      dynamicGains.queue(bgm, audioContextSeconds, clamped);
       return;
     }
     // BGM channel = `97`, key channel = `98`. The dispatcher already gated on
@@ -655,9 +716,9 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     // consumed by `buildSourceNode` for subsequently triggered voices only — never written to the live bus mixers,
     // so in-flight voices keep the level they started with (docs/bms-spec.md「#xxx97 / #xxx98」).
     if (isBmsBGMVolumeChangeChannel(event.channel)) {
-      currentBGMDynamicGain = clamped;
+      dynamicGains.set(true, clamped);
     } else if (isBMSKeyVolumeChangeChannel(event.channel)) {
-      currentKeyDynamicGain = clamped;
+      dynamicGains.set(false, clamped);
     }
   };
 
@@ -678,17 +739,22 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
         }
       : {}),
     backendLabel: context.backendLabel ?? 'web-audio',
-    chartStartDelayMs: context.chartStartDelayMs ?? 0,
+    // The engine reads it after `start`: the output latency is in it from then on.
+    get chartStartDelayMs(): number {
+      return (context.chartStartDelayMs ?? 0) + outputDelaySeconds * 1000;
+    },
     start: (): void => {
       // Defensive — repeat starts are a no-op so a host that re-invokes `start()` after pause / resume doesn't reset
       // the active-source tracking (which would lose `stopChannel` reach to in-flight LN samples).
       if (started) return;
       started = true;
       detachLatencyProbe = getLatencyProbe()?.attachClock(audioContext);
+      const delay = context.getOutputDelaySeconds?.() ?? 0;
+      outputDelaySeconds = Number.isFinite(delay) && delay > 0 ? delay : 0;
       // Chart second 0 is now (after the backend's own start delay): a NONSTOP chart's fades fall from here.
       const delaySeconds = (context.chartStartDelayMs ?? 0) / 1000;
       anchorChartAt(delaySeconds > 0 ? -delaySeconds * tempo : 0);
-      if (crossfadeSeconds > 0) openGeneration();
+      if (crossfadeSeconds > 0) crossfades.open();
     },
     pause: (): void => {
       if (paused) return;
@@ -710,22 +776,22 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
      */
     getClockState: () => {
       const chartStart = resolveChartStartContextTime();
-      const outputSeconds = Math.max(0, audioContext.currentTime - chartStart);
+      const contextSeconds = audioContext.currentTime - chartStart;
+      // The time the speakers play: `currentTime` less the output latency.
+      const outputSeconds = Math.max(0, contextSeconds - outputDelaySeconds);
       // We don't actually buffer ahead on the web (Web Audio's BufferSource handles its own scheduling), so the
       // scheduled head matches the output head. Reporting the same value lets the engine's
       // `createAudioPlaybackClockSource` short-circuit its `Math.max` between the two.
       // The write head runs ahead: the engine queues the chart's realtime sounds that early and `scheduleEventAt`
       // starts each at its due time (`WEB_AUDIO_SCHEDULE_AHEAD_SECONDS`).
-      return { outputSeconds, scheduledSeconds: outputSeconds + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS };
+      // The sounds go out on `currentTime`, so the write head is that far ahead of the output clock too.
+      return { outputSeconds, scheduledSeconds: Math.max(0, contextSeconds) + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS };
     },
     finish: async (): Promise<void> => {
       // Engine finished playback gracefully — let any tail samples ring out naturally. Drop our tracking so a
       // post-finish `stopChannel` (defensive) doesn't try to silence an already-cleaned source.
       detachLatencyProbe?.();
-      activeBySlot.clear();
-      activeBySlice.clear();
-      activeByChannel.clear();
-      activeSources.clear();
+      forgetAllVoices();
     },
     dispose: async (): Promise<void> => {
       if (disposed) return;
@@ -737,31 +803,21 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       for (const handle of Array.from(activeSources)) {
         stopSource(handle);
       }
-      activeBySlot.clear();
-      activeBySlice.clear();
-      activeByChannel.clear();
-      activeSources.clear();
-      preparedBuffers.clear();
-      for (const gain of generation === undefined ? [] : crossfadeGains(generation)) {
-        try {
-          gain.disconnect();
-        } catch {
-          // Already disconnected, or the context closed first.
-        }
-      }
-      generation = undefined;
+      forgetAllVoices();
+      sampleBuffers.clear();
+      crossfades.dispose();
     },
     triggerEvent: (event: BeMusicEvent): void => {
       // Dynamic volume changes (`#xxx97` / `#xxx98`) reach the session through the same `triggerEvent` channel as
       // sample plays — the engine batches all realtime audio into one stream — so we branch on the channel here.
-      if (isBmsBGMVolumeChangeChannel(event.channel) || isBMSKeyVolumeChangeChannel(event.channel)) {
+      if (isDynamicVolumeEvent(event)) {
         applyDynamicVolumeEvent(event);
         return;
       }
       playSampleEvent(event);
     },
     triggerEventAt: (event: BeMusicEvent, offsetSeconds: number): void => {
-      if (isBmsBGMVolumeChangeChannel(event.channel) || isBMSKeyVolumeChangeChannel(event.channel)) {
+      if (isDynamicVolumeEvent(event)) {
         applyDynamicVolumeEvent(event);
         return;
       }
@@ -771,16 +827,17 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       // Scheduled cues are exclusively BGM-style triggers (player input is by definition immediate), so we don't
       // expect dynamic volume events to arrive here — but route them through the same handler if they ever do so a
       // misuse doesn't silently drop the event.
-      if (isBmsBGMVolumeChangeChannel(event.channel) || isBMSKeyVolumeChangeChannel(event.channel)) {
+      if (isDynamicVolumeEvent(event)) {
         applyDynamicVolumeEvent(event);
         return;
       }
       playSampleEvent(event, audioContextStartSeconds);
     },
     scheduleEventAt: (event: BeMusicEvent, outputSeconds: number): void => {
-      // The output clock `getClockState` reports is the context's, from the chart's start.
+      // The output clock `getClockState` reports runs the output latency behind the context: a sound that goes out at
+      // context time `outputSeconds` is heard when that clock reads `outputSeconds`.
       const at = resolveChartStartContextTime() + outputSeconds;
-      if (isBmsBGMVolumeChangeChannel(event.channel) || isBMSKeyVolumeChangeChannel(event.channel)) {
+      if (isDynamicVolumeEvent(event)) {
         applyDynamicVolumeEvent(event, at);
         return;
       }
@@ -804,18 +861,14 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       // What plays belongs to the old position; the engine starts what still rings at `seconds` partway. With
       // crossfades on, the old position fades out under the new one instead of stopping at once.
       if (crossfadeSeconds > 0 && started) {
-        closeGeneration(Array.from(activeSources));
-        openGeneration();
+        crossfades.close(Array.from(activeSources));
+        crossfades.open();
       } else for (const handle of Array.from(activeSources)) stopSource(handle);
-      activeBySlot.clear();
-      activeBySlice.clear();
-      activeByChannel.clear();
-      activeSources.clear();
+      forgetAllVoices();
       // The engine applies the volume changes before `seconds` again, from the chart's start values.
-      currentBGMDynamicGain = 1;
-      currentKeyDynamicGain = 1;
-      pendingGainChanges = [];
-      anchorChartAt(seconds);
+      dynamicGains.reset();
+      // The engine's clock, on which the chart is at `seconds` now, runs the output latency behind the context.
+      anchorChartAt(seconds, audioContext.currentTime - outputDelaySeconds);
     },
     stopChannel: (channel: string): void => {
       const handle = activeByChannel.get(normalizeChannel(channel));

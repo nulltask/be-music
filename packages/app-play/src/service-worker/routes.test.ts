@@ -120,7 +120,7 @@ describe('routeRequest', () => {
     expect(route(get('https://fonts.gstatic.com/s/orbitron/v31/abc.woff2', { destination: 'font' }))).toBe('font-file');
     for (const url of [
       'https://host.example/song.zip',
-      'https://leaderboard.be-music.app/api/v0/charts',
+      'https://scoreboard.be-music.app/api/v0/charts',
       'https://accounts.be-music.app/api/auth/session',
       'http://fonts.gstatic.com/s/orbitron/v31/abc.woff2',
       'https://fonts.googleapis.com/icon?family=Material+Icons',

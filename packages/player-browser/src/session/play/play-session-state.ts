@@ -1,4 +1,5 @@
 import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
+import { createOutputLatencySampler, type OutputLatencySampler } from '../../runtime/output-latency.ts';
 import type { BGAOpacityTimelines } from '@be-music/chart-model';
 /**
  * The state of a play the play session works on, apart from what draws it: the chart and its notes, the audio graph,
@@ -36,6 +37,7 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -64,6 +66,7 @@ import type { BPMGuideEvent } from '../../chart/bpm-guide.ts';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { RuntimeMineNote, RuntimeNote } from '../../view/shared/playfield/context.ts';
 import type { GhostPresentation } from './ghost/ghost.ts';
+import type { PlayLoudnessAnalysis } from './play-loudness.ts';
 import { createAudioClockSmoother } from './play-clock.ts';
 import type { PlayfieldLaneRect } from '../../view/types.ts';
 
@@ -185,6 +188,13 @@ export class PlaySessionState extends PlayPresentation {
    * (`createAudioClockSmoother`), so the notes move by the frame's own time each frame.
    */
   readonly drawClock = createAudioClockSmoother();
+  /** Output latency readings taken while the play waits to start (`outputLatencyCompensation` `'auto'`). */
+  readonly outputLatencySampler: OutputLatencySampler = createOutputLatencySampler();
+  /**
+   * The output latency (seconds) the play's clocks run behind `audioContext.currentTime`: set as the play starts and
+   * held for the play, 0 with `outputLatencyCompensation` `'off'`.
+   */
+  outputDelaySeconds = 0;
   /** The stage fades and FIT rates of a stitched NONSTOP chart (`options.nonstop`). */
   nonstopMixer: NonstopStageMixer | undefined;
   paused = false;
@@ -215,6 +225,8 @@ export class PlaySessionState extends PlayPresentation {
    * `audioCompressorMode` the constructor / URL flag selected).
    */
   audioCompressorMode: CompressorMode = 'split';
+  /** The compressor engine, seeded from the options and kept across audio-bus rebuilds. */
+  audioCompressorEngine: CompressorEngine = 'low-latency';
   /** Compressor tuning overrides, seeded from the options and kept across audio-bus rebuilds. */
   audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>> = {};
   /** User keysound / BGM bus volumes, seeded from the options and kept across audio-bus rebuilds. */
@@ -485,6 +497,11 @@ export class PlaySessionState extends PlayPresentation {
   /** Whether the chart actually carries any BGA events (drives LR2 op 170/171). */
   hasBGA = false;
   /**
+   * The chart carries BGA events, but none of its images or videos loaded. `hasBGA` keeps the chart's declaration for
+   * LR2's op 170 / 171; the built-in skins show SOUND ONLY instead of a black monitor.
+   */
+  bgaMissing = false;
+  /**
    * The camera the BGA frame shows in place of the chart's BGA, set by the scene (`PlayScene.setBGACamera`). The scene
    * owns it and disposes it.
    */
@@ -519,6 +536,11 @@ export class PlaySessionState extends PlayPresentation {
   assetsReadyPromise: Promise<void> | undefined;
   /** True once the samples have decoded and the engine may be built on them. */
   samplesDecoded = false;
+  /**
+   * The play's loudness analysis (`play-loudness.ts`) once its samples have decoded, with normalization on; the chart
+   * waits for it to settle and starts at its gain.
+   */
+  loudness: PlayLoudnessAnalysis | undefined;
   /**
    * The replay ghost shown beside the play (`ghost/ghost.ts`), once its replay is read and placed; absent without one.
    * It only draws, through the frames the scene session hands the view.

@@ -20,12 +20,12 @@ import type { DeviceProfile } from '../../device-profile.ts';
 import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import type { PreparedNonstopPlay } from '../../nonstop-course.ts';
 import { describePlayingStatus } from '../../play-tempo-settings.ts';
-import { startArmedRecording, type RecordingDeps } from '../../recording-controller.ts';
+import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import { CourseRunService } from '../../services/courses.ts';
 import { PlayOptionsService } from '../../services/play-options.ts';
 import type { BeatorajaPlayEntry } from '../../services/themes/beatoraja.ts';
 import { courseStageRecordKey, playRecordKey } from '../../chart-best-records.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { ResolvedPlayKit } from '../family-kits.ts';
 import { SceneRouter } from '../scene-router.ts';
@@ -42,7 +42,7 @@ vi.mock('@be-music/player-browser/host', () => ({
     }
   },
 }));
-vi.mock('../../recording-controller.ts', () => ({ startArmedRecording: vi.fn() }));
+vi.mock('../../recording-controller.ts', () => ({ startAutomaticRecording: vi.fn() }));
 vi.mock('../../hi-speed-storage.ts', () => ({ storeHiSpeed: vi.fn() }));
 
 type Family = PlaySceneKit['family'];
@@ -171,7 +171,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
   const deps = {
     router,
     selectRoute: { lastSelectNavigation: undefined as BrowseSnapshot | undefined, endAutoPlaylist: vi.fn() },
-    elements: { shell } as Pick<PlayerWebElements, 'shell'>,
+    elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: { collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection },
     records: {
       lookupChartBestRecord: vi.fn<PlayRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
@@ -189,7 +189,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       }),
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
     },
-    leaderboard: { maybeSubmit: vi.fn<PlayRouteDeps['leaderboard']['maybeSubmit']>() },
+    scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
     familyKits: {
       selectSoundSet: vi.fn(() => ({})),
       resolvePlayKit: vi.fn<PlayRouteDeps['familyKits']['resolvePlayKit']>(async (): Promise<ResolvedPlayKit> => ({
@@ -231,7 +231,8 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       hiSpeed: 3,
       keyVolume: 100,
       bgmVolume: 100,
-      peakGain: false,
+      loudnessNormalization: false,
+      loudnessOffsetDb: 0,
       compressor: true,
       compressorKey: true,
       compressorBGM: true,
@@ -503,10 +504,10 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(play.start).not.toHaveBeenCalled();
     play.load.resolve();
     await vi.waitFor(() => expect(play.start).toHaveBeenCalledOnce());
-    // A recording armed on the select screen starts once the play has its audio.
-    expect(startArmedRecording).toHaveBeenLastCalledWith(h.recording);
-    expect(play.start.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(startArmedRecording).mock.invocationCallOrder.at(-1)!,
+    // Automatic recording starts once the play has its audio.
+    expect(startAutomaticRecording).toHaveBeenLastCalledWith(h.recording);
+    expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(
+      vi.mocked(startAutomaticRecording).mock.invocationCallOrder.at(-1)!,
     );
   });
 
@@ -572,8 +573,8 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(lr2.options.settings.ghost?.kind).toBe('replay-slot');
     expect(lr2.options.settings.ghost?.label).toBe('SLOT 2');
     expect(lr2.options.settings.ghostMode).toBe('pacemaker');
-    // No Leaderboard reader was given.
-    const top = await playing(await withGhost('beatoraja', 'LEADERBOARD_TOP'), chartEntry('a'));
+    // No Scoreboard reader was given.
+    const top = await playing(await withGhost('beatoraja', 'SCOREBOARD_TOP'), chartEntry('a'));
     expect(top.options.settings).not.toHaveProperty('ghost');
   });
 
@@ -740,7 +741,7 @@ describe('PlayRoute: where a play leads', () => {
         replay,
       ),
     );
-    await vi.waitFor(() => expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 7));
+    await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 7));
   });
 
   test('Escape from a play at another tempo keeps no record but still sends it', async () => {
@@ -752,7 +753,7 @@ describe('PlayRoute: where a play leads', () => {
     // A live tempo change drops the record key (`followLiveTempo`).
     h.deps.records.activePlayRecordKey = undefined;
     play.options.on.exit();
-    await vi.waitFor(() => expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 18));
+    await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 18));
     expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
   });
@@ -766,7 +767,7 @@ describe('PlayRoute: where a play leads', () => {
     await settle();
     expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmit).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
   });
 
@@ -783,7 +784,7 @@ describe('PlayRoute: where a play leads', () => {
     await settle();
     expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmit).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
   });
 
   test('Escape gives a course stage up: the stage is recorded with its replay, and the course goes on or ends', async () => {
@@ -1070,7 +1071,7 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   const replay = { play: { mode: 'manual', aborted: true, bmsonTotalMode: 'spec' } } as unknown as BeMusicReplay;
   play.waitForReplay.mockResolvedValue(replay);
   play.options.on.exit();
-  await vi.waitFor(() => expect(h.deps.leaderboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('zero'), 18));
+  await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('zero'), 18));
   expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
   expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
 });

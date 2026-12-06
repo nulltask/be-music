@@ -4,7 +4,7 @@
 
 LRX 譜面は plugout4 -ARCADE EDITION- のものです（[ADR 0043](./0043-lrx-charts.ja.md)）。その判定は、ruleset が受け持つすべての面で LR2 とも beatoraja とも違います。判定幅はランクごとに固定です。ロングノーツの終点は離す操作で、独自の規則があります。ゲージは 8 種類あり、うち 4 種類は EX 版です。さらに持ち越しとライフ数のあるコースゲージがあります。スコアは 100,000 点満点で、ランプは PERFECT までです。`lr2` の下で `#RANK` と絶対値の TOTAL として読めば LRX 譜面は遊べますが、plugout の遊び方にはなりません。
 
-Be-Music は `lr2`、`beatoraja`、`____` に並ぶ 4 つ目の判定 ruleset として `plugout`（リビジョン `plugout/0`）を加えます。規則は `plugout4.exe` から読み取り、[`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts) にアドレス付きで記しています。ほかの ruleset と同じくどの譜面でも遊べ、BMS や bmson でも選べます。ライブのエンジンとリプレイのシミュレーターは同じ表を使い、Leaderboard はほかの 3 つと同じくすべてのプレイをこの ruleset でもシミュレートします。
+Be-Music は `lr2`、`beatoraja`、`____` に並ぶ 4 つ目の判定 ruleset として `plugout`（リビジョン `plugout/0`）を加えます。規則は `plugout4.exe` から読み取り、[`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts) にアドレス付きで記しています。ほかの ruleset と同じくどの譜面でも遊べ、BMS や bmson でも選べます。ライブのエンジンとリプレイのシミュレーターは同じ表を使い、Scoreboard はほかの 3 つと同じくすべてのプレイをこの ruleset でもシミュレートします。
 
 ## ruleset が持つもの
 
@@ -65,6 +65,6 @@ plugout のコースのステージは、プレイ中に力尽きたときだけ
 
 ## 影響
 
-- リプレイは `play.judgeRuleset` に `plugout` と記録し、Leaderboard はその ruleset のボードを持ちます。この変更より古い読み手はこの id を知らないため、ほかの ruleset として読まずにリプレイを拒否します（`ReplayParseError`）。
+- リプレイは `play.judgeRuleset` に `plugout` と記録し、Scoreboard はその ruleset のボードを持ちます。この変更より古い読み手はこの id を知らないため、ほかの ruleset として読まずにリプレイを拒否します（`ReplayParseError`）。
 - ライブのエンジンとリプレイのシミュレーターには、`plugout` だけが使う規則（`heldChargeTail`）がそれぞれ 1 つ加わります：終点を過ぎても押したままのロングノーツと、どの終点の判定幅よりも前に離した場合です。characterization と driver-drift のテストは 4 つの ruleset すべてで回ります。
 - EX-SCORE と DJ LEVEL はどの ruleset でもそのままです。plugout 独自のスコアは、LR2 の金額スコアと同じくその隣に出します。

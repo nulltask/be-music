@@ -216,7 +216,7 @@ export interface PlayerGUIStateInputs {
   /** The built-in skin to start with for the remembered id (`undefined` when none is stored). */
   readonly builtInSkinId: (stored: string | undefined) => string;
   /** The Options dialog's buttons. */
-  readonly actions: Pick<PlayerGUIState, 'openFolder' | 'openFiles' | 'record' | 'screenshot'>;
+  readonly actions: Pick<PlayerGUIState, 'openFolder' | 'openFiles' | 'screenshot'>;
 }
 
 /**
@@ -234,9 +234,16 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // an unprocessed signal path can still flip it via `?compressor=off` or the GUI.
     ...readStoredVolumes(storage),
     playInSilentMode: readPlayInSilentMode(storage),
-    // Peak gain is off until the Options dialog turns it on. The choice is remembered with the other Options dialog settings.
-    peakGain: optionDefault('peakGain'),
+    // Loudness normalization is off until the Options dialog turns it on, so a play loads and sounds as before.
+    loudnessNormalization: optionDefault('loudnessNormalization'),
+    // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
+    loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
+    // A play renders through the standard buffer until the Options dialog picks the small one.
+    outputBuffer: optionDefault('outputBuffer'),
+    // The clocks follow the sound the speakers play unless the Options dialog turns it off.
+    outputLatencyCompensation: optionDefault('outputLatencyCompensation'),
     compressor: optionDefault('compressorEnabled'),
+    compressorEngine: optionDefault('compressorEngine'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
     compressorMaster: optionDefault('compressorMaster'),
@@ -280,10 +287,10 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     ...readStoredPlayTempoSettings(storage),
     // What a replay reproduces of the recorded view, remembered from the last visit.
     replayView: readStoredReplayView(storage),
-    // Leaderboard submission is opt-in: a play is only sent once the player turns it on.
-    submitToLeaderboard: optionDefault('submitToLeaderboard'),
+    // Scoreboard submission is opt-in: a play is only sent once the player turns it on.
+    submitToScoreboard: optionDefault('submitToScoreboard'),
     // Once on, a play is sent when it improves the player's EX-SCORE on the chart (its first play always).
-    leaderboardSubmitRule: optionDefault('leaderboardSubmitRule'),
+    scoreboardSubmitRule: optionDefault('scoreboardSubmitRule'),
     // Play options (playMode / chartOptions / assists / judge / gauge equivalents). Two-way synced with the LR2
     // select scene's PLAY OPTION panel where a counterpart exists; latched at song start and disabled during a
     // play. The judge ruleset has no in-skin counterpart — the Options dialog is its only surface.
@@ -306,6 +313,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     judgeCounts: optionDefault('judgeCounts'),
     judgeDetailSplit: optionDefault('judgeDetailSplit'),
     judgeDetail: optionDefault('judgeDetail'),
+    judgeTargetDiff: optionDefault('judgeTargetDiff'),
     scoreTargetRate: optionDefault('scoreTargetRate'),
     judgePosition: optionDefault('judgePosition'),
     judgeDisplay: optionDefault('judgeDisplay'),
@@ -425,7 +433,8 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     openFiles: inputs.actions.openFiles,
     recordingFormat: readStoredRecordingFormat(storage),
     recordingQuality: optionDefault('recordingQuality'),
-    record: inputs.actions.record,
+    recordGameplay: false,
+    recordingResultSeconds: optionDefault('recordingResultSeconds'),
     screenshot: inputs.actions.screenshot,
   };
   const saved = readStoredOptionSettings(storage);

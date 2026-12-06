@@ -1,22 +1,24 @@
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from '@be-music/player-browser/host';
 import type { DecideScene, PlayScene, ResultScene, SelectScene } from '@be-music/player-browser/host';
+import type { CompressorEngine } from '@be-music/player-browser/audio';
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
+import type { AudioOutputBuffer, OutputLatencyCompensation } from '@be-music/player-browser/audio';
 import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
 import type { PlayTempoSettings } from './play-tempo-settings.ts';
 import type { ReplayAutoSaveRule } from './services/replay-slots.ts';
-import type { LeaderboardSubmitRule } from './leaderboard-submit-rule.ts';
+import type { ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 
 /** Every screen the player shows, each made by its `create*Scene`. */
 export type PlayerScene = SelectScene | DecideScene | PlayScene | ResultScene;
 
 /**
- * DOM handles passed into the `PlayerWebApp` constructor. The lookups happen once at boot in `main.ts`; the app
+ * DOM handles passed into the `PlayApp` constructor. The lookups happen once at boot in `main.ts`; the app
  * stores the references on `this.elements` and reads them throughout the session.
  */
-export interface PlayerWebElements {
+export interface PlayAppElements {
   stage: HTMLDivElement;
   shell: HTMLDivElement;
   /**
@@ -48,13 +50,13 @@ export interface PlayerWebElements {
 /**
  * User-facing skin-family selection. Mirrors the package's {@link SkinFamilyId} plus an extra `'auto'` sentinel that
  * means "let the player pick automatically based on what's loaded". The auto branch's policy is documented on
- * `PlayerWebApp.pickActiveFamilyForScene`.
+ * `PlayApp.pickActiveFamilyForScene`.
  */
 export type SkinFamilyOverride = SkinFamilyId | 'auto';
 
 /**
  * The four scene kinds the family-routing helper dispatches over. Used as the `scene` argument of
- * `PlayerWebApp.availableFamiliesForScene` / `PlayerWebApp.pickActiveFamilyForScene` — passing
+ * `PlayApp.availableFamiliesForScene` / `PlayApp.pickActiveFamilyForScene` — passing
  * the kind lets the helpers consult the right per-skin slots (`decideSkin` only for decide, `selectSkin` only for
  * select, etc.) without N copy-pasted callers each computing the predicate locally.
  */
@@ -77,7 +79,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * 1.5× until picked. Persisted in `localStorage`.
    */
   renderResolution: number;
-  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones / tablets). Persisted in `localStorage`. */
+  /** Gameplay layout pick: `'auto'` follows the device (touch layout on phones, desktop elsewhere). Persisted in `localStorage`. */
   playLayout: 'auto' | 'standard' | 'touch';
   /** Renderer: WebGL 2 (the default) or WebGPU. Persisted in `localStorage`; takes effect on the next load. */
   renderer: 'webgl' | 'webgpu';
@@ -102,11 +104,31 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   playInSilentMode: boolean;
   /**
-   * When true, the next play scales every decoded sample by one gain so the loudest peak sits near −3 dBFS. Off by
-   * default. Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
+   * When true, the next play plays at one fixed gain that evens out loudness between charts (ReplayGain 2.0's −18 LUFS,
+   * `PlaySessionOptions.loudnessNormalization`). A chart not measured yet is analyzed as it loads. Off by default.
+   * Remembered with the other Options dialog settings. Takes the next play, not the one already loaded.
    */
-  peakGain: boolean;
+  loudnessNormalization: boolean;
+  /**
+   * How large a buffer the next play's audio renders through (`PlaySessionOptions.audioOutputBuffer`): `'standard'` by
+   * default, `'small'` for a few milliseconds less output latency with less headroom against drop-outs. Remembered with
+   * the other Options dialog settings. Takes the next play, not the one already running.
+   */
+  outputBuffer: AudioOutputBuffer;
+  /**
+   * Whether the next play runs its judge and playfield clocks behind the audio by the measured output latency
+   * (`PlaySessionOptions.outputLatencyCompensation`): `'off'` by default, which keeps them on the audio context as LR2 and beatoraja do, or `'auto'`.
+   * Remembered with the other Options dialog settings. Takes the next play, not the one already running.
+   */
+  outputLatencyCompensation: OutputLatencyCompensation;
+  /**
+   * With loudness normalization on, how many dB the next play moves its target, −12 to +12 (0 by default,
+   * `PlaySessionOptions.loudnessOffsetDb`). Remembered with the other Options dialog settings.
+   */
+  loudnessOffsetDb: number;
   compressor: boolean;
+  /** What runs the compressors (`PlaySessionOptions.audioCompressorEngine`): no look-ahead, or the browser's own. */
+  compressorEngine: CompressorEngine;
   compressorKey: boolean;
   compressorBGM: boolean;
   compressorMaster: boolean;
@@ -152,7 +174,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   guideSpeed: boolean;
   /**
    * The replay ghost shown with the play (`services/ghost.ts`): `'OFF'` (default), or the replay it plays — `'OWN_BEST'`
-   * (the player's best on the chart), a replay slot, the Leaderboard's top run, or a picked replay file. Latched at song
+   * (the player's best on the chart), a replay slot, the Scoreboard's top run, or a picked replay file. Latched at song
    * start.
    */
   ghost: import('./services/ghost.ts').GhostSourceSetting;
@@ -171,7 +193,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   /**
    * When true (off by default), a recorded replay keeps each controller's device name (its `Gamepad.id`, which often
    * names the vendor and product ids) in `play.inputSources`, wherever the replay goes: saved files, replay slots and
-   * Leaderboard submissions. Toggled from the Options dialog's "Record device names in replays" checkbox; latched at
+   * Scoreboard submissions. Toggled from the Options dialog's "Record device names in replays" checkbox; latched at
    * song start.
    */
   replayDeviceNames: boolean;
@@ -207,17 +229,17 @@ export interface PlayerGUIState extends PlayTempoSettings {
   replayView: ReplayPlaybackOptions;
   /** `tempoEnabled` / `tempoPercent` / `tempoPitchMode` / `tempoStretchAlgorithm`: see {@link PlayTempoSettings}. */
   /**
-   * When true (off by default), every finished play is sent to the Leaderboard when the result scene mounts — signing
-   * in anonymously the first time (docs/leaderboard.md). Toggled from the Options dialog's "Submit to Leaderboard"
+   * When true (off by default), every finished play is sent to the Scoreboard when the result scene mounts — signing
+   * in anonymously the first time (docs/scoreboard.md). Toggled from the Options dialog's "Submit to Scoreboard"
    * checkbox and latched at song start like the auto-save.
    */
-  submitToLeaderboard: boolean;
+  submitToScoreboard: boolean;
   /**
-   * When a finished play is sent once {@link submitToLeaderboard} is on (`LeaderboardSubmitRule`): only when its EX-SCORE
+   * When a finished play is sent once {@link submitToScoreboard} is on (`ScoreboardSubmitRule`): only when its EX-SCORE
    * beats the player's own best on the chart, the chart's first play included (default), or always. Latched at song
    * start with the toggle. Course runs are always sent.
    */
-  leaderboardSubmitRule: LeaderboardSubmitRule;
+  scoreboardSubmitRule: ScoreboardSubmitRule;
   /**
    * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / That-Which-Must-Not-Be-Named.
    * It owns every judge rule: the windows, note selection, empty POOR, the long-note style, the gauge and the score.
@@ -277,6 +299,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   judgeCounts: PlayOptions['judgeCounts'];
   judgeDetailSplit: PlayOptions['judgeDetailSplit'];
   judgeDetail: PlayOptions['judgeDetail'];
+  judgeTargetDiff: PlayOptions['judgeTargetDiff'];
   scoreTargetRate: PlayOptions['scoreTargetRate'];
   judgePosition: PlayOptions['judgePosition'];
   judgeDisplay: PlayOptions['judgeDisplay'];
@@ -377,7 +400,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    *
    * The dropdown rebuilds its option list whenever a theme load completes so `'lr2'` / `'beatoraja'` only show
    * up when the corresponding theme is present. When the user's pick becomes unavailable mid-session (e.g.
-   * they had LR2 selected then dropped a beatoraja-only theme that wiped the LR2 state), `PlayerWebApp.rebuildSkinFamilyPicker`
+   * they had LR2 selected then dropped a beatoraja-only theme that wiped the LR2 state), `PlayApp.rebuildSkinFamilyPicker`
    * silently resets to `'auto'` so the GUI never displays an unhonorable value.
    */
   confirmDroppedSkin: boolean;
@@ -397,8 +420,10 @@ export interface PlayerGUIState extends PlayTempoSettings {
   recordingFormat: string;
   /** "Video quality": the bitrates recordings are made at (`low`, `standard`, `high`, `very-high`). */
   recordingQuality: import('@be-music/player-browser/recording').RecordingQuality;
-  /** Triggered by clicking the GUI's record toggle. */
-  record: () => void;
+  /** Automatically records each play and its result. */
+  recordGameplay: boolean;
+  /** Seconds of recorded result after the entrance animation. */
+  recordingResultSeconds: number;
   /** Triggered by clicking the GUI's "Screenshot" button. Captures the Pixi stage at its native size. */
   screenshot: () => void;
 }
