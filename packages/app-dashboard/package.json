@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-dashboard",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "description": "Be-Music dashboard, account management and the OIDC identity provider for Be-Music services",
   "type": "module",
@@ -30,6 +30,6 @@
     "esbuild": "0.28.2",
     "miniflare": "5.20261006.1-alpha",
     "vite-plus": "catalog:",
-    "wrangler": "^4.155.0"
+    "wrangler": "^4.170.0"
   }
 }
