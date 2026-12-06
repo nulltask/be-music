@@ -40,6 +40,7 @@ flowchart LR
 ```
 
 - Editor は、ローカルへの書き出しならログインなしで使えます。Registry での公開にはアカウントが要ります。
+- Registry の設計の草案は [Be-Music Registry 実装仕様](./registry-spec.ja.md) にあります。
 - コースと段位認定は、譜面を [Be-Music Fingerprint](./fingerprint-spec.ja.md) で参照します。Scoreboard と同じキーです。
 - 寄付で機能は解放しません。支援者は、本人が同意した場合だけ、感謝として名前を載せます。
 
