@@ -345,103 +345,6 @@ importers:
         specifier: ^4.155.0
         version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
 
-  packages/app-scoreboard:
-    dependencies:
-      '@be-music/chart-model':
-        specifier: workspace:*
-        version: link:../chart-model
-      '@be-music/player-engine':
-        specifier: workspace:*
-        version: link:../player-engine
-      '@be-music/service-auth-client':
-        specifier: workspace:*
-        version: link:../service-auth-client
-      '@be-music/service-avatar':
-        specifier: workspace:*
-        version: link:../service-avatar
-      '@be-music/service-web-theme':
-        specifier: workspace:*
-        version: link:../service-web-theme
-      '@be-music/shared-utils':
-        specifier: workspace:*
-        version: link:../shared-utils
-      '@better-auth/passkey':
-        specifier: ^1.7.28
-        version: 1.7.28(@better-auth/core@1.7.28(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.13)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.28(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.1)(vue@3.5.46(typescript@7.0.2)))(better-call@1.4.6(zod@4.6.7))(nanostores@1.5.5)
-      '@hono/standard-validator':
-        specifier: ^0.4.1
-        version: 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.22)
-      '@scalar/hono-api-reference':
-        specifier: ^0.12.23
-        version: 0.12.23(hono@4.13.22)
-      '@valibot/to-json-schema':
-        specifier: ^1.8.0
-        version: 1.8.0(valibot@1.5.0(typescript@7.0.2))
-      better-auth:
-        specifier: ^1.7.28
-        version: 1.7.28(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.1)(vue@3.5.46(typescript@7.0.2))
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7)
-      hono:
-        specifier: ^4.13.22
-        version: 4.13.22
-      hono-openapi:
-        specifier: ^1.5.0
-        version: 1.5.0(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(hono@4.13.22)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
-      lit:
-        specifier: ^3.3.3
-        version: 3.3.3
-      lucide-static:
-        specifier: 1.61.0
-        version: 1.61.0
-      valibot:
-        specifier: ^1.5.0
-        version: 1.5.0(typescript@7.0.2)
-    devDependencies:
-      '@be-music/chart-parser':
-        specifier: workspace:*
-        version: link:../chart-parser
-      '@cloudflare/workers-types':
-        specifier: ^5.20261022.1
-        version: 5.20261022.1
-      '@fontsource-variable/inter-tight':
-        specifier: 5.3.0
-        version: 5.3.0
-      '@napi-rs/canvas':
-        specifier: ^1.1.1
-        version: 1.1.1
-      '@resvg/resvg-js':
-        specifier: ^2.6.2
-        version: 2.6.2
-      '@tailwindcss/cli':
-        specifier: ^4.3.5
-        version: 4.3.5
-      basecoat-css:
-        specifier: ^1.0.2
-        version: 1.0.2
-      cf:
-        specifier: 1.0.0-beta.25
-        version: 1.0.0-beta.25(@types/node@26.6.5)
-      drizzle-kit:
-        specifier: ^0.31.11
-        version: 0.31.11
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      htmx.org:
-        specifier: 4.0.0
-        version: 4.0.0
-      miniflare:
-        specifier: 5.20261006.1-alpha
-        version: 5.20261006.1-alpha(@types/node@26.6.5)
-      tailwindcss:
-        specifier: ^4.3.3
-        version: 4.3.5
-      wrangler:
-        specifier: ^4.155.0
-        version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
-
   packages/app-play:
     dependencies:
       '@be-music/chart-model':
@@ -511,6 +414,103 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.6.5)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))
+      wrangler:
+        specifier: ^4.155.0
+        version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
+
+  packages/app-scoreboard:
+    dependencies:
+      '@be-music/chart-model':
+        specifier: workspace:*
+        version: link:../chart-model
+      '@be-music/player-engine':
+        specifier: workspace:*
+        version: link:../player-engine
+      '@be-music/service-auth-client':
+        specifier: workspace:*
+        version: link:../service-auth-client
+      '@be-music/service-avatar':
+        specifier: workspace:*
+        version: link:../service-avatar
+      '@be-music/service-web-theme':
+        specifier: workspace:*
+        version: link:../service-web-theme
+      '@be-music/shared-utils':
+        specifier: workspace:*
+        version: link:../shared-utils
+      '@better-auth/passkey':
+        specifier: ^1.7.28
+        version: 1.7.28(@better-auth/core@1.7.28(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(jose@6.2.13)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.28(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.1)(vue@3.5.46(typescript@7.0.2)))(better-call@1.4.6(zod@4.6.7))(nanostores@1.5.5)
+      '@hono/standard-validator':
+        specifier: ^0.4.1
+        version: 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.23)
+      '@scalar/hono-api-reference':
+        specifier: ^0.12.23
+        version: 0.12.23(hono@4.13.23)
+      '@valibot/to-json-schema':
+        specifier: ^1.8.0
+        version: 1.8.0(valibot@1.5.0(typescript@7.0.2))
+      better-auth:
+        specifier: ^1.7.28
+        version: 1.7.28(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.1)(vue@3.5.46(typescript@7.0.2))
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7)
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
+      hono-openapi:
+        specifier: ^1.5.0
+        version: 1.5.0(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(hono@4.13.23)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
+      lit:
+        specifier: ^3.3.3
+        version: 3.3.3
+      lucide-static:
+        specifier: 1.61.0
+        version: 1.61.0
+      valibot:
+        specifier: ^1.5.0
+        version: 1.5.0(typescript@7.0.2)
+    devDependencies:
+      '@be-music/chart-parser':
+        specifier: workspace:*
+        version: link:../chart-parser
+      '@cloudflare/workers-types':
+        specifier: ^5.20261022.1
+        version: 5.20261022.1
+      '@fontsource-variable/inter-tight':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@napi-rs/canvas':
+        specifier: ^1.1.1
+        version: 1.1.1
+      '@resvg/resvg-js':
+        specifier: ^2.6.2
+        version: 2.6.2
+      '@tailwindcss/cli':
+        specifier: ^4.3.5
+        version: 4.3.5
+      basecoat-css:
+        specifier: ^1.0.2
+        version: 1.0.2
+      cf:
+        specifier: 1.0.0-beta.25
+        version: 1.0.0-beta.25(@types/node@26.6.5)
+      drizzle-kit:
+        specifier: ^0.31.11
+        version: 0.31.11
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      htmx.org:
+        specifier: 4.0.0
+        version: 4.0.0
+      miniflare:
+        specifier: 5.20261006.1-alpha
+        version: 5.20261006.1-alpha(@types/node@26.6.5)
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.5
       wrangler:
         specifier: ^4.155.0
         version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
@@ -3724,8 +3724,8 @@ packages:
     peerDependencies:
       hono: ^4.11.2
 
-  hono@4.13.22:
-    resolution: {integrity: sha512-wncKd5/40Pj8grx0RZ2fgNIicFEmVFwIHT5UFLTnphR8I6AQWFf9c2JoM6ZJ9g8y4pMzg3sNlCVNe0m2Yclg0Q==}
+  hono@4.13.23:
+    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
   htmx.org@4.0.0:
@@ -5008,10 +5008,10 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.22)':
+  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.23)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      hono: 4.13.22
+      hono: 4.13.23
 
   '@img/colour@1.1.0': {}
 
@@ -5666,10 +5666,10 @@ snapshots:
 
   '@scalar/helpers@0.19.0': {}
 
-  '@scalar/hono-api-reference@0.12.23(hono@4.13.22)':
+  '@scalar/hono-api-reference@0.12.23(hono@4.13.23)':
     dependencies:
       '@scalar/client-side-rendering': 0.4.22
-      hono: 4.13.22
+      hono: 4.13.23
 
   '@scalar/schemas@0.19.0':
     dependencies:
@@ -6549,14 +6549,14 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  hono-openapi@1.5.0(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(hono@4.13.22)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7):
+  hono-openapi@1.5.0(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(hono@4.13.23)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7):
     dependencies:
-      '@hono/standard-validator': 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.22)
+      '@hono/standard-validator': 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.23)
       '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
       '@standard-community/standard-openapi': 0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@7.0.2)))(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
-      hono: 4.13.22
+      hono: 4.13.23
       openapi-types: 12.1.3
     transitivePeerDependencies:
       - '@valibot/to-json-schema'
@@ -6569,7 +6569,7 @@ snapshots:
       - zod-openapi
       - zod-to-json-schema
 
-  hono@4.13.22: {}
+  hono@4.13.23: {}
 
   htmx.org@4.0.0: {}
 
