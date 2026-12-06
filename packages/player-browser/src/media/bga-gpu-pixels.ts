@@ -160,9 +160,20 @@ function setUpProcessor(): Processor | undefined {
  * Whether {@link drawBGAPixelsOnGPU} can run here, opening the shared context on first use. A 2D canvas that receives
  * its output should then skip `willReadFrequently`, which would keep it on the CPU.
  */
+// DEBUG #1424: time slow GPU work on the CI runner.
+function timed<T>(name: string, run: () => T): T {
+  const start = performance.now();
+  try {
+    return run();
+  } finally {
+    const end = performance.now();
+    if (end - start > 16) performance.measure(name, { start, end });
+  }
+}
+
 export function canDrawBGAPixelsOnGPU(): boolean {
   if (unavailable) return false;
-  processor ??= createProcessor();
+  processor ??= timed('bga:createProcessor', createProcessor);
   if (!processor) unavailable = true;
   return processor !== undefined;
 }
@@ -179,7 +190,17 @@ export function drawBGAPixelsOnGPU(
   target: CanvasRenderingContext2D,
 ): boolean {
   if (unavailable || width <= 0 || height <= 0) return false;
-  processor ??= createProcessor();
+  return timed('bga:draw', () => drawOnGPU(source, width, height, operation, target));
+}
+
+function drawOnGPU(
+  source: TexImageSource,
+  width: number,
+  height: number,
+  operation: BGAPixelOperation,
+  target: CanvasRenderingContext2D,
+): boolean {
+  processor ??= timed('bga:createProcessor', createProcessor);
   if (!processor) {
     unavailable = true;
     return false;
@@ -190,7 +211,7 @@ export function drawBGAPixelsOnGPU(
     if (canvas.width < width) canvas.width = width;
     if (canvas.height < height) canvas.height = height;
     gl.viewport(0, 0, width, height);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    timed('bga:texImage2D', () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source));
     const { bmsKey, swKey, tint } = resolveBGAPixelUniforms(operation);
     gl.uniform3f(uniforms.tint, tint[0], tint[1], tint[2]);
     gl.uniform1i(uniforms.bmsOn, bmsKey ? 1 : 0);
@@ -199,7 +220,9 @@ export function drawBGAPixelsOnGPU(
     gl.uniform4f(uniforms.swKey, ...(swKey ?? [0, 0, 0, 0]));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     target.clearRect(0, 0, width, height);
-    target.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, width, height);
+    timed('bga:copyTo2D', () =>
+      target.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, width, height),
+    );
     return true;
   } catch {
     return false;

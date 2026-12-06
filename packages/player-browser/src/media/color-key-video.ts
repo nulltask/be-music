@@ -29,6 +29,7 @@ export function createColorKeyVideoTexture(
   dynamicCanvases.add(canvas);
   let disposed = false;
   let callback: number | undefined;
+  performance.mark('bga:colorKeyTexture', { detail: { width: canvas.width, height: canvas.height, onGPU } });
   const update = (): void => {
     if (disposed || !video.videoWidth || !video.videoHeight || video.readyState < 2) return;
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {

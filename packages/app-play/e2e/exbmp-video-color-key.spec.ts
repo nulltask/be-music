@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test, type Player } from './support.ts';
 
 const boxes = new WeakMap<Player, number[]>();
@@ -47,7 +47,77 @@ async function colors(player: Player): Promise<string[]> {
 }
 
 for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
-  test(`${family} keys EXBMP movie frames before cropping and preserves unkeyed black`, async ({ player }, info) => {
+  test(`${family} keys EXBMP movie frames before cropping and preserves unkeyed black`, async ({
+    player,
+    browser,
+  }, info) => {
+    // DEBUG #1424: what holds the page for seconds on the CI runner when a video starts on a new layer.
+    await player.page.addInitScript(() => {
+      const t0 = performance.now();
+      const log: unknown[] = [];
+      (window as unknown as { __probe: unknown[] }).__probe = log;
+      const at = () => Math.round(performance.now() - t0);
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries())
+          log.push({
+            t: Math.round(e.startTime - t0),
+            kind: e.entryType,
+            name: e.name,
+            ms: Math.round(e.duration),
+            detail: (e as PerformanceMark).detail,
+            attribution: (
+              e as unknown as { attribution?: { containerType: string; containerName: string }[] }
+            ).attribution?.map((a) => `${a.containerType}:${a.containerName}`),
+          });
+      }).observe({ entryTypes: ['longtask', 'measure', 'mark'] });
+      let last = performance.now();
+      const frame = (now: number) => {
+        if (now - last > 100) log.push({ t: Math.round(last - t0), kind: 'raf-gap', ms: Math.round(now - last) });
+        last = now;
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      // The BGA videos are not in the document, so they are watched where they are started and sought.
+      const media = HTMLMediaElement.prototype;
+      const play = media.play;
+      media.play = function (this: HTMLMediaElement) {
+        log.push({
+          t: at(),
+          kind: 'video',
+          name: 'play()',
+          currentTime: this.currentTime,
+          readyState: this.readyState,
+        });
+        const started = performance.now();
+        const result = play.call(this);
+        void result.then(
+          () => log.push({ t: at(), kind: 'video', name: 'playing', after: Math.round(performance.now() - started) }),
+          (error: unknown) => log.push({ t: at(), kind: 'video', name: 'play-rejected', error: String(error) }),
+        );
+        return result;
+      };
+      const time = Object.getOwnPropertyDescriptor(media, 'currentTime')!;
+      Object.defineProperty(media, 'currentTime', {
+        ...time,
+        set(this: HTMLMediaElement, value: number) {
+          log.push({ t: at(), kind: 'video', name: 'seek', to: value, readyState: this.readyState });
+          const sought = performance.now();
+          this.addEventListener(
+            'seeked',
+            () => log.push({ t: at(), kind: 'video', name: 'seeked', after: Math.round(performance.now() - sought) }),
+            { once: true },
+          );
+          time.set!.call(this, value);
+        },
+      });
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      log.push({
+        t: at(),
+        kind: 'gl',
+        renderer: info ? gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl ? 'masked' : 'none',
+      });
+    });
     await player.open({ 'be-music.built-in-skin': family === 'native' ? 'native' : 'plain' });
     if (family === 'lr2' || family === 'beatoraja') await player.drop(`skins/${family}`);
     const before = (await player.state()).loads;
@@ -96,18 +166,38 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     }, video);
     await player.waitFor((state) => state.loads > before && !state.loading, 'EXBMP movie chart');
     await player.setOption(['Play options'], 'Auto play', true);
-    await player.key('Enter');
-    await player.waitFor((state) => state.scene.kind === 'play', 'EXBMP movie play');
-    for (const [phase, expected] of [
-      ['crop-red', ['red', 'black', 'blue', 'blue']],
-      ['crop-green', ['green', 'black', 'blue', 'blue']],
-      ['root-red', ['blue', 'red', 'black', 'blue']],
-      ['root-green', ['blue', 'green', 'black', 'blue']],
-      ['base-red', ['black', 'red', 'black', 'black']],
-      ['base-green', ['black', 'green', 'black', 'black']],
-    ] as const) {
-      await expect.poll(() => colors(player), { timeout: 12_000, intervals: [50] }).toEqual(expected);
-      await player.page.screenshot({ path: info.outputPath(`${phase}.png`) });
+    await browser.startTracing(player.page, {
+      path: info.outputPath('chrome-trace.json'),
+      categories: ['devtools.timeline', 'blink.user_timing', 'media'],
+    });
+    const startedAt = Date.now();
+    const dump = async () => {
+      await browser.stopTracing().catch(() => undefined);
+      const probe = await player.page
+        .evaluate(() => (window as unknown as { __probe: unknown[] }).__probe)
+        .catch(() => []);
+      await writeFile(info.outputPath('probe.json'), JSON.stringify({ startedAt, probe }, null, 1));
+      console.log(
+        `PROBE ${family}: ${JSON.stringify(probe.filter((e) => (e as { kind: string }).kind !== 'measure' || (e as { ms: number }).ms > 100))}`,
+      );
+    };
+    try {
+      await player.key('Enter');
+      await player.waitFor((state) => state.scene.kind === 'play', 'EXBMP movie play');
+      for (const [phase, expected] of [
+        ['crop-red', ['red', 'black', 'blue', 'blue']],
+        ['crop-green', ['green', 'black', 'blue', 'blue']],
+        ['root-red', ['blue', 'red', 'black', 'blue']],
+        ['root-green', ['blue', 'green', 'black', 'blue']],
+        ['base-red', ['black', 'red', 'black', 'black']],
+        ['base-green', ['black', 'green', 'black', 'black']],
+      ] as const) {
+        await expect.poll(() => colors(player), { timeout: 12_000, intervals: [50] }).toEqual(expected);
+        console.log(`PHASE ${family} ${phase} at ${Date.now() - startedAt}ms`);
+        await player.page.screenshot({ path: info.outputPath(`${phase}.png`) });
+      }
+    } finally {
+      await dump();
     }
   });
 }
