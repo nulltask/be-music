@@ -11,7 +11,6 @@ import { getBrowserWorkerCount } from '@be-music/player-browser/compute';
 import type { PixiSceneHost, PlayScene, SelectScene } from '@be-music/player-browser/host';
 import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
 import {
-  formatGaugeLabel,
   isDuplicatedBattleChoice,
   keepGaugePick,
   keepPracticeGauge,

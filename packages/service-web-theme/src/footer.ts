@@ -37,11 +37,14 @@ export interface ServiceFooterInput {
   /** The service this page is. Omit it on Donate, which is not in the link row. */
   current?: ServiceName;
   /**
-   * Host of the page. Preview hosts link to preview siblings. An unknown host, including local development, uses
-   * production, as the Player and Scoreboard already do.
+   * Host of the page, for the services `origins` leaves out. Preview hosts link to preview siblings. An unknown host,
+   * including local development, uses production, as the Player and Scoreboard already do.
    */
   hostname?: string;
-  /** Replaces the origin derived from `hostname` for that service. Keeps an env binding when one is already set. */
+  /**
+   * The origins the deployment configures (`configuredServiceOrigins`), which win over those derived from `hostname`.
+   * A deployment on workers.dev has no common parent domain to derive them from, so a deployed Worker passes them all.
+   */
   origins?: Partial<Record<ServiceName, string>>;
   /** Escaped HTML that belongs only to this site. The caller escapes text and attributes. */
   siteHTML?: string;
@@ -77,6 +80,41 @@ export function serviceSite(hostname: string): string {
   }
   if (host === 'be-music.app' || host === 'preview.be-music.app') return host;
   return 'be-music.app';
+}
+
+/** The origins a deployment configures for its services (cloudflare.config.ts), each absolute. */
+export interface ConfiguredServiceOrigins {
+  /** The Dashboard, which also serves Accounts under `/account`. */
+  dashboard?: string;
+  play?: string;
+  scoreboard?: string;
+}
+
+/**
+ * The footer's origins for the services a deployment configures, each with a trailing slash; Accounts is `/account`
+ * on the Dashboard. An empty or malformed value is left out, so the footer derives that one from the page's host.
+ */
+export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): Partial<Record<ServiceName, string>> {
+  const origin = (value: string | undefined): string | undefined => {
+    if (!value?.trim()) return undefined;
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === 'https:' || url.protocol === 'http:' ? `${url.origin}/` : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const dashboard = origin(configured.dashboard);
+  const result: Partial<Record<ServiceName, string>> = {};
+  if (dashboard !== undefined) {
+    result.dashboard = dashboard;
+    result.accounts = `${dashboard}account`;
+  }
+  const play = origin(configured.play);
+  if (play !== undefined) result.play = play;
+  const scoreboard = origin(configured.scoreboard);
+  if (scoreboard !== undefined) result.scoreboard = scoreboard;
+  return result;
 }
 
 /** Absolute origins of the four services next to `hostname`, each with a trailing slash. */

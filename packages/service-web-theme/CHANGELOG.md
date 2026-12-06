@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.6.0
+
+### Minor Changes
+
+- 64bae41: Add `configuredServiceOrigins`, which turns the origins a deployment configures into the service footer's links, with Accounts under the Dashboard, so a deployment whose hosts share no parent domain (workers.dev) still links its own services.
+
 ## 0.5.0
 
 ### Minor Changes
@@ -36,12 +42,12 @@
 
 ### Minor Changes
 
-- b1f5aed: Share one header for the service pages, with the signed-in person, a link to Play, and English or Japanese. Its account, Play and language controls follow the Leaderboard's trailing order.
+- b1f5aed: Share one header for the service pages, with the signed-in person, a link to Play, and English or Japanese. Its account, Play and language controls follow the Scoreboard's trailing order.
 
 ### Patch Changes
 
-- c8c795f: Share one service footer that links Dashboard, Accounts, Play and Leaderboard, leaves the current service as text, then renders that site's own content, the copyright line, and the build timestamp and source revision.
-- 54fc29c: Accounts and Dashboard compile Basecoat on Tailwind CSS v4, the same components as the Leaderboard, instead of a hand-written stylesheet. Dark colors follow the system color scheme.
+- c8c795f: Share one service footer that links Dashboard, Accounts, Play and Scoreboard, leaves the current service as text, then renders that site's own content, the copyright line, and the build timestamp and source revision.
+- 54fc29c: Accounts and Dashboard compile Basecoat on Tailwind CSS v4, the same components as the Scoreboard, instead of a hand-written stylesheet. Dark colors follow the system color scheme.
 
 ## 0.2.0
 
@@ -55,4 +61,4 @@
 
 ### Minor Changes
 
-- dfc7a17: Provide the shared neutral service-page styles used by Accounts and Dashboard, including responsive layout, typography, controls, focus states and light/dark colors matching Leaderboard.
+- dfc7a17: Provide the shared neutral service-page styles used by Accounts and Dashboard, including responsive layout, typography, controls, focus states and light/dark colors matching Scoreboard.
