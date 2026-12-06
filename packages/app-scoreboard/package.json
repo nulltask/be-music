@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-scoreboard",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "Chart and course rankings, score APIs, and web pages for Be-Music",
   "license": "MIT",
