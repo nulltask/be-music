@@ -225,6 +225,43 @@ export class Player {
   }
 
   /**
+   * Presses `code` at each chart time in `seconds` (ascending), timed in the page between frames. The play's clock
+   * reaches the test hook once a frame, which a runner without a GPU draws a few times a second, so a press on the first
+   * frame past a time can land hundreds of milliseconds late. Each press instead fires from a short timer, at the chart
+   * time extrapolated from the freshest frame seen (the one with the least lag between its clock and `performance.now()`)
+   * and stamped when it fires, as the player reads `KeyboardEvent.timeStamp`.
+   */
+  async keyAtSeconds(seconds: readonly number[], code: string): Promise<void> {
+    await this.page.evaluate(
+      ({ seconds, code, key }) =>
+        new Promise<void>((resolve) => {
+          // `performance.now()` minus the chart clock, sampled when the clock has just moved, over the last second.
+          let samples: { at: number; offsetMs: number }[] = [];
+          let last: number | undefined;
+          let next = 0;
+          const poll = (): void => {
+            const now = performance.now();
+            const played = window.__beMusicTest?.state().play?.seconds;
+            if (played !== undefined && played > 0 && played !== last)
+              samples.push({ at: now, offsetMs: now - played * 1_000 });
+            last = played;
+            samples = samples.filter((sample) => now - sample.at <= 1_000);
+            const offsetMs = Math.min(...samples.map((sample) => sample.offsetMs));
+            while (next < seconds.length && Number.isFinite(offsetMs) && now - offsetMs >= seconds[next]! * 1_000) {
+              for (const type of ['keydown', 'keyup'])
+                window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
+              next += 1;
+            }
+            if (next < seconds.length) setTimeout(poll, 1);
+            else resolve();
+          };
+          poll();
+        }),
+      { seconds, code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
    * Presses `code` on the first frame `predicate` holds for the test hook's state, checked in the page itself: a poll
    * from the runner can land well past that moment on a slow machine (a CI runner draws without a GPU). `predicate`
    * runs in the page, so it reads only its arguments; `arg` carries any value it needs. Returns the state it pressed on.
