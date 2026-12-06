@@ -4,9 +4,21 @@ import { test as base, type Page } from '@playwright/test';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { TestHookBar, TestHookState } from '../src/test-hook.ts';
 
+/** `DEFAULT_COURSE_TABLE_URLS` (`src/course-table-import.ts`), which the player imports until told otherwise. */
+const WELL_KNOWN_COURSE_TABLE_URLS = [
+  'https://rattoto10.jounin.jp/table.html',
+  'https://rattoto10.jounin.jp/table_insane.html',
+  'https://stellabms.xyz/sl/table.html',
+  'https://stellabms.xyz/st/table.html',
+  'https://stellabms.xyz/dp/table.html',
+  'https://mqppppp.neocities.org/StardustTable.html',
+  'https://djkuroakari.github.io/starlighttable.html',
+  'https://ladymade-star.github.io/luminous/table.html',
+];
+
 /**
  * The page helpers the specs share: opening the player with the test hook, dropping fixture folders the way a person
- * drops them (a synthetic `drop` of `File`s with `webkitRelativePath`, as `docs/player-web.md#browser-verification` describes), keys
+ * drops them (a synthetic `drop` of `File`s with `webkitRelativePath`, as `docs/player-browser.md#browser-verification` describes), keys
  * with a `code`, the Options dialog's controls, and waits on `window.__beMusicTest` state.
  */
 
@@ -61,11 +73,14 @@ export class Player {
   /**
    * Opens the player with the test hook on the empty select screen. `storage` seeds `localStorage` (the settings the
    * player remembers) before it starts; the built-in skin's effects are off and the render resolution is 1× unless a spec
-   * asks otherwise. `query` adds URL parameters (e.g. `{ renderer: 'webgl' }`).
+   * asks otherwise. `query` adds URL parameters (e.g. `{ renderer: 'webgl' }`). The initial Drop card is closed, since
+   * only a dropped folder with content closes it and it covers the screen the pixel checks read; `keepDropCard` leaves
+   * it open for the specs that test it.
    */
   async open(
     storage: Readonly<Record<string, string>> = {},
     query: Readonly<Record<string, string>> = {},
+    { keepDropCard = false }: { keepDropCard?: boolean } = {},
   ): Promise<TestHookState> {
     await this.page.route(`**${FILE_ROUTE}**`, async (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(FILE_ROUTE.length));
@@ -79,7 +94,10 @@ export class Player {
       { 'be-music.skin-effects': 'off', 'be-music.render-resolution': '1', ...storage },
     );
     await this.page.goto(`/?${new URLSearchParams({ e2e: '1', ...query })}`);
-    return this.waitFor((state) => state.scene.kind === 'select', 'the select screen');
+    const state = await this.waitFor((state) => state.scene.kind === 'select', 'the select screen');
+    const close = this.page.locator('.drop-card-close');
+    if (!keepDropCard && (await close.isVisible())) await close.click();
+    return state;
   }
 
   /** What the test hook reports now. */
@@ -479,18 +497,24 @@ export const test = base.extend<{ player: Player }>({
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));
     page.on('console', (message) => {
-      // A Leaderboard API that is not running answers the session check with 502; the browser logs that itself.
+      // A Scoreboard API that is not running answers the session check with 502; the browser logs that itself.
       if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
         errors.push(`console: ${message.text()}`);
       }
     });
-    // An empty Bemuse server list keeps every spec from listing the public servers over the network; a spec that
-    // stores its own list keeps it.
-    await page.addInitScript(() => {
+    // An empty Bemuse server list and the well-known difficulty tables marked removed keep every spec off the public
+    // servers and tables; a spec that stores its own list keeps it. They are stored once per tab, so a reload after
+    // Reset settings finds storage empty.
+    await page.addInitScript((tables) => {
+      if (window.sessionStorage.getItem('e2e.bemuse-server-urls-seeded') !== null) return;
+      window.sessionStorage.setItem('e2e.bemuse-server-urls-seeded', '1');
       if (window.localStorage.getItem('be-music.bemuse-server-urls') === null) {
         window.localStorage.setItem('be-music.bemuse-server-urls', '[]');
       }
-    });
+      if (window.localStorage.getItem('be-music.course-table-removed-defaults') === null) {
+        window.localStorage.setItem('be-music.course-table-removed-defaults', JSON.stringify(tables));
+      }
+    }, WELL_KNOWN_COURSE_TABLE_URLS);
     const player = new Player(page);
     await use(player);
     // Checklist item 11: nothing in the flow throws or logs an error.

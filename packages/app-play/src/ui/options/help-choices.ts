@@ -253,6 +253,32 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LR2', "Uses beatoraja's LR2-style gauge table."],
     ],
   },
+  Audio: {
+    'Output buffer (next play)': [
+      ['Standard', "Renders the play through the browser's interactive buffer (default)."],
+      [
+        'Small',
+        'Asks for the smallest buffer: a few milliseconds less latency where the browser offers one, with less headroom, so a busy moment can drop out.',
+      ],
+    ],
+    'Latency compensation (next play)': [
+      [
+        'Off',
+        'Keeps the notes and judgment on the audio clock, as LR2 and beatoraja do: ahead of the sound by the output latency, with keysounds in time with the BGM (default).',
+      ],
+      [
+        'Auto',
+        'Measures the output latency before the chart starts and moves the notes and judgment to the sound you hear; keysounds then sound behind the BGM.',
+      ],
+    ],
+    Engine: [
+      ['Low latency', 'Compresses without looking ahead, so keysounds and BGM sound without added delay (default).'],
+      [
+        'Browser (look-ahead)',
+        "The browser's own compressor, which delays the sound 6 ms per stage to see peaks coming: 12 ms in all.",
+      ],
+    ],
+  },
   Tempo: {
     Pitch: [
       ['Pitch follows tempo (LR2)', 'Plays the samples faster or slower, so the pitch moves with the tempo (default).'],
@@ -285,7 +311,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['NEXT RANK', 'The first rank border your best EX score has not reached.'],
       [
         ['IR NEXT 1RANK', 'IR NEXT 2RANK', 'IR NEXT 3RANK', 'IR NEXT 4RANK', 'IR NEXT 5RANK', 'IR NEXT 10RANK'],
-        "The score n places above you on the chart's Leaderboard ranking.",
+        "The score n places above you on the chart's Scoreboard ranking.",
         'IR NEXT n RANK',
       ],
       [
@@ -319,7 +345,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'The replay in that slot of the chart.',
         'REPLAY SLOT 1 – 4',
       ],
-      ['LEADERBOARD TOP', "The first run on the chart's Leaderboard ranking under the rules in force."],
+      ['SCOREBOARD TOP', "The first run on the chart's Scoreboard ranking under the rules in force."],
       ['REPLAY FILE', 'The file picked with Ghost replay file…, when it was recorded on the chart.'],
     ],
     'Ghost mode': [
@@ -447,7 +473,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['lr2', 'Places the stages exactly as LR2 does, its quirks included; BMS stages only.'],
     ],
   },
-  Leaderboard: {
+  Scoreboard: {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',

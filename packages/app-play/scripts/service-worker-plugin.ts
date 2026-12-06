@@ -1,5 +1,5 @@
 // Builds the player's service worker (`src/service-worker/service-worker.ts`) as `/sw.js` and writes its precache
-// manifest into it (docs/player-web.md, "Installing the player").
+// manifest into it (docs/player-browser.md, "Installing the player").
 //
 // The worker is one more entry of the player's own build, so it needs no second bundler run and no plugin dependency.
 // Once the bundle is complete, the precache list is read off it: every file the player's page can load (its HTML, the

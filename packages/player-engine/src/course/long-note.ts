@@ -6,7 +6,7 @@ import type { CourseConstraint } from './definition.ts';
  * Applies a course's long-note constraint (`ln` / `cn` / `hcn`) to a stage chart that leaves its long-note mode
  * undefined, as beatoraja forces `lnmode` for such charts. A chart that names its own mode (`#LNMODE`, HDX LONGMODE, bmson `ln_type`)
  * keeps it. Returns the chart unchanged when nothing applies, else a copy. Hosts apply it to each stage chart they play,
- * and the Leaderboard to the stage charts it stitches a NONSTOP run from again, so both get the same chart.
+ * and the Scoreboard to the stage charts it stitches a NONSTOP run from again, so both get the same chart.
  */
 export function applyCourseLongNoteConstraint(
   json: BeMusicJSON,

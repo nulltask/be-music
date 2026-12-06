@@ -7,6 +7,7 @@ import {
   resolveBeMusicLayout,
   resolveJudgeDetails,
   resolveJudgeOffsetY,
+  resolveJudgeTargetDiff,
   collectBGATargets,
   firstBGAVideoSize,
   needsBGALoadingResize,
@@ -278,4 +279,16 @@ test('the judge detail follows the option: off, the plate’s own timing, or the
   // An untimed judgment on the plate (a miss) shows no detail of its own.
   expect(resolveJudgeDetails({ judgeDetail: 'MS', judgeDetailSplit: false }, { keys: timings.keys }, 9.5)).toEqual([]);
   expect(resolveJudgeDetails({ judgeDetail: 'MS', judgeDetailSplit: false }, undefined, 9.5)).toEqual([]);
+});
+
+test('the judgment’s target difference follows its own option and the score graph’s pace', () => {
+  // 50 of 100 notes judged at 80 EX: AAA (178 of 200) paces 89 by now.
+  const score = { exScore: 80, exScoreMax: 200, totalNotes: 100, perfect: 30, great: 20, good: 0, bad: 0, poor: 0 };
+  expect(resolveJudgeTargetDiff({ judgeTargetDiff: false }, score)).toBeUndefined();
+  expect(resolveJudgeTargetDiff(undefined, score)).toBeUndefined();
+  expect(resolveJudgeTargetDiff({ judgeTargetDiff: true }, score)).toEqual({ diff: -9, text: '-9', tone: 'behind' });
+  // A target the host paces (a ghost) is read as it stands.
+  expect(
+    resolveJudgeTargetDiff({ judgeTargetDiff: true }, { ...score, targetEXScore: 150, targetPaceEXScore: 68 }),
+  ).toEqual({ diff: 12, text: '+12', tone: 'ahead' });
 });

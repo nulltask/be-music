@@ -4,11 +4,11 @@
 
 This package runs Be-Music in the browser with PixiJS. The host API creates scene sessions for Music Select, Decide, Play, and Result. Each screen uses a built-in, LR2, or beatoraja view. The package also handles audio, chart collections, skin loading, and gameplay recording. [Application integration in `@be-music/app-play`](../app-play/README.md)
 
-See the [Browser player implementation notes](../../docs/player-web.md).
+See the [Browser player implementation notes](../../docs/player-browser.md).
 
 ## Entries
 
-`@be-music/player-browser/host` (`PixiSceneHost`, `createSelectScene` / `createDecideScene` / `createPlayScene` / `createResultScene`), `/skin`, `/collection`, `/audio`, `/recording`, `/compute` and `/controller` (see [Entry points](../../docs/player-web.md#entry-points)).
+`@be-music/player-browser/host` (`PixiSceneHost`, `createSelectScene` / `createDecideScene` / `createPlayScene` / `createResultScene`), `/skin`, `/collection`, `/audio`, `/recording`, `/compute` and `/controller` (see [Entry points](../../docs/player-browser.md#entry-points)).
 
 ## Features
 
@@ -18,7 +18,7 @@ See the [Browser player implementation notes](../../docs/player-web.md).
 - Touch play and a touch gameplay layout on touch-first devices, portrait stages for skins that provide one, and per-skin settings
 - LR2 select / decide / gameplay / result skin parsing and rendering on PixiJS
 - beatoraja select / decide / gameplay / result skin parsing and rendering on PixiJS
-- One scene session per screen holds its behaviour (browsing, chart preparation, engine, input, sound, endings) for every family; the built-in, LR2 and beatoraja family views only draw it and return intents (see [Scene sessions and family views](../../docs/player-web-scenes.md#scene-sessions-and-family-views))
+- One scene session per screen holds its behaviour (browsing, chart preparation, engine, input, sound, endings) for every family; the built-in, LR2 and beatoraja family views only draw it and return intents (see [Scene sessions and family views](../../docs/player-browser-scenes.md#scene-sessions-and-family-views))
 - Shared LR2 Pixi helpers for destination interpolation, sprite transforms, numbers, text, sliders, and bargraphs
 - Shared beatoraja Pixi helpers for destination sampling, source-cell selection, text, values, sliders, gauges, graphs, timing visualizers, notes, markers, BGA, and runtime op/timer wiring
 - Shared playback semantics with the terminal player for notes, timing, scroll distance, BGA cues, score, and results

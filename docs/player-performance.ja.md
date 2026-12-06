@@ -2,7 +2,7 @@
 
 # ブラウザープレイヤーの性能と計測
 
-本書は `scripts/performance/` のブラウザー計測と `scripts/bench/browser-workers/` の Worker ベンチマークを定義します。描画設定は[ブラウザープレイヤー](./player-web.ja.md)、Worker のスケジューリングとフォールバックは [ADR 0010](./adr/0010-browser-task-pool.ja.md) を参照してください。
+本書は `scripts/performance/` のブラウザー計測と `scripts/bench/browser-workers/` の Worker ベンチマークを定義します。描画設定は[ブラウザープレイヤー](./player-browser.ja.md)、Worker のスケジューリングとフォールバックは [ADR 0010](./adr/0010-browser-task-pool.ja.md) を参照してください。
 
 ## 描画の契約
 

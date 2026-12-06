@@ -303,7 +303,7 @@ describe('classifyReplayAssists', () => {
     expect(classifyReplayAssists(replay({ inputSources }))).toEqual([]);
     expect(resolveReplayRecordPolicy(replay({ inputSources }))).toMatchObject({
       keepsRecord: true,
-      leaderboard: 'main',
+      scoreboard: 'main',
     });
   });
 
@@ -343,7 +343,7 @@ describe('resolveRecordPolicy', () => {
         updatesScore: true,
         recordSlot: 'main',
         keepsCourseRecord: true,
-        leaderboard: 'main',
+        scoreboard: 'main',
         keepsReplay: true,
       });
     },
@@ -357,7 +357,7 @@ describe('resolveRecordPolicy', () => {
         keepsRecord: false,
         updatesScore: false,
         keepsCourseRecord: false,
-        leaderboard: 'unranked',
+        scoreboard: 'unranked',
         keepsReplay: true,
       });
     },
@@ -378,7 +378,7 @@ describe('resolveRecordPolicy', () => {
       updatesScore: false,
       recordSlot: 'main',
       keepsCourseRecord: false,
-      leaderboard: 'assisted',
+      scoreboard: 'assisted',
     });
   });
 

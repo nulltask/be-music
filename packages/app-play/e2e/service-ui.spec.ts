@@ -1,7 +1,7 @@
 import { renderAccountPage } from '../../app-dashboard/src/accounts/page.ts';
 import { renderDashboard } from '../../app-dashboard/src/page.ts';
 import { CLIENT_JS as ACCOUNTS_CLIENT_JS } from '../../app-dashboard/src/accounts/client.generated.ts';
-import { CLIENT_JS } from '../../app-leaderboard/src/pages/client.generated.ts';
+import { CLIENT_JS } from '../../app-scoreboard/src/pages/client.generated.ts';
 import { expect, test } from './support.ts';
 
 test('Lit status messages survive htmx partial navigation without exposing markup', async ({ page }) => {
@@ -119,8 +119,8 @@ test('Dashboard server templates render localized navigation without client Java
   );
 });
 
-test('Leaderboard Lit pages keep real htmx filters and header ruleset updates', async ({ page }) => {
-  const { startBrowserWorker } = await import('../../app-leaderboard/src/test-support/browser-worker.ts');
+test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', async ({ page }) => {
+  const { startBrowserWorker } = await import('../../app-scoreboard/src/test-support/browser-worker.ts');
   const worker = await startBrowserWorker();
   const origin = (await worker.ready).origin;
   let partialRequests = 0;
@@ -187,11 +187,11 @@ test('Play uses the shared auth panel without losing sign-up edits during langua
   );
   await player.open();
   await page.locator('[data-service-header="account"]').click();
-  const signIn = page.locator('#leaderboard-sign-in');
+  const signIn = page.locator('#scoreboard-sign-in');
   await expect(signIn).toHaveAttribute('open', '');
   await expect(signIn.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
   await signIn.locator('[data-auth-action="open-sign-up"]').click();
-  const signUp = page.locator('#leaderboard-sign-up');
+  const signUp = page.locator('#scoreboard-sign-up');
   await expect(signUp).toHaveAttribute('open', '');
   const handle = signUp.locator('input[name="handle"]');
   const name = signUp.locator('input[name="displayName"]');

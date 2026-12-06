@@ -1,38 +1,38 @@
 import { playerText } from './player-copy.ts';
 
-/** The player's Leaderboard account as `GET /api/v0/me` reports it. */
-export interface LeaderboardAccount {
+/** The player's Scoreboard account as `GET /api/v0/me` reports it. */
+export interface ScoreboardAccount {
   handle: string;
   displayName: string;
   anonymous: boolean;
   passkeys: number;
-  /** The player's avatar: a Leaderboard path (`/players/<handle>/avatar?v=…`) or an absolute URL. */
+  /** The player's avatar: a Scoreboard path (`/players/<handle>/avatar?v=…`) or an absolute URL. */
   avatarUrl?: string;
 }
 
 export type AccountActionResult = { ok: true } | { ok: false; error: string; code?: string };
 
 /**
- * The signed-in account, or `undefined` without a session (or when the Leaderboard cannot be reached). The session is
+ * The signed-in account, or `undefined` without a session (or when the Scoreboard cannot be reached). The session is
  * checked first (`null` when signed out), so a signed-out player never triggers a 401 the browser would log.
  */
-export async function loadLeaderboardAccount(doFetch: typeof fetch = fetch): Promise<LeaderboardAccount | undefined> {
-  return (await readLeaderboardAccount(doFetch)).account;
+export async function loadScoreboardAccount(doFetch: typeof fetch = fetch): Promise<ScoreboardAccount | undefined> {
+  return (await readScoreboardAccount(doFetch)).account;
 }
 
 /**
- * {@link loadLeaderboardAccount}, saying whether the Leaderboard answered: `reached` is false when a request failed (no
+ * {@link loadScoreboardAccount}, saying whether the Scoreboard answered: `reached` is false when a request failed (no
  * network, the page unloading), so the account is unknown rather than signed out.
  */
-export async function readLeaderboardAccount(
+export async function readScoreboardAccount(
   doFetch: typeof fetch = fetch,
-): Promise<{ account: LeaderboardAccount | undefined; reached: boolean }> {
+): Promise<{ account: ScoreboardAccount | undefined; reached: boolean }> {
   try {
     const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
     if (!session.ok || (await session.json()) === null) return { account: undefined, reached: session.ok };
     const response = await doFetch('/api/v0/me', { credentials: 'same-origin' });
     return response.ok
-      ? { account: (await response.json()) as LeaderboardAccount, reached: true }
+      ? { account: (await response.json()) as ScoreboardAccount, reached: true }
       : { account: undefined, reached: response.status === 401 };
   } catch {
     return { account: undefined, reached: false };
@@ -43,7 +43,7 @@ export async function readLeaderboardAccount(
  * Open Accounts to manage the shared account: keep a guest account there with a passkey (on the correct relying-party
  * origin), Google or Discord.
  */
-export async function keepLeaderboardAccount(): Promise<AccountActionResult> {
+export async function keepScoreboardAccount(): Promise<AccountActionResult> {
   location.assign('/api/auth/manage');
   return { ok: true };
 }
@@ -53,7 +53,7 @@ export type AccountProvider = 'google' | 'discord';
 
 /**
  * Accounts sign-in for this page. `method` asks Accounts to start Google or Discord; omitted, the
- * login page offers a passkey, as {@link signInToLeaderboard} does.
+ * login page offers a passkey, as {@link signInToScoreboard} does.
  */
 export function accountSignInPath(returnTo: string, method?: AccountProvider): string {
   const params = new URLSearchParams();
@@ -71,7 +71,7 @@ export function accountProviderFromAction(action: string | undefined): AccountPr
 }
 
 /** Open Accounts to sign in with any method it offers; the OIDC callback returns to this player. */
-export async function signInToLeaderboard(): Promise<AccountActionResult> {
+export async function signInToScoreboard(): Promise<AccountActionResult> {
   location.assign(accountSignInPath(`${location.pathname}${location.search}`));
   return { ok: true };
 }
@@ -89,7 +89,7 @@ export interface SignUpDetails {
 }
 
 /** Save a signed-in player's profile when possible, then open the central Accounts sign-in. */
-export async function signUpForLeaderboard(
+export async function signUpForScoreboard(
   details: SignUpDetails,
   doFetch: typeof fetch = fetch,
 ): Promise<AccountActionResult> {
@@ -132,13 +132,13 @@ export function describeProfileError(error: string, detail?: string): string {
   }
 }
 
-export async function signOutOfLeaderboard(): Promise<AccountActionResult> {
+export async function signOutOfScoreboard(): Promise<AccountActionResult> {
   const response = await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
   return response.ok ? { ok: true } : { ok: false, error: playerText().account.couldNotSignOut };
 }
 
 /** One status-line summary of the account. */
-export function describeLeaderboardAccount(account: LeaderboardAccount | undefined): string {
+export function describeScoreboardAccount(account: ScoreboardAccount | undefined): string {
   const copy = playerText().account;
   if (account === undefined) return copy.notSignedIn;
   // Short enough for the Options dialog row; the "Keep this account" button carries the hint.
@@ -154,11 +154,11 @@ export interface AccountChip {
   label: string;
   /** Longer explanation for the tooltip. */
   title: string;
-  /** The player's Leaderboard page, when there is an account. */
+  /** The player's Scoreboard page, when there is an account. */
   href: string | undefined;
 }
 
-export function describeAccountChip(account: LeaderboardAccount | undefined): AccountChip {
+export function describeAccountChip(account: ScoreboardAccount | undefined): AccountChip {
   const copy = playerText().account;
   if (account === undefined) {
     return {
@@ -188,11 +188,11 @@ export function describeAccountChip(account: LeaderboardAccount | undefined): Ac
 /** An action the start card offers for the account. */
 export type StartAccountAction = 'sign-in' | 'sign-up' | 'keep' | 'sign-out';
 
-/** What the start card's Leaderboard row shows: who the plays go to, and what the player can do about it. */
+/** What the start card's Scoreboard row shows: who the plays go to, and what the player can do about it. */
 export interface StartAccountView {
   state: AccountChip['state'];
   label: string;
-  /** The player's Leaderboard page, when there is an account. */
+  /** The player's Scoreboard page, when there is an account. */
   href: string | undefined;
   actions: StartAccountAction[];
   /**
@@ -214,8 +214,8 @@ export function startAccountActionLabels(): Readonly<Record<StartAccountAction, 
   };
 }
 
-/** What the Options dialog's Leaderboard account form offers. */
-export type LeaderboardAccountFormAction =
+/** What the Options dialog's Scoreboard account form offers. */
+export type ScoreboardAccountFormAction =
   | 'keep'
   | 'sign-in-passkey'
   | 'sign-in-google'
@@ -223,22 +223,22 @@ export type LeaderboardAccountFormAction =
   | 'sign-up'
   | 'sign-out';
 
-/** The Options dialog's Leaderboard account form, as a sign-in form reads. */
-export interface LeaderboardAccountFormView {
+/** The Options dialog's Scoreboard account form, as a sign-in form reads. */
+export interface ScoreboardAccountFormView {
   readonly state: AccountChip['state'];
   /** The heading when no one is signed in; an account shows its identity instead. */
   readonly title: string | undefined;
   readonly lead: string;
   /** The actions, in the order the form shows them. */
-  readonly actions: readonly LeaderboardAccountFormAction[];
+  readonly actions: readonly ScoreboardAccountFormAction[];
 }
 
 /**
- * The Leaderboard account form. Signed out: a sign-in form, a passkey first and Google and Discord after, with signing up
+ * The Scoreboard account form. Signed out: a sign-in form, a passkey first and Google and Discord after, with signing up
  * below. Guest: the account, keeping it first, then signing in to another, and signing out. Signed in: the account
  * and signing out.
  */
-export function describeLeaderboardAccountForm(account: LeaderboardAccount | undefined): LeaderboardAccountFormView {
+export function describeScoreboardAccountForm(account: ScoreboardAccount | undefined): ScoreboardAccountFormView {
   const copy = playerText().account;
   if (account === undefined)
     return {
@@ -261,7 +261,7 @@ export function describeLeaderboardAccountForm(account: LeaderboardAccount | und
  * The start card's account row. Signed out: sign in, or sign up. Guest: keep it with a passkey, Google or Discord, or
  * sign in to another account, which takes this browser's plays along. Signed in: the player's page and signing out.
  */
-export function describeStartAccount(account: LeaderboardAccount | undefined): StartAccountView {
+export function describeStartAccount(account: ScoreboardAccount | undefined): StartAccountView {
   const copy = playerText().account;
   if (account === undefined) {
     return {

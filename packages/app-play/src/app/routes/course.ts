@@ -62,7 +62,7 @@ import {
 } from '../../course-flow.ts';
 import { buildCourseResultData, courseBestRecordKey, joinCourseStageHistories } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import type { LeaderboardPanel } from '../../leaderboard-ui.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { ReplayAutoSave } from '../../services/replays.ts';
@@ -119,7 +119,7 @@ export interface CourseRouteDeps {
   /** The course replay's auto-save, by the setting latched at the last stage's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'saveCourse'>;
   /** Ranks the course run as one. */
-  readonly leaderboard: Pick<LeaderboardPanel, 'maybeSubmitCourse'>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmitCourse'>;
   /** The family the course result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** This app as the recorder of its replays (`recorder` in the course replay). */
@@ -181,7 +181,7 @@ export class CourseRoute {
   private finishedRandomMix: FinishedRandomMix | undefined;
   private readonly random: () => number;
   private readonly replayAutoSave: CourseRouteDeps['replayAutoSave'];
-  private readonly leaderboard: CourseRouteDeps['leaderboard'];
+  private readonly scoreboard: CourseRouteDeps['scoreboard'];
   private readonly familyKits: CourseRouteDeps['familyKits'];
   private readonly replayRecorder: CourseRouteDeps['replayRecorder'];
   private readonly selectNavigation: CourseRouteDeps['selectNavigation'];
@@ -206,7 +206,7 @@ export class CourseRoute {
     this.now = deps.now ?? (() => new Date());
     this.random = deps.random ?? Math.random;
     this.replayAutoSave = deps.replayAutoSave;
-    this.leaderboard = deps.leaderboard;
+    this.scoreboard = deps.scoreboard;
     this.familyKits = deps.familyKits;
     this.replayRecorder = deps.replayRecorder;
     this.selectNavigation = deps.selectNavigation;
@@ -436,7 +436,7 @@ export class CourseRoute {
   /**
    * Plays a course replay back as a course run (`courseFromReplay` rebuilt its course from the log): its decide screen,
    * then each recorded stage in order with the state it carried in, each stage's result, and the course result, up to
-   * where the recorded run stopped. Nothing is kept: no stage or course record, no saved replay, no Leaderboard run.
+   * where the recorded run stopped. Nothing is kept: no stage or course record, no saved replay, no Scoreboard run.
    */
   public async startCourseReplay(course: LibraryCourse, courseLog: BeMusicCourseReplay): Promise<void> {
     this.courses.start(undefined);
@@ -535,7 +535,7 @@ export class CourseRoute {
       // A RANDOM MIX run keeps history even though it has no persistent select bar.
       replaySlots = this.courseReplaySlots(courseLog, result, undefined);
       this.replayAutoSave.saveCourse(courseLog);
-      this.leaderboard.maybeSubmitCourse(courseLog, run.stages);
+      this.scoreboard.maybeSubmitCourse(courseLog, run.stages);
     } else if (courseLog !== undefined && !replay) {
       const update = resolveCourseBestRecordUpdate(courseLog, result, courseBestRecordKey(course));
       const kept = this.records.recordCourseResult(update);
@@ -549,7 +549,7 @@ export class CourseRoute {
       );
       this.replayAutoSave.saveCourse(courseLog);
       // The course is ranked as one run; a practice run has no replay and never reaches these writers.
-      this.leaderboard.maybeSubmitCourse(courseLog, run.stages);
+      this.scoreboard.maybeSubmitCourse(courseLog, run.stages);
     }
     const courseInfo = resolveCourseView(course);
     const histories = courseStageHistories(active);

@@ -671,7 +671,7 @@ export const BEATORAJA_OP = {
   P1_BAND_100: LR2_OP.GAUGE_1P_100 as typeof LR2_OP.GAUGE_1P_100,
   P1_BAND_BORDER_OR_MORE: 1240,
 
-  // ─── Synthetic op codes (player-web only, not in beatoraja's prop.lua) ────────────────────────
+  // ─── Synthetic op codes (player-browser only, not in beatoraja's prop.lua) ────────────────────────
   // High integers (90100+) chosen to dodge any future expansion of beatoraja's pool. The runtime
   // adapter sets / clears these per frame to match a Java-side `gauge.isMax()` check that
   // beatoraja itself only exposes through SkinJudge's prepare() method, not through an op gate.
@@ -738,7 +738,7 @@ export const BEATORAJA_BUTTON = {
   REPLAY: LR2_BUTTON.REPLAY as typeof LR2_BUTTON.REPLAY,
   /** Open IR ranking website for the focused chart. */
   OPEN_IR_WEBSITE: 210,
-  /** Start practice mode (currently routes as plain play in player-web). */
+  /** Start practice mode (currently routes as plain play in player-browser). */
   PRACTICE: 315,
   /** Replay slots 2-4. */
   REPLAY2: 316,

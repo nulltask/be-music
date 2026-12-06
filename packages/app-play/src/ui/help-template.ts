@@ -112,14 +112,14 @@ export const PLAYER_HELP_TEMPLATE = html`
               <ul class="help-about-notes">
                 <li>
                   Dropped files stay entirely in your browser. Charts, audio, and BGA assets are
-                  <strong>never uploaded to any server</strong>. Only with <strong>Submit to Leaderboard</strong> on
-                  does a finished play send its replay (your key presses and the chart's note layout) and a fingerprint
-                  of the chart to the Leaderboard.
+                  <strong>never uploaded to any server</strong>. Only with <strong>Submit to Scoreboard</strong> on does
+                  a finished play send its replay (your key presses and the chart's note layout) and a fingerprint of
+                  the chart to the Scoreboard.
                 </li>
                 <li>Some features are still missing or incomplete — expect rough edges.</li>
                 <li>
-                  <strong>Best records stay in this browser.</strong> The Leaderboard (off by default, Options →
-                  Leaderboard) is a ${PUBLIC_BETA_LABEL.en}: its rankings may be reset. ${PUBLIC_BETA_DELETION.en}
+                  <strong>Best records stay in this browser.</strong> The Scoreboard (off by default, Options →
+                  Scoreboard) is a ${PUBLIC_BETA_LABEL.en}: its rankings may be reset. ${PUBLIC_BETA_DELETION.en}
                 </li>
                 <li>
                   <strong>Verified skins:</strong> the Lunatic Rave 2 default skin, plus the beatoraja default skin
@@ -169,10 +169,10 @@ export const PLAYER_HELP_TEMPLATE = html`
               </li>
               <li>
                 Lane keys as in LR2: the white keys start, the black keys go back, key 6 starts in AUTO (held 2 s, the
-                saved replay), key 4 held opens the chart's Leaderboard ranking, <kbd>F3</kbd> held with the arrows
-                edits its difficulty and level, <kbd>F1</kbd> opens Help, → opens a folder, and SELECT, <kbd>1</kbd> or
-                → on a chart moves to the track's next difficulty. beatoraja skins as in beatoraja: key 1 plays, key 5
-                is AUTO, keys 2 / 4 close the folder, and START, SELECT and <kbd>5</kbd> open its option panels 1–3.
+                saved replay), key 4 held opens the chart's Scoreboard ranking, <kbd>F3</kbd> held with the arrows edits
+                its difficulty and level, <kbd>F1</kbd> opens Help, → opens a folder, and SELECT, <kbd>1</kbd> or → on a
+                chart moves to the track's next difficulty. beatoraja skins as in beatoraja: key 1 plays, key 5 is AUTO,
+                keys 2 / 4 close the folder, and START, SELECT and <kbd>5</kbd> open its option panels 1–3.
                 <kbd>2</kbd> sorts, <kbd>0</kbd> searches, <kbd>F8</kbd> (<kbd>F2</kbd> on beatoraja skins) reads the
                 dropped folders again. beatoraja skins also take <kbd>Ctrl</kbd>+<kbd>F3</kbd> /
                 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F3</kbd> to copy the chart's MD5 / SHA-256, <kbd>F10</kbd> to play
@@ -331,13 +331,13 @@ export const PLAYER_HELP_TEMPLATE = html`
                 <li>
                   ドロップしたファイルはブラウザ内でのみ処理され、譜面・音声・BGA データを
                   <strong>サーバへ送信することは一切ありません</strong>。
-                  <strong>Submit to Leaderboard</strong> をオンにしたときだけ、プレイ終了時にリプレイ
-                  (キー入力と譜面のノーツ配置) と譜面のフィンガープリントを Leaderboard に送ります。
+                  <strong>Submit to Scoreboard</strong> をオンにしたときだけ、プレイ終了時にリプレイ
+                  (キー入力と譜面のノーツ配置) と譜面のフィンガープリントを Scoreboard に送ります。
                 </li>
                 <li>一部の機能はまだ実装されていません。動作が不完全な箇所があります。</li>
                 <li>
                   <strong>ベスト記録はこのブラウザに保存されます。</strong>
-                  Leaderboard (初期状態はオフ、Options → Leaderboard)
+                  Scoreboard (初期状態はオフ、Options → Scoreboard)
                   は${PUBLIC_BETA_LABEL.ja}で、ランキングはリセットされることがあります。${PUBLIC_BETA_DELETION.ja}
                 </li>
                 <li>
@@ -388,7 +388,7 @@ export const PLAYER_HELP_TEMPLATE = html`
               </li>
               <li>
                 鍵盤は LR2 と同じく、白鍵で開始、黒鍵で戻る、鍵盤 6 で AUTO (2 秒押し続けると保存したリプレイ)、鍵盤 4
-                の長押しで Leaderboard のランキング、<kbd>F3</kbd> を押しながら矢印で難易度とレベルを編集、<kbd>F1</kbd>
+                の長押しで Scoreboard のランキング、<kbd>F3</kbd> を押しながら矢印で難易度とレベルを編集、<kbd>F1</kbd>
                 でヘルプ、→ でフォルダを開き、譜面の上で SELECT・<kbd>1</kbd>・→
                 を押すと同じ曲の次の難易度へ移ります。beatoraja スキンでは beatoraja と同じく、鍵盤 1 でプレイ、鍵盤 5
                 で AUTO、鍵盤 2 / 4 でフォルダを閉じ、START・SELECT・<kbd>5</kbd> でオプションパネル 1〜3 を開きます。

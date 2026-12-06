@@ -337,6 +337,12 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.formatJudgeDetail('FAST_SLOW', 'GOOD', 30);
     },
   });
+  define('player-skin-sdk.formatTargetDiff', {
+    run: () => {
+      skinSdkAPI.formatTargetDiff(12);
+      skinSdkAPI.formatTargetDiff(-3);
+    },
+  });
   define('player-skin-sdk.resolveJudgeWordY', {
     run: () => {
       skinSdkAPI.resolveJudgeWordY(236, { top: 40, judgementY: 440, judgeOffsetY: 60 });

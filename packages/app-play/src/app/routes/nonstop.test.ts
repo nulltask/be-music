@@ -127,7 +127,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
     },
     guiState: { nonstopPlacement: 'lr2' as const },
     replayAutoSave: { saveCourse: vi.fn<NonstopRouteDeps['replayAutoSave']['saveCourse']>() },
-    leaderboard: { maybeSubmitCourse: vi.fn<NonstopRouteDeps['leaderboard']['maybeSubmitCourse']>() },
+    scoreboard: { maybeSubmitCourse: vi.fn<NonstopRouteDeps['scoreboard']['maybeSubmitCourse']>() },
     familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
     replayRecorder: { name: 'be-music-web' },
     testHook: { recordReplay: vi.fn<(replay: BeMusicReplay | undefined) => void>() },
@@ -220,7 +220,7 @@ describe('NonstopRoute: the run’s result', () => {
     const courseLog = h.deps.replayAutoSave.saveCourse.mock.calls[0]![0];
     // Kept under the placement the run was stitched with.
     expect(h.deps.records.recordCourseResult.mock.calls[0]![0]?.key).toMatch(/^lr2:course:nonstop:.*:lr2$/);
-    expect(h.deps.leaderboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, [chartEntry('a'), chartEntry('b')]);
+    expect(h.deps.scoreboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, [chartEntry('a'), chartEntry('b')]);
     const [data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, cleared: true });
     expect(mode!.nonstop.info).toMatchObject({ kind: 'nonstop', title: 'Nonstop' });
@@ -252,7 +252,7 @@ describe('NonstopRoute: the run’s result', () => {
     expect(h.deps.showResult.mock.calls[0]?.[1]?.nonstop.retry).toBeTypeOf('function');
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmitCourse).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
   });
 
   test('a play that left no replay shows its own result, or goes back to the select screen', async () => {
@@ -315,7 +315,7 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
     expect(buildNonstopCourseReplay).not.toHaveBeenCalled();
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
-    expect(h.deps.leaderboard.maybeSubmitCourse).not.toHaveBeenCalled();
+    expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
     const [data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, fromReplay: true });
     mode!.nonstop.retry();

@@ -8,7 +8,17 @@
  * audio graph) stay internal: they back the audio service and the play session but aren't part of the public contract.
  */
 export * from './audio-bus.ts';
+// Output latency: a host reads the live value to show it (`createOutputLatencySampler` averages the readings).
+export {
+  createOutputLatencySampler,
+  readOutputLatencySeconds,
+  type OutputLatencyCompensation,
+  type OutputLatencySampler,
+  type OutputLatencySource,
+} from './output-latency.ts';
 export * from './audio-service.ts';
+// The buffer a play's own context renders through (`PlaySessionOptions.audioOutputBuffer`).
+export type { AudioOutputBuffer, PlayAudioGraphOptions } from './play-audio-graph.ts';
 // The decoded samples of the chart played last (`AudioService.chartSamples`).
 export type {
   CachedChartSample,
@@ -17,6 +27,14 @@ export type {
   ChartSampleLease,
 } from './chart-sample-cache.ts';
 export * from './master-volume.ts';
+// Where loudness measurements are kept across plays (`PlaySessionOptions.loudnessNormalization`).
+export {
+  configureLoudnessMeasurementStore,
+  type LoudnessCacheRecord,
+  type LoudnessMeasurementStore,
+} from './loudness-cache.ts';
+// The range of `PlaySessionOptions.loudnessOffsetDb`, for a settings UI.
+export { LOUDNESS_OFFSET_MAX_DB } from './loudness.ts';
 // The platform audio session (`navigator.audioSession`) — distinct from the internal engine `WebAudioSession` noted above.
 export * from './system-audio-session.ts';
 

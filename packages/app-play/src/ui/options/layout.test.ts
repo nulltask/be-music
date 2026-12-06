@@ -292,7 +292,7 @@ describe('options-layout.json', () => {
     ...readdirSync(here)
       .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
       .map((name) => join(here, name)),
-    join(here, '../../leaderboard-ui.ts'),
+    join(here, '../../scoreboard-ui.ts'),
   ]
     .map((path) => readFileSync(path, 'utf8'))
     .join('\n');

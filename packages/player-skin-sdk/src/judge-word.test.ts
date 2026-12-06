@@ -3,6 +3,7 @@ import {
   FLASHING_GREAT_STEP_MS,
   flashingGreatColor,
   formatJudgeDetail,
+  formatTargetDiff,
   isFlashingGreat,
   judgeDisplayWord,
   resolveJudgeWordY,
@@ -65,6 +66,19 @@ describe('resolveJudgeWordY', () => {
   it('never moves a word the skin already places past a margin against the offset', () => {
     expect(resolveJudgeWordY(400, playfield(20))).toBe(400);
     expect(resolveJudgeWordY(60, playfield(-20))).toBe(60);
+  });
+});
+
+describe('formatTargetDiff', () => {
+  it('signs the difference and tones it ahead, behind or even', () => {
+    expect(formatTargetDiff(12)).toEqual({ diff: 12, text: '+12', tone: 'ahead' });
+    expect(formatTargetDiff(-3)).toEqual({ diff: -3, text: '-3', tone: 'behind' });
+    expect(formatTargetDiff(0)).toEqual({ diff: 0, text: '±0', tone: 'even' });
+    expect(formatTargetDiff(-0.4)).toEqual({ diff: 0, text: '±0', tone: 'even' });
+  });
+
+  it('shows nothing for a difference that is not finite', () => {
+    expect(formatTargetDiff(Number.NaN)).toBeUndefined();
   });
 });
 

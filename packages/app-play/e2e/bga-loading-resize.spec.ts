@@ -31,7 +31,6 @@ test('widens the opening video monitor while NOW LOADING is drawn', SMOKE, async
     }
   });
   await player.open({ 'be-music.built-in-skin': 'plain', 'be-music.skin-effects': 'full' });
-  await page.getByRole('button', { name: 'Close drop card' }).click();
   const before = (await player.state()).loads;
   const video = (await readFile('test/fixtures/bga-crop-colors.webm')).toString('base64');
   await page.evaluate((video) => {

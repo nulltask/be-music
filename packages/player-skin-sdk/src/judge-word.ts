@@ -1,4 +1,4 @@
-import type { BeMusicJudgeDetail } from './types.ts';
+import type { BeMusicJudgeDetail, BeMusicTargetDiff } from './types.ts';
 
 /**
  * Judgement word shared by the built-in skins. Like the arcade cabinet, a PERFECT (PGREAT) prints as a colour-cycling
@@ -69,4 +69,17 @@ export function formatJudgeDetail(
   const rounded = Math.round(deltaMs);
   if (rounded === 0) return { text: '±0 ms', tone: 'just' };
   return rounded < 0 ? { text: `${rounded} ms`, tone: 'fast' } : { text: `+${rounded} ms`, tone: 'slow' };
+}
+
+/**
+ * The EX score's difference from the score target's pace as the judgment shows it: the sign and the whole number
+ * (`+12`, `-3`, `±0`), toned ahead, behind or even. `undefined` for a difference that is not finite.
+ */
+export function formatTargetDiff(diff: number): BeMusicTargetDiff | undefined {
+  if (!Number.isFinite(diff)) return undefined;
+  const whole = Math.trunc(diff);
+  if (whole === 0) return { diff: 0, text: '±0', tone: 'even' };
+  return whole > 0
+    ? { diff: whole, text: `+${whole}`, tone: 'ahead' }
+    : { diff: whole, text: `${whole}`, tone: 'behind' };
 }

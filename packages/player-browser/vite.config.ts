@@ -7,7 +7,7 @@ export default defineConfig({
     entries: {
       // The union of the entries below, plus `logger` and Pixi's `Rectangle`.
       index: 'src/index.ts',
-      // The designed entries, surfaced through `package.json#exports` (docs/player-web.md, "Entry points"). Each
+      // The designed entries, surfaced through `package.json#exports` (docs/player-browser.md, "Entry points"). Each
       // barrel's header says what it exports.
       host: 'src/host/index.ts',
       controller: 'src/host/controllers.ts',

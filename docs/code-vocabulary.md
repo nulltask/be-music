@@ -25,7 +25,7 @@ This document maps current code vocabulary to domain concepts and separates diff
 | play / プレイ                                       | `manualPlay`, `autoPlay`                                 | An execution; qualify single play, course stage or course run.                                                                        |
 | play result / プレイ結果                            | `PlayResult`, `PlayerSummary`                            | Scene-facing result payload versus engine summary; related but not interchangeable.                                                   |
 | score / 得点                                        | `ScoreSummary.score`, `exScore`, `ScoreSummary`          | Displayed numeric score, EX-SCORE and judgment summary must be named separately. The displayed score depends on the ruleset.          |
-| play submission / プレイ送信記録                    | `score`, `submissionId` in Leaderboard                   | The score table stores a submitted play, not just one numeric score. Submission and play IDs have separate roles.                     |
+| play submission / プレイ送信記録                    | `score`, `submissionId` in Scoreboard                    | The score table stores a submitted play, not just one numeric score. Submission and play IDs have separate roles.                     |
 | ruleset result / ルールセット別結果                 | `scoreResult`, `ReplayRulesetResult`                     | Evaluation under one ruleset; distinguish the ruleset actually played from a re-simulation.                                           |
 | best record / 自己ベスト                            | `BestRecord`, `bestScore`, `BeMusicChartBestRecord`      | Independent per-metric bests across plays; not one winning play.                                                                      |
 | replay / リプレイ                                   | `BeMusicReplay`, `recordReplay`, `serializeReplay`       | Recorded replay input; cached results may be regenerated.                                                                             |
@@ -34,7 +34,7 @@ This document maps current code vocabulary to domain concepts and separates diff
 | gauge / ゲージ                                      | `GaugeType`, `gaugeType`, `gauge`, `cleared`, `lamp`     | User-selected gauge, ruleset gauge, remaining value, clear verdict and clear lamp differ.                                             |
 | arrangement / レーン配置                            | `randomLane`, `laneOption`, `randomDraws`                | Lane randomization differs from BMS control-flow branch selection.                                                                    |
 | tempo / テンポ                                      | `speed`, `PlayerTempoChange`, `hiSpeed`, `hsFix`         | Playback tempo differs from visual scroll speed and its normalization.                                                                |
-| judgment rank / 判定ランク                          | `judgeRank`, `rank`, `exRank`, `RulesetJudgeRankFacts`   | Timing strictness from chart metadata; not a leaderboard position or DJ Rank.                                                         |
+| judgment rank / 判定ランク                          | `judgeRank`, `rank`, `exRank`, `RulesetJudgeRankFacts`   | Timing strictness from chart metadata; not a scoreboard position or DJ Rank.                                                          |
 | DJ Rank / DJ RANK                                   | `____RankLabel`, `resolve____RankLabel`                  | Performance grade derived from EX-SCORE rate; not the course kind named grade.                                                        |
 | chart level and difficulty / 譜面レベルと難易度区分 | `playLevel`, `difficulty`, `difficultyFilter`            | Authored numeric/string level differs from BEGINNER through INSANE categories.                                                        |
 
@@ -98,7 +98,7 @@ There are no compatibility aliases for renamed APIs. Preserve names required by 
 - [packages/player-engine/src/replay/format.ts](../packages/player-engine/src/replay/format.ts)
 - [packages/player-skin-sdk/src/chart.ts](../packages/player-skin-sdk/src/chart.ts)
 - [packages/player-skin-sdk/src/types.ts](../packages/player-skin-sdk/src/types.ts)
-- [packages/app-leaderboard/src/db/schema.ts](../packages/app-leaderboard/src/db/schema.ts)
+- [packages/app-scoreboard/src/db/schema.ts](../packages/app-scoreboard/src/db/schema.ts)
 - [packages/app-dashboard/src/accounts/schema.ts](../packages/app-dashboard/src/accounts/schema.ts)
 - [packages/service-auth-client/src/index.ts](../packages/service-auth-client/src/index.ts)
 - [packages/chart-model/src/play-modes.ts](../packages/chart-model/src/play-modes.ts)
