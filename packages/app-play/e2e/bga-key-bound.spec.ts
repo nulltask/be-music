@@ -260,9 +260,17 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
       'SWBGA video play',
     );
     await expect.poll(() => correctPixels(player, 'base')).toBe(true);
+    // Only the BGA is captured: a full-page capture can take longer than the clip's half-second red frame.
+    const bounds = bgaBounds.get(player)!;
+    const clip = {
+      x: bounds[0]!,
+      y: bounds[1]!,
+      width: bounds[2]! - bounds[0]! + 1,
+      height: bounds[3]! - bounds[1]! + 1,
+    };
     const colors = async () =>
       player.page.evaluate(
-        async ({ base64, bounds }) => {
+        async ({ base64, size }) => {
           const image = new Image();
           image.src = `data:image/png;base64,${base64}`;
           await image.decode();
@@ -276,8 +284,8 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
             [112, 112],
             [160, 160],
           ].map(([x, y]) => {
-            const sx = Math.floor(bounds[0]! + (x! / 256) * (bounds[2]! - bounds[0]! + 1));
-            const sy = Math.floor(bounds[1]! + (y! / 256) * (bounds[3]! - bounds[1]! + 1));
+            const sx = Math.floor((x! / 256) * size.width);
+            const sy = Math.floor((y! / 256) * size.height);
             const [r, g, b] = context.getImageData(sx, sy, 1, 1).data;
             if (Math.abs(r! - 21) < 4 && Math.abs(g! - 79) < 4 && Math.abs(b! - 227) < 4) return 'blue';
             if (r! > 150 && r! > g! * 2 && r! > b! * 2) return 'red';
@@ -285,7 +293,7 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
             return 'other';
           });
         },
-        { base64: (await player.page.screenshot()).toString('base64'), bounds: bgaBounds.get(player)! },
+        { base64: (await player.page.screenshot({ clip })).toString('base64'), size: clip },
       );
     for (let attempt = 0; attempt < 2; attempt++) {
       await player.page.keyboard.down('z');
