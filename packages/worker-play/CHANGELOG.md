@@ -8,7 +8,7 @@
 
 ### Patch Changes
 
-- Updated dependencies: `@be-music/app-play@0.18.0`
+- Updated dependencies: `@be-music/app-play@0.18.0`, `@be-music/service-auth-client@0.2.1`
 
 ## 0.1.10
 
