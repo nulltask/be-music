@@ -12,7 +12,7 @@
     "bench": "node scripts/bench.ts"
   },
   "dependencies": {
-    "jose": "^6.2.13",
+    "jose": "^6.2.19",
     "oauth4webapi": "^3.8.9"
   },
   "devDependencies": {
