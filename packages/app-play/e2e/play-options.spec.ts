@@ -451,9 +451,14 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.cursorTo((bar) => bar.title === 'Auto timing', 'calibration chart');
     await player.key('Enter');
     // The note is at 2 s: press 30 ms late, within GOOD.
-    await player.keyAtSeconds([2.03], 'KeyZ');
+    const log = await player.keyAtSeconds([2.03], 'KeyZ');
+    await test.info().attach('presses.json', { body: JSON.stringify(log), contentType: 'application/json' });
     await player.waitForResult(0);
     const replay = await player.lastReplay();
+    await test.info().attach('replay.json', { body: JSON.stringify(replay), contentType: 'application/json' });
+    await test
+      .info()
+      .attach('state.json', { body: JSON.stringify(await player.state()), contentType: 'application/json' });
     expect(replay?.play.options).toMatchObject({ judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 100 });
     expect(
       replay?.play.optionChanges?.some(
@@ -486,12 +491,17 @@ test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and
   await player.cursorTo((bar) => bar.title === 'LR2 auto timing', 'LR2 auto-timing chart');
   await player.key('Enter');
   // Press every note 20 ms late.
-  await player.keyAtSeconds(
+  const log = await player.keyAtSeconds(
     Array.from({ length: 12 }, (_, index) => 2.02 + index * 0.5),
     'KeyZ',
   );
+  await test.info().attach('presses.json', { body: JSON.stringify(log), contentType: 'application/json' });
   await player.waitForResult(0);
   const replay = await player.lastReplay();
+  await test.info().attach('replay.json', { body: JSON.stringify(replay), contentType: 'application/json' });
+  await test
+    .info()
+    .attach('state.json', { body: JSON.stringify(await player.state()), contentType: 'application/json' });
   expect(replay?.play.options).toMatchObject({ judgeTimingAutoAdjust: 'LR2-ON', judgeTimingMs: 100 });
   // Twelve late hits fill one window of ten: a single 1 ms step, later.
   expect(replay?.play.optionChanges?.map((change) => change.values.judgeTimingMs)).toEqual([101]);

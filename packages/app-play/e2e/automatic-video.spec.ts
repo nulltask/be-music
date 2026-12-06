@@ -3,6 +3,10 @@ import { expect, SONGS, test } from './support.ts';
 
 test('downloads a fresh video for each play and fades the result in the file only', async ({ player }) => {
   const { page } = player;
+  const consoleLines: string[] = [];
+  page.on('console', (message) =>
+    consoleLines.push(`${Math.round(performance.now())} ${message.type()} ${message.text()}`),
+  );
   await player.open({ 'be-music.built-in-skin': 'native', 'be-music.skin-effects': 'full' });
   await player.drop('songs', { prefix: SONGS });
   await player.setOption(['Play options'], 'Auto play', true);
@@ -24,6 +28,8 @@ test('downloads a fresh video for each play and fades the result in the file onl
     const path = await video.path();
     expect(path).not.toBeNull();
     const bytes = await readFile(path!);
+    await test.info().attach(`video-${index}-${video.suggestedFilename()}`, { body: bytes });
+    await test.info().attach('console.txt', { body: consoleLines.join('\n') });
     expect(bytes.length).toBeGreaterThan(1_000);
     if (index === 0) {
       await player.waitFor((state) => state.scene.kind === 'select', 'the select screen to return after saving');

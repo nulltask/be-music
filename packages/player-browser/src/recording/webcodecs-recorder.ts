@@ -164,6 +164,7 @@ export class WebCodecsCapture {
   private sink: GainNode | undefined;
   /** Encode of the previous frame, still in flight; frames arriving meanwhile are dropped instead of queued. */
   private pendingFrame: Promise<void> | undefined;
+  private debugDrops = 0;
   /** Audio samples are added strictly in order, each after the previous one was accepted. */
   private audioChain: Promise<void> = Promise.resolve();
   private lastFrameTimestamp: number | undefined;
@@ -253,7 +254,12 @@ export class WebCodecsCapture {
     const source = this.videoSource;
     if (!source || this.closed || this.failure !== undefined) return;
     const previous = this.pendingFrame;
-    if (previous && !options.queue) return;
+    if (previous && !options.queue) {
+      // eslint-disable-next-line no-console
+      if (this.debugDrops++ % 10 === 0)
+        console.info(`[rec-debug] drop frame at ${Math.round(performance.now())} (${this.debugDrops})`);
+      return;
+    }
     const timestamp = resolveFrameTimestamp(
       this.options.audioContext.currentTime,
       this.originSeconds,
@@ -261,6 +267,9 @@ export class WebCodecsCapture {
     );
     if (timestamp === undefined) return;
     this.lastFrameTimestamp = timestamp;
+    // eslint-disable-next-line no-console
+    if (options.queue)
+      console.info(`[rec-debug] queued frame ts=${timestamp.toFixed(3)} pending=${previous !== undefined}`);
     const add = () => source.add(timestamp, 1 / this.options.fps);
     const pending = (previous ? previous.then(add) : add())
       .catch((error: unknown) => {
@@ -280,6 +289,10 @@ export class WebCodecsCapture {
     if (!output) return undefined;
     await this.flushTap();
     this.detachTap();
+    // eslint-disable-next-line no-console
+    console.info(
+      `[rec-debug] finish lastFrame=${this.lastFrameTimestamp?.toFixed(3)} clock=${(this.options.audioContext.currentTime - this.originSeconds).toFixed(3)} mime=${this.options.format}`,
+    );
     await this.pendingFrame;
     await this.audioChain;
     if (this.failure !== undefined) {

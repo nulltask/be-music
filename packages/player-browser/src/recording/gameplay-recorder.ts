@@ -234,10 +234,18 @@ export class GameplayRecorder {
     this.fade = { startMs: performance.now(), durationMs: duration };
     if (!this.recording) return Promise.resolve();
     return new Promise<void>((resolve) => {
+      // eslint-disable-next-line no-console
+      console.info(
+        `[rec-debug] fadeOut ${duration} at ${Math.round(performance.now())} capture=${this.capture ? 'webcodecs' : this.mediaRecorder ? 'mediarecorder' : 'none'} copy=${this.source?.copy !== undefined}`,
+      );
       const timer = setTimeout(() => this.endFade?.(true), duration);
       this.endFade = (capture) => {
         clearTimeout(timer);
         this.endFade = undefined;
+        // eslint-disable-next-line no-console
+        console.info(
+          `[rec-debug] endFade capture=${capture} at ${Math.round(performance.now())} now=${this.captureNow !== undefined}`,
+        );
         if (capture) this.captureNow?.();
         resolve();
       };
@@ -286,6 +294,8 @@ export class GameplayRecorder {
       return undefined;
     }
     // A faded recording ends on the frame as the fade stands now, rather than on the last render.
+    // eslint-disable-next-line no-console
+    console.info(`[rec-debug] stop at ${Math.round(performance.now())} fade=${JSON.stringify(this.fade)}`);
     this.endFade?.(false);
     if (this.fade !== undefined) this.captureNow?.();
     this.recording = false;

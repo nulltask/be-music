@@ -231,10 +231,12 @@ export class Player {
    * time extrapolated from the freshest frame seen (the one with the least lag between its clock and `performance.now()`)
    * and stamped when it fires, as the player reads `KeyboardEvent.timeStamp`.
    */
-  async keyAtSeconds(seconds: readonly number[], code: string): Promise<void> {
-    await this.page.evaluate(
+  async keyAtSeconds(seconds: readonly number[], code: string): Promise<unknown> {
+    return await this.page.evaluate(
       ({ seconds, code, key }) =>
-        new Promise<void>((resolve) => {
+        new Promise<unknown>((resolve) => {
+          const clock: number[][] = [];
+          const presses: unknown[] = [];
           // `performance.now()` minus the chart clock, sampled when the clock has just moved, over the last second.
           let samples: { at: number; offsetMs: number }[] = [];
           let last: number | undefined;
@@ -242,18 +244,40 @@ export class Player {
           const poll = (): void => {
             const now = performance.now();
             const played = window.__beMusicTest?.state().play?.seconds;
-            if (played !== undefined && played > 0 && played !== last)
+            if (played !== undefined && played > 0 && played !== last) {
               samples.push({ at: now, offsetMs: now - played * 1_000 });
+              clock.push([Math.round(now), Math.round(played * 1_000)]);
+            }
             last = played;
             samples = samples.filter((sample) => now - sample.at <= 1_000);
             const offsetMs = Math.min(...samples.map((sample) => sample.offsetMs));
             while (next < seconds.length && Number.isFinite(offsetMs) && now - offsetMs >= seconds[next]! * 1_000) {
-              for (const type of ['keydown', 'keyup'])
-                window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
+              const events = ['keydown', 'keyup'].map(
+                (type) => new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }),
+              );
+              presses.push({
+                target: seconds[next],
+                now: Math.round(now),
+                stamp: Math.round(events[0]!.timeStamp),
+                estimateMs: Math.round(now - offsetMs),
+                played,
+                samples: samples.length,
+              });
+              for (const event of events) window.dispatchEvent(event);
               next += 1;
             }
             if (next < seconds.length) setTimeout(poll, 1);
-            else resolve();
+            else {
+              const tail = (): void => {
+                const played = window.__beMusicTest?.state().play?.seconds;
+                if (played !== undefined && played !== last)
+                  clock.push([Math.round(performance.now()), Math.round(played * 1_000)]);
+                last = played;
+                if (performance.now() - (presses.at(-1) as { now: number }).now < 1_500) setTimeout(tail, 1);
+                else resolve({ presses, clock });
+              };
+              tail();
+            }
           };
           poll();
         }),
