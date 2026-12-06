@@ -34,7 +34,7 @@ function listShows(player: Player, key: ListKey, value: string): Promise<TestHoo
   );
 }
 
-/** The Options dialog's control for each list option (Play options). */
+/** The Options dialog's control for each list option (Select). */
 const MENU_LABELS: Readonly<Record<ListKey, string>> = {
   sort: 'Sort',
   keysFilter: 'Key filter',
@@ -100,7 +100,7 @@ const FAMILIES: readonly SelectFamilyCase[] = [
     difficultyFilter: true,
     open: (player) => openWithLibrary(player),
     async setList(player, key, value) {
-      await player.setOption(['Play options'], MENU_LABELS[key], value);
+      await player.setOption(['Select'], MENU_LABELS[key], value);
       return listShows(player, key, value);
     },
   },

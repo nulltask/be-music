@@ -238,7 +238,12 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     loudnessNormalization: optionDefault('loudnessNormalization'),
     // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
     loudnessOffsetDb: optionDefault('loudnessOffsetDb'),
+    // A play renders through the standard buffer until the Options dialog picks the small one.
+    outputBuffer: optionDefault('outputBuffer'),
+    // The clocks follow the sound the speakers play unless the Options dialog turns it off.
+    outputLatencyCompensation: optionDefault('outputLatencyCompensation'),
     compressor: optionDefault('compressorEnabled'),
+    compressorEngine: optionDefault('compressorEngine'),
     compressorKey: optionDefault('compressorKey'),
     compressorBGM: optionDefault('compressorBGM'),
     compressorMaster: optionDefault('compressorMaster'),
@@ -282,10 +287,10 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     ...readStoredPlayTempoSettings(storage),
     // What a replay reproduces of the recorded view, remembered from the last visit.
     replayView: readStoredReplayView(storage),
-    // Leaderboard submission is opt-in: a play is only sent once the player turns it on.
-    submitToLeaderboard: optionDefault('submitToLeaderboard'),
+    // Scoreboard submission is opt-in: a play is only sent once the player turns it on.
+    submitToScoreboard: optionDefault('submitToScoreboard'),
     // Once on, a play is sent when it improves the player's EX-SCORE on the chart (its first play always).
-    leaderboardSubmitRule: optionDefault('leaderboardSubmitRule'),
+    scoreboardSubmitRule: optionDefault('scoreboardSubmitRule'),
     // Play options (playMode / chartOptions / assists / judge / gauge equivalents). Two-way synced with the LR2
     // select scene's PLAY OPTION panel where a counterpart exists; latched at song start and disabled during a
     // play. The judge ruleset has no in-skin counterpart — the Options dialog is its only surface.

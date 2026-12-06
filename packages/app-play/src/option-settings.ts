@@ -2,7 +2,12 @@
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
 
-import { LOUDNESS_OFFSET_MAX_DB, type TunableCompressor } from '@be-music/player-browser/audio';
+import {
+  LOUDNESS_OFFSET_MAX_DB,
+  type AudioOutputBuffer,
+  type CompressorEngine,
+  type TunableCompressor,
+} from '@be-music/player-browser/audio';
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -45,7 +50,7 @@ import {
   PLAY_IN_SILENT_MODE_STORAGE_KEY,
   serializePlayInSilentMode,
 } from './silent-mode-playback.ts';
-import { LEADERBOARD_SUBMIT_RULES } from './leaderboard-submit-rule.ts';
+import { SCOREBOARD_SUBMIT_RULES } from './scoreboard-submit-rule.ts';
 import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from './services/replay-slots.ts';
 import { GHOST_MODES, GHOST_SOURCES } from './services/ghost.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from './types.ts';
@@ -76,7 +81,10 @@ export interface OptionSettings {
   showFPS: boolean;
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
+  outputBuffer: AudioOutputBuffer;
+  outputLatencyCompensation: 'auto' | 'off';
   compressor: boolean;
+  compressorEngine: CompressorEngine;
   compressorKey: boolean;
   compressorBGM: boolean;
   compressorMaster: boolean;
@@ -98,8 +106,8 @@ export interface OptionSettings {
   replaySlotAutoSave4: ReplayAutoSaveRule;
   courseAutoAdvance: boolean;
   nonstopPlacement: PlayerGUIState['nonstopPlacement'];
-  submitToLeaderboard: boolean;
-  leaderboardSubmitRule: PlayerGUIState['leaderboardSubmitRule'];
+  submitToScoreboard: boolean;
+  scoreboardSubmitRule: PlayerGUIState['scoreboardSubmitRule'];
   judgeRuleset: PlayerGUIState['judgeRuleset'];
   gauge: PlayerGUIState['gauge'];
   random1P: RandomMode;
@@ -372,6 +380,8 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
+  assign(settings, 'outputBuffer', oneOf(raw.outputBuffer, ['standard', 'small'] as const));
+  assign(settings, 'outputLatencyCompensation', oneOf(raw.outputLatencyCompensation, ['auto', 'off'] as const));
   if (
     typeof raw.loudnessOffsetDb === 'number' &&
     Number.isFinite(raw.loudnessOffsetDb) &&
@@ -380,6 +390,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     settings.loudnessOffsetDb = raw.loudnessOffsetDb;
   }
   assign(settings, 'compressor', booleanOf(raw.compressor));
+  assign(settings, 'compressorEngine', oneOf(raw.compressorEngine, ['low-latency', 'native'] as const));
   assign(settings, 'compressorKey', booleanOf(raw.compressorKey));
   assign(settings, 'compressorBGM', booleanOf(raw.compressorBGM));
   assign(settings, 'compressorMaster', booleanOf(raw.compressorMaster));
@@ -405,8 +416,13 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'replaySlotAutoSave3', oneOf(raw.replaySlotAutoSave3, REPLAY_AUTO_SAVE_RULES));
   assign(settings, 'replaySlotAutoSave4', oneOf(raw.replaySlotAutoSave4, REPLAY_AUTO_SAVE_RULES));
   assign(settings, 'courseAutoAdvance', booleanOf(raw.courseAutoAdvance));
-  assign(settings, 'submitToLeaderboard', booleanOf(raw.submitToLeaderboard));
-  assign(settings, 'leaderboardSubmitRule', oneOf(raw.leaderboardSubmitRule, LEADERBOARD_SUBMIT_RULES));
+  // Saved before the Leaderboard became the Scoreboard: read the former keys when the new ones are absent.
+  assign(settings, 'submitToScoreboard', booleanOf(raw.submitToScoreboard ?? raw.submitToLeaderboard));
+  assign(
+    settings,
+    'scoreboardSubmitRule',
+    oneOf(raw.scoreboardSubmitRule ?? raw.leaderboardSubmitRule, SCOREBOARD_SUBMIT_RULES),
+  );
   assign(settings, 'dpFlip', booleanOf(raw.dpFlip));
   assign(settings, 'bpmGuide', booleanOf(raw.bpmGuide));
   assign(settings, 'bpmChangeWarning', booleanOf(raw.bpmChangeWarning));
@@ -534,7 +550,8 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'bgaUseWebCodecs', booleanOf(raw.bgaUseWebCodecs));
   // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored
   // and goes with the next save; a judged note always stays until its time, as in LR2 and beatoraja.
-  assign(settings, 'ghost', oneOf(raw.ghost, GHOST_SOURCES));
+  // `LEADERBOARD_TOP` is the ghost source's value from before the Leaderboard became the Scoreboard.
+  assign(settings, 'ghost', oneOf(raw.ghost === 'LEADERBOARD_TOP' ? 'SCOREBOARD_TOP' : raw.ghost, GHOST_SOURCES));
   assign(settings, 'ghostMode', oneOf(raw.ghostMode, GHOST_MODES));
   assign(settings, 'nonstopPlacement', oneOf(raw.nonstopPlacement, ['intended', 'lr2'] as const));
   assign(settings, 'judgeRuleset', isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : undefined);
@@ -735,7 +752,10 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('showFPS');
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
+  assignState('outputBuffer');
+  assignState('outputLatencyCompensation');
   assignState('compressor');
+  assignState('compressorEngine');
   assignState('compressorKey');
   assignState('compressorBGM');
   assignState('compressorMaster');
@@ -757,8 +777,8 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('replaySlotAutoSave4');
   assignState('courseAutoAdvance');
   assignState('nonstopPlacement');
-  assignState('submitToLeaderboard');
-  assignState('leaderboardSubmitRule');
+  assignState('submitToScoreboard');
+  assignState('scoreboardSubmitRule');
   assignState('judgeRuleset');
   assignState('gauge');
   assignState('random1P');
@@ -923,7 +943,10 @@ export function captureOptionSettings(
     showFPS: state.showFPS,
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
+    outputBuffer: state.outputBuffer,
+    outputLatencyCompensation: state.outputLatencyCompensation,
     compressor: state.compressor,
+    compressorEngine: state.compressorEngine,
     compressorKey: state.compressorKey,
     compressorBGM: state.compressorBGM,
     compressorMaster: state.compressorMaster,
@@ -945,8 +968,8 @@ export function captureOptionSettings(
     replaySlotAutoSave4: state.replaySlotAutoSave4,
     courseAutoAdvance: state.courseAutoAdvance,
     nonstopPlacement: state.nonstopPlacement,
-    submitToLeaderboard: state.submitToLeaderboard,
-    leaderboardSubmitRule: state.leaderboardSubmitRule,
+    submitToScoreboard: state.submitToScoreboard,
+    scoreboardSubmitRule: state.scoreboardSubmitRule,
     judgeRuleset: state.judgeRuleset,
     gauge: state.gauge,
     random1P: state.random1P,

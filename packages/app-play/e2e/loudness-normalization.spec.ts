@@ -47,7 +47,6 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
   });
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
   await player.open({ 'be-music.built-in-skin': 'plain' });
-  await page.getByRole('button', { name: 'Close drop card' }).click();
   await page.locator('[data-service-header="settings"]').click();
   await player.setOption(['Play options'], 'Auto play', true);
   await player.setOption(['Audio'], 'Loudness normalization (next play)', true);
@@ -124,12 +123,14 @@ test('measures a chart once as it loads, and plays it from the kept measurement 
     applied,
   ]);
   await expect.poll(async () => (await loudnessLog()).map((line) => line.message)).toContain('measurement kept');
+  // The log rounds its numbers to two decimals; the kept measurement does not.
+  const logged = (value: number) => Math.round(value * 100) / 100;
   expect(detailsOf(first, 'mix measured')).toMatchObject({
-    integratedLufs: measured!.integratedLufs,
-    truePeakDbtp: measured!.truePeakDbtp,
+    integratedLufs: logged(measured!.integratedLufs),
+    truePeakDbtp: logged(measured!.truePeakDbtp),
   });
   const firstGain = detailsOf(first, 'gain settled');
-  expect(firstGain).toMatchObject({ source: 'measurement', measuredLufs: measured!.integratedLufs });
+  expect(firstGain).toMatchObject({ source: 'measurement', measuredLufs: logged(measured!.integratedLufs) });
   expect(detailsOf(first, applied)).toEqual({ gainDb: firstGain!.gainDb, gain: firstGain!.gain });
 
   // The same chart again: the kept measurement settles the gain, so nothing is analyzed.

@@ -17,7 +17,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { CourseRunService } from '../../services/courses.ts';
 import { PlayOptionsService } from '../../services/play-options.ts';
-import type { PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerScene, PlayAppElements } from '../../types.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import { SceneRouter } from '../scene-router.ts';
 import { SelectRoute, type SelectRouteDeps } from './select.ts';
@@ -145,7 +145,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     controls: () => ({}),
     showExitMenu: vi.fn(),
     closeWindow: vi.fn(),
-    elements: { shell } as Pick<PlayerWebElements, 'shell'>,
+    elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
       collection: { sources: [], charts: options.charts ?? [chartEntry('a')], errors: [] } as BrowserChartCollection,
       reloadCharts: vi.fn(async () => {}),
@@ -663,7 +663,7 @@ describe('the folder reload', () => {
 describe('LR2’s held keys on the select screen', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  test('key 4 held opens the chart’s ranking on the Leaderboard', async () => {
+  test('key 4 held opens the chart’s ranking on the Scoreboard', async () => {
     const open = vi.fn();
     vi.stubGlobal('window', { open });
     vi.stubGlobal('location', { hostname: 'play.be-music.app' });
@@ -671,7 +671,7 @@ describe('LR2’s held keys on the select screen', () => {
     await h.route.showSelect();
     lastMade(h).options.on.ranking!(chartEntry('a'));
     expect(open).toHaveBeenCalledWith(
-      expect.stringMatching(/^https:\/\/leaderboard\.be-music\.app\/charts\//u),
+      expect.stringMatching(/^https:\/\/scoreboard\.be-music\.app\/charts\//u),
       '_blank',
       'noopener',
     );

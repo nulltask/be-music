@@ -1,30 +1,42 @@
-import { cloudflareAccountId, d1DatabaseId } from '../../scripts/cloudflare/env.ts';
+import {
+  cloudflareAccountId,
+  d1DatabaseId,
+  SERVICE_NAMES,
+  serviceHosts,
+  workerPlacement,
+} from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { bindings, defineConfig } from 'cf/config';
 
 /**
  * The Dashboard Worker, one configuration per environment (docs/services.md section 2): the default mode is production
  * (`dashboard`, from `main`), `cf deploy --mode preview` the preview (`dashboard-preview`, from `devel`). It is also the
- * Accounts service and the OIDC issuer (`https://<site>/api/auth`, ADR 0039).
+ * Accounts service and the OIDC issuer (`https://<dashboard host>/api/auth`, ADR 0039).
  */
 export default defineConfig(({ mode }) => {
   const buildInfo = getBuildInfo(import.meta.dirname);
   const preview = mode === 'preview';
-  const site = preview ? 'preview.be-music.app' : 'be-music.app';
+  // Each service's host: on `SITE_DOMAIN` (`be-music.app` for the official deployment) or on workers.dev
+  // (`WORKERS_DEV_SUBDOMAIN`), scripts/cloudflare/env.ts.
+  const { customDomains, hosts } = serviceHosts(preview);
+  const placement = workerPlacement();
   const suffix = preview ? '-preview' : '';
   return {
-    // The Be-Music Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
+    // The operator's Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
     accountId: cloudflareAccountId(),
     worker: {
       name: `dashboard${suffix}`,
       compatibilityDate: '2026-10-19',
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       entrypoint: './src/index.ts',
-      domains: [site],
-      workersDev: false,
+      domains: customDomains ? [hosts.dashboard] : [],
+      workersDev: !customDomains,
       // Version preview URLs would bypass Cloudflare Access on the preview host (docs/services.md section 2.1).
       ...(preview ? { previewUrls: false } : {}),
       observability: { enabled: true },
+      // Run next to D1, as the Scoreboard does (`WORKER_PLACEMENT_REGION`): Accounts reads the database on every
+      // sign-in, session and token check.
+      ...(placement ? { placement } : {}),
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
         BUILD_REVISION: bindings.text(buildInfo.revision),
@@ -35,17 +47,19 @@ export default defineConfig(({ mode }) => {
         }),
         // Avatars. The bucket keeps its Accounts name (docs/services.md section 2).
         BLOBS: bindings.r2({ name: `accounts${suffix}` }),
-        AUTH_ORIGIN: bindings.text(`https://${site}`),
-        PASSKEY_RP_ID: bindings.text(site),
-        API_AUDIENCE: bindings.text(`https://leaderboard.${site}`),
+        AUTH_ORIGIN: bindings.text(`https://${hosts.dashboard}`),
+        PASSKEY_RP_ID: bindings.text(hosts.dashboard),
+        API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
         OIDC_CLIENTS: bindings.text(
           JSON.stringify(
-            Object.fromEntries(['play', 'leaderboard', 'donate'].map((name) => [name, `https://${name}.${site}`])),
+            Object.fromEntries(
+              SERVICE_NAMES.filter((name) => name !== 'dashboard').map((name) => [name, `https://${hosts[name]}`]),
+            ),
           ),
         ),
-        PLAY_ORIGIN: bindings.text(`https://play.${site}/`),
-        LEADERBOARD_ORIGIN: bindings.text(`https://leaderboard.${site}/`),
-        DONATE_ORIGIN: bindings.text(`https://donate.${site}/`),
+        PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
+        SCOREBOARD_ORIGIN: bindings.text(`https://${hosts.scoreboard}/`),
+        DONATE_ORIGIN: bindings.text(`https://${hosts.donate}/`),
         BETTER_AUTH_SECRET: bindings.secret(),
         DISCORD_CLIENT_ID: bindings.secret(),
         DISCORD_CLIENT_SECRET: bindings.secret(),

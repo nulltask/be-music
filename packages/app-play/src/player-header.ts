@@ -10,14 +10,14 @@ import {
   type FullscreenElementLike,
 } from './fullscreen.ts';
 import { onPlayerLangChange, playerLang, setPlayerLang, type PlayerLang } from './player-copy.ts';
-import { leaderboardAvatarURL, leaderboardLink } from './service-links.ts';
+import { scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
 
 /** The signed-in account the header shows. */
 export interface PlayerHeaderAccount {
   handle: string;
   displayName: string;
   anonymous: boolean;
-  /** The avatar as the Leaderboard API reports it (a Leaderboard path or an absolute URL). */
+  /** The avatar as the Scoreboard API reports it (a Scoreboard path or an absolute URL). */
   avatarUrl?: string;
 }
 
@@ -117,12 +117,12 @@ export function playerServiceHeaderTemplate(input: {
           avatarURL:
             input.account.avatarUrl === undefined
               ? undefined
-              : leaderboardAvatarURL(input.account.avatarUrl, input.hostname),
+              : scoreboardAvatarURL(input.account.avatarUrl, input.hostname),
         };
   const accountHref =
     input.account === undefined
       ? '#sign-in'
-      : leaderboardLink(`/players/${encodeURIComponent(input.account.handle)}`, input.hostname);
+      : scoreboardLink(`/players/${encodeURIComponent(input.account.handle)}`, input.hostname);
   return html`${serviceSkipLinkTemplate(input.locale)}${serviceHeaderTemplate({
     locale: input.locale,
     title: 'Be-Music Play',

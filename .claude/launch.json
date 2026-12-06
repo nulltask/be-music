@@ -8,9 +8,9 @@
       "port": 5173
     },
     {
-      "name": "app-leaderboard",
+      "name": "app-scoreboard",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@be-music/app-leaderboard", "run", "dev"],
+      "runtimeArgs": ["--filter", "@be-music/app-scoreboard", "run", "dev"],
       "port": 8787
     }
   ]

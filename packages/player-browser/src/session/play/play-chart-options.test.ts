@@ -6,7 +6,8 @@ import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { resolveReplayRecording } from './play-engine.ts';
-import { applyRandomMode, prepareChart } from './play-chart.ts';
+import { applyRandomMode } from '@be-music/player-engine/lanes';
+import { prepareChart } from './play-chart.ts';
 import type { PlaySessionOptions } from './play-options.ts';
 import { PlaySession } from './play-session.ts';
 

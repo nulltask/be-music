@@ -1,5 +1,5 @@
-// The score target's ranking places (`IR_*`): the EX score at a place on a chart's Leaderboard ranking, read a page at
-// a time. beatoraja reads its IR ranking whole; the Leaderboard pages it, so the place is found with as few pages as
+// The score target's ranking places (`IR_*`): the EX score at a place on a chart's Scoreboard ranking, read a page at
+// a time. beatoraja reads its IR ranking whole; the Scoreboard pages it, so the place is found with as few pages as
 // it takes.
 import { resolveRankingTargetIndex, type RankingScoreTarget } from '@be-music/player-scene-model';
 
@@ -12,7 +12,7 @@ export interface RankingPage {
 /** Reads the ranking's entries from `offset`, at most `limit` of them; `undefined` when it cannot be read. */
 export type FetchRankingPage = (offset: number, limit: number) => Promise<RankingPage | undefined>;
 
-/** How many entries one request asks for: the Leaderboard's page limit. */
+/** How many entries one request asks for: the Scoreboard's page limit. */
 export const RANKING_PAGE_SIZE = 100;
 
 /**

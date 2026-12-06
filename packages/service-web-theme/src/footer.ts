@@ -1,8 +1,8 @@
 import type { BuildInfo } from './build-info.ts';
 import type { Locale } from './locale.ts';
 
-/** Dashboard, Accounts, Play, then Leaderboard. Donate is not in this row. */
-export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'leaderboard'] as const;
+/** Dashboard, Accounts, Play, then Scoreboard. Donate is not in this row. */
+export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'scoreboard'] as const;
 
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
@@ -11,7 +11,7 @@ export const SERVICE_LABELS: Record<ServiceName, string> = {
   dashboard: 'Dashboard',
   accounts: 'Accounts',
   play: 'Play',
-  leaderboard: 'Leaderboard',
+  scoreboard: 'Scoreboard',
 };
 
 /** The footer frame used on Accounts and Dashboard, with room for the four regions. */
@@ -21,7 +21,7 @@ export const SERVICE_FOOTER_NAV_CLASS = 'flex flex-wrap items-center gap-x-4 gap
 
 export const SERVICE_FOOTER_LINK_CLASS = 'underline underline-offset-4 hover:text-foreground';
 
-/** Holder and licence of the Be-Music repository (LICENSE), as on the Leaderboard. */
+/** Holder and licence of the Be-Music repository (LICENSE), as on the Scoreboard. */
 /**
  * The full-width, three-column footer: build line on the left, service links in the centre, copyright on the right.
  * Stacks centred on a narrow screen.
@@ -31,17 +31,20 @@ export const SERVICE_FOOTER_COLUMNS_CLASS =
 
 export const SERVICE_COPYRIGHT = '© 2026 nulltask · MIT License';
 
-const SERVICE_PREFIXES = ['accounts', 'play', 'leaderboard', 'donate'] as const;
+const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'donate'] as const;
 
 export interface ServiceFooterInput {
   /** The service this page is. Omit it on Donate, which is not in the link row. */
   current?: ServiceName;
   /**
-   * Host of the page. Preview hosts link to preview siblings. An unknown host, including local development, uses
-   * production, as the Player and Leaderboard already do.
+   * Host of the page, for the services `origins` leaves out. Preview hosts link to preview siblings. An unknown host,
+   * including local development, uses production, as the Player and Scoreboard already do.
    */
   hostname?: string;
-  /** Replaces the origin derived from `hostname` for that service. Keeps an env binding when one is already set. */
+  /**
+   * The origins the deployment configures (`configuredServiceOrigins`), which win over those derived from `hostname`.
+   * A deployment on workers.dev has no common parent domain to derive them from, so a deployed Worker passes them all.
+   */
   origins?: Partial<Record<ServiceName, string>>;
   /** Escaped HTML that belongs only to this site. The caller escapes text and attributes. */
   siteHTML?: string;
@@ -79,6 +82,41 @@ export function serviceSite(hostname: string): string {
   return 'be-music.app';
 }
 
+/** The origins a deployment configures for its services (cloudflare.config.ts), each absolute. */
+export interface ConfiguredServiceOrigins {
+  /** The Dashboard, which also serves Accounts under `/account`. */
+  dashboard?: string;
+  play?: string;
+  scoreboard?: string;
+}
+
+/**
+ * The footer's origins for the services a deployment configures, each with a trailing slash; Accounts is `/account`
+ * on the Dashboard. An empty or malformed value is left out, so the footer derives that one from the page's host.
+ */
+export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): Partial<Record<ServiceName, string>> {
+  const origin = (value: string | undefined): string | undefined => {
+    if (!value?.trim()) return undefined;
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === 'https:' || url.protocol === 'http:' ? `${url.origin}/` : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const dashboard = origin(configured.dashboard);
+  const result: Partial<Record<ServiceName, string>> = {};
+  if (dashboard !== undefined) {
+    result.dashboard = dashboard;
+    result.accounts = `${dashboard}account`;
+  }
+  const play = origin(configured.play);
+  if (play !== undefined) result.play = play;
+  const scoreboard = origin(configured.scoreboard);
+  if (scoreboard !== undefined) result.scoreboard = scoreboard;
+  return result;
+}
+
 /** Absolute origins of the four services next to `hostname`, each with a trailing slash. */
 export function serviceOrigins(hostname: string): Record<ServiceName, string> {
   const site = serviceSite(hostname);
@@ -86,6 +124,6 @@ export function serviceOrigins(hostname: string): Record<ServiceName, string> {
     dashboard: `https://${site}/`,
     accounts: `https://${site}/account`,
     play: `https://play.${site}/`,
-    leaderboard: `https://leaderboard.${site}/`,
+    scoreboard: `https://scoreboard.${site}/`,
   };
 }

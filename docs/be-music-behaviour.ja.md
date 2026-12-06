@@ -176,7 +176,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
 | `lr2:HARD` のような出所付きのゲージは、どの判定ルールセットでも、出所の増減表、TOTAL の読み方、ラダー、フォールバック、コースゲージを保つ。増減量は、判定ルールセットが出す判定の数で決まる。 | この組み合わせを定義する参照実装はない。                                                       | 組み合わせ | [`definitions.ts`][definitions]、[`gauge-type.ts`][gauge-type]                             |
 | `____` では、ルールセットにない素のゲージと同じく、コースの外の出所のない `DEATH` を拒否し、そのリプレイも再判定しない。コースのステージでは段位ゲージで演奏する。                            | このゲームにそのゲージはない。                                                                 | 選択       | [`gauge-type.ts`][gauge-type]、[`rejudge.ts`][rejudge]                                     |
-| LR2 の `DEATH` は LR2 自身に従う。回復せず、単曲の終わりに 80 % のボーダーがある。`DEATH-CORRECTED` は、そのボーダーのない同じゲージ。                                                        | lr2oraja のゲージは回復する。LR2 では、生き残った `DEATH` のプレイが失敗になることがある。     | 選択       | [`definitions.ts`][definitions]                                                            |
+| LR2 の `DEATH` は LR2 自身に従う。回復せず、単曲の終わりに 80 % のボーダーがある。`DEATH-CORRECTED` は、そのボーダーのない同じゲージ。                                                        | lr2oraja のゲージは回復する。LR2 では、生き残った `DEATH` のプレイが失敗になることがある。     | 選択       | [`gauge-tables.ts`][gauge-tables]                                                          |
 | ゲージの自動切り替えはすべてのルールセットで動く。ラダーは Be-Music が定める：LR2 は `EASY`、`GROOVE`、`HARD`、`DEATH`。`____` と plugout はそれに当たるゲージ。                              | 自動切り替えがあるのは beatoraja だけ。                                                        | 組み合わせ | [`gauge-shift.ts`][gauge-shift]                                                            |
 | `lr2` は `#TOTAL` を整数に切り捨て、1 未満なら既定値を使う。`____` は TOTAL を読まず、報告する値は LR2 の曲線に従う。                                                                         | `____` が報告する値は Be-Music 独自。                                                          | 選択       | [`definitions.ts`][definitions]                                                            |
 | 譜面の `774:GAMELEVEL_*` と `EXTRA_*` は、ルールセットのゲージに対応付ける。ルールセットにないゲージは `GROOVE` の側へ 1 段寄せる。                                                           | nanasigroove には独自のゲージがある。                                                          | 組み合わせ | [`chart-gauge.ts`][chart-gauge]、[ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md) |
@@ -234,7 +234,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 
 ## 11. 描画とスキン
 
-詳細：[LR2 スキン実装ノート](./lr2-skin.ja.md)、[beatoraja スキン実装ノート](./beatoraja-skin.ja.md)、[ブラウザプレイヤー](./player-web.ja.md)。
+詳細：[LR2 スキン実装ノート](./lr2-skin.ja.md)、[beatoraja スキン実装ノート](./beatoraja-skin.ja.md)、[ブラウザプレイヤー](./player-browser.ja.md)。
 
 | 挙動                                                                                                                                                               | 参照実装                                                         | 種別             | コード                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
@@ -294,6 +294,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [bga-timeline]: ../packages/player-engine/src/core/bga-timeline.ts
 [bmson-bga]: ../packages/player-engine/src/core/bmson-bga.ts
 [definitions]: ../packages/player-engine/src/ruleset/definitions.ts
+[gauge-tables]: ../packages/player-engine/src/ruleset/gauge-tables.ts
 [ruleset-ln]: ../packages/player-engine/src/ruleset/long-note.ts
 [ruleset-course]: ../packages/player-engine/src/ruleset/course.ts
 [score]: ../packages/player-engine/src/ruleset/score.ts

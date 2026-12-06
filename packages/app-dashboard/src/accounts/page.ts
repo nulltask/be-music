@@ -9,7 +9,13 @@ import {
   authButtonTemplate,
   avatarTemplate,
 } from '@be-music/service-web-theme/server';
-import { SERVICE_CSS, SERVICE_FOOTER_LINK_CLASS, type BuildInfo, type Locale } from '@be-music/service-web-theme';
+import {
+  configuredServiceOrigins,
+  SERVICE_CSS,
+  SERVICE_FOOTER_LINK_CLASS,
+  type BuildInfo,
+  type Locale,
+} from '@be-music/service-web-theme';
 
 const TEXT = {
   en: {
@@ -63,7 +69,7 @@ const TEXT = {
       doneLead: 'Where to next? Everything here can be changed later on your account page.',
       continueBack: 'Continue',
       goPlay: 'Play',
-      goLeaderboard: 'Leaderboard',
+      goScoreboard: 'Scoreboard',
       goDashboard: 'Dashboard',
     },
   },
@@ -119,7 +125,7 @@ const TEXT = {
       doneLead: 'このあとはどこへ行きますか？ここで決めたことは、あとからアカウントページで変えられます。',
       continueBack: '続ける',
       goPlay: 'プレイ',
-      goLeaderboard: 'Leaderboard',
+      goScoreboard: 'Scoreboard',
       goDashboard: 'ダッシュボード',
     },
   },
@@ -304,6 +310,12 @@ function accountsDocument(
   const footer = serviceFooterTemplate({
     current: 'accounts',
     hostname: requestHostname(input.requestURL),
+    // Accounts runs in the Dashboard Worker; the other services are its OIDC clients (`OIDC_CLIENTS`).
+    origins: configuredServiceOrigins({
+      dashboard: input.requestURL,
+      play: input.apps?.play,
+      scoreboard: input.apps?.scoreboard,
+    }),
     navLabel: t.services,
     siteHTML: input.showDonateLink && input.apps?.donate ? renderHTML(donate) : undefined,
     buildInfo: input.buildInfo,
@@ -454,8 +466,8 @@ export function renderWelcomePage(input: {
         : html`<div class="grid gap-2 sm:grid-cols-3">
             ${go(apps.play === undefined ? undefined : new URL('/api/auth/sign-in', apps.play).href, w.goPlay)}
             ${go(
-              apps.leaderboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.leaderboard).href,
-              w.goLeaderboard,
+              apps.scoreboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.scoreboard).href,
+              w.goScoreboard,
             )}
             ${go(apps.dashboard ?? '/', w.goDashboard)}
           </div>`

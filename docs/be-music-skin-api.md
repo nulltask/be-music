@@ -125,7 +125,7 @@ export default defineBeMusicSkin({
 
 ## Screens
 
-A host shows the screens in this order; the decide screen only when the skin has one. [Browser player — Scene lifecycle](./player-web-scenes.md#scene-lifecycle) covers how the Be-Music player hands one screen over to the next.
+A host shows the screens in this order; the decide screen only when the skin has one. [Browser player — Scene lifecycle](./player-browser-scenes.md#scene-lifecycle) covers how the Be-Music player hands one screen over to the next.
 
 ```mermaid
 flowchart LR
@@ -153,7 +153,7 @@ flowchart LR
 - `beatPhase`, `nowMs`, `effects`, and `audio`.
 - `settings` and `chartImage`: see [Skin settings](#skin-settings) and [Song images](#chart-images).
 
-In a chart with a negative `#SCROLL`, a note, mine, long note or measure line that is still ahead can sit below the judgement line, down to the bottom of the stage, because the player draws such charts the way beatoraja does, where other charts never go below the line (see [Browser player — Note visibility](./player-web.md#note-visibility)). Draw it where it is, or clip to the lane's `bottom` if the skin wants nothing below the line.
+In a chart with a negative `#SCROLL`, a note, mine, long note or measure line that is still ahead can sit below the judgement line, down to the bottom of the stage, because the player draws such charts the way beatoraja does, where other charts never go below the line (see [Browser player — Note visibility](./player-browser.md#note-visibility)). Draw it where it is, or clip to the lane's `bottom` if the skin wants nothing below the line.
 
 `gameplay.bombDurationMs` (default 300) sets how long a hit effect lives.
 

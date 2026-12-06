@@ -17,6 +17,7 @@ import { decodedSampleKey } from './web-audio-session.ts';
 
 const BUS: LoudnessBusSettings = {
   mode: 'split',
+  engine: 'native',
   stages: { key: true, bgm: true, master: true },
   volumes: { key: 1, bgm: 1 },
   compressorParams: DEFAULT_COMPRESSOR_PARAMS,
@@ -298,12 +299,14 @@ describe('snapshotAudioBusSettings', () => {
   it('reads every setting that shapes the mix', () => {
     const settings = snapshotAudioBusSettings({
       getMode: () => 'legacy',
+      getEngine: () => 'low-latency',
       getStageEnabled: (stage) => stage !== 'bgm',
       getBusVolume: (channel) => (channel === 'key' ? 0.5 : 1.25),
       getCompressorParams: (compressor) => ({ ...DEFAULT_COMPRESSOR_PARAMS[compressor] }),
     });
     expect(settings).toEqual({
       mode: 'legacy',
+      engine: 'low-latency',
       stages: { key: true, bgm: false, master: true },
       volumes: { key: 0.5, bgm: 1.25 },
       compressorParams: DEFAULT_COMPRESSOR_PARAMS,

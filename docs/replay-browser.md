@@ -37,7 +37,7 @@ tempo it is re-driven at.
 
 Browser replays can seek through `PlayScene.seek(seconds)` or ← / → (five seconds). The same engine re-drives recorded inputs from the start, restoring judgments, gauge, combo, held long notes, the recorded tempo and the view at the target. A paused replay stays paused, and a replay aborted early cannot seek past its recorded end. Replay / ghost options still decide whether recorded tempo and view settings override the viewer's. Seeking produces no new replay. A course-stage or NONSTOP seek makes the entire course practice under [ADR 0016](./adr/0016-seek-play-loop-command.md); later stages do not record replays, and the course cannot export a replay.
 
-Manual seeking requires `PlaySceneOptions.allowSeek: 'practice'`. The first seek discards the replay recorder. Notes with heads before the target, including their long-note tails, are consumed without scoring; score, combo and gauge reset to their play-start values. A paused play stays paused. The result carries `practice: true` and cannot be saved as a best record, submitted to the Leaderboard or auto-saved as a replay. The player enables manual seeking for single charts and course stages. Course progression uses live stage outcomes independently of replay recording.
+Manual seeking requires `PlaySceneOptions.allowSeek: 'practice'`. The first seek discards the replay recorder. Notes with heads before the target, including their long-note tails, are consumed without scoring; score, combo and gauge reset to their play-start values. A paused play stays paused. The result carries `practice: true` and cannot be saved as a best record, submitted to the Scoreboard or auto-saved as a replay. The player enables manual seeking for single charts and course stages. Course progression uses live stage outcomes independently of replay recording.
 
 A [PRACTICE](./play-options.md#practice) play records no replay either: the engine builds no log while `PlayerOptions.practice` is set, so it is never saved, auto-saved or sent. Its range still reaches the engine as chart times, `practice.startMs` and `practice.endMs` in milliseconds: the bars picked on the chart's score, from the first bar's line to the line closing the last (`chartScoreRangeTimes` in `@be-music/player-ui`), or the whole chart with no bars picked. Replays recorded before are unchanged: none of them holds a PRACTICE range.
 
@@ -62,7 +62,7 @@ flowchart LR
 - **Size limit.** The history budget is 500 MiB of compressed replay data. The browser player evicts the oldest unselected entries to make room. If there is insufficient room or storage refuses a write, the status line reports the failure.
 - **Skin controls.** Beatoraja select skins pick the first occupied slot when the bar changes. Use 4 or the sixth lane key (F) to switch slots, V to replay the selected slot, or a skin replay button to replay its slot. Other select skins offer slot controls in the replay panel. Every select skin offers the history panel.
 - **Sounds.** Neither LR2 nor beatoraja plays a sound for saving a replay, so a save plays none. A beatoraja theme's
-  `resultclose` / `course_close` sound plays as a result starts to fade out ([player-web.md](./player-web-scenes.md#the-result-screen)).
+  `resultclose` / `course_close` sound plays as a result starts to fade out ([player-browser.md](./player-browser-scenes.md#the-result-screen)).
 
 ## Ghost
 
@@ -73,7 +73,7 @@ flowchart LR
   subgraph sources[Sources]
     best[(Own best)]
     slot[(Replay slot)]
-    top[(Leaderboard top)]
+    top[(Scoreboard top)]
     file[(Replay file)]
   end
   sources --> timeline["Judgment timeline<br/>(re-simulated)"]
@@ -86,7 +86,7 @@ flowchart LR
 ```
 
 - **Options.** Options → Play options → **Replay / ghost**:
-  - **Ghost** picks the source: OFF (default), OWN BEST, REPLAY SLOT 1-4, LEADERBOARD TOP or REPLAY FILE.
+  - **Ghost** picks the source: OFF (default), OWN BEST, REPLAY SLOT 1-4, SCOREBOARD TOP or REPLAY FILE.
   - **Ghost mode** picks the presentation: SECOND PLAYFIELD (default), PACEMAKER, or PACEMAKER + LANES.
   - **Ghost status** says whether the bar under the cursor would show the pick, or why not: the mode needs the built-in
     skins, the chart has no room for a second playfield, or the source keeps no replay of the chart.
@@ -100,9 +100,9 @@ flowchart LR
   - OWN BEST is the chart's replay slot with the highest EX score (the latest save among equals), which the default rule
     of slot 1 keeps up to date.
   - REPLAY SLOT n is that slot of the chart.
-  - LEADERBOARD TOP is the replay of the first run on the chart's Leaderboard ranking under the ruleset the play is
-    judged by (unassisted plays): `GET /api/v0/charts/:chartFingerprint/leaderboard?limit=1`, then
-    `GET /api/v0/scores/:id/replay`. A chart that is not on the Leaderboard, or a replay that cannot be read, plays
+  - SCOREBOARD TOP is the replay of the first run on the chart's Scoreboard ranking under the ruleset the play is
+    judged by (unassisted plays): `GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1`, then
+    `GET /api/v0/scores/:id/replay`. A chart that is not on the Scoreboard, or a replay that cannot be read, plays
     without a ghost.
   - REPLAY FILE is the picked file, when it was recorded on the chart.
 
@@ -133,7 +133,7 @@ flowchart LR
   and notes stay readable. The replay's lanes are its own: a ghost recorded under another RANDOM presses other lanes
   than the live notes ask for.
 - **What it never does.** The ghost plays no sound and takes no input (a touch on its lanes goes nowhere). The live
-  play's judging, best record, replay recording, replay slots and Leaderboard submission do not see it: the engine is
+  play's judging, best record, replay recording, replay slots and Scoreboard submission do not see it: the engine is
   handed only the live notes.
 - **Open points.** The ghost is re-simulated under the replay's recorded ruleset, not the viewer's. The second playfield
   ignores the recorded hi-speed and covers and shows no hold state for long notes. In touch mode the second playfield
@@ -161,7 +161,7 @@ The beatoraja scene's HIDDEN cover is a ratio of the lane above the lift, so it 
 
 Scenes record the view at a fixed precision (`roundReplayView`): `hiSpeed` on a 1/1000 grid, `visibleMs` in whole ms and each cover part to 4 decimals, so float noise (`0.09999999999999999` for a cover of 0.1) neither lands in the log nor counts as a change.
 
-**Selected play options.** `play.options` records the complete selected source-option snapshot, with effective start restrictions applied (for example an AUTO start or a course that disables RANDOM). `play.optionChanges` holds `{ timeUs, values }` patches in chart microseconds; multiple edits at one timestamp keep their order. Primitive source values and unknown source-specific names round-trip without coercion. `resolveReplayOptionsAt` reconstructs the snapshot at the playhead, including after backward seeks. Browser replays restore the recorded options, and live hi-speed edits are recorded alongside the effective `viewChanges`. Dynamic view changes are retained on every changed frame. An option snapshot is not an instruction to execute arbitrary names: typed chart/engine fields and the view/tempo timelines remain authoritative for playback. Score acceptance, updates and ranking policy are separate Leaderboard concerns. The automatic judge timing's `judgeTimingAutoAdjust` is a mode (`"OFF"`, `"BEATORAJA"`, `"LR2-ON"`, `"LR2-SILENT"`); replays recorded before the modes hold a boolean, which readers take as `"BEATORAJA"` (`true`) or `"OFF"` (`resolveJudgeTimingAutoAdjust`), and its automatic steps sit in `play.optionChanges` as `judgeTimingMs` (see [Play options](play-options.md#judge-timing-and-automatic-adjustment)).
+**Selected play options.** `play.options` records the complete selected source-option snapshot, with effective start restrictions applied (for example an AUTO start or a course that disables RANDOM). `play.optionChanges` holds `{ timeUs, values }` patches in chart microseconds; multiple edits at one timestamp keep their order. Primitive source values and unknown source-specific names round-trip without coercion. `resolveReplayOptionsAt` reconstructs the snapshot at the playhead, including after backward seeks. Browser replays restore the recorded options, and live hi-speed edits are recorded alongside the effective `viewChanges`. Dynamic view changes are retained on every changed frame. An option snapshot is not an instruction to execute arbitrary names: typed chart/engine fields and the view/tempo timelines remain authoritative for playback. Score acceptance, updates and ranking policy are separate Scoreboard concerns. The automatic judge timing's `judgeTimingAutoAdjust` is a mode (`"OFF"`, `"BEATORAJA"`, `"LR2-ON"`, `"LR2-SILENT"`); replays recorded before the modes hold a boolean, which readers take as `"BEATORAJA"` (`true`) or `"OFF"` (`resolveJudgeTimingAutoAdjust`), and its automatic steps sit in `play.optionChanges` as `judgeTimingMs` (see [Play options](play-options.md#judge-timing-and-automatic-adjustment)).
 
 **Control buttons.** `play.controlInputs` lists the presses and releases of the control buttons that are not lanes, START and SELECT, as `{ seq, timeUs, action: 'down' | 'up', button, code }` on the chart clock of `inputs`: `button` is the logical button as the host names it (`'1P-start'`, `'2P-select'`) and `code` the physical key (`KeyboardEvent.code`). It is diagnostic only: what a button did is recorded where it lands (`viewChanges`, the play's end), and simulators don't read it. A replay played back records none.
 

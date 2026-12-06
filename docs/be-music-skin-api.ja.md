@@ -125,7 +125,7 @@ export default defineBeMusicSkin({
 
 ## 画面
 
-ホストは画面を次の順に表示します。決定画面はスキンが持つ場合だけです。Be-Music player が画面を次へ引き継ぐ方法は [ブラウザプレイヤー — Scene lifecycle](./player-web-scenes.ja.md#scene-lifecycle) にあります。
+ホストは画面を次の順に表示します。決定画面はスキンが持つ場合だけです。Be-Music player が画面を次へ引き継ぐ方法は [ブラウザプレイヤー — Scene lifecycle](./player-browser-scenes.ja.md#scene-lifecycle) にあります。
 
 ```mermaid
 flowchart LR
@@ -153,7 +153,7 @@ flowchart LR
 - `beatPhase`、`nowMs`、`effects`、`audio`。
 - `settings` と `chartImage`: [スキン設定](#スキン設定)と[譜面の画像](#譜面の画像)を参照。
 
-負の `#SCROLL` を含む譜面では、まだ先にあるノーツ・地雷・ロングノート・小節線が判定ラインより下（ステージの下端まで）に来ることがあります。プレイヤーはそうした譜面を beatoraja と同じように描くためです。それ以外の譜面ではラインより下に来ません（[ブラウザプレイヤー — ノートの表示範囲](./player-web.ja.md#ノートの表示範囲)）。その位置に描くか、ライン下に何も描きたくないスキンはレーンの `bottom` で切り取ってください。
+負の `#SCROLL` を含む譜面では、まだ先にあるノーツ・地雷・ロングノート・小節線が判定ラインより下（ステージの下端まで）に来ることがあります。プレイヤーはそうした譜面を beatoraja と同じように描くためです。それ以外の譜面ではラインより下に来ません（[ブラウザプレイヤー — ノートの表示範囲](./player-browser.ja.md#ノートの表示範囲)）。その位置に描くか、ライン下に何も描きたくないスキンはレーンの `bottom` で切り取ってください。
 
 `gameplay.bombDurationMs`（既定 300）でヒットエフェクトの寿命を指定します。
 

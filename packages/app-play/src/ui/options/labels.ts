@@ -15,7 +15,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   Skin: 'スキン',
   Audio: 'サウンド',
   Library: 'ライブラリ',
-  Leaderboard: 'Leaderboard',
+  Scoreboard: 'Scoreboard',
   Advanced: '詳細',
   'Judge & gauge': '判定とゲージ',
   Arrangement: '配置',
@@ -208,6 +208,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Reset keys to defaults': 'キーを既定に戻す',
   // Tempo & course
   Enabled: '有効',
+  Engine: '方式',
   'Tempo (%)': 'テンポ (%)',
   Pitch: 'ピッチ',
   'Keep-pitch stretcher': 'ピッチを保つ伸縮方式',
@@ -248,6 +249,10 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Silent switch': '消音スイッチ',
   'Loudness normalization (next play)': '音量の正規化 (次のプレイから)',
   'Loudness offset (dB)': '正規化の音量補正 (dB)',
+  'Output buffer (next play)': '出力バッファ (次のプレイから)',
+  'Latency compensation (next play)': '出力遅延の補正 (次のプレイから)',
+  'Output latency (now)': '出力遅延 (現在)',
+  'Output latency (last play)': '出力遅延 (前回のプレイ)',
   Key: 'キー音',
   BGM: 'BGM',
   Master: '全体',
@@ -285,8 +290,8 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   High: '高',
   'Very high': '最高',
   '📸 Screenshot': '📸 スクリーンショット',
-  // Leaderboard
-  'Submit to Leaderboard': 'Leaderboard に送信',
+  // Scoreboard
+  'Submit to Scoreboard': 'Scoreboard に送信',
   'Submit when': '送信する条件',
   'EX-SCORE improves (first play always)': 'EX-SCORE 更新時 (初回は必ず)',
   Always: '毎回',

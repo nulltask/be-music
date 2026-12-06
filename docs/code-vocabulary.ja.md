@@ -25,7 +25,7 @@
 | play / プレイ                                       | `manualPlay`, `autoPlay`                                 | 1 回の実行。単体プレイ・コースステージ・コース全体を明示する。                             |
 | play result / プレイ結果                            | `PlayResult`, `PlayerSummary`                            | 画面向けの結果とエンジンの集計。関連するが同じ型・役割ではない。                           |
 | score / 得点                                        | `ScoreSummary.score`, `exScore`, `ScoreSummary`          | 表示得点・EX-SCORE・判定集計を分ける。表示得点はルールセットに依存する。                   |
-| play submission / プレイ送信記録                    | `score`, `submissionId` in Leaderboard                   | score テーブルは数値ではなく送信済みプレイを保持する。送信 ID とプレイ ID の役割を分ける。 |
+| play submission / プレイ送信記録                    | `score`, `submissionId` in Scoreboard                    | score テーブルは数値ではなく送信済みプレイを保持する。送信 ID とプレイ ID の役割を分ける。 |
 | ruleset result / ルールセット別結果                 | `scoreResult`, `ReplayRulesetResult`                     | 1 つのルールセットでの評価。実際に遊んだ規則と再シミュレーションを区別する。               |
 | best record / 自己ベスト                            | `BestRecord`, `bestScore`, `BeMusicChartBestRecord`      | 複数プレイから項目ごとに保持する最良値。単一のベストプレイではない。                       |
 | replay / リプレイ                                   | `BeMusicReplay`, `recordReplay`, `serializeReplay`       | 再現用の入力記録。含まれる結果キャッシュは再計算できる。                                   |
@@ -98,7 +98,7 @@
 - [packages/player-engine/src/replay/format.ts](../packages/player-engine/src/replay/format.ts)
 - [packages/player-skin-sdk/src/chart.ts](../packages/player-skin-sdk/src/chart.ts)
 - [packages/player-skin-sdk/src/types.ts](../packages/player-skin-sdk/src/types.ts)
-- [packages/app-leaderboard/src/db/schema.ts](../packages/app-leaderboard/src/db/schema.ts)
+- [packages/app-scoreboard/src/db/schema.ts](../packages/app-scoreboard/src/db/schema.ts)
 - [packages/app-dashboard/src/accounts/schema.ts](../packages/app-dashboard/src/accounts/schema.ts)
 - [packages/service-auth-client/src/index.ts](../packages/service-auth-client/src/index.ts)
 - [packages/chart-model/src/play-modes.ts](../packages/chart-model/src/play-modes.ts)

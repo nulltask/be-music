@@ -1,6 +1,7 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, and the
-// Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, the output
+// buffer, latency compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
+import { selectBinding } from '../../pane-controls.ts';
 import { storeVolumes } from '../../services/settings.ts';
 import {
   SILENT_MODE_STRINGS,
@@ -76,12 +77,35 @@ export function buildAudioFolder(this: OptionsDialog): void {
     max: LOUDNESS_OFFSET_MAX_DB,
     step: 1,
   });
+  selectBinding(this.place('outputBuffer'), this.guiState, 'outputBuffer', 'Output buffer (next play)', {
+    Standard: 'standard',
+    Small: 'small',
+  });
+  selectBinding(
+    this.place('outputLatencyCompensation'),
+    this.guiState,
+    'outputLatencyCompensation',
+    'Latency compensation (next play)',
+    { Off: 'off', Auto: 'auto' },
+  );
+  this.outputLatencyLiveController = this.place('outputLatencyLive').addBinding(this.outputLatencyLive, 'text', {
+    label: 'Output latency (now)',
+    readonly: true,
+  });
+  this.outputLatencyController = this.place('outputLatencyStatus').addBinding(this.outputLatencyStatus, 'text', {
+    label: 'Output latency (last play)',
+    readonly: true,
+  });
   this.place('compressorEnabled')
     .addBinding(this.guiState, 'compressor', { label: 'Enabled' })
     .on('change', ({ value }) => {
       this.gameplayView?.setAudioCompressor(value);
       this.refreshCompressorStageVisibility();
     });
+  selectBinding(this.place('compressorEngine'), this.guiState, 'compressorEngine', 'Engine', {
+    'Low latency': 'low-latency',
+    'Browser (look-ahead)': 'native',
+  }).on('change', ({ value }) => this.gameplayView?.setAudioCompressorEngine(value));
   this.layout?.folder('compressorStages').element.setAttribute('data-hide-empty-options-folder', '');
   for (const [key, label, stage] of [
     ['compressorKey', 'Key', 'key'],

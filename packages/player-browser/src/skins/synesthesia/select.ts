@@ -321,7 +321,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private lastTickMs: number | undefined;
   private effects: PixiSelectFrame['effects'] = 'full';
   private activeCard: { x: number; y: number; w: number; h: number } | undefined;
-  /** This rebuild's clear lamps, blinking and cycling in `tick`. */
+  /** This rebuild's clear lamps, flickering and cycling in `tick`. */
   private readonly lampLights = new LampLights();
 
   public constructor() {

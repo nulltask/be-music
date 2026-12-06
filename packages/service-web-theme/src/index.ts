@@ -1,5 +1,6 @@
 export type { BuildInfo } from './build-info.ts';
 export {
+  configuredServiceOrigins,
   serviceOrigins,
   serviceSite,
   SERVICE_COPYRIGHT,
@@ -9,6 +10,7 @@ export {
   SERVICE_FOOTER_NAV_CLASS,
   SERVICE_LABELS,
   SERVICE_NAMES,
+  type ConfiguredServiceOrigins,
   type ServiceFooterInput,
   type ServiceName,
 } from './footer.ts';

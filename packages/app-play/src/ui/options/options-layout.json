@@ -328,11 +328,16 @@
             { "option": "silentModeNote", "kind": "monitor" },
             { "option": "loudnessNormalization", "kind": "toggle", "default": false },
             { "option": "loudnessOffsetDb", "kind": "slider", "default": 0 },
+            { "option": "outputBuffer", "kind": "select", "default": "standard" },
+            { "option": "outputLatencyCompensation", "kind": "select", "default": "off" },
+            { "option": "outputLatencyLive", "kind": "monitor" },
+            { "option": "outputLatencyStatus", "kind": "monitor" },
             {
               "folder": "compressor",
               "title": "Compressor",
               "items": [
                 { "option": "compressorEnabled", "kind": "toggle", "default": true },
+                { "option": "compressorEngine", "kind": "select", "default": "low-latency" },
                 {
                   "folder": "compressorStages",
                   "title": "Stages",
@@ -453,15 +458,15 @@
       ]
     },
     {
-      "title": "Leaderboard",
+      "title": "Scoreboard",
       "items": [
         {
-          "folder": "leaderboard",
-          "title": "Leaderboard",
+          "folder": "scoreboard",
+          "title": "Scoreboard",
           "items": [
-            { "option": "leaderboardAccount", "kind": "element" },
-            { "option": "submitToLeaderboard", "kind": "toggle", "default": false },
-            { "option": "leaderboardSubmitRule", "kind": "select", "default": "improved" }
+            { "option": "scoreboardAccount", "kind": "element" },
+            { "option": "submitToScoreboard", "kind": "toggle", "default": false },
+            { "option": "scoreboardSubmitRule", "kind": "select", "default": "improved" }
           ]
         }
       ]

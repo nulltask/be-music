@@ -64,7 +64,7 @@ import {
   showLoadingOverlay,
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
-import type { PlayerWebElements } from '../types.ts';
+import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
 import {
@@ -87,7 +87,7 @@ const dropLog = logger('drop');
 
 export interface LibraryServiceOptions {
   /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
-  readonly elements: LoadingOverlayElements & Pick<PlayerWebElements, 'shell'>;
+  readonly elements: LoadingOverlayElements & Pick<PlayAppElements, 'shell'>;
   /** A chart's file hashes, cached per chart (`RecordsService`): course stages are matched by them. */
   readonly resolveChartHashes: (chartEntry: LibraryChart) => Promise<ChartFileHashes | undefined>;
   /**
@@ -883,7 +883,7 @@ export class LibraryService {
    *
    * - The skin archive is expanded into per-file `File`s and handed to {@link processIncomingFiles}, which detects the
    *   LR2 / beatoraja family and mounts it (it carries no charts, so it routes entirely to the theme loaders).
-   * - The music archive is passed as a single `.zip` to {@link loadCharts}, letting the player-web loader expand it via
+   * - The music archive is passed as a single `.zip` to {@link loadCharts}, letting the player-browser loader expand it via
    *   its own guarded `unzipSync`; the select scene then lists every chart inside.
    *
    * Skin is loaded first so the select screen that follows is already themed. Failures (bad link, CORS, HTTP error)

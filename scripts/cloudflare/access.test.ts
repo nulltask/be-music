@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { parseAllowedEmails, PREVIEW_ACCESS_HOSTS, previewAccessApplication, previewAccessPolicy } from './access.ts';
+import { parseAllowedEmails, previewAccessApplication, previewAccessHosts, previewAccessPolicy } from './access.ts';
 
 describe('parseAllowedEmails', () => {
   it('splits on commas and whitespace, lowercases and drops duplicates', () => {
@@ -25,9 +25,10 @@ describe('preview Access configuration', () => {
   });
 
   it('covers the apex and every subdomain of the preview site', () => {
-    const app = previewAccessApplication('policy', 'idp');
-    expect(PREVIEW_ACCESS_HOSTS).toEqual(['preview.be-music.app', '*.preview.be-music.app']);
-    expect(app.destinations.map((destination) => destination.uri)).toEqual([...PREVIEW_ACCESS_HOSTS]);
+    const app = previewAccessApplication('preview.example.com', 'policy', 'idp');
+    expect(previewAccessHosts('preview.example.com')).toEqual(['preview.example.com', '*.preview.example.com']);
+    expect(app.domain).toBe('preview.example.com');
+    expect(app.destinations.map((destination) => destination.uri)).toEqual(previewAccessHosts('preview.example.com'));
     expect(app.allowed_idps).toEqual(['idp']);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });

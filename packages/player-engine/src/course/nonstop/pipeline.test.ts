@@ -171,7 +171,7 @@ describe('buildNonstopCourseReplay', () => {
     expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
     expect(log.stages.map((entry) => entry.played)).toEqual([true, true]);
     const [first, second] = log.stages;
-    // Each stage names its chart as loaded, which keys the course on the Leaderboard.
+    // Each stage names its chart as loaded, which keys the course on the Scoreboard.
     expect(first!.played && first!.replay.chart).toMatchObject({
       title: 'A',
       sha256: 'a'.repeat(64),

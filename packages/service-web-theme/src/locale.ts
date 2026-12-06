@@ -16,7 +16,7 @@ export function isLocale(value: string | undefined | null): value is Locale {
 
 /**
  * The language of a page: `?lang=` first, then the language the viewer picked, then `Accept-Language` in preference
- * order, then English. The same order as the Leaderboard.
+ * order, then English. The same order as the Scoreboard.
  */
 export function resolveLocale(request: {
   query?: string | undefined;
