@@ -105,6 +105,17 @@ function setUpProcessor(): Processor | undefined {
     stencil: false,
   });
   if (!gl) return undefined;
+  {
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    if (
+      typeof renderer === 'string' &&
+      /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(renderer)
+    ) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return undefined;
+    }
+  }
   const compile = (type: number, source: string): WebGLShader | undefined => {
     const shader = gl.createShader(type);
     if (!shader) return undefined;
