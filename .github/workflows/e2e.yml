@@ -31,7 +31,7 @@ concurrency:
 jobs:
   changes:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04 # DEBUG #1424
     outputs:
       player: ${{ steps.filter.outputs.player }}
 
@@ -57,7 +57,7 @@ jobs:
     if: |
       always() &&
       (github.event_name != 'pull_request' || needs.changes.outputs.player == 'true')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04 # DEBUG #1424
     timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 90 }}
     # The 4-vCPU runner renders in software: several browsers at once space frames far enough apart that tests pressing
     # keys at a time on the page miss their windows or race the end of a short chart (#792). Both runs are split over
@@ -72,7 +72,6 @@ jobs:
       E2E_WORKERS: ${{ (github.event_name == 'pull_request' || inputs.scope == 'smoke') && 2 || 1 }}
       E2E_GREP: ${{ inputs.grep || ((github.event_name == 'pull_request' || inputs.scope == 'smoke') && '@smoke' || '') }}
       E2E_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
-      E2E_CHROME_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist # DEBUG #1424
 
     steps:
       - name: Checkout
@@ -147,7 +146,7 @@ jobs:
       always() && github.ref == 'refs/heads/devel' &&
       (github.event_name == 'schedule' ||
        (github.event_name == 'workflow_dispatch' && inputs.scope == 'full' && inputs.grep == ''))
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04 # DEBUG #1424
     timeout-minutes: 5
     permissions:
       actions: read
