@@ -63,7 +63,7 @@ const TEXT = {
       doneLead: 'Where to next? Everything here can be changed later on your account page.',
       continueBack: 'Continue',
       goPlay: 'Play',
-      goLeaderboard: 'Leaderboard',
+      goScoreboard: 'Scoreboard',
       goDashboard: 'Dashboard',
     },
   },
@@ -119,7 +119,7 @@ const TEXT = {
       doneLead: 'このあとはどこへ行きますか？ここで決めたことは、あとからアカウントページで変えられます。',
       continueBack: '続ける',
       goPlay: 'プレイ',
-      goLeaderboard: 'Leaderboard',
+      goScoreboard: 'Scoreboard',
       goDashboard: 'ダッシュボード',
     },
   },
@@ -454,8 +454,8 @@ export function renderWelcomePage(input: {
         : html`<div class="grid gap-2 sm:grid-cols-3">
             ${go(apps.play === undefined ? undefined : new URL('/api/auth/sign-in', apps.play).href, w.goPlay)}
             ${go(
-              apps.leaderboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.leaderboard).href,
-              w.goLeaderboard,
+              apps.scoreboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.scoreboard).href,
+              w.goScoreboard,
             )}
             ${go(apps.dashboard ?? '/', w.goDashboard)}
           </div>`

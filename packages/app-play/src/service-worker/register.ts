@@ -1,4 +1,4 @@
-// Registers the player's service worker (`service-worker.ts`, served as `/sw.js`; docs/player-web.md, "Installing the
+// Registers the player's service worker (`service-worker.ts`, served as `/sw.js`; docs/player-browser.md, "Installing the
 // player"). Only a production build registers it: the dev server has no `/sw.js`. Runs under the test hook
 // (`?e2e=1`) do not either, so the end-to-end suite's request routes see every request.
 

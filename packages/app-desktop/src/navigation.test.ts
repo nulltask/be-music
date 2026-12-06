@@ -26,7 +26,7 @@ describe('navigationTarget', () => {
   });
 
   it('sends other pages to the browser', () => {
-    expect(navigationTarget('https://leaderboard.be-music.app/charts/abc', PLAY)).toBe('browser');
+    expect(navigationTarget('https://scoreboard.be-music.app/charts/abc', PLAY)).toBe('browser');
     expect(navigationTarget('https://github.com/nulltask/be-music', PLAY)).toBe('browser');
     expect(navigationTarget('http://be-music.app/', PLAY)).toBe('browser');
     expect(navigationTarget('mailto:someone@example.com', PLAY)).toBe('browser');

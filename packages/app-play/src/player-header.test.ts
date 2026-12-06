@@ -80,10 +80,10 @@ test('renders the shared header with Settings where Play would be', () => {
     account: { handle: 'alice', displayName: 'Alice', anonymous: false, avatarUrl: '/players/alice/avatar?v=g' },
   });
   expect(signedIn).toContain(
-    'data-service-header="account" href="https://leaderboard.be-music.app/players/alice" target="_blank" rel="noopener"',
+    'data-service-header="account" href="https://scoreboard.be-music.app/players/alice" target="_blank" rel="noopener"',
   );
   expect(signedIn).toContain(
-    'rounded-full object-cover ring-1" src="https://leaderboard.be-music.app/players/alice/avatar?v=g"',
+    'rounded-full object-cover ring-1" src="https://scoreboard.be-music.app/players/alice/avatar?v=g"',
   );
   expect(signedIn).toContain('width="24" height="24"');
   const noAvatar = playerServiceHeaderHTML({

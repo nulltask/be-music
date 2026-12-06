@@ -176,7 +176,7 @@ Details: [play options](./play-options.md), [courses](./course.md) and [ADR 0019
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
 | A source-qualified gauge such as `lr2:HARD` keeps its source's table, TOTAL reading, ladder, fallback and course gauges under any judge ruleset. It scales over the judgments the judge ruleset issues. | No reference defines the combination.                                                 | Combines | [`definitions.ts`][definitions], [`gauge-type.ts`][gauge-type]                          |
 | Under `____`, a plain `DEATH` is refused outside a course, as every bare gauge a ruleset lacks is, and a replay with one is not re-judged there. A course stage plays it on the class gauge.            | The game has no such gauge.                                                           | Chooses  | [`gauge-type.ts`][gauge-type], [`rejudge.ts`][rejudge]                                  |
-| LR2's `DEATH` follows LR2 itself: no recovery, and an 80 % border at the end of a single chart. `DEATH-CORRECTED` is the same gauge without that border.                                                | lr2oraja's gauge recovers. LR2 can fail a `DEATH` run that survived.                  | Chooses  | [`definitions.ts`][definitions]                                                         |
+| LR2's `DEATH` follows LR2 itself: no recovery, and an 80 % border at the end of a single chart. `DEATH-CORRECTED` is the same gauge without that border.                                                | lr2oraja's gauge recovers. LR2 can fail a `DEATH` run that survived.                  | Chooses  | [`gauge-tables.ts`][gauge-tables]                                                       |
 | Gauge auto-shift runs under every ruleset, on ladders Be-Music defines: `EASY`, `GROOVE`, `HARD`, `DEATH` for LR2, and their counterparts for `____` and plugout.                                       | Only beatoraja has auto-shift.                                                        | Combines | [`gauge-shift.ts`][gauge-shift]                                                         |
 | `lr2` truncates `#TOTAL` to an integer and takes the default below 1. `____` never reads TOTAL; the value it reports follows LR2's curve.                                                               | The reported `____` value is Be-Music's.                                              | Chooses  | [`definitions.ts`][definitions]                                                         |
 | A chart's `774:GAMELEVEL_*` and `EXTRA_*` map onto the ruleset's gauges. A gauge the ruleset lacks moves one step toward `GROOVE`.                                                                      | nanasigroove has its own gauges.                                                      | Combines | [`chart-gauge.ts`][chart-gauge], [ADR 0034](./adr/0034-chart-authored-gauge-options.md) |
@@ -234,7 +234,7 @@ Details: [compatibility notes §2.17](./format-compat-bms.md#217-bga).
 
 ## 11. Drawing and skins
 
-Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-skin.md) and [browser player](./player-web.md).
+Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-skin.md) and [browser player](./player-browser.md).
 
 | Behaviour                                                                                                                                                        | References                                                           | Kind     | Code                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
@@ -294,6 +294,7 @@ Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-ski
 [bga-timeline]: ../packages/player-engine/src/core/bga-timeline.ts
 [bmson-bga]: ../packages/player-engine/src/core/bmson-bga.ts
 [definitions]: ../packages/player-engine/src/ruleset/definitions.ts
+[gauge-tables]: ../packages/player-engine/src/ruleset/gauge-tables.ts
 [ruleset-ln]: ../packages/player-engine/src/ruleset/long-note.ts
 [ruleset-course]: ../packages/player-engine/src/ruleset/course.ts
 [score]: ../packages/player-engine/src/ruleset/score.ts

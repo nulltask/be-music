@@ -40,8 +40,8 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 
 ### オンラインサービス
 
-- プレイヤーと一体で作られた Leaderboard があります。送信はオプトインで、何を表示するかは Leaderboard が決めます。譜面のスコアとコースランにはシェアカードが付きます。
-- Be-Music 独自の OIDC プロバイダで、プレイヤー・Leaderboard・ダッシュボードを 1 つのアカウントでつなぎます。サービスは Cloudflare Workers 上で動いています。
+- プレイヤーと一体で作られた Scoreboard があります。送信はオプトインで、何を表示するかは Scoreboard が決めます。譜面のスコアとコースランにはシェアカードが付きます。
+- Be-Music 独自の OIDC プロバイダで、プレイヤー・Scoreboard・ダッシュボードを 1 つのアカウントでつなぎます。サービスは Cloudflare Workers 上で動いています。
 
 ### オープンでモジュール式
 
@@ -71,15 +71,15 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/player-browser`](./packages/player-browser/README.ja.md): browser の PixiJS ランタイム。選曲・決定・プレイ・リザルトの各画面を、built-in・LR2・beatoraja のファミリービューが描くシーンセッションとして 1 つのホスト向け API から作る。音声サービス、譜面のコレクション、スキンの読み込み、gameplay の録画も持つ
 - [`@be-music/app-play`](./packages/app-play/README.ja.md): folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤー
 - [`@be-music/app-desktop`](./packages/app-desktop/README.ja.md): Web 版のプレイヤーを専用のウィンドウで開く private な Electron アプリ。プレイヤーの Service Worker でオフラインでも使える
-- [`@be-music/app-leaderboard`](./packages/app-leaderboard/README.ja.md): Cloudflare Workers で動く private な Leaderboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
+- [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.ja.md): Cloudflare Workers で動く private な Scoreboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
-- [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Leaderboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
+- [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.ja.md): 共通の OIDC クライアント、サービスセッション、API トークン検証
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
 - [`@be-music/chart-editor`](./packages/chart-editor/README.ja.md): CLI エディタ (インポート・編集・エクスポート)
 
-図は譜面処理とプレイヤーのレイヤー、および Leaderboard のエンジンへの依存を示します。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
+図は譜面処理とプレイヤーのレイヤー、および Scoreboard のエンジンへの依存を示します。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
 
 ```mermaid
 flowchart TD
@@ -106,7 +106,7 @@ flowchart TD
     editor["chart-editor"]
     tui["player-terminal"]
     nodeaudio["player-node-audio"]
-    lb["app-leaderboard"]
+    lb["app-scoreboard"]
     dashboard["app-dashboard"]
     web["player-browser"]
     app["app-play"]
@@ -151,7 +151,7 @@ pnpm run check
 pnpm run test
 ```
 
-ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーでコースのブラウザ確認を Playwright で端から端まで実行します（数分かかるため `pnpm run test` には含めていません）。[docs/player-web.ja.md#ブラウザー検証](docs/player-web.ja.md#ブラウザー検証) を参照してください。
+ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーでコースのブラウザ確認を Playwright で端から端まで実行します（数分かかるため `pnpm run test` には含めていません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
 
 依存関係のインストール後に `pnpm exec playwright install chromium` を実行してください。`pnpm run test` と `pnpm run test:coverage` は、DOM テストを Vitest Browser Mode で Chromium 上で実行します。
 
@@ -175,7 +175,7 @@ pnpm run release:version
 
 - 通常の feature PR では、変更した package に対する `.changeset/*.md` を追加します
 - release したいタイミングで `devel` 上で `pnpm run release:version` を実行し、生成された `packages/*/package.json` と `packages/*/CHANGELOG.md` の更新をまとめてコミットします
-- その状態で `devel -> main` の release PR を merge すると、version が上がった公開 package だけ GitHub Release が個別に作成されます（プレイヤーのプレイヤーや Leaderboard などの private package は対象外です）
+- その状態で `devel -> main` の release PR を merge すると、version が上がった公開 package だけ GitHub Release が個別に作成されます（プレイヤーのプレイヤーや Scoreboard などの private package は対象外です）
 - player SEA 実行ファイルは `@be-music/player-terminal` から build し、`@be-music/player-terminal` release に添付します。`@be-music/chart-audio-renderer` も SEA zip を添付します
 - private な repository root の `package.json` は `0.0.0` のままで、release 対象 version は `packages/*/package.json` で管理します
 - changelog の行は `scripts/release/changelog.ts` が書きます。changeset ごとに `- <commit>: <summary>`、workspace の依存が上がっただけの package には、依存の新しい version を並べた `- Updated dependencies: ...` を 1 行だけ書きます
@@ -192,7 +192,7 @@ tag は `@be-music/package-name@x.y.z` 形式で作成されます。
 - [Bemuse 実装仕様](docs/bemuse-spec.ja.md)
 - [Player 実装仕様](docs/player-spec.ja.md)
 - [Terminal player 実装メモ](docs/player-tui.ja.md)
-- [Browser player 実装メモ](docs/player-web.ja.md)
+- [Browser player 実装メモ](docs/player-browser.ja.md)
 - [シーンモデル（`@be-music/player-scene-model`）](docs/scene-model.ja.md)
 - [リプレイ（プレイ履歴）仕様](docs/replay.ja.md)
 - [コースと段位認定](docs/course.ja.md)

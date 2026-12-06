@@ -73,20 +73,20 @@ describe('lane beam fill', () => {
 });
 
 describe('synesthesiaBombCrossAngle', () => {
-  it('turns counter-clockwise (negative in y-down screen space) at a steady rate, once every 1.2 s', () => {
+  it('turns counter-clockwise (negative in y-down screen space) at a steady rate, once every 3.6 s', () => {
     expect(synesthesiaBombCrossAngle(0, 1)).toBeCloseTo(0);
-    expect(synesthesiaBombCrossAngle(300, 1)).toBeCloseTo(-Math.PI / 2);
-    expect(synesthesiaBombCrossAngle(600, 1)).toBeCloseTo(-Math.PI);
-    const samples = [100, 200, 300, 400].map((nowMs) => synesthesiaBombCrossAngle(nowMs, 1));
+    expect(synesthesiaBombCrossAngle(900, 1)).toBeCloseTo(-Math.PI / 2);
+    expect(synesthesiaBombCrossAngle(1800, 1)).toBeCloseTo(-Math.PI);
+    const samples = [300, 600, 900, 1200].map((nowMs) => synesthesiaBombCrossAngle(nowMs, 1));
     for (let index = 1; index < samples.length; index += 1) {
       expect(samples[index - 1]! - samples[index]!).toBeCloseTo(Math.PI / 6);
     }
   });
 
   it('follows the clock, not the bomb: the same instant gives the same angle, and it keeps turning between bombs', () => {
-    expect(synesthesiaBombCrossAngle(1500, 1)).toBeCloseTo(synesthesiaBombCrossAngle(300, 1));
-    expect(synesthesiaBombCrossAngle(12_345_678, 1)).toBeCloseTo(synesthesiaBombCrossAngle(12_345_678 % 1200, 1));
-    expect(synesthesiaBombCrossAngle(-300, 1)).toBeCloseTo(synesthesiaBombCrossAngle(900, 1));
+    expect(synesthesiaBombCrossAngle(4500, 1)).toBeCloseTo(synesthesiaBombCrossAngle(900, 1));
+    expect(synesthesiaBombCrossAngle(12_345_678, 1)).toBeCloseTo(synesthesiaBombCrossAngle(12_345_678 % 3600, 1));
+    expect(synesthesiaBombCrossAngle(-900, 1)).toBeCloseTo(synesthesiaBombCrossAngle(2700, 1));
   });
 
   it('holds the cross still under reduced or no effects, or without a clock', () => {

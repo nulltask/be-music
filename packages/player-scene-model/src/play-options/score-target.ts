@@ -21,7 +21,7 @@ const RANK_TARGETS = {
 /**
  * The targets offered, in beatoraja's default `targetlist` order: the rank borders, MAX, NEXT RANK and the ranking
  * targets (`IR_*`). `SCORE_RATE` comes last: beatoraja's `RATE_<n>`, with the rate held by `scoreTargetRate`.
- * beatoraja's `RIVAL_*` targets are not offered: the Leaderboard has no rivals.
+ * beatoraja's `RIVAL_*` targets are not offered: the Scoreboard has no rivals.
  */
 export const SCORE_TARGET_IDS = [
   'RATE_A-',

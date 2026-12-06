@@ -4,7 +4,7 @@ import type { LoadProgress } from '@be-music/player-browser/collection';
 import { playerText } from './player-copy.ts';
 
 /**
- * DOM handles the loading-overlay controller writes into. Subset of {@link PlayerWebElements} so callers only need
+ * DOM handles the loading-overlay controller writes into. Subset of {@link PlayAppElements} so callers only need
  * to forward the four overlay-specific elements rather than the whole player element bundle.
  */
 export interface LoadingOverlayElements {
@@ -35,7 +35,7 @@ export function hideLoadingOverlay(elements: LoadingOverlayElements): void {
 }
 
 /**
- * Maps a `LoadProgress` event from the player-web loaders onto the overlay DOM. Phases:
+ * Maps a `LoadProgress` event from the player-browser loaders onto the overlay DOM. Phases:
  *
  * - `enumerating` — total is `-1` (we're still walking the drop tree). Show the running file count + the current
  *   path, leave the bar in indeterminate animation mode.

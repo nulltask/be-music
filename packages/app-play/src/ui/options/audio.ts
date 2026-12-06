@@ -1,6 +1,7 @@
-// The Options dialog's Audio folder: the volumes, "Play in silent mode", peak gain and the Compressor folder. It is built
-// with the dialog as `this` (`OptionsDialog`).
-import { setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
+// The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, the output
+// buffer, latency compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
+import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
+import { selectBinding } from '../../pane-controls.ts';
 import { storeVolumes } from '../../services/settings.ts';
 import {
   SILENT_MODE_STRINGS,
@@ -10,7 +11,7 @@ import {
 import type { OptionsDialog } from './index.ts';
 /**
  * Volumes (master over every sound, then the keysound / BGM balance; all three apply live and are remembered for the
- * next visit), then peak gain (the next play only; off until turned on), then the compressor: the master switch, the
+ * next visit), then loudness normalization (the next play only; off until turned on) and its offset, then the compressor: the master switch, the
  * split-mode stage toggles, and every compressor's parameters.
  */
 export function buildAudioFolder(this: OptionsDialog): void {
@@ -67,13 +68,44 @@ export function buildAudioFolder(this: OptionsDialog): void {
       });
     }
   }
-  this.place('peakGain').addBinding(this.guiState, 'peakGain', { label: 'Peak gain (next play)' });
+  this.place('loudnessNormalization').addBinding(this.guiState, 'loudnessNormalization', {
+    label: 'Loudness normalization (next play)',
+  });
+  this.loudnessOffsetController = this.place('loudnessOffsetDb').addBinding(this.guiState, 'loudnessOffsetDb', {
+    label: 'Loudness offset (dB)',
+    min: -LOUDNESS_OFFSET_MAX_DB,
+    max: LOUDNESS_OFFSET_MAX_DB,
+    step: 1,
+  });
+  selectBinding(this.place('outputBuffer'), this.guiState, 'outputBuffer', 'Output buffer (next play)', {
+    Standard: 'standard',
+    Small: 'small',
+  });
+  selectBinding(
+    this.place('outputLatencyCompensation'),
+    this.guiState,
+    'outputLatencyCompensation',
+    'Latency compensation (next play)',
+    { Off: 'off', Auto: 'auto' },
+  );
+  this.outputLatencyLiveController = this.place('outputLatencyLive').addBinding(this.outputLatencyLive, 'text', {
+    label: 'Output latency (now)',
+    readonly: true,
+  });
+  this.outputLatencyController = this.place('outputLatencyStatus').addBinding(this.outputLatencyStatus, 'text', {
+    label: 'Output latency (last play)',
+    readonly: true,
+  });
   this.place('compressorEnabled')
     .addBinding(this.guiState, 'compressor', { label: 'Enabled' })
     .on('change', ({ value }) => {
       this.gameplayView?.setAudioCompressor(value);
       this.refreshCompressorStageVisibility();
     });
+  selectBinding(this.place('compressorEngine'), this.guiState, 'compressorEngine', 'Engine', {
+    'Low latency': 'low-latency',
+    'Browser (look-ahead)': 'native',
+  }).on('change', ({ value }) => this.gameplayView?.setAudioCompressorEngine(value));
   this.layout?.folder('compressorStages').element.setAttribute('data-hide-empty-options-folder', '');
   for (const [key, label, stage] of [
     ['compressorKey', 'Key', 'key'],
@@ -87,4 +119,10 @@ export function buildAudioFolder(this: OptionsDialog): void {
     );
   }
   this.buildCompressorTuningGUI(this.place('compressorTuning'));
+}
+
+/** The loudness offset applies only with loudness normalization on, so it shows only then. */
+export function refreshLoudnessOffsetVisibility(this: OptionsDialog): void {
+  if (this.loudnessOffsetController !== undefined)
+    this.loudnessOffsetController.hidden = !this.guiState.loudnessNormalization;
 }

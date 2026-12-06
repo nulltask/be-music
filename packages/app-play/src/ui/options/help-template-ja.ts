@@ -8,7 +8,7 @@ export const OPTIONS_HELP_JA = html`
     <ul class="help-list">
       <li>
         右上の <strong>Settings</strong> ボタン (歯車) で Options が開きます。タブごとに Play、View、Keys、Skin、
-        Audio、Library、Leaderboard、Advanced の設定がまとまっています。Play options と View
+        Audio、Library、Scoreboard、Advanced の設定がまとまっています。Play options と View
         は項目が多いのでページに分かれています。各項目の横の <strong>?</strong> にカーソルを合わせると説明が出ます。
       </li>
       <li>
@@ -37,7 +37,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Record kept</dt>
         <dd>
           選んだオプションでプレイしたときに残る記録です。スコア・ランプ・プレイ回数のすべて、アシストのオプションが
-          オンならランプとプレイ回数のみ、または何も残りません。原因のオプションと Leaderboard のボードも示します。
+          オンならランプとプレイ回数のみ、または何も残りません。原因のオプションと Scoreboard のボードも示します。
           譜面を実際に変えたときだけアシストになるオプションは、条件付きの文で示します。
         </dd>
         <dt>Auto play</dt>
@@ -232,7 +232,7 @@ export const OPTIONS_HELP_JA = html`
           その小節を試聴し、Shift
           を押しながら押すかドラッグすると連続した小節を選べます。「練習を始める」を押すと、選んだ小節を Esc
           を押すまで繰り返します
-          (小節を選ばなければ譜面全体)。下の設定もダイアログで変えられ、「練習せずに遊ぶ」では今回は通常のプレイになります。練習のプレイはリプレイも記録も残さず、Leaderboard
+          (小節を選ばなければ譜面全体)。下の設定もダイアログで変えられ、「練習せずに遊ぶ」では今回は通常のプレイになります。練習のプレイはリプレイも記録も残さず、Scoreboard
           にも送りません。
         </dd>
         <dt>GAUGE TYPE</dt>
@@ -288,9 +288,8 @@ export const OPTIONS_HELP_JA = html`
         <dd>
           ペースメーカーが目指すスコアです。A- から MAX- までのランク境界、MAX、NEXT RANK
           (自己ベストがまだ届いていない最初のランク) から選びます。ゴーストをペースメーカーとして
-          表示しているときはゴーストが優先されます。IR のターゲットはその譜面の Leaderboard ランキングを読みます。IR
-          NEXT は自分より指定の順位だけ上、IR RANK はその順位、IR RANK TOP
-          は上位からその割合の位置です。プレイが始まって
+          表示しているときはゴーストが優先されます。IR のターゲットはその譜面の Scoreboard ランキングを読みます。IR NEXT
+          は自分より指定の順位だけ上、IR RANK はその順位、IR RANK TOP は上位からその割合の位置です。プレイが始まって
           少ししてから表示され、ランキングのない譜面では表示されません。SCORE RATE は下の割合です。
           プレイ中にも切り替えられます。
         </dd>
@@ -298,7 +297,7 @@ export const OPTIONS_HELP_JA = html`
         <dd>SCORE RATE のターゲットが目指す、最大スコアに対する割合。プレイ中にも変えられます。</dd>
         <dt>Ghost</dt>
         <dd>
-          記録されたプレイを自分のプレイと一緒に見せます。自己ベスト、リプレイスロット、Leaderboard の 1
+          記録されたプレイを自分のプレイと一緒に見せます。自己ベスト、リプレイスロット、Scoreboard の 1
           位、リプレイファイルから選びます。OFF なら見せません。
         </dd>
         <dt>Ghost mode</dt>
@@ -412,6 +411,11 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Judge detail: keys and scratch apart</dt>
         <dd>スクラッチと鍵盤の最後のタイミングを横に並べて表示します。片方の判定でもう片方が消えません。</dd>
+        <dt>Judge target difference (built-in skins)</dt>
+        <dd>
+          内蔵スキンで、スコアターゲットのペースとの EX スコアの差 (勝っていれば +、負けていれば -)
+          を判定文字の上に表示します。判定の詳細とは別に切り替えられます。プレイ中にも切り替えられます。
+        </dd>
         <dt>Judgment counts (built-in skins)</dt>
         <dd>
           オフにすると、プレイ中に判定数、FAST / SLOW
@@ -566,14 +570,58 @@ export const OPTIONS_HELP_JA = html`
         <dd>譜面の BGM の音量。</dd>
         <dt>Play in silent mode</dt>
         <dd>iPhone の消音モードでも音を鳴らします (ブラウザが対応している場合)。</dd>
-        <dt>Peak gain (next play)</dt>
-        <dd>次のプレイから、一番大きい音が −3 dBFS 近くになるよう音量を上げます。</dd>
+        <dt>Loudness normalization (next play)</dt>
+        <dd>
+          楽曲間の音量差を自動調整します。初回は音量解析が必要になる場合があります。次のプレイから、譜面ごとに AUTO
+          プレイのミックスが −18 LUFS (ReplayGain 2.0) になる固定ゲインで鳴らします。トゥルーピークは −3 dBTP
+          以下に抑え、上げ幅は最大 +12 dB
+          です。解析は譜面の読み込み中に一度だけ行い、結果はこのブラウザに保存します。<strong>解析せずにプレイ</strong>を押すと待たずに通常の音量で始まります。ゲインはプレイ中に変わらず、システム音の音量はそのままです。<strong
+            >Bemuse ReplayGain</strong
+          >より優先されるので、Bemuse サーバーの曲はそのオン・オフにかかわらず同じ音量で鳴ります。
+        </dd>
+        <dt>Loudness offset (dB)</dt>
+        <dd>
+          音量の正規化がオンのとき、目標の音量を −12〜+12 dB の範囲で上げ下げします。+6 なら約 −12 LUFS
+          で鳴ります。多くの譜面は −18 LUFS
+          より大きく作られているので、正規化すると普通は音量が下がります。大きめに鳴らしたいときは値を上げてください。−3
+          dBTP のピーク上限と +12 dB
+          の上げ幅の上限はそのままなので、音の大きい譜面は指定より上がらないことがあります。測定値は変わらないので、解析し直すことはありません。
+        </dd>
+        <dt>Output buffer (next play)</dt>
+        <dd>
+          プレイ中、ブラウザが音を前もってどれだけ作っておくかを選びます。<strong>Standard</strong> はブラウザの
+          interactive なバッファのままです。<strong>Small</strong>
+          はいちばん小さいバッファを求めます。Mac の Chrome ではバッファが半分になり、出力遅延が 5〜7 ms
+          縮むので、キー音が早く鳴ります。そのぶん余裕が減るので、読み込みのように処理が重い瞬間に音が途切れることがあります。選曲画面などプレイ以外の音は標準のバッファのままです。小さいバッファがないブラウザでは、どちらも同じです。
+        </dd>
+        <dt>Latency compensation (next play)</dt>
+        <dd>
+          スピーカーやヘッドホンは、ブラウザが作った音を少し遅れて鳴らします。有線なら数ミリ秒、Bluetooth では 100
+          ミリ秒を超えることもあります。<strong>Off</strong>（既定。LR2 や beatoraja
+          と同じ）では、ノーツと判定が遅延の分だけ音より先行し、自分のキー音は BGM とそろいます。<strong>Auto</strong>
+          では、譜面が始まる前にこの出力遅延を測り、ノーツと判定をその分だけ遅らせます。ノーツが判定ラインに来る瞬間と判定の基準が、音が聴こえる瞬間にそろいます。キー音は鍵盤を押してから遅延の分だけ遅れて鳴るので、BGM
+          より遅れて聴こえます。遅延はプレイごとに一度だけ測り、ブラウザが値を返す場合にだけ補正します。
+        </dd>
+        <dt>Output latency (now)</dt>
+        <dd>
+          いまの出力先の出力遅延です。このダイアログを開いている間だけ測ります。スピーカーやヘッドホンを切り替えると値も変わります。表示のためだけの値で、プレイは開始時に自分で測った値をプレイ中ずっと使います。
+        </dd>
+        <dt>Output latency (last play)</dt>
+        <dd>
+          前回のプレイの開始時に測った出力遅延と、それを補正したかどうかを表示します。補正が Off のときも測るので、Auto
+          にした場合の補正量がわかります。
+        </dd>
         <dt>Compressor</dt>
         <dd>
           キー音と BGM の音量差をならします。オンにして段を選び、それぞれのコンプレッサーを調整できます (リセットあり)。
         </dd>
         <dt>Enabled</dt>
         <dd>(Compressor) コンプレッサーをオンにします。プレイ中にも反映されます。</dd>
+        <dt>Engine</dt>
+        <dd>
+          (Compressor)
+          コンプレッサーの方式。遅延のない低遅延方式か、先読みのぶん音が遅れるブラウザ標準の方式か。プレイ中にも反映されます。
+        </dd>
         <dt>Key</dt>
         <dd>(段ごとのオン / オフ) 分割コンプレッサーのキー音の段を使うか。プレイ中にも反映されます。</dd>
         <dt>BGM</dt>
@@ -646,7 +694,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Record device names in replays</dt>
         <dd>
           既定はオフです。オンにすると、ブラウザが報告するコントローラーの名前 (多くはベンダー ID と製品 ID を含みます)
-          もリプレイに記録します。キーボードとタッチには名前がありません。名前はリプレイと一緒に、Leaderboard
+          もリプレイに記録します。キーボードとタッチには名前がありません。名前はリプレイと一緒に、Scoreboard
           への送信にも含まれます。判定には使いません。
         </dd>
         <dt>Local data…</dt>
@@ -715,10 +763,10 @@ export const OPTIONS_HELP_JA = html`
       </dl>
     </section>
     <section class="help-menu-folder">
-      <h4 class="help-menu-folder-title">Leaderboard</h4>
+      <h4 class="help-menu-folder-title">Scoreboard</h4>
       <dl class="help-menu-items">
-        <dt>Submit to Leaderboard</dt>
-        <dd>プレイが終わるたびに Leaderboard へ送ります (既定はオフ)。</dd>
+        <dt>Submit to Scoreboard</dt>
+        <dd>プレイが終わるたびに Scoreboard へ送ります (既定はオフ)。</dd>
         <dt>Submit when</dt>
         <dd>
           その譜面の自己ベスト EX-SCORE を超えたプレイだけ (初回は必ず、既定)

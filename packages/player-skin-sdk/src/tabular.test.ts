@@ -26,4 +26,20 @@ describe('layoutTabularRun', () => {
   it('makes equal-length numbers equally wide regardless of digits', () => {
     expect(layoutTabularRun('111', measure).width).toBe(layoutTabularRun('000', measure).width);
   });
+
+  it("gives a number's sign the digit advance, so +, - and ± line up", () => {
+    const signed = (text: string) => layoutTabularRun(text, measure);
+    expect(signed('+12').glyphs.map((glyph) => glyph.w)).toEqual([10, 10, 10]);
+    expect(signed('-12').width).toBe(signed('+12').width);
+    expect(signed('\u00b10').width).toBe(signed('+1').width);
+    expect(signed('\u22123 ms').glyphs[0]!.w).toBe(10);
+    expect(signed('x -3').glyphs.map((glyph) => glyph.w)).toEqual([8, 8, 10, 10]);
+  });
+
+  it("keeps the natural advance for a hyphen or a sign that is not a number's", () => {
+    expect(layoutTabularRun('2026-12', measure).glyphs[4]!.w).toBe(8);
+    expect(layoutTabularRun('A-1', measure).glyphs[1]!.w).toBe(8);
+    expect(layoutTabularRun('--', measure).glyphs.map((glyph) => glyph.w)).toEqual([8, 8]);
+    expect(layoutTabularRun('+x', measure).glyphs[0]!.w).toBe(8);
+  });
 });

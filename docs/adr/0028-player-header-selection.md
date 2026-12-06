@@ -24,7 +24,7 @@ COUPLE supports LR2 beat layouts only. An SP source gets the corresponding 10/14
 
 Expose the deterministic `resolveEffectiveBattleMode` through the engine's lanes entry. Preparation and LR2 skin selection use it. AUTO is a request, never a recorded effective arrangement: replays record COUPLE/TWO-PLAYER/OFF. Parsing rejects AUTO in typed `play.battleMode`. Old replays and previous arrangements with absent mode retain OFF, regardless of the current preference or source header.
 
-Replay simulation defaults to player 1 for COUPLE/TWO-PLAYER and accepts `player: 2` for the second side, applying its gauge and filtering canonical notes/inputs without mutating the replay. This corrects the previous combined-side simulation. Both local results and the shared replay remain available. Existing browser result routes skip single-player best records when a second player exists; online eligibility now rejects two-player plays with `two-player` rather than ranking half of the source chart or merging both players into one score. No new multiplayer leaderboard is introduced.
+Replay simulation defaults to player 1 for COUPLE/TWO-PLAYER and accepts `player: 2` for the second side, applying its gauge and filtering canonical notes/inputs without mutating the replay. This corrects the previous combined-side simulation. Both local results and the shared replay remain available. Existing browser result routes skip single-player best records when a second player exists; online eligibility now rejects two-player plays with `two-player` rather than ranking half of the source chart or merging both players into one score. No new multiplayer scoreboard is introduced.
 
 ## Consequences
 

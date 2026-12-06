@@ -3,7 +3,7 @@ import { summarizeBrowserCompat, type BrowserCompatReport } from '@be-music/play
 import { playerText } from './player-copy.ts';
 
 /**
- * Renders the browser-compatibility check, folded inside the drop card under the Leaderboard row. Feature support
+ * Renders the browser-compatibility check, folded inside the drop card under the Scoreboard row. Feature support
  * doesn't change at runtime so this is a one-shot side-effect — call once at boot and the DOM stays in sync for the
  * session.
  *

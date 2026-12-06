@@ -3,7 +3,7 @@
  * readiness badge in the drop card so a user on an old browser sees *why* the player can't start instead of getting an
  * opaque WebGL / AudioContext error mid-load.
  *
- * The detection lives in `player-web` (not the player) so any host shell — the player, a future hosted build, an embedded
+ * The detection lives in `player-browser` (not the player) so any host shell — the player, a future hosted build, an embedded
  * iframe — gets the same readiness verdict from a single source of truth as the actual runtime feature usage.
  */
 
@@ -127,7 +127,7 @@ export function checkBrowserCompat(): BrowserCompatReport {
       label: 'Web Crypto',
       required: false,
       supported: detectWebCrypto(),
-      note: 'Chart hashes that key records, replays and the Leaderboard',
+      note: 'Chart hashes that key records, replays and the Scoreboard',
     },
     {
       id: 'indexed-db',
@@ -141,7 +141,7 @@ export function checkBrowserCompat(): BrowserCompatReport {
       label: 'Compression Streams',
       required: false,
       supported: detectCompressionStreams(),
-      note: 'Leaderboard uploads and replay slots',
+      note: 'Scoreboard uploads and replay slots',
     },
     {
       id: 'service-worker',

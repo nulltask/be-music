@@ -12,11 +12,21 @@ async function shellHTML(): Promise<string> {
     .replace(/\s+>/g, '>');
 }
 
+/** The page without stubbed build globals, rendered once for the tests that read it as it is. */
+let plainShellHTML: Promise<string> | undefined;
+const plainShell = (): Promise<string> => (plainShellHTML ??= shellHTML());
+
+/**
+ * Each render imports the page's whole template graph afresh (`vi.resetModules`), seconds of work that a loaded machine
+ * stretches past the default timeout.
+ */
+const TEMPLATE_IMPORT_TIMEOUT = { timeout: 30_000 };
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
-test('shows fixed build metadata in the page footer and the help overlay', async () => {
+test('shows fixed build metadata in the page footer and the help overlay', TEMPLATE_IMPORT_TIMEOUT, async () => {
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
   const pageHTML = await shellHTML();
@@ -29,7 +39,7 @@ test('shows fixed build metadata in the page footer and the help overlay', async
   expect(footer).not.toContain('>Play</a>');
   expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
   expect(footer).toContain('href="https://be-music.app/account">Accounts</a>');
-  expect(footer).toContain('href="https://leaderboard.be-music.app/">Leaderboard</a>');
+  expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
   expect(footer).toContain('© 2026 nulltask · MIT License');
   // Build line on the left, service links in the centre, copyright on the right.
   expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
@@ -38,7 +48,7 @@ test('shows fixed build metadata in the page footer and the help overlay', async
   expect(footer).not.toContain('data-public-beta-notice');
   const dropCard = pageHTML.slice(
     pageHTML.indexOf('class="card drop-card'),
-    pageHTML.indexOf('id="leaderboard-sign-in"'),
+    pageHTML.indexOf('id="scoreboard-sign-in"'),
   );
   expect(dropCard).toContain(
     '<p data-public-beta-notice="en" lang="en">Public Beta. Data may be deleted without notice.</p>',
@@ -83,8 +93,8 @@ test('shows fixed build metadata in the page footer and the help overlay', async
   expect((pageHTML + header).match(/<span class="badge/g)).toHaveLength(2);
 });
 
-test('uses chart and replay vocabulary in bilingual help', async () => {
-  const pageHTML = await shellHTML();
+test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const pageHTML = await plainShell();
   expect(pageHTML).toContain('Loading charts');
   expect(pageHTML).toContain('Chart select');
   expect(pageHTML).toContain('譜面の読み込み');
@@ -100,8 +110,8 @@ test('uses chart and replay vocabulary in bilingual help', async () => {
   expect(pageHTML).not.toContain('ベータ版');
 });
 
-test('builds Help as a Basecoat dialog with Basecoat tabs', async () => {
-  const pageHTML = await shellHTML();
+test('builds Help as a Basecoat dialog with Basecoat tabs', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const pageHTML = await plainShell();
   const help = pageHTML.slice(
     pageHTML.indexOf('<dialog class="dialog help-dialog" id="help-modal"'),
     pageHTML.indexOf('</dialog>', pageHTML.indexOf('id="help-modal"')),

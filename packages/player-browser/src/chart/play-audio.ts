@@ -21,11 +21,10 @@ import {
   type TempoPitchMode,
   type TimeStretchAlgorithm,
 } from '../runtime/play-tempo.ts';
-import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
+import type { ChartSampleCache } from '../runtime/chart-sample-cache.ts';
 import { decodedSampleKey } from '../runtime/web-audio-session.ts';
 import { prepareWAVPlaybackBuffer, readNativeAudioSampleRate } from '../runtime/wav-playback.ts';
 import { logger } from '../logger.ts';
-import { applyChartPeakGain } from './peak-gain.ts';
 
 const log = logger('play-audio');
 
@@ -67,11 +66,6 @@ export interface LoadPlaySamplesOptions {
   onDecodeProgress?: (fraction: number) => void;
   /** Fraction of keep-pitch time stretching completed. */
   onStretchProgress?: (fraction: number) => void;
-  /**
-   * Scale every decoded sample by one gain so the loudest peak sits near −3 dBFS. Off unless the host asks: charts
-   * keep the level they were authored at.
-   */
-  peakGain?: boolean;
   /**
    * The part of the chart the play sounds, as a PRACTICE play of picked bars has it: only the samples it can sound are
    * decoded ({@link resolvePlayWindowSamples}). Absent decodes every sample the chart plays.
@@ -272,17 +266,6 @@ export async function loadPlaySamples(options: LoadPlaySamplesOptions): Promise<
       stretched = true;
     }
   }
-  // After stretch, so a keep-pitch resample's new peak is what the gain sees. `#VOLWAV` still applies at playback.
-  if (options.peakGain === true && !isCancelled()) {
-    // The gain scales in place, so a cached decode the play would scale is copied first.
-    if (lease !== undefined) copyCachedBuffers(audioContext, samples, new Set(Object.values(stretchResources)), lease);
-    const audibleBuffers = new Set(
-      Object.values(stretchResources)
-        .map((key) => samples.get(key))
-        .filter((buffer): buffer is AudioBuffer => buffer !== undefined),
-    );
-    applyChartPeakGain(audibleBuffers);
-  }
   return stretched;
 }
 
@@ -307,27 +290,4 @@ function resolveWindowSamplePaths(
   const paths = new Map<string, number | undefined>(before);
   for (const path of always) paths.set(path, undefined);
   return paths;
-}
-
-/** Replaces each of `keys`' buffers that `lease` holds with a copy of it in `samples`, one copy per buffer. */
-function copyCachedBuffers(
-  context: BaseAudioContext,
-  samples: Map<string, AudioBuffer>,
-  keys: ReadonlySet<string>,
-  lease: ChartSampleLease,
-): void {
-  const copies = new Map<AudioBuffer, AudioBuffer>();
-  for (const key of keys) {
-    const buffer = samples.get(key);
-    if (buffer === undefined || !lease.holds(buffer)) continue;
-    let copy = copies.get(buffer);
-    if (copy === undefined) {
-      copy = context.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
-      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-        copy.copyToChannel(buffer.getChannelData(channel), channel);
-      }
-      copies.set(buffer, copy);
-    }
-    samples.set(key, copy);
-  }
 }

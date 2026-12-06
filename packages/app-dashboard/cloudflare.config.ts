@@ -37,14 +37,14 @@ export default defineConfig(({ mode }) => {
         BLOBS: bindings.r2({ name: `accounts${suffix}` }),
         AUTH_ORIGIN: bindings.text(`https://${site}`),
         PASSKEY_RP_ID: bindings.text(site),
-        API_AUDIENCE: bindings.text(`https://leaderboard.${site}`),
+        API_AUDIENCE: bindings.text(`https://scoreboard.${site}`),
         OIDC_CLIENTS: bindings.text(
           JSON.stringify(
-            Object.fromEntries(['play', 'leaderboard', 'donate'].map((name) => [name, `https://${name}.${site}`])),
+            Object.fromEntries(['play', 'scoreboard', 'donate'].map((name) => [name, `https://${name}.${site}`])),
           ),
         ),
         PLAY_ORIGIN: bindings.text(`https://play.${site}/`),
-        LEADERBOARD_ORIGIN: bindings.text(`https://leaderboard.${site}/`),
+        SCOREBOARD_ORIGIN: bindings.text(`https://scoreboard.${site}/`),
         DONATE_ORIGIN: bindings.text(`https://donate.${site}/`),
         BETTER_AUTH_SECRET: bindings.secret(),
         DISCORD_CLIENT_ID: bindings.secret(),

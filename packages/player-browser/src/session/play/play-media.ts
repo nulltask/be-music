@@ -24,6 +24,7 @@ import { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -47,7 +48,11 @@ export interface PlayMediaContext {
       | 'audioCompressor'
       | 'audioCompressorMode'
       | 'audioCompressorStages'
-      | 'peakGain'
+      | 'audioOutputBuffer'
+      | 'loudnessNormalization'
+      | 'loudnessOffsetDb'
+      | 'loudnessAnalysisWaitMs'
+      | 'onLoudnessAnalysis'
       | 'tempoPitchMode'
       | 'tempoStretchAlgorithm'
       | 'nonstop'
@@ -77,6 +82,7 @@ export interface PlayMediaContext {
   /** The play's graph as the host's audio service opened it (`options.audio`); undefined when the play made its own. */
   playAudio: PlayAudioHandle | undefined;
   audioCompressorMode: CompressorMode;
+  readonly audioCompressorEngine: CompressorEngine;
   readonly audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
   readonly audioVolumes: Record<AudioBusChannel, number>;
   webAudioSession: WebAudioSession | undefined;
@@ -146,24 +152,28 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
   // (`openPlayGraph`, ADR 0007), which taps the bus for the analyser and owns the context's teardown.
   const busOptions = {
     initialStages: ctx.options.audioCompressorStages,
+    initialEngine: ctx.audioCompressorEngine,
     initialVolumes: ctx.audioVolumes,
     initialCompressorParams: ctx.audioCompressorParams,
   };
   const audio = ctx.options.audio;
+  const outputBuffer = ctx.options.audioOutputBuffer;
   if (audio !== undefined) {
-    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx });
+    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx, outputBuffer });
     ctx.playAudio = handle;
     ctx.audioContext = handle.audioContext;
     ctx.audioBus = handle.audioBus;
     ctx.audioAnalyzer = handle.analyzer;
   } else {
-    const graph = createPlayAudioGraph(chart, initialMode, busOptions);
+    const graph = createPlayAudioGraph(chart, initialMode, busOptions, { outputBuffer });
     ctx.audioContext = graph.audioContext;
     ctx.audioBus = graph.audioBus;
     // Audio-reactive skins read the post-mix signal from the bus's analysis tap.
     ctx.audioAnalyzer = new AudioAnalyzer(ctx.audioContext);
     ctx.audioBus.outputNode.connect(ctx.audioAnalyzer.input);
   }
+  // No normalization until the play's own analysis settles a gain (`play-loudness.ts`).
+  ctx.audioBus.setNormalizationGain(1);
   return true;
 }
 
@@ -197,10 +207,12 @@ export async function decodePlayAudio(
       isCancelled: () => ctx.disposed,
       onDecodeProgress,
       onStretchProgress,
-      ...(ctx.options.peakGain === true ? { peakGain: true } : {}),
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
+  // The compressors' engine is in place before the chart starts, so the delay of the sound never changes mid-play. The
+  // worklet module loads while the samples decode; this only waits when it is slower.
+  await ctx.audioBus?.ready;
   // GUIDE SE: the sound set's judgment sounds. A SILENT play has no sound of its own, so none of these either.
   const guideSounds = silent
     ? new Map<GuideSound, AudioBuffer>()
@@ -240,7 +252,9 @@ export async function decodePlayAudio(
  * first round starts to its end, rest bars and long notes kept from before included; `undefined` for any other play,
  * which decodes every sample.
  */
-function practiceSampleWindow(ctx: PlayMediaContext): { window: PlaySampleWindow } | undefined {
+export function practiceSampleWindow(
+  ctx: Pick<PlayMediaContext, 'options' | 'preparedChart'>,
+): { window: PlaySampleWindow } | undefined {
   const prepared = ctx.preparedChart;
   const range = ctx.options.practiceRange;
   if (ctx.options.replay !== undefined || range?.endMs === undefined || prepared === undefined) return undefined;
