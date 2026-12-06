@@ -25,6 +25,9 @@ export default defineConfig(({ mode }) => {
       // Version preview URLs would bypass Cloudflare Access on the preview host (docs/services.md section 2.1).
       ...(preview ? { previewUrls: false } : {}),
       observability: { enabled: true },
+      // Run next to D1, as the Scoreboard does: Accounts reads the database on every sign-in, session and token check.
+      // Both databases' primaries are in Tokyo (`served_by_colo: NRT` in D1's query metadata).
+      placement: { region: 'aws:ap-northeast-1' },
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
         BUILD_REVISION: bindings.text(buildInfo.revision),
