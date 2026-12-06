@@ -48,6 +48,25 @@ export const CS_GAMEPAD_BUTTON_CHANNELS: Readonly<Record<number, string>> = {
   7: '6', // R2: turntable, counter-clockwise
 };
 
+/** An IIDX arcade controller: buttons 0-6 as the keys, and 17 / 18 standing for the turntable axis turned up / down. */
+const ARCADE_GAMEPAD_BUTTON_CHANNELS: Readonly<Record<number, string>> = {
+  0: '1',
+  1: '2',
+  2: '3',
+  3: '4',
+  4: '5',
+  5: '8',
+  6: '9',
+  17: '6',
+  18: '6',
+};
+
+/** Each layout's buttons and channels in button order, read once: the pads are polled every few milliseconds. */
+const gamepadButtonEntries = (channels: Readonly<Record<number, string>>): readonly (readonly [number, string])[] =>
+  Object.entries(channels).map(([index, channel]) => [Number(index), channel] as const);
+const ARCADE_GAMEPAD_BUTTONS = gamepadButtonEntries(ARCADE_GAMEPAD_BUTTON_CHANNELS);
+const CS_GAMEPAD_BUTTONS = gamepadButtonEntries(CS_GAMEPAD_BUTTON_CHANNELS);
+
 const rawGamepadEvents = ['gamepadrawinputchanged', 'gamepadrawinputchange', 'rawgamepadinputchange'] as const;
 const gamepadPollIntervalMs = 4;
 const gamepadPressThreshold = 0.5;
@@ -76,7 +95,6 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
   const latestGamepadSample = new Map<number, Gamepad>();
   const scratchByPad = new Map<number, ArcadeScratchState>();
   const padSlots: [number | undefined, number | undefined] = [undefined, undefined];
-  const arcadeButtonChannels = ['1', '2', '3', '4', '5', '8', '9'];
   const gamepadButtons = new Map<
     string,
     {
@@ -208,11 +226,9 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       const scratch = arcade ? sampleArcadeScratch(pad.axes[0]!, nowMs, scratchByPad.get(pad.index)) : undefined;
       if (scratch !== undefined) scratchByPad.set(pad.index, scratch);
       else scratchByPad.delete(pad.index);
-      const channels = arcade ? { ...arcadeButtonChannels, 17: '6', 18: '6' } : CS_GAMEPAD_BUTTON_CHANNELS;
       const buttonPressed = (button: GamepadButton | undefined): boolean =>
         button !== undefined && (button.pressed || button.value >= gamepadPressThreshold);
-      for (const [buttonIndexText, channelSuffix] of Object.entries(channels)) {
-        const buttonIndex = Number(buttonIndexText);
+      for (const [buttonIndex, channelSuffix] of arcade ? ARCADE_GAMEPAD_BUTTONS : CS_GAMEPAD_BUTTONS) {
         const isDpad = !arcade && buttonIndex === 12;
         const isAxis = arcade && buttonIndex >= 17;
         const scratchDirection =
