@@ -1,0 +1,15 @@
+{
+  "name": "@be-music/registry-schema",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BMS Package Manifest and BMS Library Catalog types, validator, JSON Schema and digest for the Be-Music Registry",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@be-music/shared-utils": "workspace:*",
+    "@valibot/to-json-schema": "^1.8.0",
+    "valibot": "^1.5.0"
+  }
+}
