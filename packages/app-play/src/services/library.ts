@@ -2,6 +2,7 @@
 // the course folders matched against them: course files, difficulty tables (by URL or a dropped `header.json`) and
 // the player's own courses. A drop's theme files go to the theme loaders, its replays to the replay.
 
+import { computeChartFingerprint } from '@be-music/chart-model';
 import { logger } from '@be-music/player-browser';
 import {
   BrowserChartCollectionStore,
@@ -76,6 +77,7 @@ import {
   type BemuseServerFiles,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
+import { readRegistryReleaseFiles, releaseFingerprintMismatches } from './registry-releases.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -144,6 +146,17 @@ export interface LibraryLoadOrigin {
   readonly readAuxiliaryAfter?: Promise<void>;
   /** The load's charts are in the library: after the first load, and after each time they are read again. */
   readonly onLoaded?: () => void;
+}
+
+function chartFingerprintOrUndefined(chart: {
+  chart: Parameters<typeof computeChartFingerprint>[0];
+  chartPath: string;
+}): string | undefined {
+  try {
+    return computeChartFingerprint(chart.chart, { chartPath: chart.chartPath });
+  } catch {
+    return undefined;
+  }
 }
 
 function isReplayFile(file: BrowserDroppedFile): boolean {
@@ -301,6 +314,7 @@ export class LibraryService {
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
+      if (mediaParams.releaseURL) await this.loadRegistryRelease(mediaParams.releaseURL);
       const startedAt = Date.now();
       await Promise.all([
         ...bemuseServers.map((url) =>
@@ -912,6 +926,45 @@ export class LibraryService {
       const message = error instanceof Error ? error.message : String(error);
       dropLog.error('URL auto-load failed', error);
       this.setStatus(`URL load failed: ${message}`);
+    } finally {
+      hideLoadingOverlay(this.elements);
+      if (leftSelect && this.showing() === undefined) await this.showSelect();
+    }
+  }
+
+  /**
+   * Loads a Be-Music Registry release from its manifest URL (`?release=`): the profile this player supports, with every
+   * file checked against the manifest's hashes (`readRegistryReleaseFiles`). A chart whose chart fingerprint differs
+   * from the manifest's still plays; the log says so, since its records would not meet the publisher's rankings.
+   */
+  public async loadRegistryRelease(manifestURL: string): Promise<void> {
+    showLoadingOverlay(this.elements);
+    const leftSelect = await this.leaveSelect();
+    try {
+      this.setStatus('Fetching release…');
+      const release = await readRegistryReleaseFiles(manifestURL);
+      for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
+      for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
+      if (release.files.length === 0) {
+        this.setStatus('The release has no charts Be-Music can play');
+        return;
+      }
+      dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
+      await this.loadCharts(release.files);
+      const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
+      const loaded = this.collection.charts
+        .filter((chart) => sourceIds.has(chart.sourceId))
+        .map((chart) => ({ chartPath: chart.chartPath, fingerprint: chartFingerprintOrUndefined(chart) }));
+      for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
+        dropLog.warn(
+          `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
+        );
+      }
+      await this.showSelect();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dropLog.error('Registry release load failed', error);
+      this.setStatus(`Release load failed: ${message}`);
     } finally {
       hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();

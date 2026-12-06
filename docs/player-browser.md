@@ -290,6 +290,18 @@ flowchart TD
 
 Gameplay and select previews try the next distinct audio asset when reading or decoding a codec candidate fails. The existing order stays Opus → Ogg → MP3 → WAV → M4A → the declared path; folder lookup, case-insensitive matching and `#PATH_WAV` still apply. A cancelled or superseded load stops before the next attempt. NONSTOP sources retain each stage's candidate chain in `BrowserAssetSource.audioFallbacks`, keyed by its stitched resource path, so failed codecs can still fall back across original stage folders. Decoded samples remain keyed by the chart's declared resource name.
 
+### Be-Music Registry releases
+
+A `?release=<manifest URL>` link loads one Be-Music Registry release ([Registry specification](./registry-spec.md) §4), the way `?music=` loads an archive (`services/registry-releases.ts`):
+
+- The manifest is validated with `@be-music/registry-schema` before anything else is fetched. A refused manifest stops the load and the status line names its issue codes.
+- The player takes the first optimized profile whose capabilities it supports, else the original one. When none is supported, the status line says which capabilities each profile needs.
+- The release becomes a folder under `Be-Music Registry`. Its charts are fetched as it loads, its assets as a play opens them. A bundle slice is read with a `Range` request; a server that ignores the range sends the whole bundle, which serves the release's other slices.
+- Every file's size and SHA-256, and a chart's MD5, must match the manifest. A chart that does not is left out and logged; an asset that does not fails to open.
+- After the charts load, their chart fingerprints are compared with the manifest's. A mismatch only logs a warning: the bytes are the published ones, but this player reads them differently, so their records would not meet the publisher's rankings.
+
+The release is not kept between visits and is not added to the Options library yet; subscriptions come with the Library (spec §12 step 6).
+
 ## Courses and dan certification
 
 Courses play through the same select → play → result scenes. See [Courses and dan certification](./course.md) for the rules.
