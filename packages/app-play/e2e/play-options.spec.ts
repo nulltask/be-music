@@ -473,7 +473,10 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   });
 }
 
-test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and is kept', async ({ player }) => {
+test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and is kept', async ({
+  player,
+  browser,
+}) => {
   await player.open();
   // Twelve notes, half a second apart from 2 s.
   await player.dropText(
@@ -489,6 +492,20 @@ test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and
     ),
   ).toBe('LR2-ON');
   await player.cursorTo((bar) => bar.title === 'LR2 auto timing', 'LR2 auto-timing chart');
+  const tracePath = test.info().outputPath('chrome-trace.json');
+  await browser.startTracing(player.page, {
+    path: tracePath,
+    categories: [
+      'devtools.timeline',
+      'disabled-by-default-devtools.timeline',
+      'disabled-by-default-devtools.timeline.frame',
+      'v8.execute',
+      'disabled-by-default-v8.cpu_profiler',
+      'blink.user_timing',
+      'gpu',
+      'toplevel',
+    ],
+  });
   await player.key('Enter');
   // Press every note 20 ms late.
   const log = await player.keyAtSeconds(
@@ -496,6 +513,8 @@ test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and
     'KeyZ',
   );
   await test.info().attach('presses.json', { body: JSON.stringify(log), contentType: 'application/json' });
+  await browser.stopTracing();
+  await test.info().attach('chrome-trace.json', { path: tracePath, contentType: 'application/json' });
   await player.waitForResult(0);
   const replay = await player.lastReplay();
   await test.info().attach('replay.json', { body: JSON.stringify(replay), contentType: 'application/json' });
