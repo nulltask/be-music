@@ -1,4 +1,4 @@
-import { cloudflareAccountId } from './env.ts';
+import { cloudflareAccountId, serviceHosts } from './env.ts';
 import {
   parseAllowedEmails,
   PREVIEW_ACCESS_APP_NAME,
@@ -11,12 +11,16 @@ import {
  * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts).
  * Without `--apply` it only prints what it would send. Running it again updates the same policy and application.
  *
- * Needs `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
+ * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
  * Identity Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS`, from the environment or `.env.cloudflare`. The
  * GitHub identity provider must already exist in Zero Trust (Settings → Authentication).
  */
 const apply = process.argv.includes('--apply');
 const accountId = cloudflareAccountId();
+const { customDomains, hosts } = serviceHosts(true);
+// Access protects the preview's custom domains; on workers.dev each Worker turns on Access in its own settings instead.
+if (!customDomains) throw new Error('Cloudflare Access here covers a custom domain: set SITE_DOMAIN.');
+const previewSite = hosts.dashboard;
 const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
 if (!accountId || !token) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.');
 const emails = parseAllowedEmails(process.env.ACCESS_ALLOWED_EMAILS);
@@ -70,6 +74,6 @@ const apps = await api<Named[]>('GET', '/apps');
 await upsert(
   '/apps',
   apps.find((app) => app.name === PREVIEW_ACCESS_APP_NAME),
-  previewAccessApplication(policyId, github.id),
+  previewAccessApplication(previewSite, policyId, github.id),
 );
 if (!apply) console.log('Nothing was changed. Run again with --apply to send it.');
