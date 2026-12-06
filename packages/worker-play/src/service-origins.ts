@@ -1,0 +1,33 @@
+import { SERVICE_ORIGINS_META_NAME, serviceOriginsMetaContent } from '@be-music/app-play/service-origins';
+
+/** The bindings (cloudflare.config.ts) that name each service's public origin. */
+export interface ServiceOriginBindings {
+  /** The issuer, `https://<dashboard host>/api/auth`: Accounts runs in the Dashboard Worker. */
+  AUTH_ISSUER: string;
+  PUBLIC_ORIGIN: string;
+  /** The Scoreboard's public origin, which is also its API's audience. */
+  API_AUDIENCE: string;
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
+
+function originOf(value: string): string | undefined {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The `<meta>` element that tells the player page its sibling services (`@be-music/app-play/service-origins`). The
+ * built page cannot know them, and a workers.dev deployment shares no parent domain to derive them from.
+ */
+export function serviceOriginsMetaHTML(env: ServiceOriginBindings): string {
+  const content = serviceOriginsMetaContent({
+    dashboard: originOf(env.AUTH_ISSUER),
+    play: originOf(env.PUBLIC_ORIGIN),
+    scoreboard: originOf(env.API_AUDIENCE),
+  });
+  return `<meta name="${SERVICE_ORIGINS_META_NAME}" content="${content.replace(/[&"<>]/g, (c) => ESCAPES[c] ?? c)}">`;
+}

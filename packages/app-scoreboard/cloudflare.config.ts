@@ -1,4 +1,4 @@
-import { cloudflareAccountId, d1DatabaseId } from '../../scripts/cloudflare/env.ts';
+import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { bindings, defineConfig, triggers } from 'cf/config';
 
@@ -13,12 +13,14 @@ export default defineConfig(({ mode }) => {
   const buildInfo = getBuildInfo(import.meta.dirname);
   const preview = mode === 'preview';
   const suffix = preview ? '-preview' : '';
-  // `be-music.app` for production, `preview.be-music.app` for the preview.
-  const site = preview ? 'preview.be-music.app' : 'be-music.app';
+  // Each service's host: on `SITE_DOMAIN` (`be-music.app` for the official deployment) or on workers.dev
+  // (`WORKERS_DEV_SUBDOMAIN`), scripts/cloudflare/env.ts.
+  const { customDomains, hosts } = serviceHosts(preview);
+  const placement = workerPlacement();
   // Created with `cf d1 create` (primary location APAC).
   const databaseId = d1DatabaseId(preview ? 'SCOREBOARD_D1_PREVIEW_ID' : 'SCOREBOARD_D1_PRODUCTION_ID');
   return {
-    // The Be-Music Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
+    // The operator's Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
     accountId: cloudflareAccountId(),
     worker: {
       name: `scoreboard${suffix}`,
@@ -26,15 +28,16 @@ export default defineConfig(({ mode }) => {
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       // Bundled by Vite+ (`build:worker`, vite.worker.config.ts) from src/index.ts.
       entrypoint: './dist/worker.js',
-      domains: [`scoreboard.${site}`],
-      workersDev: false,
+      domains: customDomains ? [hosts.scoreboard] : [],
+      workersDev: !customDomains,
       previewUrls: false,
       observability: { enabled: true },
       // Run next to D1 rather than next to the visitor: a page makes several queries, each a round trip to the
-      // database, while the other Workers reach this one once per request through a Service Binding. Both databases'
-      // primaries are in Tokyo (`served_by_colo: NRT` in D1's query metadata), so the Worker is pinned to the cloud
-      // region there; Smart Placement alone never moved it at this traffic.
-      placement: { region: 'aws:ap-northeast-1' },
+      // database, while the other Workers reach this one once per request through a Service Binding. Pin it to the cloud
+      // region of the databases' primaries with `WORKER_PLACEMENT_REGION` (`served_by_colo` in D1's query metadata
+      // tells where they are; the official deployment's are in Tokyo, `aws:ap-northeast-1`). Smart Placement alone
+      // never moved it at this traffic.
+      ...(placement ? { placement } : {}),
       // Hourly: ask BMS Search which work new and stale charts belong to (src/chartsets/refresh.ts).
       triggers: [triggers.scheduled({ schedule: '17 * * * *' })],
       env: {
@@ -48,10 +51,12 @@ export default defineConfig(({ mode }) => {
         // Accounts runs in the Dashboard Worker (ADR 0039). Sign-in and token verification reach the issuer through it,
         // not the public network, so they work while the preview hosts are behind Cloudflare Access.
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
-        AUTH_ISSUER: bindings.text(`https://${site}/api/auth`),
-        PUBLIC_ORIGIN: bindings.text(`https://scoreboard.${site}`),
+        AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
+        PUBLIC_ORIGIN: bindings.text(`https://${hosts.scoreboard}`),
         OIDC_CLIENT_ID: bindings.text('scoreboard'),
-        API_AUDIENCE: bindings.text(`https://scoreboard.${site}`),
+        API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
+        // The header's Play link and the footer. On workers.dev the hosts share no parent domain to derive it from.
+        PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
         SESSION_SECRET: bindings.secret(),
       },
     },
