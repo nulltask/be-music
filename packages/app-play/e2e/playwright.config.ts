@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
@@ -7,7 +8,8 @@ import { defineConfig } from '@playwright/test';
  * port, the checklist fixtures (charts, course files, minimal LR2 / beatoraja skins) are written to a temp dir by the
  * global setup, and the specs drive the player through synthetic drops and keys, asserting on `window.__beMusicTest`.
  *
- * `pnpm run test:e2e` runs it; `E2E_PORT` pins the port and `E2E_WORKERS` the parallelism.
+ * `pnpm run test:e2e` runs it; `E2E_PORT` pins the port and `E2E_WORKERS` the parallelism (default 1). Off CI the
+ * parallelism is capped by the machine's memory, since every worker runs its own Chromium playing charts in real time.
  */
 
 const playerDir = resolve(import.meta.dirname, '..');
@@ -27,6 +29,10 @@ function freePort(): string {
 process.env.E2E_PORT ??= freePort();
 const port = Number(process.env.E2E_PORT);
 
+const memoryGiB = totalmem() / 1024 ** 3;
+const maxLocalWorkers = memoryGiB <= 8 ? 1 : memoryGiB <= 16 ? 2 : memoryGiB <= 32 ? 4 : 8;
+const requestedWorkers = Math.max(1, Number.parseInt(process.env.E2E_WORKERS ?? '1', 10) || 1);
+
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
@@ -36,7 +42,7 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 30_000 },
   fullyParallel: true,
-  workers: Number(process.env.E2E_WORKERS ?? 4),
+  workers: process.env.CI === 'true' ? requestedWorkers : Math.min(requestedWorkers, maxLocalWorkers),
   forbidOnly: process.env.CI === 'true',
   // On CI a failed test runs once more: one that passes then is reported as flaky instead of failing the run, and the
   // report keeps the failed attempt's trace.
