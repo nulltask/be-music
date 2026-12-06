@@ -8,7 +8,7 @@ import {
 import type { PageContent } from './template.ts';
 import { html, nothing, unsafeHTML, renderHTML } from '@be-music/service-web-theme/server';
 import { serviceFooterTemplate } from '@be-music/service-web-theme/server';
-import { SERVICE_FOOTER_NAV_CLASS, type BuildInfo } from '@be-music/service-web-theme';
+import { SERVICE_FOOTER_NAV_CLASS, type BuildInfo, type ServiceName } from '@be-music/service-web-theme';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { RULESET_LABELS } from './format.ts';
 import { LOCALE_NAMES, LOCALES, messagesFor, type Locale, type Messages } from './i18n/index.ts';
@@ -150,6 +150,8 @@ export interface PageMeta {
   locale: Locale;
   /** The signed-in player, or null. */
   viewer: Viewer | null;
+  /** The services' origins the deployment configures (`configuredServiceOrigins`); the rest follow this page's host. */
+  services?: Partial<Record<ServiceName, string>>;
   /** The picture link previews show (a path on this site); the site's default card when absent. */
   image?: { path: string; alt: string };
   /** Keeps search engines from indexing the page (a chart not listed yet). */
@@ -510,7 +512,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
             >${AccountMenu({ viewer: props.meta.viewer }, t)}<a
               class="btn"
               data-size="sm"
-              href=${playerAppHref(props.meta.url) ?? nothing}
+              href=${props.meta.services?.play ?? playerAppHref(props.meta.url)}
               title=${t.nav.playTitle ?? nothing}
               aria-label=${t.nav.play ?? nothing}
               >${Icon({ svg: Play })}<span class="hidden md:inline">${t.nav.play}</span></a
@@ -537,6 +539,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
       ${serviceFooterTemplate({
         current: 'scoreboard',
         hostname: new URL(props.meta.url).hostname,
+        origins: props.meta.services,
         navLabel: props.meta.locale === 'ja' ? 'サービス' : 'Services',
         siteHTML: renderHTML(scoreboardSiteFooter(t)),
         copyright: t.footer.copyright,
