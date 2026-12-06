@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { test as base, type Page } from '@playwright/test';
+import { test as base, type BrowserContext, type Page } from '@playwright/test';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { TestHookBar, TestHookState } from '../src/test-hook.ts';
 
@@ -203,6 +203,61 @@ export class Player {
         window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }));
       },
       { code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
+   * Presses `code` twice in the page, 30 ms apart, for a double press: two `key` calls are two round trips to the page,
+   * which a slow runner can space past the player's double-press window. The gap keeps the second press's `timeStamp`
+   * later than the first's however coarse the clock is.
+   */
+  async keyTwice(code: string): Promise<void> {
+    await this.page.evaluate(
+      async ({ code, key }) => {
+        for (let i = 0; i < 2; i++) {
+          if (i > 0) await new Promise((resolve) => setTimeout(resolve, 30));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }));
+        }
+      },
+      { code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
+   * Presses `code` at each chart time in `seconds` (ascending), timed in the page between frames. The play's clock
+   * reaches the test hook once a frame, which a runner without a GPU draws a few times a second, so a press on the first
+   * frame past a time can land hundreds of milliseconds late. Each press instead fires from a short timer, at the chart
+   * time extrapolated from the freshest frame seen (the one with the least lag between its clock and `performance.now()`)
+   * and stamped when it fires, as the player reads `KeyboardEvent.timeStamp`.
+   */
+  async keyAtSeconds(seconds: readonly number[], code: string): Promise<void> {
+    await this.page.evaluate(
+      ({ seconds, code, key }) =>
+        new Promise<void>((resolve) => {
+          // `performance.now()` minus the chart clock, sampled when the clock has just moved, over the last second.
+          let samples: { at: number; offsetMs: number }[] = [];
+          let last: number | undefined;
+          let next = 0;
+          const poll = (): void => {
+            const now = performance.now();
+            const played = window.__beMusicTest?.state().play?.seconds;
+            if (played !== undefined && played > 0 && played !== last)
+              samples.push({ at: now, offsetMs: now - played * 1_000 });
+            last = played;
+            samples = samples.filter((sample) => now - sample.at <= 1_000);
+            const offsetMs = Math.min(...samples.map((sample) => sample.offsetMs));
+            while (next < seconds.length && Number.isFinite(offsetMs) && now - offsetMs >= seconds[next]! * 1_000) {
+              for (const type of ['keydown', 'keyup'])
+                window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
+              next += 1;
+            }
+            if (next < seconds.length) setTimeout(poll, 1);
+            else resolve();
+          };
+          poll();
+        }),
+      { seconds, code, key: KEY_OF_CODE[code] ?? code },
     );
   }
 
@@ -491,8 +546,35 @@ export class Player {
   }
 }
 
-/** Playwright's `test` with a `player` fixture that has the player open, the fixture library not yet dropped. */
+/** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+
+/**
+ * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's
+ * routes come before its context's, so a spec still mocks a server with `page.route`. Returns the URLs it answered.
+ */
+export async function blockExternalHosts(context: BrowserContext): Promise<readonly string[]> {
+  const blocked: string[] = [];
+  await context.route(
+    (url) => (url.protocol === 'http:' || url.protocol === 'https:') && !ALLOWED_HOSTS.has(url.hostname),
+    (route) => {
+      blocked.push(route.request().url());
+      return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+    },
+  );
+  return blocked;
+}
+
+/**
+ * Playwright's `test` with external hosts blocked (`blockExternalHosts`) and a `player` fixture that has the player open,
+ * the fixture library not yet dropped.
+ */
 export const test = base.extend<{ player: Player }>({
+  context: async ({ context }, use, info) => {
+    const blocked = await blockExternalHosts(context);
+    await use(context);
+    for (const url of new Set(blocked)) info.annotations.push({ type: 'blocked external request', description: url });
+  },
   player: async ({ page }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));

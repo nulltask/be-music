@@ -244,10 +244,16 @@ export class WebCodecsCapture {
     this.attachTap();
   }
 
-  /** Encodes the canvas as it is now, stamped with the gameplay clock. Call right after the scene rendered. */
-  public captureFrame(): void {
+  /**
+   * Encodes the canvas as it is now, stamped with the gameplay clock. Call right after the scene rendered. A frame
+   * arriving while the previous one is still encoding is dropped, unless `queue` is set: then it is stamped now and
+   * encoded once the previous one is done (the canvas must hold the same picture by then).
+   */
+  public captureFrame(options: { queue?: boolean } = {}): void {
     const source = this.videoSource;
-    if (!source || this.closed || this.pendingFrame || this.failure !== undefined) return;
+    if (!source || this.closed || this.failure !== undefined) return;
+    const previous = this.pendingFrame;
+    if (previous && !options.queue) return;
     const timestamp = resolveFrameTimestamp(
       this.options.audioContext.currentTime,
       this.originSeconds,
@@ -255,8 +261,8 @@ export class WebCodecsCapture {
     );
     if (timestamp === undefined) return;
     this.lastFrameTimestamp = timestamp;
-    const pending = source
-      .add(timestamp, 1 / this.options.fps)
+    const add = () => source.add(timestamp, 1 / this.options.fps);
+    const pending = (previous ? previous.then(add) : add())
       .catch((error: unknown) => {
         this.failure ??= toError(error);
       })
