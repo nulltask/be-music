@@ -31,10 +31,10 @@ export default defineConfig(({ mode }) => {
       previewUrls: false,
       observability: { enabled: true },
       // Run next to D1 rather than next to the visitor: a page makes several queries, each a round trip to the
-      // database, while the other Workers reach this one once per request through a Service Binding. The production
-      // primary is in Tokyo and the preview's in Hong Kong (`served_by_colo: NRT` / `HKG` in D1's query metadata), so
-      // the Worker is pinned to the cloud region there; Smart Placement alone never moved it at this traffic.
-      placement: { region: preview ? 'aws:ap-east-1' : 'aws:ap-northeast-1' },
+      // database, while the other Workers reach this one once per request through a Service Binding. Both databases'
+      // primaries are in Tokyo (`served_by_colo: NRT` in D1's query metadata), so the Worker is pinned to the cloud
+      // region there; Smart Placement alone never moved it at this traffic.
+      placement: { region: 'aws:ap-northeast-1' },
       // Hourly: ask BMS Search which work new and stale charts belong to (src/chartsets/refresh.ts).
       triggers: [triggers.scheduled({ schedule: '17 * * * *' })],
       env: {
