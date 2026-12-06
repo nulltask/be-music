@@ -1,10 +1,9 @@
 import { bindings, defineConfig } from 'cf/config';
-import { cloudflareAccountId } from '../../scripts/cloudflare/env.ts';
+import { cloudflareAccountId, serviceHosts } from '../../scripts/cloudflare/env.ts';
 
 /**
  * The Player Worker, one configuration per environment (docs/services.md section 2): the default mode is production
- * (`play` on `play.be-music.app`, from `main`), `cf deploy --mode preview` the preview (`play-preview` on
- * `play.preview.be-music.app`, from `devel`). The preview binds the preview Scoreboard, never production data.
+ * (`play`, from `main`), `cf deploy --mode preview` the preview (`play-preview`, from `devel`). The preview binds the preview Scoreboard, never production data.
  * The assets are the SPA `@be-music/app-play` builds; `wrangler.config.ts` points at its `dist`.
  */
 export default defineConfig(({ mode }) => {
@@ -21,18 +20,22 @@ export default defineConfig(({ mode }) => {
   }
   const preview = mode === 'preview';
   const suffix = preview ? '-preview' : '';
+  // Each service's host: on `SITE_DOMAIN` (`be-music.app` for the official deployment) or on workers.dev
+  // (`WORKERS_DEV_SUBDOMAIN`), scripts/cloudflare/env.ts.
+  const { customDomains, hosts } = serviceHosts(preview);
   return {
-    // The Be-Music Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
+    // The operator's Cloudflare account. Pinned, so a session signed in to another account cannot deploy here.
     accountId: cloudflareAccountId(),
     worker: {
       name: `play${suffix}`,
       compatibilityDate: '2026-06-02',
       compatibilityFlags: ['global_fetch_strictly_public'],
       entrypoint: './src/index.ts',
-      domains: [preview ? 'play.preview.be-music.app' : 'play.be-music.app'],
-      // The preview is reached only on its custom domain, behind Cloudflare Access; `workers.dev` and version preview
-      // URLs would bypass it (docs/services.md section 2).
-      ...(preview ? { workersDev: false, previewUrls: false } : {}),
+      domains: customDomains ? [hosts.play] : [],
+      // On a custom domain the preview is reached only there, behind Cloudflare Access; `workers.dev` and version
+      // preview URLs would bypass it (docs/services.md section 2). Without one, workers.dev is the only way in.
+      ...(customDomains ? (preview ? { workersDev: false } : {}) : { workersDev: true }),
+      ...(preview ? { previewUrls: false } : {}),
       observability: { enabled: true },
       // Static Assets host the built SPA; `single-page-application` returns index.html for any unmatched path.
       // All requests pass through the Worker for automatic Accounts SSO. The FFmpeg and URL proxy routes ensure
@@ -44,10 +47,12 @@ export default defineConfig(({ mode }) => {
       },
       env: {
         ASSETS: bindings.assets(),
-        AUTH_ISSUER: bindings.text(`https://${preview ? 'preview.be-music.app' : 'be-music.app'}/api/auth`),
-        PUBLIC_ORIGIN: bindings.text(`https://play.${preview ? 'preview.be-music.app' : 'be-music.app'}`),
+        AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
+        PUBLIC_ORIGIN: bindings.text(`https://${hosts.play}`),
         OIDC_CLIENT_ID: bindings.text('play'),
-        API_AUDIENCE: bindings.text(`https://scoreboard.${preview ? 'preview.be-music.app' : 'be-music.app'}`),
+        API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
+        // Titles the page and the manifest `Be-Music Play (Preview)` on any host (src/app-environment.ts).
+        PLAY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         SESSION_SECRET: bindings.secret(),
         // Holds `ffmpeg-core.wasm` (~31 MB, over the 25 MiB Static Assets per-file limit) and its `ffmpeg-core.js`
         // loader. Upload them with `pnpm cf:r2:push`.

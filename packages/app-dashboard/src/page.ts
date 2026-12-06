@@ -11,6 +11,7 @@ import {
   resolveLocale,
   SERVICE_CSS,
   SERVICE_FOOTER_LINK_CLASS,
+  configuredServiceOrigins,
   serviceOrigins,
   type BuildInfo,
   type Locale,
@@ -87,7 +88,8 @@ export function renderDashboard(input: {
   const footer = serviceFooterTemplate({
     current: 'dashboard',
     hostname: input.hostname,
-    origins: { play: links.play, scoreboard: links.scoreboard },
+    // The Worker's own origin and its configured siblings: a workers.dev deployment shares no parent domain.
+    origins: configuredServiceOrigins({ dashboard: input.requestURL, play: links.play, scoreboard: links.scoreboard }),
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
     siteHTML: renderHTML(html`Be-Music${donate}`),
     buildInfo: input.buildInfo,
