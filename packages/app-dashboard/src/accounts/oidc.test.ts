@@ -264,6 +264,18 @@ describe('Accounts OIDC across unrelated domains', () => {
       .first<{ disabled: number }>();
     expect(row?.disabled).toBe(1);
   });
+  test('moves the API resource to a changed audience', async () => {
+    const next = { ...env, API_AUDIENCE: 'https://api.renamed.org' };
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/login`), next)).status).toBe(200);
+    const resource = await env.DB.prepare('SELECT identifier FROM oauthResource WHERE id = ?')
+      .bind('be-music-api')
+      .first<{ identifier: string }>();
+    expect(resource?.identifier).toBe('https://api.renamed.org');
+    const client = await env.DB.prepare('SELECT resourceId FROM oauthClientResource WHERE clientId = ?')
+      .bind('play')
+      .first<{ resourceId: string }>();
+    expect(client?.resourceId).toBe('https://api.renamed.org');
+  });
 });
 
 describe('Accounts-owned profiles and avatars', () => {

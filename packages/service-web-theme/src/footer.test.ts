@@ -6,6 +6,7 @@ import {
   SERVICE_FOOTER_CLASS,
   SERVICE_FOOTER_COLUMNS_CLASS,
   SERVICE_FOOTER_LINK_CLASS,
+  configuredServiceOrigins,
   serviceOrigins,
   serviceSite,
 } from './footer.ts';
@@ -42,6 +43,44 @@ describe('serviceOrigins', () => {
     });
     expect(serviceOrigins('scoreboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
     expect(serviceOrigins('localhost').dashboard).toBe('https://be-music.app/');
+  });
+});
+
+describe('configuredServiceOrigins', () => {
+  test('links each configured service, with Accounts under the Dashboard', () => {
+    expect(
+      configuredServiceOrigins({
+        dashboard: 'https://dashboard.someone.workers.dev',
+        play: 'https://play.someone.workers.dev/',
+        scoreboard: 'https://scoreboard.someone.workers.dev/api/auth',
+      }),
+    ).toEqual({
+      dashboard: 'https://dashboard.someone.workers.dev/',
+      accounts: 'https://dashboard.someone.workers.dev/account',
+      play: 'https://play.someone.workers.dev/',
+      scoreboard: 'https://scoreboard.someone.workers.dev/',
+    });
+  });
+
+  test('leaves out an empty, malformed or non-web value', () => {
+    expect(configuredServiceOrigins({})).toEqual({});
+    expect(configuredServiceOrigins({ dashboard: ' ', play: 'not a url', scoreboard: 'javascript:alert(1)' })).toEqual(
+      {},
+    );
+  });
+
+  test('wins over the origins derived from the host in the footer', () => {
+    const html = renderServiceFooter({
+      current: 'scoreboard',
+      hostname: 'scoreboard-preview.someone.workers.dev',
+      origins: configuredServiceOrigins({
+        dashboard: 'https://dashboard-preview.someone.workers.dev',
+        play: 'https://play-preview.someone.workers.dev',
+      }),
+    });
+    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/">Dashboard</a>');
+    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/account">Accounts</a>');
+    expect(html).toContain('href="https://play-preview.someone.workers.dev/">Play</a>');
   });
 });
 
