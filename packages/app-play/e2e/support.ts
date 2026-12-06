@@ -207,6 +207,24 @@ export class Player {
   }
 
   /**
+   * Presses `code` twice in the page, 30 ms apart, for a double press: two `key` calls are two round trips to the page,
+   * which a slow runner can space past the player's double-press window. The gap keeps the second press's `timeStamp`
+   * later than the first's however coarse the clock is.
+   */
+  async keyTwice(code: string): Promise<void> {
+    await this.page.evaluate(
+      async ({ code, key }) => {
+        for (let i = 0; i < 2; i++) {
+          if (i > 0) await new Promise((resolve) => setTimeout(resolve, 30));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }));
+        }
+      },
+      { code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
    * Presses `code` on the first frame `predicate` holds for the test hook's state, checked in the page itself: a poll
    * from the runner can land well past that moment on a slow machine (a CI runner draws without a GPU). `predicate`
    * runs in the page, so it reads only its arguments; `arg` carries any value it needs. Returns the state it pressed on.
