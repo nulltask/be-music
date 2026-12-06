@@ -1,4 +1,5 @@
 import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
+import { createOutputLatencySampler, type OutputLatencySampler } from '../../runtime/output-latency.ts';
 import type { BGAOpacityTimelines } from '@be-music/chart-model';
 /**
  * The state of a play the play session works on, apart from what draws it: the chart and its notes, the audio graph,
@@ -36,6 +37,7 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -186,6 +188,13 @@ export class PlaySessionState extends PlayPresentation {
    * (`createAudioClockSmoother`), so the notes move by the frame's own time each frame.
    */
   readonly drawClock = createAudioClockSmoother();
+  /** Output latency readings taken while the play waits to start (`outputLatencyCompensation` `'auto'`). */
+  readonly outputLatencySampler: OutputLatencySampler = createOutputLatencySampler();
+  /**
+   * The output latency (seconds) the play's clocks run behind `audioContext.currentTime`: set as the play starts and
+   * held for the play, 0 with `outputLatencyCompensation` `'off'`.
+   */
+  outputDelaySeconds = 0;
   /** The stage fades and FIT rates of a stitched NONSTOP chart (`options.nonstop`). */
   nonstopMixer: NonstopStageMixer | undefined;
   paused = false;
@@ -216,6 +225,8 @@ export class PlaySessionState extends PlayPresentation {
    * `audioCompressorMode` the constructor / URL flag selected).
    */
   audioCompressorMode: CompressorMode = 'split';
+  /** The compressor engine, seeded from the options and kept across audio-bus rebuilds. */
+  audioCompressorEngine: CompressorEngine = 'low-latency';
   /** Compressor tuning overrides, seeded from the options and kept across audio-bus rebuilds. */
   audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>> = {};
   /** User keysound / BGM bus volumes, seeded from the options and kept across audio-bus rebuilds. */

@@ -29,6 +29,12 @@ const workspacePackages = [
 ] as const;
 
 /**
+ * The longest function body, in lines of code, before lint warns. Long preparation and dispatch functions gather the
+ * bugs a change touches; split one past this into named steps.
+ */
+const MAX_FUNCTION_LINES = 200;
+
+/**
  * Layering (docs/architecture.md): the chart model, the IR, the parser, the engine's core / replay / ruleset code
  * with the player entries a browser host imports (signals, lanes, display), the scene models and the LR2 and beatoraja
  * state resolvers run unchanged in the browser and in Node, so they import no
@@ -60,6 +66,9 @@ const runtimeNeutralSources = [
   'packages/player-engine/src/lane-lr2-double.ts',
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
+  'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-lr2-sort-objects.ts',
+  'packages/player-engine/src/lane-random-mode.ts',
   'packages/player-engine/src/playable-notes.ts',
   'packages/player-engine/src/replay/**/*.ts',
   'packages/player-engine/src/records/**/*.ts',
@@ -83,6 +92,9 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/lane-lr2-double.ts',
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
+  'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-lr2-sort-objects.ts',
+  'packages/player-engine/src/lane-random-mode.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',
   'packages/skin-lr2/src/state/**/*.ts',
   'packages/player-engine/src/core/judge-*.ts',
@@ -126,7 +138,7 @@ const clockGlobals = ['Date', 'performance', 'setTimeout', 'setInterval', 'setIm
 );
 
 /**
- * The web runtime's layers (docs/player-web.md, "Layering"; ADR 0001). From the top: the host API (`host/` and the
+ * The web runtime's layers (docs/player-browser.md, "Layering"; ADR 0001). From the top: the host API (`host/` and the
  * package barrel), the scene sessions (`session/`) and the family views (`view/`). Every other directory is a lower
  * layer: the audio and input runtimes, chart and media preparation, the collection, the Pixi stage helpers, the skin
  * loaders, the built-in skins and the recorder. Every file starts out as a lower layer, so a new directory is one too.
@@ -143,14 +155,14 @@ const clockGlobals = ['Date', 'performance', 'setTimeout', 'setInterval', 'setIm
  * Oxlint does not merge the options of two overrides that set the same rule: the last one wins. So each file group
  * below gets one complete `no-restricted-imports` object, and a group comes after the wider one it narrows.
  */
-const playerWebSources = ['packages/player-browser/src/**/*.ts'];
+const playerBrowserSources = ['packages/player-browser/src/**/*.ts'];
 const engineDriverSources = ['packages/player-browser/src/runtime/engine-driver.ts'];
 const webAudioLayerSources = ['packages/player-browser/src/runtime/**/*.ts'];
 const sceneSessionSources = ['packages/player-browser/src/session/**/*.ts'];
 const familyViewSources = ['packages/player-browser/src/view/**/*.ts'];
 const webHostSources = ['packages/player-browser/src/host/**/*.ts', 'packages/player-browser/src/index.ts'];
 const webPlayerSources = ['packages/app-play/src/**/*.ts'];
-/** Import specifiers that reach the named directories of `player-web/src` (or of the web player's `src`). */
+/** Import specifiers that reach the named directories of `player-browser/src` (or of the web player's `src`). */
 const webLayerGroup = (...dirs: string[]): string[] => dirs.flatMap((dir) => [`**/${dir}`, `**/${dir}/**`]);
 const lowerLayerMessage =
   'A lower layer of the web runtime knows no scene: it imports no host, session or view module.';
@@ -200,7 +212,7 @@ const webAudioProperties = ['globalThis', 'window', 'self'].flatMap((object) =>
   audioContextNames.map((property) => ({ object, property, message: webAudioMessage })),
 );
 /**
- * The web player's layers (docs/player-web.md, "How the player is built"): `main.ts` boots the app, `app/` composes it (the
+ * The web player's layers (docs/player-browser.md, "How the player is built"): `main.ts` boots the app, `app/` composes it (the
  * scene router, the routes, the shell), `ui/` is the Options dialog and the panels, and `services/` hold the state and rules
  * the others share. A service knows neither the UI nor the wiring: it imports no Tweakpane, `ui/` or `app/` module, not
  * even a type, and reaches the app through the deps it is given.
@@ -218,7 +230,7 @@ const webPlayerServiceImports = {
   ],
 };
 
-const browserTests = ['packages/*/src/**/*.browser.test.ts', 'packages/app-leaderboard/client/**/*.browser.test.ts'];
+const browserTests = ['packages/*/src/**/*.browser.test.ts', 'packages/app-scoreboard/client/**/*.browser.test.ts'];
 const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
 
 const workspaceProjects = workspacePackages.map((name) => ({
@@ -265,10 +277,10 @@ export default defineConfig({
       {
         extends: true as const,
         test: {
-          name: '@be-music/app-leaderboard',
+          name: '@be-music/app-scoreboard',
           // The pages' stylesheet, icons and client script are generated, not kept in git.
-          globalSetup: ['packages/app-leaderboard/src/test-support/global-setup.ts'],
-          include: ['packages/app-leaderboard/src/**/*.test.ts', 'packages/app-leaderboard/client/**/*.test.ts'],
+          globalSetup: ['packages/app-scoreboard/src/test-support/global-setup.ts'],
+          include: ['packages/app-scoreboard/src/**/*.test.ts', 'packages/app-scoreboard/client/**/*.test.ts'],
           exclude: nodeTestExcludes,
           // The API tests start a workerd process (Miniflare) for real D1 and R2 bindings.
           testTimeout: 30_000,
@@ -284,6 +296,10 @@ export default defineConfig({
             '@be-music/player-browser > @ffmpeg/ffmpeg',
             '@be-music/player-browser > @ffmpeg/util',
             '@be-music/player-browser > pixi.js',
+            '@be-music/player-ui-react > @lit/react',
+            '@be-music/player-ui-react > react',
+            '@be-music/player-ui-react > react-dom/client',
+            '@be-music/player-ui-vue > vue',
           ],
         },
         test: {
@@ -323,14 +339,14 @@ export default defineConfig({
       reporter: coverageShard ? [] : ['text', 'text-summary', 'html', 'lcov', 'json-summary'],
       reportsDirectory: './coverage',
       include: [
-        `packages/{${workspacePackages.join(',')},app-play,app-leaderboard}/src/**/*.ts`,
-        'packages/app-leaderboard/client/**/*.ts',
+        `packages/{${workspacePackages.join(',')},app-play,app-scoreboard}/src/**/*.ts`,
+        'packages/app-scoreboard/client/**/*.ts',
       ],
       exclude: [
         'packages/**/*.test.ts',
-        'packages/app-leaderboard/src/test-support/**',
-        'packages/app-leaderboard/src/**/*.generated.ts',
-        'packages/app-leaderboard/client/**/*.d.ts',
+        'packages/app-scoreboard/src/test-support/**',
+        'packages/app-scoreboard/src/**/*.generated.ts',
+        'packages/app-scoreboard/client/**/*.d.ts',
         'packages/*/src/cli.ts',
         'packages/*/src/**/*.d.ts',
         'packages/chart-audio-renderer/src/index.ts',
@@ -387,6 +403,13 @@ export default defineConfig({
               functions: 64,
               lines: 59,
             },
+            // The components count through their browser tests (`*.browser.test.ts`).
+            'packages/player-ui/src/**/*.ts': {
+              statements: 87,
+              branches: 72,
+              functions: 80,
+              lines: 90,
+            },
             'packages/chart-writer/src/**/*.ts': {
               statements: 87,
               branches: 77,
@@ -404,6 +427,8 @@ export default defineConfig({
   },
   staged: {
     '*': 'vp check --fix',
+    // Documentation-only commits skip CI (`[ci skip]`), so the English / Japanese pairs are checked here too.
+    '*.md': () => 'node scripts/lint/markdown-pairs.ts',
   },
   fmt: {
     printWidth: 120,
@@ -425,17 +450,17 @@ export default defineConfig({
       // Generated by Changesets on every release; reformatting them would churn each version bump.
       '**/CHANGELOG.md',
       // Generated by `build:css`; rewritten whole on every rebuild.
-      'packages/app-leaderboard/src/pages/styles.generated.ts',
+      'packages/app-scoreboard/src/pages/styles.generated.ts',
       'packages/service-web-theme/src/styles.generated.ts',
       'packages/service-web-theme/src/server.generated.ts',
       'packages/player-ui/src/themes/basecoat.generated.ts',
-      'packages/app-leaderboard/src/pages/icons.generated.ts',
-      'packages/app-leaderboard/src/pages/fonts.generated.ts',
-      'packages/app-leaderboard/src/pages/client.generated.ts',
+      'packages/app-scoreboard/src/pages/icons.generated.ts',
+      'packages/app-scoreboard/src/pages/fonts.generated.ts',
+      'packages/app-scoreboard/src/pages/client.generated.ts',
       // Generated by drizzle-kit, which compares and rewrites them in its own layout.
-      'packages/app-leaderboard/migrations/meta/**',
-      // Written by the Leaderboard's OpenAPI test, which compares it byte for byte.
-      'packages/app-leaderboard/openapi.json',
+      'packages/app-scoreboard/migrations/meta/**',
+      // Written by the Scoreboard's OpenAPI test, which compares it byte for byte.
+      'packages/app-scoreboard/openapi.json',
     ],
   },
   lint: {
@@ -449,13 +474,13 @@ export default defineConfig({
       'examples/**',
       'test/fixtures/**',
       'tmp/**',
-      'packages/app-leaderboard/src/pages/styles.generated.ts',
+      'packages/app-scoreboard/src/pages/styles.generated.ts',
       'packages/service-web-theme/src/styles.generated.ts',
       'packages/service-web-theme/src/server.generated.ts',
       'packages/player-ui/src/themes/basecoat.generated.ts',
-      'packages/app-leaderboard/src/pages/icons.generated.ts',
-      'packages/app-leaderboard/src/pages/fonts.generated.ts',
-      'packages/app-leaderboard/src/pages/client.generated.ts',
+      'packages/app-scoreboard/src/pages/icons.generated.ts',
+      'packages/app-scoreboard/src/pages/fonts.generated.ts',
+      'packages/app-scoreboard/src/pages/client.generated.ts',
     ],
     options: {
       typeAware: true,
@@ -469,6 +494,8 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      // A file budget (`scripts/lint/file-size-budget.ts`) does not stop one function from growing to fill its file.
+      'max-lines-per-function': ['warn', { max: MAX_FUNCTION_LINES, skipBlankLines: true, skipComments: true }],
     },
     overrides: [
       {
@@ -477,6 +504,15 @@ export default defineConfig({
         files: ['**/*.test.ts'],
         rules: {
           'typescript/unbound-method': 'off',
+          // A `describe` block is one function however many cases it holds.
+          'max-lines-per-function': 'off',
+        },
+      },
+      {
+        // A package's benchmark cases register in one list function per entry, one `define` after another.
+        files: ['packages/*/scripts/*exports-cases.ts', 'packages/*/e2e/**/*.ts'],
+        rules: {
+          'max-lines-per-function': 'off',
         },
       },
       {
@@ -502,7 +538,7 @@ export default defineConfig({
       },
       {
         // Every web runtime file starts out as a lower layer; the groups below narrow it.
-        files: playerWebSources,
+        files: playerBrowserSources,
         rules: {
           'no-restricted-imports': ['error', lowerLayerImports],
           'no-restricted-globals': ['error', ...webAudioGlobals],
@@ -555,7 +591,7 @@ export default defineConfig({
         },
       },
       {
-        files: ['packages/app-leaderboard/src/**/*.ts'],
+        files: ['packages/app-scoreboard/src/**/*.ts'],
         rules: {
           'no-restricted-imports': [
             'error',
@@ -564,7 +600,7 @@ export default defineConfig({
                 parserCoreImport,
                 {
                   name: engineModule,
-                  message: 'The Leaderboard verifies runs through the replay, course, records, and ruleset entries.',
+                  message: 'The Scoreboard verifies runs through the replay, course, records, and ruleset entries.',
                 },
               ],
             },

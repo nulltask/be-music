@@ -11,6 +11,7 @@ import {
   resolveLocale,
   SERVICE_CSS,
   SERVICE_FOOTER_LINK_CLASS,
+  configuredServiceOrigins,
   serviceOrigins,
   type BuildInfo,
   type Locale,
@@ -26,10 +27,10 @@ export interface DashboardAccount {
 
 export type { Locale };
 
-/** Play and Leaderboard next to this Dashboard host. Preview stays on preview. */
-export function serviceLinks(hostname: string): { play: string; leaderboard: string } {
+/** Play and Scoreboard next to this Dashboard host. Preview stays on preview. */
+export function serviceLinks(hostname: string): { play: string; scoreboard: string } {
   const origins = serviceOrigins(hostname);
-  return { play: origins.play, leaderboard: origins.leaderboard };
+  return { play: origins.play, scoreboard: origins.scoreboard };
 }
 
 /** Japanese when the browser prefers it, English otherwise. `?lang=` and the language cookie win in `resolveLocale`. */
@@ -45,7 +46,7 @@ const TEXT = {
       `ゲストアカウント @${handle} でログイン中です。パスキー・Google・Discord で保存すると、ほかの端末でも使えます。`,
     signedOut: 'ログインしていません。',
     play: 'プレイする',
-    leaderboard: 'ランキングを見る',
+    scoreboard: 'ランキングを見る',
     note: 'このページは仮のダッシュボードです。',
   },
   en: {
@@ -55,7 +56,7 @@ const TEXT = {
       `Signed in as a guest, @${handle}. Keep the account with a passkey, Google or Discord to use it on other devices.`,
     signedOut: 'Not signed in.',
     play: 'Play',
-    leaderboard: 'Leaderboard',
+    scoreboard: 'Scoreboard',
     note: 'This is a temporary dashboard.',
   },
 } as const;
@@ -76,7 +77,7 @@ export function renderDashboard(input: {
   showDonateLink?: boolean;
   buildInfo?: BuildInfo;
   requestURL?: string;
-  links?: { play: string; leaderboard: string; donate: string };
+  links?: { play: string; scoreboard: string; donate: string };
 }): string {
   const t = TEXT[input.locale];
   const links = input.links ?? { ...serviceLinks(input.hostname), donate: `https://donate.${input.hostname}/` };
@@ -87,7 +88,8 @@ export function renderDashboard(input: {
   const footer = serviceFooterTemplate({
     current: 'dashboard',
     hostname: input.hostname,
-    origins: { play: links.play, leaderboard: links.leaderboard },
+    // The Worker's own origin and its configured siblings: a workers.dev deployment shares no parent domain.
+    origins: configuredServiceOrigins({ dashboard: input.requestURL, play: links.play, scoreboard: links.scoreboard }),
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
     siteHTML: renderHTML(html`Be-Music${donate}`),
     buildInfo: input.buildInfo,
@@ -169,7 +171,7 @@ export function renderDashboard(input: {
               </h2>
               <nav class="grid gap-4 sm:grid-cols-2" aria-label=${input.locale === 'ja' ? 'サービス' : 'Services'}>
                 ${serviceCard(links.play, 'Play', input.locale === 'ja' ? 'BMS・bmson の譜面をブラウザでプレイ。' : 'Play BMS and bmson charts in your browser.', t.play)}
-                ${serviceCard(links.leaderboard, 'Leaderboard', input.locale === 'ja' ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.', t.leaderboard)}
+                ${serviceCard(links.scoreboard, 'Scoreboard', input.locale === 'ja' ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.', t.scoreboard)}
               </nav>
             </section>
           </main>

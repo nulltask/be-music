@@ -35,11 +35,11 @@ import {
   type SnapshotFolder,
 } from '../services/folder-snapshots.ts';
 import type { LibraryLoadOrigin } from '../services/library.ts';
-import type { PlayerWebElements } from '../types.ts';
+import type { PlayAppElements } from '../types.ts';
 
 export interface DropTargetOptions {
   /** The loading overlay a load shows while it reads, and the Options dialog's hidden file inputs. */
-  readonly elements: LoadingOverlayElements & Pick<PlayerWebElements, 'chartInput' | 'filesInput' | 'shell'>;
+  readonly elements: LoadingOverlayElements & Pick<PlayAppElements, 'chartInput' | 'filesInput' | 'shell'>;
   /** Takes the select screen off the stage while files load, when it is the one showing. */
   readonly leaveSelect: () => Promise<boolean>;
   /** Loads a drop's (or the folder picker's) files (`LibraryService`). */

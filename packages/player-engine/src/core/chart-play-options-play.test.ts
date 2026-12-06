@@ -154,7 +154,7 @@ test("the player's NOTES COPY plays as double play but keeps no record of the si
   expect(classifyReplayAssists(saved)).toEqual([
     { option: 'nanasi-notes:COPY', source: 'be-music', assistClass: 'no-save' },
   ]);
-  expect(resolveReplayRecordPolicy(saved)).toMatchObject({ keepsRecord: false, leaderboard: 'unranked' });
+  expect(resolveReplayRecordPolicy(saved)).toMatchObject({ keepsRecord: false, scoreboard: 'unranked' });
   // Re-judging the replay gives the live play's judgments.
   expect(result.summary?.perfect).toBe(4);
   expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 4 });

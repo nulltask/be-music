@@ -79,7 +79,7 @@ flowchart LR
 
 ## アシストと記録の方針
 
-判定ルールごとに、そのルール自身のアシストの扱いに従います（[#602](https://github.com/nulltask/be-music/issues/602)）。プレイがどれだけアシストを受けたかはオプションの参照元が決め、その結果どうなるかは判定ルールが決めます。2 つの参照元が定義する素の値（BATTLE・CONVERGE・AUTO SCRATCH）は、[ADR 0019](./adr/0019-source-qualified-option-values.ja.md) の読み方どおりプレイした判定ルールのものとして扱い、参照元付きの値はその参照元のものとして扱います。`@be-music/player-engine/records` の決定的な判定（`classifyReplayAssists`、`resolveRecordPolicy`）は、リプレイに記録した値だけを読みます。ローカルの記録、リザルト画面のランプ、コースの記録、Leaderboard がすべてこれを使うので、再シミュレーションしても同じ答えになります。[ADR 0031](./adr/0031-assist-record-policy.ja.md) を参照してください。
+判定ルールごとに、そのルール自身のアシストの扱いに従います（[#602](https://github.com/nulltask/be-music/issues/602)）。プレイがどれだけアシストを受けたかはオプションの参照元が決め、その結果どうなるかは判定ルールが決めます。2 つの参照元が定義する素の値（BATTLE・CONVERGE・AUTO SCRATCH）は、[ADR 0019](./adr/0019-source-qualified-option-values.ja.md) の読み方どおりプレイした判定ルールのものとして扱い、参照元付きの値はその参照元のものとして扱います。`@be-music/player-engine/records` の決定的な判定（`classifyReplayAssists`、`resolveRecordPolicy`）は、リプレイに記録した値だけを読みます。ローカルの記録、リザルト画面のランプ、コースの記録、Scoreboard がすべてこれを使うので、再シミュレーションしても同じ答えになります。[ADR 0031](./adr/0031-assist-record-policy.ja.md) を参照してください。
 
 ```mermaid
 flowchart LR
@@ -87,7 +87,7 @@ flowchart LR
   cls --> rule["結果<br/>（判定ルール）"]
   rule --> local["ローカルの記録"]
   rule --> lamp["リザルトのランプ"]
-  rule --> board["Leaderboard"]
+  rule --> board["Scoreboard"]
 ```
 
 **アシスト区分**は軽い順に `none`・`light`・`assist`・`no-save` です。プレイは使ったオプションのうち最も重い区分になります。
@@ -129,10 +129,10 @@ flowchart LR
 
 - **スコアの項目。** アシストを受けたプレイは EX スコア・BP・最大コンボを更新しません。LR2 も beatoraja（`updateScore`）も保存しないためです。FAILED のプレイは FAILED のままです。
 - **LR2 の別ランプ。** D-BATTLE、SP TO DP、EXTRA MODE はそれぞれ専用の枠（`lr2:d-battle:…`、`lr2:sp-to-dp:…`、`lr2:extra:…`）にランプを残します。EASY に制限するのはほかのアシストも同時に使ったときだけで、D-BATTLE の AUTO SCRATCH は LR2 の `isForceEasy` と同じく例外です。
-- **コース。** アシストを受けたステージがあるコースは、コースの記録を残さず、ステージも各譜面の記録に何も書きません。LR2 はアシストを使ったステージを保存せず（`CheckScoreSaveConditon`）、beatoraja は `updateCourseScore` を切るためです。Leaderboard ではランキング対象外（`assist`）として保存します。
-- **Leaderboard。** 完全な AUTO プレイとリプレイの再生以外は、これまでどおりすべて送信します（[#788](https://github.com/nulltask/be-music/issues/788)）。`none` は通常のランキング、`light` と `assist` はアシストありのランキングに載り、`no-save` は保存してもランキング対象外（`no-save`）です。各ルールの結果には、そのルールで制限したランプを付けます。
+- **コース。** アシストを受けたステージがあるコースは、コースの記録を残さず、ステージも各譜面の記録に何も書きません。LR2 はアシストを使ったステージを保存せず（`CheckScoreSaveConditon`）、beatoraja は `updateCourseScore` を切るためです。Scoreboard ではランキング対象外（`assist`）として保存します。
+- **Scoreboard。** 完全な AUTO プレイとリプレイの再生以外は、これまでどおりすべて送信します（[#788](https://github.com/nulltask/be-music/issues/788)）。`none` は通常のランキング、`light` と `assist` はアシストありのランキングに載り、`no-save` は保存してもランキング対象外（`no-save`）です。各ルールの結果には、そのルールで制限したランプを付けます。
 - **リプレイ**は区分に関係なく残します。記録はリプレイから導くものだからです。
-- **既存の記録**は導き直さず、移行もしません。この変更より前に保存したローカルの自己ベストと Leaderboard の結果は値をそのまま残し、方針は変更後のプレイから当てはめます。
+- **既存の記録**は導き直さず、移行もしません。この変更より前に保存したローカルの自己ベストと Scoreboard の結果は値をそのまま残し、方針は変更後のプレイから当てはめます。
 
 **クリアランプ。** LIGHT ASSIST EASY は ASSIST EASY と EASY の間にある独立したランプです（[#603](https://github.com/nulltask/be-music/issues/603)）。beatoraja の `ClearType` がゲージ 0 を LightAssistEasy に対応させているとおり、beatoraja の ASSIST EASY ゲージでのクリアはこのランプになります。AC の ASSISTED EASY ゲージは ASSIST EASY のままです。保存するランプの番号は追加専用で、0〜9 はそれぞれのランプのまま、LIGHT ASSIST EASY は 10 です。順序は保存した番号ではなくランプの順序（`compareClearLamps`、`compareClearLampRanks`）で比べます。beatoraja のスキンはこのランプで op 1101、ASSIST EASY で op 1100 を点け、クリアのインデックスはこのランプで 3、ASSIST EASY で 2 を読みます。LR2 のスキンはどちらも EASY にまとめます。
 
@@ -144,9 +144,9 @@ flowchart LR
 
 - **Options ダイアログ。** Play タブの判定幅の下にある **Record kept** の行に表示し、変更のたびに更新します。
 - **選曲画面。** 選曲画面で変えたオプションによって表示が変わったときに、ステータス行に表示します。どのスキン系統でも同じです。LR2 と beatoraja のスキンは、それぞれのランプとパネルのままです。
-- **リザルト画面。** リプレイの方針から、そのプレイが記録に何をしたかをステータス行に表示します（`Result: <タイトル> — <表示>`）。2 人プレイの BATTLE、PRACTICE、AUTO、回復なしの bmson（TOTAL 0）は、記録を残さない理由を表示します。続いて出る Leaderboard の行は、順位が付いたプレイのボード（メインかアシスト）を示し、保存のみのプレイはランキング外の理由を示します。
+- **リザルト画面。** リプレイの方針から、そのプレイが記録に何をしたかをステータス行に表示します（`Result: <タイトル> — <表示>`）。2 人プレイの BATTLE、PRACTICE、AUTO、回復なしの bmson（TOTAL 0）は、記録を残さない理由を表示します。続いて出る Scoreboard の行は、順位が付いたプレイのボード（メインかアシスト）を示し、保存のみのプレイはランキング外の理由を示します。
 
-表示するのは、アシスト区分、その原因のオプション、判定ルールでのランプ（LR2 は EASY まで、beatoraja は LIGHT ASSIST EASY か ASSIST EASY、`____` は ASSIST EASY）、Leaderboard のボードです。対象はその譜面の単曲プレイで、コース固有の制限は反映しません。[#1140](https://github.com/nulltask/be-music/issues/1140) で追跡しています。
+表示するのは、アシスト区分、その原因のオプション、判定ルールでのランプ（LR2 は EASY まで、beatoraja は LIGHT ASSIST EASY か ASSIST EASY、`____` は ASSIST EASY）、Scoreboard のボードです。対象はその譜面の単曲プレイで、コース固有の制限は反映しません。[#1140](https://github.com/nulltask/be-music/issues/1140) で追跡しています。
 
 ## START BPM HS-FIX
 
@@ -237,15 +237,15 @@ Options ダイアログの Replay / ghost フォルダにある **Target (beator
 
 **SCORE RATE** は beatoraja の `RATE_<n>` です。beatoraja の既定の一覧にはありませんが、`TargetProperty` は 0 から 100 の任意の割合を受け付けます（[L142-L151](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L142-L151)）[V]。Be-Music は割合を独自の設定 **Target score rate (%)** に 0.1 刻みで持ち、スコアは beatoraja と同じ丸めで求めます。AC 34 にも任意の割合のターゲットがあります [C] が、丸め方がわからないため、オプションには beatoraja の名前を付けています。
 
-ランキングのターゲットは、プレイを判定するルールでの、その譜面の Leaderboard ランキングを読みます。beatoraja が IR のランキングを読む箇所です（[`InternetRankingTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L327-L475)）[V]。
+ランキングのターゲットは、プレイを判定するルールでの、その譜面の Scoreboard ランキングを読みます。beatoraja が IR のランキングを読む箇所です（[`InternetRankingTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L327-L475)）[V]。
 
 - **IR RANK n** は `min(人数, n)` 位です。
 - **IR RANK TOP n%** は、上から `人数 × n / 100`（切り捨て）だけ下がった位置です。
 - **IR NEXT nRANK** は、EX スコアが自己ベスト以下になる最初の位置を探し、そこから n 位上がります。1 位より上には行きません。すべての位置が自己ベストより上のとき（未プレイの譜面など）、beatoraja は 1 位を選ぶため、Be-Music も同じにしています。
 
-ランキングはプレイの開始時に読むので、beatoraja と同じく、ターゲットはプレイが始まって少ししてから表示されます。それまでの間と、ランキングがない譜面（ランクインした人がいない、Leaderboard がキーにできない譜面、通信できない）では、ターゲットを表示しません。内蔵スキンのスコアグラフは RANK AAA を基準に進み、スキンのターゲットの数値は 0 のままです。ランキングは Leaderboard のページが既定で表示するもので、アシストなしのプレイが対象です。匿名プレイヤーは含みません。ターゲットの名前は beatoraja のターゲット名です。beatoraja はランキング上のプレイヤー名を表示します。
+ランキングはプレイの開始時に読むので、beatoraja と同じく、ターゲットはプレイが始まって少ししてから表示されます。それまでの間と、ランキングがない譜面（ランクインした人がいない、Scoreboard がキーにできない譜面、通信できない）では、ターゲットを表示しません。内蔵スキンのスコアグラフは RANK AAA を基準に進み、スキンのターゲットの数値は 0 のままです。ランキングは Scoreboard のページが既定で表示するもので、アシストなしのプレイが対象です。匿名プレイヤーは含みません。ターゲットの名前は beatoraja のターゲット名です。beatoraja はランキング上のプレイヤー名を表示します。
 
-提供していないもの: beatoraja の `RIVAL_*` です。その譜面でのライバルのスコアが必要ですが、Leaderboard にはまだライバルがありません。
+提供していないもの: beatoraja の `RIVAL_*` です。その譜面でのライバルのスコアが必要ですが、Scoreboard にはまだライバルがありません。
 
 出典: beatoraja [`TargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L87-L158) と [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L72-L76)。[#1132](https://github.com/nulltask/be-music/issues/1132) で追跡しています。
 
@@ -294,7 +294,7 @@ Options ダイアログ の Play options の一番上で **Judgment windows → 
 - **ロングノート**は、始点を取ったキーを離すまで押し続けたままです。その間もほかのキーはほかのレーンのノートを取ります。
 - **キービーム**は、押下を割り当てたレーンを光らせます。
 
-押下はそのレーンで、ルールセット自身の規則で判定します。リプレイはスイッチを `play.anyKey` に記録し、`inputs` には各キー自身のレーンを残します。エンジンのリプレイ再生と `simulateReplay` は同じ規則（`core/any-key.ts`）で押下を割り当て直すので、両者は一致します。これは `replay/any-key-equivalence.test.ts` が確かめます。PC 版と同じく、ANY KEY のプレイはプレイデータを保存しません。どのルールでも `no-save` に区分し、ローカルの記録を残さず、Leaderboard ではランキング外として保存します（[アシストと記録の方針](#アシストと記録の方針)）。プレイ中はスイッチを変更できません。
+押下はそのレーンで、ルールセット自身の規則で判定します。リプレイはスイッチを `play.anyKey` に記録し、`inputs` には各キー自身のレーンを残します。エンジンのリプレイ再生と `simulateReplay` は同じ規則（`core/any-key.ts`）で押下を割り当て直すので、両者は一致します。これは `replay/any-key-equivalence.test.ts` が確かめます。PC 版と同じく、ANY KEY のプレイはプレイデータを保存しません。どのルールでも `no-save` に区分し、ローカルの記録を残さず、Scoreboard ではランキング外として保存します（[アシストと記録の方針](#アシストと記録の方針)）。プレイ中はスイッチを変更できません。
 
 ## LEGACY NOTE と LN REMOVE
 
@@ -534,6 +534,6 @@ PRACTICE は beatoraja のモードで、設定は判定ルールが読みます
 
 GAUGE TYPE には続けて、ほかの参照元の PRACTICE のゲージを参照元の名前つき（`ASSIST EASY (beatoraja)`）で並べます。このゲージは、判定ルールの判定幅のまま、参照元のゲージと TOTAL の読み方でプレイします。beatoraja のゲージなら、どのルールでも GAUGE CATEGORY を出します（[ADR 0019](adr/0019-source-qualified-option-values.ja.md)）。プレイ自身のゲージ選択は PRACTICE には使いません。ルールを切り替えてもこのゲージは保ち、選んでいたゲージがほかのルールの修飾なしのゲージなら、そのルールの既定のゲージ（NORMAL、LR2 では GROOVE）に戻します。
 
-beatoraja の `PracticeModifier` と同様に、範囲外の判定対象はすべて背景に移すため、そのキー音は鳴り続けます。どちらかの端が範囲外のロングノートも背景に移します。**小節より前から続く LN を含める**（既定でオン、Be-Music の拡張）がオンのときは、範囲より前に始まり範囲内で終わるロングノートを残し、その始点から弾けるようにプレイの開始を早めます。前の休憩はそのロングノートが始まる小節から数えます。範囲の後まで続くロングノートは従来どおり背景に移します。範囲の終わりは開始から少なくとも 1000 ms 後です。プレイは譜面の小節線から小節単位で測ります（BPM 変化・`#xxx02` の小節長・ストップを反映します。[#954](https://github.com/nulltask/be-music/issues/954)）。選んだ最初の小節の REST BEFORE 小節前から始まり（それが最初の小節より前に届くときは譜面の先頭から）、選んだ最後の小節の REST AFTER 小節後の頭まで続くので、選んだ小節の前後にちょうどその数の小節の休憩が付きます（既定は各 1 小節で、0 なら選んだ小節そのものから始まり、そこで終わります）。前の休憩が 0 でも、初回だけは選んだ小節の 1 小節前から始めるので、最初のノーツは判定ラインからいきなり始まらずにレーンを流れてきます。以降のループは前の休憩の位置に戻ります。休憩の小節ではすべてのノートが背景に移ります。小節を選んでいないときの 1 小節の休憩は小節ではなく、テンポにかかわらず譜面の終わりの 1000 ms 後まで続きます。2 小節以上なら、譜面が終わる小節からその数だけ後の小節の頭まで続き（そのほうが後のとき）、0 なら譜面の終わりまでです。**休憩を小節で取るのは Be-Music の決め事で、beatoraja の動きではありません**（[#1191](https://github.com/nulltask/be-music/issues/1191)）。beatoraja は時間で余白を取り、`max(starttime - 1000, 0)` から始めて `endtime + 1000` ms まで弾きます。どちらもプレイ速度で換算し、さらに `TIME_MARGIN` を足します（[`BMSPlayer` L586-L587](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/BMSPlayer.java#L586-L587)）[V]。そのため Be-Music の休憩は小節の長さだけ続き、遅いテンポでは beatoraja の 1 秒より長く、速いテンポでは短くなり、休憩の中のストップの分だけ延びます。譜面上で小節を選ぶので、小節単位の助走のほうが練習しやすいと考え、休憩は小節のままにします。beatoraja の時間による余白は選べるようにしていません。beatoraja のルールでは TOTAL を範囲で切り出す前のノート数を基準に換算します。プレイテンポとレーンのオプションは通常どおり適用しますが、beatoraja が譜面の変換を PLAY と AUTOPLAY でだけ適用するのに合わせ、BATTLE、ロングノート・地雷・スクロールの変換、EXTRA、LR2 の EXTRA MODE はオフにします。小節を選んだプレイは、後の休憩の有無にかかわらず、最後のノーツの判定を待たずに終わりに達した時点で開始位置へ戻り、終わりを過ぎた分の時間を引き継ぎます。レーンには終わりの先（後の休憩の間も）に次の周のノーツを流して見せるので、もとからそういう譜面だったかのようにループします。ループ先の位置以降のノーツと音はループ後に鳴らすので、選んだ小節の 1 拍目も毎周判定され、AUTO でも弾きます。小節を選んでいないときやゲージが空になったときは、すべてのノートを判定し終えてから戻ります。いずれも同じプレイ画面のまま読み込み直しません。スコア・コンボ・ゲージは練習の設定に戻り、鳴り残っている音は止め、デコード済みのサンプル・BGA・スキンはそのまま使います（[#949](https://github.com/nulltask/be-music/issues/949)）。ループで戻るたびにクロスフェードします。終わりで鳴り残っている音は 0.5 秒かけてフェードアウトさせ、終わりより先に予約済みの音は鳴らさず、次の周回の音は時刻どおり最初から全音量で鳴らすので、1 拍目が欠けません。開始もループもプレイの開始位置へのシークとして扱うので、その時点で鳴り続けている音（それより前に鳴り始めた長い BGM など）は途中から鳴らし、0.5 秒かけてフェードインさせます。小節を選んだプレイは、鳴りうるサンプルと表示しうる BGA の画像だけを読み込みます。初回の開始から終わりまでに鳴るものと、それより前に鳴り始めて開始時点でまだ鳴っているもの（WAVE はヘッダーの長さ、それ以外はファイルサイズを 32 kbps とみなした長さで判断）です。ESC を押すまで繰り返します（beatoraja は練習の設定画面に戻ります）。練習のプレイはどのルールでもリプレイを記録せず、記録も更新せず、Leaderboard にも送りません。スコアグラフの MY BEST は、自己ベストをループする小節の分だけに切り出した値と比べます。自己ベストの EX スコアに、譜面の判定対象のノーツ（通常ノーツとロングノートの始点）のうちその小節で始まるものの割合を掛けた値で、譜面全体をループするときは自己ベストそのままです。
+beatoraja の `PracticeModifier` と同様に、範囲外の判定対象はすべて背景に移すため、そのキー音は鳴り続けます。どちらかの端が範囲外のロングノートも背景に移します。**小節より前から続く LN を含める**（既定でオン、Be-Music の拡張）がオンのときは、範囲より前に始まり範囲内で終わるロングノートを残し、その始点から弾けるようにプレイの開始を早めます。前の休憩はそのロングノートが始まる小節から数えます。範囲の後まで続くロングノートは従来どおり背景に移します。範囲の終わりは開始から少なくとも 1000 ms 後です。プレイは譜面の小節線から小節単位で測ります（BPM 変化・`#xxx02` の小節長・ストップを反映します。[#954](https://github.com/nulltask/be-music/issues/954)）。選んだ最初の小節の REST BEFORE 小節前から始まり（それが最初の小節より前に届くときは譜面の先頭から）、選んだ最後の小節の REST AFTER 小節後の頭まで続くので、選んだ小節の前後にちょうどその数の小節の休憩が付きます（既定は各 1 小節で、0 なら選んだ小節そのものから始まり、そこで終わります）。前の休憩が 0 でも、初回だけは選んだ小節の 1 小節前から始めるので、最初のノーツは判定ラインからいきなり始まらずにレーンを流れてきます。以降のループは前の休憩の位置に戻ります。休憩の小節ではすべてのノートが背景に移ります。小節を選んでいないときの 1 小節の休憩は小節ではなく、テンポにかかわらず譜面の終わりの 1000 ms 後まで続きます。2 小節以上なら、譜面が終わる小節からその数だけ後の小節の頭まで続き（そのほうが後のとき）、0 なら譜面の終わりまでです。**休憩を小節で取るのは Be-Music の決め事で、beatoraja の動きではありません**（[#1191](https://github.com/nulltask/be-music/issues/1191)）。beatoraja は時間で余白を取り、`max(starttime - 1000, 0)` から始めて `endtime + 1000` ms まで弾きます。どちらもプレイ速度で換算し、さらに `TIME_MARGIN` を足します（[`BMSPlayer` L586-L587](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/BMSPlayer.java#L586-L587)）[V]。そのため Be-Music の休憩は小節の長さだけ続き、遅いテンポでは beatoraja の 1 秒より長く、速いテンポでは短くなり、休憩の中のストップの分だけ延びます。譜面上で小節を選ぶので、小節単位の助走のほうが練習しやすいと考え、休憩は小節のままにします。beatoraja の時間による余白は選べるようにしていません。beatoraja のルールでは TOTAL を範囲で切り出す前のノート数を基準に換算します。プレイテンポとレーンのオプションは通常どおり適用しますが、beatoraja が譜面の変換を PLAY と AUTOPLAY でだけ適用するのに合わせ、BATTLE、ロングノート・地雷・スクロールの変換、EXTRA、LR2 の EXTRA MODE はオフにします。小節を選んだプレイは、後の休憩の有無にかかわらず、最後のノーツの判定を待たずに終わりに達した時点で開始位置へ戻り、終わりを過ぎた分の時間を引き継ぎます。レーンには終わりの先（後の休憩の間も）に次の周のノーツを流して見せるので、もとからそういう譜面だったかのようにループします。ループ先の位置以降のノーツと音はループ後に鳴らすので、選んだ小節の 1 拍目も毎周判定され、AUTO でも弾きます。小節を選んでいないときやゲージが空になったときは、すべてのノートを判定し終えてから戻ります。いずれも同じプレイ画面のまま読み込み直しません。スコア・コンボ・ゲージは練習の設定に戻り、鳴り残っている音は止め、デコード済みのサンプル・BGA・スキンはそのまま使います（[#949](https://github.com/nulltask/be-music/issues/949)）。ループで戻るたびにクロスフェードします。終わりで鳴り残っている音は 0.5 秒かけてフェードアウトさせ、終わりより先に予約済みの音は鳴らさず、次の周回の音は時刻どおり最初から全音量で鳴らすので、1 拍目が欠けません。開始もループもプレイの開始位置へのシークとして扱うので、その時点で鳴り続けている音（それより前に鳴り始めた長い BGM など）は途中から鳴らし、0.5 秒かけてフェードインさせます。小節を選んだプレイは、鳴りうるサンプルと表示しうる BGA の画像だけを読み込みます。初回の開始から終わりまでに鳴るものと、それより前に鳴り始めて開始時点でまだ鳴っているもの（WAVE はヘッダーの長さ、それ以外はファイルサイズを 32 kbps とみなした長さで判断）です。ESC を押すまで繰り返します（beatoraja は練習の設定画面に戻ります）。練習のプレイはどのルールでもリプレイを記録せず、記録も更新せず、Scoreboard にも送りません。スコアグラフの MY BEST は、自己ベストをループする小節の分だけに切り出した値と比べます。自己ベストの EX スコアに、譜面の判定対象のノーツ（通常ノーツとロングノートの始点）のうちその小節で始まるものの割合を掛けた値で、譜面全体をループするときは自己ベストそのままです。
 
 参照元：beatoraja 0.8.9 の [`PracticeConfiguration`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/PracticeConfiguration.java) と [`PracticeModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/PracticeModifier.java)。対応 Issue は [#749](https://github.com/nulltask/be-music/issues/749) です。

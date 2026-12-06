@@ -70,14 +70,14 @@ describe('classifyPlannedAssists', () => {
 describe('resolvePlannedRecordPolicy', () => {
   test.each(RULESETS)('an unassisted plan keeps the whole record under %s', (ruleset) => {
     const planned = resolvePlannedRecordPolicy({ judgeRuleset: ruleset });
-    expect(planned.policy).toMatchObject({ ruleset, assistClass: 'none', updatesScore: true, leaderboard: 'main' });
+    expect(planned.policy).toMatchObject({ ruleset, assistClass: 'none', updatesScore: true, scoreboard: 'main' });
     expect(planned.conditionalPolicy).toEqual(planned.policy);
   });
 
   test.each(RULESETS)('a light assist keeps the lamp and play count only under %s', (ruleset) => {
     const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, autoScratch1P: true });
     expect(policy).toMatchObject({ assistClass: 'light', keepsRecord: true, updatesScore: false });
-    expect(policy.leaderboard).toBe('assisted');
+    expect(policy.scoreboard).toBe('assisted');
     expect(policy.lamp).toEqual(
       ruleset === 'lr2'
         ? { rule: 'cap', lamp: 'EASY' }
@@ -87,7 +87,7 @@ describe('resolvePlannedRecordPolicy', () => {
 
   test.each(RULESETS)('a no-save option keeps nothing under %s', (ruleset) => {
     const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, options: { practice: true } });
-    expect(policy).toMatchObject({ assistClass: 'no-save', keepsRecord: false, leaderboard: 'unranked' });
+    expect(policy).toMatchObject({ assistClass: 'no-save', keepsRecord: false, scoreboard: 'unranked' });
   });
 
   test('BATTLE follows the judge ruleset: no record under ____, a light assist under beatoraja', () => {

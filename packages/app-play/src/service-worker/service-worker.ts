@@ -1,4 +1,4 @@
-// The player's service worker, served as `/sw.js` (docs/player-web.md, "Installing the player"). The build bundles this
+// The player's service worker, served as `/sw.js` (docs/player-browser.md, "Installing the player"). The build bundles this
 // file on its own and writes the precache manifest into it (`scripts/service-worker-plugin.ts`); the rules it applies
 // are `routes.ts`.
 //

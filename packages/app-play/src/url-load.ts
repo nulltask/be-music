@@ -13,7 +13,7 @@ import { runBrowserTask, executeBrowserTask } from '@be-music/player-browser/com
  * host does not send `Access-Control-Allow-Origin`.
  */
 
-// Guard for skin archives we expand here in the player (music archives go through the player-web loader's own guarded
+// Guard for skin archives we expand here in the player (music archives go through the player-browser loader's own guarded
 // `unzipSync`). Skins are small in practice; this only exists to stop a hostile/oversized link from exhausting memory.
 const MAX_SKIN_UNZIP_BYTES = 512 * 1024 * 1024;
 export const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
@@ -81,7 +81,7 @@ function normalizeZipPath(path: string): string {
 }
 
 // `File` can't take `webkitRelativePath` via its constructor, so define it after the fact — mirroring how the drop
-// pipeline (`withRelativePath` in player-web) stamps the in-archive path onto each enumerated file.
+// pipeline (`withRelativePath` in player-browser) stamps the in-archive path onto each enumerated file.
 function fileWithRelativePath(bytes: Uint8Array, name: string, relativePath: string): File {
   // Copy into a fresh `ArrayBuffer`-backed view: fflate types its entries as `Uint8Array<ArrayBufferLike>`, which the
   // `Blob`/`File` constructor rejects (a `SharedArrayBuffer` view isn't a valid `BlobPart`). Archive entries are small.
@@ -136,7 +136,7 @@ export async function expandZipToFiles(bytes: Uint8Array, label: string): Promis
 }
 
 /**
- * Fetches a remote ZIP as a single `.zip` `File` with no `webkitRelativePath`, so the player-web song-collection loader
+ * Fetches a remote ZIP as a single `.zip` `File` with no `webkitRelativePath`, so the player-browser song-collection loader
  * expands it through its own guarded `unzipSync` path (size limits, per-archive source labeling). Used for music
  * archives. The name is forced to end in `.zip` because the loader keys its zip handling off that extension.
  */

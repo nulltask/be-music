@@ -2,28 +2,28 @@
 
 # Services and environments
 
-> Status: Dashboard, Accounts, Player, Leaderboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. Registry and Editor remain planned.
+> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. Registry and Editor remain planned.
 
 ## 1. Services
 
 Be-Music is split into one Worker per service, each on its own subdomain. Every service signs in with the same
 Be-Music account.
 
-| Service     | Production host            | What it does                                                                                               |
-| ----------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Dashboard   | `be-music.app`             | The signed-in user's home, linking to every service                                                        |
-| Accounts    | `be-music.app`             | Sign-in, accounts, passkeys; the OIDC provider every other service uses. Part of the Dashboard Worker      |
-| Player      | `play.be-music.app`        | The browser player                                                                                         |
-| Leaderboard | `leaderboard.be-music.app` | Rankings                                                                                                   |
-| Registry    | `registry.be-music.app`    | Users register charts, songs, courses and dan certifications, each public, private or unlisted (link only) |
-| Editor      | `edit.be-music.app`        | BMS / bmson editor; publishes to the Registry or exports BMS / bmson locally                               |
-| Donate      | `donate.be-music.app`      | Donations toward server and infrastructure costs                                                           |
+| Service    | Production host           | What it does                                                                                               |
+| ---------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Dashboard  | `be-music.app`            | The signed-in user's home, linking to every service                                                        |
+| Accounts   | `be-music.app`            | Sign-in, accounts, passkeys; the OIDC provider every other service uses. Part of the Dashboard Worker      |
+| Player     | `play.be-music.app`       | The browser player                                                                                         |
+| Scoreboard | `scoreboard.be-music.app` | Rankings                                                                                                   |
+| Registry   | `registry.be-music.app`   | Users register charts, songs, courses and dan certifications, each public, private or unlisted (link only) |
+| Editor     | `edit.be-music.app`       | BMS / bmson editor; publishes to the Registry or exports BMS / bmson locally                               |
+| Donate     | `donate.be-music.app`     | Donations toward server and infrastructure costs                                                           |
 
 ```mermaid
 flowchart LR
   subgraph clients[OIDC clients]
     P[Player]
-    L[Leaderboard]
+    L[Scoreboard]
     R[Registry]
     E[Editor]
     D[Donate]
@@ -41,7 +41,7 @@ flowchart LR
 
 - The Editor works without signing in for local export; publishing to the Registry needs an account.
 - Courses and dan certifications refer to charts by the [Be-Music Fingerprint](./fingerprint-spec.md), the same key the
-  Leaderboard uses.
+  Scoreboard uses.
 - Donations never unlock features. Supporters are listed only with their consent, as a thank-you.
 
 ## 2. Environments
@@ -49,15 +49,15 @@ flowchart LR
 Every service has a production and a preview environment. They share nothing: separate Workers, databases, buckets,
 secrets and accounts.
 
-| Service     | Production                 | Preview                            | Worker (production / preview)         |
-| ----------- | -------------------------- | ---------------------------------- | ------------------------------------- |
-| Dashboard   | `be-music.app`             | `preview.be-music.app`             | `dashboard` / `dashboard-preview`     |
-| Accounts    | `be-music.app`             | `preview.be-music.app`             | `dashboard` / `dashboard-preview`     |
-| Player      | `play.be-music.app`        | `play.preview.be-music.app`        | `play` / `play-preview`               |
-| Leaderboard | `leaderboard.be-music.app` | `leaderboard.preview.be-music.app` | `leaderboard` / `leaderboard-preview` |
-| Registry    | `registry.be-music.app`    | `registry.preview.be-music.app`    | `registry` / `registry-preview`       |
-| Editor      | `edit.be-music.app`        | `edit.preview.be-music.app`        | `edit` / `edit-preview`               |
-| Donate      | `donate.be-music.app`      | `donate.preview.be-music.app`      | `donate` / `donate-preview`           |
+| Service    | Production                | Preview                           | Worker (production / preview)       |
+| ---------- | ------------------------- | --------------------------------- | ----------------------------------- |
+| Dashboard  | `be-music.app`            | `preview.be-music.app`            | `dashboard` / `dashboard-preview`   |
+| Accounts   | `be-music.app`            | `preview.be-music.app`            | `dashboard` / `dashboard-preview`   |
+| Player     | `play.be-music.app`       | `play.preview.be-music.app`       | `play` / `play-preview`             |
+| Scoreboard | `scoreboard.be-music.app` | `scoreboard.preview.be-music.app` | `scoreboard` / `scoreboard-preview` |
+| Registry   | `registry.be-music.app`   | `registry.preview.be-music.app`   | `registry` / `registry-preview`     |
+| Editor     | `edit.be-music.app`       | `edit.preview.be-music.app`       | `edit` / `edit-preview`             |
+| Donate     | `donate.be-music.app`     | `donate.preview.be-music.app`     | `donate` / `donate-preview`         |
 
 - **Worker names** follow `<service>` and `<service>-preview`. Storage resources (D1, R2, KV) may keep their current
   names where they cannot be renamed.
@@ -93,7 +93,7 @@ flowchart LR
   A -->|allowed| W[Preview Workers]
   subgraph workers[Preview Workers]
     P[play-preview] -.->|Service Binding| D[dashboard-preview]
-    L[leaderboard-preview] -.->|Service Binding| D
+    L[scoreboard-preview] -.->|Service Binding| D
   end
 ```
 
@@ -101,13 +101,13 @@ flowchart LR
   through its `ACCOUNTS` Service Binding to the Dashboard Worker (`@be-music/service-auth-client`), not the public
   network. A Worker without the binding uses `fetch`, which Access would block. Donate, in its own repository, needs
   the same binding before its preview host can go behind Access.
-- **No other way in**: `play-preview`, `leaderboard-preview` and `dashboard-preview` turn off `workers.dev` and
+- **No other way in**: `play-preview`, `scoreboard-preview` and `dashboard-preview` turn off `workers.dev` and
   version preview URLs, so they answer only on their custom domains.
 - **The web app manifest** is requested with credentials (`crossorigin="use-credentials"`), so the Player still
   installs behind Access.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
-  `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
+  `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
   Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS` from the environment or `.env.cloudflare`. The addresses are
   personal data and stay out of the repository; the rest of the configuration is not secret. Add the GitHub identity
   provider in Zero Trust (Settings → Authentication) once before the first run.
@@ -123,7 +123,7 @@ sequenceDiagram
   actor U as User
   participant P as Player
   participant A as Accounts
-  participant L as Leaderboard
+  participant L as Scoreboard
   U->>P: open (signed out)
   P->>U: redirect to Accounts (PKCE)
   U->>A: sign in (Discord, Google, passkey)
@@ -131,7 +131,7 @@ sequenceDiagram
   U->>P: callback
   P->>A: exchange the code for tokens
   P->>U: Player's own session cookie
-  U->>L: open the Leaderboard
+  U->>L: open the Scoreboard
   L->>U: redirect to Accounts
   A->>U: already signed in, redirect back at once
 ```
@@ -156,7 +156,7 @@ A new account is welcomed once, on Accounts' `/welcome`, before it goes back to 
 
 1. **Profile**: the display name (the placeholder `Anonymous` / `Player` is left out of the field), the handle, checked as it is typed (`GET /api/profile/handle`), and the avatar.
 2. **Keep the account** (guests only): what a guest cannot do (sign in on other devices, appear in rankings), and a passkey, Google or Discord to keep it.
-3. **Done**: back to the app that asked for the sign-in, or on to Play, the Leaderboard or the Dashboard.
+3. **Done**: back to the app that asked for the sign-in, or on to Play, the Scoreboard or the Dashboard.
 
 ```mermaid
 flowchart LR
@@ -171,17 +171,17 @@ flowchart LR
 ```
 
 - **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the last step, or leaving it for later there, records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
-- **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Leaderboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
+- **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
 - **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and the Dashboard's `/` redirect there too. `next` is a path on this host only.
 - **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees.
 
 ### 3.1 Identity ownership and migration
 
-Accounts has its own D1 (`dashboard` / `dashboard-preview`) for users, provider links, passkeys, sessions, signing keys and OAuth client state. It never calls the Leaderboard during login.
+Accounts has its own D1 (`dashboard` / `dashboard-preview`) for users, provider links, passkeys, sessions, signing keys and OAuth client state. It never calls the Scoreboard during login.
 
-The Leaderboard owns public profiles and scores. `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Leaderboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
+The Scoreboard owns public profiles and scores. `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Scoreboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
 
-When Accounts moved into the Dashboard Worker, its database was recreated empty and the one-time identity and profile migration scripts were removed ([ADR 0039](./adr/0039-accounts-in-dashboard.md)). Leaderboard mappings under the former issuer `https://accounts.be-music.app/api/auth` no longer match any account.
+When Accounts moved into the Dashboard Worker, its database was recreated empty and the one-time identity and profile migration scripts were removed ([ADR 0039](./adr/0039-accounts-in-dashboard.md)). Scoreboard mappings under the former issuer `https://accounts.be-music.app/api/auth` no longer match any account.
 
 `legacy-auth.ts` is confined to localhost tests/development. Public deployments fail closed without OIDC configuration and cannot accept the old shared session cookie.
 
@@ -225,33 +225,35 @@ configuration:
 
 ## 6. Deployment
 
-| Service     | Today                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------- |
-| Dashboard   | `dashboard` / `dashboard-preview`, a temporary page showing the session and links      |
-| Accounts    | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
-| Player      | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
-| Leaderboard | `leaderboard` / `leaderboard-preview`, pages at the root of its host                   |
-| Donate      | `donate` / `donate-preview`, OIDC login and public financial data                      |
+| Service    | Today                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Dashboard  | `dashboard` / `dashboard-preview`, a temporary page showing the session and links      |
+| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
+| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
+| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                     |
+| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                      |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
 production and `devel` to the preview. All of them run in the Be-Music Cloudflare account, which bills only Be-Music.
 Its `workers.dev` subdomain is `be-music.workers.dev`.
 
-The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `LEADERBOARD_D1_PREVIEW_ID` and `LEADERBOARD_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). The deploy workflow sets them from GitHub secrets of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to; `cf dev` and `--local` migrations run without them.
+The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `SCOREBOARD_D1_PREVIEW_ID` and `SCOREBOARD_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). So do where the services answer and where the Workers run, so another operator can deploy Be-Music to their own account, with or without a domain of their own. `SITE_DOMAIN` is the production domain (`be-music.app`), whose zone must be in the account: the Dashboard runs on it, every other service on a subdomain, and the preview under `preview.<SITE_DOMAIN>`. Without a domain, `WORKERS_DEV_SUBDOMAIN` is the account's `workers.dev` subdomain and each Worker answers on `<worker>.<subdomain>.workers.dev` (`dashboard`, `play`, `scoreboard`, and `dashboard-preview` and so on for the preview); the preview is then public unless Access is turned on for each Worker's `workers.dev` route. `WORKER_PLACEMENT_REGION` (`aws:ap-northeast-1`) pins the Scoreboard and Dashboard Workers to the cloud region of their D1 primaries, and leaving it empty runs them next to the visitor. The deploy workflow sets the IDs from GitHub secrets and the rest from GitHub variables of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to (only one of `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN` is needed, and `WORKER_PLACEMENT_REGION` is optional); `cf dev` and `--local` migrations run without them and link the official `be-music.app` hosts.
 
-The Player is an installable web app with a service worker ([player-web.md](./player-web.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Leaderboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it.
+The services link to each other through the origins their bindings carry, not by guessing from their own host, because `workers.dev` hosts share no parent domain: the Dashboard and Accounts use `PLAY_ORIGIN`, `SCOREBOARD_ORIGIN` and `OIDC_CLIENTS`, and the Scoreboard uses `AUTH_ISSUER` and `PLAY_ORIGIN`. One Player build serves every deployment, so the `play` Worker writes the origins into each page it serves as a `<meta name="be-music-service-origins">` element (`packages/worker-play/src/service-origins.ts`), and `PLAY_ENVIRONMENT` gives the preview its title on any host. A page without them, such as one from a local dev server, derives its siblings from its host and falls back to `be-music.app`.
+
+The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it.
 
 Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (Google Fonts, avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
 
 ## Storage ownership
 
-Accounts owns public profiles and avatars; all edits take place there. Leaderboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.
+Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.
 
-| Worker                                | D1             | R2                                                    |
-| ------------------------------------- | -------------- | ----------------------------------------------------- |
-| `leaderboard` / `leaderboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards |
-| `play` / `play-preview`               | None           | Same as Worker: FFmpeg core                           |
-| `dashboard` / `dashboard-preview`     | Same as Worker | `accounts` / `accounts-preview`: avatars              |
-| `donate` / `donate-preview`           | None           | None; financial data stays in its repository          |
+| Worker                              | D1             | R2                                                    |
+| ----------------------------------- | -------------- | ----------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards |
+| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                           |
+| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars              |
+| `donate` / `donate-preview`         | None           | None; financial data stays in its repository          |
 
 The static public asset bucket is `assets`, served at `assets.be-music.app`. The FFmpeg upload script defaults to `play`; `pnpm --filter @be-music/app-play run cf:r2:push:preview` updates `play-preview` separately.

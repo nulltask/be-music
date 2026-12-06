@@ -5,7 +5,7 @@
 // Listing a server fetches its index, each song's asset index and its chart files, so the sound data downloads song by
 // song as songs are played.
 //
-// Everything is kept between visits so that a server is asked for as little as can be (docs/player-web.md, "Bemuse
+// Everything is kept between visits so that a server is asked for as little as can be (docs/player-browser.md, "Bemuse
 // music servers"): the index for a day, or until the player reloads the folders; a song's asset index, its charts and
 // whether its default preview exists for as long as the index lists the song the same way (a chart's `md5` is part of
 // that, and a chart whose bytes do not have it is still kept); and the chunks for good, since a chunk's name carries

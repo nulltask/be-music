@@ -44,8 +44,9 @@ describe('Accounts page', () => {
       apps: { play: 'https://play.example', donate: 'https://donate.example' },
     });
     expect(page.split('</main>')[0]).not.toContain('https://donate.example');
+    // The footer links the configured Play; the rest follow the request's host.
     expect(page).toContain(
-      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><a class="underline underline-offset-4 hover:text-foreground" data-service="dashboard" href="https://be-music.app/">Dashboard</a><span aria-current="page">Accounts</span><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="leaderboard" href="https://leaderboard.be-music.app/">Leaderboard</a></nav><div class="space-y-2"><a class="underline underline-offset-4 hover:text-foreground" href="https://donate.example/api/auth/sign-in">Donate</a></div><p>© 2026 nulltask · MIT License</p></footer>',
+      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><a class="underline underline-offset-4 hover:text-foreground" data-service="dashboard" href="https://be-music.app/">Dashboard</a><span aria-current="page">Accounts</span><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.example/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a></nav><div class="space-y-2"><a class="underline underline-offset-4 hover:text-foreground" href="https://donate.example/api/auth/sign-in">Donate</a></div><p>© 2026 nulltask · MIT License</p></footer>',
     );
     expect(page).not.toContain('>Accounts</a>');
     expect(page).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');
@@ -56,6 +57,16 @@ describe('Accounts page', () => {
     expect(japanese).toContain('<p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p>');
     expect(japanese).toContain('lang="ja"');
     expect(japanese).not.toContain('Public Beta');
+  });
+  test('links the configured services on workers.dev, which shares no parent domain', () => {
+    const footer = renderAccountPage({
+      ...input,
+      requestURL: 'https://dashboard.someone.workers.dev/account',
+      apps: { play: 'https://play.someone.workers.dev', scoreboard: 'https://scoreboard.someone.workers.dev' },
+    }).split('<footer')[1];
+    expect(footer).toContain('data-service="dashboard" href="https://dashboard.someone.workers.dev/"');
+    expect(footer).toContain('data-service="play" href="https://play.someone.workers.dev/"');
+    expect(footer).toContain('data-service="scoreboard" href="https://scoreboard.someone.workers.dev/"');
   });
   test('hides Donate unless explicitly enabled', () => {
     for (const showDonateLink of [undefined, false]) {

@@ -1,5 +1,15 @@
 # @be-music/worker-play
 
+## 0.2.0
+
+### Minor Changes
+
+- 01ee45a: The Worker writes the sibling services' origins into each page it serves and titles the preview from the new `PLAY_ENVIRONMENT` binding, so the player links the right services and says Preview on workers.dev too. `cloudflare.config.ts` reads the domain or the workers.dev subdomain from `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN`, so another operator can deploy it without a domain of their own.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/app-play@0.18.0`, `@be-music/service-auth-client@0.2.1`
+
 ## 0.1.10
 
 ### Patch Changes
@@ -77,10 +87,10 @@
 - 8a051a5: Provide the Play Worker on separate production and preview hosts, serving the browser player and FFmpeg files from its environment's own storage.
   
   - Sign in through Accounts OIDC with host-only sessions.
-  - Forward Leaderboard API requests through a Service Binding, replacing browser credentials with the server-held resource token.
-  - Link ranking pages to the Leaderboard host of the same environment.
+  - Forward Scoreboard API requests through a Service Binding, replacing browser credentials with the server-held resource token.
+  - Link ranking pages to the Scoreboard host of the same environment.
   
-  The Worker serves player assets and API forwarding; Leaderboard pages are served by Leaderboard itself.
+  The Worker serves player assets and API forwarding; Scoreboard pages are served by Scoreboard itself.
 
 ### Patch Changes
 

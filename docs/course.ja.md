@@ -6,7 +6,7 @@
 
 LR2 と beatoraja のコースファイル、難易度表のヘッダー、ナナシグルーヴ2 の譜面リストを読み込めます。どの形式も `@be-music/player-engine/course` の `CourseDefinition` に変換し、共通のコースとして扱います。
 
-ブラウザー版でコース中に画面がどう切り替わるかは、[コースと段位認定](./player-web.ja.md#コースと段位認定)を参照してください。
+ブラウザー版でコース中に画面がどう切り替わるかは、[コースと段位認定](./player-browser.ja.md#コースと段位認定)を参照してください。
 
 ```mermaid
 flowchart LR
@@ -144,7 +144,7 @@ flowchart LR
 
 ## NONSTOP コース
 
-LR2 の NONSTOP コース（`.lr2crs` の type 1）は、ステージごとには遊びません。LR2 の譜面読み込みが全ステージ（最大 5）を 1 本の譜面につなぎ、1 回のプレイとして遊びます（[`ParseBMSFile`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25680)、`LR2body.exe` 0x4b0690）。LR2 互換の配置は BMS のステージを受け入れます。intended の配置は bmson と BMS/bmson 混在のコースにも対応します。この節はステージの配置と結合を扱います。結合した譜面はブラウザのプレイヤーで遊べます（[player-web.ja.md](player-web.ja.md)）。 LRX のステージだけのコース（plugout の NONSTOP）は、ノーツごとの音の値、チェインノーツ、見えないノーツを保った 1 本の LRX 譜面につなぎ、ロングノーツは CN にします。LRX は BMS・bmson と混ぜられず（`lrx-mixed`）、ステージはすべて同じレーン構成である必要があります（`lrx-layout-mismatch`）。
+LR2 の NONSTOP コース（`.lr2crs` の type 1）は、ステージごとには遊びません。LR2 の譜面読み込みが全ステージ（最大 5）を 1 本の譜面につなぎ、1 回のプレイとして遊びます（[`ParseBMSFile`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25680)、`LR2body.exe` 0x4b0690）。LR2 互換の配置は BMS のステージを受け入れます。intended の配置は bmson と BMS/bmson 混在のコースにも対応します。この節はステージの配置と結合を扱います。結合した譜面はブラウザのプレイヤーで遊べます（[player-browser.ja.md](player-browser.ja.md)）。 LRX のステージだけのコース（plugout の NONSTOP）は、ノーツごとの音の値、チェインノーツ、見えないノーツを保った 1 本の LRX 譜面につなぎ、ロングノーツは CN にします。LRX は BMS・bmson と混ぜられず（`lrx-mixed`）、ステージはすべて同じレーン構成である必要があります（`lrx-layout-mismatch`）。
 
 **つなぎ方。** 最後以外の各ステージは、次のステージへのつなぎ方を持ちます。コースのハッシュの先頭 10 文字（`courseKeys`、`0`〜`5`）に保存されており、`parseLR2NonstopConnections` が `CourseDefinition.connections` に読み込みます。
 
@@ -198,7 +198,7 @@ flowchart LR
 
 **bmson のステージ。** `placement: 'intended'` で1つでも bmson のステージを含むコースは、BMS と混在する場合も bmson の IR 譜面として出力します。LR2 の配置では bmson を拒否します。元の音声のスライス座標、継続フラグ、ロングノート種別、不可視キーサウンド、地雷ダメージ、BGA レイヤーを保持します。FIT 後も元の音声座標を保ち、ピッチ維持再生では伸縮済みバッファーの座標へ変換します。各ステージの判定ランクの単位（生の `judge_rank` は `bmson`、BMS `#RANK` は `chart`、`#DEFEXRANK` は `bms-exrank`）を LR2 と beatoraja が適用します。最後のステージの TOTAL も絶対値・百分率の単位を保ちます。コースの識別子には元のステージのフィンガープリントを使います。現在の結合バージョンは 4 で、以前のリプレイ向けにバージョン 1〜3 も利用できます。[ADR 0017](./adr/0017-bmson-nonstop.ja.md) を参照してください。
 
-**処理の流れ**（`prepareNonstopCourse`、`resolveNonstopRun`、`buildNonstopCourseReplay`）。ホストが遊ぶためにコースを結合するときも、Leaderboard が確かめるためにプレイの結合譜面を作り直すときも、同じ手順を使います。そのため、遊んだ譜面について両者の結果が一致します。
+**処理の流れ**（`prepareNonstopCourse`、`resolveNonstopRun`、`buildNonstopCourseReplay`）。ホストが遊ぶためにコースを結合するときも、Scoreboard が確かめるためにプレイの結合譜面を作り直すときも、同じ手順を使います。そのため、遊んだ譜面について両者の結果が一致します。
 
 ```mermaid
 flowchart TD
@@ -233,11 +233,11 @@ stateDiagram-v2
 ```
 
 - **曲の追加。** `appendCourseDraftStage` は `CourseDraft` の末尾に曲を足します。曲は 5 曲まで（`LR2_COURSE_MAKER_MAX_STAGES`）で、すべて 1 曲目と同じキーモードである必要があり、譜面の MD5 で記録します。同じ曲を 2 回入れても構いません。`removeLastCourseDraftStage` は、LR2 の右クリックと同じく最後の曲を外します。
-- **保存。** `finishCourseDraft` は、作成中のコースを `parseLR2CourseFile` が読み戻すのと同じ形の `CourseDefinition` にします。NONSTOP コースには、ステージ 1-5 の後ろに既定のつなぎ方（LR2 のボタン 268）が入ります。GRADE コースは LR2 の段位として読みます（`grade`、`gauge_lr2`）。作ったコースはランキング対象外（`release: false`）で始まります。LR2 は `ir = 0` で登録し（[L17588-L17603](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L17588-L17603)）、beatoraja のコースエディタも新しいコースを `release = false` で始めるため、プレイヤーが IR に登録する（下記）までそのプレイは Leaderboard に載りません。
+- **保存。** `finishCourseDraft` は、作成中のコースを `parseLR2CourseFile` が読み戻すのと同じ形の `CourseDefinition` にします。NONSTOP コースには、ステージ 1-5 の後ろに既定のつなぎ方（LR2 のボタン 268）が入ります。GRADE コースは LR2 の段位として読みます（`grade`、`gauge_lr2`）。作ったコースはランキング対象外（`release: false`）で始まります。LR2 は `ir = 0` で登録し（[L17588-L17603](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L17588-L17603)）、beatoraja のコースエディタも新しいコースを `release = false` で始めるため、プレイヤーが IR に登録する（下記）までそのプレイは Scoreboard に載りません。
 - **ハッシュ。** `buildLR2CourseHash` は、LR2 の 32 文字のヘッダー（ステージ 1-10 それぞれの後のつなぎ方を `0`-`5` で、10 文字目に種類、残りは 0）と各ステージの MD5 を書きます。LR2 は 28-31 文字目にプレイヤーのパスワードの MD5 の先頭 4 文字を入れますが、ブラウザにはパスワードがないので `0` のままです。
 - **編集。** `withNonstopConnection` は、あるステージの後のつなぎ方を変えます（LR2 のボタン 240-248。`stepLR2NonstopConnection` の順に、右半分で +1、左半分で -1 進みます）。LR2 はコースの長さにかかわらず、ステージ 1-9 のつなぎ方を持ちます。
 - **縛り。** LR2 のコース作成には縛りを設定する手段がありません（オプション禁止のボタンは実装されませんでした）。そのため、作ったコースは `defaultCourseMakerConstraints` の縛りになります（GRADE は LR2 の段位としてレーンオプションなし・LR2 ゲージ、ほかは縛りなし）。ホストが beatoraja のコースエディタのように縛りを設定することもできます。作成中は `CourseDraft.constraints`、作った後は `withCourseConstraints` で、グループごとに 1 つに正規化します。
-- **IR フラグ。** LR2 はコースを IR 対象にするかどうかを `.lr2crs` ではなく、コースのテーブルの `ir` 列に持ちます（[L19281-L19283](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L19281-L19283)）。`LR2.exe` は取り込むコースをすべて `ir = 1` で登録し、ゲーム内で作ったコースは `ir = 0` で始まります。Be-Music ではこのフラグをコースの `release`（beatoraja の「公開するかどうか」。コースリザルトを IR に送るかどうかだけを決めます）とするので、登録したコースのプレイは、ほかの `release` のコースと同じく Leaderboard に送られます。
+- **IR フラグ。** LR2 はコースを IR 対象にするかどうかを `.lr2crs` ではなく、コースのテーブルの `ir` 列に持ちます（[L19281-L19283](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L19281-L19283)）。`LR2.exe` は取り込むコースをすべて `ir = 1` で登録し、ゲーム内で作ったコースは `ir = 0` で始まります。Be-Music ではこのフラグをコースの `release`（beatoraja の「公開するかどうか」。コースリザルトを IR に送るかどうかだけを決めます）とするので、登録したコースのプレイは、ほかの `release` のコースと同じく Scoreboard に送られます。
   - テキスト 183 は選んだバーのフラグを `ON` か `OFF` で表します（`optionstr.csv` の `#COURSE_IR,OFF,ON`、[L8406](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L8406)）。LR2 はどのバーでも設定するので、曲バー、フォルダバー、NEW COURSE、RANDOM MIX では `OFF` です。`resolveLR2CourseIRText`（`@be-music/skin-lr2/state`）。
   - ボタン 253 は選んだコースを登録します。未登録のコースではクリックでフラグを立てて `option_change` を鳴らし、登録済みのコースではセル 1 を描いて何もしません（[L11141-L11153](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L11141-L11153)）。LR2 と同じく一方向で、一度立てたフラグは戻せません。セルは `resolveLR2CourseIRButtonState`、登録は `CourseMaker.releaseCourse` で、プレイヤー自身のコースだけが対象です（ファイルや表から読んだコースは対象外です）。
   - 登録したコースは読み取り専用になります。LR2 は `ir = 1` を `courseReadOnly` として読み（[L18078-L18080](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L18078-L18080)）、`WriteCourse` はすぐに戻り（[L17580-L17584](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L17580-L17584)）、ボタン 240-248 はロックされます（[L11126-L11129](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L11126-L11129)）。`CourseMaker.isReadOnly` がそれを表し、`stepConnection` と `setCourseConstraints` はそのコースを拒むので、ランキングのキー（コースのフィンガープリント）になるステージ・つなぎ方・縛りは変わりません。名前の変更（テキスト 170）と削除（ボタン 233）は、LR2 の `ChangeCourseTitle` と `DeleteCourse` と同じくできます。名前はフィンガープリントに含まれません。登録した RANDOM MIX はプレイヤーのコースになり、次の抽選でも残ります。
@@ -310,7 +310,7 @@ flowchart TD
 
 - **抽選**（`drawRandomMixStage`）は 1 ステージずつ選びます。条件に合う譜面をランダムな順にたどり、上の LR2 の規則（BPM の制限、BPM の範囲があるときの 1 曲目の BPM 固定、2 曲目以降の 1 曲目まわりの BPM の幅、同じ曲フォルダは 1 回まで）を満たす最初の譜面を取り、好みのレベルを当てはめます。どの選び方も、規則を満たす譜面の中から等しい確率で選びます（LR2 の 1 つの乱順と同じです）。偶然は `random` だけなので、同じ乱数なら同じ抽選になります。譜面の BPM はたどったときに初めて読み、ファイルのハッシュ（ステージは MD5 で表します）は選んだときに初めて計算するので、ライブラリがどれだけ大きくても抽選の手間は変わりません。以前はバーを決定すると、ライブラリの全譜面のファイルをハッシュし、全譜面のテンポを一度に解決していたので、大きなライブラリではページが固まりました。
 - **無限：** 終わりのないラン（`endless` の `CourseRun`）には最後のステージがありません。ホストはランが次のステージに来たときに抽選し（`appendStage`）、さらに 1 つ先も抽選しておきます。スキンはそれを次のステージとして並べるので、どのステージも FINAL STAGE になりません。ランはステージで落ちるか、中断すると終わります。条件に合う譜面の曲フォルダをすべて使い切ったら、直前のフォルダ以外をもう一度使えるようにします。
-- **残すかどうか：** 曲数を決めたランは、曲数にかかわらずフォルダのいちばん新しいコースとして残します（上の項目を参照）。以前の版は LR2 のコースが遊ぶ 5 曲以下のランだけを残していましたが、今はプレイヤーのコースにすべてのステージを保存します。無限のランは最後のステージがないので残しません。バーに並ばないので、そのランはコースの記録を残さず、リプレイのスロットにも保存しません。コースのリプレイは自動保存し、ほかのランと同じくランキング対象外（`release: false`）として Leaderboard に送ります。コースのリプレイには遊んだステージが入るので、決まったコースとして再生・再シミュレーションできます。
+- **残すかどうか：** 曲数を決めたランは、曲数にかかわらずフォルダのいちばん新しいコースとして残します（上の項目を参照）。以前の版は LR2 のコースが遊ぶ 5 曲以下のランだけを残していましたが、今はプレイヤーのコースにすべてのステージを保存します。無限のランは最後のステージがないので残しません。バーに並ばないので、そのランはコースの記録を残さず、リプレイのスロットにも保存しません。コースのリプレイは自動保存し、ほかのランと同じくランキング対象外（`release: false`）として Scoreboard に送ります。コースのリプレイには遊んだステージが入るので、決まったコースとして再生・再シミュレーションできます。
 - **コースの結果：** スキンはコースのステージを決まった行数で並べます（LR2 はテキスト 150-154、beatoraja は文字列 150-159）。ランのコースの結果で行数より多くのステージがあるときは、最後のステージがいちばん下の行に来るまで 2 秒ごとに 1 ステージずつ上へスクロールし、そこからまたステージ 1 から表示します（`@be-music/player-scene-model` の `scrollCourseStages`）。こうしてすべてのステージを順に表示します。組み込みスキン（Synesthesia と Plain）は、コースのカードにすべてのステージを通常の高さで並べます。カードからはみ出したステージは、行を詰めて押し込む代わりに、最後のステージがいちばん下に来るまでなめらかに上へスクロールし、止まってからフェードアウトし、ステージ 1 でフェードインして最初に戻ります（`@be-music/player-skin-sdk` の `resolveResultCourseScroll`）。
 - **1 回ずつ：** ランの結果からは、ほかのコースと同じく選曲画面に戻ります。バーをもう一度決定すると、新しく抽選します。以前のダイアログは何回続けて遊ぶかも尋ね、結果を閉じたところで次のランを始めていました。そのため結果から選曲画面に戻れず（AUTO のランは決定画面も自動で進みます）、この設定はなくしました。保存されていた `loops` は、条件を読み込むときに捨てます。
 
@@ -411,7 +411,7 @@ flowchart TD
 
 ステージの全ノートを判定したあとの ESC は、beatoraja の `BMSPlayer.stopPlay` と同じく、ステージを完了してコースを進めます。NONSTOP では最終ステージの最後のノートを判定したあとに限ります。
 
-コースのステージは単曲のプレイとしてランキングに載せられません。`checkReplayEligibility` は `course-stage` として `unranked` の印を付け、Leaderboard はそのプレイを順位付けせずに保存します。
+コースのステージは単曲のプレイとしてランキングに載せられません。`checkReplayEligibility` は `course-stage` として `unranked` の印を付け、Scoreboard はそのプレイを順位付けせずに保存します。
 
 ### コースのプレイ
 

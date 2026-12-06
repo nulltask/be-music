@@ -3,7 +3,7 @@
 // The Player Worker (`play` on `play.be-music.app`, docs/services.md), serving the web player that
 // `@be-music/app-play` builds.
 //
-// `/api/*` goes to the Leaderboard Worker through the `LEADERBOARD` Service Binding, so the player's API requests and
+// `/api/*` goes to the Scoreboard Worker through the `SCOREBOARD` Service Binding, so the player's API requests and
 // host-only OIDC session stays on its own origin; the upstream receives only a resource-bound access token.
 //
 // Almost everything is served straight from Workers Static Assets (`env.ASSETS`; wrangler.config.ts points at the
@@ -17,9 +17,10 @@
 
 import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
-import { playEnvironmentOfOrigin } from './app-environment.ts';
+import { playEnvironment } from './app-environment.ts';
+import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
-import { isLeaderboardPath } from './leaderboard-paths.ts';
+import { isScoreboardPath } from './scoreboard-paths.ts';
 import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
@@ -27,10 +28,12 @@ import { serveURLLoadProxy } from './url-load-proxy.ts';
 interface Env extends OIDCEnv {
   ASSETS: Fetcher;
   FFMPEG_CORE: R2Bucket;
-  /** The Leaderboard Worker (`packages/app-leaderboard`) of the same environment. */
-  LEADERBOARD: Fetcher;
+  /** The Scoreboard Worker (`packages/app-scoreboard`) of the same environment. */
+  SCOREBOARD: Fetcher;
   /** The Dashboard Worker, which runs Accounts (the OIDC issuer), of the same environment. */
   ACCOUNTS: Fetcher;
+  /** `preview` or `production` (`app-environment.ts`). */
+  PLAY_ENVIRONMENT?: string;
 }
 
 const FFMPEG_PREFIX = '/ffmpeg-core/';
@@ -81,8 +84,8 @@ async function serveFFmpegCore(request: Request, env: Env, pathname: string): Pr
  * manifest's names. Production, other paths and misses pass through untouched. The embed page is not installable and
  * keeps its own title.
  */
-async function withEnvironmentTitle(pathname: string, response: Response, publicOrigin: string): Promise<Response> {
-  const environment = playEnvironmentOfOrigin(publicOrigin);
+async function withEnvironmentTitle(pathname: string, response: Response, env: Env): Promise<Response> {
+  const environment = playEnvironment(env);
   if (environment === 'production' || !response.ok) return response;
   if (pathname === '/manifest.webmanifest') {
     const served = new Response(retitleManifest(await response.text(), environment), response);
@@ -105,6 +108,22 @@ async function withEnvironmentTitle(pathname: string, response: Response, public
     .transform(response);
 }
 
+/**
+ * `response` with the sibling services' origins in its `<head>` when it is a page (`service-origins.ts`), so the
+ * player links the Scoreboard and the Dashboard this deployment configures.
+ */
+function withServiceOrigins(response: Response, env: Env): Response {
+  if (!response.ok || response.headers.get('content-type')?.startsWith('text/html') !== true) return response;
+  const meta = serviceOriginsMetaHTML(env);
+  return new HTMLRewriter()
+    .on('head', {
+      element(element) {
+        element.append(meta, { html: true });
+      },
+    })
+    .transform(response);
+}
+
 /** The response to `request`, before the headers every response shares. */
 async function route(request: Request, env: Env): Promise<Response> {
   const auth = await handleAuth(request, env);
@@ -117,14 +136,14 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === URL_LOAD_PROXY_PATH) {
     return serveURLLoadProxy(request);
   }
-  // Options dialog settings. Handled here, not forwarded: the Leaderboard does not keep them. The device cookie and
+  // Options dialog settings. Handled here, not forwarded: the Scoreboard does not keep them. The device cookie and
   // the R2 copy survive Safari deleting script-written storage.
   if (pathname === PLAYER_SETTINGS_PATH) {
     const session = await readSession(request, env);
     return handlePlayerSettings(request, env.FFMPEG_CORE, session?.identity.sub);
   }
   // The browser only calls this origin. Strip browser credentials and forward the server-held API token.
-  if (isLeaderboardPath(pathname)) {
+  if (isScoreboardPath(pathname)) {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.get('origin') !== env.PUBLIC_ORIGIN)
       return new Response('Invalid origin', { status: 403 });
     const session = await readSession(request, env);
@@ -134,13 +153,13 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (session) headers.set('authorization', `Bearer ${session.accessToken}`);
     const url = new URL(request.url);
     url.host = new URL(env.API_AUDIENCE).host;
-    return env.LEADERBOARD.fetch(new Request(url, new Request(request, { headers })));
+    return env.SCOREBOARD.fetch(new Request(url, new Request(request, { headers })));
   }
   // Everything else: static assets, with `not_found_handling: single-page-application` serving index.html on a miss.
   // The service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest
   // the title of this deployment (`@be-music/app-play/app-title`).
-  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env.PUBLIC_ORIGIN);
-  return withPWAAssetHeaders(pathname, asset);
+  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env);
+  return withPWAAssetHeaders(pathname, withServiceOrigins(asset, env));
 }
 
 export default {

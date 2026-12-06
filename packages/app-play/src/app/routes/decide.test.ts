@@ -16,7 +16,7 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import { PlayOptionsService } from '../../services/play-options.ts';
-import type { PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerScene, PlayAppElements } from '../../types.ts';
 import { SceneRouter } from '../scene-router.ts';
 import { DecideRoute, playingFamily, type DecideRouteDeps } from './decide.ts';
 
@@ -152,7 +152,7 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     router,
     controls: () => ({}),
     selectRoute,
-    elements: { shell } as Pick<PlayerWebElements, 'shell'>,
+    elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: { collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection },
     records: { resolveChartHashes: vi.fn<DecideRouteDeps['records']['resolveChartHashes']>(async () => HASHES) },
     familyKits: {

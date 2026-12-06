@@ -33,16 +33,16 @@ function fakeContext(): CanvasRenderingContext2D & { drawn: [string, number][] }
 }
 
 describe('tabularText', () => {
-  test('gives every digit the widest digit’s cell, centred on x', () => {
+  test('gives every digit and the sign the widest digit’s cell, centred on x', () => {
     const ctx = fakeContext();
     tabularText(ctx, '-11ms', 100, 50, { size: 10, align: 'center' });
-    // '-' 6, '1' 8, '1' 8, 'm' 6, 's' 6: 34 wide, from 83.
+    // '-' 8, '1' 8, '1' 8, 'm' 6, 's' 6: 36 wide, from 82.
     expect(ctx.drawn).toEqual([
       ['-', 86],
-      ['1', 93],
-      ['1', 101],
-      ['m', 108],
-      ['s', 114],
+      ['1', 94],
+      ['1', 102],
+      ['m', 109],
+      ['s', 115],
     ]);
   });
 
