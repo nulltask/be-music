@@ -76,3 +76,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0043: Read LRX charts as their own source format](./0043-lrx-charts.md)
 - [0044: Judge plugout's rules as a ruleset of their own](./0044-plugout-ruleset.md)
 - [0045: Measure the loudness analysis mix with Be-Music's own meter](./0045-own-loudness-meter.md)
+- [0046: Share the Registry's document rules in @be-music/registry-schema](./0046-registry-schema-package.md)

@@ -299,9 +299,9 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 
 一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v1では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v1 readerは1.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/1.0.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema`。Draft 2020-12 を出力できない場合は生成後に変換するか、ADRで方式を決める）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v1 readerは1.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/1.0.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
-型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージ名は [AGENTS.md](../AGENTS.md) の命名規則と既存の接頭辞（`chart-*`、`service-*`、`app-*`、`worker-*`）に合わせてADRで決める。
+型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 
 ### 4.2 識別子とハッシュ
 
@@ -989,8 +989,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 - Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。
 - 原本アーカイブのマルウェア検査の方法（Container で動かす検査器と、その更新）。
 - Artist の Registry 固有項目の範囲と、Accounts でのアカウント削除・統合（guest を含む）の伝え方。
-- manifest・validator・アセット解決を置く共有パッケージの名前と分割。
-- valibot から JSON Schema Draft 2020-12 を得る方法。
+- Container と Player が共有するアセット解決を置く場所。manifest の型・validator・digest は `@be-music/registry-schema` に置いた（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 - `presentation.loudness` を出すために Container で Player と同じ描画・メーターを動かせるか。Bemuse の `replaygain` の算出方法。
 - Cloudflare契約とContainerのサイズ/費用、Bemuse対象commitと実際のresolver/metadata全項目、codec別互換性と変換品質、FFmpeg のビルド構成、§10.1 に沿った利用規約・プライバシーポリシー・権利申告の文面と法務確認。
 
