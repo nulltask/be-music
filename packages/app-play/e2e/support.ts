@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { test as base, type Page } from '@playwright/test';
+import { test as base, type BrowserContext, type Page } from '@playwright/test';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { TestHookBar, TestHookState } from '../src/test-hook.ts';
 
@@ -509,8 +509,35 @@ export class Player {
   }
 }
 
-/** Playwright's `test` with a `player` fixture that has the player open, the fixture library not yet dropped. */
+/** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+
+/**
+ * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's
+ * routes come before its context's, so a spec still mocks a server with `page.route`. Returns the URLs it answered.
+ */
+export async function blockExternalHosts(context: BrowserContext): Promise<readonly string[]> {
+  const blocked: string[] = [];
+  await context.route(
+    (url) => (url.protocol === 'http:' || url.protocol === 'https:') && !ALLOWED_HOSTS.has(url.hostname),
+    (route) => {
+      blocked.push(route.request().url());
+      return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+    },
+  );
+  return blocked;
+}
+
+/**
+ * Playwright's `test` with external hosts blocked (`blockExternalHosts`) and a `player` fixture that has the player open,
+ * the fixture library not yet dropped.
+ */
 export const test = base.extend<{ player: Player }>({
+  context: async ({ context }, use, info) => {
+    const blocked = await blockExternalHosts(context);
+    await use(context);
+    for (const url of new Set(blocked)) info.annotations.push({ type: 'blocked external request', description: url });
+  },
   player: async ({ page }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));

@@ -1,10 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { unzipSync, zipSync } from 'fflate';
 import { createHash } from 'node:crypto';
 import { lr2CourseList } from '../../../scripts/course-checklist/fixtures.ts';
-import { smokeGroup } from './support.ts';
+import { blockExternalHosts, expect, smokeGroup, test } from './support.ts';
 
 /** Where the specs serve the zipped fixture folders on the embed's own origin. */
 const TRACK_ROUTE = '/__e2e/track/';
@@ -126,6 +126,7 @@ test("the AUTO checkbox switches between the AUTO preview and the viewer's play 
 
 test('a phone waits for Load, which shows the archive size, before downloading the track', async ({ browser }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  await blockExternalHosts(context);
   const page = await context.newPage();
   let downloads = 0;
   page.on('request', (request) => {
