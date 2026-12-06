@@ -1,5 +1,6 @@
 import type { PageContent } from './template.ts';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
+import { configuredServiceOrigins } from '@be-music/service-web-theme';
 /** What every Scoreboard page shares: its meta, the viewer's display ruleset, query links, small value formatters. */
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
@@ -85,6 +86,12 @@ export function meta(c: Context, title: string, description: string, crumbs: Cru
     locale: pageLocale(c),
     ruleset: resolveDisplayRuleset(getCookie(c, RULESET_COOKIE)),
     viewer: (c as Context<AppEnv>).get('viewer') ?? null,
+    // Accounts' issuer runs on the Dashboard host.
+    services: configuredServiceOrigins({
+      dashboard: env?.AUTH_ISSUER,
+      play: env?.PLAY_ORIGIN,
+      scoreboard: env?.PUBLIC_ORIGIN,
+    }),
   };
 }
 

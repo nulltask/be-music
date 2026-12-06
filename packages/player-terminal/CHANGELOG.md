@@ -1,5 +1,11 @@
 # @be-music/player-terminal
 
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-engine@0.20.0`, `@be-music/player-node-audio@0.2.11`
+
 ## 0.10.1
 
 ### Patch Changes

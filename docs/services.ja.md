@@ -108,7 +108,7 @@ flowchart LR
   プレイヤーをインストールできます。
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
-  `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
+  `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
   Providers, and Groups Read）、`ACCESS_ALLOWED_EMAILS` を環境変数か `.env.cloudflare` から読みます。メールアドレスは
   個人情報なのでリポジトリに置きません。それ以外の設定は秘密ではありません。初回の前に、Zero Trust
   （Settings → Authentication）で GitHub の ID プロバイダーを一度追加します。
@@ -263,7 +263,9 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 `devel` をプレビューにデプロイします。どれも Be-Music の Cloudflare アカウントで動いていて、このアカウントの請求は
 Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.workers.dev` です。
 
-アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`SCOREBOARD_D1_PREVIEW_ID`、`SCOREBOARD_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。デプロイの workflow は同じ名前の GitHub secrets からこれらを設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します。`cf dev` と `--local` のマイグレーションは値なしで動きます。
+アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`SCOREBOARD_D1_PREVIEW_ID`、`SCOREBOARD_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。サービスを公開する場所と Worker を動かす場所も環境変数から読むので、別の運用者が自分のアカウントに Be-Music をデプロイできます。独自ドメインがなくても動かせます。`SITE_DOMAIN` は本番のドメイン（`be-music.app`）で、そのゾーンはアカウントにある必要があります。Dashboard はこのドメインで、ほかのサービスはサブドメインで動き、プレビューは `preview.<SITE_DOMAIN>` の下に置きます。独自ドメインがなければ、`WORKERS_DEV_SUBDOMAIN` にアカウントの `workers.dev` のサブドメインを入れます。各 Worker は `<Worker 名>.<サブドメイン>.workers.dev`（`dashboard`、`play`、`scoreboard`、プレビューは `dashboard-preview` など）で動きます。このときプレビューは、各 Worker の `workers.dev` のルートで Access を有効にしない限り公開されます。`WORKER_PLACEMENT_REGION`（`aws:ap-northeast-1`）は Scoreboard と Dashboard の Worker を D1 のプライマリがあるクラウドリージョンに固定します。空にすると訪問者の近くで動きます。デプロイの workflow は、ID を同じ名前の GitHub secrets から、それ以外を同じ名前の GitHub variables から設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します（`SITE_DOMAIN` と `WORKERS_DEV_SUBDOMAIN` はどちらか一方で足ります。`WORKER_PLACEMENT_REGION` は省略できます）。`cf dev` と `--local` のマイグレーションは値なしで動き、公式の `be-music.app` のホストにリンクします。
+
+`workers.dev` のホストには共通の親ドメインがないので、各サービスは自分のホスト名から推測せず、バインディングで渡された URL で互いにリンクします。Dashboard と Accounts は `PLAY_ORIGIN`、`SCOREBOARD_ORIGIN`、`OIDC_CLIENTS` を、Scoreboard は `AUTH_ISSUER` と `PLAY_ORIGIN` を使います。Player は 1 つのビルドをすべてのデプロイで配るので、`play` Worker が配信する各ページに `<meta name="be-music-service-origins">` 要素として URL を書き込みます（`packages/worker-play/src/service-origins.ts`）。プレビューのタイトルは、どのホストでも `PLAY_ENVIRONMENT` で付きます。ローカルの開発サーバーのページなど、この要素がないページは自分のホストから兄弟サービスを推測し、わからなければ `be-music.app` を使います。
 
 Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。
 

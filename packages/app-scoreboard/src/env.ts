@@ -4,6 +4,8 @@ export interface Env {
   BUILD_REVISION?: string;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
+  /** The web player's origin, for the header's Play link and the footer. Unset, it follows this host (`playerAppHref`). */
+  PLAY_ORIGIN?: string;
   OIDC_CLIENT_ID?: string;
   SESSION_SECRET?: string;
   API_AUDIENCE?: string;
