@@ -9,7 +9,9 @@
 ### Patch Changes
 
 - e64cb68: The Leaderboard is now the Scoreboard: the package is `@be-music/app-scoreboard`, the site moves to `scoreboard.be-music.app` (preview `scoreboard.preview.be-music.app`), the Worker, D1 database, R2 bucket and OIDC client are named `scoreboard`, and the ranking endpoints move from `/api/v0/charts/:chartFingerprint/leaderboard` and `/api/v0/courses/:courseFingerprint/leaderboard` to `.../scoreboard`.
-- Updated dependencies: `@be-music/service-web-theme@0.6.0`, `@be-music/player-engine@0.20.0`
+- 2b22546: Update better-auth to 1.7.29, which fixes verification hooks, OTP resends and the OAuth provider's resource endpoints.
+- 9f259f5: Update hono to 4.13.23, which fixes three security issues in its routers, `except()` and request path parsing (GHSA-656w-x92q-369m, GHSA-586x-c76g-h528, GHSA-mhwf-w6q6-q58w).
+- Updated dependencies: `@be-music/service-web-theme@0.6.0`, `@be-music/player-engine@0.20.0`, `@be-music/service-auth-client@0.2.1`
 
 ## 0.6.1
 
