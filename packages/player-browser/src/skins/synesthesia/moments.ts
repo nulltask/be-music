@@ -1,15 +1,7 @@
 import { Graphics, type Container } from 'pixi.js';
 import { resolveGrooveRect, resolveMilestoneSpot } from './layout.ts';
 import { drawReticle } from './draw.ts';
-import {
-  burstParticlePosition,
-  burstParticles,
-  emberColor,
-  hsvToHex,
-  projectPoint,
-  rotateX,
-  rotateY,
-} from './space.ts';
+import { emberColor, hsvToHex } from './space.ts';
 import { SYN_AMBER, SYN_CYAN, SYN_DISPLAY_FONT, SYN_FLARE, SYN_MAGENTA, SYN_WHITE } from './style.ts';
 import {
   easeOutCubic,
@@ -23,7 +15,6 @@ import {
   type BeMusicGameplayRuntime,
   type BeMusicSkinSettingValues,
   type BeMusicSkinToggleSetting,
-  STAGE_WIDTH as DESIGN_WIDTH,
   stageProgress,
 } from '@be-music/player-skin-sdk';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
@@ -39,27 +30,33 @@ export const COMBO_MILESTONE_SETTING = {
 const MILESTONE_MS = 1300;
 const CLEAR_MS = 1100;
 const FULL_COMBO_MS = 2600;
-const FULL_COMBO_BURST = burstParticles(77, 640);
+/** The full combo's sparks: where across the lanes each leaves the judge line, when, how long it lives, how far it climbs. */
+const FULL_COMBO_RISE = riseParticles(77, 520);
 const MILESTONE_COLORS = [SYN_AMBER, SYN_CYAN, SYN_MAGENTA] as const;
 
 /**
  * Synesthesia showpieces, painted on the front layer:
  *
- * - the count-in: READY condenses out of wide-tracked light over a widening filament, then START flares out on the
- *   first beat;
+ * - the count-in, in the lanes where the judgement word will be: READY condenses out of wide-tracked light over a
+ *   widening filament, then START flares out on the first beat;
  * - every 100 combo: the count glows in the middle of the BGA monitor, caught in a lock-on reticle that snaps shut on it;
  * - the clear line: a light sweep runs the length of the gauge;
- * - a full combo: a warm bloom, a 3D sphere of voxel sparks bursting from the centre of the screen, and FULL COMBO
- *   glowing gold.
+ * - a full combo, in the lanes: the judge line flares, sparks stream up off it to the top of the lanes, and FULL COMBO
+ *   glows gold over them.
+ *
+ * The count-in and the full combo stay inside the lanes, where the player is looking, and leave the rest of the screen
+ * still. Double play shows them on both sides; a two-player battle shows the full combo on the 1P side only, since it is
+ * the 1P player's.
  */
 export function drawSynesthesiaMoments(
   chromeLayer: Container,
   layer: Container,
   runtime: BeMusicGameplayRuntime,
-  playfieldCenterX: number,
   hue: number,
   pool: ChildPool,
   layout: BeMusicGameplayLayout,
+  /** Where the skin puts the judgement word, before a side's LIFT. */
+  judgeWordY: number,
   settings?: BeMusicSkinSettingValues,
 ): void {
   const nowMs = runtime.nowMs ?? 0;
@@ -83,15 +80,11 @@ export function drawSynesthesiaMoments(
 
   // Misses get no effect at all: the playfield stays still and clear so the next notes read.
 
-  const { width, height } = layout.stage;
-  const portrait = layout.orientation === 'portrait';
+  const banks = resolveMomentLanes(layout, judgeWordY);
   if (runtime.chartMs !== undefined) {
-    // Over the middle of the stage on the landscape stage; over the upper lanes, under the HUD, on a portrait one.
-    const { top, judgementY } = layout.playfield;
-    const countIn = portrait
-      ? { x: playfieldCenterX, y: Math.round(top + (judgementY - top) * 0.35), half: (width - 40) / 2 }
-      : { x: DESIGN_WIDTH / 2, y: 214, half: 290 };
-    drawCountIn(graphics, layer, runtime.chartMs, countIn, hue, pool);
+    for (const bank of banks) {
+      drawCountIn(graphics, layer, runtime.chartMs, { x: bank.cx, y: bank.wordY, half: bank.half - 10 }, hue, pool);
+    }
   }
   const milestone = momentProgress(moments.milestone?.atMs, nowMs, MILESTONE_MS);
   if (settings?.[COMBO_MILESTONE_SETTING.id] === true && milestone !== undefined && moments.milestone) {
@@ -112,7 +105,10 @@ export function drawSynesthesiaMoments(
   }
   const fullCombo = momentProgress(moments.fullComboAtMs, nowMs, FULL_COMBO_MS);
   if (fullCombo !== undefined) {
-    drawFullCombo(graphics, layer, fullCombo, nowMs, hue, effects.screenWide, effects.amount, width, height, pool);
+    for (const bank of banks) {
+      if (layout.twoPlayer && bank.side === '2P') continue;
+      drawFullCombo(graphics, layer, fullCombo, nowMs, effects.screenWide, effects.amount, bank, pool);
+    }
   }
 }
 
@@ -281,38 +277,48 @@ function drawFullCombo(
   layer: Container,
   t: number,
   nowMs: number,
-  hue: number,
   screenWide: boolean,
   amount: number,
-  width: number,
-  height: number,
+  lanes: MomentLanes,
   pool: ChildPool,
 ): void {
-  const cx = width / 2;
-  const cy = height / 2 - 10;
+  const cx = lanes.cx;
+  const cy = Math.round(lanes.top + (lanes.bottom - lanes.top) * 0.4);
+  const laneWidth = lanes.half * 2;
   const fadeOut = 1 - Math.max(0, (t - 0.8) / 0.2);
+  // A warm bloom over the lanes, with the full effects only (it flashes).
   const bloom = screenWide ? Math.max(0, 1 - t * 5) : 0;
   if (bloom > 0) {
-    graphics.rect(0, 0, width, height).fill({ color: SYN_FLARE, alpha: 0.55 * bloom });
-  }
-  // A sphere of sparks bursting out of the centre, turning slowly in 3D.
-  const burstT = Math.min(1, t / 0.85);
-  const spin = nowMs / 2200;
-  const sparkCount = Math.round(FULL_COMBO_BURST.length * amount);
-  for (const particle of FULL_COMBO_BURST.slice(0, sparkCount)) {
-    const life = burstT / particle.life;
-    if (life >= 1) continue;
-    const position = burstParticlePosition(particle, life, 360, 60);
-    const point = projectPoint(rotateX(rotateY(position, spin), 0.3), cx, cy, 380);
-    if (!point.visible) continue;
-    // Mostly ember cooling from white-hot, with a scatter of blue and magenta voxels.
-    const color =
-      particle.hueShift > 0.055 ? SYN_CYAN : particle.hueShift < -0.065 ? SYN_MAGENTA : emberColor(1 - life * 0.7);
-    const size = (0.5 + 1.1 * particle.size) * point.scale * (1 - life * 0.5);
-    graphics.circle(point.x, point.y, size * 3).fill({ color, alpha: 0.06 * (1 - life) * fadeOut });
     graphics
-      .rect(point.x - size, point.y - size, size * 2, size * 2)
-      .fill({ color: life < 0.2 ? SYN_WHITE : color, alpha: (1 - life) * fadeOut });
+      .rect(cx - lanes.half, lanes.top, laneWidth, lanes.bottom - lanes.top)
+      .fill({ color: SYN_FLARE, alpha: 0.55 * bloom });
+  }
+  // The judge line flares across the lanes, then sparks stream up off it to the lanes' top.
+  const height = lanes.bottom - lanes.top;
+  const flare = Math.max(0, 1 - t * 2.5);
+  if (flare > 0) {
+    for (let band = 0; band < 6; band += 1) {
+      const reach = 6 + band * 10;
+      graphics
+        .rect(cx - lanes.half, lanes.bottom - reach, laneWidth, reach)
+        .fill({ color: band === 0 ? SYN_WHITE : SYN_FLARE, alpha: 0.12 * flare * fadeOut });
+    }
+  }
+  const sparkCount = Math.round(FULL_COMBO_RISE.length * amount);
+  for (const spark of FULL_COMBO_RISE.slice(0, sparkCount)) {
+    const life = (t - spark.delay) / spark.life;
+    if (life <= 0 || life >= 1) continue;
+    // Fast off the line, slowing as they climb, swaying a little.
+    const climb = 1 - (1 - life) * (1 - life);
+    const y = lanes.bottom - height * spark.reach * climb;
+    const x = cx + lanes.half * (spark.u + 0.04 * Math.sin(spark.phase + life * 7));
+    const color = spark.kind === 1 ? SYN_CYAN : spark.kind === 2 ? SYN_MAGENTA : emberColor(1 - life * 0.75);
+    const size = spark.size * (1 - life * 0.6);
+    const alpha = (1 - life) * fadeOut;
+    // A streak behind each spark, longest while it is fastest.
+    const streak = size * (2 + 10 * (1 - life));
+    graphics.rect(x - size * 0.35, y, size * 0.7, streak).fill({ color, alpha: 0.35 * alpha });
+    graphics.rect(x - size / 2, y - size / 2, size, size).fill({ color: life < 0.15 ? SYN_WHITE : color, alpha });
   }
   const form = easeOutCubic(Math.min(1, t / 0.3));
   const color = emberColor(0.6 + 0.3 * Math.sin(nowMs / 260));
@@ -322,16 +328,100 @@ function drawFullCombo(
     cx,
     cy,
     {
-      size: width < height ? 28 : 38,
+      // Sized to the lanes (Orbitron's capitals run about 0.88 of the size, plus the tracking), and zoomed in instead
+      // of tracked in, so it never spills over the lanes' sides.
+      size: Math.max(14, Math.min(38, Math.floor((laneWidth - 24 - 10 * 4) / 8.8))),
       fill: SYN_WHITE,
       fontFamily: SYN_DISPLAY_FONT,
-      letterSpacing: 8 + 30 * (1 - form),
+      letterSpacing: 4,
+      scale: 0.85 + 0.15 * form,
       anchorX: 0.5,
       anchorY: 0.5,
       dropShadow: { color, alpha: 1, blur: 22, distance: 0 },
-      maxWidth: width - 40,
+      maxWidth: laneWidth - 20,
     },
     pool,
   );
   text.alpha = form * fadeOut;
+}
+
+/** One bank of lanes the count-in and the full combo play in. */
+export interface MomentLanes {
+  side: '1P' | '2P';
+  /** The lanes' centre and how far they reach either side of it. */
+  cx: number;
+  half: number;
+  /** The lanes' top and the side's judge line (after its LIFT). */
+  top: number;
+  bottom: number;
+  /** Where the side's judgement word sits, which the count-in takes. */
+  wordY: number;
+}
+
+/**
+ * The banks of lanes the count-in and the full combo play in: each play side present (both in double play and a
+ * two-player battle), or the whole playfield when the layout names no side. A side's LIFT moves its judge line and its
+ * judgement word, and the moments with them.
+ */
+export function resolveMomentLanes(layout: BeMusicGameplayLayout, judgeWordY: number): MomentLanes[] {
+  const { left, right, top, judgementY, sides } = layout.playfield;
+  const banks: MomentLanes[] = [];
+  for (const side of ['1P', '2P'] as const) {
+    const bounds = sides[side];
+    if (!bounds) continue;
+    const lift = (bounds.judgementY ?? judgementY) - judgementY;
+    banks.push({
+      side,
+      cx: (bounds.left + bounds.right) / 2,
+      half: Math.max(40, (bounds.right - bounds.left) / 2),
+      top,
+      bottom: judgementY + lift,
+      wordY: judgeWordY + lift,
+    });
+  }
+  if (banks.length > 0) return banks;
+  return [
+    {
+      side: '1P',
+      cx: (left + right) / 2,
+      half: Math.max(40, (right - left) / 2),
+      top,
+      bottom: judgementY,
+      wordY: judgeWordY,
+    },
+  ];
+}
+
+interface RiseParticle {
+  /** Across the lanes, -1 (left edge) to 1. */
+  u: number;
+  delay: number;
+  life: number;
+  /** How far up the lanes it climbs, as a share of their height. */
+  reach: number;
+  size: number;
+  phase: number;
+  /** 0 ember, 1 cyan, 2 magenta. */
+  kind: 0 | 1 | 2;
+}
+
+/** `count` rising sparks from a fixed seed, so every full combo looks the same. */
+function riseParticles(seed: number, count: number): RiseParticle[] {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  return Array.from({ length: count }, () => {
+    const tint = next();
+    return {
+      u: next() * 1.9 - 0.95,
+      delay: next() * next() * 0.45,
+      life: 0.3 + next() * 0.4,
+      reach: 0.35 + next() * 0.75,
+      size: 1.2 + next() * next() * 3.2,
+      phase: next() * Math.PI * 2,
+      kind: tint < 0.12 ? 1 : tint < 0.2 ? 2 : 0,
+    };
+  });
 }

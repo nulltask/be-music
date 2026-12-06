@@ -47,10 +47,14 @@ export function resolveDefaultSkinEffects(stored: string | null | undefined, sig
 /** The Options dialog's play-layout pick: follow the device, or force the desktop (standard) or touch layout. */
 export type PlayLayoutChoice = 'auto' | 'standard' | 'touch';
 
-/** The gameplay layout to ask the play scene for: an explicit pick wins, `'auto'` is touch on phones and tablets. */
+/**
+ * The gameplay layout to ask the play scene for: an explicit pick wins, `'auto'` is touch on phones only. A tablet gets
+ * the desktop (standard) layout, on the skin's narrow stage when its screen is nearer 4:3 than 16:9; its lanes still
+ * take touches.
+ */
 export function resolvePlayLayoutMode(choice: PlayLayoutChoice, profile: DeviceProfile): 'standard' | 'touch' {
   if (choice !== 'auto') return choice;
-  return profile.touchFirst ? 'touch' : 'standard';
+  return profile.phone ? 'touch' : 'standard';
 }
 
 /** Reads {@link DeviceSignals} from the browser; missing APIs read as a desktop. */

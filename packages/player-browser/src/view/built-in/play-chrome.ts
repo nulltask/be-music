@@ -1,5 +1,4 @@
-import { fitVideoBGARect } from './bga-layout.ts';
-import { pickActiveBGACue } from '../../chart/bga-timeline.ts';
+import { fitVideoBGARect, resizeVideoBGARect } from './bga-layout.ts';
 /**
  * The built-in play screen's chrome inputs (`BuiltInPlayView`): the lane geometry of the built-in playfield for the
  * loaded chart and the stage, and the runtime the skinless chrome (`skinlessChromeRenderer`, or a Be-Music Skin's
@@ -14,10 +13,13 @@ import { resolve____RankLabel } from '@be-music/player-engine/ruleset';
 import { resolveNonstopSongInfoState, type NonstopSongInfo } from '@be-music/player-engine/course';
 import {
   formatJudgeDetail,
+  formatTargetDiff,
   resolveGameplayLaneGeometry,
   resolveGameplayLayout,
   resolveCabinetLayout,
+  resolveScorePace,
   type BeMusicJudgeDetail,
+  type BeMusicTargetDiff,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
 import type { PlayOptions } from '@be-music/player-scene-model';
@@ -87,6 +89,9 @@ export interface LaneGeometryContext {
   readonly play: PlayfieldRuntime;
   readonly layoutMode: GameplayLayoutMode;
   readonly beMusicStage: BeMusicStage | undefined;
+  /** Shared by the monitor chrome and the BGA target so they resize in step. */
+  readonly bgaResizeProgress?: number;
+  readonly bgaVideoSize?: { width: number; height: number } | undefined;
   laneGeometryCache:
     | {
         laneChannels: readonly string[];
@@ -189,6 +194,23 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
     // The player's own switch (AC 34's 判定文字の表示位置, OFF).
     ctx.playFrame?.playOptions.judgeDisplay === 'OFF';
+  const frame = ctx.playFrame;
+  const best = frame?.scoreTargets?.bestEXScore;
+  const target = frame?.scoreTargets?.targetEXScore;
+  const targetPace = frame?.scoreTargets?.targetPaceEXScore;
+  const targetLabel = frame?.scoreTargets?.targetLabel;
+  const targetDiff = resolveJudgeTargetDiff(frame?.playOptions, {
+    exScore: ctx.play.score.exScore,
+    exScoreMax: total * 2,
+    totalNotes: total,
+    perfect: ctx.play.score.perfect,
+    great: ctx.play.score.great,
+    good: ctx.play.score.good,
+    bad: ctx.play.score.bad,
+    poor: ctx.play.score.poor,
+    targetEXScore: target !== undefined && target > 0 ? target : undefined,
+    targetPaceEXScore: target !== undefined && target > 0 ? targetPace : undefined,
+  });
   for (const side of ['1P', '2P'] as const) {
     if (side === '2P' && !usesPlayer2) {
       continue;
@@ -201,6 +223,8 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
         judge: state.judge,
         combo: state.combo,
         details: resolveJudgeDetails(ctx.playFrame?.playOptions, state.timings, seconds),
+        // The 2P side of a BATTLE play is the second player's, whose score the target does not pace.
+        targetDiff: side === '2P' && ctx.play.secondPlayer !== undefined ? undefined : targetDiff,
       });
     }
   }
@@ -210,11 +234,6 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const bpm = ctx.play.nowBPM(seconds) ?? ctx.play.chart?.bpm;
   const laneCovers = ctx.play.resolveLaneCovers();
   const visibleMs = ctx.play.resolveVisibleMs(laneCovers[0], bpm, ctx.play.scrollMapper?.rateAt?.(currentBeat) ?? 1);
-  const frame = ctx.playFrame;
-  const best = frame?.scoreTargets?.bestEXScore;
-  const target = frame?.scoreTargets?.targetEXScore;
-  const targetPace = frame?.scoreTargets?.targetPaceEXScore;
-  const targetLabel = frame?.scoreTargets?.targetLabel;
   const nowMs = ctx.play.playClock();
   const songInfo = resolveSongInfoRuntime(ctx, seconds);
   // One literal with every field, absent ones `undefined`: the skins read this object every frame, and conditional
@@ -258,8 +277,11 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
     autoplay: ctx.options.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
-    // The camera fills the BGA frame even on a chart without a BGA.
-    hasBGA: ctx.play.hasBGA || ctx.play.bgaCamera !== undefined || ctx.play.lrxBGA !== undefined,
+    // The camera fills the BGA frame even on a chart without a BGA; a BGA none of whose files loaded shows as none.
+    hasBGA:
+      (ctx.play.hasBGA && ctx.play.bgaMissing !== true) ||
+      ctx.play.bgaCamera !== undefined ||
+      ctx.play.lrxBGA !== undefined,
     nowMs,
     progressRatio: chartLengthSeconds > 0 ? Math.max(0, Math.min(1, seconds / chartLengthSeconds)) : 0,
     // The beat this frame already worked out for the same `seconds`.
@@ -339,6 +361,18 @@ export function resolveJudgeDetails(
 }
 
 /**
+ * The EX score's difference from the score target's pace that the judgment shows, the score graph's own figure
+ * (`resolveScorePace`): its target, or the AAA line without one. None when the option is off.
+ */
+export function resolveJudgeTargetDiff(
+  options: Pick<PlayOptions, 'judgeTargetDiff'> | undefined,
+  runtime: Parameters<typeof resolveScorePace>[0],
+): BeMusicTargetDiff | undefined {
+  if (!options?.judgeTargetDiff) return undefined;
+  return formatTargetDiff(resolveScorePace(runtime).target.diff);
+}
+
+/**
  * The judgment position option in stage pixels: `position` percent of the lanes' height, from their top to the judge
  * line. Positive is down the lanes.
  */
@@ -348,7 +382,7 @@ export function resolveJudgeOffsetY(position: number, top: number, judgementY: n
 
 /** Keep the base layout/BGA fixed and publish each side's actual line for the skin's chrome. */
 function withLiftLines(ctx: BeMusicLayoutContext, layout: BeMusicGameplayLayout): BeMusicGameplayLayout {
-  const bga = resolveVideoBGA(ctx, layout.bga, resolveLaneGeometry(ctx));
+  const bga = layout.bga && resolveDisplayedBGA(ctx, layout.bga, resolveLaneGeometry(ctx));
   if (bga !== layout.bga) layout = { ...layout, bga };
   const judgeOffsetY = resolveJudgeOffsetY(
     ctx.playFrame?.playOptions.judgePosition ?? 0,
@@ -389,21 +423,28 @@ export interface BeMusicLayoutContext extends LaneGeometryContext {
     | undefined;
 }
 
+/** Picks a base video that was loaded, even when a still image or an empty cue comes first. */
+export function firstBGAVideoSize(
+  play: Pick<PlayfieldRuntime, 'bgaTimeline' | 'bgaVideos'>,
+): { width: number; height: number } | undefined {
+  if (!play.bgaVideos?.size) return;
+  for (const { bmpKey } of play.bgaTimeline.base) {
+    if (bmpKey === undefined) continue;
+    const video = (play.bgaVideos.get(`\0base:${bmpKey}`) ?? play.bgaVideos.get(bmpKey))?.video;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      return { width: video.videoWidth, height: video.videoHeight };
+    }
+  }
+}
+
 /** Resizes only opted-in built-in monitors; external skins retain their authored rectangles. */
 function resolveVideoBGA(
   ctx: LaneGeometryContext,
-  rect: BeMusicGameplayLayout['bga'],
+  rect: NonNullable<BeMusicGameplayLayout['bga']>,
   geometry: ReturnType<typeof resolveLaneGeometry>,
-): BeMusicGameplayLayout['bga'] {
-  if (!rect || !ctx.beMusicStage?.fitBGAVideoAspect || !ctx.play.bgaVideos?.size) return rect;
-  const cues = ctx.play.bgaTimeline?.base ?? [];
-  const cue = pickActiveBGACue(cues, ctx.play.currentSeconds()) ?? cues[0];
-  const key = cue?.bmpKey;
-  const handle =
-    key === undefined
-      ? undefined
-      : (ctx.play.bgaVideos.get(String.fromCharCode(0) + 'base:' + key) ?? ctx.play.bgaVideos.get(key));
-  if (!handle) return rect;
+): NonNullable<BeMusicGameplayLayout['bga']> {
+  const size = ctx.bgaVideoSize;
+  if (rect.w <= 0 || !ctx.beMusicStage?.fitBGAVideoAspect || !size) return rect;
   let maxWidth = rect.w;
   if (geometry.orientation === 'landscape' && geometry.mode === 'standard') {
     const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
@@ -417,10 +458,31 @@ function resolveVideoBGA(
     const cabinet = resolveCabinetLayout({
       playfield: { ...geometry, sides, centerX: (geometry.left + geometry.right) / 2 },
       twoPlayer: geometry.twoPlayer,
+      ...(ctx.beMusicStage ? { stage: ctx.beMusicStage } : {}),
     });
     maxWidth = geometry.twoPlayer ? cabinet.judge.w : cabinet.players.w;
   }
-  return fitVideoBGARect(rect, handle.video.videoWidth, handle.video.videoHeight, maxWidth);
+  return fitVideoBGARect(rect, size.width, size.height, maxWidth);
+}
+
+function resolveDisplayedBGA(
+  ctx: LaneGeometryContext,
+  rect: NonNullable<BeMusicGameplayLayout['bga']>,
+  geometry: ReturnType<typeof resolveLaneGeometry>,
+): NonNullable<BeMusicGameplayLayout['bga']> {
+  const progress = ctx.bgaResizeProgress ?? 1;
+  if (progress === 0) return rect;
+  return resizeVideoBGARect(rect, resolveVideoBGA(ctx, rect, geometry), progress);
+}
+
+/** Whether the initial BGA video calls for a different width once its metadata is available. */
+export function needsBGALoadingResize(ctx: LaneGeometryContext): boolean {
+  const stage = ctx.beMusicStage;
+  if (!stage?.fitBGAVideoAspect || !ctx.bgaVideoSize) return false;
+  const geometry = resolveLaneGeometry(ctx);
+  if (geometry.mode === 'touch' && geometry.orientation === 'landscape') return false;
+  const base = stage.resolveBGARect(geometry.right, geometry.left, geometry.twoPlayer);
+  return resolveVideoBGA(ctx, base, geometry) !== base;
 }
 
 /** The built-in BGA rect (`PlayfieldSkin.bgaTargets` of the built-in view). */
@@ -433,7 +495,11 @@ export function collectBGATargets(ctx: BGATargetsContext, out: PlayfieldBGATarge
   const geometry = resolveLaneGeometry(ctx);
   // The landscape touch layout gives the BGA's room to the lanes.
   if (geometry.mode === 'touch' && geometry.orientation === 'landscape') return;
-  const rect = resolveVideoBGA(ctx, stage.resolveBGARect(geometry.right, geometry.left, geometry.twoPlayer), geometry)!;
+  const rect = resolveDisplayedBGA(
+    ctx,
+    stage.resolveBGARect(geometry.right, geometry.left, geometry.twoPlayer),
+    geometry,
+  );
   const cached = ctx.stageBGATarget;
   if (cached && cached.x === rect.x && cached.y === rect.y && cached.w === rect.w && cached.h === rect.h) {
     out.push(cached);

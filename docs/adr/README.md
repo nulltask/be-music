@@ -75,3 +75,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0042: Read Nanasi Groove 2 `.n2s` charts as PMS](./0042-nanasi-groove-2-charts.md)
 - [0043: Read LRX charts as their own source format](./0043-lrx-charts.md)
 - [0044: Judge plugout's rules as a ruleset of their own](./0044-plugout-ruleset.md)
+- [0045: Measure the loudness analysis mix with Be-Music's own meter](./0045-own-loudness-meter.md)

@@ -1,5 +1,6 @@
 import {
   formatScoreDiff,
+  isSplitPlayfield,
   resolveScratchAngle,
   resolveCabinetLayout,
   resolveDifficultyName,
@@ -55,7 +56,7 @@ const RANK_LINES = [
 /**
  * Where the well under the lanes ends on the cabinet layout: under the keys, so the keys sit in it.
  */
-export function cabinetWellBottom(layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'>): number {
+export function cabinetWellBottom(layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer' | 'stage'>): number {
   const { keys } = resolveCabinetLayout(layout);
   return keys.y + keys.h + 4;
 }
@@ -67,7 +68,7 @@ export function cabinetWellBottom(layout: Pick<BeMusicGameplayLayout, 'playfield
  */
 export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layout: BeMusicGameplayLayout): void {
   const cabinet = resolveCabinetLayout(layout);
-  const banks = layout.twoPlayer ? Object.values(layout.playfield.sides) : [layout.playfield];
+  const banks = isSplitPlayfield(layout.playfield) ? Object.values(layout.playfield.sides) : [layout.playfield];
   for (const bank of banks) {
     if (bank)
       draw.graphics

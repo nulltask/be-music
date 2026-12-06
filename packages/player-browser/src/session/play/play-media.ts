@@ -24,6 +24,7 @@ import { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
 import type {
   AudioBusChannel,
   AudioBusHandle,
+  CompressorEngine,
   CompressorMode,
   CompressorParams,
   TunableCompressor,
@@ -47,7 +48,11 @@ export interface PlayMediaContext {
       | 'audioCompressor'
       | 'audioCompressorMode'
       | 'audioCompressorStages'
-      | 'peakGain'
+      | 'audioOutputBuffer'
+      | 'loudnessNormalization'
+      | 'loudnessOffsetDb'
+      | 'loudnessAnalysisWaitMs'
+      | 'onLoudnessAnalysis'
       | 'tempoPitchMode'
       | 'tempoStretchAlgorithm'
       | 'nonstop'
@@ -77,6 +82,7 @@ export interface PlayMediaContext {
   /** The play's graph as the host's audio service opened it (`options.audio`); undefined when the play made its own. */
   playAudio: PlayAudioHandle | undefined;
   audioCompressorMode: CompressorMode;
+  readonly audioCompressorEngine: CompressorEngine;
   readonly audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
   readonly audioVolumes: Record<AudioBusChannel, number>;
   webAudioSession: WebAudioSession | undefined;
@@ -85,6 +91,8 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly hasBGA: boolean;
+  /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
+  bgaMissing: boolean;
   readonly bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[] };
   readonly poorBGAFallbackKey: string | undefined;
   readonly bgaTextures: Map<string, Texture>;
@@ -144,24 +152,28 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
   // (`openPlayGraph`, ADR 0007), which taps the bus for the analyser and owns the context's teardown.
   const busOptions = {
     initialStages: ctx.options.audioCompressorStages,
+    initialEngine: ctx.audioCompressorEngine,
     initialVolumes: ctx.audioVolumes,
     initialCompressorParams: ctx.audioCompressorParams,
   };
   const audio = ctx.options.audio;
+  const outputBuffer = ctx.options.audioOutputBuffer;
   if (audio !== undefined) {
-    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx });
+    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx, outputBuffer });
     ctx.playAudio = handle;
     ctx.audioContext = handle.audioContext;
     ctx.audioBus = handle.audioBus;
     ctx.audioAnalyzer = handle.analyzer;
   } else {
-    const graph = createPlayAudioGraph(chart, initialMode, busOptions);
+    const graph = createPlayAudioGraph(chart, initialMode, busOptions, { outputBuffer });
     ctx.audioContext = graph.audioContext;
     ctx.audioBus = graph.audioBus;
     // Audio-reactive skins read the post-mix signal from the bus's analysis tap.
     ctx.audioAnalyzer = new AudioAnalyzer(ctx.audioContext);
     ctx.audioBus.outputNode.connect(ctx.audioAnalyzer.input);
   }
+  // No normalization until the play's own analysis settles a gain (`play-loudness.ts`).
+  ctx.audioBus.setNormalizationGain(1);
   return true;
 }
 
@@ -195,10 +207,12 @@ export async function decodePlayAudio(
       isCancelled: () => ctx.disposed,
       onDecodeProgress,
       onStretchProgress,
-      ...(ctx.options.peakGain === true ? { peakGain: true } : {}),
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
+  // The compressors' engine is in place before the chart starts, so the delay of the sound never changes mid-play. The
+  // worklet module loads while the samples decode; this only waits when it is slower.
+  await ctx.audioBus?.ready;
   // GUIDE SE: the sound set's judgment sounds. A SILENT play has no sound of its own, so none of these either.
   const guideSounds = silent
     ? new Map<GuideSound, AudioBuffer>()
@@ -238,7 +252,9 @@ export async function decodePlayAudio(
  * first round starts to its end, rest bars and long notes kept from before included; `undefined` for any other play,
  * which decodes every sample.
  */
-function practiceSampleWindow(ctx: PlayMediaContext): { window: PlaySampleWindow } | undefined {
+export function practiceSampleWindow(
+  ctx: Pick<PlayMediaContext, 'options' | 'preparedChart'>,
+): { window: PlaySampleWindow } | undefined {
   const prepared = ctx.preparedChart;
   const range = ctx.options.practiceRange;
   if (ctx.options.replay !== undefined || range?.endMs === undefined || prepared === undefined) return undefined;
@@ -273,6 +289,11 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
   return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo ?? ctx.tempo);
 }
 
+/** Whether any BGA image or video loaded into the play's texture and video maps. */
+export function hasLoadedBGA(ctx: Pick<PlayMediaContext, 'bgaTextures' | 'bgaLayerTextures' | 'bgaVideos'>): boolean {
+  return ctx.bgaTextures.size > 0 || ctx.bgaLayerTextures.size > 0 || ctx.bgaVideos.size > 0;
+}
+
 /**
  * Decodes every BMP resource referenced by the chart's BGA timelines into a Pixi `Texture`, keyed by the same string
  * the timeline cues reference. Loads run with bounded parallelism so a long preamble doesn't gate the playfield
@@ -281,6 +302,7 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
 export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: number) => void): Promise<void> {
   const chartEntry = ctx.chart;
   const source = ctx.source;
+  ctx.bgaMissing = false;
   if (!chartEntry || !source || !ctx.hasBGA) {
     return;
   }
@@ -312,6 +334,9 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     onProgress,
   });
   if (ctx.disposed) return;
+  // Every file the chart names is missing (a Bemuse server's song whose package holds no BGA and serves no video): the
+  // monitor shows SOUND ONLY rather than a black square.
+  ctx.bgaMissing = !hasLoadedBGA(ctx);
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
     ctx.timingResolver !== undefined ? resolveLRXBGAProgram(chart, ctx.timingResolver.beatToSeconds) : undefined;

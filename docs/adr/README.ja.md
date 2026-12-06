@@ -75,3 +75,4 @@
 - [0042: ナナシグルーヴ2 の `.n2s` 譜面を PMS として読む](./0042-nanasi-groove-2-charts.ja.md)
 - [0043: LRX 譜面を独自の形式として読む](./0043-lrx-charts.ja.md)
 - [0044: plugout の規則を独立した ruleset として判定する](./0044-plugout-ruleset.ja.md)
+- [0045: 解析用ミックスのラウドネスを Be-Music 自身の測定器で測る](./0045-own-loudness-meter.ja.md)

@@ -47,7 +47,7 @@ const ASSISTED_REPLAYS = new WeakMap<object, boolean>();
  * The tag a result screen shows beside its verdict, so an AUTO or assisted play's result never reads as a plain one: `AUTO
  * PLAY` for a full AUTO play (`isAutoPlayResult` of `@be-music/player-scene-model`, as LR2 keeps AUTOPLAY on through the
  * result), else `ASSIST` when the replay the play recorded used an assisted option by the assist policy the clear lamp and
- * the Leaderboard follow (`classifyReplayAssists`, #602), else none. A play without a recorded replay (a replay played
+ * the Scoreboard follow (`classifyReplayAssists`, #602), else none. A play without a recorded replay (a replay played
  * back, a course run) reads only its AUTO flag.
  */
 export function resolveResultPlayTag(

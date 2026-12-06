@@ -8,6 +8,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.settings-reset-pending': 'A settings reset still to send to the server',
   'be-music.chart-best-records': 'Best records of each chart, per judge ruleset',
   'be-music.hi-speed': 'The hi-speed the next play starts at',
+  'be-music.select-position': 'Where the select screen was, to open there on the next visit',
   'be-music.play-tempo': 'Tempo settings',
   'be-music.replay-view': 'Replay view settings',
   'be-music.render-resolution': 'Render resolution',
@@ -43,6 +44,10 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
       parsedCharts: 'Each chart’s parse result, by the SHA-256 of its file',
       meta: 'The build that parsed them',
     },
+  },
+  'be-music-loudness': {
+    description: 'Loudness measurements, so a chart is analyzed once for loudness normalization',
+    stores: { measurements: 'Each chart mix’s loudness and true peak, by a hash of its sounds and samples' },
   },
   'be-music-folders': {
     description: 'Folders you opened or dropped, to open them again on the next visit',

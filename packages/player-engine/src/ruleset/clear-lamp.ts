@@ -30,7 +30,7 @@ export const CLEAR_LAMPS = [
 export type ClearLamp = (typeof CLEAR_LAMPS)[number];
 
 /**
- * Each lamp's stored rank, the number the Leaderboard stores it as. The table is append-only: a new lamp takes the next
+ * Each lamp's stored rank, the number the Scoreboard stores it as. The table is append-only: a new lamp takes the next
  * free rank, so a stored rank never changes meaning. Ranks 0-9 are the lamps that predate LIGHT ASSIST EASY, which took
  * 10 (#603). A stored rank names a lamp; it is not an order.
  */

@@ -1,0 +1,113 @@
+import type { LibraryChart, LibraryEntry } from '@be-music/player-skin-sdk';
+import { afterEach, expect, test } from 'vite-plus/test';
+import { defineBeMusicElements } from '../register.ts';
+
+defineBeMusicElements();
+
+// A row shows only a chart's id, title, artist and level.
+function libraryChart(id: string, title: string, playLevel?: number): LibraryChart {
+  return { id, title, artist: `${title} artist`, playLevel } as LibraryChart;
+}
+
+const ENTRIES: readonly LibraryEntry[] = [
+  { kind: 'folder', folder: { label: 'Songs', charts: [libraryChart('a', 'A'), libraryChart('b', 'B')] } },
+  { kind: 'folder', folder: { label: 'Locked', charts: [], disabled: true } },
+  { kind: 'chart', chart: libraryChart('c', 'Third', 12) },
+];
+
+async function mount(entries = ENTRIES, selectedIndex = 0) {
+  const list = document.createElement('be-music-chart-list');
+  list.entries = entries;
+  list.selectedIndex = selectedIndex;
+  document.body.append(list);
+  await list.updateComplete;
+  const events: [string, unknown][] = [];
+  for (const name of ['selection-change', 'activate-request'])
+    list.addEventListener(name, (event) => events.push([name, (event as CustomEvent).detail]));
+  const rows = () => [...list.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')];
+  const key = (index: number, key: string, init: KeyboardEventInit = {}) =>
+    rows()[index]!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, ...init }));
+  return { list, events, rows, key };
+}
+
+afterEach(() => document.body.replaceChildren());
+
+test('shows each entry’s badge, title and count or artist, and roves the tab stop with the selection', async () => {
+  const { list, rows } = await mount();
+  const text = (row: Element, selector: string) => row.querySelector(selector)!.textContent;
+  expect(rows().map((row) => [text(row, '.kind'), text(row, 'strong'), text(row, '.muted')])).toEqual([
+    ['DIR', 'Songs', '2 charts'],
+    ['DIR', 'Locked', '0 charts'],
+    ['12', 'Third', 'Third artist'],
+  ]);
+  expect(rows().map((row) => [row.getAttribute('aria-current'), row.tabIndex])).toEqual([
+    ['true', 0],
+    ['false', -1],
+    ['false', -1],
+  ]);
+  expect(rows()[1]!.getAttribute('aria-disabled')).toBe('true');
+  list.selectedIndex = 2;
+  await list.updateComplete;
+  expect(rows().map((row) => row.tabIndex)).toEqual([-1, -1, 0]);
+});
+
+test('arrow keys move the selection and wrap at either end', async () => {
+  const { events, key } = await mount();
+  key(0, 'ArrowUp');
+  key(2, 'ArrowDown');
+  key(0, 'ArrowDown');
+  key(0, 'ArrowDown', { isComposing: true });
+  expect(events).toEqual([
+    ['selection-change', { index: 2 }],
+    ['selection-change', { index: 0 }],
+    ['selection-change', { index: 1 }],
+  ]);
+});
+
+test('Enter opens a row except a disabled folder, and ignores a held or composing key', async () => {
+  const { events, key } = await mount();
+  key(0, 'Enter');
+  key(1, 'Enter');
+  key(2, 'Enter', { repeat: true });
+  key(2, 'Enter', { isComposing: true });
+  expect(events).toEqual([
+    ['selection-change', { index: 0 }],
+    ['activate-request', { index: 0 }],
+    ['selection-change', { index: 1 }],
+  ]);
+});
+
+test('a click opens a folder but only selects a chart, which opens on a double click', async () => {
+  const { events, rows } = await mount();
+  rows()[0]!.click();
+  rows()[2]!.click();
+  rows()[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  rows()[1]!.click();
+  expect(events).toEqual([
+    ['selection-change', { index: 0 }],
+    ['activate-request', { index: 0 }],
+    ['selection-change', { index: 2 }],
+    ['selection-change', { index: 2 }],
+    ['activate-request', { index: 2 }],
+    ['selection-change', { index: 1 }],
+  ]);
+});
+
+test('keeps focus on the list when the selection moves under it', async () => {
+  const { list, rows } = await mount();
+  rows()[0]!.focus();
+  list.selectedIndex = 2;
+  await list.updateComplete;
+  expect(list.shadowRoot!.activeElement).toBe(rows()[2]);
+});
+
+test('disables every row while launching and says when nothing matches', async () => {
+  const { list, rows } = await mount();
+  list.disabled = true;
+  await list.updateComplete;
+  expect(rows().every((row) => row.disabled)).toBe(true);
+  list.entries = [];
+  await list.updateComplete;
+  expect(rows()).toHaveLength(0);
+  expect(list.shadowRoot!.textContent).toContain('No matching charts.');
+});

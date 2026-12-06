@@ -3,16 +3,22 @@ import {
   isInvisibleNoteChannel,
   resolveBmsWAVResources,
   resolveChart,
+  resolveReferencedBmsWAVResources,
   usesMonophonicWAVPlayback,
   volWAVToLinearGain,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
+import { chartFolderKey } from '../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
+import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
 import type { TimeStretchAlgorithm } from '../runtime/time-stretch.ts';
+import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
+import { orderPreviewDecodePaths, PREVIEW_DECODE_AHEAD_CONCURRENCY } from './preview-decode.ts';
 import { PreviewStretchStore } from './preview-stretch.ts';
 
 /**
@@ -112,6 +118,27 @@ export interface ChartPreviewEngineOptions {
    * target changed, or the looped buffer was last-source-replaced. Symmetric with {@link onPlaybackStart}.
    */
   onPlaybackStop?: () => void;
+  /**
+   * The decoded samples of the chart played last (`AudioService.chartSamples`). The window previews read their samples
+   * from it and keep what they decode in it, so a play of the chart (Start practice) and its bar auditions decode each
+   * file once between them.
+   */
+  sampleCache?: ChartSampleCache;
+}
+
+/** The chart a window preview last sounded, with its triggers and decodes, kept for the next window of it. */
+interface WindowCache {
+  readonly target: ChartPreviewTarget;
+  readonly triggers: readonly TimedSampleTrigger[];
+  readonly buffers: Map<string, Promise<AudioBuffer | undefined>>;
+  /** Samples stretched for a keep-pitch window, the bar first and the rest of the chart in the background. */
+  readonly stretcher: PreviewStretchStore;
+  /** The file each sample path resolves to first: what the sample cache keeps its decode under, as a play does. */
+  readonly files: ReadonlyMap<string, BrowserAssetEntry>;
+  /** The engine's hold on the sample cache for this chart, taken again each time the bar picker gets it ready. */
+  lease: ChartSampleLease | undefined;
+  /** Bumped to stop decoding ahead ({@link ChartPreviewEngine.prepareWindows}); a run goes on while it is current. */
+  decodeAheadRun: number;
 }
 
 /**
@@ -169,6 +196,14 @@ export class ChartPreviewEngine {
   private readonly onPlaybackStop: (() => void) | undefined;
   private currentTarget: ChartPreviewTarget | undefined;
   /**
+   * What the focus preview sounds while it may still sound (`chart/preview-continue.ts`): its `#PREVIEW` file, set as
+   * the focus arms it, or the fallback's sounds, set as the fallback starts. Focusing another chart that sounds the same
+   * keeps it playing.
+   */
+  private previewKey: string | undefined;
+  /** The source playing a `#PREVIEW` file, once it started: what moves to another chart's level. */
+  private previewFileHandle: PreviewSourceHandle | undefined;
+  /**
    * Increments on every `focus` (including `focus(undefined)` and `stop`). Async work captures the value at the moment
    * it was scheduled and bails if the field has moved on by the time it can act — that's how we keep stale decodes from
    * silently scheduling sources after the user has moved on.
@@ -190,16 +225,9 @@ export class ChartPreviewEngine {
   private disposed = false;
   /** A window preview ({@link playWindow}) was started since the last focus, so even no focus has something to stop. */
   private windowStarted = false;
+  private readonly sampleCache: ChartSampleCache | undefined;
   /** The chart a window preview last sounded, with its triggers and decodes, kept for the next window of it. */
-  private windowCache:
-    | {
-        readonly target: ChartPreviewTarget;
-        readonly triggers: readonly TimedSampleTrigger[];
-        readonly buffers: Map<string, Promise<AudioBuffer | undefined>>;
-        /** Samples stretched for a keep-pitch window, the bar first and the rest of the chart in the background. */
-        readonly stretcher: PreviewStretchStore;
-      }
-    | undefined;
+  private windowCache: WindowCache | undefined;
 
   public constructor(audioContext: AudioContext, output: AudioNode, options: ChartPreviewEngineOptions = {}) {
     this.audioContext = audioContext;
@@ -212,6 +240,7 @@ export class ChartPreviewEngine {
     this.loopPreviewFile = options.loopPreviewFile ?? true;
     this.onPlaybackStart = options.onPlaybackStart;
     this.onPlaybackStop = options.onPlaybackStop;
+    this.sampleCache = options.sampleCache;
   }
 
   /**
@@ -225,6 +254,29 @@ export class ChartPreviewEngine {
     if (sameTarget(this.currentTarget, target) && !this.windowStarted) {
       return;
     }
+    // Another chart that sounds the same preview (the charts of a track mostly do): it plays on, a file at the new level.
+    // A target the host has not parsed yet has no chart to read.
+    const focusedChart = target?.chart.chart as BeMusicJSON | undefined;
+    const previewPath = focusedChart === undefined ? undefined : resolveChartPreviewPath(focusedChart);
+    const fileKey = focusedChart === undefined ? undefined : previewFileKey(target!.chart, previewPath);
+    if (
+      target !== undefined &&
+      this.currentTarget !== undefined &&
+      !this.windowStarted &&
+      this.previewKey !== undefined
+    ) {
+      const continues =
+        fileKey !== undefined
+          ? fileKey === this.previewKey
+          : previewPath === undefined && this.fallbackKeyOf(target) === this.previewKey;
+      if (continues) {
+        this.currentTarget = target;
+        if (fileKey !== undefined) this.retunePreviewFile(target);
+        return;
+      }
+    }
+    this.previewKey = fileKey;
+    this.previewFileHandle = undefined;
     this.windowStarted = false;
     const sequence = ++this.activeSequence;
     this.cancelPending();
@@ -258,15 +310,19 @@ export class ChartPreviewEngine {
     this.stopAllSources({ fade: true });
     this.emitPlaybackStop();
     this.currentTarget = undefined;
+    this.forgetPreviewFile();
     this.windowStarted = true;
     void this.playWindowNow(target, window, sequence);
   }
 
   /**
-   * Gets the window previews of `target` ready to sound at `settings`' tempo with the pitch kept: in the background,
-   * what each of `bars` sounds is stretched, nearest `aroundSeconds` first and a sample at a time, while a window that
-   * plays always goes ahead of it. A new tempo or stretcher starts over; `undefined` settings (or a tempo that keeps the
-   * pitch at 1, or a pitch that follows the tempo) stop the background and keep what was stretched.
+   * Gets the window previews of `target` ready to sound at `settings`' tempo (the bar picker opening, or its tempo
+   * changing). In the background, every sample the chart sounds is decoded, nearest `aroundSeconds` first (taken from
+   * the sample cache when a play decoded it, and kept there for the play); with the pitch kept at another tempo, what
+   * each of `bars` sounds is also stretched, nearest `aroundSeconds` first and a sample at a time. A window that plays
+   * always goes ahead of both. A new tempo or stretcher starts the stretching over; a tempo that keeps the pitch at 1,
+   * or a pitch that follows the tempo, stops it. `undefined` settings (the picker closing) stop both and keep what was
+   * decoded and stretched.
    */
   public prepareWindows(
     target: ChartPreviewTarget,
@@ -275,19 +331,24 @@ export class ChartPreviewEngine {
     aroundSeconds?: number,
   ): void {
     if (this.disposed) return;
-    const rate =
-      settings?.tempo !== undefined && Number.isFinite(settings.tempo) && settings.tempo > 0 ? settings.tempo : 1;
-    const stretching = settings !== undefined && rate !== 1 && settings.keepPitch === true;
-    if (!stretching) {
-      if (this.windowCache !== undefined && sameTarget(this.windowCache.target, target))
-        this.windowCache.stretcher.prepare(undefined);
+    if (settings === undefined) {
+      const cached = this.windowCache;
+      if (cached !== undefined && sameTarget(cached.target, target)) {
+        cached.stretcher.prepare(undefined);
+        cached.decodeAheadRun += 1;
+      }
       return;
     }
-    this.windowCacheFor(target).stretcher.prepare(
-      { rate, algorithm: settings.stretchAlgorithm ?? 'wsola' },
-      bars,
-      aroundSeconds,
-    );
+    const cache = this.windowCacheFor(target);
+    this.claimSamples(cache);
+    this.decodeAhead(cache, aroundSeconds ?? 0);
+    const rate =
+      settings.tempo !== undefined && Number.isFinite(settings.tempo) && settings.tempo > 0 ? settings.tempo : 1;
+    if (rate === 1 || settings.keepPitch !== true) {
+      cache.stretcher.prepare(undefined);
+      return;
+    }
+    cache.stretcher.prepare({ rate, algorithm: settings.stretchAlgorithm ?? 'wsola' }, bars, aroundSeconds);
   }
 
   /**
@@ -298,6 +359,7 @@ export class ChartPreviewEngine {
     if (this.disposed) return;
     // Bump first so async loads/decodes already in flight cannot schedule new sources while we fade the old ones out.
     this.activeSequence += 1;
+    this.forgetPreviewFile();
     this.cancelPending();
     this.stopAllSources({ fade: true });
     this.emitPlaybackStop();
@@ -318,6 +380,46 @@ export class ChartPreviewEngine {
     this.emitPlaybackStop();
     this.currentTarget = undefined;
     this.windowCache?.stretcher.dispose();
+  }
+
+  /** The focus preview stops sounding: focusing a chart that sounds the same starts it again. */
+  private forgetPreviewFile(): void {
+    this.previewKey = undefined;
+    this.previewFileHandle = undefined;
+  }
+
+  /**
+   * The key of `target`'s fallback preview, for a chart of the folder of the fallback playing: only those can sound the
+   * same, and working the key out reads the whole chart, too much for every cursor move.
+   */
+  private fallbackKeyOf(target: ChartPreviewTarget): string | undefined {
+    const playing = this.currentTarget;
+    if (playing === undefined || !this.previewKey?.startsWith('fallback')) return undefined;
+    if (chartFolderKey(playing.chart) !== chartFolderKey(target.chart)) return undefined;
+    const chart = target.chart.chart as BeMusicJSON | undefined;
+    if (chart === undefined) return undefined;
+    return fallbackPreviewKey(
+      target.chart,
+      collectChartPreviewTriggers(chart, this.fallbackDurationSeconds),
+      resolveBmsWAVResources(chart),
+      resolveChartPreviewLevel(chart),
+    );
+  }
+
+  /** Brings the preview file playing to `target`'s level (its `#VOLWAV`) over a moment, without a restart. */
+  private retunePreviewFile(target: ChartPreviewTarget): void {
+    const handle = this.previewFileHandle;
+    if (handle === undefined || handle.stopping) return;
+    const level = resolveChartPreviewLevel(target.chart.chart);
+    if (level === handle.level) return;
+    handle.level = level;
+    try {
+      const now = this.audioContext.currentTime;
+      handle.gain.gain.cancelScheduledValues(now);
+      handle.gain.gain.setTargetAtTime(level, now, PREVIEW_FILE_RETUNE_SECONDS);
+    } catch {
+      // The context closed: nothing sounds to retune.
+    }
   }
 
   private cancelPending(): void {
@@ -434,6 +536,8 @@ export class ChartPreviewEngine {
       // Same.
     }
     if (wasActive && this.activeSources.size === 0) {
+      // The preview played out (a fallback ends; a file that does not loop): a chart sounding the same starts it again.
+      if (this.playbackActive) this.forgetPreviewFile();
       this.emitPlaybackStop();
     }
   }
@@ -492,7 +596,11 @@ export class ChartPreviewEngine {
 
   private async playPreviewFile(target: ChartPreviewTarget, previewPath: string, sequence: number): Promise<void> {
     const buffer = await this.decodeChartAudio(target, previewPath, sequence);
-    if (!buffer) return;
+    if (!buffer) {
+      // Nothing to keep playing: a chart naming the same file tries it again.
+      if (!this.isStale(sequence)) this.forgetPreviewFile();
+      return;
+    }
     // LR2 / packages/player-engine both trim leading silence from the preview rendering so the user hears the first audible
     // sample the moment the focus delay elapses, not several hundred milliseconds of "did anything happen?" silence
     // baked into the source file. Web Audio's `start(when, offset)` is exactly the right tool: skip past the silent
@@ -511,7 +619,8 @@ export class ChartPreviewEngine {
     } catch {
       return;
     }
-    const handle = this.attachSource(source, resolveChartPreviewLevel(target.chart.chart));
+    // The chart focused now, which may be another of the track than the one that armed the preview.
+    const handle = this.attachSource(source, resolveChartPreviewLevel((this.currentTarget ?? target).chart.chart));
     if (!handle) return;
     source.onended = (): void => {
       this.finishSource(handle);
@@ -520,19 +629,33 @@ export class ChartPreviewEngine {
       source.start(0, audibleOffsetSeconds);
     } catch {
       this.finishSource(handle);
+      this.forgetPreviewFile();
       return;
     }
+    this.previewFileHandle = handle;
     this.emitPlaybackStart(target);
   }
 
-  private windowCacheFor(target: ChartPreviewTarget): NonNullable<ChartPreviewEngine['windowCache']> {
+  private windowCacheFor(target: ChartPreviewTarget): WindowCache {
     const cached = this.windowCache;
     if (cached !== undefined && sameTarget(cached.target, target) && cached.target.chart.chart === target.chart.chart)
       return cached;
     cached?.stretcher.dispose();
-    const triggers = collectChartPreviewTriggers(target.chart.chart, Number.MAX_VALUE);
+    if (cached !== undefined) cached.decodeAheadRun += 1;
+    const chart = target.chart.chart;
+    const triggers = collectChartPreviewTriggers(chart, Number.MAX_VALUE);
     const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
-    const fresh: NonNullable<ChartPreviewEngine['windowCache']> = {
+    const files = new Map<string, BrowserAssetEntry>();
+    if (this.sampleCache !== undefined) {
+      // As a play of the chart claims the cache (`loadPlaySamples`): the first file of every path some event names.
+      const pathPrefix = typeof chart.bms.pathWAV === 'string' ? chart.bms.pathWAV : undefined;
+      for (const path of Object.values(resolveReferencedBmsWAVResources(chart))) {
+        if (typeof path !== 'string' || files.has(path)) continue;
+        const entry = resolveChartAudioAsset(target.source, target.chart.chartPath, path, { pathPrefix });
+        if (entry !== undefined) files.set(path, entry);
+      }
+    }
+    const fresh: WindowCache = {
       target,
       triggers,
       buffers,
@@ -540,23 +663,66 @@ export class ChartPreviewEngine {
         this.audioContext,
         async (bar, spec) => (await this.planWindow(fresh, bar, spec.rate, true)).requests,
       ),
+      files,
+      lease: undefined,
+      decodeAheadRun: 0,
     };
     this.windowCache = fresh;
+    this.claimSamples(fresh);
     return fresh;
   }
 
-  /** Decodes a sample once per chart for the window previews; a failed decode is kept as `undefined`. */
-  private decodeWindowSample(
-    cache: NonNullable<ChartPreviewEngine['windowCache']>,
-    path: string,
-  ): Promise<AudioBuffer | undefined> {
+  /**
+   * Holds the sample cache for `cache`'s chart, as a play of it would: what it keeps of the chart's files stays and
+   * serves the window previews, and what they decode is kept for the play.
+   */
+  private claimSamples(cache: WindowCache): void {
+    if (this.sampleCache === undefined) return;
+    cache.lease = this.sampleCache.claim(
+      {
+        source: cache.target.source,
+        chartPath: cache.target.chart.chartPath,
+        sampleRate: this.audioContext.sampleRate,
+      },
+      cache.files.values(),
+    );
+  }
+
+  /** Decodes every sample `cache`'s chart sounds, nearest `aroundSeconds` first, until the next run or stop. */
+  private decodeAhead(cache: WindowCache, aroundSeconds: number): void {
+    const run = ++cache.decodeAheadRun;
+    const paths = orderPreviewDecodePaths(
+      cache.triggers,
+      resolveBmsWAVResources(cache.target.chart.chart),
+      aroundSeconds,
+    );
+    void runWithConcurrency(paths, PREVIEW_DECODE_AHEAD_CONCURRENCY, async (path) => {
+      if (this.disposed || this.windowCache !== cache || cache.decodeAheadRun !== run) return;
+      await this.decodeWindowSample(cache, path);
+    });
+  }
+
+  /**
+   * Decodes a sample once per chart for the window previews; a failed decode is kept as `undefined`. A decode the
+   * sample cache holds is taken from it, and a new one is kept in it.
+   */
+  private decodeWindowSample(cache: WindowCache, path: string): Promise<AudioBuffer | undefined> {
     let decoded = cache.buffers.get(path);
     if (decoded === undefined) {
       // The decode outlives the window that asked for it: the next window of the chart reuses it.
-      decoded = this.decodeChartAudioUnsequenced(cache.target, path);
+      decoded = this.decodeSharedWindowSample(cache, path);
       cache.buffers.set(path, decoded);
     }
     return decoded;
+  }
+
+  private async decodeSharedWindowSample(cache: WindowCache, path: string): Promise<AudioBuffer | undefined> {
+    const file = cache.files.get(path);
+    const kept = file === undefined ? undefined : cache.lease?.get(file);
+    if (kept !== undefined) return kept.buffer;
+    const buffer = await this.decodeChartAudioUnsequenced(cache.target, path);
+    if (buffer !== undefined && file !== undefined) cache.lease?.set(file, { buffer });
+    return buffer;
   }
 
   private async decodeChartAudioUnsequenced(
@@ -588,7 +754,7 @@ export class ChartPreviewEngine {
    * sounds nothing in it and is left out; of a long one, only the part the window sounds).
    */
   private async planWindow(
-    cache: NonNullable<ChartPreviewEngine['windowCache']>,
+    cache: WindowCache,
     window: Pick<ChartPreviewWindow, 'startSeconds' | 'endSeconds'>,
     rate: number,
     stretching: boolean,
@@ -835,6 +1001,8 @@ export class ChartPreviewEngine {
       }
     }
     if (scheduledCount > 0) {
+      // What it sounds, so a chart of the track that sounds the same lets it play on.
+      this.previewKey = fallbackPreviewKey(target.chart, triggers, wavResources, level);
       this.emitPlaybackStart(target);
     }
   }
@@ -1003,6 +1171,9 @@ export function resolvePreviewFallbackFade(
   const endAt = startAt + span;
   return { fadeStartAt: endAt - fade, endAt };
 }
+
+/** How quickly the preview file kept playing moves to another chart's level: the time constant, in seconds. */
+const PREVIEW_FILE_RETUNE_SECONDS = 0.05;
 
 function sameTarget(a: ChartPreviewTarget | undefined, b: ChartPreviewTarget | undefined): boolean {
   if (a === b) return true;

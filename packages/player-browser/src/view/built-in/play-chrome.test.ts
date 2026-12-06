@@ -7,7 +7,10 @@ import {
   resolveBeMusicLayout,
   resolveJudgeDetails,
   resolveJudgeOffsetY,
+  resolveJudgeTargetDiff,
   collectBGATargets,
+  firstBGAVideoSize,
+  needsBGALoadingResize,
   type LaneGeometryContext,
   type BeMusicLayoutContext,
   type BGATargetsContext,
@@ -83,6 +86,20 @@ test('leaves out a best record of zero and what a frame does not carry', () => {
   expect(resolveSkinlessGameplayChromeRuntime(chromeContext()).random1P).toBeUndefined();
 });
 
+test('shows a BGA none of whose files loaded as no BGA, so the monitor reads SOUND ONLY', () => {
+  const runtimeWith = (play: Record<string, unknown>) => {
+    const ctx = chromeContext();
+    Object.assign((ctx as unknown as { play: Record<string, unknown> }).play, play);
+    return resolveSkinlessGameplayChromeRuntime(ctx).hasBGA;
+  };
+  expect(runtimeWith({ hasBGA: true })).toBe(true);
+  expect(runtimeWith({ hasBGA: true, bgaMissing: false })).toBe(true);
+  expect(runtimeWith({ hasBGA: true, bgaMissing: true })).toBe(false);
+  expect(runtimeWith({ hasBGA: false })).toBe(false);
+  // The camera fills the frame whatever the chart's BGA did.
+  expect(runtimeWith({ hasBGA: true, bgaMissing: true, bgaCamera: {} })).toBe(true);
+});
+
 test('forwards a draw-local runtime without resolving or mutating it again', () => {
   const pool = () => ({ begin: vi.fn(), end: vi.fn() });
   const ctx = {
@@ -149,28 +166,55 @@ test('passes the presented ghost side independently of autoplay options', () => 
 
 test('a video changes the monitor and target width together while keeping their height', () => {
   const video = { videoWidth: 1600, videoHeight: 900 };
-  const ctx = {
+  let seconds = -1;
+  const base = {
     play: {
       laneChannels: ['16', '11', '12', '13', '14', '15', '18', '19'],
       chartPlayVariant: '7',
-      currentSeconds: () => 0,
-      bgaTimeline: { base: [{ seconds: 0, bmpKey: '01' }] },
+      currentSeconds: () => seconds,
+      bgaTimeline: {
+        base: [
+          { seconds: 0, bmpKey: 'image' },
+          { seconds: 2, bmpKey: '01' },
+          { seconds: 4, bmpKey: 'image' },
+        ],
+      },
       bgaVideos: new Map([['01', { video }]]),
     },
     beMusicStage: cabinetStage,
     layoutMode: 'standard',
+    bgaResizeProgress: 0,
   } as unknown as LaneGeometryContext & BeMusicLayoutContext & BGATargetsContext;
-  const wide = resolveBeMusicLayout(ctx).bga!;
+  const ctx = { ...base, bgaVideoSize: firstBGAVideoSize(base.play) };
+  const square = resolveBeMusicLayout(ctx).bga!;
+  expect(square.w).toBe(square.h);
+  expect(needsBGALoadingResize(ctx)).toBe(true);
+  const wide = resolveBeMusicLayout({ ...ctx, bgaResizeProgress: 1 }).bga!;
+  const animating = { ...ctx, bgaResizeProgress: 0.5 };
+  const halfway = resolveBeMusicLayout(animating).bga!;
+  expect(halfway.w).toBeCloseTo((square.w + wide.w) / 2);
   const targets: Parameters<typeof collectBGATargets>[1] = [];
-  collectBGATargets(ctx, targets);
-  expect(targets[0]).toMatchObject(wide);
+  collectBGATargets(animating, targets);
+  expect(targets[0]).toMatchObject(halfway);
   expect(targets[0]?.preserveVideoAspect).toBe(true);
+  for (seconds of [0, 2, 4]) {
+    expect(resolveBeMusicLayout({ ...ctx, bgaResizeProgress: 1 }).bga).toEqual(wide);
+  }
   video.videoWidth = 900;
   video.videoHeight = 1600;
-  const portrait = resolveBeMusicLayout(ctx).bga!;
+  expect(resolveBeMusicLayout({ ...ctx, bgaResizeProgress: 1 }).bga).toEqual(wide);
+  const portrait = resolveBeMusicLayout({
+    ...ctx,
+    bgaResizeProgress: 1,
+    bgaVideoSize: firstBGAVideoSize(ctx.play),
+  }).bga!;
   expect(portrait.h).toBe(wide.h);
   expect(portrait.w / portrait.h).toBeCloseTo(900 / 1600);
   expect(portrait.x + portrait.w / 2).toBeCloseTo(wide.x + wide.w / 2);
+  video.videoWidth = video.videoHeight;
+  expect(needsBGALoadingResize({ ...ctx, bgaVideoSize: firstBGAVideoSize(ctx.play) })).toBe(false);
+  video.videoWidth = 0;
+  expect(needsBGALoadingResize({ ...ctx, bgaVideoSize: firstBGAVideoSize(ctx.play) })).toBe(false);
 });
 
 test("shows a NONSTOP stage's song, crossfading from the previous stage's as its window starts", () => {
@@ -235,4 +279,16 @@ test('the judge detail follows the option: off, the plate’s own timing, or the
   // An untimed judgment on the plate (a miss) shows no detail of its own.
   expect(resolveJudgeDetails({ judgeDetail: 'MS', judgeDetailSplit: false }, { keys: timings.keys }, 9.5)).toEqual([]);
   expect(resolveJudgeDetails({ judgeDetail: 'MS', judgeDetailSplit: false }, undefined, 9.5)).toEqual([]);
+});
+
+test('the judgment’s target difference follows its own option and the score graph’s pace', () => {
+  // 50 of 100 notes judged at 80 EX: AAA (178 of 200) paces 89 by now.
+  const score = { exScore: 80, exScoreMax: 200, totalNotes: 100, perfect: 30, great: 20, good: 0, bad: 0, poor: 0 };
+  expect(resolveJudgeTargetDiff({ judgeTargetDiff: false }, score)).toBeUndefined();
+  expect(resolveJudgeTargetDiff(undefined, score)).toBeUndefined();
+  expect(resolveJudgeTargetDiff({ judgeTargetDiff: true }, score)).toEqual({ diff: -9, text: '-9', tone: 'behind' });
+  // A target the host paces (a ghost) is read as it stands.
+  expect(
+    resolveJudgeTargetDiff({ judgeTargetDiff: true }, { ...score, targetEXScore: 150, targetPaceEXScore: 68 }),
+  ).toEqual({ diff: 12, text: '+12', tone: 'ahead' });
 });

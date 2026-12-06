@@ -14,7 +14,7 @@ import {
   stepChartLevel,
   writeChartLevelEdits,
 } from '../../chart-level-edits.ts';
-import { chartRankingURL } from '../../leaderboard.ts';
+import { chartRankingURL } from '../../scoreboard.ts';
 import {
   createSelectScene,
   type PlayScene,
@@ -38,11 +38,12 @@ import type { LibraryService } from '../../services/library.ts';
 import { copyPlayOptionsToGUI, type GUIPlayOptions, type PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
+import { setAuxiliaryDockBelowStage } from '../../ui/auxiliary-dock.ts';
 import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
 import type { LR2ThemeService } from '../../services/themes/lr2.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements } from '../../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { FamilyKits } from '../family-kits.ts';
@@ -58,7 +59,7 @@ export interface SelectRouteDeps {
   /** The scene router: the select scene it keeps, shown again on a return, or dropped when another family draws it. */
   readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'select' | 'show' | 'dropSelect'>;
   /** The page: the shell's `playing` and `empty` classes. */
-  readonly elements: Pick<PlayerWebElements, 'shell'>;
+  readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library the screen lists. */
   readonly library: Pick<LibraryService, 'collection' | 'reloadCharts' | 'titleMissingCourseStages'>;
   /** The best records the screen shows on its bars. */
@@ -245,12 +246,10 @@ export class SelectRoute {
         : undefined;
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
+    // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
+    setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
     const showReplaySlots = (entry: LibraryEntry | undefined): void =>
-      this.replaySlotsPanel.showSelect(
-        entry,
-        kit.family !== 'beatoraja',
-        kit.family === 'built-in' && kit.skin.id === 'synesthesia',
-      );
+      this.replaySlotsPanel.showSelect(entry, kit.family !== 'beatoraja');
     if (this.selectView !== undefined && this.selectView.identity.family !== kit.family) {
       // The family changed (an LR2 or a beatoraja theme dropped while the built-in screen is up, or the other way
       // round): only that family's view draws it, so the screen is made again below, carrying the cursor across (the
@@ -374,7 +373,7 @@ export class SelectRoute {
         },
         // LR2's F2: the Options dialog on its LR2 mania options section, where LR2 prints its own panel.
         maniaOptions: () => this.optionsDialog.openLR2ManiaOptions(),
-        // LR2's key 4 held: the chart's ranking on the Leaderboard (LR2's IR).
+        // LR2's key 4 held: the chart's ranking on the Scoreboard (LR2's IR).
         ranking: (chart) => {
           window.open(chartRankingURL(chart, location.hostname), '_blank', 'noopener');
         },

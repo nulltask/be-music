@@ -1,6 +1,6 @@
 {
   "name": "@be-music/player-ui-react",
-  "version": "0.3.3",
+  "version": "0.3.6",
   "description": "Typed React wrappers for Be-Music Web Components",
   "license": "MIT",
   "files": [
@@ -27,8 +27,10 @@
     "@lit/react": "^1.0.8"
   },
   "devDependencies": {
-    "@types/react": "^19.2.14",
-    "react": "^19.3.1"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependencies": {
     "react": ">=18.0.0"

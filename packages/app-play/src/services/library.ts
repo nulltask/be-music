@@ -64,10 +64,11 @@ import {
   showLoadingOverlay,
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
-import type { PlayerWebElements } from '../types.ts';
+import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
 import {
+  bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
@@ -86,7 +87,7 @@ const dropLog = logger('drop');
 
 export interface LibraryServiceOptions {
   /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
-  readonly elements: LoadingOverlayElements & Pick<PlayerWebElements, 'shell'>;
+  readonly elements: LoadingOverlayElements & Pick<PlayAppElements, 'shell'>;
   /** A chart's file hashes, cached per chart (`RecordsService`): course stages are matched by them. */
   readonly resolveChartHashes: (chartEntry: LibraryChart) => Promise<ChartFileHashes | undefined>;
   /**
@@ -159,6 +160,7 @@ export class LibraryService {
    * redraw of the same one (`setLibrary`).
    */
   public collection: BrowserChartCollection = { sources: [], charts: [], errors: [] };
+  private startupBemuseServerURLs: readonly string[] = [];
   /** Every load of charts, for the folder reload (`reloadCharts`): a drop's entries, or the files themselves. */
   private readonly chartLoads: LibraryChartLoad[] = [];
   private collectionStore = new BrowserChartCollectionStore();
@@ -330,6 +332,8 @@ export class LibraryService {
 
   public async restoreStartupCache(): Promise<void> {
     const urls = readStoredBemuseServerURLs();
+    this.startupBemuseServerURLs = urls;
+    this.collection = { ...this.collection, bemuseServerFolders: urls.map(bemuseServerFolderLabel) };
     const tableFetch = createCachedCourseTableFetchText({ store: pageRemoteCacheStore(), cacheOnly: true });
     const [servers, tables] = await Promise.all([
       Promise.all(urls.map(async (url) => ({ url, index: await readBemuseLibraryIndex(url) }))),
@@ -879,7 +883,7 @@ export class LibraryService {
    *
    * - The skin archive is expanded into per-file `File`s and handed to {@link processIncomingFiles}, which detects the
    *   LR2 / beatoraja family and mounts it (it carries no charts, so it routes entirely to the theme loaders).
-   * - The music archive is passed as a single `.zip` to {@link loadCharts}, letting the player-web loader expand it via
+   * - The music archive is passed as a single `.zip` to {@link loadCharts}, letting the player-browser loader expand it via
    *   its own guarded `unzipSync`; the select scene then lists every chart inside.
    *
    * Skin is loaded first so the select screen that follows is already themed. Failures (bad link, CORS, HTTP error)
@@ -1010,7 +1014,11 @@ export class LibraryService {
 
   private async reloadChartsWhenIdle(signal: AbortSignal): Promise<void> {
     const tables = readStoredCourseTableURLs();
-    if (this.chartLoads.length === 0 && tables.length === 0) {
+    const servers = new Set([
+      ...this.startupBemuseServerURLs,
+      ...this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL])),
+    ]);
+    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size === 0) {
       this.setStatus('No folders to reload');
       return;
     }
@@ -1019,9 +1027,8 @@ export class LibraryService {
     if (this.chartLoads.length > 0) {
       await this.readChartsAgain((progress) => applyLoadProgress(this.elements, progress), signal);
     }
-    const servers = this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL]));
     await Promise.all([
-      ...servers.map((url) => this.loadBemuseServer(url, this.remoteRefreshedSince, signal)),
+      ...[...servers].map((url) => this.loadBemuseServer(url, this.remoteRefreshedSince, signal)),
       ...(tables.length > 0 ? [this.importCourseTables(tables, false, { relist: false, signal })] : []),
     ]);
     await this.readTableSongIndexesAgain(signal);

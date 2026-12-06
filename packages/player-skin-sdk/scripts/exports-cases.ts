@@ -337,6 +337,12 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.formatJudgeDetail('FAST_SLOW', 'GOOD', 30);
     },
   });
+  define('player-skin-sdk.formatTargetDiff', {
+    run: () => {
+      skinSdkAPI.formatTargetDiff(12);
+      skinSdkAPI.formatTargetDiff(-3);
+    },
+  });
   define('player-skin-sdk.resolveJudgeWordY', {
     run: () => {
       skinSdkAPI.resolveJudgeWordY(236, { top: 40, judgementY: 440, judgeOffsetY: 60 });
@@ -463,6 +469,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.supportsPortraitLayout(BENCH_CHANNELS_7K, '7');
     },
   });
+  define('player-skin-sdk.supportsNarrowLayout', {
+    run: () => {
+      skinSdkAPI.supportsNarrowLayout(BENCH_CHANNELS_7K, '7');
+    },
+  });
   define('player-skin-sdk.resolveBeMusicStage', {
     run: () => {
       skinSdkAPI.resolveBeMusicStage(
@@ -548,6 +559,16 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
   define('player-skin-sdk.resolveScratchAngle', {
     run: () => {
       skinSdkAPI.resolveScratchAngle(5.25);
+    },
+  });
+  define('player-skin-sdk.resolveNarrowCabinetStage', {
+    run: () => {
+      skinSdkAPI.resolveNarrowCabinetStage(691);
+    },
+  });
+  define('player-skin-sdk.isSplitPlayfield', {
+    run: () => {
+      skinSdkAPI.isSplitPlayfield(cabinetLayout.playfield);
     },
   });
   define('player-skin-sdk.resolveCabinetLayout', {

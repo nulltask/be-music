@@ -33,8 +33,9 @@ test('draws a RANDOM MIX from its bar, plays it and keeps it as the folder newes
   await player.setOption(['Play options'], 'Auto play', true);
   await player.key('Enter');
   // The RANDOM MIX dialog asks for the conditions first; its defaults draw up to five stages, once.
+  // The dialog box itself lays out at 0 × 0: its body is the fixed panel the player sees.
   const dialog = player.page.locator('#random-mix-dialog');
-  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.account-dialog-body')).toBeVisible();
   await expect(dialog.locator('.random-mix-matches')).not.toHaveAttribute('data-empty', 'true');
   await dialog.locator('button[value="ok"]').click();
   const play = await player.waitFor((s) => s.scene.kind === 'play', 'the drawn RANDOM MIX');
@@ -53,7 +54,7 @@ test('draws a RANDOM MIX from its bar, plays it and keeps it as the folder newes
   // Back on the select screen, the save dialog offers the run's course under the date and time it ended, with every
   // stage drawn and the settings it started with, read-only.
   const save = player.page.locator('#random-mix-save-dialog');
-  await expect(save).toBeVisible();
+  await expect(save.locator('.account-dialog-body')).toBeVisible();
   const name = save.locator('#random-mix-save-name');
   await expect(name).toHaveValue(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   await expect(save.locator('.random-mix-save-stage')).toHaveCount(stageCount);
@@ -62,7 +63,7 @@ test('draws a RANDOM MIX from its bar, plays it and keeps it as the folder newes
   await expect(save.locator('input, select, textarea')).toHaveCount(1);
   await name.fill('My mix');
   await save.locator('button[value="save"]').click();
-  await expect(save).toBeHidden();
+  await expect(save.locator('.account-dialog-body')).toBeHidden();
   const saved = await player.waitFor((s) => s.cursor?.bar?.title === 'My mix', 'the saved RANDOM MIX');
   expect(saved.cursor?.bar?.course?.stages).toHaveLength(stageCount);
 });
@@ -75,7 +76,7 @@ test('offers to save a RANDOM MIX given up mid-run, listing every stage drawn', 
   await player.setOption(['Play options'], 'Auto play', true);
   await player.key('Enter');
   const dialog = player.page.locator('#random-mix-dialog');
-  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.account-dialog-body')).toBeVisible();
   await dialog.locator('button[value="ok"]').click();
   const play = await player.waitFor((s) => s.scene.kind === 'play', 'the drawn RANDOM MIX');
   const stageCount = play.play?.course?.stageCount ?? 0;
@@ -84,10 +85,10 @@ test('offers to save a RANDOM MIX given up mid-run, listing every stage drawn', 
   await player.waitFor((s) => s.scene.kind === 'result' && s.results.at(-1)?.run === 'course', 'the course result');
   await player.leaveResult();
   const save = player.page.locator('#random-mix-save-dialog');
-  await expect(save).toBeVisible();
+  await expect(save.locator('.account-dialog-body')).toBeVisible();
   await expect(save.locator('.random-mix-save-stage')).toHaveCount(stageCount);
   await save.locator('button[value=""]').click();
-  await expect(save).toBeHidden();
+  await expect(save.locator('.account-dialog-body')).toBeHidden();
   const select = await player.waitFor((s) => s.scene.kind === 'select', 'the select screen');
   expect(select.cursor?.bar?.title).toBe('RANDOM MIX');
 });

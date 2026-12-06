@@ -40,7 +40,7 @@ Use **chart** in code names for playable arrangements and **track** for musical 
 
 Use `____` in source identifiers and project-owned serialized values, `????` for the displayed game name, and **That-Which-Must-Not-Be-Named** in English or **名前を言ってはいけないあのゲーム** in Japanese when describing the game. Previous identifiers are not supported or migrated.
 
-Write the product name **Be-Music** in all prose and user-facing text: documentation, READMEs, source comments, UI copy, page metadata and package descriptions. Service names follow it (**Be-Music Play**, **Be-Music Leaderboard**, **Be-Music Accounts**, **Be-Music Dashboard**), and so do glossary terms built on it: a code-based skin is a **Be-Music Skin** (plural **Be-Music Skins**), capital S, in English and Japanese alike. Keep lowercase `be-music` only where it is an identifier or machine-read: package names (`@be-music/*`), the repository name in code formatting, domains and URLs (`be-music.app`), file, format and MIME names (`be-music-playlog`, `.bmplay`), custom element and CSS names (`be-music-*`), OAuth scopes and client ids (`be-music:api`), the passkey `rpID`, storage keys, database values, log paths (`~/.be-music/...`) and anything else persisted or compared by code. Existing CHANGELOG entries stay as written.
+Write the product name **Be-Music** in all prose and user-facing text: documentation, READMEs, source comments, UI copy, page metadata and package descriptions. Service names follow it (**Be-Music Play**, **Be-Music Scoreboard**, **Be-Music Accounts**, **Be-Music Dashboard**), and so do glossary terms built on it: a code-based skin is a **Be-Music Skin** (plural **Be-Music Skins**), capital S, in English and Japanese alike. Keep lowercase `be-music` only where it is an identifier or machine-read: package names (`@be-music/*`), the repository name in code formatting, domains and URLs (`be-music.app`), file, format and MIME names (`be-music-playlog`, `.bmplay`), custom element and CSS names (`be-music-*`), OAuth scopes and client ids (`be-music:api`), the passkey `rpID`, storage keys, database values, log paths (`~/.be-music/...`) and anything else persisted or compared by code. Existing CHANGELOG entries stay as written.
 
 ## Score And Resources
 
@@ -99,7 +99,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **built-in family (default skin family)**: The skin family used when no external theme is active or when the host explicitly selects it. It draws select, play and result (and decide, when the skin declares one) through a Be-Music Skin; its play view draws the shared playfield, as the LR2 one does, and the skin draws the chrome around it.
 - **Be-Music Skin**: Code-based skin written against `@be-music/player-skin-sdk`. It receives presentation frames and combines Canvas drawing with optional DOM screens. DOM replaces select, decide and result drawing, and adds a HUD beside the Canvas playfield during gameplay; a skin that sets `gameplay.drawsOnDOM` draws the playfield on DOM too.
 - **built-in skins**: The Be-Music Skins bundled with the browser player: Synesthesia (the default), Plain, and Native (DOM + Canvas). Native uses reusable components from `@be-music/player-ui`.
-- **touch layout / portrait stage**: Gameplay layouts for touch-first devices. The touch layout spreads equal-width lanes across the stage; a skin with a `portraitStage` can also be shown on a portrait (9:16) stage.
+- **touch layout / portrait stage**: Gameplay layouts for touch-first devices. The touch layout spreads equal-width lanes across the stage; a skin with a `portraitStage` can also be shown on a portrait (9:16) stage, and one with a `narrowStage` plays on a narrower landscape stage on a tablet's nearly 4:3 screen.
 - **LR2 skin**: Lunatic Rave 2 CSV skin format handled by `@be-music/skin-lr2`. The package parses skin files and resolves theme assets independently from PixiJS.
 - **beatoraja skin**: beatoraja JSON or Lua skin format handled by `@be-music/skin-beatoraja`. The package parses headers and full skins, resolves options and assets, and normalizes elements independently from PixiJS.
 
@@ -154,7 +154,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **structured log**: NDJSON execution log written separately from TUI output, usually under `~/.be-music/logs/player.ndjson`.
 - **video BGA streaming**: Policy that prepares only the first video frame before gameplay starts, then decodes remaining frames progressively.
 - **replay**: A recording for deterministic replay of one play (`*.bmplay.json`), including the resolved chart, input events, and play settings. It is distinct from the summary of the play and from the collection called play history. `bms-replay` re-simulates it under the LR2, beatoraja, and That-Which-Must-Not-Be-Named rulesets.
-- **ghost**: A recorded play shown beside the live one, re-derived from its replay; it only draws, and the live play's judging, records and replay never see it. A ghost's **source** says which replay it plays (the player's own best, a replay slot, a Leaderboard run or a replay file), its **presentation** how it shows (a second playfield, a pacemaker, or a pacemaker with the recorded inputs over the player's own lanes). See [replay.md](./replay-browser.md#ghost).
+- **ghost**: A recorded play shown beside the live one, re-derived from its replay; it only draws, and the live play's judging, records and replay never see it. A ghost's **source** says which replay it plays (the player's own best, a replay slot, a Scoreboard run or a replay file), its **presentation** how it shows (a second playfield, a pacemaker, or a pacemaker with the recorded inputs over the player's own lanes). See [replay.md](./replay-browser.md#ghost).
 - **PlayerSummary**: Final playback summary containing judgment counts, FAST/SLOW, EX-SCORE, SCORE, gauge, and clear state.
 
 ## Courses, Records And View
@@ -206,7 +206,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - [Bemuse implementation specification](./bemuse-spec.md)
 - [Player implementation specification](./player-spec.md)
 - [Terminal player implementation notes](./player-tui.md)
-- [Browser player implementation notes](./player-web.md)
+- [Browser player implementation notes](./player-browser.md)
 - [Scene models](./scene-model.md)
 - [Architecture](./architecture.md)
 - [Replay (play history) specification](./replay.md)

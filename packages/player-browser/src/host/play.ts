@@ -25,9 +25,17 @@ import type { Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { GameplayRecorderResult } from '../recording/gameplay-recorder.ts';
 import type { RecordingFormat, RecordingQuality } from '../recording/recording-format.ts';
-import type { AudioBusChannel, CompressorParams, CompressorStage, TunableCompressor } from '../runtime/audio-bus.ts';
+import type {
+  AudioBusChannel,
+  CompressorEngine,
+  CompressorParams,
+  CompressorStage,
+  TunableCompressor,
+} from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
+import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
+import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
@@ -68,6 +76,8 @@ export type PlaySceneSettings = Omit<
   | 'onHiSpeedChange'
   | 'onSkinAdjustChange'
   | 'onTempoChange'
+  | 'onLoudnessAnalysis'
+  | 'onOutputLatency'
   | 'replay'
   | 'preResolved'
   | 'audio'
@@ -100,6 +110,13 @@ export interface PlaySceneEvents {
   judgeTiming?(judgeTimingMs: number): void;
   /** The player moved or scaled the play skin (LR2's 1 / 2 + the arrows), to keep for the next play. */
   skinAdjust?(adjust: SkinAdjust): void;
+  /**
+   * The loudness analysis went on (`settings.loudnessNormalization`): `analyzing` once the mix has to be measured, so
+   * the host can say so and offer {@link PlayScene.skipLoudnessAnalysis}, then `ready` or `fallback` (unity gain).
+   */
+  loudnessAnalysis?(status: PlayLoudnessStatus): void;
+  /** The play measured the output latency as it started, and applied it with `settings.outputLatencyCompensation`. */
+  outputLatency?(latency: PlayOutputLatency): void;
 }
 
 export interface PlaySceneOptions extends SessionSceneOptions {
@@ -151,6 +168,7 @@ export interface PlaySceneRecording {
   /** Starts recording the play in `format` (MP4 · H.264 by default) at `quality` (`standard` by default). */
   startRecording(options?: { format?: RecordingFormat; quality?: RecordingQuality }): void;
   stopRecording(): Promise<GameplayRecorderResult | undefined>;
+  fadeOutRecording?(durationMs: number): void;
   isRecording(): boolean;
 }
 
@@ -168,6 +186,8 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
   requestExit(): void;
   /** Pauses or resumes the play, as Space does. */
   requestTogglePause(): void;
+  /** Stops waiting for the loudness analysis: the play plays at unity gain. Does nothing once the gain is settled. */
+  skipLoudnessAnalysis(): void;
   isPaused(): boolean;
   /** Whether a lane of the chart takes the key (`code`): a key every screen takes (F4, F6) is the lane's then. */
   takesKey(event: { readonly code: string }): boolean;
@@ -213,6 +233,7 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
   setAudioCompressor(enabled: boolean): void;
   setAudioCompressorMode(mode: 'split' | 'legacy'): void;
   setAudioCompressorStageEnabled(stage: CompressorStage, enabled: boolean): void;
+  setAudioCompressorEngine(engine: CompressorEngine): void;
   setAudioCompressorParams(compressor: TunableCompressor, params: Partial<CompressorParams>): void;
   setAutoPauseOnBlur(enabled: boolean): void;
   setShowInvisibleNotes(enabled: boolean): void;
@@ -243,6 +264,7 @@ interface FamilyPlayView {
   prepareOn(host: PixiSceneHost): void;
   /** Loads the view's own assets once the chart is prepared (the session theme's `prepareView`). */
   prepareView?(): Promise<void>;
+  beginLoadingLayout?(): Promise<void> | undefined;
   /** The scale the view's hi-speed reads on in the replay, when it has its own (the session theme's `replayView`). */
   replayView?(): PlayReplayViewScale | undefined;
   /** The view draws the LIFT (the session theme's `drawsLift`). */
@@ -356,6 +378,7 @@ function createPlayView(
       return view.drawsLift;
     },
     prepareOn: (host) => view.prepareOn(host),
+    beginLoadingLayout: () => view.beginLoadingLayout(),
     uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
     setShowInvisibleNotes: (enabled) => {
       view.options.showInvisibleNotes = enabled;
@@ -417,6 +440,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     this.recording = {
       startRecording: (recordingOptions) => play.startRecording(recordingOptions),
       stopRecording: () => play.stopRecording(),
+      fadeOutRecording: (durationMs) => play.fadeOutRecording(durationMs),
       isRecording: () => play.isRecording(),
     };
   }
@@ -451,6 +475,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
 
   public requestTogglePause(): void {
     this.play.requestTogglePause();
+  }
+
+  public skipLoudnessAnalysis(): void {
+    this.play.skipLoudnessAnalysis();
   }
 
   public isPaused(): boolean {
@@ -525,6 +553,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
 
   public setAudioCompressorStageEnabled(stage: CompressorStage, enabled: boolean): void {
     this.play.setAudioCompressorStageEnabled(stage, enabled);
+  }
+
+  public setAudioCompressorEngine(engine: CompressorEngine): void {
+    this.play.setAudioCompressorEngine(engine);
   }
 
   public setAudioCompressorParams(compressor: TunableCompressor, params: Partial<CompressorParams>): void {
@@ -660,6 +692,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     moment: (moment) => sceneSession?.queueEvent(moment),
     keyOnFadeMs: (channel) => familySlot.current!.playfieldSkin.keyOnFadeMs(channel),
     prepareView: () => familySlot.current?.prepareView?.() ?? Promise.resolve(),
+    beginLoadingLayout: () => familySlot.current?.beginLoadingLayout?.(),
     uploadTextures: (uploaded) =>
       familySlot.current?.uploadTextures(uploaded, () => play.disposed) ?? Promise.resolve(),
     replayView: () => familySlot.current?.replayView?.(),
@@ -771,6 +804,12 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
         : {}),
       ...(on.tempo !== undefined ? { onTempoChange: (tempo: number) => on.tempo?.(tempo) } : {}),
       ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),
+      ...(on.loudnessAnalysis !== undefined
+        ? { onLoudnessAnalysis: (status: PlayLoudnessStatus) => on.loudnessAnalysis?.(status) }
+        : {}),
+      ...(on.outputLatency !== undefined
+        ? { onOutputLatency: (latency: PlayOutputLatency) => on.outputLatency?.(latency) }
+        : {}),
     },
     theme,
   );

@@ -21,7 +21,7 @@ BATTLE is already apart at the value level: LR2's BATTLE is stored as `TWO-PLAYE
 **A colliding value carries its source**, as `<source>:<NAME>`: `lr2:S-RANDOM`, `beatoraja:S-RANDOM`, `beatoraja:HARD`, `____:HARD`. The source is `lr2`, `beatoraja` or `____`.
 
 - **Which names are qualified:** only names that two sources define with different behavior. A name only one source defines (SPIRAL, SCATTER, H-RANDOM, P-ATTACK, ...) stays bare, and a registry in `@be-music/player-engine` maps each to its source.
-- **A bare colliding value is ruleset-relative:** it means "the ruleset's own". That is what every existing value means today, so existing settings, replays and Leaderboard results keep their meaning without rewriting.
+- **A bare colliding value is ruleset-relative:** it means "the ruleset's own". That is what every existing value means today, so existing settings, replays and Scoreboard results keep their meaning without rewriting.
   - Saved settings (the [#692](https://github.com/nulltask/be-music/pull/692) settings document) migrate once to qualified values, with the ruleset selected at migration time as the source.
   - Replays are not rewritten. A reader resolves a bare value against the ruleset it judges under.
 - **The option timeline stays primitive** ([ADR 0018](./0018-replay-option-timeline.md)): a qualified value is a string. Typed engine fields (`play.gauge`, `play.randomLane`) take the same strings.
@@ -34,7 +34,7 @@ flowchart LR
   qualified -->|"HARD"| relative["The judging ruleset's own"]
 ```
 
-**A replay is re-judged by declared rules.** The player re-simulates a replay under its played ruleset, and the Leaderboard under every ruleset. Every option declares one of three behaviors for re-judging under another ruleset:
+**A replay is re-judged by declared rules.** The player re-simulates a replay under its played ruleset, and the Scoreboard under every ruleset. Every option declares one of three behaviors for re-judging under another ruleset:
 
 | Behavior  | Meaning                                                                                                                              | Options                                                                                   |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
@@ -45,13 +45,13 @@ flowchart LR
 - A **bare value the target does not define** (for example a legacy `P-ATTACK` under beatoraja) makes that target's result _not simulated_, with the reason. It no longer throws, and it is never mapped to a lookalike.
 - **Inputs are never synthesized.** A run that stopped at the played ruleset's failure point is re-judged only up to that point. A target under which it would have survived reports the result as _truncated_, which is not ranked.
 - **An option whose cross-ruleset reading is not defined yet** is _not simulated_ under the other rulesets, instead of being dropped silently as CUSTOM JUDGE and gauge auto-shift are today.
-- A change to any of these readings bumps the ruleset revision (`lr2/0`, ...), so the Leaderboard recomputes stored results from their replays.
+- A change to any of these readings bumps the ruleset revision (`lr2/0`, ...), so the Scoreboard recomputes stored results from their replays.
 
 ## Consequences
 
 - Each option in `docs/play-options.md` names its source and its re-judging behavior. A new option is not merged without them.
 - The `PlayOptions` types and the replay parser accept qualified strings. A reader that predates this ADR refuses a replay with a qualified gauge (an unknown gauge type), which is the intended failure; a qualified lane value it reads as an opaque label, which is harmless because the arrangement is recorded.
-- The settings migration and the "not simulated" / "truncated" outcomes are the hard-to-reverse parts. The record and Leaderboard policy for cross-source plays is decided separately in [#602](https://github.com/nulltask/be-music/issues/602).
+- The settings migration and the "not simulated" / "truncated" outcomes are the hard-to-reverse parts. The record and Scoreboard policy for cross-source plays is decided separately in [#602](https://github.com/nulltask/be-music/issues/602).
 
 ## Amendment: implementation for RANDOM, S-RANDOM, CONVERGE and BATTLE (#774)
 
@@ -66,14 +66,14 @@ The registry is `QUALIFIED_OPTION_SOURCES` in `@be-music/player-engine/ruleset`.
 
 ## Amendment: seeds and re-judging outcomes (#933)
 
-- **Every lane random is seeded.** The LR2 and AC algorithms draw from the side's seed through the Java `Random` port, as beatoraja's do, under every judge ruleset; the seed (0–16777215 when drawn, any Java long when entered) is recorded in `play.options.randomSeed1P` / `randomSeed2P` and can be entered and reused under every ruleset. A seed reproduces an LR2 or AC arrangement in Be-Music, not in LR2. beatoraja's mine ADD RANDOM, PMS RANDOM PLAYABLE and the long-note addition stay unseeded, as in the source. Replays and the Leaderboard still re-apply the recorded arrangement, so the seed is for reproducing a play, not for judging it.
+- **Every lane random is seeded.** The LR2 and AC algorithms draw from the side's seed through the Java `Random` port, as beatoraja's do, under every judge ruleset; the seed (0–16777215 when drawn, any Java long when entered) is recorded in `play.options.randomSeed1P` / `randomSeed2P` and can be entered and reused under every ruleset. A seed reproduces an LR2 or AC arrangement in Be-Music, not in LR2. beatoraja's mine ADD RANDOM, PMS RANDOM PLAYABLE and the long-note addition stay unseeded, as in the source. Replays and the Scoreboard still re-apply the recorded arrangement, so the seed is for reproducing a play, not for judging it.
 - **Outcomes.** `rejudgeReplay` and `rejudgeCourseReplay` in `@be-music/player-engine/replay` answer `simulated`, `truncated` or `not-simulated` with a reason (`gauge`, `custom-judge`; `gauge-auto-shift` was a reason until gauge auto-shift got a reading under every ruleset, below). `simulateReplay` stays the plain simulator, which still throws on a gauge its ruleset lacks. A bare `DEATH` under AC rules is `not-simulated` outside a course, instead of being read as EX-HARD; a course stage keeps the course gauge mapping, which defines every pick but LR2's attack gauges outside LR2 and EX-HARD and ASSIST EASY under LR2.
-- **Truncated** is decided by re-judging the played ruleset first: the time its survival gauge emptied (`SimulateReplayOptions.onFailure`) is where the other rulesets stop, inputs and the deadlines of later notes included. The Leaderboard stores a truncated result with `outcome = 'truncated'`, outside the personal bests, rankings and lists, and stores no row for a `not-simulated` ruleset (the submission answers it in `notSimulated`).
-- **No revision bump yet.** The rulesets are still at the development revision `/0`, whose rules change without a bump ([Replays, Versioning](../replay.md#versioning)); `/1` was already written by releases before it. These readings therefore ship under `/0`, and the bump this ADR asks for applies from the first stable revision. The Leaderboard has no job that recomputes stored results yet.
+- **Truncated** is decided by re-judging the played ruleset first: the time its survival gauge emptied (`SimulateReplayOptions.onFailure`) is where the other rulesets stop, inputs and the deadlines of later notes included. The Scoreboard stores a truncated result with `outcome = 'truncated'`, outside the personal bests, rankings and lists, and stores no row for a `not-simulated` ruleset (the submission answers it in `notSimulated`).
+- **No revision bump yet.** The rulesets are still at the development revision `/0`, whose rules change without a bump ([Replays, Versioning](../replay.md#versioning)); `/1` was already written by releases before it. These readings therefore ship under `/0`, and the bump this ADR asks for applies from the first stable revision. The Scoreboard has no job that recomputes stored results yet.
 
 ## Amendment: PRACTICE and gauge auto-shift under every ruleset (#933)
 
-- **PRACTICE** is offered under every ruleset, and the judge ruleset reads its settings. GAUGE TYPE lists the ruleset's own gauges (LR2: GROOVE, HARD, HAZARD, EASY, P.ATTACK, G.ATTACK; AC: ASSISTED EASY, EASY, NORMAL, HARD, EX-HARD; beatoraja's own list as before), and GAUGE CATEGORY stays beatoraja's. JUDGERANK is a judgerank percent on the ruleset's own table (under LR2 the `#RANK` table, where 25 / 50 / 75 / 100 are `#RANK` 0–3), and TOTAL is used as is under LR2; AC reads neither, since its windows are fixed and its gauges do not use TOTAL. A practice play still saves nothing and is never sent to the Leaderboard, so it has no re-judging behavior.
+- **PRACTICE** is offered under every ruleset, and the judge ruleset reads its settings. GAUGE TYPE lists the ruleset's own gauges (LR2: GROOVE, HARD, HAZARD, EASY, P.ATTACK, G.ATTACK; AC: ASSISTED EASY, EASY, NORMAL, HARD, EX-HARD; beatoraja's own list as before), and GAUGE CATEGORY stays beatoraja's. JUDGERANK is a judgerank percent on the ruleset's own table (under LR2 the `#RANK` table, where 25 / 50 / 75 / 100 are `#RANK` 0–3), and TOTAL is used as is under LR2; AC reads neither, since its windows are fixed and its gauges do not use TOTAL. A practice play still saves nothing and is never sent to the Scoreboard, so it has no re-judging behavior.
 - **Gauge auto-shift is carried** under every ruleset, as the decision table above already lists it, and `gauge-auto-shift` is no longer a reason for `not-simulated`. beatoraja's policies keep their meaning, read on each ruleset's own gauge ladder (`resolveGaugeShiftLadder` in `@be-music/player-engine/ruleset`), gentlest first:
 
   | Ruleset   | Single play                                      | Grade course                   | EXPERT / NONSTOP course                        |

@@ -29,8 +29,8 @@ const buildInfo = getBuildInfo(repositoryDir);
 // function signature mismatch` inside the pthread workers (libx264 + SIMD + pthread). Single-threaded encoding is
 // slower but actually completes; the typical BMS BGA is a few minutes, which transcodes in ~tens of seconds even
 // single-threaded.
-const playerWebCoreRequire = createRequire(resolve(repositoryDir, 'packages/player-browser/package.json'));
-const ffmpegCorePackageRoot = dirname(dirname(dirname(playerWebCoreRequire.resolve('@ffmpeg/core'))));
+const playerBrowserRequire = createRequire(resolve(repositoryDir, 'packages/player-browser/package.json'));
+const ffmpegCorePackageRoot = dirname(dirname(dirname(playerBrowserRequire.resolve('@ffmpeg/core'))));
 const ffmpegCoreESMDir = resolve(ffmpegCorePackageRoot, 'dist/esm');
 const ffmpegCoreVersion = (
   JSON.parse(readFileSync(resolve(ffmpegCorePackageRoot, 'package.json'), 'utf8')) as { version: string }
@@ -282,13 +282,13 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
     },
-    // The deployed Worker forwards `/api/*` to the Leaderboard Worker; in development it goes to a
-    // local one (`pnpm --filter @be-music/app-leaderboard run dev`, port 8787 unless LEADERBOARD_DEV_ORIGIN says
-    // otherwise). The Host header is kept, so the Leaderboard sees this dev origin like it sees the real one.
+    // The deployed Worker forwards `/api/*` to the Scoreboard Worker; in development it goes to a
+    // local one (`pnpm --filter @be-music/app-scoreboard run dev`, port 8787 unless SCOREBOARD_DEV_ORIGIN says
+    // otherwise). The Host header is kept, so the Scoreboard sees this dev origin like it sees the real one.
     proxy: Object.fromEntries(
       ['/api'].map((prefix) => [
         prefix,
-        { target: process.env.LEADERBOARD_DEV_ORIGIN ?? 'http://localhost:8787', changeOrigin: false },
+        { target: process.env.SCOREBOARD_DEV_ORIGIN ?? 'http://localhost:8787', changeOrigin: false },
       ]),
     ),
   },

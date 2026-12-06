@@ -12,7 +12,7 @@ Accounts（`accounts.be-music.app`）と Dashboard（`be-music.app`）は別々�
 
 Accounts を `@be-music/app-dashboard` と `dashboard` / `dashboard-preview` の Worker に移します。Better Auth、OIDC プロバイダー、プロフィール API、アバター、`/login` と `/account` のページは Dashboard のホストで配信します。
 
-- issuer は `https://be-music.app/api/auth`（プレビューは `https://preview.be-music.app/api/auth`）になります。Play・Leaderboard・Donate はこれを `AUTH_ISSUER` に設定します。Leaderboard は Dashboard の Worker への Service Binding でプロフィールを取ります。
+- issuer は `https://be-music.app/api/auth`（プレビューは `https://preview.be-music.app/api/auth`）になります。Play・Scoreboard・Donate はこれを `AUTH_ISSUER` に設定します。Scoreboard は Dashboard の Worker への Service Binding でプロフィールを取ります。
 - Dashboard は自分自身の OIDC クライアントではなくなります。Better Auth のセッションを直接読み、`/sign-out` でそのセッションを終えます。ホストの `/api/auth/*` はすべて Better Auth が持ちます。
 - パスキーの relying party ID は `be-music.app`（`preview.be-music.app`）のままです。変わるのは認証を行うオリジンだけです。
 - Discord と Google のリダイレクト先は `https://be-music.app/api/auth/callback/{discord,google}` です。
@@ -21,8 +21,8 @@ Accounts を `@be-music/app-dashboard` と `dashboard` / `dashboard-preview` の
 
 ## 結果
 
-すべてのユーザーが新しいアカウントで改めてログインし、ゲストも最初からになります。以前の issuer `https://accounts.<site>/api/auth` で作られた Leaderboard の対応付けはどのアカウントにも一致しないので、それに結び付いたスコアは新しいアカウントからは見えません。ADR 0008 と ADR 0009 の一度きりのユーザー・プロフィール移行スクリプトは削除しました。
+すべてのユーザーが新しいアカウントで改めてログインし、ゲストも最初からになります。以前の issuer `https://accounts.<site>/api/auth` で作られた Scoreboard の対応付けはどのアカウントにも一致しないので、それに結び付いたスコアは新しいアカウントからは見えません。ADR 0008 と ADR 0009 の一度きりのユーザー・プロフィール移行スクリプトは削除しました。
 
-`accounts` の Worker は、Dashboard と Leaderboard がそれへの Service Binding を外してデプロイされた後でないと削除できません。そのデプロイまでは、データベースがないため、デプロイ済みのサービスでログインできません。
+`accounts` の Worker は、Dashboard と Scoreboard がそれへの Service Binding を外してデプロイされた後でないと削除できません。そのデプロイまでは、データベースがないため、デプロイ済みのサービスでログインできません。
 
 各サービスはホスト専用のセッションを持つ別々の OIDC クライアントのままなので、セルフホストのインスタンスは `AUTH_ORIGIN` と各クライアントの `AUTH_ISSUER` を設定すれば、Accounts を好きなホストに置けます。

@@ -18,7 +18,7 @@ import { lr2SkinBenchmarkPackage } from './lr2-skin.ts';
 import { playerBenchmarkPackage } from './player.ts';
 import { playerTUIBenchmarkPackage } from './player-tui.ts';
 import { sceneModelBenchmarkPackage } from './scene-model.ts';
-import { playerWebCoreBenchmarkPackage } from './player-web.ts';
+import { playerBrowserBenchmarkPackage } from './player-browser.ts';
 import { skinSDKBenchmarkPackage } from './skin-sdk.ts';
 import { stringifierBenchmarkPackage } from './stringifier.ts';
 import { utilsBenchmarkPackage } from './utils.ts';
@@ -40,7 +40,7 @@ export const PACKAGE_DEFINITIONS: Record<PackageName, BenchmarkPackageDefinition
   'skin-lr2': lr2SkinBenchmarkPackage,
   'skin-beatoraja': beatorajaSkinBenchmarkPackage,
   'player-skin-sdk': skinSDKBenchmarkPackage,
-  'player-browser': playerWebCoreBenchmarkPackage,
+  'player-browser': playerBrowserBenchmarkPackage,
   'player-ui': playerUIBenchmarkPackage,
   'player-ui-react': playerUIReactBenchmarkPackage,
   'player-ui-vue': playerUIVueBenchmarkPackage,

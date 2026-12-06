@@ -121,8 +121,12 @@ const PLUGOUT_HARD_GUTS: readonly GaugeGutsStep[] = [{ judges: [4, 5], threshold
  */
 export function resolvePlugoutGauge(gaugeId: string, total: number, noteCount: number): GaugeSpec {
   const unit = total / Math.max(1, noteCount);
-  const recovery = (damage: readonly [number, number, number]) =>
-    [unit, unit, unit / 2, ...damage] as unknown as GaugeSpec['values'];
+  const recovery = (damage: readonly [number, number, number]): GaugeSpec['values'] => [
+    unit,
+    unit,
+    unit / 2,
+    ...damage,
+  ];
   const groove = (id: string, damage: readonly [number, number, number], border: number): GaugeSpec => ({
     id,
     min: 2,
@@ -195,7 +199,7 @@ export function resolvePlugoutCourseGauge(gaugeId: string, kind: RulesetCourseKi
     initial: 100,
     border: 0,
     survival: true,
-    values: [0, 0, 0, ...damage] as unknown as GaugeSpec['values'],
+    values: [0, 0, 0, ...damage],
     guts: grade ? [] : PLUGOUT_HARD_GUTS,
     ...extra,
   });

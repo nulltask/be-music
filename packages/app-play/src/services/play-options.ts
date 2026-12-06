@@ -31,6 +31,7 @@ export type GUIPlayOptions = Pick<
   | 'judgeCounts'
   | 'judgeDetailSplit'
   | 'judgeDetail'
+  | 'judgeTargetDiff'
   | 'scoreTargetRate'
   | 'judgePosition'
   | 'judgeDisplay'
@@ -150,6 +151,7 @@ export function playOptionsFromGUI(state: Readonly<GUIPlayOptions>): Partial<Pla
     judgeCounts: state.judgeCounts,
     judgeDetailSplit: state.judgeDetailSplit,
     judgeDetail: state.judgeDetail,
+    judgeTargetDiff: state.judgeTargetDiff,
     scoreTargetRate: state.scoreTargetRate,
     judgePosition: state.judgePosition,
     judgeDisplay: state.judgeDisplay,
@@ -282,6 +284,7 @@ export function copyPlayOptionsToGUI(options: Readonly<PlayOptions>, state: GUIP
   state.judgeCounts = options.judgeCounts;
   state.judgeDetailSplit = options.judgeDetailSplit;
   state.judgeDetail = options.judgeDetail;
+  state.judgeTargetDiff = options.judgeTargetDiff;
   state.scoreTargetRate = options.scoreTargetRate;
   state.judgePosition = options.judgePosition;
   state.judgeDisplay = options.judgeDisplay;

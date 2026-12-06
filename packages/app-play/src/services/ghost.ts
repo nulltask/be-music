@@ -1,6 +1,6 @@
 // The replay ghost's play options (the Options dialog's Replay / ghost folder) and its sources. "Ghost" picks the replay a
 // ghost plays: none (OFF), the player's own best on the chart (the replay slot keeping the highest EX score, which the
-// default auto-save rule of slot 1 keeps up to date), one replay slot, the Leaderboard's top run on the chart, or a
+// default auto-save rule of slot 1 keeps up to date), one replay slot, the Scoreboard's top run on the chart, or a
 // replay file the player picked. "Ghost mode" picks how it shows: a second playfield, a pacemaker alone, or a pacemaker
 // with the recorded inputs over the player's own lanes. Whether a play can show the pick is worked out here, so the
 // Options dialog can say why not, and the play route asks for a ghost only where it shows.
@@ -24,7 +24,7 @@ export const GHOST_SOURCES = [
   'REPLAY_SLOT_2',
   'REPLAY_SLOT_3',
   'REPLAY_SLOT_4',
-  'LEADERBOARD_TOP',
+  'SCOREBOARD_TOP',
   'REPLAY_FILE',
 ] as const;
 export type GhostSourceSetting = (typeof GHOST_SOURCES)[number];
@@ -148,9 +148,9 @@ export function createReplaySlotGhostSource(
   };
 }
 
-/** The ghost source of the Leaderboard's top run on the chart, fetched by `fetchTopReplay` when the play loads. */
-export function createLeaderboardGhostSource(fetchTopReplay: () => Promise<BeMusicReplay | undefined>): GhostSource {
-  return { kind: 'leaderboard', label: 'TOP', load: fetchTopReplay };
+/** The ghost source of the Scoreboard's top run on the chart, fetched by `fetchTopReplay` when the play loads. */
+export function createScoreboardGhostSource(fetchTopReplay: () => Promise<BeMusicReplay | undefined>): GhostSource {
+  return { kind: 'scoreboard', label: 'TOP', load: fetchTopReplay };
 }
 
 /**
@@ -193,8 +193,8 @@ export function createReplayFileGhostSource(
 export interface GhostSourceDeps {
   /** The replay slots the own best and a slot are read from. */
   readonly replays?: Pick<ReplaySlotStore, 'slots' | 'read'>;
-  /** Fetches the Leaderboard's top run on a chart, by its chart fingerprint. */
-  readonly fetchLeaderboardTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
+  /** Fetches the Scoreboard's top run on a chart, by its chart fingerprint. */
+  readonly fetchScoreboardTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
   /** The picked replay file. */
   readonly replayFile?: Pick<GhostReplayFile, 'replayFor'>;
 }
@@ -210,15 +210,15 @@ export function createGhostSource(
   const slot = ghostReplaySlotOf(setting);
   if (slot !== undefined) return deps.replays && createReplaySlotGhostSource(deps.replays, target, slot);
   if (setting === 'REPLAY_FILE') return deps.replayFile && createReplayFileGhostSource(deps.replayFile, target);
-  // The Leaderboard keys charts by their chart fingerprint; a chart with only a file hash is not on it.
-  const fetchTop = deps.fetchLeaderboardTopReplay;
+  // The Scoreboard keys charts by their chart fingerprint; a chart with only a file hash is not on it.
+  const fetchTop = deps.fetchScoreboardTopReplay;
   if (fetchTop === undefined || target.id.startsWith('sha256:')) return undefined;
-  return createLeaderboardGhostSource(() => fetchTop(target.id));
+  return createScoreboardGhostSource(() => fetchTop(target.id));
 }
 
 /**
  * Whether the source a "Ghost" setting names holds a replay of the chart, as far as is known without reading it:
- * `exists` lists which replay slots of the chart are kept. A Leaderboard run is only known once fetched (`undefined`).
+ * `exists` lists which replay slots of the chart are kept. A Scoreboard run is only known once fetched (`undefined`).
  */
 export function ghostSourceHasReplay(
   setting: Exclude<GhostSourceSetting, 'OFF'>,
@@ -242,7 +242,7 @@ export interface GhostBarFacts extends Omit<GhostAvailabilityInput, 'mode' | 'ha
 
 /**
  * What the Options dialog's "Ghost status" row says for the picked source and mode on the bar `facts` describe: `OFF`, why
- * the bar would show no ghost, or `READY` (a Leaderboard run is only known once fetched, so it reads `READY` too).
+ * the bar would show no ghost, or `READY` (a Scoreboard run is only known once fetched, so it reads `READY` too).
  */
 export function resolveGhostStatus(
   source: GhostSourceSetting,

@@ -31,6 +31,7 @@ import {
 import {
   sanitizeBusVolume,
   type AudioBusChannel,
+  type CompressorEngine,
   type CompressorParams,
   type CompressorStage,
   type TunableCompressor,
@@ -41,6 +42,12 @@ import {
   supportsLiveTempoChange,
   type ReplayTempo,
 } from '../../runtime/play-tempo.ts';
+import {
+  OUTPUT_LATENCY_SAMPLE_INTERVAL_MS,
+  compensatesOutputLatency,
+  readOutputLatencySeconds,
+  resolvePlayOutputLatency,
+} from '../../runtime/output-latency.ts';
 import { NO_SKIN_ADJUST, type PlayDisposeOptions, type PlaySessionOptions, type SkinAdjust } from './play-options.ts';
 import { resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
 import { FALLBACK_INTRO_DELAY_MS, KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
@@ -72,7 +79,16 @@ import {
   trackPlayKey,
   togglePause,
 } from './play-input.ts';
-import { decodePlayAudio, disposeBGAVideos, disposePlayAudio, openPlayAudio, prepareBGA } from './play-media.ts';
+import {
+  decodePlayAudio,
+  disposeBGAVideos,
+  disposePlayAudio,
+  hasLoadedBGA,
+  openPlayAudio,
+  prepareBGA,
+} from './play-media.ts';
+import { applyPlayLoudnessGain, startPlayLoudnessAnalysis } from './play-loudness.ts';
+import { resolveTaskLoadProgress } from './play-load-progress.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -156,6 +172,7 @@ export class PlaySession extends PlaySessionState {
       bgm: sanitizeBusVolume(options.audioVolumes?.bgm ?? 1),
     };
     this.audioCompressorParams = { ...options.audioCompressorParams };
+    this.audioCompressorEngine = options.audioCompressorEngine ?? 'low-latency';
   }
 
   /**
@@ -238,14 +255,35 @@ export class PlaySession extends PlaySessionState {
     this.samplesDecoded = true;
     // Build the engine while BGA and the skin intro are still loading; START opens its chart gate.
     launchSharedEngine(this);
-    this.loadProgress = 0.7;
+    // The BGA preload and the loudness analysis run side by side; the loading progress follows both.
+    const tasks = { bga: 0, loudness: 0 };
+    let analyzing = false;
+    const updateProgress = (): void => {
+      if (this.loadProgress >= 1) return;
+      this.loadProgress = resolveTaskLoadProgress(analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga]);
+    };
+    updateProgress();
     this.bgaReadyPromise = prepareBGA(this, (fraction) => {
-      this.loadProgress = 0.7 + 0.25 * fraction;
-    }).catch((error) => {
-      log.warn('BGA preload failed; continuing without it', error);
+      tasks.bga = fraction;
+      updateProgress();
+    })
+      .catch((error) => {
+        log.warn('BGA preload failed; continuing without it', error);
+        this.bgaMissing = this.hasBGA && !hasLoadedBGA(this);
+      })
+      .finally(() => {
+        tasks.bga = 1;
+        updateProgress();
+      });
+    // The loudness analysis renders and measures the mix meanwhile (normalization on); the chart waits for its gain.
+    this.loudness = startPlayLoudnessAnalysis(this, (fraction) => {
+      tasks.loudness = fraction;
+      updateProgress();
     });
-    // The ghost's replay is read and simulated while the BGA loads; the chart waits for both.
-    return Promise.all([this.bgaReadyPromise, prepareGhost(this)]).then(() => undefined);
+    analyzing = this.loudness !== undefined;
+    updateProgress();
+    // The ghost's replay is read and simulated while the BGA loads; the chart waits for all of them.
+    return Promise.all([this.bgaReadyPromise, prepareGhost(this), this.loudness?.settled]).then(() => undefined);
   }
 
   /**
@@ -307,10 +345,28 @@ export class PlaySession extends PlaySessionState {
     // The `start()` invocation we belong to — captured so the gate handlers below can detect a dispose-and-re-mount and
     // bail out instead of mutating a fresh play's state.
     const sceneEpoch = this.sceneStartTime;
-    // The samples (on a play that decodes through its intro) and the BGA.
-    const bgaReady = this.assetsReadyPromise ?? Promise.resolve();
-    // LOAD END gate — both the configured load-end delay AND the BGA preload need to finish.
     const isCurrent = () => !this.disposed && !this.exiting && this.sceneStartTime === sceneEpoch;
+    // The output latency is read until the chart starts, while the intro plays; with compensation off too, so the host
+    // can show what it would be.
+    let chartStarted = false;
+    const compensateOutputLatency = compensatesOutputLatency(this.options.outputLatencyCompensation);
+    const sampleOutputLatency = (): void => {
+      if (!isCurrent() || chartStarted || this.audioContext === undefined) return;
+      if (this.audioContext.state === 'running') {
+        this.outputLatencySampler.add(readOutputLatencySeconds(this.audioContext, performance.now()));
+      }
+      this.setSceneStageTimeout(sampleOutputLatency, OUTPUT_LATENCY_SAMPLE_INTERVAL_MS);
+    };
+    sampleOutputLatency();
+    const bgaReady = (this.assetsReadyPromise ?? Promise.resolve()).then(async () => {
+      if (!isCurrent()) return;
+      const layoutReady = this.theme.beginLoadingLayout?.();
+      if (layoutReady === undefined) return;
+      this.assetsLoading = true;
+      await layoutReady;
+      if (isCurrent()) this.assetsLoading = false;
+    });
+    // LOAD END waits for the assets and any loading layout animation.
     if (inputStartOffsetMs !== undefined) {
       void this.delaySceneStage(inputStartOffsetMs).then(() => {
         if (isCurrent()) this.theme.moment({ kind: 'input-start', at: this.playClock() });
@@ -334,6 +390,17 @@ export class PlaySession extends PlaySessionState {
       // `startTime` is consumed by `isIntroPlaying` and `currentSeconds`, both of which work in raw wall-clock units
       // (with `currentSeconds` subtracting `pauseTotal` explicitly), so it MUST stay on `performance.now()`.
       this.startTime = performance.now();
+      // The normalization gain is settled now (the assets gate waited for it) and holds for the whole play.
+      applyPlayLoudnessGain(this.audioBus, this.loudness);
+      // The clocks run the output latency behind the audio context from here on; the engine's session reads it as it
+      // starts (`getOutputDelaySeconds`).
+      chartStarted = true;
+      if (this.audioContext !== undefined) {
+        this.outputLatencySampler.add(readOutputLatencySeconds(this.audioContext, performance.now()));
+      }
+      const outputLatency = resolvePlayOutputLatency(this.outputLatencySampler, compensateOutputLatency);
+      this.outputDelaySeconds = outputLatency.appliedSeconds;
+      this.options.onOutputLatency?.(outputLatency);
       // The chart's clock until the engine's first frame; the engine's audio session schedules a NONSTOP chart's fades.
       if (this.audioContext) this.audioContextStartTime = this.audioContext.currentTime;
       // The engine is prepared already; opening its gate starts chart time and audio together.
@@ -375,6 +442,14 @@ export class PlaySession extends PlaySessionState {
    */
   public seek(seconds: number): Promise<void> {
     return seekPlay(this, seconds);
+  }
+
+  /**
+   * Stops waiting for the loudness analysis: the play plays at unity gain (`PlaySessionOptions.loudnessNormalization`).
+   * Does nothing once the gain is settled.
+   */
+  public skipLoudnessAnalysis(): void {
+    this.loudness?.skip();
   }
 
   /** Whether the play is paused (by Space, {@link requestTogglePause}, or the auto-pause on losing focus). */
@@ -487,6 +562,15 @@ export class PlaySession extends PlaySessionState {
   }
 
   /**
+   * Switches the compressor engine (`'low-latency'` or `'native'`). Applies live to a running chart, where the sound
+   * moves by the difference in look-ahead; before the audio bus exists the choice is kept for when it is built.
+   */
+  public setAudioCompressorEngine(engine: CompressorEngine): void {
+    this.audioCompressorEngine = engine;
+    void this.audioBus?.setEngine(engine);
+  }
+
+  /**
    * Toggle one compressor stage (`'key'` / `'bgm'` / `'master'`) within the split-bus architecture. The stage flag is
    * remembered even when the active mode isn't `'split'` — a future toggle to split mode will pick the user's choice
    * back up.
@@ -541,6 +625,7 @@ export class PlaySession extends PlaySessionState {
     });
     this.recorder = new GameplayRecorder({
       canvas,
+      captureFade: true,
       ...bitrates,
       subscribeFrame: (onFrame) => host.onAfterRender(onFrame),
       audioContext: this.audioContext,
@@ -565,6 +650,10 @@ export class PlaySession extends PlaySessionState {
     return this.recorder?.isActive() ?? false;
   }
 
+  public fadeOutRecording(durationMs: number): void {
+    this.recorder?.fadeOut(durationMs);
+  }
+
   /**
    * Ends the play: its input, timers, BGA videos, recording, engine and audio (kept until the tail has rung out after a
    * natural end with `preserveAudioTail`), then the BGA textures, released over the next frames, and the per-song state.
@@ -572,6 +661,7 @@ export class PlaySession extends PlaySessionState {
   public dispose(options: PlayDisposeOptions = {}): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.loudness?.skip();
     this.detachInput();
     this.stopPlay(options);
     this.lrxBGA?.dispose();
@@ -675,6 +765,7 @@ export class PlaySession extends PlaySessionState {
     this.poorBGAFallbackKey = undefined;
     this.poorBGAFallbackUntilSeconds = Number.POSITIVE_INFINITY;
     this.hasBGA = false;
+    this.bgaMissing = false;
     this.bgaReadyPromise = undefined;
     this.assetsReadyPromise = undefined;
     this.ghost = undefined;
@@ -958,12 +1049,16 @@ export class PlaySession extends PlaySessionState {
     const context = this.audioContext;
     const frame = this.engineFrame;
     if (context !== undefined && frame !== undefined) {
-      const contextSeconds = this.drawClock.read(context.currentTime, performance.now(), context.state === 'running');
+      // The frames carry the engine's clock, which runs the output latency behind the context.
+      const contextSeconds =
+        this.drawClock.read(context.currentTime, performance.now(), context.state === 'running') -
+        this.outputDelaySeconds;
       const seconds = chartSecondsFromFrame(frame, contextSeconds);
       if (seconds !== undefined) return seconds;
     }
     if (context !== undefined && this.audioContextStartTime > 0) {
-      return (context.currentTime - this.audioContextStartTime) * this.playbackTempo;
+      // The engine starts the chart the output latency after the gate, on its own clock as far behind.
+      return (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo;
     }
     const nowMs = this.paused ? this.pauseTime : performance.now();
     return ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;

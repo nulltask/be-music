@@ -164,17 +164,17 @@ flowchart LR
 - 前にノートのない `#LNOBJ` の終点と、終点のない `5x` / `6x` の始点は、LR2 と同じく単押しとして遊ぶ。beatoraja は捨てる（[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
 - ロングノートのスタイル、判定幅、TOTAL の既定値、ゲージの曲線は、譜面のパーサではなく選んだルールセット（`lr2`、`beatoraja`、`____`）が決める（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[§2.12](./format-compat-bms.ja.md#212-判定ランク)、[§2.13](./format-compat-bms.ja.md#213-total)）。
 - 地雷：ダメージは 36 進の値そのもの（LR2 / beatoraja と同じで、nanasi の半分にする規則ではない）、爆発は判定 ruleset のモデル（`lr2` と `____` は LR2、`beatoraja` は beatoraja）、既定値は 4 %。ノートと同じ位置や LN の中の地雷は、beatoraja は捨てるが LR2 と同じく残す（BMS でも bmson でも）（[§2.6](./format-compat-bms.ja.md#26-地雷)、[§3.5](./format-compat-bmson.ja.md#35-地雷と隠しノート)）。
-- HS-FIX の `AVERAGE` は、BPM × N + STOP のギミックで偏る時間平均ではなく、beatoraja の `MAINBPM` と同じメイン BPM（最も多くのノートが置かれた BPM）に合わせる。同数のときは先に現れる BPM を選ぶ（beatoraja はハッシュマップの順序）（[ブラウザプレイヤー — HS-FIX](./player-web.ja.md#hs-fix)）。
+- HS-FIX の `AVERAGE` は、BPM × N + STOP のギミックで偏る時間平均ではなく、beatoraja の `MAINBPM` と同じメイン BPM（最も多くのノートが置かれた BPM）に合わせる。同数のときは先に現れる BPM を選ぶ（beatoraja はハッシュマップの順序）（[ブラウザプレイヤー — HS-FIX](./player-browser.ja.md#hs-fix)）。
 - 小節線は beatoraja と同じく最後の小節まで各小節の頭に引き、その後には足さない。bmson の `lines` はそのまま引く（[§3.3](./format-compat-bmson.ja.md#33-lines-と-resolution-と-y)）。
 - `#BPM` のない譜面は BM98 の 130 で遊ぶ。LR2 はスクロールせず、beatoraja は譜面を読まない（[§2.8](./format-compat-bms.ja.md#28-bpm)）。
 - 負の `#BPMxx` はどのルールセットでも LR2 の逆スクロール・ギミックとして再生する。タイミングは絶対値、反転は `trunc(BPM) < 0` のときだけ起動し、スクロールは譜面位置空間で鏡映し、押下は鏡映クロックで判定して見逃し判定は行わず、反転ティックの BGM と BGA は発火し、ノートを未判定のまま残したプレイは FAILED で終わる。未定義の `#BPMxx` スロットは LR2 の `-1` 番兵と同じく 1 BPM で反転し、鏡映は譜面の先頭を越えて戻り続ける。イベントを最初に超えた更新で反転し、その更新で内部イベントの終端と曲の終了時刻を判定する（[§2.8](./format-compat-bms.ja.md#28-bpm)、[BMS 仕様](./bms-spec.ja.md)「負の BPM」）。
 - 負の初期 BPM は符号付きで積算する。初期 BPM が 0 の場合は 130 を使う。`#STOPxx` が 0・負・未定義の STOP は LR2 と同じく、その後のものを `1/192` 小節早める。同じ位置に BMS の `#STOP` が複数あれば最後のものが勝ち（LR2、beatoraja と同じ）、bmson の停止と `#STP` の行は加算する。STOP と同じ位置のノートは停止の前に叩く。STOP の長さは正確な値を保つ（beatoraja は停止ごとに整数マイクロ秒へ切り捨てるため、停止が数千ある譜面ではノートの時刻が数 ms 早くずれる）（[§2.8](./format-compat-bms.ja.md#28-bpm)、[§2.9](./format-compat-bms.ja.md#29-stop-と-stp)）。
-- 描画は判定 ruleset に含まれない。ruleset やスキンにかかわらず、すべての譜面を LR2 の規則で描く。過ぎたオブジェクトは判定ライン上に留まり、ノートは判定済みで拍を過ぎたときに消え（打っていないノートは ruleset の見逃し判定までライン上で待ち、早く打ったノートはスクロールを続ける）、LN の始点はライン上に留まり、見逃した・離した LN は薄く描き、STOP の下の小節線はライン上に留まる（[§2.18](./format-compat-bms.ja.md#218-ノートの描画)、[ブラウザプレイヤー — ノートの表示範囲](./player-web.ja.md#ノートの表示範囲)）。
+- 描画は判定 ruleset に含まれない。ruleset やスキンにかかわらず、すべての譜面を LR2 の規則で描く。過ぎたオブジェクトは判定ライン上に留まり、ノートは判定済みで拍を過ぎたときに消え（打っていないノートは ruleset の見逃し判定までライン上で待ち、早く打ったノートはスクロールを続ける）、LN の始点はライン上に留まり、見逃した・離した LN は薄く描き、STOP の下の小節線はライン上に留まる（[§2.18](./format-compat-bms.ja.md#218-ノートの描画)、[ブラウザプレイヤー — ノートの表示範囲](./player-browser.ja.md#ノートの表示範囲)）。
 - LR2 が扱えない SCROLL / SPEED を含む譜面だけを beatoraja の `LaneRenderer` の規則で描く。判定ラインの位置からレーンをたどり、最初に上端を越えた位置より先は描かず、ノート・地雷・小節線は判定の有無にかかわらず時刻になったら消える（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。
 - SPEED は Bemuse の間隔モデルに従う。ただし最初のキーフレームより前は、最初の値を保つ Bemuse ではなく beatoraja と同じく 1.0 から変化させる（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。
 - 制御構文はすべて対応し、`#RANDOM` はプレイごとに抽選する。分岐内の定義は LR2 や beatoraja と同じくファイル順に適用する（[§2.14](./format-compat-bms.ja.md#214-制御構文)）。
 - `#VOLWAV` は beatoraja と同じ `0 < n < 200` の範囲でだけ適用する（[§2.15](./format-compat-bms.ja.md#215-音声系コマンドとキー音)）。
-- 見つからないアセットは、cmds の言うとおり別の拡張子でも探す。キー音と画像は決まった一覧で、動画はまず動画の拡張子で探し、最後に静止画として探す。そのあと LR2 と同じく譜面の親フォルダも探すので、サブフォルダの差分もその場所のまま遊べる。どのホストも、LR2 と同じく書かれた名前を最初に試す。同じ名前で種類の違うファイルが同じ内容とは限らないため。Be-Music が独自に決めているのは代わりの候補の順番だけで、Web プレイヤーは容量を減らすために再エンコードしたパック向けに `.opus` と `.webp` を先に試す（[§2.19](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。
+- 見つからないアセットは、cmds の言うとおり別の拡張子でも探す。キー音と画像は決まった一覧で、動画はまず動画の拡張子で探し、最後に静止画として探す。そのあと LR2 と同じく譜面の親フォルダも探すので、サブフォルダの差分もその場所のまま遊べる。どのホストも、LR2 と同じく書かれた名前を最初に試す。同じ名前で種類の違うファイルが同じ内容とは限らないため。唯一の例外はブラウザが再生できない動画（`.mpg`、`.wmv`、`.avi` など）で、Web プレイヤーは同じ名前のブラウザネイティブな `.mp4`、`.webm`、`.m4v` を先に試す。beatoraja が `.mp4` を先に探すのと同じく、変換せずに再生するためである。それ以外で Be-Music が独自に決めているのは代わりの候補の順番だけで、Web プレイヤーは容量を減らすために再エンコードしたパック向けに `.opus` と `.webp` を先に試す（[§2.19](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。
 - bmson：仕様の既定値（`beat-7k`、`lines` がない場合と `[]` の区別、`total` 100、`judge_rank` 100、負の `resolution` は絶対値）と、beatoraja の拡張と解釈（`ln_type` / `t`、キーボード系の hint、`mine_channels` / `key_channels`、表にない `x` は BGM、未知の `mode_hint` は `beat-7k`（ただし `x` 8 より先のレーンがある譜面は BGM にせず残す）、`total` は既定値に対する百分率で `0` は既定値）に従う（[§3](./format-compat-bmson.ja.md#3-bmson)）。
 - bmson の `scroll_events`（beatoraja 拡張）は `#SCROLL` として再生し、BMS と同じく次のスクロールイベントまで速度を保つ。beatoraja の bmson デコーダーは後のオブジェクトのために作るタイムラインを速度 1.0 から始めるが、確認したギミック譜面では見た目の違いはなかった（[§3.8](./format-compat-bmson.ja.md#38-bpm_events-と-stop_events)）。
 - bmson の BPM / STOP の変化は、異なる値ごとに IR のキーを 1 つ共有し、1,295 を超えると base 62 のキーに切り替える。変化が数千ある譜面でもすべての値を保つ。異なる値が 3,843 を超える場合（既知の譜面にはない）はキーを 3 文字に伸ばし、値は近似しない。ただしその譜面は BMS に書き出せない（[§3.8](./format-compat-bmson.ja.md#38-bpm_events-と-stop_events)）。
@@ -352,7 +352,7 @@ LRX は plugout4 -ARCADE EDITION-（2012 年）の譜面形式で、プレイヤ
 **プレイ以外の画面とデータ**
 
 - **plugout4 -ARCADE EDITION-** 選曲・リザルト・オペレーター画面、解禁（`phase`、`unlock`、`songid`）、コースの一覧、スコアデータベース
-- **Be-Music** Be-Music 自身の画面、NONSTOP コース、Leaderboard。ヘッダの値は `lrx` に残すが使わない
+- **Be-Music** Be-Music 自身の画面、NONSTOP コース、Scoreboard。ヘッダの値は `lrx` に残すが使わない
 - **理由** 対象外
 
 **コース**

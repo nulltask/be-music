@@ -1,3 +1,4 @@
+import { mapGaugeValues, type GaugeValues } from './gauge-tables.ts';
 import { createLR2GoodAttackGauge, createLR2PerfectAttackGauge } from './lr2-attack.ts';
 import type { GaugeGutsStep, GaugeSpec, JudgeWindowSetUs, RulesetId, RulesetWindowTables } from './definitions.ts';
 import { resolvePlugoutCourseGauge, resolvePlugoutGaugeId, resolvePlugoutGradeStageStart } from './plugout.ts';
@@ -87,8 +88,6 @@ export interface RulesetCourseOptions {
   initialGauges?: Readonly<Record<string, number>>;
 }
 
-type GaugeValues = GaugeSpec['values'];
-
 /** LR2's low-HP damage reduction on course gauges: BAD / POOR / empty POOR × 0.6 below 32 % (OpenLR2 L1955-L1961). */
 const LR2_COURSE_GUTS: readonly GaugeGutsStep[] = [{ threshold: 32, multiplier: 0.6 }];
 
@@ -99,7 +98,7 @@ function lr2CourseGauge(id: string, values: GaugeValues): GaugeSpec {
 }
 
 function scaleLR2Damage(values: GaugeValues, damage: number): GaugeValues {
-  return values.map((value) => (value < 0 ? value * damage : value)) as unknown as GaugeValues;
+  return mapGaugeValues(values, (value) => (value < 0 ? value * damage : value));
 }
 
 /**
@@ -202,7 +201,7 @@ function float32ClassGaugeRow(row: ClassGaugeRow): Float32ClassGaugeRow {
   let float32 = FLOAT32_CLASS_GAUGE_ROWS.get(row);
   if (float32 === undefined) {
     float32 = {
-      values: row.values.map(Math.fround) as unknown as GaugeSpec['values'],
+      values: mapGaugeValues(row.values, Math.fround),
       guts: row.guts.map((step) => ({ ...step, multiplier: Math.fround(step.multiplier) })),
       float32: true,
     };

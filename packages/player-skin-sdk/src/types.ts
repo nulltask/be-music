@@ -69,6 +69,13 @@ export interface BeMusicSkin<K extends BeMusicSurfaceContextKind = BeMusicSurfac
    * {@link stage}, scaled down to fit a portrait screen. Pick between the two with `resolveBeMusicStage`.
    */
   readonly portraitStage?: BeMusicStage;
+  /**
+   * Design canvas for gameplay on landscape screens nearer 4:3 than 16:9 (a tablet), e.g. the fluid
+   * `narrowCabinetStage`. Hosts play on it in the standard layout while the screen's aspect ratio is under
+   * `NARROW_STAGE_MAX_ASPECT` and the chart fits it (see `supportsNarrowLayout`); the touch layout, the other screens
+   * and the play modes it does not fit stay on {@link stage}. Pick between the stages with `resolveBeMusicStage`.
+   */
+  readonly narrowStage?: BeMusicStage;
   /** Which canvas context the player creates for each surface. */
   readonly context: K;
   /** Attributes passed to `canvas.getContext` (e.g. `{ alpha: true }`, `{ antialias: true, stencil: true }`). */
@@ -164,6 +171,11 @@ export interface BeMusicStage {
         readonly doublePlayCenterX?: number;
         /** Places independent players at opposite edges, leaving the monitor between them. */
         readonly twoPlayerSideInset?: number;
+        /**
+         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them,
+         * as on a stage too narrow for a centred field. Takes the place of `doublePlayCenterX`.
+         */
+        readonly doublePlaySideInset?: number;
       }
     >
   >;
@@ -285,6 +297,18 @@ export interface BeMusicJudgeDetail {
   lane?: 'keys' | 'scratch';
 }
 
+/** Where the EX score stands against the score target's pace: ahead of it, behind it, or level. */
+export type BeMusicTargetDiffTone = 'ahead' | 'behind' | 'even';
+
+/** The EX score's difference from the score target's pace as the player asked to see it beside the judgment. */
+export interface BeMusicTargetDiff {
+  /** The signed difference in EX score: positive ahead of the target. */
+  diff: number;
+  /** The difference as a skin draws it: `+12`, `-3`, `±0`. */
+  text: string;
+  tone: BeMusicTargetDiffTone;
+}
+
 /** One side's recent judgement. */
 export interface BeMusicJudgmentState {
   side: BeMusicSide;
@@ -296,6 +320,11 @@ export interface BeMusicJudgmentState {
    * scratch's. Absent or empty means nothing is drawn. A skin draws each `text` in its tone's colour.
    */
   details?: readonly BeMusicJudgeDetail[];
+  /**
+   * The EX score's difference from the score target's pace, when the player turned it on. Shown or hidden apart from
+   * {@link details}; a skin draws it near the judgment in its tone's colour.
+   */
+  targetDiff?: BeMusicTargetDiff;
 }
 
 /** The 2P player's live values in a two-player play (LR2 BATTLE): its own score, combo and gauge. */
@@ -982,6 +1011,8 @@ export interface BeMusicResultFrame {
 }
 
 export interface BeMusicResultSkin<K extends BeMusicSurfaceContextKind = BeMusicSurfaceContextKind> {
+  /** Milliseconds until the entrance animation settles, for video capture. */
+  readonly entranceMs?: number;
   /** Draws one result frame. Called every frame while the result screen is shown. */
   draw(surface: BeMusicSurface<K>, frame: BeMusicResultFrame): void;
 }

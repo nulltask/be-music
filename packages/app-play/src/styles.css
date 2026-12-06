@@ -739,16 +739,6 @@ textarea {
   width: auto;
   margin-inline-start: auto;
 }
-.options-row.recording .options-button {
-  background: var(--destructive);
-  color: var(--background);
-  animation: record-pulse 1.4s ease-in-out infinite;
-}
-.options-row.arming .options-button {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  animation: record-arming 2s ease-in-out infinite;
-}
 /* Nested tabs (Skin & display's skin systems) sit inside a section. */
 .options-tab-panel .options-tabs > [role='tab'] {
   font-size: 0.8125rem;
@@ -774,26 +764,46 @@ textarea {
 }
 
 /*
- * Auxiliary panels share the stage's bottom dock, including beatoraja Skin Config, replay slots and course creation.
- * Each heading remains available when its content is collapsed.
+ * The auxiliary dock (`ui/auxiliary-dock.ts`): every panel added over the stage is a tab in one row along the stage's
+ * bottom, in the dock's order, as wide as its heading. One panel is open at a time, and its content opens above the
+ * row, so opening or closing a panel moves neither another tab nor the stage. The dock decides where the row and the
+ * open content sit: from the bottom left on the select screen, clear of the skins' central controls, and centred
+ * elsewhere, clear of the play skins' BPM / TIME / SPEED readouts. A panel shows only on the screens it belongs to.
  */
 .auxiliary-panels {
+  --be-music-panel-content-start: 8px;
+  --be-music-panel-content-shift: 0;
   position: absolute;
   inset: auto 0 0;
   z-index: 40;
   display: flex;
-  flex-direction: column;
+  flex-flow: row nowrap;
   gap: 4px;
-  align-items: center;
-  max-height: min(70%, calc(100dvh - 64px));
-  overflow: auto;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 8px;
   pointer-events: none;
 }
+.auxiliary-panels:not([data-screen='select']) {
+  --be-music-panel-content-start: 50%;
+  --be-music-panel-content-shift: -50% 0;
+}
+.auxiliary-panels[data-screen='select'] {
+  justify-content: flex-start;
+}
 .auxiliary-panels > * {
-  flex: 0 0 auto;
-  width: min(420px, calc(100% - 16px));
+  flex: 0 1 auto;
+  min-width: 0;
   pointer-events: auto;
   font-size: 13px;
+}
+.auxiliary-panels > [hidden],
+.auxiliary-panels[data-screen='start'] > *,
+.auxiliary-panels[data-screen='select'] > :not([data-auxiliary-screens~='select']),
+.auxiliary-panels[data-screen='decide'] > :not([data-auxiliary-screens~='decide']),
+.auxiliary-panels[data-screen='play'] > :not([data-auxiliary-screens~='play']),
+.auxiliary-panels[data-screen='result'] > :not([data-auxiliary-screens~='result']) {
+  display: none;
 }
 /* The quick options panel's dock (`ui/options/quick-options.ts`): the stage's bottom right, clear of the centred dock. */
 .quick-options-dock {
@@ -817,26 +827,6 @@ textarea {
 }
 .skin-config-pane > .options-folder-content > .options-tabs > [role='tabpanel'] {
   padding-top: 8px;
-}
-
-@keyframes record-arming {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 50%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 6px 2px color-mix(in oklch, var(--primary) 50%, transparent);
-  }
-}
-
-@keyframes record-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--destructive) 60%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 8px 2px color-mix(in oklch, var(--destructive) 60%, transparent);
-  }
 }
 
 /*
@@ -918,8 +908,11 @@ textarea {
 }
 
 @media (orientation: landscape) {
-  /* Keep the replay button below Synesthesia's select options, even when the canvas fills the viewport. */
-  .shell:not(.empty) .player-main:has(.replay-slots-card[data-mode='select'][data-below-stage]:not([hidden])) {
+  /*
+   * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
+   * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
+   */
+  .shell:not(.empty) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
     .stage {
       bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     }
@@ -1138,14 +1131,14 @@ textarea {
 }
 
 /*
- * Leaderboard row of the start card: the submission checkbox, then the
+ * Scoreboard row of the start card: the submission checkbox, then the
  * account the plays go to with its sign-in / sign-up buttons. Only on the
  * initial card; a drag over loaded songs shows the bare drop hint.
  * `.drop` ignores the pointer (drops land on the stage), so the
  * interactive parts take it back.
  */
 /* Basecoat pads a card's sections; these line up with the rest of the card instead. */
-.start-leaderboard,
+.start-scoreboard,
 .start-audio,
 .compat-panel {
   align-self: stretch;
@@ -1155,19 +1148,19 @@ textarea {
   text-align: left;
 }
 
-.shell:not(.drop-prompt-open) .start-leaderboard,
+.shell:not(.drop-prompt-open) .start-scoreboard,
 .shell:not(.drop-prompt-open) .start-audio,
 .shell:not(.drop-prompt-open) .compat-panel {
   display: none;
 }
 
-.start-leaderboard {
+.start-scoreboard {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.start-leaderboard-row {
+.start-scoreboard-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1233,7 +1226,7 @@ textarea {
 
 /*
  * "Play in silent mode" row of the start card (Safari / iOS only): the same
- * checkbox as the Leaderboard's, with a note on what it costs underneath.
+ * checkbox as the Scoreboard's, with a note on what it costs underneath.
  */
 .start-audio {
   display: flex;
@@ -2671,6 +2664,14 @@ html.touch-first .shell.in-gameplay.touch-play .touch-controls {
   text-align: start;
 }
 
+/*
+ * Basecoat caps a dialog's panel at the viewport's height less 2rem; a body taller than that (the RANDOM MIX conditions
+ * in a short window) scrolls, so its buttons stay reachable.
+ */
+.dialog > .account-dialog-body {
+  overflow-y: auto;
+}
+
 .skin-switch-preference {
   display: flex;
   align-items: center;
@@ -2895,9 +2896,6 @@ html.touch-first .search-input.search-inline:focus {
 }
 
 /* Course maker (course-maker-panel.ts): the card shown while a course is being made, and the saved-course dialog. */
-.course-maker-card[hidden] {
-  display: none;
-}
 .course-maker-card h2 {
   margin: 0 0 2px;
   font-size: 15px;
@@ -3004,19 +3002,9 @@ html.touch-first .search-input.search-inline:focus {
 .shell:not(.drop-prompt-open) .start-load-actions {
   display: none;
 }
-.start-leaderboard {
+.start-scoreboard {
   border-top: 1px solid var(--border);
   padding-top: 16px;
-}
-.replay-slots-card[hidden] {
-  display: none;
-}
-/* Keep the collapsed history control away from the skin's central buttons. */
-.replay-slots-card[data-mode='select']:has(be-music-collapsible-panel:not([open])) {
-  align-self: flex-start;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  margin-inline-start: 8px;
 }
 /* The card pads its own sides; Basecoat's card header would indent the heading past the slot rows. */
 .replay-slots-card > header {
@@ -3352,31 +3340,11 @@ html.touch-first .search-input.search-inline:focus {
   width: 100%;
 }
 
-/* Chart warnings stay readable over any select or decide skin. */
-.chart-diagnostics {
-  position: absolute;
-  inset: 0.75rem auto auto 0.75rem;
-  z-index: 4;
-  max-width: min(28rem, calc(100% - 1.5rem));
-}
-
-.chart-diagnostics details {
-  padding: 0.5rem 0.75rem;
-  color: white;
-  background: #171a20;
-  border-radius: 0.375rem;
-}
-
-.chart-diagnostics summary {
-  cursor: pointer;
-}
-
-.chart-diagnostics ul {
-  max-height: min(16rem, 45vh);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  margin-block: 0.5rem 0;
+/* Chart warnings (`ui/chart-diagnostics.ts`), a panel in the auxiliary dock. */
+.chart-diagnostics-list {
+  margin: 0;
   padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
 }
 
 /* The stages a decided course is missing, each with the download pages its difficulty table names. */

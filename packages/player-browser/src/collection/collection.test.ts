@@ -128,7 +128,8 @@ describe('loadChartCollectionFromFiles with the chart keys a host kept', () => {
       chartKeys: { known: () => undefined, learned: (path, key) => learned.set(path, key) },
     });
     expect(collection.charts.map((chartEntry) => chartEntry.title)).toEqual(['Alpha', 'Beta']);
-    expect([...learned.keys()]).toEqual(['Pack/a.bms', 'Pack/b.bms']);
+    // The files are read concurrently, so the keys arrive in the order the reads finish.
+    expect([...learned.keys()].sort()).toEqual(['Pack/a.bms', 'Pack/b.bms']);
     expect([...learned.values()].sort()).toEqual([...entries.keys()].sort());
   });
 
@@ -578,14 +579,34 @@ describe('resolveChartBGAAsset', () => {
     expect(resolveChartBGAAsset(source, 'Song/main.bms', '_bga.wmv')?.path).toBe('_bga.mp4');
   });
 
-  test('prefers the declared file, then browser-native containers', () => {
+  test('prefers a browser-native file of the same name to a declared container the browser cannot play', () => {
     const MPG = new Uint8Array([1]);
     const MP4 = new Uint8Array([2]);
     const WMV = new Uint8Array([3]);
+    const WEBM = new Uint8Array([4]);
     const both = makeAssetSource({ 'Song/m.mpg': MPG, 'Song/m.mp4': MP4 });
-    expect(resolveChartBGAAsset(both, 'Song/main.bms', 'm.mpg')?.path).toBe('m.mpg');
+    expect(resolveChartBGAAsset(both, 'Song/main.bms', 'm.mpg')?.path).toBe('m.mp4');
+    const webm = makeAssetSource({ 'Song/m.wmv': WMV, 'Song/m.webm': WEBM });
+    expect(resolveChartBGAAsset(webm, 'Song/main.bms', 'm.wmv')?.path).toBe('m.webm');
     const legacy = makeAssetSource({ 'Song/m.wmv': WMV, 'Song/m.mp4': MP4 });
     expect(resolveChartBGAAsset(legacy, 'Song/main.bms', 'm.avi')?.path).toBe('m.mp4');
+  });
+
+  test('keeps the declared file when it is browser-native or nothing native sits beside it', () => {
+    const MPG = new Uint8Array([1]);
+    const MP4 = new Uint8Array([2]);
+    const WEBM = new Uint8Array([4]);
+    const WMV = new Uint8Array([3]);
+    const natives = makeAssetSource({ 'Song/m.webm': WEBM, 'Song/m.mp4': MP4 });
+    expect(resolveChartBGAAsset(natives, 'Song/main.bms', 'm.webm')?.path).toBe('m.webm');
+    const legacyOnly = makeAssetSource({ 'Song/m.mpg': MPG, 'Song/m.wmv': WMV });
+    expect(resolveChartBGAAsset(legacyOnly, 'Song/main.bms', 'm.mpg')?.path).toBe('m.mpg');
+    expect(resolveChartBGAAsset(legacyOnly, 'Song/main.bms', 'm.avi')?.path).toBe('m.mpg');
+  });
+
+  test('takes a native file in the chart’s folder before the declared one in its parent', () => {
+    const source = makeAssetSource({ 'Song/m.mpg': new Uint8Array([1]), 'Song/sub/m.mp4': new Uint8Array([2]) });
+    expect(resolveChartBGAAsset(source, 'Song/sub/main.bms', 'm.mpg')?.key).toBe('Song/sub/m.mp4');
   });
 
   test('names the key the file is stored under, whatever case the chart wrote it in', () => {
