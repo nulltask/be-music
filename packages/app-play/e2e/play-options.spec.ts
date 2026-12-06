@@ -383,8 +383,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('End');
     await player.key('ArrowUp');
     await player.waitFor((state) => state.play?.hiSpeed === 2.5, 'speed remains adjustable');
-    await player.key('Enter');
-    await player.key('Enter');
+    await player.keyTwice('Enter');
     await player.waitFor((state) => state.play?.hiSpeed === 1, 'initial time restored without moving covers');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
