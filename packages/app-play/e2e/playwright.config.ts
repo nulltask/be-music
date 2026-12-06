@@ -57,8 +57,19 @@ export default defineConfig({
     // Full Chromium in its new headless mode draws on the GPU where there is one; the headless shell's software
     // renderer runs the scenes at a few frames a second.
     channel: 'chromium',
-    // The scenes start their sound without a click.
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    launchOptions: {
+      args: [
+        // The scenes start their sound without a click.
+        '--autoplay-policy=no-user-gesture-required',
+        // A CI runner has no GPU. Left to fall back, Chromium draws WebGL on SwiftShader but composites the page in
+        // software, reading the canvas back every frame and holding the page's main thread until SwiftShader finishes
+        // it (hundreds of milliseconds), so input and timers run late. Running all of Chromium's GPU work on ANGLE's
+        // SwiftShader keeps compositing on the GPU path: the frame rate stays low but the main thread stays free.
+        ...(process.env.CI === 'true'
+          ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+          : []),
+      ],
+    },
     acceptDownloads: true,
     trace: 'retain-on-failure',
   },

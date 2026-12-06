@@ -494,7 +494,7 @@ PixiJS scene wiring は browser rendering や WebAudio resource に依存する�
 
 `pnpm run test:e2e` は `packages/app-play/e2e/*.spec.ts` を Playwright の Chromium で実行します。設定は `packages/app-play/e2e/playwright.config.ts` です。プレイヤーをビルドし、専用の空きポートで配信し、一時ディレクトリに作った譜面・コース・スキンをドロップして操作します。通常の `pnpm test` とは別に実行します。
 
-初回は `pnpm exec playwright install chromium` でブラウザーを準備します。`E2E_WORKERS` は並列数（既定 1。CI 以外ではメモリ量で上限を設け、8 GiB 以下は 1、16 GiB 以下は 2、32 GiB 以下は 4、それ以上は 8）、`E2E_PORT` はポートを指定します。`pnpm run test:e2e --list` で現在のテスト一覧を表示できます。失敗時の trace は `packages/app-play/e2e-results/` に残ります。
+初回は `pnpm exec playwright install chromium` でブラウザーを準備します。`E2E_WORKERS` は並列数（既定 1。CI 以外ではメモリ量で上限を設け、8 GiB 以下は 1、16 GiB 以下は 2、32 GiB 以下は 4、それ以上は 8）、`E2E_PORT` はポートを指定します。`pnpm run test:e2e --list` で現在のテスト一覧を表示できます。失敗時の trace は `packages/app-play/e2e-results/` に残ります。GPU のない CI では、Chromium の GPU 処理をすべて ANGLE の SwiftShader で動かします。こうするとページの合成が GPU 経路のまま進み、毎フレームの読み戻しでメインスレッドが止まりません。
 
 コースの期待動作は本書の「コースと段位認定」と[コース仕様](./course.ja.md)に従います。テスト用スキンは `scripts/course-checklist/skins/`、手動確認用データの生成は `node scripts/course-checklist/fixtures.ts <dir>` です。実際のスキンの描画と音声は、そのスキンを読み込んで確認します。
 
