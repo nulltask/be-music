@@ -58,7 +58,12 @@ export default defineConfig({
     // renderer runs the scenes at a few frames a second.
     channel: 'chromium',
     // The scenes start their sound without a click.
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    launchOptions: {
+      args: [
+        '--autoplay-policy=no-user-gesture-required',
+        ...(process.env.E2E_CHROME_ARGS ?? '').split(' ').filter(Boolean),
+      ],
+    },
     acceptDownloads: true,
     trace: 'retain-on-failure',
   },

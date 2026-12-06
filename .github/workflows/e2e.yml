@@ -72,6 +72,7 @@ jobs:
       E2E_WORKERS: ${{ (github.event_name == 'pull_request' || inputs.scope == 'smoke') && 2 || 1 }}
       E2E_GREP: ${{ inputs.grep || ((github.event_name == 'pull_request' || inputs.scope == 'smoke') && '@smoke' || '') }}
       E2E_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+      E2E_CHROME_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist # DEBUG #1424
 
     steps:
       - name: Checkout
