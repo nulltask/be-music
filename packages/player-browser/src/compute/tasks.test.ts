@@ -6,6 +6,7 @@ import { decodeUTF8Text, parseBMSBytes, parseBmson } from '@be-music/chart-parse
 import { compactChartPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { restoreDeferredChartFields, restorePackedCollectionChart } from '../collection/compact-chart.ts';
+import { meterLoudnessPart } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
 import { parseChartTask, unzipTask, stretchTask, executeBrowserTask } from './tasks.ts';
 const TEXT = '#TITLE Worker\n#BPM 120\n#WAV01 kick.wav\n#00111:0101\n#00231:01';
@@ -71,6 +72,21 @@ test.each([null, undefined, 'broken', '2.0.0'])(
     expect(() => executeBrowserTask('parse-chart', input)).toThrow();
   },
 );
+
+test('a loudness meter task measures as the meter does, across a structured-clone boundary', () => {
+  const tone = Float32Array.from(
+    { length: 48_000 },
+    (_, index) => 0.5 * Math.sin((2 * Math.PI * 997 * index) / 48_000),
+  );
+  const input = structuredClone({
+    channels: [tone, tone],
+    sampleRate: 48_000,
+    measureFrom: 0,
+    measureTo: 48_000,
+    startFrame: 0,
+  });
+  expect(structuredClone(executeBrowserTask('loudness-meter', input))).toEqual(meterLoudnessPart(input));
+});
 
 test('browser chart loading accepts stable bmson with build metadata', () => {
   const result = parseChartTask({

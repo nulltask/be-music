@@ -163,7 +163,7 @@ function drawCardButtons(
 }
 
 /**
- * The player's best lamp as a fact (`CLEAR` over `HARD`), in its lamp's colour: FAILED blinks and a full combo
+ * The player's best lamp as a fact (`CLEAR` over `HARD`), in its lamp's colour: it flickers and a full combo
  * cycles its hues (`resolveClearLampLight`). `NO PLAY` in grey without a record.
  */
 function lampStat(

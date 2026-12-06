@@ -63,6 +63,8 @@ export interface PlayOptions {
   judgeDetailSplit: boolean;
   /** What the built-in skins show of a judgment's timing beside it: nothing, FAST or SLOW, or the offset in milliseconds. */
   judgeDetail: 'OFF' | 'FAST_SLOW' | 'MS';
+  /** Whether the built-in skins show the EX score's difference from the score target's pace beside the judgment. */
+  judgeTargetDiff: boolean;
   /** The score rate the SCORE RATE target paces towards, in percent. */
   scoreTargetRate: number;
   /** The built-in skins' judgment and combo moved down the lanes by this percentage of their height (negative is up). */

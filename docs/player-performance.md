@@ -2,7 +2,7 @@
 
 # Browser player performance and measurement
 
-This specification covers the browser measurement harness in `scripts/performance/` and the worker benchmark in `scripts/bench/browser-workers/`. Rendering controls are defined in [Browser player](./player-web.md#renderer-and-performance-controls); worker scheduling and fallback are defined in [ADR 0010](./adr/0010-browser-task-pool.md).
+This specification covers the browser measurement harness in `scripts/performance/` and the worker benchmark in `scripts/bench/browser-workers/`. Rendering controls are defined in [Browser player](./player-browser.md#renderer-and-performance-controls); worker scheduling and fallback are defined in [ADR 0010](./adr/0010-browser-task-pool.md).
 
 ## Rendering contracts
 

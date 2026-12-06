@@ -9,7 +9,7 @@ import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../course-result.ts';
 import { describeBar, judgedOf, nameJingle, type TestHookLiveState } from '../test-hook.ts';
-import type { PlayerGUIState, PlayerScene, PlayerWebElements } from '../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../types.ts';
 import type { CourseMakerService } from './course-maker.ts';
 import type { CourseRunService } from './courses.ts';
 import type { LibraryService } from './library.ts';
@@ -34,7 +34,7 @@ export interface LiveTestHookDeps {
   /** The scene router. */
   readonly router: TestHookScenes;
   /** The page: the loading overlay. */
-  readonly elements: Pick<PlayerWebElements, 'loadingOverlay'>;
+  readonly elements: Pick<PlayAppElements, 'loadingOverlay'>;
   /** The Options dialog's state: the status line, and the NONSTOP placement a course bar's record is read for. */
   readonly guiState: Pick<PlayerGUIState, 'status' | 'nonstopPlacement'>;
   /** The library: its charts and course folders. */

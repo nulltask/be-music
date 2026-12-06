@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { leaderboardAvatarURL, leaderboardLink, siteOfPlayHost } from './service-links.ts';
+import { scoreboardAvatarURL, scoreboardLink, siteOfPlayHost } from './service-links.ts';
 
 describe('siteOfPlayHost', () => {
   test('finds the site under a play host, preview included', () => {
@@ -15,31 +15,31 @@ describe('siteOfPlayHost', () => {
   });
 });
 
-describe('leaderboardAvatarURL', () => {
-  test('resolves a Leaderboard path against the Leaderboard of this environment', () => {
-    expect(leaderboardAvatarURL('/players/abc/avatar?v=g', 'play.preview.be-music.app')).toBe(
-      'https://leaderboard.preview.be-music.app/players/abc/avatar?v=g',
+describe('scoreboardAvatarURL', () => {
+  test('resolves a Scoreboard path against the Scoreboard of this environment', () => {
+    expect(scoreboardAvatarURL('/players/abc/avatar?v=g', 'play.preview.be-music.app')).toBe(
+      'https://scoreboard.preview.be-music.app/players/abc/avatar?v=g',
     );
   });
 
   test('keeps an absolute URL', () => {
-    expect(leaderboardAvatarURL('https://cdn.example/a.png', 'play.be-music.app')).toBe('https://cdn.example/a.png');
+    expect(scoreboardAvatarURL('https://cdn.example/a.png', 'play.be-music.app')).toBe('https://cdn.example/a.png');
   });
 });
 
-describe('leaderboardLink', () => {
-  test('points at the Leaderboard host next to a play host', () => {
-    expect(leaderboardLink('/players/abc', 'play.be-music.app')).toBe('https://leaderboard.be-music.app/players/abc');
-    expect(leaderboardLink('/', 'play.preview.be-music.app')).toBe('https://leaderboard.preview.be-music.app/');
+describe('scoreboardLink', () => {
+  test('points at the Scoreboard host next to a play host', () => {
+    expect(scoreboardLink('/players/abc', 'play.be-music.app')).toBe('https://scoreboard.be-music.app/players/abc');
+    expect(scoreboardLink('/', 'play.preview.be-music.app')).toBe('https://scoreboard.preview.be-music.app/');
   });
 
-  test('a branch Preview URL of the preview Player links the preview Leaderboard', () => {
-    expect(leaderboardLink('/', 'feature-x-play-preview.be-music.workers.dev')).toBe(
-      'https://leaderboard.preview.be-music.app/',
+  test('a branch Preview URL of the preview Player links the preview Scoreboard', () => {
+    expect(scoreboardLink('/', 'feature-x-play-preview.be-music.workers.dev')).toBe(
+      'https://scoreboard.preview.be-music.app/',
     );
   });
 
   test('anywhere else links production', () => {
-    expect(leaderboardLink('/players/abc', 'localhost')).toBe('https://leaderboard.be-music.app/players/abc');
+    expect(scoreboardLink('/players/abc', 'localhost')).toBe('https://scoreboard.be-music.app/players/abc');
   });
 });

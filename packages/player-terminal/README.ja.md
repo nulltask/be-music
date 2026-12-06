@@ -112,7 +112,7 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 
 ## 操作
 
-ここではターミナル版の操作を説明します。ブラウザ版の操作はスキンの種類とキー設定に従います。[ブラウザプレイヤーの操作](../../docs/player-web.ja.md#options-ダイアログ)を参照してください。
+ここではターミナル版の操作を説明します。ブラウザ版の操作はスキンの種類とキー設定に従います。[ブラウザプレイヤーの操作](../../docs/player-browser.ja.md#options-ダイアログ)を参照してください。
 
 ### 選曲画面
 

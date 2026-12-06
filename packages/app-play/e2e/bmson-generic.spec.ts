@@ -19,11 +19,10 @@ async function notePixels(player: Player): Promise<number> {
       for (let y = Math.floor(image.height * (native ? 0 : 0.1)); y < image.height * (native ? 1 : 0.62); y++)
         for (let x = 0; x < image.width * (native ? 1 : 0.4); x++) {
           const offset = (y * image.width + x) * 4;
-          if (
-            native
-              ? pixels[offset]! >= 228 && pixels[offset + 1]! >= 238 && pixels[offset + 2]! >= 254
-              : pixels[offset]! > 230 && pixels[offset + 1]! > 230 && pixels[offset + 2]! > 230
-          )
+          // Every note is as tall as a white key's, about 2 px in the narrow lanes of 36 and 70 keys, so its rows blend
+          // with the lane behind it: count the light pixels of the note's tint, not only its full colour.
+          const [red, green, blue] = [pixels[offset]!, pixels[offset + 1]!, pixels[offset + 2]!];
+          if (native ? blue >= 200 && blue - red >= 10 && green >= red : red > 180 && green > 180 && blue > 180)
             count++;
         }
       return count;
@@ -76,7 +75,8 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
       const baseline = await notePixels(player);
       await player.key('Pause');
       await pausedAt(1.3, 'visible generic note');
-      await expect.poll(() => notePixels(player), { timeout: 5000, intervals: [100] }).toBeGreaterThan(baseline + 5);
+      // A 70-key note is a few pixels wide and two tall: a handful of pixels over the paused baseline.
+      await expect.poll(() => notePixels(player), { timeout: 5000, intervals: [100] }).toBeGreaterThan(baseline + 2);
       await player.page.screenshot({ path: info.outputPath('generic-notes.png') });
       await player.key('Pause');
       await player.keyWhen((state) => (state.play?.seconds ?? 0) >= 1.98, undefined, 'KeyH', 'generic key 6');

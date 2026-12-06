@@ -16,10 +16,13 @@ import type {
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
-import type { CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
+import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
+import type { AudioOutputBuffer } from '../../runtime/play-audio-graph.ts';
+import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
 import type { BGATranscodeQuality } from '../../media/bga-stream/ffmpeg-args.ts';
 import type { BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
+import type { PlayLoudnessStatus } from './play-loudness.ts';
 import type { ControlKeyOverrides, ControlScheme } from '../controls/control-buttons.ts';
 import type { ControlActionOverrides } from '../controls/control-actions.ts';
 
@@ -289,7 +292,7 @@ export interface PlaySessionOptions {
   /**
    * A replay ghost to show beside the play (`ghost/ghost.ts`): the source of the replay it plays, read while the play
    * loads, and shown as {@link ghostMode} says. It is left out of a replay, a course stage and a NONSTOP run, and
-   * wherever its mode has no room. It only draws: the play's judging, records, replay and Leaderboard submission are
+   * wherever its mode has no room. It only draws: the play's judging, records, replay and Scoreboard submission are
    * its own.
    */
   ghost?: import('./ghost/ghost.ts').GhostSource;
@@ -371,11 +374,38 @@ export interface PlaySessionOptions {
   /** The hi-speed cannot be changed during play (a course's `no_speed` constraint). */
   hiSpeedLocked?: boolean;
   /**
-   * When true, every decoded sample of the chart is scaled by one gain so the loudest peak sits near −3 dBFS. Off
-   * when omitted: charts keep the level they were authored at. Applies as the samples load, so a change takes the
-   * next play. `#VOLWAV` still multiplies on top at playback.
+   * When true, the play plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0's reference),
+   * no higher than keeps the mix's true peak at −3 dBTP and at most +12 dB (`runtime/loudness.ts`). The mix is measured
+   * while the play loads, once per chart (measurements are kept, `configureLoudnessMeasurementStore`); the chart waits
+   * for it up to {@link loudnessAnalysisWaitMs}, and plays at unity when it fails, is skipped
+   * (`skipLoudnessAnalysis`) or runs out of time. The gain is settled before the chart starts and never changes during
+   * the play. Off when omitted: the play runs no analysis.
    */
-  peakGain?: boolean;
+  loudnessNormalization?: boolean;
+  /**
+   * Whether the play compensates the audio output latency (`runtime/output-latency.ts`; `'off'` when omitted). `'auto'`
+   * reads the latency while the play waits to start and runs the judge and playfield clocks that far behind the audio
+   * context, so a note reaches the judgment line and is judged on time when its sound is heard; the latency then holds
+   * for the play. Keysounds still sound that long after the key goes down: no clock can move that. `'off'` runs the
+   * clocks on the audio context, as LR2 and beatoraja do: notes and judgment run ahead of the sound by the latency, while
+   * keysounds stay in time with the BGM.
+   */
+  outputLatencyCompensation?: OutputLatencyCompensation;
+  /**
+   * Called as the play starts with the output latency it measured and the one it applies ({@link
+   * outputLatencyCompensation}), so a host can show them. Also called with compensation off.
+   */
+  onOutputLatency?: (latency: PlayOutputLatency) => void;
+  /**
+   * With {@link loudnessNormalization}, moves its target by this many dB (−12 to +12; 0 when omitted): +6 plays every
+   * chart at about −12 LUFS. The true peak ceiling and the boost cap still bound the gain, so a loud chart may come up
+   * by less. The measurement does not depend on it: changing it measures nothing again.
+   */
+  loudnessOffsetDb?: number;
+  /** How long the chart waits for the loudness analysis before it plays at unity, in ms (default 15,000). */
+  loudnessAnalysisWaitMs?: number;
+  /** Fires as the loudness analysis goes: `analyzing` when the mix must be measured, then `ready` or `fallback`. */
+  onLoudnessAnalysis?: (status: PlayLoudnessStatus) => void;
   /**
    * When true (default), the audio bus runs through dynamics compressors that soften clipping when many BMS samples
    * fire simultaneously (jacks, dense BGM stacks). Set to `false` to bypass every compressor and feed sample sources
@@ -398,6 +428,19 @@ export interface PlaySessionOptions {
    * user- facing toggle, this option only chooses **which** compressed topology to use when compression is on.
    */
   audioCompressorMode?: 'split' | 'legacy';
+  /**
+   * What runs the compressors (see `CompressorEngine`): `'low-latency'` (default), an audio worklet with no look-ahead,
+   * or `'native'`, the browser's `DynamicsCompressorNode`, which delays the sound by 6 ms per stage (12 ms through the
+   * split bus). A browser without audio worklets runs `'native'`. `PlaySession.setAudioCompressorEngine` switches it live.
+   */
+  audioCompressorEngine?: CompressorEngine;
+  /**
+   * How large a buffer the play's own AudioContext renders through (see `AudioOutputBuffer`): `'standard'` (default,
+   * `latencyHint: 'interactive'`) or `'small'` (`latencyHint: 0`), which shortens the output latency by a few
+   * milliseconds where the browser offers a smaller buffer, with less headroom against drop-outs. Read as the play opens
+   * its audio; the audio service's system context is not affected.
+   */
+  audioOutputBuffer?: AudioOutputBuffer;
   /**
    * Initial per-stage on/off flags for the split-bus architecture. Defaults to all `true` (every stage engaged). Hosts
    * that surface a UI for per-stage bypass should pass the current UI state here so the bus comes up matching the

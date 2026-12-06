@@ -11,6 +11,7 @@ export const LIVE_DISPLAY_PLAY_OPTION_KEYS: readonly (keyof PlayOptions)[] = [
   'judgeCounts',
   'judgeDetail',
   'judgeDetailSplit',
+  'judgeTargetDiff',
   'judgeDisplay',
   'judgePosition',
   'laneBrightness',

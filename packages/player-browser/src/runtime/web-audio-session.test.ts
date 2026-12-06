@@ -609,6 +609,33 @@ describe('createWebAudioSession', () => {
     expect(trackedBufferSources[2]!.node.start).toHaveBeenCalledWith(1);
   });
 
+  test('a sound started partway after it rang out still cuts the voice of its slice that sounded before it', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    const chart = makeChartWithSamples();
+    chart.sourceFormat = 'bmson';
+    const long = mkEvent('11', '01');
+    const short = mkEvent('11', '01', { position: [1, 4] });
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart,
+      decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(2)]]),
+      wavCmdVolumeMultipliers: new Map(),
+      bmsonSlicePlayback: new Map([
+        [long, { sliceId: 'kick', offsetSeconds: 0 }],
+        [short, { sliceId: 'kick', offsetSeconds: 0, durationSeconds: 0.2 }],
+      ]),
+      playbackRate: 1,
+    });
+    session.start();
+    // At 1 s the long voice would still ring, but the short one cut it at 0.5 s and rang out by 0.7 s.
+    session.triggerEventAt?.(long, 1);
+    expect(trackedBufferSources).toHaveLength(1);
+    session.triggerEventAt?.(short, 0.5);
+    expect(trackedBufferSources).toHaveLength(1);
+    expect(trackedBufferSources[0]!.node.stop).toHaveBeenCalled();
+  });
+
   test('plays an LRX note at its own rate, gain and balance, and ramps its attack and release', () => {
     const { audioContext, audioBus, trackedBufferSources, createdGains } = createMocks();
     const connectable = () => ({ connect: vi.fn(), disconnect: vi.fn() });
@@ -718,6 +745,59 @@ describe('createWebAudioSession', () => {
     // One already due plays at once.
     session.scheduleEventAt(mkEvent('01', '03', { measure: 1 }), 0.2);
     expect(trackedBufferSources[1]!.node.start).toHaveBeenCalledWith(1.25);
+  });
+
+  test('runs its clock the output latency behind the context once started, and schedules sounds to be heard on it', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    let measured = 0.03;
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
+      wavCmdVolumeMultipliers: new Map(),
+      chartStartDelayMs: 10,
+      getOutputDelaySeconds: () => measured,
+    });
+    const clockAt = (seconds: number) => {
+      (audioContext as { currentTime: number }).currentTime = seconds;
+      return session.getClockState!();
+    };
+    // Not started: the context's clock and the session's own start delay.
+    expect(clockAt(1).outputSeconds).toBeCloseTo(1, 9);
+    expect(session.chartStartDelayMs).toBe(10);
+
+    session.start();
+    // Read once at the start, held after.
+    measured = 0.2;
+    expect(session.chartStartDelayMs).toBeCloseTo(40, 9);
+    const clock = clockAt(2);
+    expect(clock.outputSeconds).toBeCloseTo(1.97, 9);
+    // The write head stays on the context, where the sounds go out.
+    expect(clock.scheduledSeconds).toBeCloseTo(2 + WEB_AUDIO_SCHEDULE_AHEAD_SECONDS, 9);
+    // A sound due at 2.01 on the clock goes out at context time 2.01 and is heard when the clock reads 2.01.
+    session.scheduleEventAt(mkEvent('01', '03'), 2.01);
+    expect(trackedBufferSources[0]!.node.start).toHaveBeenCalledWith(2.01);
+    // Never behind zero.
+    expect(clockAt(0.01).outputSeconds).toBe(0);
+  });
+
+  test('ignores a missing or invalid output latency', () => {
+    const { audioContext, audioBus } = createMocks();
+    for (const delay of [Number.NaN, -0.1]) {
+      const session = createWebAudioSession({
+        audioContext,
+        audioBus,
+        chart: makeChartWithSamples(),
+        decodedSamples: new Map(),
+        wavCmdVolumeMultipliers: new Map(),
+        getOutputDelaySeconds: () => delay,
+      });
+      session.start();
+      (audioContext as { currentTime: number }).currentTime = 1;
+      expect(session.getClockState!().outputSeconds).toBeCloseTo(1, 9);
+      expect(session.chartStartDelayMs).toBe(0);
+    }
   });
 
   test('a volume change scheduled ahead applies to the voices that start from its time', () => {

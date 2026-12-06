@@ -426,16 +426,7 @@ export function renderSynesthesiaChrome({
   } else {
     drawJudgements(overlayLayer, runtime, layout, judgeY, overlayLayerPool);
   }
-  drawSynesthesiaMoments(
-    layer,
-    overlayLayer,
-    runtime,
-    (playfieldLeft + playfieldRight) / 2,
-    hue,
-    overlayLayerPool,
-    layout,
-    settings,
-  );
+  drawSynesthesiaMoments(layer, overlayLayer, runtime, hue, overlayLayerPool, layout, judgeY, settings);
 }
 
 /**

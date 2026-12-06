@@ -2,7 +2,7 @@
 
 # Be-Music
 
-Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser and terminal players, online leaderboards, and reusable TypeScript packages for chart processing, gameplay, skins, and UI.
+Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser and terminal players, online scoreboards, and reusable TypeScript packages for chart processing, gameplay, skins, and UI.
 
 ## Features
 
@@ -40,8 +40,8 @@ Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser
 
 ### Online services
 
-- A Leaderboard built with the player: sending is opt-in, and the Leaderboard decides what it shows. Chart scores and course runs get share cards.
-- One account across the player, the Leaderboard and the dashboard, through Be-Music's own OIDC provider; the services run on Cloudflare Workers.
+- A Scoreboard built with the player: sending is opt-in, and the Scoreboard decides what it shows. Chart scores and course runs get share cards.
+- One account across the player, the Scoreboard and the dashboard, through Be-Music's own OIDC provider; the services run on Cloudflare Workers.
 
 ### Open and modular
 
@@ -71,15 +71,15 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/player-browser`](./packages/player-browser/README.md): Browser PixiJS runtime: every select, decide, play and result screen as a scene session drawn by a built-in, LR2 or beatoraja family view, behind one host API, plus the audio service, the chart collection, skin loading and gameplay recording
 - [`@be-music/app-play`](./packages/app-play/README.md): Private Vite player that wires folder/ZIP drops, LR2/beatoraja themes, the Options dialog and browser playback together, as services behind one scene router
 - [`@be-music/app-desktop`](./packages/app-desktop/README.md): Private Electron app that opens the web player in its own window, with offline use through the player's service worker
-- [`@be-music/app-leaderboard`](./packages/app-leaderboard/README.md): Private Leaderboard API on Cloudflare Workers: replay submission, verification by re-simulation, and rankings
+- [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.md): Private Scoreboard API on Cloudflare Workers: replay submission, verification by re-simulation, and rankings
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.md): Private service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers
-- [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Leaderboard forwarding, and URL/media proxies
+- [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Scoreboard forwarding, and URL/media proxies
 - [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys and generates default images.
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.md): Shared OIDC client, service sessions, and API token verification
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
 - [`@be-music/chart-editor`](./packages/chart-editor/README.md): CLI editor (import/edit/export)
 
-The diagram shows the chart and player layers, including the Leaderboard's engine dependency. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
+The diagram shows the chart and player layers, including the Scoreboard's engine dependency. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
 
 ```mermaid
 flowchart TD
@@ -106,7 +106,7 @@ flowchart TD
     editor["chart-editor"]
     tui["player-terminal"]
     nodeaudio["player-node-audio"]
-    lb["app-leaderboard"]
+    lb["app-scoreboard"]
     dashboard["app-dashboard"]
     web["player-browser"]
     app["app-play"]
@@ -151,7 +151,7 @@ pnpm run check
 pnpm run test
 ```
 
-The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` plays the course browser checklist in the web player end to end with Playwright (a few minutes, so `pnpm run test` leaves it out); see [docs/player-web.md#browser-verification](docs/player-web.md#browser-verification).
+The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` plays the course browser checklist in the web player end to end with Playwright (a few minutes, so `pnpm run test` leaves it out); see [docs/player-browser.md#browser-verification](docs/player-browser.md#browser-verification).
 
 Run `pnpm exec playwright install chromium` after installing dependencies. Both `pnpm run test` and `pnpm run test:coverage` run the DOM tests in Chromium through Vitest Browser Mode.
 
@@ -175,7 +175,7 @@ pnpm run release:version
 
 - Normal feature PR adds `.changeset/*.md` for the changed package
 - When you want to release, run `pnpm run release:version` on `devel` and commit the generated `packages/*/package.json` and `packages/*/CHANGELOG.md` updates together.
-- In that state, merging the release PR of `devel -> main` creates a separate GitHub Release for each public package whose version has increased (private packages such as the player and the Leaderboard get none).
+- In that state, merging the release PR of `devel -> main` creates a separate GitHub Release for each public package whose version has increased (private packages such as the player and the Scoreboard get none).
 - The player SEA executable is built from `@be-music/player-terminal` and attached to the `@be-music/player-terminal` release; `@be-music/chart-audio-renderer` also ships a SEA zip
 - The private repository root `package.json` stays at `0.0.0`; releasable versions are tracked in `packages/*/package.json`.
 - `scripts/release/changelog.ts` writes the changelog lines: each changeset as `- <commit>: <summary>`, and a package bumped only because its workspace dependencies moved gets one `- Updated dependencies: ...` line listing their new versions.
@@ -192,7 +192,7 @@ The tag is created in the format `@be-music/package-name@x.y.z`.
 - [Bemuse implementation specification](./docs/bemuse-spec.md)
 - [Player implementation specification](./docs/player-spec.md)
 - [Terminal player implementation notes](./docs/player-tui.md)
-- [Browser player implementation notes](./docs/player-web.md)
+- [Browser player implementation notes](./docs/player-browser.md)
 - [Scene models (`@be-music/player-scene-model`)](./docs/scene-model.md)
 - [Replay (play history) specification](./docs/replay.md)
 - [Courses and dan certification](./docs/course.md)

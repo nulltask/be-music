@@ -1,8 +1,8 @@
-// Renders the installable player's icons into public/icons/ (docs/player-web.md, "Installing the player"). The PNGs
+// Renders the installable player's icons into public/icons/ (docs/player-browser.md, "Installing the player"). The PNGs
 // are kept in git, so a build needs no renderer; after changing an icon, run:
 //   pnpm --filter @be-music/app-play run build:icons
 //
-// Render the installed-app artwork at each manifest size. The renderer comes from the Leaderboard package.
+// Render the installed-app artwork at each manifest size. The renderer comes from the Scoreboard package.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -13,8 +13,8 @@ interface ResvgModule {
 }
 
 const packageDir = resolve(import.meta.dirname, '..');
-const leaderboardRequire = createRequire(resolve(packageDir, '../app-leaderboard/package.json'));
-const { Resvg } = leaderboardRequire('@resvg/resvg-js') as ResvgModule;
+const scoreboardRequire = createRequire(resolve(packageDir, '../app-scoreboard/package.json'));
+const { Resvg } = scoreboardRequire('@resvg/resvg-js') as ResvgModule;
 const outputDir = join(packageDir, 'public/icons');
 const icon = readFileSync(join(packageDir, 'scripts/icons/installed.svg'), 'utf8');
 

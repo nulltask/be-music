@@ -43,7 +43,7 @@ describe('resolveAffectedBenchPackages', () => {
   });
 
   test('skips changes to packages the benchmark does not measure, including an empty change list', () => {
-    expect(resolveAffectedBenchPackages(['packages/app-leaderboard/src/app.ts'])).toEqual([]);
+    expect(resolveAffectedBenchPackages(['packages/app-scoreboard/src/app.ts'])).toEqual([]);
     expect(resolveAffectedBenchPackages([])).toEqual([]);
   });
 

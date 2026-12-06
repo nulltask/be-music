@@ -333,6 +333,15 @@ function drawJudgement(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFram
         { size: 10, weight: 700, color: JUDGE_DETAIL_COLORS[detail.tone], align: 'center' },
       );
     });
+    // The target difference on its own row above the detail, or in the detail's place without one.
+    if (side.targetDiff) {
+      tabularText(ctx, side.targetDiff.text, x, detailY - (details.length > 0 ? JUDGE_DETAIL_ROW : 0), {
+        size: 10,
+        weight: 700,
+        color: TARGET_DIFF_COLORS[side.targetDiff.tone],
+        align: 'center',
+      });
+    }
   }
 }
 
@@ -340,6 +349,9 @@ function drawJudgement(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFram
 const JUDGE_DETAIL_COLORS = { fast: ACCENT, slow: DANGER, just: TEXT } as const;
 const JUDGE_DETAIL_LANES = { keys: 'KEY', scratch: 'SCR' } as const;
 const JUDGE_DETAIL_SPREAD = 84;
+/** The target difference's colours, ahead of the target, behind it and level, and how far above the detail it sits. */
+const TARGET_DIFF_COLORS = { ahead: TEXT, behind: DANGER, even: MUTED } as const;
+const JUDGE_DETAIL_ROW = 14;
 
 function judgeColor(judge: string): string {
   if (judge === 'GOOD') return ACCENT;

@@ -38,11 +38,11 @@ beforeAll(async () => {
     BLOBS: (await mf.getR2Bucket('BLOBS')) as unknown as R2Bucket,
     AUTH_ORIGIN: 'https://dashboard.example',
     PASSKEY_RP_ID: 'dashboard.example',
-    API_AUDIENCE: 'https://leaderboard.example',
+    API_AUDIENCE: 'https://scoreboard.example',
     BETTER_AUTH_SECRET: 'test-provider-secret-with-at-least-32-characters',
     OIDC_CLIENTS: JSON.stringify({ play: 'https://play.example' }),
     PLAY_ORIGIN: 'https://play.example/',
-    LEADERBOARD_ORIGIN: 'https://leaderboard.example/',
+    SCOREBOARD_ORIGIN: 'https://scoreboard.example/',
     DONATE_ORIGIN: 'https://donate.example/',
   };
 });

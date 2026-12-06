@@ -2,7 +2,7 @@
 
 # @be-music/worker-play
 
-The Player delivery Worker on Cloudflare Workers: Static Assets for the built player ([`@be-music/app-play`](../app-play/README.md)), OIDC sessions, player settings, Leaderboard forwarding, and URL/media proxies. It also streams the ffmpeg core from R2.
+The Player delivery Worker on Cloudflare Workers: Static Assets for the built player ([`@be-music/app-play`](../app-play/README.md)), OIDC sessions, player settings, Scoreboard forwarding, and URL/media proxies. It also streams the ffmpeg core from R2.
 
 See [Services and environments](../../docs/services.md).
 

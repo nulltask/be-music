@@ -22,7 +22,7 @@ import {
 } from './compose.ts';
 
 /*
- * The one NONSTOP pipeline: a host stitches a course to play it with these steps, and the Leaderboard rebuilds a run's
+ * The one NONSTOP pipeline: a host stitches a course to play it with these steps, and the Scoreboard rebuilds a run's
  * stitched chart with the same ones, so the two always agree on the chart that was played.
  */
 

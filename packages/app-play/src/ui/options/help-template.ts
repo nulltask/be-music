@@ -11,7 +11,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <ul class="help-list">
         <li>
           Click the <strong>Settings</strong> button (the gear) at the top right to open Options. Each tab gathers one
-          area: Play, View, Keys, Skin, Audio, Library, Leaderboard and Advanced; Play options and View split their many
+          area: Play, View, Keys, Skin, Audio, Library, Scoreboard and Advanced; Play options and View split their many
           options into pages. The <strong>?</strong> beside an option shows what it does.
         </li>
         <li>
@@ -41,7 +41,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Record kept</dt>
           <dd>
             What a play with the options picked keeps: its score, lamp and play count, or the lamp and play count only
-            when an assisted option is on, or nothing. It names the options that cause it and the Leaderboard board. An
+            when an assisted option is on, or nothing. It names the options that cause it and the Scoreboard board. An
             option that assists only a chart it changes is worded as conditional.
           </dd>
           <dt>Auto play</dt>
@@ -251,7 +251,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
             hear it, Shift-press or drag to pick a run of bars, then Start practice: the bars play again and again until
             Esc (no bars picked plays the whole chart). The dialog also sets the settings below, and Play without
             practice plays the chart as a regular play this time. A practice play saves no replay and no record, and is
-            never sent to the Leaderboard.
+            never sent to the Scoreboard.
           </dd>
           <dt>GAUGE TYPE</dt>
           <dd>
@@ -311,16 +311,16 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Target (beatoraja)</dt>
           <dd>
             The score the pacemaker aims at: a rank border from A- to MAX-, MAX, or NEXT RANK, the first rank your best
-            score has not reached. The IR targets read the chart's Leaderboard ranking: IR NEXT is that many places
-            above you, IR RANK that place, and IR RANK TOP that share of the players down. They appear a moment into the
-            play, and not on a chart without a ranking. SCORE RATE is the rate below. A ghost shown as the pacemaker
-            takes its place. Changes live.
+            score has not reached. The IR targets read the chart's Scoreboard ranking: IR NEXT is that many places above
+            you, IR RANK that place, and IR RANK TOP that share of the players down. They appear a moment into the play,
+            and not on a chart without a ranking. SCORE RATE is the rate below. A ghost shown as the pacemaker takes its
+            place. Changes live.
           </dd>
           <dt>Target score rate (%)</dt>
           <dd>The share of the maximum score the SCORE RATE target aims at. Changes live.</dd>
           <dt>Ghost</dt>
           <dd>
-            Shows a recorded play with yours: your best, a replay slot, the Leaderboard's top run or a replay file. OFF
+            Shows a recorded play with yours: your best, a replay slot, the Scoreboard's top run or a replay file. OFF
             shows none.
           </dd>
           <dt>Ghost mode</dt>
@@ -438,6 +438,11 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Judge detail: keys and scratch apart</dt>
           <dd>Shows the scratch's last timing and the keys' side by side, so one does not replace the other.</dd>
+          <dt>Judge target difference (built-in skins)</dt>
+          <dd>
+            Shows the EX score's lead on (+) or lag behind (-) the score target's pace above the judgment, on its own
+            apart from the judge detail. Changes live.
+          </dd>
           <dt>Judgment counts (built-in skins)</dt>
           <dd>Off draws no judgment counts, FAST / SLOW counts or timing meter during the play. Changes live.</dd>
           <dt>Judgment position (built-in skins, %)</dt>
@@ -593,14 +598,62 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>The volume of the chart's background sounds.</dd>
           <dt>Play in silent mode</dt>
           <dd>Plays sound with an iPhone's silent switch on (where the browser allows it).</dd>
-          <dt>Peak gain (next play)</dt>
-          <dd>From the next play, raises the volume so the loudest peak is near −3 dBFS.</dd>
+          <dt>Loudness normalization (next play)</dt>
+          <dd>
+            Adjusts perceived loudness across charts. The first play may require loudness analysis. From the next play,
+            each chart plays at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping its
+            true peak at −3 dBTP or lower and boosting by +12 dB at most. A chart is analyzed once, as it loads, and the
+            result is kept in this browser; <strong>Play without analysis</strong> skips the wait and plays at the usual
+            volume. The gain stays the same for the whole play, and system sounds keep their volume. It takes precedence
+            over <strong>Bemuse ReplayGain</strong>: a Bemuse server song plays at the same level whether that is on or
+            off.
+          </dd>
+          <dt>Loudness offset (dB)</dt>
+          <dd>
+            With loudness normalization on, raises or lowers the level it aims at, from −12 to +12 dB: at +6 charts play
+            at about −12 LUFS. Most charts are mastered louder than −18 LUFS, so normalization usually turns them down;
+            raise this to keep them louder. The −3 dBTP peak ceiling and the +12 dB boost cap still apply, so a loud
+            chart may come up by less. It changes no measurement, so no chart is analyzed again.
+          </dd>
+          <dt>Output buffer (next play)</dt>
+          <dd>
+            How much sound the browser renders ahead for the play. <strong>Standard</strong> keeps the browser's
+            interactive buffer. <strong>Small</strong> asks for the smallest one: in Chrome on a Mac it halves the
+            buffer and cuts the output latency by 5–7 ms, so keysounds answer sooner. With less in reserve, a moment of
+            heavy work, such as loading, can make the sound drop out. The select screen and other sounds outside the
+            play keep the standard buffer. Where the browser has no smaller buffer, both behave the same.
+          </dd>
+          <dt>Latency compensation (next play)</dt>
+          <dd>
+            Speakers and headphones play each sound some time after the browser renders it: a few milliseconds over a
+            cable, often more than 100 over Bluetooth. With <strong>Off</strong> (the default, as in LR2 and beatoraja),
+            notes and judgment run ahead of the sound by the latency, and your keysounds stay in time with the BGM. With
+            <strong>Auto</strong>, the play measures this output latency before the chart starts and runs the notes and
+            judgment that far behind, so a note reaches the judgment line and is judged on time when its sound is heard.
+            Keysounds still sound that long after the key goes down, so they fall behind the BGM. The latency is
+            measured once per play, and only where the browser reports it.
+          </dd>
+          <dt>Output latency (now)</dt>
+          <dd>
+            The output latency of the current audio device, measured while this dialog is open. It changes as you switch
+            speakers or headphones. Display only: a play measures its own as it starts and keeps it for the play.
+          </dd>
+          <dt>Output latency (last play)</dt>
+          <dd>
+            The output latency the last play measured as it started, and whether it was compensated. It is measured with
+            compensation off too, so you can see what Auto would do.
+          </dd>
           <dt>Compressor</dt>
           <dd>
             Evens out loud keysounds and BGM: turn it on, pick the stages, and tune each compressor (with a reset).
           </dd>
           <dt>Enabled</dt>
           <dd>(Compressor) Turns the compressor on. Applies live.</dd>
+          <dt>Engine</dt>
+          <dd>
+            (Compressor) What runs the compressor: low latency, which adds no delay, or the browser's own, which looks
+            ahead and delays the sound. Applies live.
+          </dd>
           <dt>Key</dt>
           <dd>(Stages) Whether the split compressor's key sound stage runs. Applies live.</dd>
           <dt>BGM</dt>
@@ -675,7 +728,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>
             Off by default. When on, a replay also keeps each controller's own name as the browser reports it, which
             often includes its vendor and product ids. Keyboards and touch have none. The name goes wherever the replay
-            goes, Leaderboard submissions included; judging never reads it.
+            goes, Scoreboard submissions included; judging never reads it.
           </dd>
           <dt>Local data…</dt>
           <dd>
@@ -745,10 +798,10 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </dl>
       </section>
       <section class="help-menu-folder">
-        <h4 class="help-menu-folder-title">Leaderboard</h4>
+        <h4 class="help-menu-folder-title">Scoreboard</h4>
         <dl class="help-menu-items">
-          <dt>Submit to Leaderboard</dt>
-          <dd>Sends each finished play to the Leaderboard (off by default).</dd>
+          <dt>Submit to Scoreboard</dt>
+          <dd>Sends each finished play to the Scoreboard (off by default).</dd>
           <dt>Submit when</dt>
           <dd>
             Sends a play only when it beats your best EX-SCORE on the chart, its first play always (default), or every
