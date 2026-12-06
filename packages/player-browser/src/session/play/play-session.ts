@@ -650,8 +650,8 @@ export class PlaySession extends PlaySessionState {
     return this.recorder?.isActive() ?? false;
   }
 
-  public fadeOutRecording(durationMs: number): void {
-    this.recorder?.fadeOut(durationMs);
+  public fadeOutRecording(durationMs: number): Promise<void> {
+    return this.recorder?.fadeOut(durationMs) ?? Promise.resolve();
   }
 
   /**
