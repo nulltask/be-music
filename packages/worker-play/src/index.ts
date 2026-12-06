@@ -17,7 +17,8 @@
 
 import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
-import { playEnvironmentOfOrigin } from './app-environment.ts';
+import { playEnvironment } from './app-environment.ts';
+import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath } from './scoreboard-paths.ts';
 import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
@@ -31,6 +32,8 @@ interface Env extends OIDCEnv {
   SCOREBOARD: Fetcher;
   /** The Dashboard Worker, which runs Accounts (the OIDC issuer), of the same environment. */
   ACCOUNTS: Fetcher;
+  /** `preview` or `production` (`app-environment.ts`). */
+  PLAY_ENVIRONMENT?: string;
 }
 
 const FFMPEG_PREFIX = '/ffmpeg-core/';
@@ -81,8 +84,8 @@ async function serveFFmpegCore(request: Request, env: Env, pathname: string): Pr
  * manifest's names. Production, other paths and misses pass through untouched. The embed page is not installable and
  * keeps its own title.
  */
-async function withEnvironmentTitle(pathname: string, response: Response, publicOrigin: string): Promise<Response> {
-  const environment = playEnvironmentOfOrigin(publicOrigin);
+async function withEnvironmentTitle(pathname: string, response: Response, env: Env): Promise<Response> {
+  const environment = playEnvironment(env);
   if (environment === 'production' || !response.ok) return response;
   if (pathname === '/manifest.webmanifest') {
     const served = new Response(retitleManifest(await response.text(), environment), response);
@@ -100,6 +103,22 @@ async function withEnvironmentTitle(pathname: string, response: Response, public
     .on('meta[name="apple-mobile-web-app-title"]', {
       element(element) {
         element.setAttribute('content', playAppShortName(environment));
+      },
+    })
+    .transform(response);
+}
+
+/**
+ * `response` with the sibling services' origins in its `<head>` when it is a page (`service-origins.ts`), so the
+ * player links the Scoreboard and the Dashboard this deployment configures.
+ */
+function withServiceOrigins(response: Response, env: Env): Response {
+  if (!response.ok || response.headers.get('content-type')?.startsWith('text/html') !== true) return response;
+  const meta = serviceOriginsMetaHTML(env);
+  return new HTMLRewriter()
+    .on('head', {
+      element(element) {
+        element.append(meta, { html: true });
       },
     })
     .transform(response);
@@ -139,8 +158,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   // Everything else: static assets, with `not_found_handling: single-page-application` serving index.html on a miss.
   // The service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest
   // the title of this deployment (`@be-music/app-play/app-title`).
-  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env.PUBLIC_ORIGIN);
-  return withPWAAssetHeaders(pathname, asset);
+  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env);
+  return withPWAAssetHeaders(pathname, withServiceOrigins(asset, env));
 }
 
 export default {

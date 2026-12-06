@@ -30,6 +30,10 @@ jobs:
       DASHBOARD_D1_PRODUCTION_ID: ${{ secrets.DASHBOARD_D1_PRODUCTION_ID }}
       SCOREBOARD_D1_PREVIEW_ID: ${{ secrets.SCOREBOARD_D1_PREVIEW_ID }}
       SCOREBOARD_D1_PRODUCTION_ID: ${{ secrets.SCOREBOARD_D1_PRODUCTION_ID }}
+      # Where the services answer and where the Workers run are public, so they are repository variables, not secrets.
+      SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+      WORKERS_DEV_SUBDOMAIN: ${{ vars.WORKERS_DEV_SUBDOMAIN }}
+      WORKER_PLACEMENT_REGION: ${{ vars.WORKER_PLACEMENT_REGION }}
       # `deploy` scripts for production, `deploy:preview` for the preview. Test for the preview: `''` is falsy, so
       # `main && '' || ':preview'` would always pick the preview.
       SUFFIX: ${{ github.ref_name != 'main' && ':preview' || '' }}

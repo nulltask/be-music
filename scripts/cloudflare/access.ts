@@ -7,8 +7,13 @@
  * from the repository.
  */
 
-/** Every preview host: the Dashboard and Accounts on the apex, every other service on a subdomain. */
-export const PREVIEW_ACCESS_HOSTS = ['preview.be-music.app', '*.preview.be-music.app'] as const;
+/**
+ * Every preview host of `previewSite` (`preview.<SITE_DOMAIN>`): the Dashboard and Accounts on the apex, every other
+ * service on a subdomain.
+ */
+export function previewAccessHosts(previewSite: string): [string, string] {
+  return [previewSite, `*.${previewSite}`];
+}
 
 export const PREVIEW_ACCESS_APP_NAME = 'Be-Music preview';
 export const PREVIEW_ACCESS_POLICY_NAME = 'Be-Music preview: allowed people';
@@ -43,12 +48,13 @@ export function previewAccessPolicy(emails: readonly string[], identityProviderI
 }
 
 /** The self-hosted Access application covering every preview host, signing in only through the given provider. */
-export function previewAccessApplication(policyId: string, identityProviderId: string) {
+export function previewAccessApplication(previewSite: string, policyId: string, identityProviderId: string) {
+  const hosts = previewAccessHosts(previewSite);
   return {
     type: 'self_hosted',
     name: PREVIEW_ACCESS_APP_NAME,
-    domain: PREVIEW_ACCESS_HOSTS[0],
-    destinations: PREVIEW_ACCESS_HOSTS.map((uri) => ({ type: 'public', uri })),
+    domain: hosts[0],
+    destinations: hosts.map((uri) => ({ type: 'public', uri })),
     allowed_idps: [identityProviderId],
     auto_redirect_to_identity: true,
     app_launcher_visible: false,
