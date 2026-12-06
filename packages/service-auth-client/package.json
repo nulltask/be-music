@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "jose": "^6.2.13",
-    "oauth4webapi": "^3.8.5"
+    "oauth4webapi": "^3.8.9"
   },
   "devDependencies": {
     "tinybench": "^6.2.1"
