@@ -14,7 +14,7 @@ describe('serviceLinks', () => {
   test('links the services of the same environment', () => {
     expect(serviceLinks('be-music.app')).toEqual({
       play: 'https://play.be-music.app/',
-      leaderboard: 'https://leaderboard.be-music.app/',
+      scoreboard: 'https://scoreboard.be-music.app/',
     });
     expect(serviceLinks('preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
   });
@@ -39,7 +39,7 @@ describe('renderDashboard', () => {
     expect(html).toContain('data-state="signed-in"');
     expect(html).toContain('Signed in as Alice (@alice).');
     expect(html).toContain('href="https://play.be-music.app/"');
-    expect(html).toContain('href="https://leaderboard.be-music.app/"');
+    expect(html).toContain('href="https://scoreboard.be-music.app/"');
     expect(html).toContain('<form method="post" action="/sign-out">');
     expect(html).toContain('type="submit">Sign out</button>');
   });
@@ -71,7 +71,7 @@ describe('renderDashboard', () => {
     expect(html).toContain('href="https://donate.preview.be-music.app/"');
     expect(html.split('</main>')[0]).not.toContain('https://donate.');
     expect(html).toContain(
-      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="サービス"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="accounts" href="https://preview.be-music.app/account">Accounts</a><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.preview.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="leaderboard" href="https://leaderboard.preview.be-music.app/">Leaderboard</a></nav><div class="space-y-2">Be-Music · <a class="underline underline-offset-4 hover:text-foreground" href="https://donate.preview.be-music.app/">寄付</a></div><p>© 2026 nulltask · MIT License</p></footer>',
+      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="サービス"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="accounts" href="https://preview.be-music.app/account">Accounts</a><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.preview.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.preview.be-music.app/">Scoreboard</a></nav><div class="space-y-2">Be-Music · <a class="underline underline-offset-4 hover:text-foreground" href="https://donate.preview.be-music.app/">寄付</a></div><p>© 2026 nulltask · MIT License</p></footer>',
     );
     expect(html).not.toContain('>Dashboard</a>');
     expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
@@ -86,7 +86,7 @@ describe('renderDashboard', () => {
       expect(html).not.toContain('https://donate.');
       expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
       expect(html).toContain(
-        '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="accounts" href="https://be-music.app/account">Accounts</a><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="leaderboard" href="https://leaderboard.be-music.app/">Leaderboard</a></nav><div class="space-y-2">Be-Music</div><p>© 2026 nulltask · MIT License</p></footer>',
+        '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="accounts" href="https://be-music.app/account">Accounts</a><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a></nav><div class="space-y-2">Be-Music</div><p>© 2026 nulltask · MIT License</p></footer>',
       );
     }
   });

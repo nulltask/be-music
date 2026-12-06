@@ -11,7 +11,7 @@ const renderServiceHeader = (input: Parameters<typeof renderHeader>[0]) =>
     .replace(/>\s*Sign in\s*<\/a>/g, '>Sign in</a>');
 
 describe('renderServiceHeader', () => {
-  test('keeps the brand fixed and trails the Leaderboard: account, Play, then language', () => {
+  test('keeps the brand fixed and trails the Scoreboard: account, Play, then language', () => {
     const html = renderServiceHeader({
       locale: 'ja',
       title: 'Be-Music Dashboard',

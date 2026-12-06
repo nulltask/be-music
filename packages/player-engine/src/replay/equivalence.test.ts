@@ -768,7 +768,7 @@ describe.concurrent('engine / simulator equivalence', () => {
     expect(simulated.judge.poor).toBe(summary.poor);
     expect(simulated.judge.pgreat).toBe(summary.perfect);
     expect(simulated.gauge.final).toBe(summary.gauge?.current);
-    // The BP the play saves and the Leaderboard ranks counts the notes past the abort, the same on both sides.
+    // The BP the play saves and the Scoreboard ranks counts the notes past the abort, the same on both sides.
     const bp = recordPlayFromSummary(summary, 0, ruleset).missCount;
     expect(bp).toBe(12 - summary.perfect - summary.great - summary.good + summary.emptyPoor);
     expect(resolveRulesetResultMissCount(simulated)).toBe(bp);

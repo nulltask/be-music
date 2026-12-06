@@ -8,11 +8,7 @@ describe('playEnvironmentOfOrigin', () => {
   });
 
   test('takes any other origin as production', () => {
-    for (const origin of [
-      'https://play.be-music.app',
-      'https://leaderboard.preview.be-music.app',
-      'http://localhost',
-    ]) {
+    for (const origin of ['https://play.be-music.app', 'https://scoreboard.preview.be-music.app', 'http://localhost']) {
       expect(playEnvironmentOfOrigin(origin)).toBe('production');
     }
   });

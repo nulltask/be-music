@@ -4,7 +4,7 @@
 //   pnpm --filter @be-music/app-desktop run build:icons
 //
 // macOS draws an app icon as given, so its icon sits on Apple's grid: an 824 px rounded square with a soft shadow in a
-// 1024 px canvas. Windows and Linux take the full-bleed artwork. The renderer comes from the Leaderboard package.
+// 1024 px canvas. Windows and Linux take the full-bleed artwork. The renderer comes from the Scoreboard package.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -15,8 +15,8 @@ interface ResvgModule {
 }
 
 const packageDir = resolve(import.meta.dirname, '..');
-const leaderboardRequire = createRequire(resolve(packageDir, '../app-leaderboard/package.json'));
-const { Resvg } = leaderboardRequire('@resvg/resvg-js') as ResvgModule;
+const scoreboardRequire = createRequire(resolve(packageDir, '../app-scoreboard/package.json'));
+const { Resvg } = scoreboardRequire('@resvg/resvg-js') as ResvgModule;
 const artwork = readFileSync(resolve(packageDir, '../app-play/scripts/icons/installed.svg'), 'utf8');
 const outputDir = join(packageDir, 'build');
 

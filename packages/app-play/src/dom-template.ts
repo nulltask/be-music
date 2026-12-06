@@ -7,7 +7,7 @@ import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
 import { publicBetaNoticeTemplate, serviceFooterTemplate } from '@be-music/service-web-theme/client';
 
-/** Local play uses production siblings, matching `leaderboardLink`. A preview host stays on preview. */
+/** Local play uses production siblings, matching `scoreboardLink`. A preview host stays on preview. */
 function playHostname(): string {
   return typeof location === 'undefined' ? 'localhost' : location.hostname;
 }
@@ -24,10 +24,10 @@ function playHostname(): string {
  *  - `#player-service-header` — `player-header.ts` (`mountPlayerHeader`): the shared site header. Settings opens the Options dialog (`#options-modal`, `ui/options/`). Fullscreen covers `#main`, so this header and the site footer stay on the page.
  *  - `#help-modal` — `help-modal.ts` (`wireHelpModal`), opened from the header's Help button
  *  - `#compat-panel*` — `compat-panel.ts` (`renderBrowserCompatPanel`), folded inside the drop card
- *  - `#start-leaderboard` / `#start-*` — `leaderboard-ui.ts` (`LeaderboardPanel.bindStartCard`)
+ *  - `#start-scoreboard` / `#start-*` — `scoreboard-ui.ts` (`ScoreboardPanel.bindStartCard`)
  *  - `#start-silent-mode` — `silent-mode-playback.ts` (`mountStartSilentModeOption`), from `services/silent-mode.ts`
  *  - `#auxiliary-panels` — `ui/auxiliary-dock.ts`: chart warnings, replay slots, the course maker and Skin Config
- *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayerWebElements`
+ *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayAppElements`
  */
 export const PLAYER_APP_TEMPLATE = html`
   <div class="shell empty drop-prompt-open">
@@ -135,14 +135,14 @@ export const PLAYER_APP_TEMPLATE = html`
             </div>
             <div data-remembered-folder-actions></div>
             <!--
-            Leaderboard: whether this browser's plays are sent, and the
-            account they go to. Rendered by \`LeaderboardPanel\`
-            (leaderboard-ui.ts) from the account state; the checkbox is
-            the Options dialog's "Submit to Leaderboard" setting.
+            Scoreboard: whether this browser's plays are sent, and the
+            account they go to. Rendered by \`ScoreboardPanel\`
+            (scoreboard-ui.ts) from the account state; the checkbox is
+            the Options dialog's "Submit to Scoreboard" setting.
           -->
-            <section class="start-leaderboard" id="start-leaderboard" aria-label=${localized('leaderboard')}>
+            <section class="start-scoreboard" id="start-scoreboard" aria-label=${localized('scoreboard')}>
               <!-- One row: the checkbox, then the account's actions. Under it, one note: who the plays go to, and why. -->
-              <div class="start-leaderboard-row">
+              <div class="start-scoreboard-row">
                 <label class="start-check">
                   <input class="input" type="checkbox" id="start-submit" />
                   <span>${localized('submitPlays')}</span>
@@ -227,21 +227,13 @@ export const PLAYER_APP_TEMPLATE = html`
         </div>
       </div>
       <!--
-      Leaderboard sign-in and sign-up, as on the Leaderboard's own pages:
+      Scoreboard sign-in and sign-up, as on the Scoreboard's own pages:
       a passkey, Google, or Discord. Each button starts Accounts sign-in
       and the OIDC callback returns here. Opened from the start card's
       account row; wired by \`wireAccountDialogs\` (account-dialogs.ts).
     -->
-      <dialog
-        class="dialog account-dialog"
-        id="leaderboard-sign-in"
-        aria-labelledby="leaderboard-sign-in-title"
-      ></dialog>
-      <dialog
-        class="dialog account-dialog"
-        id="leaderboard-sign-up"
-        aria-labelledby="leaderboard-sign-up-title"
-      ></dialog>
+      <dialog class="dialog account-dialog" id="scoreboard-sign-in" aria-labelledby="scoreboard-sign-in-title"></dialog>
+      <dialog class="dialog account-dialog" id="scoreboard-sign-up" aria-labelledby="scoreboard-sign-up-title"></dialog>
       <!--
       "Drop a skin" — shown when the Options dialog's Skin system is set to LR2 or
       beatoraja with none of that system loaded. A drop anywhere closes it, and

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vite-plus/test';
 import { describeProfileError, describeStartAccount } from './account.ts';
-import { describeLeaderboardResult } from './leaderboard.ts';
+import { describeScoreboardResult } from './scoreboard.ts';
 import { onPlayerLangChange, playerText, resolvePlayerLang, setPlayerLang } from './player-copy.ts';
 
 afterEach(() => {
@@ -25,7 +25,7 @@ test('treats ja locales as Japanese and everything else as English', () => {
   expect(resolvePlayerLang(undefined)).toBe('en');
 });
 
-test('says the same facts in Japanese for the shell, account and a leaderboard result', () => {
+test('says the same facts in Japanese for the shell, account and a scoreboard result', () => {
   expect(playerText().shell.dropTitle).toBe('Drop to load');
   expect(playerText().replay.notLoaded('Twin')).toBe('Replay: chart not loaded (Twin)');
   setPlayerLang('ja');
@@ -40,7 +40,7 @@ test('says the same facts in Japanese for the shell, account and a leaderboard r
   expect(describeProfileError('handle-taken')).toBe('このユーザー名はすでに使われています。');
   expect(describeProfileError('sign-in-required')).toBe('先にログインしてください。');
   expect(
-    describeLeaderboardResult(
+    describeScoreboardResult(
       {
         status: 'accepted',
         scoreId: 's',
@@ -58,5 +58,5 @@ test('says the same facts in Japanese for the shell, account and a leaderboard r
       },
       'lr2',
     ),
-  ).toBe('Leaderboard lr2: #1 / 2 · EX 10 · 自己ベスト更新 EX / ランプ');
+  ).toBe('Scoreboard lr2: #1 / 2 · EX 10 · 自己ベスト更新 EX / ランプ');
 });

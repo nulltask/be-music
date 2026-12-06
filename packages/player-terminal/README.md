@@ -112,7 +112,7 @@ See [Replay specification](../../docs/replay.md) for the options.
 
 ## Operations
 
-These controls apply to the terminal player. Browser controls follow the selected skin family and key configuration; see [Browser player controls](../../docs/player-web.md#options-dialog).
+These controls apply to the terminal player. Browser controls follow the selected skin family and key configuration; see [Browser player controls](../../docs/player-browser.md#options-dialog).
 
 ### Song selection screen
 

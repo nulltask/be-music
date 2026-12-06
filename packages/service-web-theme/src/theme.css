@@ -1,4 +1,4 @@
-/* Accounts and Dashboard. Tailwind CSS v4 and Basecoat, the same components as the Leaderboard.
+/* Accounts and Dashboard. Tailwind CSS v4 and Basecoat, the same components as the Scoreboard.
    scripts/build-css.ts compiles this into src/styles.generated.ts. */
 @import 'tailwindcss' source(none);
 @source './';

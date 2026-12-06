@@ -12,7 +12,7 @@ Accounts (`accounts.be-music.app`) and the Dashboard (`be-music.app`) were two W
 
 Accounts moves into `@be-music/app-dashboard` and the `dashboard` / `dashboard-preview` Worker. Better Auth, the OIDC provider, the profile API, avatars and the `/login` and `/account` pages are served from the Dashboard host:
 
-- The issuer becomes `https://be-music.app/api/auth` (`https://preview.be-music.app/api/auth` in preview). Play, the Leaderboard and Donate set it as `AUTH_ISSUER`; the Leaderboard reaches profiles through a Service Binding to the Dashboard Worker.
+- The issuer becomes `https://be-music.app/api/auth` (`https://preview.be-music.app/api/auth` in preview). Play, the Scoreboard and Donate set it as `AUTH_ISSUER`; the Scoreboard reaches profiles through a Service Binding to the Dashboard Worker.
 - The Dashboard is no longer an OIDC client of itself. It reads the Better Auth session directly; `/sign-out` ends that session. Better Auth owns every `/api/auth/*` path on the host.
 - The passkey relying party ID stays `be-music.app` (`preview.be-music.app`); only the ceremony origin changes.
 - Discord and Google redirect to `https://be-music.app/api/auth/callback/{discord,google}`.
@@ -21,8 +21,8 @@ Accounts moves into `@be-music/app-dashboard` and the `dashboard` / `dashboard-p
 
 ## Consequences
 
-Every user signs in again with a new account, and guests start over. Leaderboard identity mappings under the former issuer `https://accounts.<site>/api/auth` no longer match any account, so scores tied to them are not reachable from a new account. The one-time identity and profile migration scripts from ADR 0008 and ADR 0009 were removed.
+Every user signs in again with a new account, and guests start over. Scoreboard identity mappings under the former issuer `https://accounts.<site>/api/auth` no longer match any account, so scores tied to them are not reachable from a new account. The one-time identity and profile migration scripts from ADR 0008 and ADR 0009 were removed.
 
-The `accounts` Workers can only be deleted after the Dashboard and the Leaderboard have been deployed without Service Bindings to them. Until that deploy, sign-in on the deployed services is broken because their database is gone.
+The `accounts` Workers can only be deleted after the Dashboard and the Scoreboard have been deployed without Service Bindings to them. Until that deploy, sign-in on the deployed services is broken because their database is gone.
 
 Services stay separate OIDC clients with host-only sessions, so a self-hosted instance may still put Accounts on any host by setting `AUTH_ORIGIN` and each client's `AUTH_ISSUER`.

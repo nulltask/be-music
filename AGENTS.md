@@ -15,7 +15,7 @@
 - Use `chart` for a playable score and `track` for the musical work. Keep external `song` names unchanged.
 - Use `replay` / `Replay` for recorded playback data and verb-led names such as `parseReplay` for operations. Reserve `log` for diagnostic and execution logs.
 - Write `bmson` in prose, `replay` for a recorded replay, and `avatar` for a user's profile image. Keep externally required identifiers and format keys unchanged. Rename persisted schema fields through explicit migrations.
-- Write the product name `Be-Music` in prose and user-facing text (service names such as `Be-Music Play` and `Be-Music Leaderboard`, and `Be-Music Skin` with a capital S). Keep lowercase `be-music` only for identifiers and machine-read values: package names, domains and URLs, file and format names, custom element and CSS names, OAuth scopes, storage keys and other persisted ids. See [the glossary](docs/glossary.md).
+- Write the product name `Be-Music` in prose and user-facing text (service names such as `Be-Music Play` and `Be-Music Scoreboard`, and `Be-Music Skin` with a capital S). Keep lowercase `be-music` only for identifiers and machine-read values: package names, domains and URLs, file and format names, custom element and CSS names, OAuth scopes, storage keys and other persisted ids. See [the glossary](docs/glossary.md).
 
 ## Writing guidelines
 
@@ -44,6 +44,7 @@
 - Write commit messages in English.
 - Follow Conventional Commits format: `<type>(optional-scope): <subject>`.
 - Use clear and concise subjects in the imperative mood.
+- Use the package directory name as the scope (`player-browser`, `app-play`, `skin-lr2`), not a former package name such as `player-web` or `player-web-demo`.
 - Use `feat:` for new features, `fix:` for bug fixes, `docs:` for documentation-only changes, `refactor:` for non-functional code changes, `perf:` for performance improvements, `test:` for tests, `style:` for formatting-only changes, `ci:` for CI configuration, and `chore:` for maintenance tasks.
 - Keep one logical change per commit when possible.
 - For documentation-only updates, append `[ci skip]` at the end of the commit message.
@@ -97,6 +98,7 @@
 - Add mutual links at the top of each pair: English files must link to the Japanese file, and Japanese files must link to the English file.
 - Keep links within Japanese markdown files pointing to other Japanese markdown files when those counterparts exist.
 - Do not add non-changeset Markdown files under `.changeset/` other than `README.md`, because Changesets parses `.md` files in that directory as release entries.
+- `pnpm run check` (and the pre-commit hook for staged `.md` files) runs `scripts/lint/markdown-pairs.ts`: it checks the counterparts, the mutual links, the Japanese-to-Japanese links, and that each pair has the same headings, fenced code blocks and tables.
 
 # Documentation Diagram Rules
 
@@ -135,7 +137,7 @@
 
 - `@be-music/chart-model`, `@be-music/chart-source`, `@be-music/chart-parser`, `@be-music/player-scene-model`, `@be-music/skin-lr2`'s `state/`, `@be-music/skin-beatoraja`'s `scene/` and `@be-music/player-engine`'s `core/`, `course/`, `replay/`, `records/` and `ruleset/`, with its entry barrels `src/signals.ts`, `src/lanes.ts` and `src/display.ts` and the root modules they gather (`state-signals.ts`, `playable-notes.ts`, `judging.ts`, `image-resize-algorithm.ts`, `utils.ts`), must stay runtime-neutral: no Node built-in imports and no DOM / Node-only globals. Put runtime-specific code behind an adapter (`PlayerOptions.createAudioSession` and friends, `packages/chart-parser/src/node-file.ts`). `pnpm run check` enforces this through the Oxlint overrides in `vite.config.ts` (`runtimeNeutralSources`); a new file a runtime-neutral barrel gathers goes on that list too.
 - The judge core (`packages/player-engine/src/core/judge-*.ts`, `auto-judge-core.ts`), `ruleset/`, `replay/simulate.ts`, `@be-music/player-scene-model` and the LR2 and beatoraja state resolvers (`packages/skin-lr2/src/state/`, `packages/skin-beatoraja/src/scene/`) must stay deterministic: take time and randomness as inputs, never read `Date` / `performance`, set timers or call `Math.random`.
-- In `@be-music/player-browser`, the host API (`host/`, `index.ts`), the scene sessions (`session/`) and the family views (`view/`) sit above every other directory, and the same Oxlint overrides hold the layers apart: a lower layer imports no host, session or view module; a session and a view reach each other and the host only for types; only a session and `runtime/engine-driver.ts` run the engine (the root of `@be-music/player-engine`); and only `runtime/` creates an `AudioContext`, the web player playing through the audio service too. See `docs/player-web.md` ("Layering").
+- In `@be-music/player-browser`, the host API (`host/`, `index.ts`), the scene sessions (`session/`) and the family views (`view/`) sit above every other directory, and the same Oxlint overrides hold the layers apart: a lower layer imports no host, session or view module; a session and a view reach each other and the host only for types; only a session and `runtime/engine-driver.ts` run the engine (the root of `@be-music/player-engine`); and only `runtime/` creates an `AudioContext`, the web player playing through the audio service too. See `docs/player-browser.md` ("Layering").
 - Keep package source files at or under 1,500 lines. `pnpm run check` runs `scripts/lint/file-size-budget.ts` (also `pnpm run check:file-size`): a file over the budget fails unless it is on the allowlist there, which only warns and is empty now (keep it that way), and a file you bring under the budget must be removed from the allowlist in the same change.
 - See `docs/architecture.md` for the engine's judge core and the one play loop around it, and the reasons behind these rules.
 - New and moved code follows the target architecture in `docs/architecture.md` ("Target architecture") and the decisions in `docs/adr/`. Record a new decision there when it is hard to reverse, surprising without context, and the result of a real trade-off.

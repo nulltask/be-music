@@ -361,7 +361,7 @@ export function describeNonstopPrepareFailure(
 /**
  * The record a course run leaves under the course's `key`, kept under the judge ruleset the run was played on
  * (`resolveCoursePlayedRuleset`), or `undefined` when the run keeps none: an auto-played run, one at another tempo,
- * which is practice (and the Leaderboard refuses it as `tempo`), and one whose stages were judged under different
+ * which is practice (and the Scoreboard refuses it as `tempo`), and one whose stages were judged under different
  * rulesets.
  */
 export function resolveCourseBestRecordUpdate(

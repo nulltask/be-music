@@ -11,7 +11,7 @@ It is a prototype. The macOS build is signed ad hoc and the Windows installer is
 - **Its own window and icon**, apart from the browser and its storage clearing. The window remembers its size, position, maximized state and full screen; a saved position on a display that is gone is dropped.
 - **Folder access without prompts**: the player's permission requests (File System Access, MIDI, full screen) are granted for the player's origin and refused for any other page.
 - **No background throttling**: audio scheduling and rendering keep full rate while another window covers this one.
-- **Links**: the player stays in the window. The Accounts login page opens in the default browser (see Signing in), and so do other pages, such as Leaderboard rankings.
+- **Links**: the player stays in the window. The Accounts login page opens in the default browser (see Signing in), and so do other pages, such as Scoreboard rankings.
 - **One instance**: a second launch focuses the running window. Closing the window quits the app, on macOS too.
 
 ```mermaid
@@ -31,7 +31,7 @@ The packaged app registers the scheme on installation; `pnpm run dev` registers 
 
 ## Offline
 
-The app does not bundle the player. It works offline once it has opened the player online: the player's service worker keeps its shell, fonts and FFmpeg core, and serves them with no network. On a first launch without a connection, the window shows a retry page instead. Features that need a server (sign-in, settings sync, Leaderboard submission, loading charts by URL) need the network, as in the browser.
+The app does not bundle the player. It works offline once it has opened the player online: the player's service worker keeps its shell, fonts and FFmpeg core, and serves them with no network. On a first launch without a connection, the window shows a retry page instead. Features that need a server (sign-in, settings sync, Scoreboard submission, loading charts by URL) need the network, as in the browser.
 
 ## Running
 

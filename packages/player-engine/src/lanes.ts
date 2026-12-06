@@ -90,6 +90,22 @@ export {
 
 export { randomizeLR2ScatterNotes } from './lane-scatter.ts';
 
+export { collectLR2SortObjects } from './lane-lr2-sort-objects.ts';
+
+export {
+  applyBattleRandomMode,
+  applyRandomMode,
+  flipDPChannel,
+  pairTwoPlayerTwins,
+  type RandomModeOptions,
+} from './lane-random-mode.ts';
+
+export {
+  arrangeChartLanes,
+  type ChartLaneArrangementOptions,
+  type ChartLaneArrangementResult,
+} from './lane-arrangement.ts';
+
 export { clampScrollSection, clampScrollRate, type ScrollModifier } from './core/scroll-modifier.ts';
 export type { LR2ManiaChartRates } from './core/lr2-mania-chart.ts';
 

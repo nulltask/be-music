@@ -2,7 +2,8 @@
  * The decoded samples of the chart played last, kept so a quick retry (F5, R on the result) and a play of another chart
  * of the same track (NORMAL → HYPER) skip decoding them again ([#953](https://github.com/nulltask/be-music/issues/953)).
  * The audio service owns one ({@link AudioService.chartSamples}); `chart/play-audio.ts` reads and fills it as a play
- * loads.
+ * loads, and `chart/preview.ts` as the PRACTICE bar picker gets a chart's auditions ready, claiming it as a play of
+ * the chart would.
  *
  * - **By file.** A decode is kept per audio file of the chart's source (`BrowserAssetEntry`, by identity): the file a
  *   `#WAV` path resolves to, through the chart's folder, `#PATH_WAV` and the codec fallbacks. Two charts share a decode
@@ -14,7 +15,7 @@
  * - **One source and sample rate.** A play from another source (a dropped folder or archive; dropping the folder again
  *   makes a new one) or at another context sample rate (`decodeAudioData` resamples to it) releases everything first.
  * - **Raw decodes only.** It keeps what `decodeAudioData` returned. What depends on the play's options (keep-pitch
- *   stretching, `#WAVCMD` / `#EXWAV` effects, peak gain) is made afresh from them by every play, and nothing may change
+ *   stretching, `#WAVCMD` / `#EXWAV` effects) is made afresh from them by every play, and nothing may change
  *   a cached buffer in place.
  * - **Released** by {@link ChartSampleCache.release}, and by {@link ChartSampleCache.keepTrackOf} once the select screen
  *   focuses a chart of another track. The service's `dispose()` releases it, and the web player does on `pagehide`.

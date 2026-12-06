@@ -135,3 +135,72 @@ jobs:
             packages/app-play/e2e-report/
             packages/app-play/e2e-results/
           retention-days: 14
+
+  # A failing nightly run opens an issue, or comments on the one still open, so a broken suite does not go unnoticed
+  # (it once failed for a month). The next full run on `devel` that passes comments and closes it. A manual full run of
+  # `devel` counts too; smoke, grep and pull request runs do not.
+  report:
+    name: Report the nightly result
+    needs: e2e
+    if: |
+      always() && github.ref == 'refs/heads/devel' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && inputs.scope == 'full' && inputs.grep == ''))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+
+    steps:
+      - name: Open, update or close the tracking issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          E2E_RESULT: ${{ needs.e2e.result }}
+        with:
+          script: |
+            const marker = '<!-- be-music-nightly-e2e -->';
+            const { owner, repo } = context.repo;
+            const repository = `${context.serverUrl}/${owner}/${repo}`;
+            const runURL = `${repository}/actions/runs/${context.runId}`;
+            const commit = `[\`${context.sha.slice(0, 8)}\`](${repository}/commit/${context.sha})`;
+            const passed = process.env.E2E_RESULT === 'success';
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', creator: 'github-actions[bot]', per_page: 100,
+            });
+            const issue = issues.find((item) => !item.pull_request && item.body?.includes(marker));
+
+            if (passed) {
+              if (!issue) return;
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: issue.number,
+                body: `The full E2E suite passes again on ${commit}: [run](${runURL}).`,
+              });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+              return;
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner, repo, run_id: context.runId, per_page: 100,
+            });
+            const failed = jobs
+              .filter((job) => job.name.startsWith('E2E') && job.conclusion !== 'success' && job.conclusion !== null)
+              .map((job) => `- [${job.name}](${job.html_url}): ${job.conclusion}`);
+            const report = [
+              `The full E2E suite ${process.env.E2E_RESULT === 'cancelled' ? 'was cancelled' : 'failed'} on ${commit}: [run](${runURL}).`,
+              '',
+              ...(failed.length > 0 ? failed : ['- No E2E job finished; see the run.']),
+              '',
+              'Each failing job uploads its Playwright report as an artifact of the run.',
+            ].join('\n');
+
+            if (issue) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: report });
+            } else {
+              await github.rest.issues.create({
+                owner, repo,
+                title: 'Nightly E2E is failing on devel',
+                body: [marker, report].join('\n\n'),
+              });
+            }

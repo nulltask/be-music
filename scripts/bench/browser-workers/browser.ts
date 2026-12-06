@@ -24,7 +24,7 @@ import {
   resolveChartPlayVariant,
 } from '@be-music/chart-model';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
-import { prepareLeaderboardSubmission } from '../../../packages/app-play/src/leaderboard.ts';
+import { prepareScoreboardSubmission } from '../../../packages/app-play/src/scoreboard.ts';
 import { zipSync } from 'fflate';
 
 interface Manifest {
@@ -213,11 +213,11 @@ async function work(name: Case, variant: Variant): Promise<unknown> {
         : await runBrowserTask('prepare-playback', input, () => preparePlaybackTask(input));
     return { notes: result.notes.length, mines: result.landmineNotes.length, seconds: result.totalSeconds };
   }
-  const input: Parameters<typeof prepareLeaderboardSubmission> = [replay, chart, chartPath];
+  const input: Parameters<typeof prepareScoreboardSubmission> = [replay, chart, chartPath];
   const prepared =
     variant === 'baseline'
-      ? prepareLeaderboardSubmission(...input)
-      : await runBrowserTask('submission', input, () => prepareLeaderboardSubmission(...input));
+      ? prepareScoreboardSubmission(...input)
+      : await runBrowserTask('submission', input, () => prepareScoreboardSubmission(...input));
   if (!prepared.ok) throw Error(`Submission failed: ${prepared.reason}`);
   const payload = prepared.submission;
   const gzip = async () =>

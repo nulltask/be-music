@@ -70,7 +70,7 @@ LR2 はシーンが始まるたびにスキンを読み込むので、`#IF` ブ�
 
 テーマは、これらの op をオフにした状態で一度だけ解析します。`LR2ThemeSkins.loadSkin({ kind, playVariant, parseOps })` は、読み込み済みのファイルからスキンの 1 つを解析し直します。そのとき `#IF` / `#ELSEIF` の評価中は、追加の op を真として扱います（`LoadLR2SkinOptions.parseOps`）。`pickLR2PlaySkinVariant` は譜面を遊ぶプレイスキンの variant を返すので、ホストはコースのステージ用にそのスキンを解析し直せます。
 
-コース用スキンが読む値（数値 250-259、テキスト 150-170、104 / 105 のコースのコンボ）はシーンの状態です。[`@be-music/skin-lr2/state`](#シーンの状態) がコースの `CourseView` から求めます。`CourseView` はホストが作り（`@be-music/player-scene-model` の `resolveCourseView`）、`@be-music/player-browser` のシーンに渡します。[コースと段位認定](./player-web.ja.md#コースと段位認定) を参照してください。
+コース用スキンが読む値（数値 250-259、テキスト 150-170、104 / 105 のコースのコンボ）はシーンの状態です。[`@be-music/skin-lr2/state`](#シーンの状態) がコースの `CourseView` から求めます。`CourseView` はホストが作り（`@be-music/player-scene-model` の `resolveCourseView`）、`@be-music/player-browser` のシーンに渡します。[コースと段位認定](./player-browser.ja.md#コースと段位認定) を参照してください。
 
 ## 番号表
 

@@ -206,6 +206,7 @@
                     { "option": "laneBrightness", "kind": "slider", "default": 100 },
                     { "option": "judgeDetail", "kind": "select", "default": "OFF" },
                     { "option": "judgeDetailSplit", "kind": "toggle", "default": false },
+                    { "option": "judgeTargetDiff", "kind": "toggle", "default": false },
                     { "option": "judgeCounts", "kind": "toggle", "default": true },
                     { "option": "judgePosition", "kind": "slider", "default": 0 },
                     { "option": "judgeDisplay", "kind": "select", "default": "SKIN" },
@@ -325,12 +326,18 @@
             { "option": "bgmVolume", "kind": "slider", "default": 100 },
             { "option": "playInSilentMode", "kind": "toggle", "default": true },
             { "option": "silentModeNote", "kind": "monitor" },
-            { "option": "peakGain", "kind": "toggle", "default": false },
+            { "option": "loudnessNormalization", "kind": "toggle", "default": false },
+            { "option": "loudnessOffsetDb", "kind": "slider", "default": 0 },
+            { "option": "outputBuffer", "kind": "select", "default": "standard" },
+            { "option": "outputLatencyCompensation", "kind": "select", "default": "off" },
+            { "option": "outputLatencyLive", "kind": "monitor" },
+            { "option": "outputLatencyStatus", "kind": "monitor" },
             {
               "folder": "compressor",
               "title": "Compressor",
               "items": [
                 { "option": "compressorEnabled", "kind": "toggle", "default": true },
+                { "option": "compressorEngine", "kind": "select", "default": "low-latency" },
                 {
                   "folder": "compressorStages",
                   "title": "Stages",
@@ -451,15 +458,15 @@
       ]
     },
     {
-      "title": "Leaderboard",
+      "title": "Scoreboard",
       "items": [
         {
-          "folder": "leaderboard",
-          "title": "Leaderboard",
+          "folder": "scoreboard",
+          "title": "Scoreboard",
           "items": [
-            { "option": "leaderboardAccount", "kind": "element" },
-            { "option": "submitToLeaderboard", "kind": "toggle", "default": false },
-            { "option": "leaderboardSubmitRule", "kind": "select", "default": "improved" }
+            { "option": "scoreboardAccount", "kind": "element" },
+            { "option": "submitToScoreboard", "kind": "toggle", "default": false },
+            { "option": "scoreboardSubmitRule", "kind": "select", "default": "improved" }
           ]
         }
       ]

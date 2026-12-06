@@ -2,28 +2,28 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Leaderboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry と Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry と Editor は未実装です。
 
 ## 1. サービス
 
 Be-Music は、サービスごとに 1 つの Worker に分け、それぞれ専用のサブドメインに置きます。どのサービスも、同じ
 Be-Music のアカウントでログインします。
 
-| サービス    | 本番のホスト               | 役割                                                                                                                 |
-| ----------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Dashboard   | `be-music.app`             | ログインしたユーザーのホーム。各サービスへ移動できる                                                                 |
-| Accounts    | `be-music.app`             | ログイン、アカウント、パスキー。ほかのすべてのサービスが使う OIDC プロバイダー。Dashboard の Worker の一部           |
-| Player      | `play.be-music.app`        | ブラウザで動くプレイヤー（今は `be-music.app`）                                                                      |
-| Leaderboard | `leaderboard.be-music.app` | ランキング（今は `be-music.app/leaderboard`）                                                                        |
-| Registry    | `registry.be-music.app`    | ユーザーが譜面・楽曲・コース・段位認定を登録する。それぞれ公開・非公開・限定公開（リンクを知っている人だけ）を選べる |
-| Editor      | `edit.be-music.app`        | BMS / bmson のエディタ。Registry で公開したり、BMS / bmson としてローカルに書き出したりできる                        |
-| Donate      | `donate.be-music.app`      | サーバー代とインフラ費用のための寄付                                                                                 |
+| サービス   | 本番のホスト              | 役割                                                                                                                 |
+| ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Dashboard  | `be-music.app`            | ログインしたユーザーのホーム。各サービスへ移動できる                                                                 |
+| Accounts   | `be-music.app`            | ログイン、アカウント、パスキー。ほかのすべてのサービスが使う OIDC プロバイダー。Dashboard の Worker の一部           |
+| Player     | `play.be-music.app`       | ブラウザで動くプレイヤー（今は `be-music.app`）                                                                      |
+| Scoreboard | `scoreboard.be-music.app` | ランキング（今は `be-music.app/scoreboard`）                                                                         |
+| Registry   | `registry.be-music.app`   | ユーザーが譜面・楽曲・コース・段位認定を登録する。それぞれ公開・非公開・限定公開（リンクを知っている人だけ）を選べる |
+| Editor     | `edit.be-music.app`       | BMS / bmson のエディタ。Registry で公開したり、BMS / bmson としてローカルに書き出したりできる                        |
+| Donate     | `donate.be-music.app`     | サーバー代とインフラ費用のための寄付                                                                                 |
 
 ```mermaid
 flowchart LR
   subgraph clients[OIDC クライアント]
     P[Player]
-    L[Leaderboard]
+    L[Scoreboard]
     R[Registry]
     E[Editor]
     D[Donate]
@@ -40,7 +40,7 @@ flowchart LR
 ```
 
 - Editor は、ローカルへの書き出しならログインなしで使えます。Registry での公開にはアカウントが要ります。
-- コースと段位認定は、譜面を [Be-Music Fingerprint](./fingerprint-spec.ja.md) で参照します。Leaderboard と同じキーです。
+- コースと段位認定は、譜面を [Be-Music Fingerprint](./fingerprint-spec.ja.md) で参照します。Scoreboard と同じキーです。
 - 寄付で機能は解放しません。支援者は、本人が同意した場合だけ、感謝として名前を載せます。
 
 ## 2. 環境
@@ -48,15 +48,15 @@ flowchart LR
 どのサービスにも、本番とプレビューの 2 つの環境があります。Worker、データベース、バケット、secret、アカウントの
 どれも共有しません。
 
-| サービス    | 本番                       | プレビュー                         | Worker（本番 / プレビュー）           |
-| ----------- | -------------------------- | ---------------------------------- | ------------------------------------- |
-| Dashboard   | `be-music.app`             | `preview.be-music.app`             | `dashboard` / `dashboard-preview`     |
-| Accounts    | `be-music.app`             | `preview.be-music.app`             | `dashboard` / `dashboard-preview`     |
-| Player      | `play.be-music.app`        | `play.preview.be-music.app`        | `play` / `play-preview`               |
-| Leaderboard | `leaderboard.be-music.app` | `leaderboard.preview.be-music.app` | `leaderboard` / `leaderboard-preview` |
-| Registry    | `registry.be-music.app`    | `registry.preview.be-music.app`    | `registry` / `registry-preview`       |
-| Editor      | `edit.be-music.app`        | `edit.preview.be-music.app`        | `edit` / `edit-preview`               |
-| Donate      | `donate.be-music.app`      | `donate.preview.be-music.app`      | `donate` / `donate-preview`           |
+| サービス   | 本番                      | プレビュー                        | Worker（本番 / プレビュー）         |
+| ---------- | ------------------------- | --------------------------------- | ----------------------------------- |
+| Dashboard  | `be-music.app`            | `preview.be-music.app`            | `dashboard` / `dashboard-preview`   |
+| Accounts   | `be-music.app`            | `preview.be-music.app`            | `dashboard` / `dashboard-preview`   |
+| Player     | `play.be-music.app`       | `play.preview.be-music.app`       | `play` / `play-preview`             |
+| Scoreboard | `scoreboard.be-music.app` | `scoreboard.preview.be-music.app` | `scoreboard` / `scoreboard-preview` |
+| Registry   | `registry.be-music.app`   | `registry.preview.be-music.app`   | `registry` / `registry-preview`     |
+| Editor     | `edit.be-music.app`       | `edit.preview.be-music.app`       | `edit` / `edit-preview`             |
+| Donate     | `donate.be-music.app`     | `donate.preview.be-music.app`     | `donate` / `donate-preview`         |
 
 - **Worker の名前**は `<service>` と `<service>-preview` の形にします。ストレージ（D1、R2、KV）は、名前を変えられない
   ものは今の名前のままで構いません。
@@ -94,7 +94,7 @@ flowchart LR
   A -->|許可| W[プレビューの Worker]
   subgraph workers[プレビューの Worker]
     P[play-preview] -.->|Service Binding| D[dashboard-preview]
-    L[leaderboard-preview] -.->|Service Binding| D
+    L[scoreboard-preview] -.->|Service Binding| D
   end
 ```
 
@@ -102,7 +102,7 @@ flowchart LR
   公開ネットワークではなく Dashboard Worker への `ACCOUNTS` Service Binding で届きます（`@be-music/service-auth-client`）。
   binding のない Worker は `fetch` を使うので、Access に止められます。別リポジトリの Donate も、プレビューのホストを
   Access の下に入れる前に同じ binding が要ります。
-- **ほかの入り口はありません**: `play-preview`、`leaderboard-preview`、`dashboard-preview` は `workers.dev` と
+- **ほかの入り口はありません**: `play-preview`、`scoreboard-preview`、`dashboard-preview` は `workers.dev` と
   バージョンのプレビュー URL を切っており、カスタムドメインでだけ応答します。
 - **Web アプリのマニフェスト**は資格情報つき（`crossorigin="use-credentials"`）で取得するので、Access の下でも
   プレイヤーをインストールできます。
@@ -124,7 +124,7 @@ sequenceDiagram
   actor U as ユーザー
   participant P as Player
   participant A as Accounts
-  participant L as Leaderboard
+  participant L as Scoreboard
   U->>P: 開く（未ログイン）
   P->>U: Accounts へリダイレクト（PKCE）
   U->>A: ログイン（Discord・Google・パスキー）
@@ -132,7 +132,7 @@ sequenceDiagram
   U->>P: コールバック
   P->>A: コードをトークンに交換
   P->>U: Player 自身のセッション Cookie
-  U->>L: Leaderboard を開く
+  U->>L: Scoreboard を開く
   L->>U: Accounts へリダイレクト
   A->>U: ログイン済みなので、すぐに戻す
 ```
@@ -157,7 +157,7 @@ sequenceDiagram
 
 1. **プロフィール**：表示名（仮の名前 `Anonymous` / `Player` は入力欄に入れません）、入力中に確認するユーザー名（`GET /api/profile/handle`）、アバター。
 2. **アカウントの保存**（ゲストのみ）：ゲストのままではできないこと（ほかの端末からのログイン、ランキングへの掲載）と、保存の手段（パスキー・Google・Discord）。
-3. **完了**：サインインを求めたアプリに戻るか、Play・Leaderboard・Dashboard へ進みます。
+3. **完了**：サインインを求めたアプリに戻るか、Play・Scoreboard・Dashboard へ進みます。
 
 ```mermaid
 flowchart LR
@@ -172,7 +172,7 @@ flowchart LR
 ```
 
 - **対象**：`onboarded_at` が空のプロフィール。最後の段階に着いたとき、またはそこで「あとで」を選んだときに時刻を記録します（`POST /api/profile/onboarded`）。ウェルカムより前からあるプロフィールは迎え済みとして扱います（マイグレーション `0003`）。
-- **ゲストアカウントを保存すると**もう一度迎えます。仮の名前 `Anonymous` は Leaderboard と同じく `Player` に変え、`onboarded_at` を空に戻して、保存したアカウントに名前を付けられるようにします（`onAccountKept`）。
+- **ゲストアカウントを保存すると**もう一度迎えます。仮の名前 `Anonymous` は Scoreboard と同じく `Player` に変え、`onboarded_at` を空に戻して、保存したアカウントに名前を付けられるようにします（`onAccountKept`）。
 - **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と Dashboard の `/` もウェルカムへリダイレクトします。`next` はこのホスト上のパスだけを受け付けます。
 - **パスキーで始める**（ログインページ）は、ゲストアカウントを作ってすぐにパスキーを登録します。プレイヤーにゲストの段階を見せずに、パスキーでアカウントを始められます。
 
@@ -204,11 +204,11 @@ sequenceDiagram
 
 ### 3.1 ユーザーの所有と移行
 
-Accounts は専用の D1（`dashboard`／`dashboard-preview`）にユーザー、外部サービス連携、パスキー、セッション、署名鍵、OAuth クライアントの状態を持ちます。ログイン中に Leaderboard を呼びません。
+Accounts は専用の D1（`dashboard`／`dashboard-preview`）にユーザー、外部サービス連携、パスキー、セッション、署名鍵、OAuth クライアントの状態を持ちます。ログイン中に Scoreboard を呼びません。
 
-Leaderboard は公開プロフィールとスコアを所有し、`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。アカウント連携時は、署名されたゲスト連携情報からプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
+Scoreboard は公開プロフィールとスコアを所有し、`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。アカウント連携時は、署名されたゲスト連携情報からプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
 
-Accounts を Dashboard の Worker に移したとき、データベースは空で作り直し、一度きりのユーザー・プロフィール移行スクリプトは削除しました（[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)）。以前の issuer `https://accounts.be-music.app/api/auth` で作られた Leaderboard の対応付けは、どのアカウントにも一致しません。
+Accounts を Dashboard の Worker に移したとき、データベースは空で作り直し、一度きりのユーザー・プロフィール移行スクリプトは削除しました（[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)）。以前の issuer `https://accounts.be-music.app/api/auth` で作られた Scoreboard の対応付けは、どのアカウントにも一致しません。
 
 `legacy-auth.ts` は localhost のテスト・開発専用です。公開ホストでは OIDC 設定がなければ認証を拒否し、以前の共有 Cookie も受け付けません。
 
@@ -251,33 +251,33 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 
 ## 6. デプロイ
 
-| サービス    | 今                                                                                     |
-| ----------- | -------------------------------------------------------------------------------------- |
-| Dashboard   | `dashboard` / `dashboard-preview`。セッションとリンクを表示する仮のページ              |
-| Accounts    | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
-| Player      | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
-| Leaderboard | `leaderboard` / `leaderboard-preview`。ページはホストのルートに置く                    |
-| Donate      | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
+| サービス   | 今                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Dashboard  | `dashboard` / `dashboard-preview`。セッションとリンクを表示する仮のページ              |
+| Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
+| Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
+| Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
+| Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、
 `devel` をプレビューにデプロイします。どれも Be-Music の Cloudflare アカウントで動いていて、このアカウントの請求は
 Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.workers.dev` です。
 
-アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`LEADERBOARD_D1_PREVIEW_ID`、`LEADERBOARD_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。デプロイの workflow は同じ名前の GitHub secrets からこれらを設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します。`cf dev` と `--local` のマイグレーションは値なしで動きます。
+アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`SCOREBOARD_D1_PREVIEW_ID`、`SCOREBOARD_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。デプロイの workflow は同じ名前の GitHub secrets からこれらを設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します。`cf dev` と `--local` のマイグレーションは値なしで動きます。
 
-Player は Service Worker を持つインストール可能な Web アプリです（[player-web.ja.md](./player-web.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Leaderboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。
+Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（Google Fonts、各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 
 ## データの管理先
 
-公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Leaderboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
+公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Scoreboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
 
-| Worker                                | D1            | R2                                                  |
-| ------------------------------------- | ------------- | --------------------------------------------------- |
-| `leaderboard` / `leaderboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード |
-| `play` / `play-preview`               | なし          | Worker と同名：FFmpeg core                          |
-| `dashboard` / `dashboard-preview`     | Worker と同名 | `accounts` / `accounts-preview`：アバター           |
-| `donate` / `donate-preview`           | なし          | なし。収支データはリポジトリで管理                  |
+| Worker                              | D1            | R2                                                  |
+| ----------------------------------- | ------------- | --------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード |
+| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                          |
+| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター           |
+| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                  |
 
 公開の静的アセットは `assets` バケットを `assets.be-music.app` で配信します。FFmpeg のアップロード先は既定で `play` です。`pnpm --filter @be-music/app-play run cf:r2:push:preview` で `play-preview` を別に更新します。

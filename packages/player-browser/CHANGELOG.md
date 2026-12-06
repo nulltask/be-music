@@ -1,5 +1,32 @@
 # @be-music/player-browser
 
+## 0.22.1
+
+### Patch Changes
+
+- 6b37b39: The built-in skins draw the sign of the FAST / SLOW milliseconds and the score target difference as wide as a digit, so the figure no longer shifts sideways when the sign changes between `+`, `-` and `±`.
+- Updated dependencies: `@be-music/player-skin-sdk@0.15.1`, `@be-music/player-ui@0.10.3`
+
+## 0.22.0
+
+### Minor Changes
+
+- 3a5e2fc: Add the `loudnessNormalization` play setting, which plays each chart at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping the mix's true peak at −3 dBTP or lower and boosting by +12 dB at most. `loudnessOffsetDb` moves the target by −12 to +12 dB (`LOUDNESS_OFFSET_MAX_DB`) without measuring again. When the setting is omitted, plays run no analysis and sound as before.
+  
+  While the play loads, the mix is rendered offline through the play's own audio bus, at the rate its samples decoded at, and measured after ITU-R BS.1770 by Be-Music's own meter. A long mix renders in segments side by side, each measured in the shared worker pool as soon as it has rendered, so a two-minute chart analyzes in under a second. The mix is measured before `#VOLWAV`, so one measurement holds at any `#VOLWAV`, and a sample that did not decode is left out of it, as the play leaves it silent. `configureLoudnessMeasurementStore` keeps measurements across page loads, keyed by the mix and the decoded samples.
+  
+  The play stays on NOW LOADING meanwhile, and its loading progress follows the analysis alongside the BGA preload. The chart waits up to 15 seconds (`loudnessAnalysisWaitMs`) and plays at unity when the analysis fails, is skipped (`PlayScene.skipLoudnessAnalysis`) or runs out of time. The gain is set before the chart starts and stays the same for the whole play. `PlaySceneEvents.loudnessAnalysis` reports the analysis, and the browser console logs each step under the `loudness` scope.
+- ab1dfac: Remove the `peakGain` play setting. Use `loudnessNormalization` to even out levels between charts: it measures what the play sounds after the compressors instead of scaling every sample by the loudest one. A host that still passes `peakGain` gets a type error and, at run time, plays at the chart's own level.
+
+### Patch Changes
+
+- 57173c0: The Synesthesia and Plain skins show the EX score's difference from the score target above the judgment when `judgeTargetDiff` is on, above the FAST / SLOW detail when both are shown. The difference is the score graph's own, against the Score target or a running ghost.
+- 56b6b46: Stop the select screen's `#PREVIEW` from restarting, and its `#BANNER` from flickering, as the cursor moves between charts that name the same file (the charts of one track mostly do). The chart preview plays on at the new chart's `#VOLWAV` level. A chart without `#PREVIEW` keeps the in-place preview playing when its first seconds sound the same: the same files, times, slices and level, whatever the lanes. The LR2, beatoraja and Be-Music Skin select screens keep chart images (`#BANNER`, `#STAGEFILE`, `#BACKBMP`) by file rather than by chart, so they stay shown instead of loading again.
+- 4a00d0d: Make a PRACTICE bar audition sound at once instead of after its samples decode: with a chart of whole-track stems (most bmson, many Bemuse server songs) the first press waited seconds. `ChartPreviewEngine.prepareWindows` now decodes every sample of the chart in the background while the bar picker is open, nearest the bars picked first, and the window previews share decodes with the play through the audio service's `chartSamples` (the new `sampleCache` engine option), so a play of the chart and its auditions decode each file once between them.
+- 75d978b: Keep a long voice silent after a seek when a later retrigger of its bmson slice cut it and has rung out by the seek point: the voice used to start partway and play on.
+- 62f0140: Turn the cross at the centre of Synesthesia's bomb lock-on reticle once every 3.6 seconds instead of every 1.2 seconds, so it reads as a slow sweep rather than a spin.
+- Updated dependencies: `@be-music/player-scene-model@0.12.0`, `@be-music/player-skin-sdk@0.15.0`, `@be-music/skin-beatoraja@0.8.3`, `@be-music/skin-lr2@0.7.7`, `@be-music/player-ui@0.10.2`
+
 ## 0.21.0
 
 ### Minor Changes

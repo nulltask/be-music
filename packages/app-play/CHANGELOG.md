@@ -1,5 +1,25 @@
 # @be-music/app-play
 
+## 0.17.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-browser@0.22.1`, `@be-music/player-skin-sdk@0.15.1`, `@be-music/player-ui@0.10.3`
+
+## 0.17.0
+
+### Minor Changes
+
+- 3a5e2fc: Add **Options → Audio → Loudness normalization (next play)**, off by default, to even out loudness between charts. A chart that has not been measured yet is analyzed as it loads, and the result is kept in IndexedDB (`be-music-loudness`), so each chart is analyzed only once. The analysis runs behind NOW LOADING, whose progress includes it. **Loudness offset (dB)**, shown while normalization is on, moves the target from −12 to +12 dB, since most charts are louder than −18 LUFS and normalization usually turns them down.
+- ab1dfac: Remove **Options → Audio → Peak gain (next play)** in favour of **Loudness normalization (next play)**. A saved peak gain choice is ignored, so plays that had it on play at the chart's own level until normalization is turned on.
+
+### Patch Changes
+
+- 57173c0: Add **Judge target difference (built-in skins)** to the Options dialog's View folder: it shows the EX score's lead on or lag behind the score target above the judgment, and is switched on and off apart from the judge detail's FAST / SLOW.
+- 56b6b46: On the select screen, moving between charts of one track that share a `#PREVIEW` and a `#BANNER` keeps the preview playing and the banner shown, instead of restarting the preview and flickering the banner. Charts without a `#PREVIEW` keep their preview playing too when they sound the same, and `#STAGEFILE` / `#BACKBMP` stay shown like the banner.
+- 4a00d0d: Make a PRACTICE bar sound as soon as it is pressed: the bar picker decodes the chart's samples while it is open, and Start practice reuses them instead of decoding them again.
+- Updated dependencies: `@be-music/player-browser@0.22.0`, `@be-music/player-scene-model@0.12.0`, `@be-music/player-skin-sdk@0.15.0`, `@be-music/skin-beatoraja@0.8.3`, `@be-music/skin-lr2@0.7.7`, `@be-music/player-ui@0.10.2`
+
 ## 0.16.0
 
 ### Minor Changes

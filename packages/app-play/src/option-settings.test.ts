@@ -68,8 +68,41 @@ describe('parseOptionSettingsDocument', () => {
         settings: { gauge: 'HARD', autoPlay: true, judgedNoteDisplay: 'NOPE', peakGain: true },
       }),
     );
-    expect(document?.settings).toMatchObject({ gauge: 'HARD', autoPlay: true, peakGain: true });
+    expect(document?.settings).toMatchObject({ gauge: 'HARD', autoPlay: true });
+    // A setting the player no longer has (peak gain) is dropped as an unknown one is.
     expect((document?.settings as Record<string, unknown> | undefined)?.judgedNoteDisplay).toBeUndefined();
+    expect((document?.settings as Record<string, unknown> | undefined)?.peakGain).toBeUndefined();
+  });
+
+  test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
+    const offsetOf = (loudnessOffsetDb: unknown) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))
+        ?.settings.loudnessOffsetDb;
+    expect(offsetOf(6)).toBe(6);
+    expect(offsetOf(-12)).toBe(-12);
+    expect(offsetOf(13)).toBeUndefined();
+    expect(offsetOf('6')).toBeUndefined();
+  });
+
+  test('keeps an output buffer of standard or small and drops anything else', () => {
+    const bufferOf = (outputBuffer: unknown) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { outputBuffer } }))?.settings
+        .outputBuffer;
+    expect(bufferOf('standard')).toBe('standard');
+    expect(bufferOf('small')).toBe('small');
+    expect(bufferOf('tiny')).toBeUndefined();
+    expect(bufferOf(0)).toBeUndefined();
+  });
+
+  test('keeps a latency compensation of auto or off and drops anything else', () => {
+    const compensationOf = (outputLatencyCompensation: unknown) =>
+      parseOptionSettingsDocument(
+        JSON.stringify({ version: 0, updatedAt: 10, settings: { outputLatencyCompensation } }),
+      )?.settings.outputLatencyCompensation;
+    expect(compensationOf('auto')).toBe('auto');
+    expect(compensationOf('off')).toBe('off');
+    expect(compensationOf('manual')).toBeUndefined();
+    expect(compensationOf(true)).toBeUndefined();
   });
 
   test('keeps STOP labels for a player who had BPM GUIDE on before Guide: STOP had its own switch', () => {
@@ -79,6 +112,17 @@ describe('parseOptionSettingsDocument', () => {
     expect(parse({ bpmGuide: false })).toBe(false);
     expect(parse({ bpmGuide: true, guideStop: false })).toBe(false);
     expect(parse({})).toBeUndefined();
+  });
+
+  test('reads the Scoreboard settings a browser saved under their Leaderboard names', () => {
+    const parse = (settings: Record<string, unknown>) =>
+      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings;
+    expect(parse({ submitToLeaderboard: true, leaderboardSubmitRule: 'always', ghost: 'LEADERBOARD_TOP' })).toEqual({
+      submitToScoreboard: true,
+      scoreboardSubmitRule: 'always',
+      ghost: 'SCOREBOARD_TOP',
+    });
+    expect(parse({ submitToScoreboard: false, submitToLeaderboard: true })).toEqual({ submitToScoreboard: false });
   });
 
   test('drops the removed Judged notes setting a browser saved before', () => {
@@ -149,10 +193,10 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
 
 describe('overlayOptionSettings', () => {
   test('replaces only the fields the document has', () => {
-    const state = { gauge: 'GROOVE', autoPlay: false, peakGain: false } as PlayerGUIState;
-    overlayOptionSettings(state, { gauge: 'DEATH', peakGain: true });
+    const state = { gauge: 'GROOVE', autoPlay: false, loudnessNormalization: false } as PlayerGUIState;
+    overlayOptionSettings(state, { gauge: 'DEATH', loudnessNormalization: true });
     expect(state.gauge).toBe('DEATH');
-    expect(state.peakGain).toBe(true);
+    expect(state.loudnessNormalization).toBe(true);
     expect(state.autoPlay).toBe(false);
   });
 });
@@ -178,8 +222,12 @@ describe('captureOptionSettings', () => {
       autoPlay: true,
       autoPauseOnBlur: true,
       showFPS: true,
-      peakGain: true,
+      loudnessNormalization: true,
+      loudnessOffsetDb: 6,
+      outputBuffer: 'small',
+      outputLatencyCompensation: 'off',
       compressor: false,
+      compressorEngine: 'native',
       compressorKey: false,
       compressorBGM: false,
       compressorMaster: false,
@@ -190,15 +238,15 @@ describe('captureOptionSettings', () => {
       guideStop: true,
       guideScroll: true,
       guideSpeed: false,
-      ghost: 'LEADERBOARD_TOP',
+      ghost: 'SCOREBOARD_TOP',
       ghostMode: 'LANE_OVERLAY',
       autoSaveReplay: true,
       replayDeviceNames: true,
       bemuseReplayGain: false,
       courseAutoAdvance: true,
       nonstopPlacement: 'lr2',
-      submitToLeaderboard: true,
-      leaderboardSubmitRule: 'always',
+      submitToScoreboard: true,
+      scoreboardSubmitRule: 'always',
       judgeRuleset: 'beatoraja',
       gauge: 'HARD',
       random1P: 'SCATTER',
@@ -218,6 +266,7 @@ describe('captureOptionSettings', () => {
       judgeCounts: false,
       judgeDetailSplit: true,
       judgeDetail: 'MS',
+      judgeTargetDiff: true,
       scoreTargetRate: 85.5,
       judgePosition: 15,
       judgeDisplay: 'OFF',

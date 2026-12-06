@@ -2,7 +2,7 @@
  * A replay ghost (docs/replay.md, "Ghost"): a recorded play shown beside the live one. It is two parts that swap apart,
  * so the sources and the ways of showing one can be built side by side and compared:
  *
- * - a {@link GhostSource} says which replay the ghost plays (the player's own best, a replay slot, a Leaderboard run, a
+ * - a {@link GhostSource} says which replay the ghost plays (the player's own best, a replay slot, a Scoreboard run, a
  *   replay file);
  * - a {@link GhostPresentation} shows its timeline (`ghost-timeline.ts`) while the play runs, in one of the
  *   {@link GhostPresentationMode}s: a second playfield (`side-playfield-ghost.ts`), a pacemaker alone
@@ -10,7 +10,7 @@
  *   (`lane-overlay-ghost.ts`).
  *
  * A ghost only ever draws: it plays no sound, takes no input, and leaves the live play's judging, records, replay and
- * Leaderboard submission alone.
+ * Scoreboard submission alone.
  */
 
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
@@ -19,7 +19,7 @@ import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts
 
 /** Which replay a ghost plays. */
 export interface GhostSource {
-  /** What the source is, for logs (`'own-best'`, `'replay-slot'`, `'leaderboard'`, `'replay-file'`). */
+  /** What the source is, for logs (`'own-best'`, `'replay-slot'`, `'scoreboard'`, `'replay-file'`). */
   readonly kind: string;
   /** The pacemaker's name a score graph shows for it (`GHOST` when absent). */
   readonly label?: string;
