@@ -345,6 +345,79 @@ importers:
         specifier: ^4.155.0
         version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
 
+  packages/app-play:
+    dependencies:
+      '@be-music/chart-model':
+        specifier: workspace:*
+        version: link:../chart-model
+      '@be-music/chart-parser':
+        specifier: workspace:*
+        version: link:../chart-parser
+      '@be-music/chart-source':
+        specifier: workspace:*
+        version: link:../chart-source
+      '@be-music/player-browser':
+        specifier: workspace:*
+        version: link:../player-browser
+      '@be-music/player-engine':
+        specifier: workspace:*
+        version: link:../player-engine
+      '@be-music/player-scene-model':
+        specifier: workspace:*
+        version: link:../player-scene-model
+      '@be-music/player-skin-sdk':
+        specifier: workspace:*
+        version: link:../player-skin-sdk
+      '@be-music/player-ui':
+        specifier: workspace:*
+        version: link:../player-ui
+      '@be-music/service-web-theme':
+        specifier: workspace:*
+        version: link:../service-web-theme
+      '@be-music/shared-utils':
+        specifier: workspace:*
+        version: link:../shared-utils
+      '@be-music/skin-beatoraja':
+        specifier: workspace:*
+        version: link:../skin-beatoraja
+      '@be-music/skin-lr2':
+        specifier: workspace:*
+        version: link:../skin-lr2
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
+      lit:
+        specifier: ^3.3.3
+        version: 3.3.3
+    devDependencies:
+      '@lit-labs/ssr':
+        specifier: ^4.1.0
+        version: 4.1.0(@types/node@26.6.5)
+      '@tailwindcss/vite':
+        specifier: ^4.3.3
+        version: 4.3.3(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))
+      basecoat-css:
+        specifier: ^1.0.2
+        version: 1.0.2
+      fake-indexeddb:
+        specifier: ^6.2.8
+        version: 6.2.8
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.5
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.8.0(@types/node@26.6.5)(@vitest/browser-playwright@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.65.1)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0)
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@26.6.5)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))
+      wrangler:
+        specifier: ^4.155.0
+        version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
+
   packages/app-scoreboard:
     dependencies:
       '@be-music/chart-model':
@@ -438,79 +511,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.5
-      wrangler:
-        specifier: ^4.155.0
-        version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
-
-  packages/app-play:
-    dependencies:
-      '@be-music/chart-model':
-        specifier: workspace:*
-        version: link:../chart-model
-      '@be-music/chart-parser':
-        specifier: workspace:*
-        version: link:../chart-parser
-      '@be-music/chart-source':
-        specifier: workspace:*
-        version: link:../chart-source
-      '@be-music/player-browser':
-        specifier: workspace:*
-        version: link:../player-browser
-      '@be-music/player-engine':
-        specifier: workspace:*
-        version: link:../player-engine
-      '@be-music/player-scene-model':
-        specifier: workspace:*
-        version: link:../player-scene-model
-      '@be-music/player-skin-sdk':
-        specifier: workspace:*
-        version: link:../player-skin-sdk
-      '@be-music/player-ui':
-        specifier: workspace:*
-        version: link:../player-ui
-      '@be-music/service-web-theme':
-        specifier: workspace:*
-        version: link:../service-web-theme
-      '@be-music/shared-utils':
-        specifier: workspace:*
-        version: link:../shared-utils
-      '@be-music/skin-beatoraja':
-        specifier: workspace:*
-        version: link:../skin-beatoraja
-      '@be-music/skin-lr2':
-        specifier: workspace:*
-        version: link:../skin-lr2
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
-      lit:
-        specifier: ^3.3.3
-        version: 3.3.3
-    devDependencies:
-      '@lit-labs/ssr':
-        specifier: ^4.1.0
-        version: 4.1.0(@types/node@26.6.5)
-      '@tailwindcss/vite':
-        specifier: ^4.3.3
-        version: 4.3.3(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))
-      basecoat-css:
-        specifier: ^1.0.2
-        version: 1.0.2
-      fake-indexeddb:
-        specifier: ^6.2.8
-        version: 6.2.8
-      tailwindcss:
-        specifier: ^4.3.3
-        version: 4.3.5
-      vite:
-        specifier: 'catalog:'
-        version: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0)'
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.8.0(@types/node@26.6.5)(@vitest/browser-playwright@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.65.1)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0)
-      vitest:
-        specifier: 5.1.1
-        version: 5.1.1(@types/node@26.6.5)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))
       wrangler:
         specifier: ^4.155.0
         version: 4.155.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)
@@ -856,8 +856,8 @@ importers:
         specifier: ^6.2.13
         version: 6.2.13
       oauth4webapi:
-        specifier: ^3.8.5
-        version: 3.8.8
+        specifier: ^3.8.9
+        version: 3.8.9
     devDependencies:
       tinybench:
         specifier: ^6.2.1
@@ -4029,8 +4029,8 @@ packages:
     resolution: {integrity: sha512-qM3dW3Z5HIz+O+++Uiia8x0OSNHcfJGUlexpCTdAkw8JlM17Ru1nV9a94wlxNRXqxT0Lr/ewwEnBXUwGMt24AA==}
     engines: {node: '>= 22'}
 
-  oauth4webapi@3.8.8:
-    resolution: {integrity: sha512-8N28E+a/oxfXWBgOMt+ZP/JUf/XR+IFbvkAEPP3gznXOMv9BpAAwiIj0TFNz3tGTPc0ZQ8zmWBNgN1nAys0gng==}
+  oauth4webapi@3.8.9:
+    resolution: {integrity: sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A==}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -6815,7 +6815,7 @@ snapshots:
       node-fetch: 3.3.2
       webidl-conversions: 8.0.1
 
-  oauth4webapi@3.8.8: {}
+  oauth4webapi@3.8.9: {}
 
   obug@3.0.0: {}
 
