@@ -1,0 +1,997 @@
+[English version](./registry-spec.md)
+
+# Be-Music Registry 実装仕様
+
+> ステータス: 草案（1.0-draft.3、2026-12-07）。未実装です。BMS Package Manifest Specification 1.0.0 と BMS Library Catalog 1.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。
+
+- 対象: コーディングエージェント、Be-Music の開発者
+- 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
+- 用語: [用語集](./glossary.ja.md) に従う。楽曲（音楽作品）は Track、遊べる譜面は Chart。`song` はBemuse等の外部仕様の名前（`songs[]`、`bemuse-song.json`）にだけ使う。IR は `@be-music/chart-source` の中間表現を指し、インターネットランキングは Scoreboard と呼ぶ
+
+## 0. コーディングエージェントへの指示
+
+既存リポジトリの構成、認証、BMSパーサ、アセット解決、プレイヤー、FFmpeg処理、Scoreboardの譜面識別（Be-Music Fingerprint）、UIコンポーネント、Cloudflare設定を最初に調査すること。既存実装を優先して再利用し、無関係なリファクタリングやフレームワーク変更を行わないこと。以下のパッケージ名・上限値は初期設計であり、既存の命名規則（[AGENTS.md](../AGENTS.md)）に合わせて調整してよい。変更点はADRに記録する。ドメインとサービス境界は §0.1 と [サービスと環境](./services.ja.md) に従う。
+
+MUST: 実装、DBマイグレーション、JSON Schema、テスト、Cloudflareデプロイ設定、運用手順を同一の変更セットで整備する。実際のBemuseで互換性を検証するまでは「完全互換」と表示しない。未対応形式や失敗を黙って無視しない。既存のライセンスを確認し、外部実装の無断コピーはしない。
+
+### 0.1 既存リポジトリの前提
+
+本書はリポジトリ `be-music`（`devel`、2026-12-07時点）の次の事実を前提とする。衝突する場合は既存の方針を優先し、変える場合はADRを書く。
+
+| 領域               | 既存の方針・実装                                                                                                                                                                                                                    | 本書での扱い                                                                                                                                                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ホスト             | Dashboard と Accounts は apex の `be-music.app`（[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)）。Registry は `registry.be-music.app`、preview は `registry.preview.be-music.app`（[サービスと環境](./services.ja.md) §1・§2） | 作者画面・API・カタログは Registry が持つ。Dashboard は Registry の要約（glance）を表示し、詳細は Registry へリンクする                                                                                                                   |
+| ユーザー素材       | `be-music.app` のサブドメインではなく別の登録ドメインから配信する。設定は `USER_CONTENT_ORIGIN`（[サービスと環境](./services.ja.md) §4・§5）                                                                                        | サブドメイン `files.be-music.app`（preview は `files.preview.be-music.app`）に変える。条件は §10。services.md §4 は ADR で改める。Delivery Worker は `USER_CONTENT_ORIGIN` で動き、本書のURL例は `https://{USER_CONTENT_ORIGIN}/…` と書く |
+| 認証               | Accounts（Dashboard Worker内）がOIDC issuer。各サービスは `@be-music/service-auth-client` でOIDCクライアントになる                                                                                                                  | Registry を `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）と `OIDC_CLIENTS` に加える。アカウントはOIDCの `sub` で参照する                                                                                                                 |
+| 公開プロフィール   | handle・表示名・avatar の正本は Accounts（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）                                                                                                                                          | Artist はその射影。§3.4                                                                                                                                                                                                                   |
+| 譜面の識別         | Scoreboard・コース・replay のキーは chart fingerprint（`bmfp0:…`、[Be-Music Fingerprint 仕様](./fingerprint-spec.ja.md)）。SHA-256/MD5 はファイルの別名（`chartAlias`）                                                             | manifest と resolve API に chart fingerprint を加える。§4.2                                                                                                                                                                               |
+| 楽曲のまとまり     | Scoreboard の `chartset` は BMS Search の作品ID で譜面をまとめる                                                                                                                                                                    | Track の候補提示に使う。Track と chartset は自動統合しない。§5.2                                                                                                                                                                          |
+| 環境・デプロイ     | production（`main`）と preview（`devel`）の2環境。preview は Cloudflare Access の後ろ。設定は `cloudflare.config.ts` と `cf deploy`、D1 は drizzle と `scripts/cloudflare/d1-migrate.ts`                                            | dev/staging/prod ではなくこの2環境に合わせる。§9.1                                                                                                                                                                                        |
+| API                | Scoreboard は Hono、valibot、`@valibot/to-json-schema`、Scalar、生成した `openapi.json`                                                                                                                                             | 同じ構成を使う。§7                                                                                                                                                                                                                        |
+| Web UI             | Lit と htmx。サーバページは `@be-music/service-web-theme/server`（[AGENTS.md](../AGENTS.md) Web UI Rules）                                                                                                                          | 作者画面もこれに従う。§3.1                                                                                                                                                                                                                |
+| Bemuse             | Player（`@be-music/app-play`）は `index.json`、`assets/metadata.json`、`.bemuse` チャンクを読み、Cache Storage に保持する（[Bemuse 実装仕様](./bemuse-spec.ja.md)）                                                                 | Importer は既存実装を拡張する。§6                                                                                                                                                                                                         |
+| 外部URLの取得      | Player は `/__url-load-proxy`（`packages/worker-play/src/url-load-proxy.ts`）で CORS 非対応の Bemuse サーバ、`?music=`、難易度表を取得する                                                                                          | Registry は代理取得しない。Player の既存プロキシは変えない。§3.5・§6.4                                                                                                                                                                    |
+| 外部ソースの保存   | Bemuse サーバURL と難易度表URL は Options の設定ドキュメントにあり、アカウントで同期する（`packages/worker-play/src/player-settings.ts`）                                                                                           | 外部カタログURLも同じ設定ドキュメントに置く。Registry に別テーブルを作らない                                                                                                                                                              |
+| ラウドネス         | Player は自前の BS.1770 メーターで AUTO play のミックスを測る（[ADR 0045](./adr/0045-own-loudness-meter.ja.md)、[音量の正規化](./loudness-normalization.ja.md)）。ブラウザ専用                                                      | §5.3                                                                                                                                                                                                                                      |
+| アセット解決       | `resolveChartAsset` 等は `@be-music/player-browser` の collection 層、大文字小文字の索引は `@be-music/shared-utils`                                                                                                                 | Container と共有するため runtime-neutral なパッケージへ切り出す。§5.2                                                                                                                                                                     |
+| フォルダのドロップ | `@be-music/player-browser` の `dropEntries` が `webkitGetAsEntry()` を再帰走査する                                                                                                                                                  | 作者画面でも再利用する。§3.2                                                                                                                                                                                                              |
+
+## 1. 目的とスコープ
+
+BMS作者・差分作者・許諾を得た配信者が、WebブラウザのみでBMSを登録、検証、最適化、試遊、公開、更新、公開停止できるレジストリを提供する。一般ユーザーは検索、試聴、プレイ、許諾された原本のダウンロードができる。Bemuse Music Serverの読み込み・書き出しを実装し、既存BMS難易度表のMD5/SHA-256と、Scoreboardのchart fingerprintで譜面を解決できるようにする。譜面を参照するコース・段位認定・難易度表も登録・公開できる（§3.7）。
+
+### 1.1 非目標
+
+- ユーザー向けCLI、ネイティブアプリ、ローカルFFmpeg、手動ZIP解凍、手動ファイルホスティングを要求しない。
+- BMS譜面エディタ、Scoreboardそのものの再実装、IPFSノード運用、任意URLのサーバ側自動クロールはv1の必須要件ではない。
+- Editor（`edit.be-music.app`）からの直接公開はv1の対象外とする。v1のAPI・データモデルはこれを後から追加できる形にする。
+- すべてのBMS方言をBemuseで再現することは目標ではない。配信互換とゲーム判定互換を区別する。
+- DRMは実装しない。ブラウザで再生可能な素材の保存を完全に防ぐことはできない。
+
+### 1.2 採用する方針
+
+1. ネイティブマニフェストを正式な配信仕様とし、Bemuse互換ビューを派生生成する。
+2. オリジナル譜面のバイト列を変更しない。BMSハッシュと配信用アセットのハッシュを別管理する。
+3. 配信先はCloudflareのみ。Workersは制御系、R2はデータ、D1はメタデータ、Workflowsは長時間処理の調停、ContainersはネイティブFFmpeg等の重い処理を担当する。
+4. アップロード後の処理はサーバ側で完了させる。ブラウザ内FFmpegはプレビュー等の任意の最適化とし、必須にしない。
+5. 原本・派生物・公開権限・譜面の同一性を分離する。
+6. 作者画面・API・カタログは Registry（`registry.be-music.app`）、ユーザー素材の配信は `USER_CONTENT_ORIGIN` に分ける。アカウントとプロフィールは Accounts を正本とする。
+
+## 2. アーキテクチャ
+
+```mermaid
+flowchart TD
+  U[作者ブラウザ] --> UI[Registry 作者画面]
+  UI --> API[Registry Worker / API]
+  UI -->|認証済み分割アップロード| UP[Upload Worker]
+  UP --> Q[(R2 staging)]
+  API --> DB[(D1)]
+  API --> W[Cloudflare Workflows]
+  W --> C[Cloudflare Containers / native FFmpeg]
+  C -->|制限付き内部API・分割転送| Q
+  C -->|検証済み成果物| B[(R2 private blobs)]
+  W --> API
+  API -->|公開ポインタ切替| DB
+  P[Be-Music Play] --> API
+  P --> CDN[Delivery Worker]
+  BM[Bemuse Player] --> COMP[Bemuse catalog / manifest]
+  COMP --> CDN
+  CDN --> DB
+  CDN --> B
+  API --> COMP
+```
+
+| コンポーネント                      | 責務                                                                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| be-music.app（Dashboard・Accounts） | 既存。サインイン、OIDC issuer、公開プロフィールとavatarの正本。DashboardはRegistryの要約（glance）を表示する               |
+| registry.be-music.app               | 作者画面、管理者画面、公開ページ、API、検索、ハッシュ解決、カタログ、スキーマ配布                                          |
+| `USER_CONTENT_ORIGIN`               | Delivery Worker、公開リリースのファイル配信（R2は非公開）。`files.be-music.app`（preview は `files.preview.be-music.app`） |
+| play.be-music.app                   | 既存のBe-Music Play。native/Bemuse importer                                                                                |
+| D1                                  | 権限、リリース、ジョブ、ファイル参照、公開ポインタ、検索索引                                                               |
+| R2 staging                          | 未検証アップロード、ジョブ中間物。非公開                                                                                   |
+| R2 blobs                            | SHA-256をキーとする検証済みオブジェクト。非公開                                                                            |
+| Workflows                           | 再試行・状態復旧可能なジョブ調停。バイナリを状態に入れない                                                                 |
+| Containers                          | 解凍、解析、変換、検証、パック生成。ジョブ単位で隔離                                                                       |
+| Queues                              | 任意。カタログ再生成、GC、通知等のイベント処理。v1の主ジョブ調停はWorkflowsに一本化                                        |
+
+Cloudflare Workersのメモリ上限は128 MB。大きなファイルを `arrayBuffer()` / `formData()` で丸ごと保持しない。HTTPリクエストサイズはゾーン契約に依存するため、アプリ側で16 MiB単位のアップロードを標準化する。Containersの外向き通信にもリクエスト上限があるため、大きい成果物は同様に分割する。Workflowステップの実行制限を前提に、長い変換を単一HTTPリクエストや単一ステップで待ち続けない。
+
+[サービスと環境](./services.ja.md) §4 は「公開ファイルは public bucket、private と unlisted は署名URL」と書いている。本書は停止の即時性と参照検査のため、公開ファイルも非公開R2から Delivery Worker 経由で配信する。この変更はADRに記録し、services.md を更新する。
+
+Containersは有料リソースの利用を前提とする。実装時に対象アカウントの利用可能性、上限、課金を検証する。利用できない場合にWorkersへ無理にFFmpegを移植しない。ブラウザ前処理版への変更は別ADRとする。
+
+## 3. ブラウザUX
+
+### 3.1 画面一覧
+
+| 画面         | 機能                                                                     |
+| ------------ | ------------------------------------------------------------------------ |
+| 楽曲一覧     | 下書き、処理中、公開中、停止、失敗の一覧・検索                           |
+| 新規登録     | ZIP / フォルダ選択 / ドラッグ&ドロップ。既存楽曲への追加も可能           |
+| アップロード | 進捗、再試行、中断、再開、容量と制限表示                                 |
+| 解析結果     | 譜面一覧、BPM、モード、文字コード、欠落素材、警告、楽曲グループ分割      |
+| メタデータ   | タイトル、作者、ジャンル、タグ、クレジット、イベント、配布元、許諾       |
+| 配信設定     | 原本DL可否、native/Bemuse公開可否、プレビュー、BGA、変換設定             |
+| 試遊         | 既存プレイヤーで全譜面をプレビュー。Bemuse互換の可否と理由を表示         |
+| 公開確認     | 公開範囲、容量、許諾、変更差分、確認操作                                 |
+| 公開後       | プレイURL、Bemuse URL、マニフェストURL、MD5/SHA-256、更新・停止          |
+| 管理者       | 通報、審査、停止、再処理、監査、容量・ジョブ制限                         |
+| コース       | 段位認定・コースの作成、譜面の検索と並べ替え、制約・トロフィー、書き出し |
+| 難易度表     | 難易度表の作成、レベルごとの譜面の追加、共同編集、公開履歴               |
+
+画面は Registry のサーバページとして Lit と htmx で作り、`@be-music/service-web-theme/server` で描画する（[AGENTS.md](../AGENTS.md) Web UI Rules）。試遊は `@be-music/player-ui` のプレイヤーコンポーネントを使う。Dashboard（`be-music.app`）は各サービスの要約（glance）を一覧する場所とする。Registry については、サインイン中のアカウントの要約（処理中の下書き、失敗したジョブ、公開中の件数、未対応の通報、更新のある購読）を表示し、Registry の該当画面へリンクする。要約は Registry が `GET /v1/me/summary` で返す。Registry が応答しないときも Dashboard は表示を続ける。登録・編集の操作は Dashboard に置かない。
+
+```mermaid
+flowchart LR
+  A[ログイン] --> B[ZIPまたはフォルダ]
+  B --> C[分割アップロード]
+  C --> D[サーバ解析]
+  D --> E[情報編集・警告修正]
+  E --> F[配信データ生成]
+  F --> G[試聴・試遊]
+  G --> H[許諾確認・公開]
+  H --> I[URL共有]
+  I --> J[更新・停止]
+  D -->|修正必要| E
+  F -->|失敗| E
+```
+
+### 3.2 入力方法と再開
+
+- ZIP（必須）とフォルダ選択（必須、ブラウザ対応時）、ファイル複数選択をサポートする。RAR/7z/LZHは将来対応。未対応アーカイブをブラウザで明示する。
+- フォルダ選択は `webkitdirectory` と `File.webkitRelativePath` をfeature detectする。ドロップは `webkitGetAsEntry()` を使い、`readEntries()` が空になるまで再帰走査する（`@be-music/player-browser` の `dropEntries` を再利用する。共有のため必要ならブラウザ用の共有モジュールへ移す）。相対パスを保持して個別アップロード（§5.1）。File System Access APIを必須にしない。通常のZIP入力を常に残す。
+- アップロードセッションID、パート番号、ETagをIndexedDBに保存する。再訪時にサーバの状態を照合し、不足部分のみ再送する。ファイルの再選択が必要な場合は明示し、サイズとハッシュ等で照合する。
+- Chrome/Edge、Safari、Firefoxの最新安定版デスクトップを対象とする。iOS/AndroidはZIPアップロードを最低限の目標とし、フォルダ選択の非対応を明示する。試験済みバージョンを記録する。
+- アップロード完了後はタブを閉じても解析・変換を継続する。アップロード途中のタブ終了時にバックグラウンド転送を保証しない。
+- ポーリングを標準とし、SSEは任意。進捗は実測した処理済み項目数に基づく。計算できないときは不定進捗を表示する。
+- 対応ブラウザで追加ソフトの導入を要求しない。エラーは日本語/英語のi18nキーと機械可読コードを用意する。Lit が描画する文言はバインディング経由でローカライズする。
+
+### 3.3 権限と公開範囲
+
+下書きは所有者・権限を付与された編集者・管理者のみ閲覧可。試遊用ファイルは認証必須、短命セッションで配信し `Cache-Control: private, no-store`。Bemuse本体での試遊は公開後に行う（第三者サイトへ下書きの署名URLを渡さない）。公開範囲は `public`（検索可能）、`unlisted`（URLでアクセス、検索非掲載）、`private`（未公開）。unlistedはアクセス制御ではない。
+
+### 3.4 登録主体・コンピレーション・共同管理（規範）
+
+| 用語                           | 定義                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Be-Music Account               | 認証主体。Accounts（OIDC issuer）が管理し、Registry は OIDC の `sub` で参照する。購読・プレイ履歴を所有する                                                                                                                                                                                                                            |
+| Artist                         | Accountと1:1の作家名義。アカウントには不変IDのArtistを1つだけ割り当てる（初回作成時に自動作成または冪等に遅延作成）。表示名・handle・avatar は Accounts の公開プロフィールの射影であり、Registry は編集しない（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。Registry が持つのは作家紹介文・外部リンク等の Registry 固有の項目だけ |
+| Organization                   | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                     |
+| Publisher                      | ArtistまたはOrganizationの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                            |
+| Track / Distribution / Release | 楽曲（音楽作品） / 個別BMSの配布単位 / その不変配信版                                                                                                                                                                                                                                                                                  |
+| Compilation                    | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。ArtistまたはOrganizationが管理する。BMSのファイル配布単位ではない。npmパッケージ、Bemuseのasset package、BMS Package Manifestと区別するため「Package」とは呼ばない                                                                                                           |
+| Subscription                   | Playerに追加した購読対象。発行権限や購入権限とは無関係                                                                                                                                                                                                                                                                                 |
+
+```mermaid
+erDiagram
+  ACCOUNT ||--|| ARTIST : has
+  ACCOUNT ||--o{ ORGANIZATION_MEMBER : joins
+  ORGANIZATION ||--o{ ORGANIZATION_MEMBER : has
+  PUBLISHER ||--o{ TRACK : owns
+  PUBLISHER ||--o{ DISTRIBUTION : owns
+  PUBLISHER ||--o{ COMPILATION : owns
+  TRACK ||--o{ DISTRIBUTION : has
+  DISTRIBUTION ||--o{ RELEASE : versions
+  COMPILATION ||--o{ COMPILATION_EDITION : versions
+  COMPILATION_EDITION ||--o{ COMPILATION_ENTRY : contains
+  RELEASE ||--o{ COMPILATION_ENTRY : referenced_by
+  ACCOUNT ||--o{ SUBSCRIPTION : follows
+```
+
+PublisherはArtistとOrganizationの排他的な共通ID。Artist IDとAccountの `sub` の値が同じである必要はない。表示名・スラッグ変更でIDや購読を変更しない。譜面の `#ARTIST` / `#SUBARTIST` / credits はクレジットであり所有権やArtistページへの自動紐付けに使わない。Organization名義で公開した曲はOrganizationのカタログに入り、メンバー全員のArtistカタログへは自動転載しない。本人名義での公開も許諾の範囲内で選択できる。
+
+Trackは最初に登録したPublisherが所有する。別のPublisherが差分（外部差分）のDistributionを既存のTrackに関連付ける方式は、Trackの所有Publisher（owner/adminまたはArtist本人）がTrackごとに選ぶ。`approval`（既定値）は所有者の承認後に関連付け、`open` は申請と同時に関連付ける。どちらの方式でも、所有者は後から関連付けを外せる。承認されない差分や外された差分は、差分作者のPublisherが所有する別のTrackとして残り、関連は表示上のリンクにとどめる。関連付けはDistributionの公開権・停止権を移さない。
+
+Registryの作者画面に発行主体の切替（Personal Artist / 所属Organization）、メンバー招待・脱退・権限変更、Compilation管理を設ける。BMSのアップロード時にPublisherを確定する。Organizationに直接登録する場合もCompilationは必須ではない。Compilationには既存の公開Releaseを追加でき、新規BMS登録後に追加してもよい。同じReleaseを複数Compilationから参照し、ファイルを複製しない。別Publisherの公開ReleaseをCompilationに収録する場合は、配信者が明示的に許可した収録範囲（全公開Compilationまたは特定Compilationへのgrant）を確認する。Compilationへの追加は再ホスト・楽曲編集・公開停止権を与えない。許諾の撤回時は収録を非表示にする。
+
+| 操作                                              | Artist本人 | Org owner | Org admin | Org editor |
+| ------------------------------------------------- | ---------- | --------- | --------- | ---------- |
+| 所有主体のRegistry固有プロフィール・設定編集      | 可         | 可        | 可        | 不可       |
+| BMS下書き作成・アップロード・試遊                 | 可         | 可        | 可        | 可         |
+| BMS公開・更新版公開・停止                         | 可         | 可        | 可        | 不可       |
+| 他Publisherの差分の関連付け方式の設定・承認・解除 | 可         | 可        | 可        | 不可       |
+| Compilation作成・収録編集・並べ替え               | 可         | 可        | 可        | 可         |
+| Compilation公開・停止                             | 可         | 可        | 可        | 不可       |
+| メンバー招待・editor管理                          | —          | 可        | 可        | 不可       |
+| admin/ownerの変更・Organization削除               | —          | 可        | 不可      | 不可       |
+
+最後のownerの脱退・降格は拒否。招待は期限付き・対象Account限定・本人承認。権限は全APIで現在の所属を照合し、退会・降格後は発行済み操作権を取り消す。Organization所有のBMS/Compilationは登録担当者の退会で消えない。個人Artistの所有物はチーム加入だけでは移管されない。v1は所有主体の移管を管理者審査の対象とし、自動移管しない。操作主体Account（`sub`）と発行主体Publisherを監査に保存。Compilation共同管理はOrganizationの権限を利用し、個人所有Compilationに直接コラボレーターを招待する機能はv1対象外。Accountsでアカウントが削除・統合された場合（guestの統合を含む）の扱いはAccountsの通知方式に合わせてADRで決める。
+
+Compilation Editionは公開時の順序付きRelease参照と選択譜面を固定する。編集はdraft、新版公開は新しいEdition。Compilationの購読は最新公開Editionを追従し、個々のReleaseの更新は自動置換しない（作品集の再現性）。旧版の公開停止・許諾撤回は固定Editionより優先し、該当曲は利用不可表示にする。収録許可を得ていないunlisted/private曲はv1では公開Compilationに追加できない。Compilationの停止・削除は個々のReleaseの公開権に影響しない。Compilationは入れ子にしない。
+
+### 3.5 Playerのライブラリ登録と購読（規範）
+
+Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/organizations/{slug}`、`/compilations/{slug}`、`/tracks/{id}`）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
+
+```text
+https://play.be-music.app/library/add?type=artist&id={uuid}
+https://play.be-music.app/library/add?type=organization&id={uuid}
+https://play.be-music.app/library/add?type=compilation&id={uuid}
+https://play.be-music.app/library/add?type=track&id={uuid}
+https://play.be-music.app/library/add?type=course&id={uuid}
+https://play.be-music.app/library/add?type=table&id={uuid}
+https://play.be-music.app/library/add?type=external&url={encodedHttpsUrl}
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Player
+  participant A as Registry API
+  participant D as Registry D1
+  participant R as Delivery Worker
+  U->>P: Add link / Search / Paste URL
+  P->>A: Resolve target (read only)
+  A-->>P: Display metadata and availability
+  U->>P: Confirm Follow/Add
+  Note over P,A: Sign in if necessary; restore pending intent
+  P->>A: PUT subscription (access token)
+  A->>D: Insert or return existing subscription
+  A-->>P: Subscription + catalog reference
+  P->>A: GET catalog (ETag)
+  A-->>P: Entries and release references
+  U->>P: Select chart and play
+  P->>A: Resolve release manifest
+  P->>R: Fetch selected assets
+```
+
+- GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開試遊を継続できるが、永続購読にはAccount（guest を含む）を使う（v1の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
+- Artist購読は本人名義の検索可能な公開Distributionの最新Release、Organization購読はチーム名義の同等Release、Track購読は当該Trackの公開Distributionの最新Release、Compilation購読は最新Editionの固定収録を表示する。チームメンバーの個人曲は自動的に含めない。Compilationに含まれる外部Artistを自動フォローしない。
+- Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じRelease/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属Artist/Organization/Compilationをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはReleaseが異なるものは自動統合しない。作品集の固定旧版とArtistの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
+- 購読直後・Player起動時・foreground復帰時・手動Refresh時に再検証し、プレイ中はリストや譜面を差し替えない。初期は表示中60秒間隔（設定値）でも変更を検知する。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。新規追加、更新、利用不可を表示する。オフライン時は前回取得時刻とstale状態を表示し、停止状態を確認できないキャッシュを新規オンライン配信と扱わない。
+- カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
+- 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定origin/パスからIDを解決する。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
+- 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
+- Playerの試遊と「Play now」は購読不要。Artist/Organization/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
+
+### 3.6 カタログ仕様（BMS Library Catalog v1.0.0）
+
+BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/1.0.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
+
+```ts
+interface BMSLibraryCatalogV1 {
+  schemaVersion: '1.0.0';
+  issuer: string; // HTTPS origin
+  target: { type: 'artist' | 'organization' | 'compilation' | 'track'; id: UUID; name: string };
+  revision: number;
+  editionId?: UUID; // compilation only
+  updatedAt: DateTime;
+  entries: {
+    trackId: UUID;
+    distributionId: UUID;
+    releaseId: UUID;
+    manifestURL: URI;
+    manifestDigest: SHA256;
+    title: string;
+    artist: string;
+    publisher: { id: UUID; kind: 'artist' | 'organization'; name: string };
+    chartIds?: UUID[]; // omit = all published charts
+    position?: number; // compilation order
+  }[];
+  nextCursor?: string; // omitted if final page
+}
+```
+
+カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Compilationでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
+
+### 3.7 コース・段位認定・難易度表（規範）
+
+Registry は譜面の配信に加えて、譜面を参照するリストを登録・公開できる。どれも譜面を chart fingerprint とファイルハッシュで参照するだけで、音源や譜面ファイルを複製しない。Registry にない譜面（外部で配布されている譜面）も参照できる。
+
+| 種類             | 内容                                                                                                 | 既存の形式との対応                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Course           | 複数の譜面を順に遊ぶコース。kind は `grade`（段位認定）、`expert`、`nonstop`。制約とトロフィーを持つ | `CourseDefinition`（`@be-music/player-engine/course`）。書き出しは beatoraja の `course/*.json`、LR2 の `.lr2crs`、難易度表 header の `course` |
+| 段位認定         | `kind: 'grade'` の Course。別の型は作らない                                                          | 同上                                                                                                                                           |
+| Difficulty table | 譜面にレベルを付けた一覧と、それに付属するコース                                                     | 難易度表の事実上の標準形式（HTML の `<meta name="bmstable">`、`header.json`、`data.json`）。beatoraja と Be-Music Play が URL から読める       |
+
+- **所有と編集:** Publisher（Artist または Organization）が所有し、§3.4 の権限表の Compilation の行に従う。難易度表は多人数で保守することが多いため、Organization の editor が下書きを編集し、admin 以上が公開する。
+- **識別:** Course の stage は chart fingerprint を必須とし、外部ツール向けに sha256 / md5 も持つ。外部の譜面の chart fingerprint は、Registry の chart_revisions、次に Scoreboard のファイルハッシュの別名（`chartAlias`）から引く。公開時に course fingerprint（`bmcourse0:…`、Scoreboard と同じ `computeCourseFingerprint`）を計算して保持し、Scoreboard と同じランキングを共有する。chart fingerprint を引けない stage があるコースは下書きのまま公開できない。
+- **版:** Course は公開ごとに不変の revision を作る。譜面や制約が変わると course fingerprint も変わる。難易度表は継続的に更新されるため、公開URL は最新版を返し、各公開を revision として履歴に残して差分を表示できるようにする。
+- **段位:** Player の段位（dan rank）は従来どおりコース名から判定するローカルの記録である（[コースと段位認定](./course.ja.md)）。Registry に登録された段位認定コースであることは、公式な認定を意味しない。公式な認定の扱いは将来の ADR とする。
+- **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開 Release を参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みの Release は掲載しない。停止は表の再生成で反映する。
+- **権利:** コースと難易度表は譜面を参照するだけで、配信許諾を与えない。外部 URL は利用者の入力であり、Registry はそれを取得しない（v1 ではリンク切れの検出もしない）。
+- **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
+- **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player の既存のコース一覧に取り込む。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
+
+## 4. BMS Package Manifest Specification v1.0.0
+
+### 4.1 基本原則
+
+一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v1では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
+
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v1 readerは1.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/1.0.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema`。Draft 2020-12 を出力できない場合は生成後に変換するか、ADRで方式を決める）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+
+型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージ名は [AGENTS.md](../AGENTS.md) の命名規則と既存の接頭辞（`chart-*`、`service-*`、`app-*`、`worker-*`）に合わせてADRで決める。
+
+### 4.2 識別子とハッシュ
+
+| 項目                                           | 規則                                                                                                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| trackId / distributionId / chartId / releaseId | UUID v7（小文字、ハイフン付き）、レジストリ内で永続。外部発行者と合わせて識別。既存サービスは `crypto.randomUUID()`（v4）なので、v7 の生成器を共有パッケージに置く                                                    |
+| revision                                       | distributionごとの正整数、1から単調増加。失敗等で欠番可、再利用不可                                                                                                                                                   |
+| sha256                                         | 64文字小文字16進、元バイト列または当該blobのバイト列のSHA-256                                                                                                                                                         |
+| md5                                            | 32文字小文字16進、原本譜面に限り互換検索用。整合性や認可に使わない                                                                                                                                                    |
+| chartFingerprint                               | Be-Music Fingerprint の chart fingerprint（`bmfp0:…`、[Be-Music Fingerprint 仕様](./fingerprint-spec.ja.md)）。Scoreboard・コース・replay と同じキー。原本譜面とファイル拡張子から `@be-music/chart-model` で計算する |
+| manifestDigest                                 | RFC 8785 JCSで正規化したmanifestのUTF-8バイト列のSHA-256。manifest自身に含めずAPI・ETagで提供                                                                                                                         |
+
+譜面の改行・BOM・文字コード・空白・ファイル内容はハッシュ計算前に変更しない。同一譜面原本でも使用素材が違えばプレイ体験は同一とは限らない。ファイルハッシュは「同じファイル」、chart fingerprint は「同じに遊べる譜面」を表し、互いに代用しない。Scoreboard へは既存どおり chart fingerprint・play fingerprint とファイルの SHA-256/MD5 を送る。それに加え、ネイティブ履歴はreleaseId、manifestDigest、chartId、profileIdを保持する。RANDOM の結果・パーサ/判定のバージョンは既存の replay がすでに記録している。
+
+### 4.3 型定義（規範的データモデル）
+
+以下の型と制約をJSON Schemaへ落とし込む。スキーマだけでは表現できない参照整合性は独立validatorで検査する。`?`は省略可、`null`は明示的な型指定がある場合のみ許容。配列順序は意味のある箇所以外は発行者が安定化する。識別子とJSONキーの大文字小文字は [AGENTS.md](../AGENTS.md) の Naming Rules に従う（`manifestURL`、`licenseURL`）。
+
+```ts
+type UUID = string;
+type SHA256 = string;
+type MD5 = string;
+type ChartFingerprint = string; // 'bmfp0:' + digest
+type DateTime = string; // RFC3339 UTC
+// URLはマニフェストURL基準の相対URI、またはHTTPS絶対URL
+type URI = string;
+
+// @be-music/chart-model の PlayModeLayoutId と同じ値
+type Mode = '5' | '7' | '9-pms' | '9-bme' | '10' | '14' | '24' | '48' | `generic-${number}`;
+// 原本ファイルの形式。.n2s は .pms を包むコンテナ（ADR 0042）、.lrx は独自形式（ADR 0043）
+type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'lrx' | 'n2s';
+type FileRole = 'chart' | 'audio' | 'image' | 'video' | 'readme' | 'other';
+interface BlobDescriptor {
+  sha256: SHA256;
+  size: number; // nonnegative safe integer; bytes
+  mediaType: string;
+  url: URI;
+}
+interface SourceFile {
+  path: string; // distribution-root relative, not a URL
+  role: FileRole;
+  sha256: SHA256;
+  size: number;
+  mediaType: string;
+  url?: URI; // 原本の配信を許諾したときだけ。role=chart の参照先には常に必須（§4.4）
+}
+interface Chart {
+  chartId: UUID;
+  format: ChartFormat;
+  sourcePath: string; // exactly one sourceFiles entry with role=chart
+  sha256: SHA256; // must equal source file sha256
+  md5: MD5;
+  chartFingerprint: ChartFingerprint;
+  encoding: string; // decoder label e.g. shift_jis, utf-8; bmson=utf-8
+  mode: Mode;
+  title: string;
+  subtitle?: string;
+  artist?: string;
+  subartists?: string[];
+  difficulty?: number; // raw declared value, no forced interpretation
+  level?: number; // finite, >=0
+  bpm?: { initial: number; min: number; max: number };
+  durationMs?: number;
+  noteCount?: { value: number; algorithm: string };
+  features: string[]; // e.g. random, stop, scroll, lnobj, event-bga
+  requiredCapabilities: string[];
+  assetRefs: string[]; // logical source paths, union of supported branches
+  resolutionComplete: boolean;
+}
+interface Credit {
+  name: string;
+  role: 'music' | 'chart' | 'bga' | 'artwork' | 'vocal' | 'other';
+  url?: URI;
+}
+interface Rights {
+  // Publication requires confirmed grants for each enabled use.
+  licenseExpression?: string; // SPDX expression if applicable
+  licenseURL?: URI;
+  attribution?: string;
+  webPlayback: boolean;
+  originalDownload: boolean;
+  derivatives: boolean;
+  bemuseDistribution: boolean;
+}
+interface BundleSlice {
+  bundleId: string;
+  offset: number; // absolute byte offset in the complete bundle
+  length: number;
+  sha256: SHA256; // hash of slice bytes
+  mediaType: string;
+}
+// 一つの論理パスは単独blobかバンドル内の範囲のどちらか一方で表す
+type AssetMapping = { sourcePath: string } & (
+  | { blob: BlobDescriptor; bundleSlice?: never }
+  | { bundleSlice: BundleSlice; blob?: never }
+);
+interface Profile {
+  id: string; // unique, lower-case slug, e.g. native-original, native-web
+  kind: 'original' | 'optimized';
+  chartIds: UUID[];
+  requiredCapabilities: string[];
+  assets: AssetMapping[];
+  bundles?: { id: string; blob: BlobDescriptor }[];
+  conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
+}
+interface Presentation {
+  preview?: BlobDescriptor;
+  artwork?: BlobDescriptor;
+  banner?: BlobDescriptor;
+  readmePath?: string;
+  // 測定値だけを載せる。適用するゲインは再生側のポリシー（docs/loudness-normalization.md）が決める
+  loudness?: {
+    integratedLufs: number;
+    truePeakDbtp: number;
+    algorithm: string; // 測定器とミックスの版。Player の測定器と一致するときだけ Player が使う（§5.3）
+    referenceChartId: UUID;
+  };
+}
+interface BMSPackageManifestV1 {
+  $schema?: URI;
+  schemaVersion: string; // 1.x.y
+  issuer: URI; // HTTPS origin (no path/query/fragment)
+  distributionId: UUID;
+  trackId: UUID;
+  releaseId: UUID;
+  revision: number;
+  publishedAt: DateTime;
+  publisher: { id: UUID; kind: 'artist' | 'organization'; name: string }; // 発行時点の名義のスナップショット
+  track: {
+    title: string;
+    artist: string;
+    genre?: string;
+    description?: string;
+    tags?: string[];
+    credits: Credit[];
+    links?: { label: string; url: URI }[];
+  };
+  rights: Rights;
+  sourceFiles: SourceFile[];
+  charts: Chart[];
+  profiles: Profile[];
+  presentation?: Presentation;
+  distributions?: {
+    originalArchive?: BlobDescriptor;
+    bemuse?: { manifestURL: URI; chartIds: UUID[] };
+    ipfs?: { cid: string }; // optional; do not invent CID from SHA-256 alone
+  };
+  extensions?: Record<string, unknown>; // reverse-DNS namespace
+}
+```
+
+### 4.4 制約・参照・公開manifest
+
+- `sourceFiles`には当該公開プロファイルから参照可能な原本を載せる。公開されない原本（変換前の素材等）は別の内部source inventoryに保持する。最適化プロファイルだけを公開する場合でも、チャート原本は配信用に公開し、そのMD5/SHA-256とchart fingerprintを保持する。
+- `SourceFile.url` は原本アクセスを許諾したときだけ含める。`Chart.sourcePath` が指すエントリには常に必須。アセット論理パスはURLなしのsource entryも参照可。非公開原本のパス・ダイジェスト自体も秘匿が必要な場合は登録を拒否するか別の将来仕様で扱う。
+- `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
+- `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材のままWeb再生できる場合だけ公開できる。`originalDownload=false` かつ `derivatives=false` のとき、原本プロファイルも最適化プロファイルも作れないため、譜面だけで遊べる場合を除きv1では公開できない。作者画面で理由と、どちらかの許諾を加える選択肢を示す。
+- `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
+- `sourceFiles.path` はUTF-8 NFC、`/` 区切り、相対パス。空要素、`.`、`..`、バックスラッシュ、NUL/制御文字、絶対パス、ドライブレター、URL形式を拒否。パス長はUTF-8 1024 bytes以下。ZIPの原ファイル名のバイト列・デコード判断は内部inventoryに保存。原本アーカイブは変更しない。
+- パスはケースセンシティブ。一意であること。NFCまたはcase-foldで衝突する場合は自動上書きせずユーザーに修正を求める。大文字小文字・拡張子の代替解決は既存プレイヤーの規則（§5.2）を共有し、結果を確定記録する。
+- URIはHTTPクライアントのURL resolverに従い、マニフェスト基準の相対URLまたはHTTPSのみ許可。`data:`, `file:`, `javascript:`, credentials入りURLは禁止。パスとURLを混同せずセグメント単位でエンコードする。自サービス発行のmanifestのファイルURLは当該release専用のDelivery Workerパスに限定する。
+- chartIds、profileIds、bundleIds、source pathsは該当範囲内で一意。Chart.sha256とSourceFile.sha256が一致。chartFingerprint は原本から再計算した値と一致。profileのchartIdsはchartsの部分集合。assetsはsourceFiles内のパスのみ参照。チャートに必要な全アセットが各profileで解決できること（BGAなしprofileは明示的capability/制約が必要）。bundle sliceの範囲は `0 <= offset`, `0 < length`, `offset+length <= bundle.size`。ハッシュは実バイト列と一致。
+- `resolutionComplete=false` の譜面は公開用profileの対象にしない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
+- サイズ、時間、オフセットは非負の安全整数、BPMは有限正数、loudness の値は有限数。NaN/Infinity禁止。JSON重複キー拒否。最大manifest 8 MiB（初期設定）。文字列や配列の個別上限をJSON Schemaへ記述する。
+- `requiredCapabilities` は実装が意味を定義した文字列のみ生成する。v1初期候補: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`。capability辞書を仕様リポジトリで公開し、未知の必須値を拒否する。プレイヤーは対応profileを選び、非対応理由を表示する。
+- `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とCompilation収録許諾（可変）はRegistry APIで解決する。収録許諾は不変manifestの権利スナップショットと分離する。
+
+### 4.5 配信プロファイルとバンドル
+
+`native-original` は許諾時のみ提供。`native-web` はブラウザ再生向けの最適化profile。音声は個別のblob、または任意のバンドルとして提供する。v1のネイティブ配信用バンドルは単純連結（ヘッダーなし、offsetはファイル先頭からの絶対位置）。範囲取得または全体取得に対応し、slice SHA-256で照合する。MVPは個別blobでも可だが多数の小ファイルで計測し、必要ならバンドル生成を優先する。Bemuse互換バンドルは別形式（`.bemuse`、§6.3）とする。
+
+ファイル名を置換するために原本BMSを書き換えない。プレイヤーのresolverが論理パス→変換済み素材を解決する。変換済みBMSが互換用途に必要な場合のみ派生譜面として別ハッシュを付与する。
+
+### 4.6 URL例
+
+```text
+https://registry.be-music.app/v1/distributions/{distributionId}/releases/{revision}/manifest
+https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/files/{sha256}
+https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
+```
+
+`{USER_CONTENT_ORIGIN}` は公式の環境では `files.be-music.app`（preview は `files.preview.be-music.app`）。セルフホストでは設定で変えられる（[サービスと環境](./services.ja.md) §5）。公開ポインタ（latest）は可変、revision manifestは不変。ただし公開停止時はアクセス拒否。永続的にアクセス可能という意味でのimmutableではない。
+
+## 5. 登録・変換パイプライン
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as Registry API
+  participant R as R2
+  participant W as Workflow
+  participant C as Container
+  participant D as D1
+  B->>A: create draft + upload session
+  loop 16 MiB parts
+    B->>A: upload part (stream)
+    A->>R: uploadPart
+    A-->>B: ETag
+  end
+  B->>A: complete upload
+  A->>R: complete multipart + HEAD
+  B->>A: commit inventory
+  A->>D: state=UPLOADED + job/outbox
+  A->>W: start or reconcile job
+  W->>C: start scan (idempotent job id)
+  C->>R: read staging via scoped internal API
+  C->>C: extract, hash, parse, validate
+  C->>R: verified inventory + report
+  W->>D: SCANNED / NEEDS_FIX
+  B->>A: edit metadata + prepare
+  A->>W: start preparation job
+  W->>C: convert, package, verify
+  C->>R: immutable blobs + manifests
+  W->>D: READY
+  B->>A: preview + publish
+  A->>D: atomic public pointer switch
+  A-->>B: public URLs
+```
+
+### 5.1 アップロード
+
+MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパートをstreamで渡す。パート番号・長さ・セッション所有者・有効期限・quotaを検査する。最終パート以外16 MiB固定（R2の最小5 MiBを満たす）。セッションにuploadIdとR2 keyを保存し、クライアントが任意keyを指定できないようにする。ETagは転送管理用でありSHA-256ではない。完了時に全パート・総サイズを照合し、サーバ側でSHA-256を計算する。
+
+初期は認証済みUpload Worker経由を採用する。直接R2へのpresigned PUT/UploadPartは負荷計測後に採用可。署名URLを使うなら短命、固定key/part、CORSの正確なorigin、完了後の検証・quotaを必須とし、長期R2 credentialをブラウザへ渡さない。
+
+フォルダ入力の標準は相対パス付きファイルinventoryとファイル単位のアップロード（小ファイルはstream PUT、大ファイルはmultipart）。各ファイルのsessionをdraftに紐付け、全件完了後にinventoryを確定してscanを開始する。オプションとしてWeb Worker/OPFSによるストリーミングZIP生成を認めるが必須としない。巨大なBlobを丸ごとメモリに保持しない。元ファイルのバイト列は保持し、生成ZIPは「作者提供の原本ZIP」と区別する。
+
+### 5.2 検証・解析
+
+- アーカイブを安全に展開する。パス・リンク・容量・圧縮率・ネストをチェック。ファイル型は拡張子だけでなくmagic bytesと実際のdecoderで検証する。
+- BMS/BME/BML/PMS/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
+- 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。共通フォルダprefixを除く場合はパス参照を検証する。
+- BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`、Container では `node-file` アダプタ）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
+- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。現在の規則は `@be-music/player-browser` の collection 層（`resolveChartAsset`、`resolveChartAudioAssetCandidates` 等）と `@be-music/shared-utils` にある。ブラウザ層の関数は Container から呼べないため、DOM に依存しない部分を runtime-neutral なパッケージへ切り出し、Player と Container が同じ実装を使う（[AGENTS.md](../AGENTS.md) Layering rules。切り出したファイルは `runtimeNeutralSources` に加える）。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。
+
+### 5.3 メディア変換
+
+| 対象         | 初期方針（測定後に調整可）                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| Nativeキー音 | 原本許諾時は原本、最適化時はOpusまたは互換性の高い音声profile。非対応ブラウザ用fallbackを用意 |
+| Bemuseキー音 | Ogg Vorbis。オリジナル参照名と`.ogg`代替解決の挙動をBemuseで確認                              |
+| 画像         | WebPまたはPNG（透過保持）、Bemuse向けは実機で対応を確認                                       |
+| 動画         | H.264/MP4またはVP8/VP9 WebM。BGAは映像のみを原則とし、同期情報を保持                          |
+| Preview      | 30秒を初期値とし、開始位置調整・試聴可能。既存プレビューを優先し、なければ許諾のもと生成      |
+| ラウドネス   | 任意。Player と同じ測定器・ミックスで測れる場合だけ `presentation.loudness` に載せる（下記）  |
+
+音声素材を個別に正規化しない。キー音の音量バランス、先頭無音、長さ、サンプル位置、BMSONの音声切り出し、ループ等を維持する。codec delay/paddingやサンプルレート変換によるズレをfixtureで測定する。素材の最適化で再現性が失われる場合は原本profileまたはlossless fallbackを用意し、無理に変換しない。
+
+ラウドネスの測定は Player が担う。Player は再生前に AUTO play のミックスを OfflineAudioContext で描画し、自前の BS.1770 メーター（`runtime/loudness-meter.ts`、[ADR 0045](./adr/0045-own-loudness-meter.ja.md)）で integrated loudness と true peak を測り、目標 −18 LUFS・true peak 上限・最大ブーストからゲインを決める（[音量の正規化](./loudness-normalization.ja.md)）。この測定器はブラウザ専用であり、Container の FFmpeg `ebur128` で測った値とは一致しない。
+
+そのため v1 の Registry は次のとおりとする。
+
+- Registry はゲインを決めない。載せるのは測定値（integrated loudness、true peak）だけで、ゲインは再生側のポリシーで決める。
+- `presentation.loudness` は省略可能。Player と同じ描画（`@be-music/chart-audio-renderer` 等の Node 版ミックス）と同じメーターを Container で動かせ、同じ fixture で Player と許容差内に一致することをテストで示せた場合だけ載せる。`algorithm` にメーターとミックスの版を書く。
+- Player は `algorithm` が自分の測定器と一致するときだけ値を使い、そうでなければ従来どおり自分で測る。
+- Bemuse 書き出しの `replaygain` は Bemuse の再生式（音量 `10^((gain + 4) / 20)`、[Bemuse 実装仕様](./bemuse-spec.ja.md)）で解釈される。Bemuse の公式ツールがどの基準でこの値を出すかを確認してから算出方法を決める（§13 の未確定事項）。決まるまでは省略する。
+- 解析不能は省略と理由表示。音声変換の成功だけでBGA互換を主張しない。
+
+### 5.4 ジョブ実行と再試行
+
+- Workflowはscan、prepare、catalog refreshなどを独立jobとして開始。jobIdをinstance IDと関連付ける。巨大データはR2で渡す。
+- Containerへ短いstart/status/cancel RPCを発行。処理はcheckpoint単位で再実行可能にする。ジョブ状態をD1/R2に永続化し、Containerのローカルディスクやプロセスを唯一の状態保管場所にしない。
+- Container停止・timeout後は新規インスタンスで未完了工程を再実行する。最大再試行3回（指数backoff）、入力不正等は再試行しない。cancelは最終公開CASにも反映。
+- ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
+- D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
+
+## 6. Bemuse Music Server互換
+
+### 6.1 互換範囲
+
+Importer: Player（`@be-music/app-play`）はすでに `index.json` の `songs[]`、`assets/metadata.json`、`.bemuse` チャンクを読み、Cache Storage に保持している（[Bemuse 実装仕様](./bemuse-spec.ja.md)、`bemuse-server.ts`、`services/bemuse-servers.ts`）。v1 ではこれを拡張し、単曲 `bemuse-song.json` の入力など [Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリストの未完了項目を埋める。新しい Importer を別に作らない。Exporter: 自サービスの公開リリースから同形式を生成する。Bemuseの現行Song Workshop方式を優先。legacy Music Serverの既定ファイル配置はfixtureで確認後に追加する。未知フィールドを無視しつつ、必須フィールド・URL・サイズ・ハッシュを検証する。
+
+公式カタログは楽曲メタデータと譜面一覧を展開した `songs` 配列を持つ。`path` は楽曲のベースURLとして取り扱う。単曲manifestは実際のmanifest URLを基準に相対URLを解決する。`path` とmanifest URLの優先順位やlegacy既定パスはBemuse本体の対象commitで確認し、fixtureに固定する。
+
+Bemuse公式文書では通常BGA、#RANK、#TOTAL等に制限がある。5K/7K等の確認済みモードだけを公開対象とし、DP/PMS/特殊LN/bmson/LRX等は実機テストで対応を確認するまで自動的に互換扱いしない。混在distributionでは対応譜面だけをBemuseへ出す。非対応理由を作者に表示する。
+
+### 6.2 配信構造
+
+```text
+registry.be-music.app/bemuse/index.json
+registry.be-music.app/bemuse/artists/{id}/index.json
+registry.be-music.app/bemuse/organizations/{id}/index.json
+registry.be-music.app/bemuse/compilations/{id}/index.json
+{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/
+  bemuse-song.json
+  charts/...
+  assets/metadata.json
+  assets/ogg.0.{md5-8}.bemuse
+  _bemuse_preview.mp3
+  bga.webm
+  README.md
+```
+
+チャンク名は公式 packer と同じ `<group>.<seq>.<payload MD5 先頭8桁>.bemuse`、asset index は既定の `assets/metadata.json` に置き、`bemusepack_url` を省略しても読めるようにする。preview は既定名 `_bemuse_preview.mp3` に置くか `preview_url` で指す。カタログJSONは `registry.be-music.app`、ファイルは `USER_CONTENT_ORIGIN` から配信する。
+
+`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。Artist・Organization別は当該発行主体の最新公開互換Release、Compilation別は最新Editionの収録Release（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Compilation Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLのみ。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
+
+```json
+{
+  "songOfTheDayEnabled": false,
+  "songs": [
+    {
+      "id": "example-distribution",
+      "path": "https://files.be-music.app/releases/EXAMPLE/bemuse/",
+      "title": "Example",
+      "artist": "Example Artist",
+      "genre": "TECHNO",
+      "bpm": 150,
+      "charts": [
+        {
+          "md5": "0123456789abcdef0123456789abcdef",
+          "info": {
+            "title": "Example",
+            "artist": "Example Artist",
+            "genre": "TECHNO",
+            "subtitles": [],
+            "subartists": [],
+            "difficulty": 3,
+            "level": 8
+          },
+          "noteCount": 750,
+          "bpm": { "init": 150, "min": 150, "median": 150, "max": 150 },
+          "duration": 120,
+          "scratch": true,
+          "keys": "7K",
+          "file": "charts/hyper.bms"
+        }
+      ]
+    }
+  ]
+}
+```
+
+上記は構造説明用の合成データであり、実際にプレイ可能なfixtureではない。実際の譜面MD5、BPM median、ノート数、durationはBemuse互換アルゴリズムで計算する。`duration` は秒、nativeはms。`replaygain` は §5.3 で算出方法が決まるまで出力しない。preview_url/video_url/video_offset/readme等は生成・検証済みの場合のみ含める。video_offsetは Bemuse では「動画を譜面の何秒目から再生するか」であり（[Bemuse 実装仕様](./bemuse-spec.ja.md)）、符号の扱いは対象ソースで確認する。
+
+### 6.3 .bemuse バイナリ
+
+既存の [Bemuse 実装仕様](./bemuse-spec.ja.md) と Player の読み込み実装（`packages/app-play/src/bemuse-server.ts`）に従う。公式文書と公式コードが食い違う点は、同文書の「Differences between primary sources and adoption rules」の採用規則を使う。
+
+- 先頭10バイトはASCII `BEMUSEPACK`、次の4バイトは UInt32LE の `metadataLength`。その後 `metadataLength` バイトのメタデータ領域、続いて音源データ（payload）を連結する。
+- 読み込み: payload は `14 + metadataLength` から始まる。`metadataLength` を 0 と仮定しない（公式コードはこの値を読む）。
+- 書き出し: 公式ツールの現行出力と同じく、メタデータ領域を空（`metadataLength = 0`）にする。
+- `metadata.json.files[].ref` は `[chunkIndex, start, end]`。start・end は payload 先頭からの相対位置で、`[start, end)`。
+- `refs[].path` は metadata.json 基準の相対URL、`hash` は payload の MD5（小文字16進）。Player は一致したチャンクだけをキャッシュするので、ヘッダーを含めて計算すると既存の Player がキャッシュしなくなる。`size` はチャンクファイル全体のバイト長とし、読み込み側は任意項目として扱う。
+- チャンクの上限は公式 packer の `max` と同じ 1,474,560 バイト。素材はサイズの降順に詰める。1素材が上限を超える場合は素材を途中で分割せず単独chunkにする。
+- ファイル名はBemuseの実際のresolver（小文字化した名前の対応表、`SamplesLoader` の拡張子代替）に従う。変換による同名衝突を検出し、元のキー音を取り違えない。
+
+```ts
+// decode example; validate header, metadataLength, size, MD5 and ranges first
+const payloadOffset = 14 + metadataLength;
+const sample = chunk.subarray(payloadOffset + start, payloadOffset + end);
+```
+
+Exporterの派生譜面を生成する必要がある場合、そのMD5は配信した派生バイト列に対する値とする。元BMSのMD5を偽装しない。chart fingerprint は BGA・音源を含まないため、派生譜面と原本で一致しうる。Scoreboard の記録は chart fingerprint でまとまるが、ファイルハッシュは別に扱う。
+
+### 6.4 URL・外部連携
+
+単曲: `https://bemuse.ninja/?server=` + `encodeURIComponent(bemuseSongManifestURL)`
+
+カタログ: `https://bemuse.ninja/?server=` + `encodeURIComponent(catalogURL)`
+
+公開ファイルのHTTPS、匿名GET/HEAD、CORS `Access-Control-Allow-Origin: *`（credentialなし）、適切なContent-Typeを提供する。Bemuse本体はブラウザから外部サーバへ直接アクセスするので、Registry と `USER_CONTENT_ORIGIN` は CORS を必ず返す。Registry は外部サーバの制限をサーバ側proxyで回避しない。Be-Music Play が CORS 非対応の外部 Bemuse サーバを読むときは、既存の `/__url-load-proxy` を引き続き使ってよい（Player の既存機能であり、Registry の配信とは別）。外部サーバ登録はv1ではユーザー個人の参照（Options の設定ドキュメント）に留め、レジストリへ再配信する場合は許諾と原本提供が必要。外部importerがダウンロードする素材は信頼せずサイズ・URL・ハッシュを確認する。
+
+## 7. Registry HTTP API v1
+
+既存の認証を使う。Registry は Accounts の OIDC クライアント（`@be-music/service-auth-client`）として、作者画面にはホスト限定のサービスセッションを、Player からの API 呼び出しには Registry を audience とする Accounts のアクセストークンを受け付ける（Scoreboard と同じ方式）。API は Scoreboard と同じく Hono と valibot で定義し、OpenAPI 3.1（生成した `openapi.json`、Scalar のリファレンス）と型付きクライアントを用意する。JSON応答はUTF-8。公開APIは匿名取得可、更新APIは認証・所有権検査必須。Cookie認証の場合はCSRF対策（正確な Origin の照合）を行う。すべての更新操作に監査イベントを残す。
+
+| Method         | Path                                                                                                              | 用途                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| GET            | `/v1/artists?q=&cursor=` / `/v1/artists/:id`                                                                      | 作家検索・プロフィール（表示名・handle・avatar は Accounts の公開プロフィール） |
+| GET/PATCH      | `/v1/me/artist`                                                                                                   | 自分のArtist取得・Registry固有項目の編集（冪等作成）                            |
+| GET            | `/v1/organizations?q=&cursor=` / `/v1/organizations/:id`                                                          | チーム検索・公開情報                                                            |
+| POST/PATCH     | `/v1/organizations` / `/v1/organizations/:id`                                                                     | チーム作成・設定                                                                |
+| GET/POST       | `/v1/organizations/:id/invitations`                                                                               | 招待一覧・招待発行                                                              |
+| POST           | `/v1/invitations/:id/accept`                                                                                      | 招待承認                                                                        |
+| GET            | `/v1/organizations/:id/members`                                                                                   | 権限に応じたメンバー一覧                                                        |
+| PATCH/DELETE   | `/v1/organizations/:id/members/:accountId`                                                                        | ロール変更・脱退/除名（`accountId` は OIDC の `sub`）                           |
+| GET            | `/v1/compilations?q=&cursor=` / `/v1/compilations/:id`                                                            | 作品集検索・詳細                                                                |
+| POST           | `/v1/compilations`                                                                                                | Compilation作成（ownerPublisherId必須）                                         |
+| PATCH          | `/v1/compilations/:id/draft`                                                                                      | メタデータ・順序付き収録リスト編集（If-Match）                                  |
+| POST           | `/v1/compilations/:id/publish` / `/v1/compilations/:id/yank`                                                      | Edition公開・Compilation停止                                                    |
+| GET            | `/v1/compilations/:id/editions/:revision`                                                                         | 公開Edition情報（現在の配信許可を適用）                                         |
+| GET/PUT/DELETE | `/v1/releases/:id/compilation-grants` / `/v1/releases/:id/compilation-grants/:compilationId`                      | 収録許諾管理（発行者限定、全公開Compilation許可は設定API）                      |
+| GET            | `/v1/catalogs/:type/:id?cursor=`                                                                                  | native購読用カタログ（artist/organization/compilation/track）                   |
+| GET            | `/v1/me/subscriptions`                                                                                            | サインイン中のAccountの購読一覧                                                 |
+| PUT/DELETE     | `/v1/me/subscriptions/:type/:id`                                                                                  | 購読登録・解除（冪等）                                                          |
+| GET            | `/bemuse/artists/:id/index.json` / `/bemuse/organizations/:id/index.json` / `/bemuse/compilations/:id/index.json` | 主体・CompilationごとのBemuse互換カタログ                                       |
+| GET            | `/v1/tracks?q=&cursor=&limit=`                                                                                    | 公開楽曲検索、タグ・作者・モード等で絞り込み                                    |
+| GET            | `/v1/tracks/:trackId`                                                                                             | 公開楽曲詳細、利用可能なdistributionと譜面                                      |
+| POST           | `/v1/tracks/:trackId/link-requests`                                                                               | 他Publisherの差分Distributionを関連付ける申請（§3.4）                           |
+| POST           | `/v1/link-requests/:id/approve` / `/reject`                                                                       | Track所有Publisherによる承認・拒否                                              |
+| PUT            | `/v1/tracks/:trackId/add-on-policy`                                                                               | 差分の関連付け方式（`approval` / `open`）の設定                                 |
+| DELETE         | `/v1/tracks/:trackId/distributions/:distributionId`                                                               | 関連付けた差分の解除（Track 所有者）                                            |
+| GET            | `/v1/courses?q=&cursor=` / `/v1/courses/:id`                                                                      | コース検索・詳細（kind、stages、course fingerprint）                            |
+| POST/PATCH     | `/v1/courses` / `/v1/courses/:id/draft`                                                                           | コース作成・下書き編集（If-Match）                                              |
+| POST           | `/v1/courses/:id/publish` / `/v1/courses/:id/yank`                                                                | 新しい revision の公開・停止                                                    |
+| GET            | `/v1/courses/:id/export?format=lr2crs\|beatoraja`                                                                 | コースの書き出し                                                                |
+| GET            | `/v1/tables?q=&cursor=` / `/v1/tables/:id`                                                                        | 難易度表検索・詳細                                                              |
+| POST/PATCH     | `/v1/tables` / `/v1/tables/:id/draft`                                                                             | 難易度表作成・下書き編集（If-Match）                                            |
+| POST           | `/v1/tables/:id/publish` / `/v1/tables/:id/yank`                                                                  | 新しい revision の公開・停止                                                    |
+| GET            | `/tables/:slug/` / `/tables/:slug/header.json` / `/tables/:slug/data.json`                                        | 難易度表の公開形式                                                              |
+| GET            | `/v1/me/summary`                                                                                                  | Dashboard の要約（glance）向けの、サインイン中のアカウントの集計                |
+| GET            | `/v1/distributions/:distributionId`                                                                               | 最新公開版・公開履歴                                                            |
+| GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                                   | 不変のnative manifest                                                           |
+| GET            | `/v1/charts/resolve?fingerprint=...`                                                                              | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）           |
+| GET            | `/v1/charts/resolve?sha256=...`                                                                                   | 譜面原本ハッシュから配信候補を検索                                              |
+| GET            | `/v1/charts/resolve?md5=...`                                                                                      | LR2等との互換検索                                                               |
+| POST           | `/v1/drafts`                                                                                                      | 新規登録・既存distributionの更新下書き（publisherId必須、更新時は所有主体一致） |
+| GET            | `/v1/drafts/:id`                                                                                                  | 下書きと状態・最新ジョブ                                                        |
+| PATCH          | `/v1/drafts/:id`                                                                                                  | メタデータ・許諾・対象譜面・変換設定                                            |
+| POST           | `/v1/drafts/:id/uploads`                                                                                          | multipartセッション作成                                                         |
+| GET            | `/v1/uploads/:id`                                                                                                 | 有効期限、アップロード済みパート                                                |
+| PUT            | `/v1/uploads/:id/parts/:number`                                                                                   | パート送信、ETag応答                                                            |
+| POST           | `/v1/uploads/:id/complete`                                                                                        | パート一覧確定                                                                  |
+| DELETE         | `/v1/uploads/:id`                                                                                                 | 中止・multipart abort                                                           |
+| POST           | `/v1/drafts/:id/inventory/commit`                                                                                 | 全アップロード完了後にinventoryを確定し、scan開始                               |
+| GET            | `/v1/drafts/:id/scan-report`                                                                                      | 解析結果、警告・エラー                                                          |
+| POST           | `/v1/drafts/:id/prepare`                                                                                          | 変換・パッケージ生成開始                                                        |
+| GET            | `/v1/jobs/:id`                                                                                                    | 状態、進捗、再試行可否                                                          |
+| POST           | `/v1/jobs/:id/cancel`                                                                                             | 中止要求                                                                        |
+| POST           | `/v1/jobs/:id/retry`                                                                                              | 失敗・中止したジョブの再試行                                                    |
+| POST           | `/v1/drafts/:id/preview`                                                                                          | 認証済み試遊セッション発行                                                      |
+| POST           | `/v1/drafts/:id/publish`                                                                                          | 検証済みreleaseを公開                                                           |
+| POST           | `/v1/releases/:id/yank`                                                                                           | 公開停止（最新版の自動巻き戻しなし）                                            |
+| POST           | `/v1/reports`                                                                                                     | 権利侵害・不正登録等の通報                                                      |
+| GET            | `/bemuse/index.json`                                                                                              | 公開かつ互換判定済みの楽曲カタログ                                              |
+
+外部ソース（Bemuse サーバ・外部カタログのURL）の登録APIは設けない。Player の Options の設定ドキュメントに保存する（§3.5）。
+
+アップロードのパート送信（`PUT /v1/uploads/:id/parts/:number`）は Registry Worker が直接受ける。将来別の Upload Worker に分ける場合も、パスと認可は変えない。
+
+- POSTの作成・完了・inventory確定・prepare・publishには `Idempotency-Key` を必須とし、主体・操作・要求ハッシュに紐付ける。同一キーと異なる要求は409。PATCH/publishは `If-Match` またはdraft generationによる楽観ロック。処理開始は202とjobId、作成は201。
+- 検索は安定したカーソル順（公開時刻＋ID）、limit初期50・最大100。非公開/停止/未審査を返さない。MD5の一致が複数あれば全候補を返す。chart fingerprint の一致も複数のReleaseを返しうる（素材違い・再保存）。SHA-256を優先し、MD5や fingerprint だけで唯一の配信物と判断しない。
+- 公開manifestのETagは実際のHTTP representationに対応させる。JCS digestを別フィールド/ヘッダーで提供する場合、raw responseの強いETagとは区別するかJCSをそのまま配信する。
+- エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path/chartId、severity、code、message）を付加。内部パスや秘密を返さない。401/403/404/409/413/415/422/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
+- ハッシュ検索は配信可能な候補を返すものであり、難易度表のURLを勝手にクロールしたり、配信許可を推定したりしない。
+
+## 8. D1 データモデルと整合性
+
+Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Organizationは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
+
+| テーブル                       | 主な列・制約                                                                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/organization), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                       |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                   |
+| organizations                  | publisher_id PK/FK, created_by_account_sub, created_at                                                                                             |
+| organization_members           | organization_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(organization_id,account_sub)                                         |
+| organization_invitations       | id, organization_id, invitee_account_sub, role, token_hash, expires_at, status                                                                     |
+| compilations                   | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                  |
+| compilation_editions           | id, compilation_id, revision, catalog_key, digest, published_at; UNIQUE(compilation_id,revision)                                                   |
+| compilation_entries            | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                   |
+| compilation_drafts             | compilation_id PK, generation, metadata_json, updated_by_account_sub                                                                               |
+| compilation_draft_entries      | compilation_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(compilation_id,release_id)                                        |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                         |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                      |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), created_at         |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                      |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                    |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                       |
+| drafts                         | id, distribution_id, created_by_account_sub, generation, state, config_json, source_key, updated_at                                                |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)       |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                        |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                |
+| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                               |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at; フォルダ入力はfile path別session                                                |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                            |
+| release_compilation_grants     | release_id, scope (public_compilations/specific_compilation), compilation_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約     |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                  |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                  |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                               |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                              |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                        |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                             |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                  |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                       |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                      |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position) |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                 |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                            |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                              |
+
+外部ソースのテーブルは持たない（§3.5）。
+
+追加整合性: Publisher kindとArtist/Organizationサブタイプの一致、最後のOrg ownerの保護、Compilation Edition公開時のgeneration CAS・収録Releaseの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Compilation公開・収録許諾変更・Release停止/更新・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+
+インデックス: subscriptions(account_sub,target_kind), organization_members(account_sub), distributions(publisher_id), compilation_entries(release_id), compilations(owner_publisher_id), release_compilation_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), releases(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。タイトル検索は初期は正規化検索列＋ページング。日本語部分一致の品質とD1走査量を計測してFTS等を追加する。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
+
+公開処理は、全成果物がR2に存在し、対象draft generationと許諾が一致することを確認してから、D1の原子的batchまたは同等のCASでrelease状態・current_release_id・outboxを更新する。D1の条件付き更新が0件でも後続SQLが実行されることを考慮し、全更新に同じ条件を適用するか失敗時ロールバックする実装にする。R2とD1の分散トランザクションは仮定しない。公開前のR2オブジェクトは外部から取得不可とし、孤立物はGC対象とする。認可と停止判定には古いread replicaを使わない。
+
+状態遷移:
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> UPLOADING
+  UPLOADING --> UPLOADED: inventory committed
+  UPLOADING --> DRAFT: upload aborted
+  UPLOADED --> SCANNING
+  SCANNING --> NEEDS_FIX
+  NEEDS_FIX --> UPLOADING: files replaced
+  NEEDS_FIX --> SCANNING: settings fixed
+  SCANNING --> SCANNED
+  SCANNED --> PREPARING
+  PREPARING --> READY
+  PREPARING --> FAILED
+  SCANNING --> FAILED
+  SCANNING --> CANCELLED: cancel
+  PREPARING --> CANCELLED: cancel
+  FAILED --> SCANNING: retry scan
+  FAILED --> PREPARING: retry prepare
+  CANCELLED --> SCANNING: retry scan
+  CANCELLED --> PREPARING: retry prepare
+  READY --> SCANNED: settings changed
+  READY --> PUBLISHED: explicit publish
+  PUBLISHED --> YANKED: takedown
+```
+
+編集でgenerationを進め、古いジョブがREADYやPUBLISHEDに変更できないようにする。CANCELLED はジョブの中止を表し、下書きと既存の成果物は残す。公開後の変更は新しいdraft/releaseで行い、公開版は上書きしない。停止時は明示的な再公開審査なしに同一releaseを復活させない。最新公開版が停止された場合のlatestは空または明示的に選択された別版とする。
+
+## 9. Cloudflare 配信・運用
+
+### 9.1 Bindingと環境
+
+- 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
+- Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
+- Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。試遊セッションは Registry が発行した短命トークンで検査する。
+- Container: Linux amd64、固定digestのimage、非root、ネットワークと資源制限。ジョブ単位の限定権限で内部WorkerからR2を読み書きする。公開HTTP入口なし。
+- 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
+- preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・試遊セッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
+  - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開 release のファイル。Delivery Worker が公開状態を検査する）
+  - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）version preview URL や workers.dev で Access を迂回させない。
+- Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
+
+### 9.2 配信と停止
+
+公開アセットはreleaseId付きURLを使い、対象releaseの可視性と当該blobへの参照を検証してからキャッシュを読む。R2のRange GETで部分取得、HEAD、Content-Length、ETag、206/416を実装。CORSは公開アセットのみ `*`（credentialsなし）。認証応答・エラー・private previewは共有キャッシュに保存しない。
+
+カタログは公開中かつBemuse対応のreleaseのみから生成する。unlistedは含めない。Artist/Organization/Compilation別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。停止済みreleaseのURLはキャッシュヒットでも拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。停止時に対象キャッシュをpurgeする。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTLまたは再検証を採用する。サーバ内部の不変blobキャッシュと公開可否は別に管理する。
+
+### 9.3 初期上限（プロダクト上の提案値。Cloudflareの上限ではない）
+
+| 項目                 | 初期値                          |
+| -------------------- | ------------------------------- |
+| 圧縮済みアップロード | 512 MiB/distribution            |
+| 展開後合計           | 2 GiB/distribution              |
+| ファイル数           | 10,000/distribution             |
+| 単一ファイル         | 512 MiB                         |
+| 譜面数               | 200/distribution                |
+| 圧縮率               | 200倍、総展開量の上限も併用     |
+| 同時prepare          | 1/publisher、全体は運用設定     |
+| 未完了upload         | 24時間でabort                   |
+| 未公開staging        | 最終操作から7日（処理中は除く） |
+| manifest             | 8 MiB                           |
+
+大容量の実データで測定し、設定可能にする。Containerの一時ディスクは展開物・変換物・原本の合計ピークを見積もり、初期8 GB以上を候補にする。実際のアカウントで選択できるinstance type/カスタムサイズ、料金、同時起動数を確認して決定する。クォータ・同時実行数・予算警報を実装し、異常時に新規ジョブ受付を停止できるようにする。Workerはアーカイブ全体をarrayBufferにしない。
+
+GCは参照されないblobをmark-and-sweepで回収する。生成中のlease、公開/非公開release、監査上の保全対象を考慮し、削除候補に猶予期間を設けて直前再検査する。R2 lifecycleはstagingの補助に使い、公開blobに一律期限を設定しない。
+
+## 10. セキュリティ・権利・モデレーション
+
+- ロールは §3.4 のArtist所有者、Organization owner/admin/editor、サービスmoderator/adminに従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
+- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。展開・デコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
+- Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
+- README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `files.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めているため、ADR で次の条件に改める。
+  - **実行させない:** HTML・SVG・XML 等のスクリプトを実行しうる形式は配信しない。全応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付ける。原本 ZIP 等のダウンロードは `Content-Disposition: attachment` で返す。
+  - **cookie を守る:** Accounts を含む全サービスの cookie を `__Host-` 付き（ホスト専用、`Domain` 属性なし）にし、サブドメインからの上書き（cookie tossing）を防ぐ。Delivery Worker は cookie を発行しない。各サービスの `__Host-be-music.session` は満たしている。Accounts（better-auth）の cookie は確認が必要（§13）。
+  - **Origin で守る:** 同じ site として扱われるので SameSite は CSRF 対策にならない。更新系の操作は従来どおり Origin の完全一致で守る（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。
+  - **評判を守る:** マルウェア入りの原本が上がると `be-music.app` 全体が Safe Browsing 等で危険と判定されうる。原本アーカイブを scan でマルウェア検査し（SHOULD）、Google Search Console 等でドメインの警告を監視し、通報から即時停止できるようにする。
+- 権利申告は原本配信、ブラウザ再生、トランスコード/プレビュー生成、Bemuse等第三者プレイヤー配信を区別する。差分作者は元の音源/BGAの再配布権を自動的に持たない。外部リンク参照と再ホストを区別する。権利申告の日時・規約版・主体を保存。
+- 公開前に許諾確認、報告フォーム、管理者による即時停止、異議申立ての受付、監査を用意する（§10.1）。プライバシーと規約文面は運営者のレビューを必須とする。法的適合を本仕様だけで保証しない。
+- アップロード、検索、通報、publishにレート制限。WAF/Turnstileは不正対策として必要に応じ採用し、アクセシビリティに配慮。シークレット・署名URL・個人情報・原本の内容をログに残さない。
+
+### 10.1 規約と運用の方針
+
+以下は方針の骨子であり、文面ではない。利用規約・プライバシーポリシー・権利申告の文面は運営者が作り、法務の確認を経てから公開を受け付ける。日本の情報流通プラットフォーム対処法（旧プロバイダ責任制限法）等の適用範囲も確認する。日数・件数は初期値で、運営者が設定で変えられる。
+
+| 項目             | 方針                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 権利申告         | アップロード時に立場（作者本人 / 権利者から許諾を得た配信者 / 差分作者）を選び、許可する利用（原本の配布、Web再生、変換・プレビュー生成、Bemuse 等第三者プレイヤーへの配信）を個別にチェックする。差分作者には元の音源・BGA の再配布権が自動では付かないことを示し、本体の配布元 URL を入力させる。申告の日時・規約の版・Account・Publisher を保存する |
+| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは下書きと試遊はできるが公開できない                                                                                       |
+| 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                           |
+| 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                            |
+| 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                           |
+| プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、Organization が所有する公開物は残し、個人 Artist の公開物は停止する                                                                                                                                    |
+
+## 11. テスト・受け入れ条件
+
+| ID    | 受け入れ条件                                                                                                                                                                                      |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-01 | 作者はブラウザからZIPを登録し、全工程を追加ソフトなしで完了できる                                                                                                                                 |
+| AC-02 | フォルダ選択対応ブラウザで同じ操作ができ、非対応時はZIP入力へ案内される                                                                                                                           |
+| AC-03 | アップロードを途中中断して再開し、不足partのみ送信される                                                                                                                                          |
+| AC-04 | 完了後にタブを閉じてもscan/prepareが継続し、再訪で状態を復元できる                                                                                                                                |
+| AC-05 | CP932/UTF-8、BMS/BME/BML/PMS/bmson/LRXの原本ハッシュと chart fingerprint が既知fixtureと一致する（chart fingerprint は Player・Scoreboard と同じ値。対応範囲を記録）                              |
+| AC-06 | 音源変換・パッケージ更新で原本譜面MD5/SHA-256と chart fingerprint が変化しない                                                                                                                    |
+| AC-07 | RANDOM/LN/BGA/DPを含むfixtureでnativeの依存解決が正しく、未対応機能は明示される                                                                                                                   |
+| AC-08 | 実際のBemuse単曲manifestとindex.jsonをBe-Music Playが読込・試遊できる（許諾済みfixture）                                                                                                          |
+| AC-09 | Be-Music Registryが生成した単曲・カタログURLを未改修Bemuseで開き、対象譜面の音源再生まで成功する                                                                                                  |
+| AC-10 | .bemuseのheader（`metadataLength`）、payload MD5、size、sliceが公式packerの出力と相互fixtureで一致し、既存の Player がチャンクをキャッシュできる                                                  |
+| AC-11 | 未対応DP/BGA等がBemuseカタログに誤掲載されず理由を作者が確認できる                                                                                                                                |
+| AC-12 | job/Workflow/Containerの停止、再実行、重複リクエストで二重公開や欠損公開が発生しない                                                                                                              |
+| AC-13 | 別ユーザーのdraft、upload、job、previewを取得・編集できない                                                                                                                                       |
+| AC-14 | ZIP Slip、bomb、不正URL、XSS、偽装MIME、破損bundle等が拒否される                                                                                                                                  |
+| AC-15 | 公開停止後に検索・hash resolve・Bemuse catalogから除外され、配信URLの新規取得も拒否される（既取得コピーを除く）                                                                                   |
+| AC-16 | 旧版は更新で改変されず、manifest digestとblob digestを再検証できる                                                                                                                                |
+| AC-17 | ブラウザ互換表にChrome/Edge/Safari/Firefoxの試験バージョン、OS、結果が記録される                                                                                                                  |
+| AC-18 | Cloudflare preview環境で512 MiB級入力、失敗再試行、Range配信、CORS、キャッシュ停止、メモリ/ディスク制限を検証する                                                                                 |
+| AC-19 | AccountのArtistは1つのみ。並行初回作成でも重複せず、Accounts で handle・表示名を変えても購読が維持され、Artistページに反映される                                                                  |
+| AC-20 | Organization名義で直接登録・公開でき、editorは下書きのみ、退会した担当者はアクセス不可、所有物は残る                                                                                              |
+| AC-21 | OrganizationがCompilationを共同編集・公開でき、同一Releaseを複数Compilationで参照してもblobが増えない                                                                                             |
+| AC-22 | 収録先の権限と収録許諾を区別し、無許可の外部Release追加・第三者Release編集・最後のowner削除を拒否する                                                                                             |
+| AC-23 | Compilation Editionは固定収録順・版を再現し、収録曲の最新版が出ても勝手に置換されず、停止/許諾撤回は反映される                                                                                    |
+| AC-24 | 公開ページ・Player内検索・URL貼り付けで同じArtist/Org/Compilationを購読でき、ログイン復帰・冪等登録・端末同期・解除が動作する                                                                     |
+| AC-25 | Artist/Orgへの新規公開やCompilation新版がPlayerに再同期され、登録時は音源を一括取得せず、重複表示・履歴・別購読経由の楽曲を正しく扱う                                                             |
+| AC-26 | 外部Bemuse/native URLの登録は Player が行い、Options の設定ドキュメントで端末間に同期され、不正URL/巨大JSONを拒否し、Registry は代理取得も再配信もしない                                          |
+| AC-27 | Artist/Org/CompilationのBemuse URLを実Bemuseで試し、停止・収録選択・互換フィルタが機能する                                                                                                        |
+| AC-28 | カタログのページング途中変更・ネットワーク失敗から回復でき、GETリンクだけでは購読されず、他Accountの購読を更新できない                                                                            |
+| AC-29 | フォルダドロップで相対パスと全ファイルを保持し、個別アップロードの再開・inventory確定後の処理が成功する                                                                                           |
+| AC-30 | 同じ原本から Container の scan と Player が解決するアセット（大文字小文字・拡張子代替）が一致する                                                                                                 |
+| AC-31 | `resolve?fingerprint=` が Scoreboard の chart fingerprint で公開中の配信候補を返し、停止済みを返さない                                                                                            |
+| AC-32 | Track の差分の関連付け方式が `approval` なら所有者の承認まで関連付けられず、`open` なら申請と同時に関連付けられ、どちらでも所有者が解除できる                                                     |
+| AC-33 | `presentation.loudness` を載せた場合、同じ fixture で Player の測定と許容差内に一致し、`algorithm` が違えば Player が自分で測る                                                                   |
+| AC-34 | 公開したコースの course fingerprint が Scoreboard と一致し、書き出した `.lr2crs`・beatoraja JSON・難易度表 header の `course` を Be-Music Play の既存パーサが同じ `CourseDefinition` として読める |
+| AC-35 | Registry の難易度表 URL を Be-Music Play と beatoraja が読め、非公開・unlisted・停止済みの Release が掲載されず、全 entry に `md5` がある                                                         |
+| AC-36 | Dashboard がサインイン中のアカウントの Registry の要約だけを表示し、Registry が応答しなくても Dashboard の表示が壊れない                                                                          |
+| AC-37 | `files.be-music.app` が HTML・SVG を配信せず、全応答に `nosniff` と `sandbox` の CSP が付き、Accounts と各サービスの cookie がすべて `__Host-` 付きである                                         |
+| AC-38 | guest アカウントは公開できず、Publisher の初回公開は審査待ちになり、権利侵害の通報で対象が一時非公開になって作者に通知され、異議申立てから再公開できる                                            |
+
+テスト層: parser/resolver・schema・packerのunit、API/D1/R2のintegration、ブラウザE2E、実Bemuseとの互換性テスト、Cloudflare preview負荷テスト。小さい自作fixtureをリポジトリに置き、第三者楽曲の無断再配布を避ける。Bemuse本体の検証対象commitまたはreleaseと検証日を記録する。ブラウザのオーディオautoplay制限はユーザー操作を用いたE2Eで検証する。
+
+性能は初期目標として100件の公開検索のp95 500 ms以下（同一リージョンのpreview計測）、大容量uploadのWorkerメモリ上限超過なし、キャッシュ有無・キー音ファイル数別の試遊開始時間を計測する。環境条件と失敗率を併記し、実測前に達成済みと扱わない。
+
+## 12. 実装順序と成果物
+
+1. **互換性スパイク**: Bemuse対象commit固定、実JSON・packer/resolver・catalogのfixtureを確認。native manifest v1のJSON Schema、TypeScript型、validator、digestテストを作る。
+2. **読み込み**: native manifest readerを既存playerへ統合し、既存のBemuse読み込みの未完了項目（[Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリスト）を埋める。アセット解決の規則を runtime-neutral なパッケージへ切り出す。原本ハッシュ・chart fingerprint・profile解決・CORSエラーを検証。
+3. **登録MVP**: Registry Worker（`cloudflare.config.ts`、OIDC クライアント登録）、D1 migration、Artist（Accounts の射影）/Organizationの1:1・所属・RBAC、発行主体切替、draft、ブラウザ分割upload、R2、scan job、解析結果UI、権利設定。Cloudflare previewで再開を検証。
+4. **生成と試遊**: Container/Workflows、native profile、変換、プレビュー、private preview、再試行。Bemuse exporterと互換fixtureを完成。
+5. **公開と検索**: release CAS、delivery、catalog、hash resolve、更新・停止、通報・管理者UI、監査、キャッシュ/GC。
+6. **Compilation・コース・難易度表とLibrary**: 収録許諾・Edition管理・公開ページ、Artist/Organization/Compilation別native/Bemuseカタログ、購読・同期・Player選曲統合。コース・段位認定・難易度表の登録・公開・書き出し。外部URLは既存の設定ドキュメントに追加する。Dashboard の要約。
+7. **本番準備**: セキュリティ、負荷、quota、コスト計測、クロスブラウザ、Bemuse本体E2E、デプロイ/rollback/障害対応runbook。
+
+成果物: OpenAPI、BMS Package ManifestとLibrary CatalogのJSON Schema、[サービスと環境](./services.ja.md) と Storage ownership の更新、ドキュメントの英語版（`.md`）と日本語版（`.ja.md`）の組、capability辞書、manifest仕様README、D1 migration、Cloudflare設定、Container Dockerfile、UI、テストfixture、互換性マトリクス、ADR、運用runbook。既存monorepoの構造に合わせ、parser・manifest・packaging・registry clientを共有ライブラリに分ける。ユーザー向けCLIは不要だが、開発・CI内部のCLIや自動検証スクリプトは禁止しない。
+
+## 13. 出典と実装前に確定する事項
+
+参照日: 2026-12-07 JST。以下は上流仕様・運用制約の参照先であり、本書で提案したAPI/データモデルは上流仕様そのものではない。
+
+- Bemuse Song Workshop: https://bemuse.ninja/project/docs/song-workshop/
+- Bemuse pack format: https://bemuse.ninja/project/docs/bemusepack/
+- Bemuse legacy music server: https://bemuse.ninja/project/docs/music-server/
+- Bemuse BMS support: https://bemuse.ninja/project/docs/bms-support/
+- Bemuse source: https://github.com/bemusic/bemuse
+- Official catalog: https://github.com/bemusic/bemuse-official-music-server
+- Song Workshop source: https://github.com/bemusic/song-workshop
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
+- R2 upload: https://developers.cloudflare.com/r2/objects/upload-objects/
+- R2 limits: https://developers.cloudflare.com/r2/platform/limits/
+- Containers limits: https://developers.cloudflare.com/containers/platform/limits/
+- Containers lifecycle: https://developers.cloudflare.com/containers/concepts/architecture/
+- Workflows: https://developers.cloudflare.com/workflows/get-started/guide/
+- D1 limits: https://developers.cloudflare.com/d1/platform/limits/
+- JSON Schema: https://json-schema.org/draft/2020-12
+- JCS: https://www.rfc-editor.org/rfc/rfc8785
+- UUID: https://www.rfc-editor.org/rfc/rfc9562
+- Problem Details: https://www.rfc-editor.org/rfc/rfc9457
+
+リポジトリ内の参照:
+
+- サービスとホスト、ユーザー素材: [サービスと環境](./services.ja.md)、`scripts/cloudflare/env.ts`
+- Accounts、プロフィール: [ADR 0008](./adr/0008-accounts-oidc.ja.md)、[ADR 0009](./adr/0009-accounts-profiles.ja.md)、[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)
+- 譜面の識別: [Be-Music Fingerprint 仕様](./fingerprint-spec.ja.md)、`packages/app-scoreboard/src/db/schema.ts`（`chart`、`chartAlias`、`chartset`）
+- Bemuse: [Bemuse 実装仕様](./bemuse-spec.ja.md)、`packages/app-play/src/bemuse-server.ts`、`packages/app-play/src/services/bemuse-*.ts`
+- 外部URLの取得と設定の同期: `packages/worker-play/src/url-load-proxy.ts`、`packages/worker-play/src/player-settings.ts`
+- ラウドネス: [音量の正規化](./loudness-normalization.ja.md)、[ADR 0045](./adr/0045-own-loudness-meter.ja.md)
+- アセット解決とドロップ: `packages/player-browser/src/collection/collection.ts`、`packages/shared-utils/src/core.ts`
+- 用語と命名: [用語集](./glossary.ja.md)、[AGENTS.md](../AGENTS.md)
+
+未確定事項（コーディングエージェントが最初のADRで確定）:
+
+- Dashboard が Registry の要約を取得する方法。Registry は Accounts（Dashboard Worker）へ Service Binding を持つため、Dashboard から Registry への binding は相互依存になる（[ADR 0009](./adr/0009-accounts-profiles.ja.md) はこの種の循環を避けた）。ブラウザから Registry の要約 API を呼ぶ方式と比べて決める。
+- 外部の譜面の chart fingerprint を Scoreboard から引く方法（API か Service Binding か）。
+- 難易度表の `header.json`・`data.json` の項目のうち、beatoraja と主要な難易度表が使う範囲。
+- Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。
+- 原本アーカイブのマルウェア検査の方法（Container で動かす検査器と、その更新）。
+- Artist の Registry 固有項目の範囲と、Accounts でのアカウント削除・統合（guest を含む）の伝え方。
+- manifest・validator・アセット解決を置く共有パッケージの名前と分割。
+- valibot から JSON Schema Draft 2020-12 を得る方法。
+- `presentation.loudness` を出すために Container で Player と同じ描画・メーターを動かせるか。Bemuse の `replaygain` の算出方法。
+- Cloudflare契約とContainerのサイズ/費用、Bemuse対象commitと実際のresolver/metadata全項目、codec別互換性と変換品質、FFmpeg のビルド構成、§10.1 に沿った利用規約・プライバシーポリシー・権利申告の文面と法務確認。
+
+実アカウントへのデプロイ、実機互換試験、課金見積もりは本書作成時には未実施。初期上限・API・manifest v1は実装提案であり、ユーザー素材をサブドメイン `files.be-music.app` から配信すること・公開ファイルも Delivery Worker 経由で配信すること・Compilation固定Edition方式・Organization単位の共同管理・明示収録許諾・差分のTrack関連付け承認・Account必須の永続購読・同期頻度も今回の設計判断である。テストまたは既存実装との衝突がある場合は理由をADRへ記録すること。

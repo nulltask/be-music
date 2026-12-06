@@ -26,6 +26,7 @@
 - [Be-Music Fingerprint 仕様](fingerprint-spec.ja.md)
 - [Scoreboard 仕様](scoreboard.ja.md)
 - [サービスと環境](services.ja.md)
+- [Be-Music Registry 実装仕様（草案）](./registry-spec.ja.md)
 - [LR2 skin 実装メモ](lr2-skin.ja.md)
 - [beatoraja skin 実装メモ](beatoraja-skin.ja.md)
 - [Be-Music Skin の作り方](be-music-skin.ja.md)

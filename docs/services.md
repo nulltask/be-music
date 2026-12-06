@@ -40,6 +40,7 @@ flowchart LR
 ```
 
 - The Editor works without signing in for local export; publishing to the Registry needs an account.
+- The Registry's draft design is the [Be-Music Registry implementation specification](./registry-spec.md).
 - Courses and dan certifications refer to charts by the [Be-Music Fingerprint](./fingerprint-spec.md), the same key the
   Scoreboard uses.
 - Donations never unlock features. Supporters are listed only with their consent, as a thank-you.
