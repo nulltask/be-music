@@ -42,12 +42,12 @@
 
 ### Minor Changes
 
-- 8518a0c: Share one header for the service pages, with the signed-in person, a link to Play, and English or Japanese. Its account, Play and language controls follow the Leaderboard's trailing order.
+- 8518a0c: Share one header for the service pages, with the signed-in person, a link to Play, and English or Japanese. Its account, Play and language controls follow the Scoreboard's trailing order.
 
 ### Patch Changes
 
-- c67a1af: Share one service footer that links Dashboard, Accounts, Play and Leaderboard, leaves the current service as text, then renders that site's own content, the copyright line, and the build timestamp and source revision.
-- edc2f6d: Accounts and Dashboard compile Basecoat on Tailwind CSS v4, the same components as the Leaderboard, instead of a hand-written stylesheet. Dark colors follow the system color scheme.
+- c67a1af: Share one service footer that links Dashboard, Accounts, Play and Scoreboard, leaves the current service as text, then renders that site's own content, the copyright line, and the build timestamp and source revision.
+- edc2f6d: Accounts and Dashboard compile Basecoat on Tailwind CSS v4, the same components as the Scoreboard, instead of a hand-written stylesheet. Dark colors follow the system color scheme.
 
 ## 0.2.0
 
@@ -61,4 +61,4 @@
 
 ### Minor Changes
 
-- 8a051a5: Provide the shared neutral service-page styles used by Accounts and Dashboard, including responsive layout, typography, controls, focus states and light/dark colors matching Leaderboard.
+- 8a051a5: Provide the shared neutral service-page styles used by Accounts and Dashboard, including responsive layout, typography, controls, focus states and light/dark colors matching Scoreboard.

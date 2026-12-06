@@ -61,7 +61,7 @@
 
 - b46629e: Sign in with Accounts on the Dashboard host, and call guests guests.
   
-  - The Leaderboard signs in with the Accounts issuer on the Dashboard host (`https://be-music.app/api/auth`) and reads profiles through the Dashboard Worker, where Accounts now runs.
+  - The Scoreboard signs in with the Accounts issuer on the Dashboard host (`https://be-music.app/api/auth`) and reads profiles through the Dashboard Worker, where Accounts now runs.
   - Pages and help call guest accounts guests, and say that a passkey, Google or Discord keeps one.
 - Updated dependencies: `@be-music/player-engine@0.15.1`, `@be-music/service-web-theme@0.4.1`
 
@@ -75,7 +75,7 @@
 
 ### Patch Changes
 
-- 7b7bd1e: The Leaderboard spells the product name Be-Music everywhere: page descriptions, the about and help copy (EN and JA), `og:site_name`, the PWA manifest name, the score card image and the API reference title ("Be-Music Leaderboard API"). The passkey prompt also shows "Be-Music".
+- 7b7bd1e: The Scoreboard spells the product name Be-Music everywhere: page descriptions, the about and help copy (EN and JA), `og:site_name`, the PWA manifest name, the score card image and the API reference title ("Be-Music Scoreboard API"). The passkey prompt also shows "Be-Music".
 - Updated dependencies: `@be-music/player-engine@0.14.0`
 
 ## 0.5.0
@@ -90,14 +90,14 @@
   
   - Submitting a play requires sign-in. A guest without a passkey stays anonymous in that browser, and rankings include anonymous plays only when anonymous players are turned on. Accounts can be created with a passkey, Google, or Discord.
   - Only plays that rank appear on all three rule rankings. A separate tempo, a single course stage, a bmson TOTAL 0 play with no recovery, and an unpublished course are stored but not ranked.
-  - Auto play is not recorded. A failed play and an ESC quit are recorded, and an ESC quit ranks as a failed play. The leaderboard does not check for mechanical input.
+  - Auto play is not recorded. A failed play and an ESC quit are recorded, and an ESC quit ranks as a failed play. The scoreboard does not check for mechanical input.
 - 232d977: Assisted plays are now classified by their options' sources rather than by AUTO SCRATCH and the judge-window override alone, and each ruleset's lamp follows that ruleset's assist rule. A `no-save` play (BATTLE under That-Which-Must-Not-Be-Named rules) is stored unranked as `no-save`, and a course run with an assisted stage is stored unranked as `assist`. LIGHT ASSIST EASY is stored as lamp rank 10 and shown between ASSIST EASY and EASY in bests, previous bests and lamp spreads. Results stored before this change are not recomputed.
 - ebc8500: Submissions check a replay's chart-authored gameplay options:
   
   - A replay's `chart.chartPlayOptions` must match the gameplay options in the chart's play document, narrowed to the play (a course stage without NOTES COPY, none in a NONSTOP run); a mismatch is rejected with `chart-play-options-mismatch`, so a replay can no longer strip or add the chart's program.
   - A grade course run no longer fails its lane-lock check when a stage's chart forced its own arrangement, since the chart's option wins over the course lock.
-- e9c7f10: Google and Discord on the Leaderboard were disabled and labelled coming soon, so those buttons now start Accounts sign-in, and signing up with either provider returns to Settings.
-- e90a500: The Leaderboard header shows a Beta badge beside Be-Music Leaderboard, and the footer and About page say Public Beta and that data may be deleted without notice, in English and Japanese.
+- e9c7f10: Google and Discord on the Scoreboard were disabled and labelled coming soon, so those buttons now start Accounts sign-in, and signing up with either provider returns to Settings.
+- e90a500: The Scoreboard header shows a Beta badge beside Be-Music Scoreboard, and the footer and About page say Public Beta and that data may be deleted without notice, in English and Japanese.
 - 18edae4: Chart documents stored in R2 are gzip-compressed, the same way replays already are, and score cards gunzip them before reading the excerpt, still accepting plain JSON written earlier.
 - Updated dependencies: `@be-music/chart-model@0.9.0`, `@be-music/player-engine@0.13.0`, `@be-music/service-auth-client@0.2.0`, `@be-music/service-web-theme@0.3.1`
 
@@ -123,7 +123,7 @@
 - 745a0db: Display `????` for the That-Which-Must-Not-Be-Named ruleset and use `____` in API values, rankings and score-card excerpt data.
 - a82ec63: Rebuild and verify intended-placement NONSTOP submissions containing bmson stages with the shared stitching pipeline, including mixed BMS/bmson courses and their stage-specific judge ranks.
 - 5ca1ea5: A play's BP now counts the notes it never judged because it failed or was given up mid-way, under every ruleset, so a play that dies early no longer lowers a player's fewest BP. A single play given up with ESC is accepted and ranked as a failed play instead of being refused as `aborted`. BP stored before this change is left as it was.
-- c67a1af: Use the shared service footer on the Leaderboard, and keep About, Help, the API, GitHub and the beta notice in this site's own row.
+- c67a1af: Use the shared service footer on the Scoreboard, and keep About, Help, the API, GitHub and the beta notice in this site's own row.
 - 0f333de: Correct stored LR2 full-combo lamps and recompute best-lamp references from visible scores, preserving other rulesets, gauge measurements, EX scores and BP.
 - Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/service-web-theme@0.3.0`, `@be-music/shared-utils@0.6.0`, `@be-music/service-auth-client@0.1.2`
 
@@ -139,7 +139,7 @@
 
 ### Patch Changes
 
-- a4d296e: Automatically reuse an existing Accounts login when opening Leaderboard pages, without requiring a separate sign-in click.
+- a4d296e: Automatically reuse an existing Accounts login when opening Scoreboard pages, without requiring a separate sign-in click.
 - 7a10f67: Display the fixed build timestamp and source revision in the service footer.
 - Updated dependencies: `@be-music/service-auth-client@0.1.1`, `@be-music/chart-model@0.6.0`, `@be-music/player-engine@0.10.0`, `@be-music/service-web-theme@0.2.0`
 
@@ -147,7 +147,7 @@
 
 ### Minor Changes
 
-- 8a051a5: Provide the Leaderboard service with score verification, rankings and Japanese/English pages on its own production and preview hosts.
+- 8a051a5: Provide the Scoreboard service with score verification, rankings and Japanese/English pages on its own production and preview hosts.
   
   - Verify chart and play fingerprints and re-simulate submitted play logs under the LR2, beatoraja and That-Which-Must-Not-Be-Named rulesets. Store replays, chart aliases, chartset associations and per-ruleset personal bests.
   - Rank complete course runs with stage validation, gauge carry-over and course fingerprints; keep course runs separate from single-chart scores.
