@@ -9,7 +9,8 @@
 ### Patch Changes
 
 - a22150a: The Dashboard and Accounts link to the Scoreboard at `scoreboard.be-music.app` instead of the Leaderboard, and register its OIDC client as `scoreboard`. Accounts moves its API resource and each client's grant to the configured `API_AUDIENCE` when it changes, so sign-in reaches the Scoreboard's API at its new address. The handles `leaderboard` and `scoreboard` are both reserved.
-- Updated dependencies: `@be-music/service-web-theme@0.6.0`
+- 17a5d5b: Update better-auth to 1.7.29, which fixes verification hooks, OTP resends and the OAuth provider's resource endpoints.
+- Updated dependencies: `@be-music/service-web-theme@0.6.0`, `@be-music/service-auth-client@0.2.1`
 
 ## 0.3.2
 
