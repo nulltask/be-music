@@ -168,10 +168,23 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     await player.setOption(['Play options'], 'Auto play', true);
     await browser.startTracing(player.page, {
       path: info.outputPath('chrome-trace.json'),
-      categories: ['devtools.timeline', 'blink.user_timing', 'media'],
+      categories: [
+        'devtools.timeline',
+        'blink.user_timing',
+        'media',
+        'gpu',
+        'viz',
+        'toplevel',
+        'disabled-by-default-gpu.service',
+        'disabled-by-default-skia',
+        'disabled-by-default-skia.gpu',
+      ],
     });
     const startedAt = Date.now();
+    // The first restart, and the stall after it, come about seven seconds in; the rest would only make the trace larger.
+    const stopTrace = setTimeout(() => void browser.stopTracing().catch(() => undefined), 12_000);
     const dump = async () => {
+      clearTimeout(stopTrace);
       await browser.stopTracing().catch(() => undefined);
       const probe = await player.page
         .evaluate(() => (window as unknown as { __probe: unknown[] }).__probe)
