@@ -1,5 +1,21 @@
 # @be-music/app-play
 
+## 0.18.0
+
+### Minor Changes
+
+- 01ee45a: The player links the Scoreboard and the Dashboard its Worker configures, read from a `be-music-service-origins` meta element (`@be-music/app-play/service-origins`), and derives them from its host only when the page has none, such as on a local dev server.
+- 416da33: Add **Options → Audio → Compressor → Engine**. **Low latency** (the default) removes the 12 ms the browser's compressors added to every keysound and BGM sample; **Browser (look-ahead)** keeps the browser's own compressors.
+- db1f7de: Options → Audio gains Output buffer (next play). Standard (default) keeps the browser's interactive buffer; Small asks for the smallest one, which shortens the output latency by a few milliseconds where the browser offers it (5–7 ms in Chrome on a Mac) but may drop out at a busy moment such as loading.
+- 864e1df: Options → Audio gains Latency compensation (next play). Off (default) keeps the notes and judgment on the audio clock, as LR2 and beatoraja do, so keysounds stay in time with the BGM; Auto moves the notes and judgment to the sound you hear by the measured output latency, which helps over Bluetooth. Below it, Output latency (now) shows the current device's latency while the dialog is open, and Output latency (last play) shows what the last play measured and whether it compensated it.
+
+### Patch Changes
+
+- de83225: Name the Options dialog's mine modifier `Mines (beatoraja)` again, with plain `REMOVE` / `ADD RANDOM` / `ADD NEAR` / `ADD ALL` choices: the row showed as `Mines` with a `(beatoraja)` suffix on every choice, so its Help entry and Japanese label did not match it.
+- e64cb68: The player calls the Leaderboard the Scoreboard: the Options folder, the "Submit to Scoreboard" setting, the result messages and the ghost source read Scoreboard. Settings saved under the former names (`submitToLeaderboard`, `leaderboardSubmitRule`, the `LEADERBOARD_TOP` ghost) carry over.
+- 29d4378: In a short window, the RANDOM MIX conditions dialog ran past the bottom of the screen, so its OK and Cancel buttons could not be reached. The player's dialogs now scroll when their content is taller than the window.
+- Updated dependencies: `@be-music/player-browser@0.23.0`, `@be-music/player-skin-sdk@0.16.0`, `@be-music/service-web-theme@0.6.0`, `@be-music/player-engine@0.20.0`, `@be-music/player-ui@0.10.3`, `@be-music/player-scene-model@0.12.1`, `@be-music/skin-beatoraja@0.8.4`, `@be-music/skin-lr2@0.7.8`
+
 ## 0.17.0
 
 ### Minor Changes

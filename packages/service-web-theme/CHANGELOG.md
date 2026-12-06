@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.6.0
+
+### Minor Changes
+
+- 01ee45a: Add `configuredServiceOrigins`, which turns the origins a deployment configures into the service footer's links, with Accounts under the Dashboard, so a deployment whose hosts share no parent domain (workers.dev) still links its own services.
+
 ## 0.5.0
 
 ### Minor Changes

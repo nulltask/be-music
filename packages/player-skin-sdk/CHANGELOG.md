@@ -1,5 +1,16 @@
 # @be-music/player-skin-sdk
 
+## 0.16.0
+
+### Minor Changes
+
+- 40b35b1: `resolveClearLampLight` flickers every lit clear lamp at full brightness, flashing towards white every `CLEAR_LAMP_FLICKER_MS` (100 ms), instead of dimming a FAILED lamp every 500 ms. The near-white HARD and MAX lamps take a deeper tint between flashes (ice blue, and more saturated hues) so their flicker shows too. The light also reports `flash`, so a skin can swell its glow on each flash. `CLEAR_LAMP_FLICKER_MS` replaces `FAILED_LAMP_BLINK_MS`.
+
+### Patch Changes
+
+- f7f3f18: `layoutTabularRun` gives a number's sign (`+`, `-`, `−` or `±` before a digit) the digit's cell width, so `+12`, `-12` and `±0` are equally wide and their digits line up. A hyphen between digits or letters, such as in a date, keeps its own width.
+- Updated dependencies: `@be-music/player-engine@0.20.0`, `@be-music/player-scene-model@0.12.1`
+
 ## 0.15.0
 
 ### Minor Changes

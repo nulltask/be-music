@@ -1,5 +1,16 @@
 # @be-music/app-scoreboard
 
+## 0.7.0
+
+### Minor Changes
+
+- 01ee45a: The header's Play link and the footer use the origins the Worker configures (`AUTH_ISSUER` and the new `PLAY_ORIGIN` binding) instead of deriving them from the host. `cloudflare.config.ts` reads the domain or the workers.dev subdomain and the placement region from `SITE_DOMAIN`, `WORKERS_DEV_SUBDOMAIN` and `WORKER_PLACEMENT_REGION`, so another operator can deploy it without a domain of their own.
+
+### Patch Changes
+
+- e64cb68: The Leaderboard is now the Scoreboard: the package is `@be-music/app-scoreboard`, the site moves to `scoreboard.be-music.app` (preview `scoreboard.preview.be-music.app`), the Worker, D1 database, R2 bucket and OIDC client are named `scoreboard`, and the ranking endpoints move from `/api/v0/charts/:chartFingerprint/leaderboard` and `/api/v0/courses/:courseFingerprint/leaderboard` to `.../scoreboard`.
+- Updated dependencies: `@be-music/service-web-theme@0.6.0`, `@be-music/player-engine@0.20.0`
+
 ## 0.6.1
 
 ### Patch Changes

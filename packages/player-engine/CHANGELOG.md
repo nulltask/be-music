@@ -1,5 +1,16 @@
 # @be-music/player-engine
 
+## 0.20.0
+
+### Minor Changes
+
+- b61f1a9: Add the live play's lane arrangement to `@be-music/player-engine/lanes`: `arrangeChartLanes` applies DP FLIP, the BATTLE arrangements, each side's lane option, a chart's ALL / ALL+ shuffle and M-RAN to a prepared chart and returns the seeds it drew from, and `applyRandomMode`, `applyBattleRandomMode`, `pairTwoPlayerTwins`, `flipDPChannel` and `collectLR2SortObjects` expose its steps. They draw only from the seeds and the random the caller passes, so any host arranges a chart as the web player does.
+- e64cb68: `ReplayRecordPolicy.leaderboard` is renamed to `ReplayRecordPolicy.scoreboard`, following the Leaderboard's rename to the Scoreboard; its values (`'main'`, `'assisted'`, `'unranked'`) are unchanged.
+
+### Patch Changes
+
+- 9815d9e: A live course run that went on past a stage given up with ESC under LR2's course gauge ended with a clear lamp instead of FAILED. The course result now sums live stage results, which are labelled `be-music/native`, under the stage replays' judge ruleset, so LR2's rule that such a course is FAILED applies.
+
 ## 0.19.1
 
 ### Patch Changes
