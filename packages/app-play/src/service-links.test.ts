@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { scoreboardAvatarURL, scoreboardLink, siteOfPlayHost } from './service-links.ts';
+import { footerServiceOrigins, scoreboardAvatarURL, scoreboardLink, siteOfPlayHost } from './service-links.ts';
 
 describe('siteOfPlayHost', () => {
   test('finds the site under a play host, preview included', () => {
@@ -24,6 +24,37 @@ describe('scoreboardAvatarURL', () => {
 
   test('keeps an absolute URL', () => {
     expect(scoreboardAvatarURL('https://cdn.example/a.png', 'play.be-music.app')).toBe('https://cdn.example/a.png');
+  });
+});
+
+describe('configured origins', () => {
+  const origins = {
+    dashboard: 'https://dashboard.someone.workers.dev',
+    scoreboard: 'https://scoreboard.someone.workers.dev',
+  };
+
+  test('the configured Scoreboard wins over the host', () => {
+    expect(scoreboardLink('/players/abc', 'play.someone.workers.dev', origins)).toBe(
+      'https://scoreboard.someone.workers.dev/players/abc',
+    );
+    expect(scoreboardAvatarURL('/players/abc/avatar', 'play.be-music.app', origins)).toBe(
+      'https://scoreboard.someone.workers.dev/players/abc/avatar',
+    );
+  });
+
+  test('a malformed configured Scoreboard falls back to the host', () => {
+    expect(scoreboardLink('/', 'play.be-music.app', { scoreboard: 'not a url' })).toBe(
+      'https://scoreboard.be-music.app/',
+    );
+  });
+
+  test('the footer links the configured services, with Accounts under the Dashboard', () => {
+    expect(footerServiceOrigins(origins)).toEqual({
+      dashboard: 'https://dashboard.someone.workers.dev/',
+      accounts: 'https://dashboard.someone.workers.dev/account',
+      scoreboard: 'https://scoreboard.someone.workers.dev/',
+    });
+    expect(footerServiceOrigins({})).toEqual({});
   });
 });
 

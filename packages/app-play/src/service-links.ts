@@ -1,15 +1,56 @@
+import { configuredServiceOrigins, type ServiceName } from '@be-music/service-web-theme';
+import {
+  parseServiceOriginsMetaContent,
+  SERVICE_ORIGINS_META_NAME,
+  type PlayServiceOrigins,
+} from './service-origins.ts';
+
+let pageOrigins: PlayServiceOrigins | undefined;
+
+/**
+ * The service origins the Worker wrote into this page (`service-origins.ts`), read once. None outside a browser or on
+ * a page the Worker did not serve, such as a local dev server.
+ */
+export function pageServiceOrigins(): PlayServiceOrigins {
+  if (pageOrigins !== undefined) return pageOrigins;
+  const content =
+    typeof document === 'undefined'
+      ? undefined
+      : document.querySelector(`meta[name="${SERVICE_ORIGINS_META_NAME}"]`)?.getAttribute('content');
+  pageOrigins = parseServiceOriginsMetaContent(content);
+  return pageOrigins;
+}
+
+/** The footer's origins for the services the page's Worker configures; the footer derives the rest from the host. */
+export function footerServiceOrigins(
+  origins: PlayServiceOrigins = pageServiceOrigins(),
+): Partial<Record<ServiceName, string>> {
+  return configuredServiceOrigins(origins);
+}
+
 /**
  * Turns a Scoreboard page path (`/players/...`) into a link to the Scoreboard of the environment the player runs in
- * (docs/services.md section 1): `scoreboard.<site>` next to `play.<site>`, the preview Scoreboard from a branch Preview
- * URL of the preview Player, and production anywhere else (a local dev server).
+ * (docs/services.md section 1): the Scoreboard the Worker configures, else `scoreboard.<site>` next to `play.<site>`,
+ * the preview Scoreboard from a branch Preview URL of the preview Player, and production anywhere else (a local dev
+ * server).
  */
-export function scoreboardLink(path: string, hostname: string): string {
+export function scoreboardLink(
+  path: string,
+  hostname: string,
+  origins: PlayServiceOrigins = pageServiceOrigins(),
+): string {
+  const configured = configuredServiceOrigins({ scoreboard: origins.scoreboard }).scoreboard;
+  if (configured !== undefined) return new URL(path, configured).href;
   return `https://scoreboard.${scoreboardSite(hostname)}${path}`;
 }
 
 /** An avatar URL from the Scoreboard API, made absolute: a Scoreboard path resolves against {@link scoreboardLink}. */
-export function scoreboardAvatarURL(url: string, hostname: string): string {
-  return url.startsWith('/') ? scoreboardLink(url, hostname) : url;
+export function scoreboardAvatarURL(
+  url: string,
+  hostname: string,
+  origins: PlayServiceOrigins = pageServiceOrigins(),
+): string {
+  return url.startsWith('/') ? scoreboardLink(url, hostname, origins) : url;
 }
 
 /** `be-music.app` for `play.be-music.app`, `preview.be-music.app` for `play.preview.be-music.app`, else undefined. */

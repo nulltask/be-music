@@ -600,6 +600,17 @@ describe('Scoreboard pages', () => {
   });
 });
 
+test('links the Player the deployment configures, as on workers.dev', async () => {
+  const response = await app.request(ORIGIN + '/about', undefined, {
+    ...env,
+    PLAY_ORIGIN: 'https://play.someone.workers.dev/',
+  });
+  const html = (await response.text()).replace(/\s+>/g, '>');
+  const footer = html.slice(html.lastIndexOf('<footer'));
+  expect(footer).toContain('href="https://play.someone.workers.dev/">Play</a>');
+  expect(html.slice(0, html.indexOf('<main'))).toContain('href="https://play.someone.workers.dev/"');
+});
+
 test('renders deployment metadata in the shared page footer', async () => {
   const response = await app.request(ORIGIN + '/about', undefined, {
     ...env,

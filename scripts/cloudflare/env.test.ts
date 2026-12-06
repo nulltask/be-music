@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { isLocalCloudflareCommand, LOCAL_D1_DATABASE_ID, resolveCloudflareEnv } from './env.ts';
+import {
+  isLocalCloudflareCommand,
+  LOCAL_D1_DATABASE_ID,
+  LOCAL_SITE_DOMAIN,
+  resolveCloudflareEnv,
+  resolvePlacement,
+  resolveServiceHosts,
+} from './env.ts';
 
 describe('isLocalCloudflareCommand', () => {
   it('treats cf dev and --local runs as local', () => {
@@ -30,5 +37,91 @@ describe('resolveCloudflareEnv', () => {
       'X_ID is not set',
     );
     expect(() => resolveCloudflareEnv('X_ID', { X_ID: '  ' }, [], LOCAL_D1_DATABASE_ID)).toThrow('X_ID is not set');
+  });
+});
+
+describe('resolveServiceHosts', () => {
+  it('puts the Dashboard on the domain and every other service on a subdomain, the preview under preview.', () => {
+    expect(resolveServiceHosts({ SITE_DOMAIN: 'Example.com ' }, ['deploy'], false)).toEqual({
+      customDomains: true,
+      hosts: {
+        dashboard: 'example.com',
+        play: 'play.example.com',
+        scoreboard: 'scoreboard.example.com',
+        donate: 'donate.example.com',
+      },
+    });
+    expect(resolveServiceHosts({ SITE_DOMAIN: 'example.com' }, ['deploy'], true).hosts).toEqual({
+      dashboard: 'preview.example.com',
+      play: 'play.preview.example.com',
+      scoreboard: 'scoreboard.preview.example.com',
+      donate: 'donate.preview.example.com',
+    });
+  });
+
+  it('runs each Worker on workers.dev without a domain of its own', () => {
+    expect(resolveServiceHosts({ WORKERS_DEV_SUBDOMAIN: 'Someone' }, ['deploy'], false)).toEqual({
+      customDomains: false,
+      hosts: {
+        dashboard: 'dashboard.someone.workers.dev',
+        play: 'play.someone.workers.dev',
+        scoreboard: 'scoreboard.someone.workers.dev',
+        donate: 'donate.someone.workers.dev',
+      },
+    });
+    expect(resolveServiceHosts({ WORKERS_DEV_SUBDOMAIN: 'someone' }, ['deploy'], true).hosts.play).toBe(
+      'play-preview.someone.workers.dev',
+    );
+  });
+
+  it('prefers the domain when both are set', () => {
+    const hosts = resolveServiceHosts({ SITE_DOMAIN: 'example.com', WORKERS_DEV_SUBDOMAIN: 'someone' }, [], false);
+    expect(hosts.customDomains).toBe(true);
+  });
+
+  it('links the official deployment only for local commands', () => {
+    expect(resolveServiceHosts({}, ['dev'], false)).toEqual({
+      customDomains: false,
+      hosts: {
+        dashboard: LOCAL_SITE_DOMAIN,
+        play: `play.${LOCAL_SITE_DOMAIN}`,
+        scoreboard: `scoreboard.${LOCAL_SITE_DOMAIN}`,
+        donate: `donate.${LOCAL_SITE_DOMAIN}`,
+      },
+    });
+    expect(resolveServiceHosts({}, ['dev'], true).hosts.play).toBe(`play.preview.${LOCAL_SITE_DOMAIN}`);
+    expect(() => resolveServiceHosts({}, ['deploy'], false)).toThrow('Set SITE_DOMAIN');
+  });
+
+  it('refuses anything but a bare domain name or a workers.dev subdomain', () => {
+    for (const value of ['https://example.com', 'example.com/', '*.example.com', 'exa mple.com', '-example.com']) {
+      expect(() => resolveServiceHosts({ SITE_DOMAIN: value }, ['deploy'], false)).toThrow('SITE_DOMAIN must be');
+    }
+    for (const value of ['someone.workers.dev', 'some_one', '-someone']) {
+      expect(() => resolveServiceHosts({ WORKERS_DEV_SUBDOMAIN: value }, ['deploy'], false)).toThrow(
+        'WORKERS_DEV_SUBDOMAIN must be',
+      );
+    }
+  });
+});
+
+describe('resolvePlacement', () => {
+  it('pins to the given cloud region', () => {
+    expect(resolvePlacement({ WORKER_PLACEMENT_REGION: ' aws:ap-northeast-1 ' })).toEqual({
+      region: 'aws:ap-northeast-1',
+    });
+    expect(resolvePlacement({ WORKER_PLACEMENT_REGION: 'gcp:asia-northeast1' })).toEqual({
+      region: 'gcp:asia-northeast1',
+    });
+  });
+
+  it('leaves the Workers unplaced when unset', () => {
+    expect(resolvePlacement({})).toBeUndefined();
+    expect(resolvePlacement({ WORKER_PLACEMENT_REGION: '  ' })).toBeUndefined();
+  });
+
+  it('refuses a value that is not a cloud region', () => {
+    expect(() => resolvePlacement({ WORKER_PLACEMENT_REGION: 'ap-northeast-1' })).toThrow('WORKER_PLACEMENT_REGION');
+    expect(() => resolvePlacement({ WORKER_PLACEMENT_REGION: 'smart' })).toThrow('WORKER_PLACEMENT_REGION');
   });
 });
