@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- Updated dependencies: `@be-music/player-skin-sdk@0.15.1`
+- Updated dependencies: `@be-music/player-skin-sdk@0.16.0`
 
 ## 0.10.2
 

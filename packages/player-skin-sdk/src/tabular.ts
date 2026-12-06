@@ -26,25 +26,42 @@ export function layoutTabularRun(
   }
   const glyphs: TabularGlyph[] = [];
   let x = 0;
-  const chars = [...text];
-  for (let index = 0; index < chars.length; index += 1) {
-    const char = chars[index]!;
-    const w = isDigit(char) || isNumberSign(chars, index) ? digitAdvance : measure(char);
+  // A run is laid out every frame a number changes, so the characters are walked in place, without an array of them,
+  // and a sign's cell is widened only once the digit after it shows it is a number's.
+  let sign: TabularGlyph | undefined;
+  for (const char of text) {
+    let w: number;
+    if (char >= '0' && char <= '9') {
+      if (sign !== undefined) {
+        x += digitAdvance - sign.w;
+        sign.w = digitAdvance;
+        sign = undefined;
+      }
+      w = digitAdvance;
+    } else {
+      w = measure(char);
+      sign = isSign(char) ? signCandidate(glyphs, char, x, w) : undefined;
+      if (sign !== undefined) {
+        glyphs.push(sign);
+        x += w;
+        continue;
+      }
+    }
     glyphs.push({ char, x, w });
     x += w;
   }
   return { glyphs, width: x };
 }
 
-function isDigit(char: string | undefined): boolean {
-  return char !== undefined && char >= '0' && char <= '9';
+/**
+ * The cell of a sign that is a number's if a digit follows: one at the start, or after neither a digit nor a letter.
+ */
+function signCandidate(glyphs: readonly TabularGlyph[], char: string, x: number, w: number): TabularGlyph | undefined {
+  const before = glyphs.at(-1)?.char;
+  return before === undefined || !/[\p{L}\p{N}]/u.test(before) ? { char, x, w } : undefined;
 }
 
-const SIGNS = new Set(['+', '-', '\u2212', '\u00b1']);
-
-/** Whether `chars[index]` is a number's sign: a sign before a digit, not following a digit or a letter. */
-function isNumberSign(chars: readonly string[], index: number): boolean {
-  if (!SIGNS.has(chars[index]!) || !isDigit(chars[index + 1])) return false;
-  const before = chars[index - 1];
-  return before === undefined || !/[\p{L}\p{N}]/u.test(before);
+/** `+`, `-`, `−` or `±`: a number's sign when a digit follows and no digit or letter comes before it. */
+function isSign(char: string): boolean {
+  return char === '+' || char === '-' || char === '\u2212' || char === '\u00b1';
 }

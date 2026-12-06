@@ -155,6 +155,8 @@ export async function provisionClients(env: Env): Promise<void> {
     .set({ disabled: true })
     .where(notInArray(schema.oauthClient.clientId, Object.keys(clients)));
   const resourceId = 'be-music-api';
+  // Follow `API_AUDIENCE` when it changes (the Leaderboard became the Scoreboard): a stale identifier rejects every
+  // authorization request for the new audience with `invalid_target`.
   await db
     .insert(schema.oauthResource)
     .values({
@@ -164,7 +166,7 @@ export async function provisionClients(env: Env): Promise<void> {
       allowedScopes: ['openid', 'profile', 'be-music:api'],
       accessTokenTtl: 900,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: env.API_AUDIENCE } });
   for (const [clientId, origin] of Object.entries(clients)) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://'))
       throw new Error('Invalid OIDC client origin');
@@ -190,7 +192,7 @@ export async function provisionClients(env: Env): Promise<void> {
     await db
       .insert(schema.oauthClientResource)
       .values({ id: `${clientId}-api`, clientId, resourceId: env.API_AUDIENCE })
-      .onConflictDoNothing();
+      .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: env.API_AUDIENCE } });
   }
   provisioned.add(env);
 }

@@ -6,6 +6,7 @@ import { PLAYER_BUILD_INFO } from './ui/shell-build-info.ts';
 import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
 import { publicBetaNoticeTemplate, serviceFooterTemplate } from '@be-music/service-web-theme/client';
+import { footerServiceOrigins } from './service-links.ts';
 
 /** Local play uses production siblings, matching `scoreboardLink`. A preview host stays on preview. */
 function playHostname(): string {
@@ -707,6 +708,7 @@ export const PLAYER_APP_TEMPLATE = html`
       serviceFooterTemplate({
         current: 'play',
         hostname: playHostname(),
+        origins: footerServiceOrigins(),
         className: 'service-page-footer',
         buildInfo: PLAYER_BUILD_INFO,
         layout: 'columns',

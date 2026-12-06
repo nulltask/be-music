@@ -42,4 +42,15 @@ describe('layoutTabularRun', () => {
     expect(layoutTabularRun('--', measure).glyphs.map((glyph) => glyph.w)).toEqual([8, 8]);
     expect(layoutTabularRun('+x', measure).glyphs[0]!.w).toBe(8);
   });
+
+  it('reads the characters around a sign by code point, past a surrogate pair', () => {
+    // A letter outside the BMP keeps the hyphen a hyphen; an emoji is neither a letter nor a digit.
+    expect(layoutTabularRun('\u{1D400}-1', measure).glyphs.map((glyph) => [glyph.char, glyph.w])).toEqual([
+      ['\u{1D400}', 8],
+      ['-', 8],
+      ['1', 10],
+    ]);
+    expect(layoutTabularRun('\u{1F600}-1', measure).glyphs[1]!.w).toBe(10);
+    expect(layoutTabularRun('-\u{1F600}', measure).glyphs.map((glyph) => glyph.w)).toEqual([8, 8]);
+  });
 });
