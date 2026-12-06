@@ -1,11 +1,21 @@
 # @be-music/player-browser
 
-## 0.22.1
+## 0.23.0
+
+### Minor Changes
+
+- 4727d8f: Keysounds and BGM reached the speakers 12 ms late through the default split compressor, because each browser `DynamicsCompressorNode` delays its output by a fixed 6 ms look-ahead. The compressors now run by default in an audio worklet with no look-ahead (`CompressorEngine` `'low-latency'`), which takes the same parameters and soft-clips the last stage under full scale. `PlaySessionOptions.audioCompressorEngine`, `PlaySession.setAudioCompressorEngine` and `AudioBusHandle.setEngine` choose between it and the native compressors (`'native'`), `parseCompressorEngine` parses a stored value, and `AudioBusHandle.ready` settles once the chosen engine is in place. A browser without audio worklets keeps the native compressors.
+- 7724853: A play can render through a smaller audio buffer for less output latency. `PlaySessionOptions.audioOutputBuffer: 'small'` opens the play's own AudioContext with `latencyHint: 0` instead of `'interactive'` (the default, `'standard'`); in Chromium on macOS that halves the buffer to 128 frames and cuts the output latency by 5–7 ms, with less headroom against drop-outs. The audio service's system context keeps the standard buffer. `AudioService.openPlayGraph` takes the choice as `outputBuffer`, and the `AudioOutputBuffer` and `PlayAudioGraphOptions` types are exported from `@be-music/player-browser/audio`.
+- 49c934b: A play can compensate the audio output latency. The play clocks run on `AudioContext.currentTime`, ahead of the speakers by the output latency (a few milliseconds over a cable, often more than 100 ms over Bluetooth), so a note reaches the judgment line before its sound is heard. With `PlaySessionOptions.outputLatencyCompensation: 'auto'`, a play measures the latency before it starts and runs its judge and playfield clocks that far behind, so the notes and the judgment follow the sound that is heard. It is `'off'` by default, as in LR2 and beatoraja, which keeps keysounds in time with the BGM. `PlaySessionOptions.onOutputLatency` (`on.outputLatency` in the host API) reports the latency measured and applied as the play starts, with compensation on or off. `readOutputLatencySeconds` and `createOutputLatencySampler` (from `@be-music/player-browser/audio`) let a host show the live latency.
 
 ### Patch Changes
 
-- 6b37b39: The built-in skins draw the sign of the FAST / SLOW milliseconds and the score target difference as wide as a digit, so the figure no longer shifts sideways when the sign changes between `+`, `-` and `±`.
-- Updated dependencies: `@be-music/player-skin-sdk@0.15.1`, `@be-music/player-ui@0.10.3`
+- 49f8c00: Fix an AUTO play that never reached the result when it was sought during its outro to the chart's end or past it, with ← from deep in a long outro or with →: the time ran on and the play did not end. The engine reports a held chart settled once, so the play now starts its outro over from the second sought.
+- 3a64998: The built-in select screens flicker clear lamps brightly instead of dimming them: the Synesthesia lamps no longer breathe darker, and a FAILED lamp flickers like the rest instead of blinking dim. The Synesthesia lamp glow is now a smooth light that gathers at the bar and fades exponentially away from it, swelling slightly on each flash, instead of stepped bands.
+- 7ec91a1: The gamepad poll, which runs every few milliseconds, no longer builds the arcade controller's button table and lists its entries on every pass; both layouts' button entries are read once.
+- 80195c0: Synesthesia plays the count-in and the full combo inside the lanes, where the player is looking, instead of over the middle of the screen. READY and START show where the judgement word will be, and a full combo sends sparks streaming up off the judge line with FULL COMBO sized to the lanes. Double play shows both on each side; a two-player battle shows the full combo on the 1P side.
+- f7f3f18: The built-in skins draw the sign of the FAST / SLOW milliseconds and the score target difference as wide as a digit, so the figure no longer shifts sideways when the sign changes between `+`, `-` and `±`.
+- Updated dependencies: `@be-music/player-skin-sdk@0.16.0`, `@be-music/player-engine@0.20.0`, `@be-music/player-ui@0.10.3`, `@be-music/player-scene-model@0.12.1`, `@be-music/skin-beatoraja@0.8.4`, `@be-music/skin-lr2@0.7.8`
 
 ## 0.22.0
 

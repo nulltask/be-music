@@ -1,5 +1,16 @@
 # @be-music/player-engine
 
+## 0.20.0
+
+### Minor Changes
+
+- b61f1a9: Add the live play's lane arrangement to `@be-music/player-engine/lanes`: `arrangeChartLanes` applies DP FLIP, the BATTLE arrangements, each side's lane option, a chart's ALL / ALL+ shuffle and M-RAN to a prepared chart and returns the seeds it drew from, and `applyRandomMode`, `applyBattleRandomMode`, `pairTwoPlayerTwins`, `flipDPChannel` and `collectLR2SortObjects` expose its steps. They draw only from the seeds and the random the caller passes, so any host arranges a chart as the web player does.
+- e64cb68: `ReplayRecordPolicy.leaderboard` is renamed to `ReplayRecordPolicy.scoreboard`, following the Leaderboard's rename to the Scoreboard; its values (`'main'`, `'assisted'`, `'unranked'`) are unchanged.
+
+### Patch Changes
+
+- 9815d9e: A live course run that went on past a stage given up with ESC under LR2's course gauge ended with a clear lamp instead of FAILED. The course result now sums live stage results, which are labelled `be-music/native`, under the stage replays' judge ruleset, so LR2's rule that such a course is FAILED applies.
+
 ## 0.19.1
 
 ### Patch Changes
@@ -294,7 +305,7 @@
   The UI gets a `seek` command with a snapshot of the summary and the judgments before the target, the long notes held across it and a frame at the target. Frames carry a seek `generation` and the `clock` their chart time holds at, and the summary carries `combo` and `maxCombo`.
   A play that seeks records no replay. A course run that seeks becomes practice while keeping its stage progression and its gauge and combo carry (course stage outcomes are kept apart from replays), and a practice course exports no replay.
   `waitForStart` holds chart time and audio until a `{ kind: 'start' }` command, so a host can prepare the engine during loading and pick the seek position before the chart starts.
-- cf6ed23: `checkReplayEligibility` and `checkCourseReplayEligibility` accept every play except a fully AUTO one and a log without fingerprints, and the Leaderboard decides what it shows (#788). A single play given up with ESC is eligible (a course run still is not when it gave up on any stage but the last one played), and a play at another tempo, a course stage sent on its own or a run of an unreleased course is accepted with the reason it does not rank in `unranked` (`ReplayUnrankedReason`, `CourseReplayUnrankedReason`). `ReplayIneligibleReason` drops `aborted`, `tempo` and `course-stage`, and `CourseReplayIneligibleReason` drops `tempo` and `unreleased`.
+- cf6ed23: `checkReplayEligibility` and `checkCourseReplayEligibility` accept every play except a fully AUTO one and a log without fingerprints, and the Scoreboard decides what it shows (#788). A single play given up with ESC is eligible (a course run still is not when it gave up on any stage but the last one played), and a play at another tempo, a course stage sent on its own or a run of an unreleased course is accepted with the reason it does not rank in `unranked` (`ReplayUnrankedReason`, `CourseReplayUnrankedReason`). `ReplayIneligibleReason` drops `aborted`, `tempo` and `course-stage`, and `CourseReplayIneligibleReason` drops `tempo` and `unreleased`.
 - d79fdec: Add randomizeSRandomNotes as a deterministic, runtime-neutral lane helper with injected randomness. Preserve active LN destinations, use LR2 free-lane placement and beatoraja's 40 ms/oldest-lane constraints, and return resolved channels without mutating inputs.
 
 ### Patch Changes

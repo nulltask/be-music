@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- c22a19f: Share avatar validation, content-addressed storage keys and default SVG generation between Dashboard and Leaderboard.
+- c22a19f: Share avatar validation, content-addressed storage keys and default SVG generation between Dashboard and Scoreboard.
 
 ### Patch Changes
 
