@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- 3386952: Share avatar validation, content-addressed storage keys and default SVG generation between Dashboard and Leaderboard.
+- 3386952: Share avatar validation, content-addressed storage keys and default SVG generation between Dashboard and Scoreboard.
 
 ### Patch Changes
 

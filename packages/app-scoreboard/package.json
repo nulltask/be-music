@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-scoreboard",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "Chart and course rankings, score APIs, and web pages for Be-Music",
   "license": "MIT",
@@ -38,7 +38,7 @@
     "@valibot/to-json-schema": "^1.8.0",
     "better-auth": "^1.7.28",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.22",
+    "hono": "^4.13.23",
     "hono-openapi": "^1.5.0",
     "lit": "^3.3.3",
     "lucide-static": "1.61.0",
@@ -58,6 +58,6 @@
     "htmx.org": "4.0.0",
     "miniflare": "5.20261006.1-alpha",
     "tailwindcss": "^4.3.3",
-    "wrangler": "^4.155.0"
+    "wrangler": "^4.170.0"
   }
 }

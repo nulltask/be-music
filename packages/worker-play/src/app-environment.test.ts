@@ -1,5 +1,21 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { playEnvironmentOfOrigin } from './app-environment.ts';
+import { playEnvironment, playEnvironmentOfOrigin } from './app-environment.ts';
+
+describe('playEnvironment', () => {
+  test('follows the binding on any host', () => {
+    expect(
+      playEnvironment({ PLAY_ENVIRONMENT: 'preview', PUBLIC_ORIGIN: 'https://play-preview.someone.workers.dev' }),
+    ).toBe('preview');
+    expect(
+      playEnvironment({ PLAY_ENVIRONMENT: 'production', PUBLIC_ORIGIN: 'https://play.preview.be-music.app' }),
+    ).toBe('production');
+  });
+
+  test('falls back to the public origin without a known binding', () => {
+    expect(playEnvironment({ PUBLIC_ORIGIN: 'https://play.preview.be-music.app' })).toBe('preview');
+    expect(playEnvironment({ PLAY_ENVIRONMENT: 'staging', PUBLIC_ORIGIN: 'https://play.example' })).toBe('production');
+  });
+});
 
 describe('playEnvironmentOfOrigin', () => {
   test('tells the preview Worker by its public origin', () => {
