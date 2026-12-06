@@ -1,6 +1,6 @@
 {
   "name": "@be-music/player-ui-vue",
-  "version": "0.3.6",
+  "version": "0.3.5",
   "description": "Typed Vue wrappers for Be-Music Web Components",
   "license": "MIT",
   "files": [

@@ -1,11 +1,5 @@
 # @be-music/player-skin-sdk
 
-## 0.15.1
-
-### Patch Changes
-
-- 6b37b39: `layoutTabularRun` gives a number's sign (`+`, `-`, `−` or `±` before a digit) the digit's cell width, so `+12`, `-12` and `±0` are equally wide and their digits line up. A hyphen between digits or letters, such as in a date, keeps its own width.
-
 ## 0.15.0
 
 ### Minor Changes

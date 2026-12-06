@@ -1,12 +1,5 @@
 # @be-music/player-browser
 
-## 0.22.1
-
-### Patch Changes
-
-- 6b37b39: The built-in skins draw the sign of the FAST / SLOW milliseconds and the score target difference as wide as a digit, so the figure no longer shifts sideways when the sign changes between `+`, `-` and `±`.
-- Updated dependencies: `@be-music/player-skin-sdk@0.15.1`, `@be-music/player-ui@0.10.3`
-
 ## 0.22.0
 
 ### Minor Changes

@@ -1,11 +1,5 @@
 # @be-music/worker-play
 
-## 0.1.11
-
-### Patch Changes
-
-- Updated dependencies: `@be-music/app-play@0.17.1`
-
 ## 0.1.10
 
 ### Patch Changes
