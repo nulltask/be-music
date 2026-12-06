@@ -45,4 +45,21 @@ describe('drawBGAPixelsOnGPU', () => {
     });
     expect(canDrawBGAPixelsOnGPU()).toBe(false);
   });
+
+  test.each([
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)',
+    'llvmpipe (LLVM 15.0.7, 256 bits)',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0)',
+  ])('leaves the work to the CPU and frees the context on a software renderer (%s)', (renderer) => {
+    const loseContext = vi.fn();
+    const gl = {
+      RENDERER: 0x1f01,
+      getExtension: (name: string) =>
+        name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : { loseContext },
+      getParameter: (name: number) => (name === 0x9246 ? renderer : 'WebKit WebGL'),
+    };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => gl }) });
+    expect(canDrawBGAPixelsOnGPU()).toBe(false);
+    expect(loseContext).toHaveBeenCalledOnce();
+  });
 });
