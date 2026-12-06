@@ -168,7 +168,8 @@ export interface PlaySceneRecording {
   /** Starts recording the play in `format` (MP4 · H.264 by default) at `quality` (`standard` by default). */
   startRecording(options?: { format?: RecordingFormat; quality?: RecordingQuality }): void;
   stopRecording(): Promise<GameplayRecorderResult | undefined>;
-  fadeOutRecording?(durationMs: number): void;
+  /** Fades the recording to black; resolves once the fully faded frame is recorded. */
+  fadeOutRecording?(durationMs: number): Promise<void>;
   isRecording(): boolean;
 }
 

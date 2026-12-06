@@ -91,7 +91,9 @@ describe('RecordingService', () => {
     try {
       const { service, setPlay, settings } = setup();
       settings.recordingResultSeconds = seconds;
-      const fadeOutRecording = vi.fn();
+      const fadeOutRecording = vi.fn(
+        (durationMs: number) => new Promise<void>((resolve) => setTimeout(resolve, durationMs)),
+      );
       const play = { ...recorder(), fadeOutRecording };
       play.startRecording();
       const finish = service.prepareResult(play)!(2_000);
@@ -115,6 +117,30 @@ describe('RecordingService', () => {
       expect(play.isRecording()).toBe(false);
       expect(nextPlay.formats).toEqual([]);
       expect(service.prepareResult(nextPlay)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('holds black after a fade the recorder finishes late', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, settings } = setup();
+      settings.recordingResultSeconds = 1;
+      let endFade = () => {};
+      const fadeOutRecording = vi.fn(() => new Promise<void>((resolve) => (endFade = resolve)));
+      const play = { ...recorder(), fadeOutRecording };
+      play.startRecording();
+      const finish = service.prepareResult(play)!(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fadeOutRecording).toHaveBeenCalledWith(350);
+      expect(play.isRecording()).toBe(true);
+      endFade();
+      await vi.advanceTimersByTimeAsync(49);
+      expect(play.isRecording()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finish;
+      expect(play.isRecording()).toBe(false);
     } finally {
       vi.useRealTimers();
     }
