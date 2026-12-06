@@ -1,5 +1,12 @@
 # @be-music/service-auth-client
 
+## 0.2.1
+
+### Patch Changes
+
+- 76ef702: Update jose to 6.2.19, which rejects negative clock tolerances and cache durations and reports JWKS timeouts while reading the response body.
+- b8276c7: Update oauth4webapi to 3.8.9, which fixes HTTP authentication challenge parsing, media type comparison and empty path segments in OIDC discovery.
+
 ## 0.2.0
 
 ### Minor Changes
