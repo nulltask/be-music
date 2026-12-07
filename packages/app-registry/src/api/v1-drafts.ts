@@ -13,6 +13,7 @@ import {
 } from '../drafts/drafts.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
+import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, listRightsDeclarations, rightsDeclarationSchema } from '../drafts/rights.ts';
 import { runScan } from '../scan/run.ts';
 import {
@@ -46,6 +47,11 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       status: 201,
       body: await createDraft(c, actor, input),
     }));
+  });
+
+  v1.get('/drafts', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, { items: await listMyDrafts(c, actor) });
   });
 
   v1.get('/drafts/:id', async (c) => {

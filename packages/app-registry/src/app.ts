@@ -4,8 +4,12 @@ import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts'
 import type { AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
+import { createPages, problemPage } from './pages/routes.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The API and sign-in answer problems as JSON; the author pages answer them as pages. */
+const isPagePath = (path: string) => !path.startsWith('/v1/') && !path.startsWith('/api/');
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -38,12 +42,15 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   });
 
   app.onError((error, c) => {
-    if (error instanceof Problem) return problemResponse(error, c.get('requestId'));
-    console.error(error);
-    return problemResponse(new Problem(500, 'internal', 'Something went wrong.'), c.get('requestId'));
+    if (!(error instanceof Problem)) console.error(error);
+    const problem = error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.');
+    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
   });
 
-  app.notFound((c) => problemResponse(new Problem(404, 'not-found', 'No such resource.'), c.get('requestId')));
+  app.notFound((c) => {
+    const problem = new Problem(404, 'not-found', 'No such resource.');
+    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
+  });
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await oidcRoutes(c.req.raw, c.env);
@@ -53,7 +60,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
 
   // A cookie-authenticated update must come from the Registry's own pages (an exact Origin match); a bearer token is
   // not sent by the browser on its own, so it needs no such check.
-  app.use('/v1/*', async (c, next) => {
+  app.use('*', async (c, next) => {
+    if (c.req.path.startsWith('/api/auth/')) return next();
     if (!SAFE_METHODS.has(c.req.method) && !c.req.header('authorization')) {
       const origin = c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
       if (c.req.header('origin') !== origin) {
@@ -64,6 +72,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   });
 
   app.route('/v1', createV1API());
+  app.route('/', createPages());
 
   return app;
 }
