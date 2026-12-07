@@ -68,6 +68,7 @@ import {
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -983,21 +984,32 @@ export class LibraryService {
   }
 
   /**
-   * The Library (docs/registry-spec.md §3.5): every catalog the Account subscribes to, each release once, loaded as
-   * `?release=` loads one. A catalog that cannot be read leaves what it listed before; signed out, there is nothing to
-   * load. Returns whether any release was added.
+   * The Library (docs/registry-spec.md §3.5): every catalog the Account subscribes to and every external catalog in the
+   * settings, each release once, loaded as `?release=` loads one, then the external manifests. A source that cannot be
+   * read leaves what it listed before; signed out, only the external sources load. Returns whether any release was
+   * added.
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
-    const subscriptions = await fetchSubscriptions();
-    if (!subscriptions.ok) return false;
     const catalogs: { name: string; entries: Awaited<ReturnType<typeof readCatalog>>['entries'] }[] = [];
-    for (const subscription of subscriptions.value) {
+    const subscriptions = await fetchSubscriptions();
+    for (const subscription of subscriptions.ok ? subscriptions.value : []) {
       try {
         const catalog = await readCatalog(subscription.catalogURL, fetch, signal);
         catalogs.push({ name: subscription.name ?? catalog.target.name, entries: catalog.entries });
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: ${subscription.type} ${subscription.id} could not be read`, error);
+      }
+    }
+    const external = readStoredExternalSources();
+    const externalFetch = limitedFetch((url, init) => fetch(url, init));
+    for (const source of external.filter((item) => item.kind === 'catalog')) {
+      try {
+        const catalog = await readCatalog(source.url, externalFetch, signal);
+        catalogs.push({ name: catalog.target.name, entries: catalog.entries });
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
     const files: BrowserDroppedFile[] = [];
@@ -1011,6 +1023,18 @@ export class LibraryService {
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
+      }
+    }
+    for (const source of external.filter((item) => item.kind === 'manifest')) {
+      if (this.registryLibraryReleases.has(source.url)) continue;
+      try {
+        // The release's files come through the same fetcher, so only the manifest parser's size limit applies here.
+        const release = await readRegistryReleaseFiles(source.url, { signal });
+        files.push(...release.files);
+        this.registryLibraryReleases.add(source.url);
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
     if (files.length === 0) return false;
