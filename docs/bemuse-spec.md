@@ -23,7 +23,7 @@ This document defines how `packages/chart-parser` / `packages/chart-writer` / `p
 
 ## Compliance status summary
 
-- Compatibility level: Partially supported (the web player reads Bemuse music servers; the parser, CLI and writer do not)
+- Compatibility level: Partially supported (the web player reads Bemuse music servers and `@be-music/chart-writer` writes sound packages and song entries; the parser and CLI do not)
 - Policy: Treat bemuse as a "distribution container" rather than a "musical score format"
 - Conversion policy: `sourceFormat` of `@be-music/chart-source` maintains `bms` / `bmson`, bemuse is absorbed in the input resolution layer
 
@@ -132,17 +132,27 @@ Extraction formula:
 
 ### chart-writer (`@be-music/chart-source` -> bemuse assets)
 
-- [ ] Collect audio files referenced in `resources.wav`
-- [ ] Apply the upper limit of chunk division to `1,474,560` byte (`max` in official implementation)
-- [ ] Pack files in descending size order
-- [ ] Generate `[start,end)` of `files[].ref` in payload concatenation order
-- [ ] Output chunk name in `<group>.<seq>.<md5-8>.bemuse` format
-- [ ] Output `refs[].hash` in MD5 of payload
-- [ ] Fixed the output policy (omission/output) of `refs[].size` as per the implementation policy.
-- [ ] Export binary with `BEMUSEPACK` + `metadataLength` + payload
-- [ ] Policy on whether or not non-empty `metadata` blocks (`metadataLength > 0`) can be written
-- [ ] Simultaneously output `assets/metadata.json`
-- [ ] Supports `bemuse-song.json` / `index.json` generation (single-song / multi-song server)
+The writer is `@be-music/chart-writer` (`bemuse-pack.ts`, `bemuse-index.ts`); the Registry's exporter calls it with the sounds it has converted. `app-play/src/bemuse-export.test.ts` reads its output back with the web player's reader.
+
+- [ ] Collect audio files referenced in `resources.wav` (the Registry's exporter, which chooses the converted files)
+- [x] Apply the upper limit of chunk division to `1,474,560` byte (`max` in official implementation) (`packBemuseAssets`)
+- [x] Pack files in descending size order, next fit; equal sizes keep the names' order
+- [x] Generate `[start,end)` of `files[].ref` in payload concatenation order
+- [x] Output chunk name in `<group>.<seq>.<md5-8>.bemuse` format, `seq` from 1
+- [x] Output `refs[].hash` in MD5 of payload
+- [x] Fixed the output policy (omission/output) of `refs[].size` as per the implementation policy: omitted, as the official packer omits it
+- [x] Export binary with `BEMUSEPACK` + `metadataLength` + payload (`writeBemuseChunk`)
+- [x] Policy on whether or not non-empty `metadata` blocks (`metadataLength > 0`) can be written: `writeBemuseChunk` can, the packer writes none
+- [x] Simultaneously output `assets/metadata.json`
+- [x] Supports `bemuse-song.json` / `index.json` generation (single-song / multi-song server): `bemuseChartEntry` and `bemuseSongEntry`
+
+The chart entries follow bemuse-indexer (verified against its source: `index.ts`, `bpm-info.ts`, `duration.ts`, `keys.ts`):
+
+- `keys`: channels 11–29, long-note channels 51–69 folded by 40. A 2P lane makes `14K` when lanes 8–9 of either side have notes, `10K` otherwise; one side makes `7K` or `5K`.
+- `scratch`: a note on channel 16 or 26. bemuse-indexer folds long-note channels by 20 here, so a long scratch alone does not count; the writer keeps that.
+- `bpm`: the time up to the last object is cut at every tempo and stop event and weighted by seconds. `min`, `median` and `max` are the 2nd, 50th and 98th percentiles. A song's `bpm` is the upper-middle median of its charts' medians.
+- `duration`: seconds to the last object, BGM included.
+- Inferred, since the `bms` library was not read: `noteCount` counts a long note once and #LNOBJ ends are counted as notes; a subtitle is `#SUBTITLE`, or a trailing `[…]`, `(…)`, `-…-` or `"…"` of the title.
 
 ### player / chart-audio-renderer
 
