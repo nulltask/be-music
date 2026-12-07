@@ -9,6 +9,7 @@ import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from '
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
+import { rateLimit } from './http/rate-limit.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -90,6 +91,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     }
     await next();
   });
+
+  app.use('*', rateLimit);
 
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
   app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));

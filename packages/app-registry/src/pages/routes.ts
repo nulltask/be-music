@@ -1,4 +1,5 @@
 import { html } from '@be-music/service-web-theme/server';
+import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
@@ -225,7 +226,23 @@ export function createPages() {
     const actor = await currentActor(c);
     if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such page.');
     const frame = await frameFor(c, actor);
-    return page(c, frame, pageText(frame.locale).admin.heading, adminBody(frame.locale, await listReports(c, {})));
+    return page(
+      c,
+      frame,
+      pageText(frame.locale).admin.heading,
+      adminBody(frame.locale, await listReports(c, {}), await readIntake(c.env.DB)),
+    );
+  });
+
+  pages.post('/admin/intake', async (c) => {
+    const actor = await requireModerator(c);
+    const form = await c.req.formData();
+    const reason = text(form, 'reason');
+    await setIntake(c, actor, {
+      paused: text(form, 'paused') === 'true',
+      ...(reason === undefined ? {} : { reason: reason.slice(0, 500) }),
+    });
+    return seeOther(c, '/admin');
   });
 
   pages.post('/admin/reports/:id/decision', async (c) => {
