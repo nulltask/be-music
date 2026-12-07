@@ -2,6 +2,7 @@
 // the course folders matched against them: course files, difficulty tables (by URL or a dropped `header.json`) and
 // the player's own courses. A drop's theme files go to the theme loaders, its replays to the replay.
 
+import { computeChartFingerprint } from '@be-music/chart-model';
 import { logger } from '@be-music/player-browser';
 import {
   BrowserChartCollectionStore,
@@ -66,7 +67,8 @@ import {
 } from '../loading-overlay.ts';
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
-import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -76,6 +78,8 @@ import {
   type BemuseServerFiles,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
+import { readRegistryReleaseFiles, releaseFingerprintMismatches } from './registry-releases.ts';
+import { fetchSubscriptions, libraryReleases, readCatalog } from './registry-library.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -146,6 +150,17 @@ export interface LibraryLoadOrigin {
   readonly onLoaded?: () => void;
 }
 
+function chartFingerprintOrUndefined(chart: {
+  chart: Parameters<typeof computeChartFingerprint>[0];
+  chartPath: string;
+}): string | undefined {
+  try {
+    return computeChartFingerprint(chart.chart, { chartPath: chart.chartPath });
+  } catch {
+    return undefined;
+  }
+}
+
 function isReplayFile(file: BrowserDroppedFile): boolean {
   const name = file.name.toLowerCase();
   return name.endsWith(REPLAY_FILE_SUFFIX) || name.endsWith(COURSE_REPLAY_FILE_SUFFIX);
@@ -168,6 +183,8 @@ export class LibraryService {
   private readonly bemuseSongs: BemuseSongExtrasRegistry;
   private readonly backgroundRefresh = new LibraryRefresh();
   private readonly displayedBemuseIndexes = new Map<string, BemuseLibraryIndex>();
+  /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
+  private readonly registryLibraryReleases = new Set<string>();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -301,8 +318,10 @@ export class LibraryService {
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
+      if (mediaParams.releaseURL) await this.loadRegistryRelease(mediaParams.releaseURL);
       const startedAt = Date.now();
       await Promise.all([
+        this.refreshRegistryLibrary(),
         ...bemuseServers.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
             if (await this.loadBemuseServer(url, startedAt, signal)) await this.showStartupLibrary();
@@ -919,6 +938,111 @@ export class LibraryService {
   }
 
   /**
+   * Loads a Be-Music Registry release from its manifest URL (`?release=`): the profile this player supports, with every
+   * file checked against the manifest's hashes (`readRegistryReleaseFiles`). A chart whose chart fingerprint differs
+   * from the manifest's still plays; the log says so, since its records would not meet the publisher's rankings.
+   */
+  public async loadRegistryRelease(manifestURL: string): Promise<void> {
+    showLoadingOverlay(this.elements);
+    const leftSelect = await this.leaveSelect();
+    try {
+      this.setStatus('Fetching release…');
+      const release = await readRegistryReleaseFiles(manifestURL);
+      for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
+      for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
+      if (release.files.length === 0) {
+        this.setStatus('The release has no charts Be-Music can play');
+        return;
+      }
+      dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
+      await this.loadCharts(release.files);
+      const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
+      const loaded = this.collection.charts
+        .filter((chart) => sourceIds.has(chart.sourceId))
+        .map((chart) => ({ chartPath: chart.chartPath, fingerprint: chartFingerprintOrUndefined(chart) }));
+      for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
+        dropLog.warn(
+          `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
+        );
+      }
+      await this.showSelect();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dropLog.error('Registry release load failed', error);
+      this.setStatus(`Release load failed: ${message}`);
+    } finally {
+      hideLoadingOverlay(this.elements);
+      if (leftSelect && this.showing() === undefined) await this.showSelect();
+    }
+  }
+
+  /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
+  public refreshRegistryLibrary(): Promise<void> {
+    return this.runBackgroundRefresh(async (signal) => {
+      if (await this.loadRegistryLibrary(signal)) await this.showStartupLibrary();
+    });
+  }
+
+  /**
+   * The Library (docs/registry-spec.md §3.5): every catalog the Account subscribes to and every external catalog in the
+   * settings, each release once, loaded as `?release=` loads one, then the external manifests. A source that cannot be
+   * read leaves what it listed before; signed out, only the external sources load. Returns whether any release was
+   * added.
+   */
+  private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
+    const catalogs: { name: string; entries: Awaited<ReturnType<typeof readCatalog>>['entries'] }[] = [];
+    const subscriptions = await fetchSubscriptions();
+    for (const subscription of subscriptions.ok ? subscriptions.value : []) {
+      try {
+        const catalog = await readCatalog(subscription.catalogURL, fetch, signal);
+        catalogs.push({ name: subscription.name ?? catalog.target.name, entries: catalog.entries });
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${subscription.type} ${subscription.id} could not be read`, error);
+      }
+    }
+    const external = readStoredExternalSources();
+    const externalFetch = limitedFetch((url, init) => fetch(url, init));
+    for (const source of external.filter((item) => item.kind === 'catalog')) {
+      try {
+        const catalog = await readCatalog(source.url, externalFetch, signal);
+        catalogs.push({ name: catalog.target.name, entries: catalog.entries });
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
+      }
+    }
+    const files: BrowserDroppedFile[] = [];
+    for (const { entry, via } of libraryReleases(catalogs)) {
+      if (this.registryLibraryReleases.has(entry.releaseId)) continue;
+      try {
+        const release = await readRegistryReleaseFiles(entry.manifestURL, { signal });
+        files.push(...release.files);
+        this.registryLibraryReleases.add(entry.releaseId);
+        dropLog.info(`Library: ${entry.title} (${via.join(', ')})`);
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
+      }
+    }
+    for (const source of external.filter((item) => item.kind === 'manifest')) {
+      if (this.registryLibraryReleases.has(source.url)) continue;
+      try {
+        // The release's files come through the same fetcher, so only the manifest parser's size limit applies here.
+        const release = await readRegistryReleaseFiles(source.url, { signal });
+        files.push(...release.files);
+        this.registryLibraryReleases.add(source.url);
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
+      }
+    }
+    if (files.length === 0) return false;
+    await this.loadCharts(files, {}, signal);
+    return true;
+  }
+
+  /**
    * Lists the songs of Bemuse music servers (their `index.json` or `bemuse-song.json` URLs), each server as a folder of
    * the library. Charts are fetched as the songs list, sound files as a song is played (`readBemuseServerFiles`); the
    * folder reload reads a server's index again. A server that cannot be read only says so, so a dead server never
@@ -974,9 +1098,9 @@ export class LibraryService {
       }
       // Reuse parse keys only for songs whose index entry still describes the same files.
       const unchanged = new Set<string>();
-      const before = new Map(index?.songs.map(({ folder, track }) => [folder, JSON.stringify(track)]));
+      const before = new Map(index?.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
       for (const { folder, track, paths } of server.indexedSongs) {
-        if (before.get(folder) === JSON.stringify(track)) {
+        if (before.get(folder) === bemuseTrackVersionJSON(track)) {
           for (const path of paths) unchanged.add(`${folder}/${path}`);
         }
       }

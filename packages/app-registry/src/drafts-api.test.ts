@@ -1,0 +1,237 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { UPLOAD_LIMITS, UPLOAD_PART_BYTES } from './drafts/uploads.ts';
+import type { Env } from './env.ts';
+import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let keyCounter = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const json = async (response: Response) => (await response.json()) as Record<string, any>;
+const key = () => `key-${(keyCounter += 1)}`;
+
+async function newDraft(as: string, publisherId?: string) {
+  const owner = publisherId ?? (await registry.artistOf(as));
+  const response = await registry.request('/v1/drafts', {
+    method: 'POST',
+    as,
+    key: key(),
+    json: { publisherId: owner },
+  });
+  expect(response.status).toBe(201);
+  return json(response);
+}
+
+function startUpload(as: string, draftId: string, path: string, size: number) {
+  return registry.request(`/v1/drafts/${draftId}/uploads`, { method: 'POST', as, key: key(), json: { path, size } });
+}
+
+function putPart(as: string, uploadId: string, number: number, bytes: Uint8Array<ArrayBuffer>, length = bytes.length) {
+  return registry.request(`/v1/uploads/${uploadId}/parts/${number}`, {
+    method: 'PUT',
+    as,
+    headers: { 'content-length': String(length), 'content-type': 'application/octet-stream' },
+    body: bytes.slice(),
+  });
+}
+
+function complete(as: string, uploadId: string) {
+  return registry.request(`/v1/uploads/${uploadId}/complete`, { method: 'POST', as, key: key() });
+}
+
+async function uploadFile(as: string, draftId: string, path: string, bytes: Uint8Array<ArrayBuffer>) {
+  const session = await json(await startUpload(as, draftId, path, bytes.length));
+  expect((await putPart(as, session.id, 1, bytes)).status).toBe(200);
+  expect((await complete(as, session.id)).status).toBe(200);
+  return session.id as string;
+}
+
+function commit(as: string, draftId: string, generation: number, idempotencyKey = key()) {
+  return registry.request(`/v1/drafts/${draftId}/inventory/commit`, {
+    method: 'POST',
+    as,
+    key: idempotencyKey,
+    headers: { 'if-match': `"${generation}"` },
+  });
+}
+
+const readDraft = async (as: string, draftId: string) => json(await registry.request(`/v1/drafts/${draftId}`, { as }));
+
+describe('drafts', () => {
+  test('are created under a Publisher the actor may author for, and hidden from everyone else', async () => {
+    const draft = await newDraft('amy');
+    expect(draft).toMatchObject({
+      state: 'DRAFT',
+      generation: 1,
+      config: {},
+      latestJob: null,
+      publisher: { kind: 'artist' },
+    });
+    const someoneElse = await registry.artistOf('ben');
+    const refused = await registry.request('/v1/drafts', {
+      method: 'POST',
+      as: 'amy',
+      key: key(),
+      json: { publisherId: someoneElse },
+    });
+    expect(refused.status).toBe(403);
+    expect((await registry.request(`/v1/drafts/${draft.id}`, { as: 'ben' })).status).toBe(404);
+    const response = await registry.request(`/v1/drafts/${draft.id}`, { as: 'amy' });
+    expect(response.headers.get('etag')).toBe('"1"');
+  });
+
+  test('let every member of an Organization author under it, and nobody else', async () => {
+    await registry.artistOf('cleo');
+    const organization = await json(
+      await registry.request('/v1/organizations', {
+        method: 'POST',
+        as: 'cleo',
+        key: key(),
+        json: { slug: 'team-cleo', displayName: 'Cleo' },
+      }),
+    );
+    const draft = await newDraft('cleo', organization.id);
+    expect(draft.publisher).toMatchObject({ id: organization.id, kind: 'organization' });
+    expect((await registry.request(`/v1/drafts/${draft.id}`, { as: 'stranger' })).status).toBe(404);
+  });
+
+  test('edit their settings against the generation in If-Match', async () => {
+    const draft = await newDraft('dora');
+    const patch = (ifMatch: string | undefined, body: unknown) =>
+      registry.request(`/v1/drafts/${draft.id}`, {
+        method: 'PATCH',
+        as: 'dora',
+        headers: ifMatch === undefined ? {} : { 'if-match': ifMatch },
+        json: body,
+      });
+    const rights = { webPlayback: true, originalDownload: false, derivatives: false, bemuseDistribution: true };
+    expect((await patch(undefined, { rights })).status).toBe(428);
+    const updated = await patch('"1"', { track: { title: ' Song ' }, rights });
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get('etag')).toBe('"2"');
+    expect(await json(updated)).toMatchObject({ generation: 2, config: { track: { title: 'Song' }, rights } });
+    const stale = await patch('"1"', { track: { title: 'Other' } });
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).code).toBe('generation-mismatch');
+    expect((await patch('"2"', { rights: { ...rights, extra: true } })).status).toBe(422);
+  });
+});
+
+describe('uploads', () => {
+  test('stream a file in fixed parts to R2 and resume from the parts already sent', async () => {
+    const draft = await newDraft('eve');
+    const size = UPLOAD_PART_BYTES + 3;
+    const created = await startUpload('eve', draft.id, 'song/kick.wav', size);
+    expect(created.status).toBe(201);
+    const session = await json(created);
+    expect(session).toMatchObject({ partSize: UPLOAD_PART_BYTES, partCount: 2, state: 'open', parts: [] });
+    expect((await readDraft('eve', draft.id)).state).toBe('UPLOADING');
+    const bytes = new Uint8Array(size).map((_, index) => index % 251);
+    expect((await putPart('eve', session.id, 2, bytes.subarray(UPLOAD_PART_BYTES), 2)).status).toBe(422);
+    expect((await putPart('eve', session.id, 3, new Uint8Array(1))).status).toBe(404);
+    expect((await putPart('eve', session.id, 2, bytes.subarray(UPLOAD_PART_BYTES))).status).toBe(200);
+    const early = await complete('eve', session.id);
+    expect(early.status).toBe(409);
+    expect((await json(early)).code).toBe('upload-incomplete');
+    const resumed = await json(await registry.request(`/v1/uploads/${session.id}`, { as: 'eve' }));
+    expect(resumed.parts).toEqual([{ partNumber: 2, size: 3 }]);
+    expect((await putPart('eve', session.id, 1, bytes.subarray(0, UPLOAD_PART_BYTES))).status).toBe(200);
+    const completed = await complete('eve', session.id);
+    expect(await json(completed)).toMatchObject({ state: 'completed' });
+    const object = await env.STAGING!.get(`drafts/${draft.id}/uploads/${session.id}`);
+    expect(new Uint8Array(await object!.arrayBuffer())).toEqual(bytes);
+    expect((await putPart('eve', session.id, 1, new Uint8Array(1))).status).toBe(409);
+    expect((await registry.request(`/v1/uploads/${session.id}`, { as: 'ben' })).status).toBe(404);
+  }, 30_000);
+
+  test('refuse unsafe or colliding paths and replace a file sent again', async () => {
+    const draft = await newDraft('fay');
+    expect((await startUpload('fay', draft.id, '../evil.bms', 1)).status).toBe(422);
+    expect((await startUpload('fay', draft.id, 'C:/evil.bms', 1)).status).toBe(422);
+    const first = await uploadFile('fay', draft.id, 'song/a.bms', new Uint8Array([1]));
+    expect((await startUpload('fay', draft.id, 'Song/A.BMS', 1)).status).toBe(409);
+    const second = await uploadFile('fay', draft.id, 'song/a.bms', new Uint8Array([2, 2]));
+    const listed = await json(await registry.request(`/v1/drafts/${draft.id}/uploads`, { as: 'fay' }));
+    expect(listed.items.map((item: { id: string }) => item.id)).toEqual([second]);
+    expect(await env.STAGING!.head(`drafts/${draft.id}/uploads/${first}`)).toBeNull();
+  });
+
+  test('keep a draft within its quota', async () => {
+    const draft = await newDraft('gus');
+    const tooLarge = await startUpload('gus', draft.id, 'big.wav', UPLOAD_LIMITS.fileBytes + 1);
+    expect(tooLarge.status).toBe(413);
+    for (let index = 0; index < UPLOAD_LIMITS.totalBytes / UPLOAD_LIMITS.fileBytes; index += 1) {
+      expect((await startUpload('gus', draft.id, `part${index}.wav`, UPLOAD_LIMITS.fileBytes)).status).toBe(201);
+    }
+    const over = await startUpload('gus', draft.id, 'one-more.wav', 1);
+    expect(over.status).toBe(413);
+    expect((await json(over)).code).toBe('quota-exceeded');
+  });
+
+  test('expire after a day', async () => {
+    const draft = await newDraft('hal');
+    const session = await json(await startUpload('hal', draft.id, 'late.wav', 1));
+    registry.state.clock += 25 * 60 * 60 * 1000;
+    const late = await putPart('hal', session.id, 1, new Uint8Array(1));
+    expect(late.status).toBe(409);
+    expect((await json(late)).code).toBe('upload-expired');
+  });
+});
+
+describe('inventory commit', () => {
+  test('fixes the files of a generation once, queues its scan, and reopens on a new file', async () => {
+    const draft = await newDraft('ida');
+    await uploadFile('ida', draft.id, 'song/7key.bms', new TextEncoder().encode('#TITLE x\n'));
+    const pending = await json(await startUpload('ida', draft.id, 'song/kick.wav', 4));
+    const incomplete = await commit('ida', draft.id, 1);
+    expect(incomplete.status).toBe(409);
+    expect((await json(incomplete)).issues).toEqual([{ path: 'song/kick.wav', message: 'not completed' }]);
+    expect((await registry.request(`/v1/uploads/${pending.id}`, { method: 'DELETE', as: 'ida' })).status).toBe(204);
+    expect((await commit('ida', draft.id, 2)).status).toBe(409);
+    const idempotencyKey = key();
+    const committed = await commit('ida', draft.id, 1, idempotencyKey);
+    expect(committed.status).toBe(202);
+    const body = await json(committed);
+    expect(body).toMatchObject({
+      draft: { state: 'UPLOADED', generation: 1 },
+      job: { kind: 'scan', state: 'queued', generation: 1, retryable: false },
+    });
+    expect(await json(await commit('ida', draft.id, 1, idempotencyKey))).toEqual(body);
+    expect((await commit('ida', draft.id, 1)).status).toBe(409);
+    expect(await json(await registry.request(`/v1/jobs/${body.job.id}`, { as: 'ida' }))).toMatchObject({
+      id: body.job.id,
+      kind: 'scan',
+    });
+    expect((await registry.request(`/v1/jobs/${body.job.id}`, { as: 'ben' })).status).toBe(404);
+    const inventory = await env.DB.prepare('select path, generation from upload_inventory where draft_id = ?')
+      .bind(draft.id)
+      .all();
+    expect(inventory.results).toEqual([{ path: 'song/7key.bms', generation: 1 }]);
+    expect((await readDraft('ida', draft.id)).latestJob).toMatchObject({ id: body.job.id });
+    await startUpload('ida', draft.id, 'song/snare.wav', 1);
+    expect(await readDraft('ida', draft.id)).toMatchObject({ state: 'UPLOADING', generation: 2 });
+  });
+
+  test('returns a draft whose files are all taken back to DRAFT', async () => {
+    const draft = await newDraft('jon');
+    const session = await uploadFile('jon', draft.id, 'only.bms', new Uint8Array([1]));
+    expect((await registry.request(`/v1/uploads/${session}`, { method: 'DELETE', as: 'jon' })).status).toBe(204);
+    expect((await readDraft('jon', draft.id)).state).toBe('DRAFT');
+    const audits = await env.DB.prepare(
+      "select count(*) as n from audit_events where target_id = ? and action = 'upload.abort'",
+    )
+      .bind(session)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(1);
+  });
+});

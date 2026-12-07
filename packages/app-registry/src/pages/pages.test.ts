@@ -1,0 +1,246 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
+import type { Env } from '../env.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+import { pageCSP } from './layout.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let keyCounter = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const key = () => `page-key-${(keyCounter += 1)}`;
+const form = (fields: Record<string, string | string[]>) => {
+  const body = new URLSearchParams();
+  for (const [name, value] of Object.entries(fields)) {
+    for (const item of Array.isArray(value) ? value : [value]) body.append(name, item);
+  }
+  return body;
+};
+const post = (path: string, as: string, fields: Record<string, string | string[]>) =>
+  registry.request(path, { method: 'POST', as, body: form(fields), redirect: 'manual' });
+
+/** A draft created through the page's form; returns its ID. */
+async function draftThroughPage(as: string, title?: string) {
+  const publisherId = await registry.artistOf(as);
+  const response = await post('/drafts', as, { publisherId, ...(title === undefined ? {} : { title }) });
+  expect(response.status).toBe(303);
+  return /\/drafts\/([0-9a-f-]+)$/.exec(response.headers.get('location')!)![1]!;
+}
+
+describe('author pages', () => {
+  test('ask a visitor to sign in and a guest to keep their account', async () => {
+    const signedOut = await registry.request('/', { headers: { 'accept-language': 'ja' } });
+    expect(signedOut.status).toBe(200);
+    expect(signedOut.headers.get('content-security-policy')).toBe(pageCSP('https://play.be-music.app'));
+    expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
+    const page = await signedOut.text();
+    expect(page).toContain('<html lang="ja"');
+    expect(page).toContain('/api/auth/sign-in');
+    const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
+    expect(await guest.text()).toContain('A guest account cannot register');
+  });
+
+  test('list the drafts the Account may author and start one from the form', async () => {
+    const id = await draftThroughPage('page-ann', 'First song');
+    const list = await (await registry.request('/', { as: 'page-ann' })).text();
+    expect(list).toContain(`href="/drafts/${id}"`);
+    expect(list).toContain('First song');
+    expect(list).toContain('PAGE-ANN');
+    expect(await (await registry.request('/', { as: 'page-other' })).text()).not.toContain(id);
+    const api = (await (await registry.request('/v1/drafts', { as: 'page-ann' })).json()) as {
+      items: { id: string }[];
+    };
+    expect(api.items.map((item) => item.id)).toContain(id);
+  });
+
+  test('show a draft with its upload, information and rights, and hide it from others', async () => {
+    const id = await draftThroughPage('page-ben', 'Song');
+    const response = await registry.request(`/drafts/${id}`, { as: 'page-ben' });
+    const page = await response.text();
+    expect(page).toContain(`data-draft-id="${id}"`);
+    expect(page).toMatch(/<script src="\/assets\/client\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    expect(page).toContain(`action="/drafts/${id}/information"`);
+    expect(page).toContain(`value="${DEFAULT_TERMS_VERSION}"`);
+    const hidden = await registry.request(`/drafts/${id}`, { as: 'page-cid' });
+    expect(hidden.status).toBe(404);
+    expect(hidden.headers.get('content-type')).toContain('text/html');
+  });
+
+  test('save the information, and say so when the draft changed meanwhile', async () => {
+    const id = await draftThroughPage('page-dee');
+    const saved = await post(`/drafts/${id}/information`, 'page-dee', {
+      generation: '1',
+      title: 'Named',
+      genre: 'Trance',
+    });
+    expect(saved.headers.get('location')).toBe(`/drafts/${id}?notice=saved`);
+    const stale = await post(`/drafts/${id}/information`, 'page-dee', { generation: '1', title: 'Again' });
+    expect(stale.headers.get('location')).toBe(`/drafts/${id}?notice=stale`);
+    const draft = (await (await registry.request(`/v1/drafts/${id}`, { as: 'page-dee' })).json()) as Record<
+      string,
+      any
+    >;
+    expect(draft).toMatchObject({ generation: 2, config: { track: { title: 'Named', genre: 'Trance' } } });
+  });
+
+  test('declare the rights with the uses the settings then ask for', async () => {
+    const id = await draftThroughPage('page-eli');
+    const missingAgreement = await post(`/drafts/${id}/rights`, 'page-eli', {
+      generation: '1',
+      termsVersion: DEFAULT_TERMS_VERSION,
+      role: 'author',
+    });
+    expect(missingAgreement.status).toBe(400);
+    const declared = await post(`/drafts/${id}/rights`, 'page-eli', {
+      generation: '1',
+      termsVersion: DEFAULT_TERMS_VERSION,
+      role: 'addon-author',
+      uses: ['webPlayback', 'derivatives'],
+      sourceURL: 'https://example.com/main',
+      licenseExpression: 'CC-BY-4.0',
+      agree: '1',
+    });
+    expect(declared.headers.get('location')).toBe(`/drafts/${id}?notice=saved`);
+    const draft = (await (await registry.request(`/v1/drafts/${id}`, { as: 'page-eli' })).json()) as Record<
+      string,
+      any
+    >;
+    expect(draft.config.rights).toEqual({
+      webPlayback: true,
+      derivatives: true,
+      originalDownload: false,
+      bemuseDistribution: false,
+      licenseExpression: 'CC-BY-4.0',
+    });
+    expect(draft.rights).toMatchObject({
+      declaration: { role: 'addon-author', sourceURL: 'https://example.com/main' },
+      missingUses: [],
+    });
+    expect(await (await registry.request(`/drafts/${id}`, { as: 'page-eli' })).text()).toContain('data-declaration');
+  });
+
+  test('refuse a form from another origin', async () => {
+    const id = await draftThroughPage('page-fox');
+    const response = await registry.request(`/drafts/${id}/information`, {
+      method: 'POST',
+      as: 'page-fox',
+      headers: { origin: 'https://evil.example' },
+      body: form({ generation: '1', title: 'x' }),
+    });
+    expect(response.status).toBe(403);
+  });
+
+  test('show the scan results and refresh while the scan runs', async () => {
+    const publisherId = await registry.artistOf('page-gus');
+    const draft = (await (
+      await registry.request('/v1/drafts', { method: 'POST', as: 'page-gus', key: key(), json: { publisherId } })
+    ).json()) as { id: string };
+    const bytes = new TextEncoder().encode('#TITLE Scanned\n#WAV01 missing.wav\n#00111:01');
+    const session = (await (
+      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as: 'page-gus',
+        key: key(),
+        json: { path: 'song.bms', size: bytes.length },
+      })
+    ).json()) as { id: string };
+    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as: 'page-gus',
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-gus', key: key() });
+    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as: 'page-gus',
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
+      'http-equiv="refresh"',
+    );
+    await registry.runBackground();
+    const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(page).not.toContain('http-equiv="refresh"');
+    expect(page).toContain('Scanned');
+    expect(page).toContain('Sounds the chart uses are missing.');
+  });
+
+  test('prepare a draft and open it in Be-Music Play', async () => {
+    const publisherId = await registry.artistOf('page-ivy');
+    const draft = (await (
+      await registry.request('/v1/drafts', { method: 'POST', as: 'page-ivy', key: key(), json: { publisherId } })
+    ).json()) as { id: string };
+    for (const [path, text] of Object.entries({ 'a.bms': '#TITLE Ivy\n#WAV01 k.wav\n#00111:01', 'k.wav': 'RIFF' })) {
+      const bytes = new TextEncoder().encode(text);
+      const session = (await (
+        await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+          method: 'POST',
+          as: 'page-ivy',
+          key: key(),
+          json: { path, size: bytes.length },
+        })
+      ).json()) as { id: string };
+      await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+        method: 'PUT',
+        as: 'page-ivy',
+        headers: { 'content-length': String(bytes.length) },
+        body: bytes,
+      });
+      await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-ivy', key: key() });
+    }
+    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as: 'page-ivy',
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    await registry.runBackground();
+    const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
+    expect(await pageOf()).toContain('Declare the rights, with playing in the browser turned on, to prepare.');
+    const generation = () =>
+      registry
+        .request(`/v1/drafts/${draft.id}`, { as: 'page-ivy' })
+        .then(async (response) => ((await response.json()) as { generation: number }).generation);
+    await post(`/drafts/${draft.id}/rights`, 'page-ivy', {
+      generation: String(await generation()),
+      termsVersion: DEFAULT_TERMS_VERSION,
+      role: 'author',
+      uses: ['webPlayback'],
+      agree: '1',
+    });
+    expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
+    const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
+    expect(prepared.status).toBe(303);
+    expect(await pageOf()).toContain('http-equiv="refresh"');
+    await registry.runBackground();
+    const ready = await pageOf();
+    expect(ready).toContain('1 playable chart, 2 files.');
+    const tried = await post(`/drafts/${draft.id}/try`, 'page-ivy', {});
+    expect(tried.status).toBe(303);
+    const release = new URL(tried.headers.get('location')!).searchParams.get('release')!;
+    expect((await registry.request(new URL(release).pathname)).status).toBe(200);
+  });
+
+  test('serve the client script, cached for good under its hash', async () => {
+    const page = await (
+      await registry.request(`/drafts/${await draftThroughPage('page-hal')}`, { as: 'page-hal' })
+    ).text();
+    const src = /src="(\/assets\/client\.js\?v=[0-9a-f]+)"/.exec(page)![1]!.replaceAll('&amp;', '&');
+    const script = await registry.request(src);
+    expect(script.headers.get('content-type')).toContain('text/javascript');
+    expect(script.headers.get('cache-control')).toContain('immutable');
+    expect((await script.text()).length).toBeGreaterThan(1000);
+  });
+});

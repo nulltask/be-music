@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     environment: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
     env:
-      # An API token for the Be-Music account that can edit Workers, their custom domains and D1.
+      # An API token for the Be-Music account that can edit Workers, their custom domains and D1, and for the Registry
+      # R2, Workflows and Containers.
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # The account and D1 IDs stay out of the repository (scripts/cloudflare/env.ts).
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -30,10 +31,14 @@ jobs:
       DASHBOARD_D1_PRODUCTION_ID: ${{ secrets.DASHBOARD_D1_PRODUCTION_ID }}
       SCOREBOARD_D1_PREVIEW_ID: ${{ secrets.SCOREBOARD_D1_PREVIEW_ID }}
       SCOREBOARD_D1_PRODUCTION_ID: ${{ secrets.SCOREBOARD_D1_PRODUCTION_ID }}
+      REGISTRY_D1_PREVIEW_ID: ${{ secrets.REGISTRY_D1_PREVIEW_ID }}
+      REGISTRY_D1_PRODUCTION_ID: ${{ secrets.REGISTRY_D1_PRODUCTION_ID }}
       # Where the services answer and where the Workers run are public, so they are repository variables, not secrets.
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
       WORKERS_DEV_SUBDOMAIN: ${{ vars.WORKERS_DEV_SUBDOMAIN }}
       WORKER_PLACEMENT_REGION: ${{ vars.WORKER_PLACEMENT_REGION }}
+      # The host of the Registry's published files; empty serves them from the Registry's own host.
+      USER_CONTENT_DOMAIN: ${{ vars.USER_CONTENT_DOMAIN }}
       # `deploy` scripts for production, `deploy:preview` for the preview. Test for the preview: `''` is falsy, so
       # `main && '' || ':preview'` would always pick the preview.
       SUFFIX: ${{ github.ref_name != 'main' && ':preview' || '' }}
@@ -65,9 +70,25 @@ jobs:
       - name: Migrate Accounts
         run: pnpm --filter @be-music/app-dashboard run "db:migrate:$DB_ENV"
 
+      # Before the Registry deploys, under the same rule as the Scoreboard's (docs/registry-operations.md section 2.1).
+      - name: Migrate the Registry database
+        run: pnpm --filter @be-music/app-registry run "db:migrate:$DB_ENV"
+
       # The Dashboard runs Accounts and is the OIDC issuer, so it deploys before the services that sign in with it.
       - name: Deploy the Dashboard
         run: pnpm --filter @be-music/app-dashboard run "deploy$SUFFIX"
+
+      # The Registry's conversion Container is a linux/amd64 image (container/Dockerfile); this runner is arm64.
+      - name: Set up QEMU for the Registry's Container image
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: linux/amd64
+
+      # After the Dashboard, whose Accounts it binds, and before the Scoreboard, which binds its `RegistryLibrary`. The
+      # Registry binds the Scoreboard's `ScoreboardCharts` in turn, so the first deployment of an environment is done by
+      # hand (docs/registry-operations.md section 1).
+      - name: Deploy the Registry
+        run: pnpm --filter @be-music/app-registry run "deploy$SUFFIX"
 
       - name: Deploy the Scoreboard
         run: pnpm --filter @be-music/app-scoreboard run "deploy$SUFFIX"

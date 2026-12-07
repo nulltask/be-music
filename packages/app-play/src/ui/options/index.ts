@@ -30,6 +30,8 @@ import { migrateOptionValue, practiceReadsJudgeRankAndTotal, type GaugePick } fr
 import { readStoredCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
 import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
+import { readStoredExternalSources } from '../../services/external-sources.ts';
+import type { LibraryAddRequest } from '../../services/registry-library.ts';
 import { captureOptionSettings } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
@@ -133,6 +135,7 @@ export interface OptionsDialogDeps {
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'refreshRegistryLibrary'
   >;
   /** The records service, whose best records "Clear best records" empties. */
   readonly records: Pick<RecordsService, 'chartBestRecords'>;
@@ -174,6 +177,8 @@ export interface OptionsDialogDeps {
   beatorajaSkinConfig(entryPath: string, header: BeatorajaSkinHeader): BeatorajaSkinConfig;
   /** Shows a status line. */
   setStatus(text: string): void;
+  /** Asks whether to follow or add a Registry target, as an add link does (`openLibraryAddDialog`). */
+  openLibraryAdd(request: LibraryAddRequest): void;
   /** Keeps play options set from the menu for every screen and play, and hands them to the select screen. */
   reusePreviousArrangement?(): Partial<PlayOptions> | undefined;
   clearArrangement?(): void;
@@ -229,6 +234,7 @@ export class OptionsDialog {
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'refreshRegistryLibrary'
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;
   public readonly courseMaker: Pick<CourseMakerService, 'panel'>;
@@ -612,6 +618,7 @@ export class OptionsDialog {
       courseTableURLs,
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
       bemuseServerURLs: readStoredBemuseServerURLs(),
+      externalSources: readStoredExternalSources(),
       workerCount: getBrowserWorkerCount(),
     });
     optionSettingsSync.save(document);

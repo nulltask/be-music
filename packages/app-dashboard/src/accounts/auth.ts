@@ -4,6 +4,7 @@ import { anonymous } from 'better-auth/plugins/anonymous';
 import { jwt } from 'better-auth/plugins/jwt';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
+import { accountsCookieOptions } from './cookies.ts';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq, count, notInArray } from 'drizzle-orm';
 import { createProfile, onAccountKept } from './profiles.ts';
@@ -77,9 +78,8 @@ function buildAuth(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     // Every ceremony takes place at the issuer origin. Never trust arbitrary subdomains or branch previews.
     trustedOrigins: [env.AUTH_ORIGIN],
-    advanced: {
-      cookiePrefix: 'be-music-accounts',
-    },
+    // Host-only cookies (`__Host-`), which no subdomain can overwrite (accounts/cookies.ts).
+    advanced: accountsCookieOptions(env.AUTH_ORIGIN),
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     account: {
       accountLinking: {

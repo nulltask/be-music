@@ -13,11 +13,13 @@ export interface PlayServiceOrigins {
   dashboard?: string;
   play?: string;
   scoreboard?: string;
+  /** The Be-Music Registry, whose catalogs the Library reads (docs/registry-spec.md section 3.5). */
+  registry?: string;
 }
 
 /** The `content` of the `<meta>` element: the origins as JSON, without the ones left unset. */
 export function serviceOriginsMetaContent(origins: PlayServiceOrigins): string {
-  const entries = (['dashboard', 'play', 'scoreboard'] as const)
+  const entries = (['dashboard', 'play', 'scoreboard', 'registry'] as const)
     .map((name) => [name, origins[name]] as const)
     .filter(
       (entry): entry is readonly [keyof PlayServiceOrigins, string] => typeof entry[1] === 'string' && entry[1] !== '',
@@ -37,7 +39,7 @@ export function parseServiceOriginsMetaContent(content: string | null | undefine
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
   const record = parsed as Record<string, unknown>;
   const result: PlayServiceOrigins = {};
-  for (const name of ['dashboard', 'play', 'scoreboard'] as const) {
+  for (const name of ['dashboard', 'play', 'scoreboard', 'registry'] as const) {
     const value = record[name];
     if (typeof value === 'string' && value !== '') result[name] = value;
   }

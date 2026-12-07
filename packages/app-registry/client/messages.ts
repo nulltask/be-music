@@ -1,0 +1,37 @@
+const formatBytes = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+};
+
+const MESSAGES = {
+  en: {
+    progress: (done: number, files: number, sent: number, total: number) =>
+      `${done} of ${files} files, ${formatBytes(sent)} of ${formatBytes(total)}`,
+    pause: 'Pause',
+    resume: 'Resume',
+    retry: (failed: number) => `Retry ${failed} failed ${failed === 1 ? 'file' : 'files'}`,
+    commit: 'Finish and scan',
+    fileState: { waiting: 'waiting', sending: 'sending', done: 'done', failed: 'failed' },
+    zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
+    unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
+  },
+  ja: {
+    progress: (done: number, files: number, sent: number, total: number) =>
+      `${files} ファイル中 ${done} 完了、${formatBytes(total)} 中 ${formatBytes(sent)}`,
+    pause: '一時停止',
+    resume: '再開',
+    retry: (failed: number) => `失敗した ${failed} ファイルを再試行`,
+    commit: 'アップロードを終えて scan する',
+    fileState: { waiting: '待機中', sending: '送信中', done: '完了', failed: '失敗' },
+    zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
+    unsupportedArchive: (path: string) =>
+      `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,
+  },
+} as const;
+
+/** The page's language (`<html lang>`), English otherwise. */
+export function messages() {
+  return document.documentElement.lang === 'ja' ? MESSAGES.ja : MESSAGES.en;
+}

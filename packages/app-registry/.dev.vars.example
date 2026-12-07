@@ -1,0 +1,11 @@
+# Local settings for `pnpm dev` (`cf dev`). Copy to .dev.vars, which is never committed.
+
+# The Account every request to localhost is signed in as (src/auth.ts, `localDeveloper`). Accounts does not run
+# locally, so this replaces sign-in. It only works on a loopback host.
+DEV_ACCOUNT_SUB=local-dev
+
+# The moderators (comma-separated): the local developer, so /admin opens.
+MODERATOR_SUBS=local-dev
+
+# Required by the configuration; unused while DEV_ACCOUNT_SUB signs in. Any value.
+SESSION_SECRET=local-only-not-a-secret

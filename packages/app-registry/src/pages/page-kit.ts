@@ -1,0 +1,96 @@
+import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-web-theme';
+import * as v from 'valibot';
+import { currentActor, type Actor, type AppContext } from '../context.ts';
+import { Problem } from '../http/problem.ts';
+import { ensureArtist } from '../publishers/artists.ts';
+import { signInBody } from './draft-pages.ts';
+import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
+import { pageText } from './text.ts';
+
+/** What every page route shares: the locale, the frame, forms and redirects. */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function localeOf(c: AppContext): Locale {
+  return resolveLocale({
+    query: c.req.query('lang'),
+    cookie: localeFromCookie(c.req.header('cookie') ?? null),
+    acceptLanguage: c.req.header('accept-language'),
+  });
+}
+
+export function idParam(c: AppContext): string {
+  const id = c.req.param('id') ?? '';
+  if (!UUID.test(id)) throw new Problem(404, 'not-found', 'No such page.');
+  return id;
+}
+
+/** The frame of a page for the signed-in Account: its Artist names it in the header. */
+export async function frameFor(c: AppContext, actor: Actor | null, extra: Partial<PageFrame> = {}): Promise<PageFrame> {
+  let account: PageFrame['account'];
+  if (actor !== null) {
+    try {
+      const artist = actor.anonymous ? undefined : await ensureArtist(c, actor);
+      account =
+        artist === undefined
+          ? { handle: actor.sub, displayName: actor.sub, anonymous: true }
+          : { handle: artist.slug, displayName: artist.displayName, anonymous: false };
+    } catch {
+      // Accounts did not answer: the page still works, the header just shows no name.
+      account = { handle: '', displayName: '', anonymous: actor.anonymous };
+    }
+  }
+  return {
+    locale: localeOf(c),
+    requestURL: c.req.url,
+    account,
+    buildInfo:
+      c.env.BUILD_REVISION === undefined
+        ? undefined
+        : { revision: c.env.BUILD_REVISION, builtAt: c.env.BUILD_TIMESTAMP ?? '' },
+    ...extra,
+  };
+}
+
+export const page = (
+  c: AppContext,
+  frame: PageFrame,
+  title: string,
+  body: Parameters<typeof renderPage>[2],
+  status = 200,
+) => c.body(renderPage(frame, title, body), status as 200, pageHeaders(frame.requestURL));
+
+export const seeOther = (c: AppContext, location: string) => c.redirect(location, 303);
+
+/** A signed-in Account that may author, or the sign-in page; forms come back here after signing in. */
+export async function authorOrSignIn(c: AppContext): Promise<{ actor: Actor } | { response: Response }> {
+  const actor = await currentActor(c);
+  if (actor !== null && !actor.anonymous) return { actor };
+  const frame = await frameFor(c, actor);
+  return { response: page(c, frame, pageText(frame.locale).signIn, signInBody(frame.locale, actor !== null), 200) };
+}
+
+export const text = (form: FormData, name: string): string | undefined => {
+  const value = form.get(name);
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+};
+
+/** A form value as the API would take it, or 400 with the same issues the API reports. */
+export function parse<const Schema extends v.GenericSchema>(schema: Schema, value: unknown): v.InferOutput<Schema> {
+  const result = v.safeParse(schema, value);
+  if (!result.success) {
+    throw new Problem(
+      400,
+      'invalid-body',
+      'Some fields are not valid.',
+      result.issues.map((issue) => ({ path: v.getDotPath(issue) ?? '', message: issue.message })),
+    );
+  }
+  return result.output;
+}
+
+export const generationOf = (form: FormData) => {
+  const generation = Number(form.get('generation'));
+  if (!Number.isSafeInteger(generation) || generation < 1) throw new Problem(400, 'invalid-body', 'No generation.');
+  return generation;
+};

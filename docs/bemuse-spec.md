@@ -23,7 +23,7 @@ This document defines how `packages/chart-parser` / `packages/chart-writer` / `p
 
 ## Compliance status summary
 
-- Compatibility level: Partially supported (the web player reads Bemuse music servers; the parser, CLI and writer do not)
+- Compatibility level: Partially supported (the web player reads Bemuse music servers and `@be-music/chart-writer` writes sound packages and song entries; the parser and CLI do not)
 - Policy: Treat bemuse as a "distribution container" rather than a "musical score format"
 - Conversion policy: `sourceFormat` of `@be-music/chart-source` maintains `bms` / `bmson`, bemuse is absorbed in the input resolution layer
 
@@ -50,7 +50,9 @@ What the index says about a song beyond its charts goes onto the parsed charts (
 | `eyecatch_image_url`                          | Shown while the song loads                                                                      | The chart's `#STAGEFILE` when it has none                                                                                         |
 | `back_image_url`                              | Shown behind the play                                                                           | The chart's `#BACKBMP` when it has none                                                                                           |
 | `replaygain`                                  | Sound volume `10^((gain + 4) / 20)`, `-12.2 dB` when missing or not `"<n> dB"`                  | The same gain, multiplied into the chart's `#VOLWAV` gain (kept inside `0 < n < 200`); Options → "Bemuse ReplayGain" turns it off |
-| `preview_start`                               | Not used by the player (used when the preview file is made)                                     | Not used                                                                                                                          |
+| `preview_start`                               | Not used by the player (used when the preview file is made)                                     | Kept with the song (`indexMetadata`), not used                                                                                    |
+
+The song's `readme` and `chart_names` are kept with it (`indexMetadata`), and each chart's `noteCount`, `bpm`, `duration`, `keys`, `scratch` and `bga` with the chart (`indexInfo`); Be-Music reads those facts from the chart itself and shows none of them yet. They are left out of a song's version (`bemuseTrackVersionJSON`), so keeping them never fetches a song again.
 
 A song may serve neither the files its chart's BGA names nor a video, so none of the chart's BGA loads. The built-in skins then show SOUND ONLY in the monitor instead of a black square. An LR2 skin still reads the chart's BGA declaration for its HAS_BGA op (170).
 
@@ -112,35 +114,45 @@ Extraction formula:
 
 ### parser (bemuse -> `@be-music/chart-source`)
 
-- [ ] Accept `index.json` (`MusicServerIndex`) and enumerate `songs[]`
-- [ ] Keep `songs[].id` / `songs[].path` and normalize `/` at the end of `path`
-- [ ] Resolve music file URL/path from `song.path` + `charts[].file`
-- [ ] `bemuse-song.json` Accept single input
-- [ ] `?server=<url>` resolves by auto-completion when `index.json` is omitted.
-- [ ] Resolve `?server=<url/to/bemuse-song.json>` as single-song server
+- [x] Accept `index.json` (`MusicServerIndex`) and enumerate `songs[]` (web player)
+- [x] Keep `songs[].id` / `songs[].path` and normalize `/` at the end of `path` (web player)
+- [x] Resolve music file URL/path from `song.path` + `charts[].file` (web player)
+- [x] `bemuse-song.json` Accept single input (web player)
+- [x] `?server=<url>` resolves by auto-completion when `index.json` is omitted. (web player)
+- [x] Resolve `?server=<url/to/bemuse-song.json>` as single-song server (web player)
 - [x] Resolve `undefined/null/string` in `bemusepack_url` according to rules. (web player)
-- [ ] Solved by decomposing `bemusepack_url` string into `assetsBase` and `metadataFilename`
-- [ ] Read `assets/metadata.json` and refer to `files[].name` case-insensitively
-- [ ] Verify `BEMUSEPACK` / `metadataLength` of `*.bemuse`
-- [ ] Extract payload range with `ref = [index,start,end]`
-- [ ] Invalid reference (outside index range, `start > end`, out of payload range) is treated as an error.
-- [ ] Retains extended items of `SongMetadata` (`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`)
-- [ ] Retains additional information of `charts[]` (`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`)
-- [ ] Delegate the obtained music score string to the existing `parseBMS` / `parseBmson`
+- [x] Solved by decomposing `bemusepack_url` string into `assetsBase` and `metadataFilename` (web player)
+- [x] Read `assets/metadata.json` and refer to `files[].name` case-insensitively (web player)
+- [x] Verify `BEMUSEPACK` / `metadataLength` of `*.bemuse` (web player)
+- [x] Extract payload range with `ref = [index,start,end]` (web player)
+- [x] Invalid reference (outside index range, `start > end`, out of payload range) is treated as an error. (web player)
+- [x] Retains extended items of `SongMetadata` (`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`) (web player)
+- [x] Retains additional information of `charts[]` (`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`) (web player)
+- [x] Delegate the obtained music score string to the existing `parseBMS` / `parseBmson` (web player)
 
 ### chart-writer (`@be-music/chart-source` -> bemuse assets)
 
-- [ ] Collect audio files referenced in `resources.wav`
-- [ ] Apply the upper limit of chunk division to `1,474,560` byte (`max` in official implementation)
-- [ ] Pack files in descending size order
-- [ ] Generate `[start,end)` of `files[].ref` in payload concatenation order
-- [ ] Output chunk name in `<group>.<seq>.<md5-8>.bemuse` format
-- [ ] Output `refs[].hash` in MD5 of payload
-- [ ] Fixed the output policy (omission/output) of `refs[].size` as per the implementation policy.
-- [ ] Export binary with `BEMUSEPACK` + `metadataLength` + payload
-- [ ] Policy on whether or not non-empty `metadata` blocks (`metadataLength > 0`) can be written
-- [ ] Simultaneously output `assets/metadata.json`
-- [ ] Supports `bemuse-song.json` / `index.json` generation (single-song / multi-song server)
+The writer is `@be-music/chart-writer` (`bemuse-pack.ts`, `bemuse-index.ts`); the Registry's exporter calls it with the sounds it has converted. `app-play/src/bemuse-export.test.ts` reads its output back with the web player's reader.
+
+- [ ] Collect audio files referenced in `resources.wav` (the Registry's exporter, which chooses the converted files)
+- [x] Apply the upper limit of chunk division to `1,474,560` byte (`max` in official implementation) (`packBemuseAssets`)
+- [x] Pack files in descending size order, next fit; equal sizes keep the names' order
+- [x] Generate `[start,end)` of `files[].ref` in payload concatenation order
+- [x] Output chunk name in `<group>.<seq>.<md5-8>.bemuse` format, `seq` from 1
+- [x] Output `refs[].hash` in MD5 of payload
+- [x] Fixed the output policy (omission/output) of `refs[].size` as per the implementation policy: omitted, as the official packer omits it
+- [x] Export binary with `BEMUSEPACK` + `metadataLength` + payload (`writeBemuseChunk`)
+- [x] Policy on whether or not non-empty `metadata` blocks (`metadataLength > 0`) can be written: `writeBemuseChunk` can, the packer writes none
+- [x] Simultaneously output `assets/metadata.json`
+- [x] Supports `bemuse-song.json` / `index.json` generation (single-song / multi-song server): `bemuseChartEntry` and `bemuseSongEntry`
+
+The chart entries follow bemuse-indexer (verified against its source: `index.ts`, `bpm-info.ts`, `duration.ts`, `keys.ts`):
+
+- `keys`: channels 11–29, long-note channels 51–69 folded by 40. A 2P lane makes `14K` when lanes 8–9 of either side have notes, `10K` otherwise; one side makes `7K` or `5K`.
+- `scratch`: a note on channel 16 or 26. bemuse-indexer folds long-note channels by 20 here, so a long scratch alone does not count; the writer keeps that.
+- `bpm`: the time up to the last object is cut at every tempo and stop event and weighted by seconds. `min`, `median` and `max` are the 2nd, 50th and 98th percentiles. A song's `bpm` is the upper-middle median of its charts' medians.
+- `duration`: seconds to the last object, BGM included.
+- Inferred, since the `bms` library was not read: `noteCount` counts a long note once and #LNOBJ ends are counted as notes; a subtitle is `#SUBTITLE`, or a trailing `[…]`, `(…)`, `-…-` or `"…"` of the title.
 
 ### player / chart-audio-renderer
 
