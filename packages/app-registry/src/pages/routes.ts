@@ -19,7 +19,7 @@ import { listDraftUploads } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
 import { ensureArtist } from '../publishers/artists.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
-import { runQueuedJob } from '../jobs/handlers.ts';
+import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
@@ -119,12 +119,6 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
     throw error;
   }
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
-}
-
-/** Runs a queued job after the response, as the scheduled sweep would. */
-function runJobLater(c: AppContext, jobId: string) {
-  const deps = c.get('deps');
-  deps.runInBackground(c, () => runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, jobId));
 }
 
 /**
@@ -256,7 +250,7 @@ export function createPages() {
     const form = await c.req.formData();
     return draftForm(c, draftId, async () => {
       const job = await startPrepare(c, author.actor, draftId, generationOf(form));
-      runJobLater(c, job.id);
+      dispatchJob(c, job.id);
     });
   });
 
@@ -279,7 +273,7 @@ export function createPages() {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const job = await retryJob(c, author.actor, idParam(c));
-    runJobLater(c, job.id);
+    dispatchJob(c, job.id);
     return seeOther(c, `/drafts/${job.draftId}`);
   });
 

@@ -1,6 +1,6 @@
 import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
-import { bindings, defineConfig, triggers } from 'cf/config';
+import { bindings, defineConfig, defineContainer, exports, triggers } from 'cf/config';
 
 /**
  * Registry Worker, one complete configuration per environment (docs/services.md section 2): the default mode is
@@ -18,10 +18,20 @@ export default defineConfig(({ mode }) => {
   const placement = workerPlacement();
   // Created with `cf d1 create` (primary location APAC).
   const databaseId = d1DatabaseId(preview ? 'REGISTRY_D1_PREVIEW_ID' : 'REGISTRY_D1_PRODUCTION_ID');
+  const workerName = `registry${suffix}`;
+  // FFmpeg for media conversion (docs/registry-spec.md section 9.1): no public entry, no network, a few small
+  // instances, each driven by one `ConverterContainer` Durable Object (src/convert/container.ts).
+  const converter = defineContainer({
+    name: `registry-converter${suffix}`,
+    image: { dockerfile: './container/Dockerfile' },
+    instanceType: 'basic',
+    maxInstances: 4,
+  });
   return {
     accountId: cloudflareAccountId(),
+    containers: [converter],
     worker: {
-      name: `registry${suffix}`,
+      name: workerName,
       compatibilityDate: '2026-10-01',
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       // Bundled by Vite+ (`build:worker`, vite.worker.config.ts) from src/index.ts.
@@ -32,7 +42,12 @@ export default defineConfig(({ mode }) => {
       observability: { enabled: true },
       // Next to D1, as the Scoreboard: an API call makes several queries (`WORKER_PLACEMENT_REGION`).
       ...(placement ? { placement } : {}),
-      // Every minute: scans whose start after the inventory commit did not finish (src/scan/run.ts).
+      exports: {
+        ConverterContainer: exports.durableObject({ storage: 'sqlite', container: converter }),
+        // One instance per job run (src/jobs/workflow.ts); the job keeps its attempts in D1.
+        JobWorkflow: exports.workflow({ name: `registry-jobs${suffix}` }),
+      },
+      // Every minute: jobs whose start after the request did not finish (src/jobs/dispatch.ts).
       triggers: [triggers.scheduled({ schedule: '* * * * *' })],
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
@@ -49,6 +64,12 @@ export default defineConfig(({ mode }) => {
         OIDC_CLIENT_ID: bindings.text('registry'),
         API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         SESSION_SECRET: bindings.secret(),
+        CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
+        JOB_WORKFLOW: bindings.workflow({
+          name: `registry-jobs${suffix}`,
+          worker: workerName,
+          exportName: 'JobWorkflow',
+        }),
       },
     },
   };

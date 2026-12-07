@@ -77,6 +77,8 @@ export interface ManifestInput {
   report: ScanReport;
   /** The chart ID of each chart path; a chart without one is not described. */
   chartIds: ReadonlyMap<string, string>;
+  /** The Bemuse export, when one was made: its song manifest, relative to this one, and the charts it holds. */
+  bemuse?: { manifestURL: string; chartIds: string[] };
 }
 
 export interface PreparedManifest {
@@ -173,6 +175,9 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     sourceFiles,
     charts,
     profiles: [profile],
+    ...(input.bemuse === undefined || input.bemuse.chartIds.length === 0
+      ? {}
+      : { distributions: { bemuse: { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds } } }),
     ...(readme === undefined ? {} : { presentation: { readmePath: readme.path } }),
   };
   const result = validateBMSPackageManifest(manifest);

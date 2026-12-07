@@ -435,6 +435,9 @@ importers:
       '@be-music/chart-source':
         specifier: workspace:*
         version: link:../chart-source
+      '@be-music/chart-writer':
+        specifier: workspace:*
+        version: link:../chart-writer
       '@be-music/registry-schema':
         specifier: workspace:*
         version: link:../registry-schema

@@ -37,9 +37,11 @@ scan です（仕様の §5.2）。
 
 準備と試遊（仕様の §3.3、§4、§5）:
 
-- `POST /v1/drafts/:id/prepare`（`If-Match` と `Idempotency-Key` が必要）は、SCANNED または READY の draft の準備をキューに入れます。権利設定で有効にした用途はすべて宣言済みで、ブラウザでのプレイが有効になっている必要があります。scan と同じく、レスポンスの直後に実行し、Cron の巡回でも拾います。
+- `POST /v1/drafts/:id/prepare`（`If-Match` と `Idempotency-Key` が必要）は、SCANNED または READY の draft の準備をキューに入れます。権利設定で有効にした用途はすべて宣言済みで、ブラウザでのプレイが有効になっている必要があります。scan と同じく、レスポンスの直後に実行し、Cron の巡回でも拾います。`JOB_WORKFLOW` バインディングがあれば、どちらもリクエストの Worker では実行せず、Workflow のインスタンス（`src/jobs/workflow.ts`）を開始します。そのため、数分かかるジョブも実行できます。試行回数と lease は引き続き D1 で管理し、処理が進むたびに lease を延長します。
 - 準備では、すべてのファイルを SHA-256 をキーに artifacts バケット（`blobs/<sha256>`）へコピーします。R2 が書き込み時にハッシュを検証します。そのうえで manifest v1（`@be-music/registry-schema`）を書きます。profile は 1 つで、元のファイルを配布できるなら `native-original`、そうでなければ `native-web` です。`native-web` は、変換が実装されるまで元の素材をそのまま渡します（`passthrough-1`）。音声ファイルが揃わない譜面は manifest に記述しますが、profile には含めません。draft は READY になり、`GET /v1/drafts/:id/prepared` が manifest と概要を返します。
-- `POST /v1/drafts/:id/previews` は非公開のプレビューを返します。`SESSION_SECRET` で署名した 1 時間有効の manifest URL と、それを開く Be-Music Play の URL です。`/preview/:token/manifest.json` と `/preview/:token/files/:sha256` は、リンクを持つ人なら誰にでも、manifest とそこに載ったファイルをキャッシュさせずに返します。draft が変わると 410 を返します。
+- 権利で Bemuse への配信を許可していれば、準備では manifest の隣に Bemuse 向けの書き出しも作り、`distributions.bemuse` として載せます（仕様の §6）。対象は、5K または 7K の BMS 譜面のうち、最も多くの譜面がある 1 つのフォルダーにあって、音声ファイルがすべて解決できるものです。譜面は変更せずに含めます。各音声は、Bemuse が最初に探す名前（`#WAV` の名前の拡張子を `.ogg` にしたもの）で `.bemuse` チャンクに詰めます。チャンクは 1 つずつ書き（`@be-music/chart-writer`）、`assets/metadata.json` と `bemuse-song.json` も書きます。Ogg の音声はそのまま詰め、それ以外は変換用 Container で Ogg Vorbis に変換します。変換には権利（`derivatives`）の許可が必要です。概要には、除いた譜面とその理由、または書き出しを作らなかった理由を載せます。
+- 変換用 Container（`container/Dockerfile`）は、digest で固定した Debian イメージに、ビルド済みの FFmpeg を入れたものです。root 以外のユーザーで、ネットワークなしで動きます。FFmpeg は BtbN/FFmpeg-Builds が配布する 8.1 系の LGPL ビルド（GPL と nonfree のコンポーネントを含みません）で、配布元が残す月末の autobuild を使います。ビルド時にアーカイブの SHA-256 を確かめます。`ConverterContainer` Durable Object が `exec` で操作し、レシピは単なる引数の配列です（`src/convert/recipes.ts`）。データは RPC で受け渡すので、Container は認証情報を持ちません。変換結果は、できたそばからレシピと元ファイルの SHA-256 をキーに保存します（`derived/<recipeId>/<sha256>`）。そのため、再実行したときや別の draft に同じファイルがあるときは、残りだけを変換します。
+- `POST /v1/drafts/:id/previews` は非公開のプレビューを返します。`SESSION_SECRET` で署名した 1 時間有効の manifest URL と、それを開く Be-Music Play の URL です。`/preview/:token/manifest.json` と `/preview/:token/files/:sha256` は、リンクを持つ人なら誰にでも、manifest とそこに載ったファイルをキャッシュさせずに返します。draft が変わると 410 を返します。Bemuse 向けの書き出しがあれば、プレビューは `/preview/:token/bemuse/…` も返し、それを開く `bemuse.ninja` のリンクも返します。
 
 作者向けのページです（仕様の §3.1）。共通のサービステーマを使い、サーバーで描画します。
 
@@ -48,7 +50,7 @@ scan です（仕様の §5.2）。
 - スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
 - フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
 
-scan と準備は今のところ Worker の中で動き、準備ではまだ変換しません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。Container と Workflows での変換、Bemuse への書き出し、release は、実装順序（仕様の §12）の次の段階で追加します。
+scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。`native-web` は今も元の素材をそのまま渡します。ブラウザ向けの Opus、画像、動画、プレビューの変換は、仕様の §5.3 にあるずれと互換性のフィクスチャが揃ってから追加します。release は、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 
