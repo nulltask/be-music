@@ -80,7 +80,13 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 - `GET /v1/catalogs/compilation/:id` と `/bemuse/compilations/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Compilation の取り下げ、許可の付与と取り消し、載っている release の変更があると、outbox で作り直します。`GET /v1/compilations?q=&cursor=` は公開 Compilation をスラッグとタイトルで検索し、`GET /v1/compilations/:id` は 1 件を返します。
 - `GET /v1/me/subscriptions`、`PUT`/`DELETE /v1/me/subscriptions/:type/:id` は、Artist、Organization、曲、公開 Compilation の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。
 
-Compilation のページ、プレイヤーのライブラリー、コースは後で追加します。
+ページです（仕様の §3.4、§3.5）。
+
+- `/compilations` は、アカウントの Compilation の一覧と作成です。`/compilations/:id/edit` では、基本情報の編集、Publisher 自身の release や ID を指定した release の追加、エントリーの並べ替えと削除、Edition の公開、Compilation の取り下げができます。
+- `/compilations/:slug`、`/artists/:slug`、`/organizations/:slug`、`/tracks/:id` は公開ページです。いま公開しているもの、カタログの URL、`https://play…/library/add?type=…&id=…` への「Be-Music Play に追加」リンクを表示します。リンクはプレイヤーの確認画面を開くだけです。
+- 公開済みの release の draft ページでは、所有者がすべての公開 Compilation への掲載を許可したり、やめたりできます。
+
+プレイヤーのライブラリーとコースは後で追加します。
 
 ## 準備
 

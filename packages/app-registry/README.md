@@ -80,7 +80,13 @@ Compilations and subscriptions (specification sections 3.4, 3.5 and 7):
 - `GET /v1/catalogs/compilation/:id` and `/bemuse/compilations/:id/index.json` list the latest Edition's available entries in order. The native catalog carries the Edition as `editionId` and its number as `revision`, and the Bemuse one keeps only the selected charts. Publishing an Edition, taking a Compilation down, and granting or revoking a permission rebuild them through the outbox, as do changes to the Releases they list. `GET /v1/compilations?q=&cursor=` searches public Compilations by slug and title, and `GET /v1/compilations/:id` returns one.
 - `GET /v1/me/subscriptions`, `PUT`/`DELETE /v1/me/subscriptions/:type/:id` keep an Account's subscriptions to Artists, Organizations, Tracks and public Compilations, each with its catalog URL. Subscribing again returns the same subscription (201 the first time, 200 after); guests cannot subscribe.
 
-The Compilation pages, the player's library and courses come later.
+Pages (specification sections 3.4 and 3.5):
+
+- `/compilations` lists the Account's Compilations and creates one. `/compilations/:id/edit` edits the details, adds the Publisher's own releases or any release by ID, orders and removes entries, publishes an Edition and takes the Compilation down.
+- `/compilations/:slug`, `/artists/:slug`, `/organizations/:slug` and `/tracks/:id` are public pages: what the subject publishes now, its catalog URLs, and an "Add to Be-Music Play" link to `https://play…/library/add?type=…&id=…`. The link only opens the player's confirmation.
+- A published release's draft page lets its owners allow or stop every public Compilation listing it.
+
+The player's library and courses come later.
 
 ## Setup
 
