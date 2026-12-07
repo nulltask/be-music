@@ -25,6 +25,12 @@ const bemuseSounds = Array.from({ length: 64 }, (_, index) => ({
 
 export function registerStringifierExportsCases(define: DefineBenchmarkCase): void {
   define('chart-writer.packBemuseAssets', { run: () => void stringifierAPI.packBemuseAssets(bemuseSounds) });
+  define('chart-writer.planBemuseChunks', {
+    run: () => void stringifierAPI.planBemuseChunks(bemuseSounds.map((s) => ({ name: s.name, size: s.bytes.length }))),
+  });
+  define('chart-writer.writeBemuseChunkGroup', {
+    run: () => void stringifierAPI.writeBemuseChunkGroup(0, bemuseSounds.slice(0, 8)),
+  });
   define('chart-writer.writeBemuseChunk', { run: () => void stringifierAPI.writeBemuseChunk(bemuseSounds[63]!.bytes) });
   define('chart-writer.bemuseKeysOf', { run: () => void stringifierAPI.bemuseKeysOf(bemuseChart) });
   define('chart-writer.bemuseHasScratch', { run: () => void stringifierAPI.bemuseHasScratch(bemuseChart) });
