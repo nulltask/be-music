@@ -546,6 +546,23 @@ export class Player {
   }
 }
 
+/**
+ * Launch options for specs that time key presses against the chart clock. A CI runner has no GPU: left to fall back,
+ * Chromium draws WebGL on SwiftShader but composites the page in software, reading the canvas back every frame and
+ * holding the page's main thread until SwiftShader finishes it (hundreds of milliseconds), so presses and the engine's
+ * input handling run that late. Running all of Chromium's GPU work on ANGLE's SwiftShader keeps compositing on the GPU
+ * path: the frame rate stays low but the main thread stays free. Only these specs use it, in their own workers: the
+ * whole suite on it read the automatic recording spec's video back as black.
+ */
+export const PRESS_TIMING_LAUNCH_OPTIONS = {
+  args: [
+    '--autoplay-policy=no-user-gesture-required',
+    ...(process.env.CI === 'true'
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+      : []),
+  ],
+};
+
 /** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
 
