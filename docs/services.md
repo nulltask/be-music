@@ -111,6 +111,10 @@ flowchart LR
   browser read published files anonymously and cannot sign in to Access; the host serves only files of published
   releases ([ADR 0048](./adr/0048-user-content-subdomain.md)). `access-apply.ts` creates it when `USER_CONTENT_DOMAIN`
   is a subdomain of the site.
+- **Two paths of the Registry stay public**: `registry.preview.be-music.app/v1/*` and `/preview/*` have an Access
+  application with the same Bypass policy. The Player reads the Registry's API and a draft's preview link from its own
+  origin, and a cross-origin `fetch` carries no Access session. The Registry's pages and signing in to Accounts stay
+  behind Access, the API authorizes each request as in production, and a preview link is a signed token that expires.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity

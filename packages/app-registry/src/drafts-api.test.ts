@@ -124,6 +124,13 @@ describe('drafts', () => {
     expect(stale.status).toBe(409);
     expect((await json(stale)).code).toBe('generation-mismatch');
     expect((await patch('"2"', { rights: { ...rights, extra: true } })).status).toBe(422);
+    // A compressing proxy hands the client a weak ETag; it names the same generation.
+    expect((await patch('W/"1"', { track: { title: 'Other' } })).status).toBe(409);
+    const weak = await patch('W/"2"', { track: { title: 'Weak' } });
+    expect(weak.status).toBe(200);
+    expect(weak.headers.get('etag')).toBe('"3"');
+    expect((await patch('w/"3"', { rights })).status).toBe(428);
+    expect((await patch('3', { rights })).status).toBe(428);
   });
 });
 
