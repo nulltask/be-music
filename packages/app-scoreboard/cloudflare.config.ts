@@ -1,6 +1,6 @@
 import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
-import { bindings, defineConfig, triggers } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 
 /**
  * Scoreboard Worker, one complete configuration per environment (docs/services.md section 2): the default mode is
@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
       ...(placement ? { placement } : {}),
       // Hourly: ask BMS Search which work new and stale charts belong to (src/chartsets/refresh.ts).
       triggers: [triggers.scheduled({ schedule: '17 * * * *' })],
+      exports: {
+        // The Registry asks for the chart fingerprints of Course stages it does not host (src/charts-entrypoint.ts).
+        ScoreboardCharts: exports.worker(),
+      },
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
         BUILD_REVISION: bindings.text(buildInfo.revision),

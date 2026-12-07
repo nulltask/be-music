@@ -684,3 +684,75 @@ export const subscriptions = sqliteTable(
     check('subscriptions_kind_check', sql`${table.targetKind} in (${inList(SUBSCRIPTION_KINDS)})`),
   ],
 );
+
+/** How a Course is played (`CourseKind` of `@be-music/player-engine/course`); a dan certification is `grade`. */
+export const COURSE_KINDS = ['grade', 'expert', 'nonstop'] as const;
+export type CourseKindName = (typeof COURSE_KINDS)[number];
+
+/** Courses are listed and searched (`public`) or reached by link only (`unlisted`); a draft is private. */
+export const COURSE_VISIBILITIES = ['public', 'unlisted'] as const;
+export type CourseVisibility = (typeof COURSE_VISIBILITIES)[number];
+
+export const COURSE_STATES = ['draft', 'published', 'yanked'] as const;
+export type CourseState = (typeof COURSE_STATES)[number];
+
+/**
+ * Charts played in order, a Publisher owns (section 3.7). The row holds what its latest revision published; edits wait
+ * in `course_drafts`. `next_revision` is the revision the next publication takes.
+ */
+export const courses = sqliteTable(
+  'courses',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: COURSE_KINDS }).notNull(),
+    visibility: text('visibility', { enum: COURSE_VISIBILITIES }).notNull(),
+    state: text('state', { enum: COURSE_STATES }).notNull().default('draft'),
+    currentRevisionId: text('current_revision_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('courses_owner_idx').on(table.ownerPublisherId),
+    check('courses_kind_check', sql`${table.kind} in (${inList(COURSE_KINDS)})`),
+    check('courses_visibility_check', sql`${table.visibility} in (${inList(COURSE_VISIBILITIES)})`),
+    check('courses_state_check', sql`${table.state} in (${inList(COURSE_STATES)})`),
+  ],
+);
+
+/** A published, immutable version of a Course, with every stage's chart fingerprint and the course fingerprint. */
+export const courseRevisions = sqliteTable(
+  'course_revisions',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    revision: integer('revision').notNull(),
+    courseFingerprint: text('course_fingerprint').notNull(),
+    definitionJSON: text('definition_json').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('course_revisions_revision_idx').on(table.courseId, table.revision),
+    index('course_revisions_fingerprint_idx').on(table.courseFingerprint),
+  ],
+);
+
+/** The edits waiting for the next revision; `generation` advances on every edit (`If-Match`). */
+export const courseDrafts = sqliteTable('course_drafts', {
+  courseId: text('course_id')
+    .primaryKey()
+    .references(() => courses.id),
+  generation: integer('generation').notNull(),
+  definitionJSON: text('definition_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});

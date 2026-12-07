@@ -1,0 +1,142 @@
+import type { Hono } from 'hono';
+import { currentActor, type AppContext, type AppEnv } from '../context.ts';
+import {
+  courseCreateSchema,
+  courseDraftPatchSchema,
+  createCourse,
+  listMyCourses,
+  loadCourse,
+  loadCourseBySlug,
+  loadCourseDraft,
+  publishCourse,
+  updateCourseDraft,
+  yankCourse,
+} from '../courses/courses.ts';
+import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
+import { Problem } from '../http/problem.ts';
+import { listMyPublishers } from '../publishers/organizations.ts';
+import { followURL, slugParam } from './compilation-routes.ts';
+import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
+import { courseText } from './course-text.ts';
+import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+
+async function editPage(
+  c: AppContext,
+  actor: NonNullable<Awaited<ReturnType<typeof currentActor>>>,
+  id: string,
+  extra: Pick<CourseEditInput, 'notice' | 'issues'> = {},
+  status = 200,
+) {
+  const [course, draft] = await Promise.all([loadCourse(c, actor, id), loadCourseDraft(c, actor, id)]);
+  const frame = await frameFor(c, actor);
+  return page(c, frame, draft.definition.name, courseEditBody(frame.locale, { course, draft, ...extra }), status);
+}
+
+/** The draft fields of the edit form, as the API's draft patch. */
+function draftPatch(form: FormData) {
+  const keyMode = text(form, 'keyMode');
+  return parse(courseDraftPatchSchema, {
+    name: text(form, 'name') ?? '',
+    kind: text(form, 'kind') ?? '',
+    visibility: text(form, 'visibility') ?? '',
+    stages: parseStageLines(text(form, 'stages') ?? ''),
+    constraints: form.getAll('constraints').filter((value) => typeof value === 'string'),
+    trophies: parseTrophyLines(text(form, 'trophies') ?? ''),
+    ...(keyMode === undefined ? {} : { keyMode: Number(keyMode) }),
+  });
+}
+
+/** Runs a form's change and returns to the Course; one that changed meanwhile says so instead of failing. */
+async function courseForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
+  try {
+    await change();
+  } catch (error) {
+    if (error instanceof Problem && error.code === 'generation-mismatch') {
+      return seeOther(c, `/courses/${id}/edit?notice=stale`);
+    }
+    throw error;
+  }
+  return seeOther(c, `/courses/${id}/edit?notice=saved`);
+}
+
+/** The Course author pages and public pages (docs/registry-spec.md section 3.7), on the same operations as the API. */
+export function mountCoursePages(pages: Hono<AppEnv>): void {
+  pages.get('/courses', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { actor } = author;
+    const frame = await frameFor(c, actor);
+    const [publishers, courses] = await Promise.all([listMyPublishers(c, actor), listMyCourses(c, actor)]);
+    return page(c, frame, courseText(frame.locale).courses, coursesBody(frame.locale, { publishers, courses }));
+  });
+
+  pages.post('/courses', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const form = await c.req.formData();
+    const input = parse(courseCreateSchema, {
+      ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
+      slug: text(form, 'slug') ?? '',
+      name: text(form, 'name') ?? '',
+      kind: text(form, 'kind') ?? '',
+    });
+    const course = await createCourse(c, author.actor, input);
+    return seeOther(c, `/courses/${course.id}/edit`);
+  });
+
+  pages.get('/courses/:id/edit', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const notice = c.req.query('notice');
+    return editPage(c, author.actor, idParam(c), notice === 'saved' || notice === 'stale' ? { notice } : {});
+  });
+
+  pages.post('/courses/:id/draft', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    const patch = draftPatch(form);
+    return courseForm(c, id, () => updateCourseDraft(c, author.actor, id, generationOf(form), patch));
+  });
+
+  pages.post('/courses/:id/publish', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    try {
+      return await courseForm(c, id, () => publishCourse(c, author.actor, id, generationOf(form)));
+    } catch (error) {
+      // What kept the Course a draft, shown on its page.
+      if (error instanceof Problem && (error.code === 'chart-not-found' || error.code === 'invalid-course')) {
+        const issues = error.issues?.map((issue) => issue.message) ?? [error.message];
+        return editPage(c, author.actor, id, { issues }, 409);
+      }
+      throw error;
+    }
+  });
+
+  pages.post('/courses/:id/take-down', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    return courseForm(c, id, () => yankCourse(c, author.actor, id));
+  });
+
+  pages.get('/courses/:slug', async (c) => {
+    const actor = await currentActor(c).catch(() => null);
+    const { course } = await loadCourseBySlug(c, actor, slugParam(c));
+    if (course.state !== 'published' || course.currentRevision === null) {
+      // An editor reaches an unpublished Course's page; send them to where it can be published.
+      return seeOther(c, `/courses/${course.id}/edit`);
+    }
+    const frame = await frameFor(c, actor);
+    return page(
+      c,
+      frame,
+      course.name,
+      coursePublicBody(frame.locale, { course, followURL: followURL(c, 'course', course.id) }),
+    );
+  });
+}

@@ -1,0 +1,104 @@
+import type { Hono } from 'hono';
+import * as v from 'valibot';
+import { currentActor, requireAccount, type AppEnv } from '../context.ts';
+import {
+  courseCreateSchema,
+  courseDraftPatchSchema,
+  createCourse,
+  loadCourse,
+  loadCourseDraft,
+  loadPublishedCourse,
+  publishCourse,
+  searchCourses,
+  updateCourseDraft,
+  yankCourse,
+} from '../courses/courses.ts';
+import { COURSE_EXPORT_FORMATS, CourseExportError, exportCourse } from '../courses/definition.ts';
+import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
+import { readJSONBody } from '../http/body.ts';
+import { runIdempotent } from '../http/idempotency.ts';
+import { Problem } from '../http/problem.ts';
+import { parseSearchQuery } from '../publishers/publishers.ts';
+import { privateJSON, uuidParam } from './v1.ts';
+
+const COURSE_FINGERPRINT = /^bmcourse0:[0-9a-f]{64}$/;
+
+/** Courses and dan certifications (docs/registry-spec.md sections 3.7 and 7). */
+export function mountCourseRoutes(v1: Hono<AppEnv>): void {
+  v1.get('/courses', async (c) => {
+    const fingerprint = c.req.query('fingerprint');
+    if (fingerprint !== undefined && !COURSE_FINGERPRINT.test(fingerprint)) {
+      throw new Problem(400, 'invalid-request', 'fingerprint must be a course fingerprint (bmcourse0:…).');
+    }
+    c.header('cache-control', 'public, max-age=60');
+    c.header('access-control-allow-origin', '*');
+    return c.json(
+      await searchCourses(c, {
+        ...parseSearchQuery(c.req.query()),
+        ...(fingerprint === undefined ? {} : { fingerprint }),
+      }),
+    );
+  });
+
+  v1.post('/courses', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, courseCreateSchema);
+    return runIdempotent(c, actor, 'course.create', input, async () => ({
+      status: 201,
+      body: await createCourse(c, actor, input),
+    }));
+  });
+
+  v1.get('/courses/:id', async (c) => {
+    // A draft is shown to its editors, so the answer depends on who asks.
+    return privateJSON(c, await loadCourse(c, await currentActor(c), uuidParam(c, 'id')));
+  });
+
+  v1.get('/courses/:id/draft', async (c) => {
+    const draft = await loadCourseDraft(c, await requireAccount(c), uuidParam(c, 'id'));
+    c.header('etag', draftETag(draft.generation));
+    return privateJSON(c, draft);
+  });
+
+  v1.patch('/courses/:id/draft', async (c) => {
+    const actor = await requireAccount(c);
+    const generation = requireIfMatch(c.req.header('if-match'));
+    const patch = await readJSONBody(c.req.raw, courseDraftPatchSchema);
+    const draft = await updateCourseDraft(c, actor, uuidParam(c, 'id'), generation, patch);
+    c.header('etag', draftETag(draft.generation));
+    return privateJSON(c, draft);
+  });
+
+  v1.post('/courses/:id/publish', async (c) => {
+    const actor = await requireAccount(c);
+    const courseId = uuidParam(c, 'id');
+    const generation = requireIfMatch(c.req.header('if-match'));
+    return runIdempotent(c, actor, 'course.publish', { courseId, generation }, async () => ({
+      status: 201,
+      body: await publishCourse(c, actor, courseId, generation),
+    }));
+  });
+
+  v1.post('/courses/:id/yank', async (c) => {
+    return privateJSON(c, await yankCourse(c, await requireAccount(c), uuidParam(c, 'id')));
+  });
+
+  v1.get('/courses/:id/export', async (c) => {
+    const format = v.safeParse(v.picklist(COURSE_EXPORT_FORMATS), c.req.query('format'));
+    if (!format.success) throw new Problem(400, 'invalid-request', 'format must be lr2crs or beatoraja.');
+    const { course, revision } = await loadPublishedCourse(c, uuidParam(c, 'id'));
+    let file;
+    try {
+      file = exportCourse(revision.definition, format.output);
+    } catch (error) {
+      if (error instanceof CourseExportError) throw new Problem(409, 'invalid-state', error.message);
+      throw error;
+    }
+    return c.body(file.body, 200, {
+      'content-type': file.contentType,
+      'content-disposition': `attachment; filename="${course.slug}.${file.extension}"`,
+      'cache-control': 'public, max-age=60',
+      'access-control-allow-origin': '*',
+    });
+  });
+}
