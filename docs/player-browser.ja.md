@@ -288,6 +288,18 @@ flowchart TD
 
 演奏と選曲プレビューは、候補音声の読み込みやデコードに失敗すると、次の異なる素材を試します。探索順は既存の Opus → Ogg → MP3 → WAV → M4A → 宣言されたパスを維持し、フォルダー探索・大文字小文字を区別しない照合・`#PATH_WAV` も適用します。読み込みが中断されたり選曲が変わったりした場合は、次の候補を試しません。NONSTOP の音声は、連結後のリソースパスをキーとする `BrowserAssetSource.audioFallbacks` に各ステージの候補列を保持し、元のステージの別フォルダーにある形式にも切り替えます。デコード結果は引き続き譜面で宣言されたリソース名をキーに保持します。
 
+### Be-Music Registry の release
+
+`?release=<manifest の URL>` のリンクは、Be-Music Registry の release を 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`services/registry-releases.ts`）。
+
+- ほかのものを取得する前に、`@be-music/registry-schema` で manifest を検証します。拒否された manifest では読み込みを止め、ステータスに問題のコードを出します。
+- Player が対応する capability の optimized プロファイルのうち最初のものを選び、なければ original プロファイルを選びます。どれにも対応しないときは、各プロファイルに必要な capability をステータスに出します。
+- release は `Be-Music Registry` の下のフォルダになります。譜面は読み込み時に、アセットはプレイで開くときに取得します。バンドルのスライスは `Range` リクエストで読みます。Range を無視するサーバーはバンドル全体を返すので、それを同じ release のほかのスライスにも使います。
+- すべてのファイルのサイズと SHA-256、譜面の MD5 が manifest と一致する必要があります。一致しない譜面は除いてログに記録し、一致しないアセットは開けません。
+- 譜面の読み込み後、chart fingerprint を manifest の値と比べます。不一致は警告のログだけです。バイト列は公開されたものと同じですが、この Player の読み方が違うため、記録が公開者のランキングと一致しません。
+
+release は訪問をまたいで保存せず、Options のライブラリにもまだ加えません。購読は Library とあわせて実装します（仕様 §12 のステップ 6）。
+
 ## コースと段位認定
 
 コースも、選曲 → プレイ → 結果の同じシーンで遊びます。規則は [コースと段位認定](./course.ja.md) を参照してください。

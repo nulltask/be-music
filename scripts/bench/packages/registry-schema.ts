@@ -102,6 +102,21 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.readUUIDv7Time('017f22e2-79b0-7cc3-98c4-dc0c0c07398f');
       },
     });
+    const capabilities = new Set<string>(api.REQUIRED_CAPABILITIES);
+    define('registry-schema.selectManifestProfile', {
+      run: () => {
+        api.selectManifestProfile(manifest, capabilities);
+      },
+    });
+    define('registry-schema.resolveProfileFiles', {
+      run: () => {
+        api.resolveProfileFiles(
+          manifest,
+          manifest.profiles[1]!,
+          'https://registry.be-music.app/v1/releases/r/manifest',
+        );
+      },
+    });
     define('registry-schema.bmsPackageManifestJSONSchema', {
       run: () => {
         api.bmsPackageManifestJSONSchema('https://registry.be-music.app');
