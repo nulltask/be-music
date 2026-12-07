@@ -107,16 +107,20 @@ export function alignAudioChunk(
 /**
  * The timestamp (seconds) for a video frame drawn at context time `clockSeconds`, relative to the recording origin, or
  * `undefined` when it must be skipped: before the origin, or not after the previous frame (the context is suspended
- * while the game is paused, so its clock stands still and repeated frames would collide).
+ * while the game is paused, so its clock stands still and repeated frames would collide). A frame that must be kept
+ * (`keepStepSeconds`, such as the fully faded frame that ends a recording) is stamped that long after the previous one
+ * instead: the clock advances in render quanta, so a frame drawn right after another can read the same time.
  */
 export function resolveFrameTimestamp(
   clockSeconds: number,
   originSeconds: number,
   lastTimestamp: number | undefined,
+  keepStepSeconds?: number,
 ): number | undefined {
   const timestamp = clockSeconds - originSeconds;
   if (!Number.isFinite(timestamp) || timestamp < 0) return undefined;
-  if (lastTimestamp !== undefined && timestamp <= lastTimestamp) return undefined;
+  if (lastTimestamp !== undefined && timestamp <= lastTimestamp)
+    return keepStepSeconds !== undefined && keepStepSeconds > 0 ? lastTimestamp + keepStepSeconds : undefined;
   return timestamp;
 }
 
@@ -246,8 +250,9 @@ export class WebCodecsCapture {
 
   /**
    * Encodes the canvas as it is now, stamped with the gameplay clock. Call right after the scene rendered. A frame
-   * arriving while the previous one is still encoding is dropped, unless `queue` is set: then it is stamped now and
-   * encoded once the previous one is done (the canvas must hold the same picture by then).
+   * arriving while the previous one is still encoding is dropped, unless `queue` is set: then it is stamped now (one
+   * frame after the previous one if the clock has not moved past it) and encoded once the previous one is done (the
+   * canvas must hold the same picture by then).
    */
   public captureFrame(options: { queue?: boolean } = {}): void {
     const source = this.videoSource;
@@ -258,6 +263,7 @@ export class WebCodecsCapture {
       this.options.audioContext.currentTime,
       this.originSeconds,
       this.lastFrameTimestamp,
+      options.queue ? 1 / this.options.fps : undefined,
     );
     if (timestamp === undefined) return;
     this.lastFrameTimestamp = timestamp;
