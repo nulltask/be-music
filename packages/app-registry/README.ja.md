@@ -70,7 +70,17 @@ scan は Worker または Workflow の中で動き、まだ Container は使い�
 - Cron は 1 時間ごとに、どこからも参照されない R2 のオブジェクトを猶予期間のあとで回収します。対象は、競合に負けた公開の manifest（1 日）、古い generation のカタログのスナップショット（1 時間）、draft の最新でも release の Bemuse 向け書き出しでもない準備（7 日）です。blob は draft と release で共有するため、まだ回収しません。
 - draft のページでは、準備した draft を公開範囲を選んで公開できます。公開後は release と manifest へのリンク、取り下げのボタンを表示します。
 
-配信のレスポンスはサーバー側でキャッシュしないので、取り下げは新しいリクエストにすぐ反映されます。クライアントは最大 60 秒までレスポンスを再利用することがあります。Compilation とそのカタログ、異議申し立て、公開前の審査は後で追加します。
+配信のレスポンスはサーバー側でキャッシュしないので、取り下げは新しいリクエストにすぐ反映されます。クライアントは最大 60 秒までレスポンスを再利用することがあります。異議申し立てと公開前の審査は後で追加します。
+
+Compilation と購読です（仕様の §3.4、§3.5、§7）。
+
+- `POST /v1/compilations` は、Publisher の下に空の draft を持つ Compilation を作ります。作成はメンバーなら誰でもできます。`GET`/`PATCH /v1/compilations/:id/draft`（`If-Match` 付き）で、タイトル、説明、公開範囲（`public` か `unlisted`）、順序付きのエントリーを編集します。エントリーは release と、必要なら選んだ譜面の一覧です。Compilation に載せられないエントリーがあれば、編集を断ります（409 `entry-not-allowed`）。
+- Compilation に載せられるのは、所有者自身の公開 release（限定公開の Compilation なら限定公開の release も）と、配布者が許可したほかの Publisher の公開 release です。許可は `PUT`/`DELETE /v1/releases/:id/compilation-grants/:compilationId` で Compilation ごとに、`…/public` ですべての公開 Compilation に出し、`GET /v1/releases/:id/compilation-grants` で確かめます。管理できるのは、その release の owner、admin、Artist だけです。非公開の release はどの Compilation にも載りません。
+- `POST /v1/compilations/:id/publish`（`If-Match` 付き。owner、admin、Artist）は、draft を次の Edition として公開します。draft の generation、revision、各エントリーの許可を 1 つの D1 batch で確かめます。Edition は変わりません。`GET /v1/compilations/:id/editions/:revision` は、release が取り下げられたか許可が取り消されたエントリーを利用不可として返し、ETag もそれに合わせて変わります。`POST /v1/compilations/:id/yank` は Compilation を取り下げます。載っていた release の公開はそのままです。
+- `GET /v1/catalogs/compilation/:id` と `/bemuse/compilations/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Compilation の取り下げ、許可の付与と取り消し、載っている release の変更があると、outbox で作り直します。`GET /v1/compilations?q=&cursor=` は公開 Compilation をスラッグとタイトルで検索し、`GET /v1/compilations/:id` は 1 件を返します。
+- `GET /v1/me/subscriptions`、`PUT`/`DELETE /v1/me/subscriptions/:type/:id` は、Artist、Organization、曲、公開 Compilation の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。
+
+Compilation のページ、プレイヤーのライブラリー、コースは後で追加します。
 
 ## 準備
 

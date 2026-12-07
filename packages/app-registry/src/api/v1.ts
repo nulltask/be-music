@@ -36,6 +36,7 @@ import { mountDraftRoutes } from './v1-drafts.ts';
 import { mountReleaseRoutes } from './v1-releases.ts';
 import { mountCatalogRoutes } from '../catalogs/serve.ts';
 import { mountAdminRoutes } from './v1-admin.ts';
+import { mountCompilationRoutes } from './v1-compilations.ts';
 
 const memberPatchSchema = v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) });
 
@@ -144,6 +145,7 @@ export function createV1API() {
   mountDraftRoutes(v1);
   mountReleaseRoutes(v1);
   mountCatalogRoutes(v1);
+  mountCompilationRoutes(v1);
   mountAdminRoutes(v1);
 
   return v1;
