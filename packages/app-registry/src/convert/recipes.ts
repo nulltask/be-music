@@ -1,0 +1,82 @@
+/**
+ * The conversions the Registry runs in its Container (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
+ * FFmpeg argument array over two local paths: no shell, no network protocol, one audio stream in and one out. Its ID
+ * changes whenever its output would, so a stored result is reused only for the same recipe and source.
+ */
+
+/**
+ * The toolchain every recipe runs on: the prebuilt FFmpeg the Container image pins (`container/Dockerfile`), the LGPL
+ * build of BtbN/FFmpeg-Builds, which has no GPL or nonfree components.
+ */
+export const FFMPEG_TOOLCHAIN = 'ffmpeg n8.1.3-1018-g945159fc5b lgpl (BtbN autobuild-2026-11-30-12-45)';
+
+export interface ConversionRecipe {
+  recipeId: string;
+  toolchain: string;
+  /** The extension of what the recipe writes. */
+  outputExtension: string;
+  mediaType: string;
+  /** What the manifest records of it (`Profile.conversion.parameters`). */
+  parameters: Record<string, string | number | boolean>;
+}
+
+/**
+ * Bemuse keysounds as Ogg Vorbis (section 5.3). The sample rate, channels and length stay as they are, and nothing is
+ * normalized, so the keysounds keep their balance and timing. Quality 3 follows bemuse-tools' default (inferred from
+ * its packer; not measured against it).
+ */
+export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
+  recipeId: 'bemuse-ogg-1',
+  toolchain: FFMPEG_TOOLCHAIN,
+  outputExtension: 'ogg',
+  mediaType: 'audio/ogg',
+  parameters: { codec: 'libvorbis', quality: 3 },
+};
+
+export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
+  [BEMUSE_OGG_RECIPE.recipeId]: BEMUSE_OGG_RECIPE,
+};
+
+/** The largest input the Container converts in one call: keysounds, not videos. */
+export const MAX_CONVERSION_INPUT_BYTES = 32 * 1024 * 1024;
+
+const SAFE_EXTENSION = /^[a-z0-9]{1,8}$/;
+
+/** The extension of a source path, lower-cased, as the Container names its input file; `bin` when it has none. */
+export function inputExtensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  const extension = dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
+  return SAFE_EXTENSION.test(extension) ? extension : 'bin';
+}
+
+/**
+ * The FFmpeg arguments of `recipe` reading `input` and writing `output`. Only local files may be opened
+ * (`-protocol_whitelist file`), metadata and every stream but the first audio one are dropped, and one thread keeps a
+ * small instance responsive.
+ */
+export function conversionArgs(recipe: ConversionRecipe, input: string, output: string): string[] {
+  const common = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-threads', '1'];
+  switch (recipe.recipeId) {
+    case BEMUSE_OGG_RECIPE.recipeId:
+      return [
+        ...common,
+        '-i',
+        input,
+        '-map',
+        '0:a:0',
+        '-map_metadata',
+        '-1',
+        '-c:a',
+        'libvorbis',
+        '-q:a',
+        String(recipe.parameters['quality']),
+        '-f',
+        'ogg',
+        '-y',
+        output,
+      ];
+    default:
+      throw new Error(`No such recipe: ${recipe.recipeId}`);
+  }
+}

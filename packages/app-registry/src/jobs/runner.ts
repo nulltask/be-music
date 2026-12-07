@@ -1,4 +1,5 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
+import type { Converter } from '../convert/converter.ts';
 import type { Env } from '../env.ts';
 
 /** A job that has not finished this long after it was claimed is claimed again. */
@@ -16,6 +17,8 @@ export interface JobRunner {
   env: Env;
   now: () => number;
   randomBytes: (length: number) => Uint8Array;
+  /** The conversion Container, where one is bound; a job that needs it and has none skips what needs converting. */
+  converter?: Converter;
 }
 
 export interface ClaimedJob {
@@ -76,6 +79,20 @@ export function systemAudit(runner: JobRunner, job: ClaimedJob, action: string, 
     JSON.stringify(detail),
     job.draft_id,
   );
+}
+
+/**
+ * Extends the lease of a job that is still running this attempt, so a long job (many conversions) is not claimed
+ * again while it makes progress. False when the job is no longer this attempt's: it was cancelled or claimed again.
+ */
+export async function extendLease(runner: JobRunner, job: ClaimedJob): Promise<boolean> {
+  const now = runner.now();
+  const extended = await runner.env.DB.prepare(
+    `update jobs set lease_until = ?2, updated_at = ?3 where id = ?1 and state = 'running' and attempts = ?4`,
+  )
+    .bind(job.id, now + JOB_LEASE_MS, now, job.attempts)
+    .run();
+  return extended.meta.changes > 0;
 }
 
 /**
@@ -148,10 +165,10 @@ export async function runJob(runner: JobRunner, handlers: JobHandlers, jobId: st
 }
 
 /**
- * The scheduled sweep: jobs that are queued or whose lease ran out, oldest first, and a failure for jobs that used up
- * their attempts while their lease ran out (a Worker that died mid-job).
+ * The scheduled sweep: fails the jobs that used up their attempts while their lease ran out (a Worker that died
+ * mid-job), and returns the jobs to run, queued or with a lease that ran out, oldest first.
  */
-export async function runQueuedJobs(runner: JobRunner, handlers: JobHandlers, limit = JOBS_PER_RUN): Promise<string[]> {
+export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promise<string[]> {
   const now = runner.now();
   const { DB } = runner.env;
   const exhausted = await DB.prepare(
@@ -170,8 +187,13 @@ export async function runQueuedJobs(runner: JobRunner, handlers: JobHandlers, li
   )
     .bind(now, MAX_JOB_ATTEMPTS, limit)
     .all<{ id: string }>();
+  return candidates.results.map(({ id }) => id);
+}
+
+/** Sweeps and runs the due jobs here, one after another; returns those it ran. */
+export async function runQueuedJobs(runner: JobRunner, handlers: JobHandlers, limit = JOBS_PER_RUN): Promise<string[]> {
   const ran: string[] = [];
-  for (const { id } of candidates.results) {
+  for (const id of await sweepJobs(runner, limit)) {
     if ((await runJob(runner, handlers, id)) !== 'not-claimed') ran.push(id);
   }
   return ran;

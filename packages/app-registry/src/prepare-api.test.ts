@@ -26,17 +26,21 @@ const CHART = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#00111:01\n#00118:01';
 const uses = { originalDownload: false, webPlayback: true, derivatives: false, bemuseDistribution: false };
 
 /** A scanned draft of `as` with a chart and its sound, its generation and its ID. */
-async function scannedDraft(as: string) {
+async function scannedDraft(
+  as: string,
+  rights: typeof uses = uses,
+  files: Record<string, string> = { 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' },
+) {
   const publisherId = await registry.artistOf(as);
   const draft = await json(
     await registry.request('/v1/drafts', {
       method: 'POST',
       as,
       key: key(),
-      json: { publisherId, config: { rights: uses } },
+      json: { publisherId, config: { rights } },
     }),
   );
-  for (const [path, text] of Object.entries({ 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' })) {
+  for (const [path, text] of Object.entries(files)) {
     const bytes = new TextEncoder().encode(text);
     const session = await json(
       await registry.request(`/v1/drafts/${draft.id}/uploads`, {
@@ -66,12 +70,12 @@ async function scannedDraft(as: string) {
   return { id: draft.id as string, generation: scanned.generation as number };
 }
 
-const declare = (as: string, id: string) =>
+const declare = (as: string, id: string, declared: typeof uses = uses) =>
   registry.request(`/v1/drafts/${id}/rights-declarations`, {
     method: 'POST',
     as,
     key: key(),
-    json: { role: 'author', uses, termsVersion: DEFAULT_TERMS_VERSION },
+    json: { role: 'author', uses: declared, termsVersion: DEFAULT_TERMS_VERSION },
   });
 
 const prepare = (as: string, id: string, generation: number) =>
@@ -154,5 +158,82 @@ describe('prepare', () => {
     const expired = await registry.request(new URL(preview.manifestURL).pathname);
     expect(expired.status).toBe(410);
     expect(expired.headers.get('content-type')).toBe('application/problem+json');
+  });
+});
+
+describe('the Bemuse export', () => {
+  const bemuse = { ...uses, derivatives: true, bemuseDistribution: true };
+  const files = {
+    'song/a.bms': CHART,
+    'song/b.bms': '#TITLE Song [B]\n#WAV01 kick.wav\n#WAV02 hat.ogg\n#00111:0102',
+    'song/kick.wav': 'RIFF',
+    'song/hat.ogg': 'OggS:hat',
+    'song/dp.bms': '#WAV01 kick.wav\n#00121:01',
+  };
+
+  async function prepared(as: string, rights = bemuse) {
+    const { id, generation } = await scannedDraft(as, rights, files);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
+  }
+
+  test('packs the playable charts with their sounds in Ogg, and lists it in the manifest', async () => {
+    const before = registry.state.conversions.length;
+    const { id, manifest, summary } = await prepared('bem-ann');
+    // Only the WAV goes through the Container; the Ogg is packed as it is.
+    expect(registry.state.conversions.slice(before)).toEqual([
+      { recipeId: 'bemuse-ogg-1', inputExtension: 'wav', input: 'RIFF' },
+    ]);
+    expect(summary.bemuse).toEqual({
+      charts: 2,
+      chunks: 1,
+      bytes: 14 + 'OggS:RIFF'.length + 'OggS:hat'.length,
+      excludedCharts: [{ path: 'song/dp.bms', reason: 'unsupported-keys' }],
+    });
+    const chartIds = manifest.charts
+      .filter((chart: { sourcePath: string }) => chart.sourcePath !== 'song/dp.bms')
+      .map((chart: { chartId: string }) => chart.chartId);
+    expect(manifest.distributions).toEqual({ bemuse: { manifestURL: 'bemuse/bemuse-song.json', chartIds } });
+
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'bem-ann' }));
+    expect(preview.bemuseURL).toBe(`https://bemuse.ninja/?server=${encodeURIComponent(preview.bemuseSongURL)}`);
+    const base = new URL(preview.bemuseSongURL).pathname.replace('bemuse-song.json', '');
+    const song = await json(await registry.request(`${base}bemuse-song.json`));
+    expect(song).toMatchObject({ title: 'Song', artist: 'Ann', bpm: 130 });
+    expect(song.charts.map((chart: { file: string; keys: string }) => [chart.file, chart.keys])).toEqual([
+      ['a.bms', '7K'],
+      ['b.bms', '5K'],
+    ]);
+    const chart = await registry.request(`${base}a.bms`);
+    expect(chart.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await chart.text()).toBe(CHART);
+    const metadata = await json(await registry.request(`${base}assets/metadata.json`));
+    expect(metadata.files.map((file: { name: string }) => file.name)).toEqual(['kick.ogg', 'hat.ogg']);
+    const chunk = new Uint8Array(
+      await (await registry.request(`${base}assets/${metadata.refs[0].path}`)).arrayBuffer(),
+    );
+    expect(new TextDecoder().decode(chunk.subarray(14))).toBe('OggS:RIFFOggS:hat');
+    expect((await registry.request(`${base}%2E%2E/a.bms`)).status).toBe(404);
+    expect((await registry.request(`${base}assets/x.exe`)).status).toBe(404);
+  });
+
+  test('reuses its conversions when the draft is prepared again', async () => {
+    await prepared('bem-ben');
+    const before = registry.state.conversions.length;
+    const { id } = await prepared('bem-cid');
+    // The same WAV, already converted for another draft, is not converted again.
+    expect(registry.state.conversions.length).toBe(before);
+    expect(
+      (await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'bem-cid' }))).summary.bemuse.charts,
+    ).toBe(2);
+  });
+
+  test('leaves the export out when converting is not allowed', async () => {
+    const { manifest, summary } = await prepared('bem-dee', { ...uses, bemuseDistribution: true });
+    expect(summary.bemuse).toMatchObject({ charts: 0, skipped: 'conversion-not-allowed' });
+    expect(manifest.distributions).toBeUndefined();
   });
 });

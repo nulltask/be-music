@@ -11,7 +11,8 @@ import {
   type JobRunner,
 } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
-import { buildManifest, ManifestProblem, trackDefaults } from './manifest.ts';
+import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
+import { buildManifest, ManifestProblem, trackDefaults, type ManifestInput } from './manifest.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -27,6 +28,14 @@ export interface PrepareSummary {
   blobs: number;
   bytes: number;
   excludedCharts: { path: string; reason: string }[];
+  /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
+  bemuse?: {
+    charts: number;
+    chunks: number;
+    bytes: number;
+    excludedCharts: { path: string; reason: string }[];
+    skipped?: string;
+  };
 }
 
 interface FixedLengthStreamConstructor {
@@ -142,7 +151,12 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const defaults = trackDefaults(report);
     const track = context.config.track ?? {};
     const genre = track.genre ?? defaults.genre;
-    const prepared = buildManifest({
+    const trackNames = {
+      title: track.title ?? defaults.title,
+      artist: track.artist ?? defaults.artist,
+      ...(genre ? { genre } : {}),
+    };
+    const manifestInput: ManifestInput = {
       issuer: issuerOf(runner.env.PUBLIC_ORIGIN),
       distributionId: context.distributionId ?? random(),
       trackId: random(),
@@ -150,16 +164,27 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       revision: 1,
       publishedAt: new Date(runner.now()).toISOString(),
       publisher: context.publisher,
-      track: {
-        title: track.title ?? defaults.title,
-        artist: track.artist ?? defaults.artist,
-        ...(genre ? { genre } : {}),
-      },
+      track: trackNames,
       rights,
       report,
       chartIds: new Map(report.charts.map((chart) => [chart.path, random()])),
-    });
+    };
+    // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
+    let prepared = buildManifest(manifestInput);
     await storeBlobs(runner, job, report);
+    const bemuse: BemuseExportResult | undefined = await exportBemuse(runner, job, {
+      report,
+      chartIds: manifestInput.chartIds,
+      rights,
+      track: trackNames,
+      blobKey,
+    });
+    if (bemuse !== undefined && bemuse.chartIds.length > 0) {
+      prepared = buildManifest({
+        ...manifestInput,
+        bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds },
+      });
+    }
     key = preparedManifestKey(job.draft_id, job.generation, job.id);
     await runner.env.ARTIFACTS!.put(key, JSON.stringify(prepared.manifest), {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
@@ -170,6 +195,17 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       blobs: report.files.length,
       bytes: report.summary.bytes,
       excludedCharts: prepared.excludedCharts,
+      ...(bemuse === undefined
+        ? {}
+        : {
+            bemuse: {
+              charts: bemuse.chartIds.length,
+              chunks: bemuse.chunks,
+              bytes: bemuse.bytes,
+              excludedCharts: bemuse.excludedCharts,
+              ...(bemuse.skipped === undefined ? {} : { skipped: bemuse.skipped }),
+            },
+          }),
     };
   } catch (error) {
     const failure = error instanceof ManifestProblem ? new PermanentJobError(error.message, error.issues) : error;

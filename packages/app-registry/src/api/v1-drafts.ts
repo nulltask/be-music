@@ -15,7 +15,7 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, listRightsDeclarations, rightsDeclarationSchema } from '../drafts/rights.ts';
-import { runQueuedJob } from '../jobs/handlers.ts';
+import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import {
@@ -91,10 +91,7 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     const response = await runIdempotent(c, actor, 'draft.inventory.commit', { generation }, async () => {
       const committed = await commitInventory(c, actor, draftId, generation);
       // Start the scan now rather than at the next scheduled sweep; the sweep takes over if this one stops.
-      const deps = c.get('deps');
-      deps.runInBackground(c, () =>
-        runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, committed.job.id),
-      );
+      dispatchJob(c, committed.job.id);
       return { status: 202, body: committed };
     });
     return response;
@@ -121,8 +118,7 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     const generation = requireIfMatch(c.req.header('if-match'));
     return runIdempotent(c, actor, 'draft.prepare', { draftId, generation }, async () => {
       const job = await startPrepare(c, actor, draftId, generation);
-      const deps = c.get('deps');
-      deps.runInBackground(c, () => runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, job.id));
+      dispatchJob(c, job.id);
       return { status: 202, body: job };
     });
   });

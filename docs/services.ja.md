@@ -251,12 +251,12 @@ Player は Service Worker を持つインストール可能な Web アプリで�
 
 公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Scoreboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
 
-| Worker                              | D1            | R2                                                                                                                                                    |
-| ----------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード                                                                                                   |
-| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                                                                                                                            |
-| `registry` / `registry-preview`     | Worker と同名 | `registry-staging` / `registry-staging-preview`：scan 前のアップロード。`registry-artifacts` / `registry-artifacts-preview`：draft と release の blob |
-| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター                                                                                                             |
-| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                                                                                                                    |
+| Worker                              | D1            | R2                                                                                                                                                                                     |
+| ----------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード                                                                                                                                    |
+| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                                                                                                                                                             |
+| `registry` / `registry-preview`     | Worker と同名 | `registry-staging` / `registry-staging-preview`：scan 前のアップロード。`registry-artifacts` / `registry-artifacts-preview`：draft と release の blob、変換結果、Bemuse 向けの書き出し |
+| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター                                                                                                                                              |
+| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                                                                                                                                                     |
 
 公開の静的アセットは `assets` バケットを `assets.be-music.app` で配信します。FFmpeg のアップロード先は既定で `play` です。`pnpm --filter @be-music/app-play run cf:r2:push:preview` で `play-preview` を別に更新します。

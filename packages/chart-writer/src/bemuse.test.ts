@@ -10,7 +10,9 @@ import {
   bemuseSongEntry,
   bemuseTiming,
   packBemuseAssets,
+  planBemuseChunks,
   writeBemuseChunk,
+  writeBemuseChunkGroup,
 } from './index.ts';
 
 const bytes = (length: number, fill: number) => new Uint8Array(length).fill(fill);
@@ -47,6 +49,30 @@ describe('packBemuseAssets', () => {
         { name: 'kick.ogg', bytes: bytes(1, 0) },
       ]),
     ).toThrow(/differ only in case/);
+  });
+
+  test('plans from sizes alone what packing the bytes writes, one chunk at a time', () => {
+    const files = [
+      { name: 'a.ogg', bytes: bytes(3, 1) },
+      { name: 'big.ogg', bytes: bytes(12, 2) },
+      { name: 'b.ogg', bytes: bytes(5, 3) },
+      { name: 'c.ogg', bytes: bytes(5, 4) },
+    ];
+    const plan = planBemuseChunks(
+      files.map((file) => ({ name: file.name, size: file.bytes.length })),
+      { maxChunkBytes: 10 },
+    );
+    expect(plan).toEqual([['big.ogg'], ['b.ogg', 'c.ogg'], ['a.ogg']]);
+    const second = writeBemuseChunkGroup(1, [files[2]!, files[3]!]);
+    const packed = packBemuseAssets(files, { maxChunkBytes: 10 });
+    expect(second.chunk).toEqual(packed.chunks[1]);
+    expect(second.files).toEqual(packed.metadata.files.slice(1, 3));
+    expect(() =>
+      planBemuseChunks([
+        { name: 'A.ogg', size: 1 },
+        { name: 'a.ogg', size: 1 },
+      ]),
+    ).toThrow(/differ only/);
   });
 
   test('writes a metadata block when asked', () => {
