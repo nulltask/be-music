@@ -25,6 +25,9 @@ export const MAX_CHART_BYTES = 8 * 1024 * 1024;
 /** Charts per distribution (docs/registry-spec.md section 9.3). */
 export const MAX_CHARTS = 200;
 
+/** The chart bytes one scan reads at most, all charts together: a Worker holds them in memory while it analyzes. */
+export const MAX_SCAN_CHART_BYTES = 48 * 1024 * 1024;
+
 export type ScanFileRole = 'chart' | 'audio' | 'image' | 'video' | 'other';
 export type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'n2s';
 
@@ -260,9 +263,28 @@ function analyzeChart(
   };
 }
 
+const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * The chart files whose bytes a scan reads: the first `MAX_CHARTS` in the order the analysis walks them, each at most
+ * `MAX_CHART_BYTES`, until `MAX_SCAN_CHART_BYTES` together. The scan holds these bytes in memory at once, so the
+ * choice is made from paths and sizes before any file is read.
+ */
+export function chartPathsToRead(files: readonly { path: string; size: number }[]): Set<string> {
+  const paths = new Set<string>();
+  let total = 0;
+  const charts = files.filter((file) => fileRoleOf(file.path) === 'chart').sort(byPath);
+  for (const file of charts.slice(0, MAX_CHARTS)) {
+    if (file.size > MAX_CHART_BYTES || total + file.size > MAX_SCAN_CHART_BYTES) continue;
+    total += file.size;
+    paths.add(file.path);
+  }
+  return paths;
+}
+
 /**
  * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file (by path); a chart over
- * `MAX_CHART_BYTES` is reported instead of read. A chart's SHA-256 is checked against its bytes.
+ * `MAX_CHART_BYTES`, or one whose bytes the scan did not read (see `chartPathsToRead`), is reported instead of read. A chart's SHA-256 is checked against its bytes.
  */
 export function analyzeDraftFiles(input: {
   generation: number;
@@ -270,9 +292,7 @@ export function analyzeDraftFiles(input: {
   chartBytes: ReadonlyMap<string, Uint8Array>;
 }): ScanReport {
   const issues: ScanIssue[] = [];
-  const files = input.files
-    .map((file) => ({ ...file, role: fileRoleOf(file.path) }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const files = input.files.map((file) => ({ ...file, role: fileRoleOf(file.path) })).sort(byPath);
   const lookup = caseInsensitiveLookup(files.map((file) => file.path));
   const charts: ScanChart[] = [];
   const chartFiles = files.filter((file) => file.role === 'chart');
@@ -301,7 +321,10 @@ export function analyzeDraftFiles(input: {
         severity: 'error',
         code: 'chart-too-large',
         path: file.path,
-        message: `A chart file is at most ${MAX_CHART_BYTES} bytes.`,
+        message:
+          file.size > MAX_CHART_BYTES
+            ? `A chart file is at most ${MAX_CHART_BYTES} bytes.`
+            : `The chart files together are at most ${MAX_SCAN_CHART_BYTES} bytes.`,
       });
       continue;
     }

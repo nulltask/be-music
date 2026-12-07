@@ -121,8 +121,8 @@ const auditStatement = (
 
 /**
  * A moderator's decision on an open report (section 10.1). `takedown` takes the Release down for good (republishing
- * needs a new review); `dismiss` lifts the hold a rights report put on it. Either closes the report, and both are
- * audited under the moderator's Account.
+ * needs a new review); `dismiss` lifts the hold a rights report put on it, once no rights report on the Release is
+ * open any more. Either closes the report, and both are audited under the moderator's Account.
  */
 export async function decideReport(
   c: AppContext,
@@ -156,8 +156,14 @@ export async function decideReport(
   } else {
     await DB.batch([
       close,
-      // The outbox event right after it is written only if this lifted a hold (`changes()`).
-      DB.prepare(`update releases set held_at = null where id = ?1 and held_at is not null`).bind(release.id),
+      // The hold belongs to the rights reports (section 10.1): it lifts only when this decision closed the report and
+      // no other rights report on the Release is still open. The outbox event right after it is written only if this
+      // lifted the hold (`changes()`).
+      DB.prepare(
+        `update releases set held_at = null
+         where id = ?1 and held_at is not null and changes() > 0
+           and not exists (select 1 from reports where release_id = ?1 and category = 'rights' and status = 'open')`,
+      ).bind(release.id),
       DB.prepare(
         `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
          select ?3, 'release.restored', ?4, 'pending', 0, ?2, ?2 where changes() > 0`,

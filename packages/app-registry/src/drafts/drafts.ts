@@ -178,10 +178,15 @@ export function requireIfMatch(header: string | undefined): number {
   return Number(match[1]);
 }
 
+/** States a queued or running job holds the draft in: its settings wait for the job to finish or be cancelled. */
+export const JOB_HELD_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED', 'SCANNING', 'PREPARING']);
+
 /**
  * Replaces the given parts of the draft's settings. The edit is checked against the generation in `If-Match` and
- * advances it, so a job of the old generation can no longer move the draft. A READY draft goes back to SCANNED: what
- * was prepared no longer matches its settings.
+ * advances it, so what was prepared from the old settings goes stale: a READY draft goes back to SCANNED, and so does
+ * one whose preparation failed or was cancelled, since its scan still describes its files. A scan that failed or was
+ * cancelled moves to the new generation with the files it reads, so it can still be retried. While a job is queued or
+ * running the settings cannot change (409): the edit would leave the draft in the job's state with no job to move it.
  */
 export async function updateDraftConfig(
   c: AppContext,
@@ -195,22 +200,41 @@ export async function updateDraftConfig(
     throw new Problem(409, 'invalid-state', `A ${draft.state} draft cannot change; start a new draft.`);
   }
   if (draft.generation !== expectedGeneration) throw generationMismatch();
+  if (JOB_HELD_DRAFT_STATES.has(draft.state)) {
+    throw new Problem(
+      409,
+      'invalid-state',
+      `The settings cannot change while the draft is ${draft.state}; wait for the job to finish, or cancel it.`,
+    );
+  }
+  const db = c.get('db');
+  // FAILED and CANCELLED say a job stopped, not which: the latest job tells a preparation from a scan.
+  const [stopped] =
+    draft.state === 'FAILED' || draft.state === 'CANCELLED'
+      ? await db
+          .select({ id: jobs.id, kind: jobs.kind })
+          .from(jobs)
+          .where(eq(jobs.draftId, draftId))
+          .orderBy(desc(jobs.createdAt), desc(jobs.id))
+          .limit(1)
+      : [];
   const config = { ...(JSON.parse(draft.configJSON) as DraftConfig), ...patch };
   const next: DraftRow = {
     ...draft,
     configJSON: JSON.stringify(config),
     generation: draft.generation + 1,
-    state: draft.state === 'READY' ? 'SCANNED' : draft.state,
+    state: draft.state === 'READY' || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
     updatedAt: c.get('deps').now(),
   };
-  const db = c.get('db');
-  const [updated] = await c.env.DB.batch([
+  const DB = c.env.DB;
+  const moved = `exists (select 1 from drafts where id = ?1 and generation = ?3)`;
+  const [updated] = await DB.batch([
     toStatement(
       c,
       db
         .update(drafts)
         .set({ configJSON: next.configJSON, generation: next.generation, state: next.state, updatedAt: next.updatedAt })
-        .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration))),
+        .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration), eq(drafts.state, draft.state))),
     ),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
@@ -219,6 +243,21 @@ export async function updateDraftConfig(
       targetId: draftId,
       detail: { generation: next.generation, fields: Object.keys(patch) },
     }),
+    // The stopped scan and the inventory it reads follow the draft to its new generation, or a retry would be refused
+    // as a job of an older generation and the draft could only leave FAILED or CANCELLED by uploading again.
+    ...(stopped?.kind === 'scan'
+      ? [
+          DB.prepare(
+            `update jobs set generation = ?3
+             where id = ?4 and draft_id = ?1 and generation = ?2 and state in ('failed', 'cancelled') and ${moved}`,
+          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+          DB.prepare(
+            `update upload_inventory set generation = ?3
+             where draft_id = ?1 and generation = ?2 and ${moved}
+               and exists (select 1 from jobs where id = ?4 and generation = ?3)`,
+          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+        ]
+      : []),
   ]);
   if (updated!.meta.changes === 0) throw generationMismatch();
   return draftView(c, next, publisher);

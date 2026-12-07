@@ -1,13 +1,14 @@
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import {
   failJobAttempt,
+  leaseKeeper,
   startJobOnDraft,
   systemAudit,
   type ClaimedJob,
   type JobOutcome,
   type JobRunner,
 } from '../jobs/runner.ts';
-import { analyzeDraftFiles, fileRoleOf, MAX_CHART_BYTES, type ScanFileInput, type ScanReport } from './analyze.ts';
+import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
 
 /** The R2 key of a scan job's report. */
 export const scanReportKey = (draftId: string, generation: number, jobId: string) =>
@@ -26,8 +27,12 @@ async function sha256OfObject(object: R2ObjectBody): Promise<string> {
   return [...new Uint8Array(await stream.digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1) and every chart's bytes. */
-async function readInventory(runner: JobRunner, draftId: string, generation: number) {
+/**
+ * Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1), and the bytes of the charts the
+ * analysis reads, bounded so they fit in the Worker's memory together.
+ */
+async function readInventory(runner: JobRunner, job: ClaimedJob) {
+  const { draft_id: draftId, generation } = job;
   const staging = runner.env.STAGING;
   if (staging === undefined) throw new Error('Upload storage is not configured.');
   const rows = await runner.env.DB.prepare(
@@ -39,12 +44,15 @@ async function readInventory(runner: JobRunner, draftId: string, generation: num
     .all<{ path: string; r2_key: string; size: number }>();
   const files: ScanFileInput[] = [];
   const chartBytes = new Map<string, Uint8Array>();
+  const readable = chartPathsToRead(rows.results);
+  const keepLease = leaseKeeper(runner, job);
   for (const row of rows.results) {
+    await keepLease();
     const object = await staging.get(row.r2_key);
     if (object === null) throw new Error(`The uploaded file ${row.path} is missing from staging.`);
     if (object.size !== row.size)
       throw new Error(`The uploaded file ${row.path} is ${object.size} bytes, not ${row.size}.`);
-    if (fileRoleOf(row.path) === 'chart' && row.size <= MAX_CHART_BYTES) {
+    if (readable.has(row.path)) {
       const bytes = new Uint8Array(await object.arrayBuffer());
       chartBytes.set(row.path, bytes);
       files.push({ path: row.path, size: row.size, sha256: sha256HexOfBytes(bytes) });
@@ -64,7 +72,7 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   if (!(await startJobOnDraft(runner, job, ['UPLOADED', 'SCANNING', 'FAILED', 'CANCELLED']))) return 'superseded';
   let report: ScanReport;
   try {
-    const { files, chartBytes } = await readInventory(runner, job.draft_id, job.generation);
+    const { files, chartBytes } = await readInventory(runner, job);
     report = analyzeDraftFiles({ generation: job.generation, files, chartBytes });
   } catch (error) {
     return failJobAttempt(runner, job, error);
@@ -78,8 +86,8 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   await DB.batch([
     DB.prepare(
       `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
-       where id = ?1 and state = 'running'`,
-    ).bind(job.id, key, JSON.stringify(report.summary), finished),
+       where id = ?1 and state = 'running' and attempts = ?5`,
+    ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
     DB.prepare(
       `update drafts set state = ?3, updated_at = ?4
        where id = ?1 and generation = ?2 and state = 'SCANNING' and changes() > 0`,

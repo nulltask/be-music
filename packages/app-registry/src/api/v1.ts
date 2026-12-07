@@ -148,10 +148,13 @@ export function createV1API() {
     const actor = await requireAccount(c);
     const organizationId = uuidParam(c, 'id');
     const input = await readJSONBody(c.req.raw, invitationCreateSchema);
-    return runIdempotent(c, actor, 'organization.invitation.create', input, async () => ({
-      status: 201,
-      body: await createInvitation(c, actor, organizationId, input),
-    }));
+    return runIdempotent(c, actor, 'organization.invitation.create', input, async () => {
+      const invitation = await createInvitation(c, actor, organizationId, input);
+      // The token is shown once and only its hash is kept: a retry is answered without it, and inviting again
+      // replaces the invitation with a new token.
+      const { token: _token, ...shown } = invitation;
+      return { status: 201, body: invitation, replayBody: shown };
+    });
   });
 
   v1.post('/invitations/:id/accept', async (c) => {
