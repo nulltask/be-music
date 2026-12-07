@@ -66,6 +66,13 @@ export {
   packagePathCollisionKey,
   type PackagePathProblem,
 } from './package-path.ts';
+export {
+  resolveProfileFiles,
+  selectManifestProfile,
+  type ProfileSelection,
+  type ResolvedReleaseFile,
+  type UnsupportedProfile,
+} from './profile-resolve.ts';
 export { REGISTRY_LIMITS } from './schema-primitives.ts';
 export {
   STRICT_JSON_MAX_DEPTH,

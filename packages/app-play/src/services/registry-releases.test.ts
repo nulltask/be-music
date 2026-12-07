@@ -1,0 +1,235 @@
+import { md5HexOfBytes } from '@be-music/player-browser/collection';
+import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
+import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
+import { describe, expect, test } from 'vite-plus/test';
+import {
+  readRegistryReleaseFiles,
+  registryReleaseFolder,
+  releaseFingerprintMismatches,
+  verifyReleaseFileBytes,
+} from './registry-releases.ts';
+
+const MANIFEST_URL = 'https://registry.example/v1/releases/r/manifest.json';
+const encode = (text: string) => new TextEncoder().encode(text);
+const CHART = encode('#TITLE Example\n#WAV01 kick.wav\n');
+const KICK = encode('RIFF-kick');
+const SNARE = encode('RIFF-snare');
+const BUNDLE = new Uint8Array([...KICK, ...SNARE]);
+const FINGERPRINT = `bmfp0:${'d'.repeat(64)}`;
+
+function descriptor(bytes: Uint8Array, url: string, mediaType = 'audio/wav') {
+  return { sha256: sha256HexOfBytes(bytes), size: bytes.length, mediaType, url };
+}
+
+function manifest(): BMSPackageManifestV1 {
+  const chartId = '018bcfe5-6800-7000-8000-000000000001';
+  return {
+    schemaVersion: '1.0.0',
+    issuer: 'https://registry.example',
+    distributionId: '018bcfe5-6800-7000-8000-000000000002',
+    trackId: '018bcfe5-6800-7000-8000-000000000003',
+    releaseId: '018bcfe5-6800-7000-8000-0000000000aa',
+    revision: 1,
+    publishedAt: '2026-12-07T00:00:00Z',
+    publisher: { id: '018bcfe5-6800-7000-8000-000000000005', kind: 'artist', name: 'Artist' },
+    track: { title: 'Song/Title', artist: 'Artist', credits: [] },
+    rights: { webPlayback: true, originalDownload: true, derivatives: true, bemuseDistribution: false },
+    sourceFiles: [
+      { path: 'song/7key.bms', role: 'chart', ...descriptor(CHART, 'files/chart', 'text/plain') },
+      { path: 'song/kick.wav', role: 'audio', ...descriptor(KICK, 'files/kick') },
+      { path: 'song/snare.wav', role: 'audio', ...descriptor(SNARE, 'files/snare') },
+    ],
+    charts: [
+      {
+        chartId,
+        format: 'bms',
+        sourcePath: 'song/7key.bms',
+        sha256: sha256HexOfBytes(CHART),
+        md5: md5HexOfBytes(CHART),
+        chartFingerprint: FINGERPRINT,
+        encoding: 'shift_jis',
+        mode: '7',
+        title: 'Example',
+        features: [],
+        requiredCapabilities: ['bms'],
+        assetRefs: ['song/kick.wav', 'song/snare.wav'],
+        resolutionComplete: true,
+      },
+    ],
+    profiles: [
+      {
+        id: 'native-original',
+        kind: 'original',
+        chartIds: [chartId],
+        requiredCapabilities: ['bms'],
+        assets: [
+          { sourcePath: 'song/kick.wav', blob: descriptor(KICK, 'files/kick') },
+          { sourcePath: 'song/snare.wav', blob: descriptor(SNARE, 'files/snare') },
+        ],
+      },
+      {
+        id: 'native-web',
+        kind: 'optimized',
+        chartIds: [chartId],
+        requiredCapabilities: ['bms', 'audio-opus'],
+        bundles: [{ id: 'audio', blob: descriptor(BUNDLE, 'bundles/audio', 'application/octet-stream') }],
+        assets: [
+          {
+            sourcePath: 'song/kick.wav',
+            bundleSlice: {
+              bundleId: 'audio',
+              offset: 0,
+              length: KICK.length,
+              sha256: sha256HexOfBytes(KICK),
+              mediaType: 'audio/wav',
+            },
+          },
+          {
+            sourcePath: 'song/snare.wav',
+            bundleSlice: {
+              bundleId: 'audio',
+              offset: KICK.length,
+              length: SNARE.length,
+              sha256: sha256HexOfBytes(SNARE),
+              mediaType: 'audio/wav',
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function fakeRegistry(
+  document: unknown,
+  options: { honourRange?: boolean; overrides?: Record<string, Uint8Array> } = {},
+) {
+  const routes: Record<string, Uint8Array> = {
+    [MANIFEST_URL]: encode(JSON.stringify(document)),
+    'https://registry.example/v1/releases/r/files/chart': CHART,
+    'https://registry.example/v1/releases/r/files/kick': KICK,
+    'https://registry.example/v1/releases/r/files/snare': SNARE,
+    'https://registry.example/v1/releases/r/bundles/audio': BUNDLE,
+    ...options.overrides,
+  };
+  const requested: string[] = [];
+  const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    const range = new Headers(init?.headers).get('Range');
+    requested.push(range === null ? url : `${url} ${range}`);
+    const body = routes[url];
+    if (body === undefined) return new Response('missing', { status: 404 });
+    const match = range === null ? null : /^bytes=(\d+)-(\d+)$/.exec(range);
+    if (match !== null && options.honourRange !== false) {
+      return new Response(body.slice(Number(match[1]), Number(match[2]) + 1), { status: 206 });
+    }
+    return new Response(new Uint8Array(body));
+  };
+  return { fetch, requested };
+}
+
+async function bytesOf(file: { arrayBuffer(): Promise<ArrayBuffer> }): Promise<Uint8Array> {
+  return new Uint8Array(await file.arrayBuffer());
+}
+
+describe('readRegistryReleaseFiles', () => {
+  test('lists the optimized profile and reads bundle slices by range', async () => {
+    const registry = fakeRegistry(manifest());
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    expect(release.profileId).toBe('native-web');
+    expect(release.folder).toBe('Be-Music Registry/Artist - Song Title [000000aa]');
+    expect(release.files.map((file) => file.webkitRelativePath)).toEqual([
+      `${release.folder}/song/7key.bms`,
+      `${release.folder}/song/kick.wav`,
+      `${release.folder}/song/snare.wav`,
+    ]);
+    expect(release.chartFingerprints).toEqual(new Map([[`${release.folder}/song/7key.bms`, FINGERPRINT]]));
+    expect(release.skipped).toEqual([]);
+    // Assets are fetched only as the library opens them.
+    expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example/v1/releases/r/files/chart']);
+    expect(await bytesOf(release.files[2]!)).toEqual(SNARE);
+    expect(registry.requested.at(-1)).toBe(`https://registry.example/v1/releases/r/bundles/audio bytes=9-18`);
+  });
+
+  test('slices the whole bundle when the server ignores the range, and fetches it once', async () => {
+    const registry = fakeRegistry(manifest(), { honourRange: false });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    expect(await bytesOf(release.files[1]!)).toEqual(KICK);
+    expect(await bytesOf(release.files[2]!)).toEqual(SNARE);
+    expect(registry.requested.filter((url) => url.includes('/bundles/'))).toHaveLength(1);
+  });
+
+  test('falls back to the original profile for a player without the optimized one’s capabilities', async () => {
+    const registry = fakeRegistry(manifest());
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, {
+      fetch: registry.fetch,
+      capabilities: new Set(['bms']),
+    });
+    expect(release.profileId).toBe('native-original');
+    expect(await bytesOf(release.files[1]!)).toEqual(KICK);
+  });
+
+  test('leaves out a chart whose bytes do not match and refuses an asset that does not', async () => {
+    const registry = fakeRegistry(manifest(), {
+      overrides: {
+        'https://registry.example/v1/releases/r/files/chart': encode('#TITLE Other\n#WAV01 kick.wav\n'),
+        'https://registry.example/v1/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
+      },
+    });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    expect(release.skipped).toEqual([
+      { path: 'song/7key.bms', reason: expect.stringContaining('expected 31 bytes, got 29') },
+    ]);
+    expect(release.files.map((file) => file.name)).toEqual(['kick.wav', 'snare.wav']);
+    await expect(bytesOf(release.files[1]!)).rejects.toThrow('SHA-256 does not match');
+  });
+
+  test('says why a manifest is refused', async () => {
+    const broken = { ...manifest(), schemaVersion: '2.0.0' };
+    await expect(readRegistryReleaseFiles(MANIFEST_URL, { fetch: fakeRegistry(broken).fetch })).rejects.toThrow(
+      'UNSUPPORTED_MANIFEST_VERSION /schemaVersion',
+    );
+  });
+
+  test('says which capabilities no profile is played without', async () => {
+    await expect(
+      readRegistryReleaseFiles(MANIFEST_URL, { fetch: fakeRegistry(manifest()).fetch, capabilities: new Set() }),
+    ).rejects.toThrow('native-original needs bms; native-web needs bms, audio-opus');
+  });
+});
+
+describe('verifyReleaseFileBytes', () => {
+  const file = {
+    path: 'a.bms',
+    role: 'chart' as const,
+    ...descriptor(CHART, 'https://x/a', 'text/plain'),
+  };
+
+  test('checks size, SHA-256 and MD5', async () => {
+    await expect(verifyReleaseFileBytes({ ...file, md5: md5HexOfBytes(CHART) }, CHART)).resolves.toBeUndefined();
+    await expect(verifyReleaseFileBytes(file, CHART.subarray(1))).rejects.toThrow('bytes');
+    await expect(verifyReleaseFileBytes({ ...file, sha256: '0'.repeat(64) }, CHART)).rejects.toThrow('SHA-256');
+    await expect(verifyReleaseFileBytes({ ...file, md5: '0'.repeat(32) }, CHART)).rejects.toThrow('MD5');
+  });
+});
+
+describe('registryReleaseFolder', () => {
+  test('names the folder after the track, keeping separators out', () => {
+    expect(registryReleaseFolder(manifest())).toBe('Be-Music Registry/Artist - Song Title [000000aa]');
+  });
+});
+
+describe('releaseFingerprintMismatches', () => {
+  test('reports charts whose fingerprint differs, matching paths without case or by their end', () => {
+    const expected = new Map([
+      ['Be-Music Registry/A/song/7key.bms', 'bmfp0:a'],
+      ['Be-Music Registry/A/song/14key.bms', 'bmfp0:b'],
+    ]);
+    expect(
+      releaseFingerprintMismatches(expected, [
+        { chartPath: 'be-music registry/a/song/7key.bms', fingerprint: 'bmfp0:a' },
+        { chartPath: 'song/14key.bms', fingerprint: undefined },
+        { chartPath: 'other/7key.bms', fingerprint: 'bmfp0:z' },
+      ]),
+    ).toEqual([{ chartPath: 'song/14key.bms', expected: 'bmfp0:b', actual: undefined }]);
+  });
+});

@@ -371,6 +371,9 @@ importers:
       '@be-music/player-ui':
         specifier: workspace:*
         version: link:../player-ui
+      '@be-music/registry-schema':
+        specifier: workspace:*
+        version: link:../registry-schema
       '@be-music/service-web-theme':
         specifier: workspace:*
         version: link:../service-web-theme
