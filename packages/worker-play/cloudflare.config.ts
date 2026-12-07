@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => {
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.play}`),
         OIDC_CLIENT_ID: bindings.text('play'),
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
+        // The Registry whose catalogs the Library reads (written into the page, src/service-origins.ts).
+        REGISTRY_ORIGIN: bindings.text(`https://${hosts.registry}`),
         // Titles the page and the manifest `Be-Music Play (Preview)` on any host (src/app-environment.ts).
         PLAY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         SESSION_SECRET: bindings.secret(),

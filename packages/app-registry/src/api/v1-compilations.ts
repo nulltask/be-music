@@ -31,6 +31,12 @@ function grantTargetParam(c: AppContext) {
   return target;
 }
 
+const libraryContext = (c: AppContext) => ({
+  env: c.env,
+  now: c.get('deps').now,
+  origin: c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin,
+});
+
 function subscriptionParams(c: AppContext) {
   const target = parseSubscriptionTarget(c.req.param('type') ?? '', c.req.param('id') ?? '');
   if (target === undefined) throw new Problem(404, 'not-found', 'No such subscription target.');
@@ -129,20 +135,21 @@ export function mountCompilationRoutes(v1: Hono<AppEnv>): void {
   });
 
   v1.get('/me/subscriptions', async (c) => {
-    return privateJSON(c, { items: await listSubscriptions(c, await requireAccount(c)) });
+    const actor = await requireAccount(c);
+    return privateJSON(c, { items: await listSubscriptions(libraryContext(c), actor.sub) });
   });
 
   v1.put('/me/subscriptions/:type/:id', async (c) => {
     const actor = await requireAccount(c);
     const { kind, id } = subscriptionParams(c);
-    const { subscription, created } = await subscribe(c, actor, kind, id);
+    const { subscription, created } = await subscribe(libraryContext(c), actor.sub, kind, id);
     return privateJSON(c, subscription, created ? 201 : 200);
   });
 
   v1.delete('/me/subscriptions/:type/:id', async (c) => {
     const actor = await requireAccount(c);
     const { kind, id } = subscriptionParams(c);
-    await unsubscribe(c, actor, kind, id);
+    await unsubscribe(libraryContext(c), actor.sub, kind, id);
     return c.body(null, 204);
   });
 }
