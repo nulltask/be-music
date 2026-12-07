@@ -330,3 +330,14 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
     ...listing,
   ];
 }
+
+/** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */
+export async function readNativeCatalog(
+  ctx: CatalogContext,
+  target: CatalogTarget,
+): Promise<NativeSnapshot | undefined> {
+  const current = await currentCatalog(ctx, target);
+  const object = current === undefined ? null : await ctx.env.ARTIFACTS?.get(current.key);
+  if (object === null || object === undefined) return undefined;
+  return (await object.json()) as NativeSnapshot;
+}

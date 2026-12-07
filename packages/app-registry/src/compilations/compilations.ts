@@ -52,7 +52,7 @@ export const compilationDraftPatchSchema = v.strictObject({
 });
 export type CompilationDraftPatch = v.InferOutput<typeof compilationDraftPatchSchema>;
 
-interface CompilationRow {
+export interface CompilationRow {
   id: string;
   owner_publisher_id: string;
   slug: string;
@@ -91,7 +91,7 @@ export interface CompilationView {
 
 const registryOrigin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
-const COMPILATION_SELECT = `select c.*, p.kind as owner_kind, p.slug as owner_slug, p.display_name as owner_name,
+export const COMPILATION_SELECT = `select c.*, p.kind as owner_kind, p.slug as owner_slug, p.display_name as owner_name,
     p.status as owner_status, e.revision as edition_revision, e.digest as edition_digest,
     e.published_at as edition_published_at
   from compilations c join publishers p on p.id = c.owner_publisher_id
@@ -105,9 +105,9 @@ async function loadCompilationRow(c: AppContext, compilationId: string): Promise
 }
 
 /** Whether anyone may read the Compilation: published, by an active Publisher. */
-const isPubliclyReadable = (row: CompilationRow) => row.state === 'published' && row.owner_status === 'active';
+export const isPubliclyReadable = (row: CompilationRow) => row.state === 'published' && row.owner_status === 'active';
 
-function compilationView(c: AppContext, row: CompilationRow): CompilationView {
+export function compilationView(c: AppContext, row: CompilationRow): CompilationView {
   const published = row.state === 'published' && row.current_edition_id !== null;
   const origin = registryOrigin(c);
   return {
