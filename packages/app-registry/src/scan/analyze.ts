@@ -1,0 +1,332 @@
+import {
+  computeChartFingerprint,
+  getPlayModeLayouts,
+  resolveChartAssetKey,
+  resolveChartAudioKey,
+  resolveChartBGAKey,
+  resolveChartPlayVariant,
+  type ChartAssetLookup,
+} from '@be-music/chart-model';
+import { decodeBMSText, decodeUTF8Text, parseBMSBytes, parseBmson, parseN2SBytes } from '@be-music/chart-parser/core';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
+
+/**
+ * The scan's analysis of a draft's files (docs/registry-spec.md section 5.2): which files are charts, what each chart
+ * is, and which of its assets resolve. It only sees paths, sizes, hashes and chart bytes, so it is deterministic and
+ * runs wherever the files are read (the Worker today, the Container later).
+ */
+
+export const SCAN_REPORT_VERSION = 1;
+
+/** A chart file larger than this is not parsed. */
+export const MAX_CHART_BYTES = 8 * 1024 * 1024;
+
+/** Charts per distribution (docs/registry-spec.md section 9.3). */
+export const MAX_CHARTS = 200;
+
+export type ScanFileRole = 'chart' | 'audio' | 'image' | 'video' | 'other';
+export type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'n2s';
+
+export interface ScanFileInput {
+  path: string;
+  size: number;
+  sha256: string;
+}
+
+export interface ScanIssue {
+  severity: 'error' | 'warning';
+  code:
+    | 'no-charts'
+    | 'too-many-charts'
+    | 'chart-too-large'
+    | 'chart-unreadable'
+    | 'unsupported-chart-format'
+    | 'missing-title'
+    | 'missing-audio'
+    | 'missing-image';
+  path: string;
+  message: string;
+}
+
+export interface ScanChart {
+  path: string;
+  format: ChartFormat;
+  sha256: string;
+  md5: string;
+  chartFingerprint: string;
+  encoding: string;
+  mode: string;
+  title: string;
+  subtitle?: string;
+  artist?: string;
+  genre?: string;
+  bpm: number;
+  features: string[];
+  requiredCapabilities: string[];
+  /** The files the chart's sounds and images resolved to, in the order first referenced. */
+  assetRefs: string[];
+  /** Sound references that resolved to no file. */
+  missingAudio: string[];
+  /** Image and BGA references that resolved to no file; a chart without any is fine. */
+  missingImages: string[];
+  /** Whether every sound resolved. */
+  resolutionComplete: boolean;
+}
+
+export interface ScanReport {
+  version: typeof SCAN_REPORT_VERSION;
+  generation: number;
+  files: (ScanFileInput & { role: ScanFileRole })[];
+  charts: ScanChart[];
+  issues: ScanIssue[];
+  summary: { files: number; bytes: number; charts: number; errors: number; warnings: number };
+}
+
+const CHART_FORMATS: Record<string, ChartFormat> = {
+  bms: 'bms',
+  bme: 'bme',
+  bml: 'bml',
+  pms: 'pms',
+  bmson: 'bmson',
+  n2s: 'n2s',
+};
+const UNSUPPORTED_CHART_EXTENSIONS = new Set(['lrs', 'lrh']);
+const AUDIO_EXTENSIONS = new Set(['wav', 'ogg', 'oga', 'mp3', 'flac', 'opus', 'm4a', 'aac']);
+const IMAGE_EXTENSIONS = new Set(['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
+const VIDEO_EXTENSIONS = new Set(['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv', 'm1v', 'm2v']);
+
+function extensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
+}
+
+/** The chart format a path names, if any; `.lrs` / `.lrh` count as charts the scan does not read yet. */
+export function chartFormatOf(path: string): ChartFormat | undefined {
+  return CHART_FORMATS[extensionOf(path)];
+}
+
+export function fileRoleOf(path: string): ScanFileRole {
+  const extension = extensionOf(path);
+  if (CHART_FORMATS[extension] !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
+  if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
+  if (IMAGE_EXTENSIONS.has(extension)) return 'image';
+  if (VIDEO_EXTENSIONS.has(extension)) return 'video';
+  return 'other';
+}
+
+/** A case-insensitive lookup over the draft's paths, as the player's collection resolves a dropped folder. */
+export function caseInsensitiveLookup(paths: Iterable<string>): ChartAssetLookup {
+  const byKey = new Map<string, string>();
+  for (const path of paths) {
+    const key = path.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, path);
+  }
+  return (candidate) => byKey.get(candidate.replaceAll('\\', '/').toLowerCase());
+}
+
+function parseChartBytes(format: ChartFormat, bytes: Uint8Array): { chart: BeMusicJSON; encoding: string } {
+  if (format === 'bmson') return { chart: parseBmson(decodeUTF8Text(bytes)), encoding: 'utf-8' };
+  if (format === 'n2s') return { chart: parseN2SBytes(bytes), encoding: 'n2s' };
+  return { chart: parseBMSBytes(bytes), encoding: decodeBMSText(bytes).encoding };
+}
+
+/** The play mode layout ID (`PlayModeLayoutId`) of a chart: `'9'` splits into PMS and BME by extension. */
+export function chartModeOf(chart: BeMusicJSON, path: string): string {
+  const variant = resolveChartPlayVariant({ ...chart, chartPath: path });
+  if (variant === '9') return chartFormatOf(path) === 'pms' || chartFormatOf(path) === 'n2s' ? '9-pms' : '9-bme';
+  return getPlayModeLayouts(variant)[0]?.id ?? variant;
+}
+
+const LONG_NOTE_CHANNEL = /^[56][1-9]$/i;
+
+function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; capabilities: string[] } {
+  const features: string[] = [];
+  const capabilities = [chart.sourceFormat === 'bmson' ? 'bmson' : 'bms'];
+  if (chart.bms.controlFlow.length > 0) {
+    features.push('random');
+    capabilities.push('random');
+  }
+  if (
+    chart.events.some((event) => LONG_NOTE_CHANNEL.test(event.channel) || (event.bmson?.l ?? 0) > 0) ||
+    (chart.bms.lnObjs?.length ?? 0) > 0
+  ) {
+    features.push('long-notes');
+  }
+  if (Object.keys(chart.resources.bmp).length > 0) {
+    features.push('bga');
+    capabilities.push('event-bga');
+  }
+  if (mode === '10' || mode === '14' || mode === '48') {
+    features.push('double-play');
+    capabilities.push('dp');
+  }
+  return { features, capabilities };
+}
+
+interface ChartAssets {
+  assetRefs: string[];
+  missingAudio: string[];
+  missingImages: string[];
+}
+
+/** Resolves a chart's sounds, BGA and header images with the player's rules (`@be-music/chart-model`). */
+export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: ChartAssetLookup): ChartAssets {
+  const assetRefs = new Set<string>();
+  const missingAudio = new Set<string>();
+  const missingImages = new Set<string>();
+  const pathPrefix = chart.bms.pathWAV;
+  for (const sample of Object.values(chart.resources.wav)) {
+    const key = resolveChartAudioKey(path, sample, lookup, pathPrefix === undefined ? {} : { pathPrefix });
+    if (key === undefined) missingAudio.add(sample);
+    else assetRefs.add(key);
+  }
+  for (const image of Object.values(chart.resources.bmp)) {
+    const resolved = resolveChartBGAKey(path, image, lookup);
+    if (resolved === undefined) missingImages.add(image);
+    else assetRefs.add(resolved.key);
+  }
+  const { stageFile, titleImage, backBMP, banner } = chart.metadata;
+  for (const image of [stageFile, titleImage, backBMP, banner]) {
+    if (image === undefined || image.trim() === '') continue;
+    const key = resolveChartAssetKey(path, image, lookup) ?? resolveChartBGAKey(path, image, lookup)?.key;
+    if (key === undefined) missingImages.add(image);
+    else assetRefs.add(key);
+  }
+  return { assetRefs: [...assetRefs], missingAudio: [...missingAudio], missingImages: [...missingImages] };
+}
+
+function analyzeChart(
+  file: ScanFileInput,
+  format: ChartFormat,
+  bytes: Uint8Array,
+  lookup: ChartAssetLookup,
+  issues: ScanIssue[],
+): ScanChart | undefined {
+  let parsed: { chart: BeMusicJSON; encoding: string };
+  try {
+    parsed = parseChartBytes(format, bytes);
+  } catch (error) {
+    issues.push({
+      severity: 'error',
+      code: 'chart-unreadable',
+      path: file.path,
+      message: error instanceof Error ? error.message.slice(0, 500) : 'The chart could not be read.',
+    });
+    return undefined;
+  }
+  const { chart, encoding } = parsed;
+  const mode = chartModeOf(chart, file.path);
+  const { features, capabilities } = chartFeatures(chart, mode);
+  const assets = resolveChartAssets(chart, file.path, lookup);
+  const title = chart.metadata.title?.trim() ?? '';
+  if (title === '') {
+    issues.push({ severity: 'warning', code: 'missing-title', path: file.path, message: 'The chart has no title.' });
+  }
+  if (assets.missingAudio.length > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'missing-audio',
+      path: file.path,
+      message: `${assets.missingAudio.length} sound(s) resolve to no file: ${assets.missingAudio.slice(0, 5).join(', ')}`,
+    });
+  }
+  if (assets.missingImages.length > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'missing-image',
+      path: file.path,
+      message: `${assets.missingImages.length} image(s) resolve to no file: ${assets.missingImages.slice(0, 5).join(', ')}`,
+    });
+  }
+  return {
+    path: file.path,
+    format,
+    sha256: file.sha256,
+    md5: md5HexOfBytes(bytes),
+    chartFingerprint: computeChartFingerprint(chart, { chartPath: file.path }),
+    encoding,
+    mode,
+    title: title === '' ? file.path.slice(file.path.lastIndexOf('/') + 1) : title,
+    ...(chart.metadata.subtitle ? { subtitle: chart.metadata.subtitle } : {}),
+    ...(chart.metadata.artist ? { artist: chart.metadata.artist } : {}),
+    ...(chart.metadata.genre ? { genre: chart.metadata.genre } : {}),
+    bpm: chart.metadata.bpm,
+    features,
+    requiredCapabilities: capabilities,
+    ...assets,
+    resolutionComplete: assets.missingAudio.length === 0,
+  };
+}
+
+/**
+ * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file (by path); a chart over
+ * `MAX_CHART_BYTES` is reported instead of read. A chart's SHA-256 is checked against its bytes.
+ */
+export function analyzeDraftFiles(input: {
+  generation: number;
+  files: readonly ScanFileInput[];
+  chartBytes: ReadonlyMap<string, Uint8Array>;
+}): ScanReport {
+  const issues: ScanIssue[] = [];
+  const files = input.files
+    .map((file) => ({ ...file, role: fileRoleOf(file.path) }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const lookup = caseInsensitiveLookup(files.map((file) => file.path));
+  const charts: ScanChart[] = [];
+  const chartFiles = files.filter((file) => file.role === 'chart');
+  if (chartFiles.length > MAX_CHARTS) {
+    issues.push({
+      severity: 'error',
+      code: 'too-many-charts',
+      path: '',
+      message: `A distribution holds at most ${MAX_CHARTS} charts, not ${chartFiles.length}.`,
+    });
+  }
+  for (const file of chartFiles.slice(0, MAX_CHARTS)) {
+    const format = chartFormatOf(file.path);
+    if (format === undefined) {
+      issues.push({
+        severity: 'warning',
+        code: 'unsupported-chart-format',
+        path: file.path,
+        message: 'LRX charts are not scanned yet; the file is kept as it is.',
+      });
+      continue;
+    }
+    const bytes = input.chartBytes.get(file.path);
+    if (file.size > MAX_CHART_BYTES || bytes === undefined) {
+      issues.push({
+        severity: 'error',
+        code: 'chart-too-large',
+        path: file.path,
+        message: `A chart file is at most ${MAX_CHART_BYTES} bytes.`,
+      });
+      continue;
+    }
+    if (sha256HexOfBytes(bytes) !== file.sha256) {
+      throw new Error(`The bytes read for ${file.path} do not match its SHA-256.`);
+    }
+    const chart = analyzeChart(file, format, bytes, lookup, issues);
+    if (chart !== undefined) charts.push(chart);
+  }
+  if (chartFiles.length === 0) {
+    issues.push({ severity: 'error', code: 'no-charts', path: '', message: 'The files hold no chart.' });
+  }
+  const errors = issues.filter((issue) => issue.severity === 'error').length;
+  return {
+    version: SCAN_REPORT_VERSION,
+    generation: input.generation,
+    files,
+    charts,
+    issues,
+    summary: {
+      files: files.length,
+      bytes: files.reduce((total, file) => total + file.size, 0),
+      charts: charts.length,
+      errors,
+      warnings: issues.length - errors,
+    },
+  };
+}

@@ -26,7 +26,14 @@ Drafts and uploads (specification sections 5.1 and 8):
 
 The draft's states and the generation follow specification section 8. Drafts, uploads and jobs answer 404 to anyone who may not author under the Publisher.
 
-The scan itself (hashes, chart analysis), conversion, releases and the author pages come in the next steps of the implementation order (specification section 12).
+The scan (specification section 5.2):
+
+- The commit starts the scan right after its response; a Cron Trigger every minute picks up queued scans and those whose Worker stopped (a 10-minute lease), and fails a scan after 3 attempts.
+- The scan reads every file from staging and computes its SHA-256 on the server. It parses each chart with `@be-music/chart-parser` and computes its MD5, chart fingerprint, encoding, mode and features. It resolves the chart's sounds, BGA and images with the player's rules from `@be-music/chart-model` (`src/scan/analyze.ts`).
+- The report goes to staging. `GET /v1/drafts/:id/scan-report` returns it for the draft's current generation. A draft with errors goes to NEEDS_FIX, otherwise to SCANNED. A scan of a generation the draft has left is cancelled, not applied.
+- `POST /v1/jobs/:id/cancel` and `/retry` stop a scan or run it again.
+
+The scan runs in the Worker for now. LRX charts and ZIP input are not scanned yet. Conversion in Containers and Workflows, releases and the author pages come in the next steps of the implementation order (specification section 12).
 
 ## Setup
 

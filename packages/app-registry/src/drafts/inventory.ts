@@ -21,7 +21,7 @@ export interface JobView {
 
 type JobRow = typeof jobs.$inferSelect;
 
-function jobView(job: JobRow): JobView {
+export function jobView(job: JobRow): JobView {
   return {
     id: job.id,
     draftId: job.draftId,
