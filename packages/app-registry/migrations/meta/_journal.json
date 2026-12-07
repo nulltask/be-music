@@ -5,71 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1796603659007,
+      "when": 1796651868097,
       "tag": "0000_initial",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1796606675310,
-      "tag": "0001_drafts_and_uploads",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1796609224604,
-      "tag": "0002_rights_declarations",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1796628396633,
-      "tag": "0003_releases",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1796629304507,
-      "tag": "0004_catalogs_and_holds",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1796630164316,
-      "tag": "0005_compilations",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1796637147531,
-      "tag": "0006_courses",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1796637754218,
-      "tag": "0007_difficulty_tables",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1796645831420,
-      "tag": "0008_registry_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1796648165042,
-      "tag": "0009_draft_creator_index",
       "breakpoints": true
     }
   ]
