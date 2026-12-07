@@ -41,7 +41,7 @@ export function resolveCloudflareEnv<Local extends string | undefined>(
 }
 
 /** The services a deployment runs, each on its own host. Donate lives in another repository but is linked to. */
-export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'donate'] as const;
+export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'registry', 'donate'] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 /**
@@ -71,7 +71,13 @@ export function resolveServiceHosts(
 ): ServiceHosts {
   const siteHosts = (domain: string) => {
     const site = preview ? `preview.${domain}` : domain;
-    return { dashboard: site, play: `play.${site}`, scoreboard: `scoreboard.${site}`, donate: `donate.${site}` };
+    return {
+      dashboard: site,
+      play: `play.${site}`,
+      scoreboard: `scoreboard.${site}`,
+      registry: `registry.${site}`,
+      donate: `donate.${site}`,
+    };
   };
   const domain = env.SITE_DOMAIN?.trim().toLowerCase();
   const subdomain = env.WORKERS_DEV_SUBDOMAIN?.trim().toLowerCase();
@@ -101,6 +107,7 @@ export function resolveServiceHosts(
         dashboard: host('dashboard'),
         play: host('play'),
         scoreboard: host('scoreboard'),
+        registry: host('registry'),
         donate: host('donate'),
       },
     };
