@@ -1,3 +1,5 @@
+import type { RegistryLibraryBinding } from './library.ts';
+
 /** Bindings of the Scoreboard Worker (see `cloudflare.config.ts`). */
 export interface Env {
   BUILD_TIMESTAMP?: string;
@@ -11,6 +13,8 @@ export interface Env {
   API_AUDIENCE?: string;
   DB: D1Database;
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
+  /** The Registry's subscription entrypoint (`RegistryLibrary`): the player's library goes through it (src/library.ts). */
+  REGISTRY?: RegistryLibraryBinding;
   /** Replays, chart documents and share-card images. Accounts owns avatars. */
   BLOBS: R2Bucket;
   /** Submissions per user or device and minute. Absent in tests and local runs that do not configure it. */

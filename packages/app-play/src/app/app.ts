@@ -1,4 +1,6 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
+import { openLibraryAddDialog } from '../library-add-dialog.ts';
+import { parseLibraryAddURL } from '../services/registry-library.ts';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
@@ -868,6 +870,13 @@ export class PlayApp {
 
     // Restore the remote library once the select screen is up. Local folders load independently.
     void this.library.autoLoad(window.location.href, initialSelectReady);
+    // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
+    const libraryAdd = parseLibraryAddURL(window.location.href);
+    if (libraryAdd !== undefined) {
+      void initialSelectReady.then(() =>
+        openLibraryAddDialog(libraryAdd, () => void this.library.refreshRegistryLibrary()),
+      );
+    }
   }
 
   /**

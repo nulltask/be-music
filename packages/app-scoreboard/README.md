@@ -35,6 +35,8 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
   [`openapi.json`](./openapi.json); the test fails when it is out of date, so refresh it with `vp test run -u` after
   changing the API.
 
+- `GET /api/v0/library/subscriptions` and `PUT`/`DELETE /api/v0/library/subscriptions/:type/:id`: the signed-in Account's Be-Music Registry subscriptions, forwarded to the Registry's `RegistryLibrary` entrypoint through the `REGISTRY` service binding. Signed out they answer 401, a guest 403, and 503 without the binding.
+
 - Pages at the root of `scoreboard.be-music.app`: new scores and course runs (top), a score, a chart's rankings, a chartset, a course, a
   course run, and a player.
 

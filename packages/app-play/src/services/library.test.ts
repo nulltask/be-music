@@ -6,6 +6,7 @@ import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/play
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import { LibraryService, type LibraryServiceOptions } from './library.ts';
+import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
 vi.mock('../loading-overlay.ts', async (importOriginal) => ({
@@ -88,6 +89,13 @@ function stubFetch(pages: Record<string, string>): ReturnType<typeof vi.fn> {
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
+}
+
+/** The URLs `fetch` was asked for, leaving out the Library's subscriptions, which a signed-out test never has. */
+function requestedURLs(fetch: ReturnType<typeof vi.fn>): string[] {
+  return fetch.mock.calls
+    .map(([url]) => url as string)
+    .filter((url) => new URL(url).pathname !== LIBRARY_SUBSCRIPTIONS_PATH);
 }
 
 /** The URL a `/__url-load-proxy?url=` request carries, else the URL itself. */
@@ -254,7 +262,7 @@ describe('LibraryService difficulty tables', () => {
     expect(fetch).not.toHaveBeenCalled();
     ready();
     await loaded;
-    expect(fetch.mock.calls.map(([url]) => proxiedURL(url as string))).toEqual([TABLE_HEADER]);
+    expect(requestedURLs(fetch).map(proxiedURL)).toEqual([TABLE_HEADER]);
     expect(folders()).toContain('Insane');
   });
 });
@@ -322,7 +330,7 @@ describe('LibraryService well-known difficulty tables', () => {
     const fetch = stubFetch({ [DEFAULT_COURSE_TABLE_URLS[0]!]: tableHeader() });
     const { library, folders } = harness();
     await library.autoLoad('https://play.example/', Promise.resolve());
-    const requested = fetch.mock.calls.map(([url]) => url as string);
+    const requested = requestedURLs(fetch);
     expect(requested.map(proxiedURL)).toEqual(DEFAULT_COURSE_TABLE_URLS);
     expect(requested.every((url) => url.startsWith('https://play.example/__url-load-proxy?url='))).toBe(true);
     // The tables that could not be fetched are skipped; the one that answered lists its courses.

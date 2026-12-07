@@ -44,6 +44,21 @@ export function scoreboardLink(
   return `https://scoreboard.${scoreboardSite(hostname)}${path}`;
 }
 
+/**
+ * The Registry of the environment the player runs in: the one the Worker configures, else `registry.<site>` next to
+ * the Scoreboard's site, as {@link scoreboardLink} derives it.
+ */
+export function registryOrigin(hostname: string, origins: PlayServiceOrigins = pageServiceOrigins()): string {
+  if (origins.registry !== undefined) {
+    try {
+      return new URL(origins.registry).origin;
+    } catch {
+      // Fall through to the derived origin.
+    }
+  }
+  return `https://registry.${scoreboardSite(hostname)}`;
+}
+
 /** An avatar URL from the Scoreboard API, made absolute: a Scoreboard path resolves against {@link scoreboardLink}. */
 export function scoreboardAvatarURL(
   url: string,
