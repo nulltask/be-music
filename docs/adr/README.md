@@ -78,3 +78,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0045: Measure the loudness analysis mix with Be-Music's own meter](./0045-own-loudness-meter.md)
 - [0046: Share the Registry's document rules in @be-music/registry-schema](./0046-registry-schema-package.md)
 - [0047: Read the Registry summary from the Dashboard page in the browser](./0047-dashboard-reads-registry-summary.md)
+- [0048: Serve user content from a subdomain of the site](./0048-user-content-subdomain.md)

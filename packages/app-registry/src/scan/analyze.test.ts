@@ -2,7 +2,16 @@ import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMSBytes } from '@be-music/chart-parser/core';
 import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { describe, expect, test } from 'vite-plus/test';
-import { analyzeDraftFiles, caseInsensitiveLookup, chartFormatOf, fileRoleOf, MAX_CHARTS } from './analyze.ts';
+import {
+  analyzeDraftFiles,
+  caseInsensitiveLookup,
+  chartFormatOf,
+  chartPathsToRead,
+  fileRoleOf,
+  MAX_CHART_BYTES,
+  MAX_CHARTS,
+  MAX_SCAN_CHART_BYTES,
+} from './analyze.ts';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -139,5 +148,48 @@ describe('file helpers', () => {
     const lookup = caseInsensitiveLookup(['Song/Kick.WAV', 'song/kick.wav']);
     expect(lookup('song\\KICK.wav')).toBe('Song/Kick.WAV');
     expect(lookup('nothing')).toBeUndefined();
+  });
+});
+
+describe('chartPathsToRead', () => {
+  test('reads charts only, in path order, up to the chart count', () => {
+    const files = [
+      { path: 'b.bms', size: 10 },
+      { path: 'kick.wav', size: 10 },
+      { path: 'a.bme', size: 10 },
+      ...Array.from({ length: MAX_CHARTS }, (_, index) => ({
+        path: `z/${String(index).padStart(3, '0')}.bms`,
+        size: 1,
+      })),
+    ];
+    const paths = chartPathsToRead(files);
+    expect(paths.size).toBe(MAX_CHARTS);
+    expect(paths.has('a.bme') && paths.has('b.bms')).toBe(true);
+    expect(paths.has('kick.wav')).toBe(false);
+    expect(paths.has(`z/${MAX_CHARTS - 1}.bms`)).toBe(false);
+  });
+
+  test('leaves out a chart over the file limit and stops at the total the scan holds', () => {
+    const count = Math.floor(MAX_SCAN_CHART_BYTES / MAX_CHART_BYTES);
+    const files = [
+      { path: '0-huge.bms', size: MAX_CHART_BYTES + 1 },
+      ...Array.from({ length: count + 1 }, (_, index) => ({ path: `${index + 1}.bms`, size: MAX_CHART_BYTES })),
+      { path: 'small.bms', size: 1 },
+    ];
+    const paths = chartPathsToRead(files);
+    expect(paths.has('0-huge.bms')).toBe(false);
+    expect(paths.size).toBe(count + (MAX_SCAN_CHART_BYTES % MAX_CHART_BYTES === 0 ? 0 : 1));
+    expect(paths.has(`${count + 1}.bms`)).toBe(false);
+  });
+
+  test('a chart left unread is reported, not analyzed', () => {
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [{ path: 'a.bms', size: 10, sha256: 'x' }],
+      chartBytes: new Map(),
+    });
+    expect(report.issues).toEqual([
+      expect.objectContaining({ code: 'chart-too-large', message: expect.stringContaining('together') }),
+    ]);
   });
 });

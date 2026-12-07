@@ -81,7 +81,7 @@ Roll back the Worker, not the data.
 
 ## 4. Pausing the intake
 
-Pausing refuses new uploads, scans and preparations and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
+Pausing refuses new uploads, scans, preparations and job retries and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
 
 - **Admin page**: `/admin` → Intake → give a reason (authors see it) → "Pause intake". "Resume intake" opens it again.
 - **API**: `PUT /v1/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
@@ -90,19 +90,21 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 
 ## 5. Limits
 
-| Limit                             | Value                               | Where                                      |
-| --------------------------------- | ----------------------------------- | ------------------------------------------ |
-| Upload sessions                   | 300 a minute per Account            | `UPLOAD_LIMITER` in `cloudflare.config.ts` |
-| Publications (all kinds)          | 10 a minute per Account             | `PUBLISH_LIMITER`                          |
-| Reports                           | 5 a minute per Account or address   | `REPORT_LIMITER`                           |
-| Searches and chart resolution     | 120 a minute per Account or address | `SEARCH_LIMITER`                           |
-| New drafts                        | 30 a minute per Account             | `DRAFT_LIMITER`                            |
-| New drafts                        | 100 a day per Account               | `DRAFT_QUOTA` in `src/drafts/drafts.ts`    |
-| Job retries                       | 10 a minute per Account             | `RETRY_LIMITER`                            |
-| Preparations at a time            | 1 per Publisher, retries included   | `src/prepare/start.ts`                     |
-| Files, sizes and charts per draft | spec §9.3                           | `UPLOAD_LIMITS`, `src/scan/analyze.ts`     |
-| Unfinished uploads                | aborted 24 hours after they open    | `abortExpiredUploads`, hourly              |
-| Conversion Containers             | 4 instances                         | `maxInstances` in `cloudflare.config.ts`   |
+| Limit                             | Value                                                                              | Where                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------ |
+| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts` |
+| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                          |
+| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                           |
+| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                           |
+| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                            |
+| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`    |
+| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                            |
+| Preparations at a time            | 1 per Publisher, retries included                                                  | `src/prepare/start.ts`                     |
+| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`     |
+| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly              |
+| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly              |
+| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly      |
+| Conversion Containers             | 4 instances                                                                        | `maxInstances` in `cloudflare.config.ts`   |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. Drafts are never deleted, so the quota counts the drafts an Account started in the last 24 hours, not the drafts still open. Changing a rate limit or the Container count takes a deploy.
 
@@ -126,7 +128,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 ### 6.3 Malware or a domain warning
 
 1. Take the release down (§6.2) and pause the intake if more uploads may follow.
-2. Check Google Search Console (or the service that warned) for the affected host, `files.be-music.app` or the Registry's.
+2. Check Google Search Console (or the service that warned) for the affected host, `usercontent.be-music.app` or the Registry's.
 3. Request a review once nothing harmful is served.
 
 ### 6.4 A secret leaked

@@ -96,6 +96,20 @@ export async function extendLease(runner: JobRunner, job: ClaimedJob): Promise<b
 }
 
 /**
+ * A lease renewer for a job's long loops: called once per item, it renews the lease when a third of it has passed, so
+ * a job that reads or copies thousands of files is not claimed again while it makes progress. Throws when the job is
+ * no longer this attempt's, which stops a run that was cancelled or claimed again.
+ */
+export function leaseKeeper(runner: JobRunner, job: ClaimedJob): () => Promise<void> {
+  let renewed = runner.now();
+  return async () => {
+    if (runner.now() - renewed < JOB_LEASE_MS / 3) return;
+    if (!(await extendLease(runner, job))) throw new Error('The job was cancelled or claimed again.');
+    renewed = runner.now();
+  };
+}
+
+/**
  * Moves the draft into the job's running state, if it is still at the job's generation. A draft edited meanwhile
  * cancels the job, since its result would describe files or settings the draft no longer has.
  */
@@ -116,16 +130,17 @@ export async function startJobOnDraft(
   if (started.meta.changes > 0) return true;
   await DB.prepare(
     `update jobs set state = 'cancelled', lease_until = null, updated_at = ?2, progress_json = '{"reason":"superseded"}'
-     where id = ?1 and state = 'running'`,
+     where id = ?1 and state = 'running' and attempts = ?3`,
   )
-    .bind(job.id, now)
+    .bind(job.id, now, job.attempts)
     .run();
   return false;
 }
 
 /**
  * One attempt failed: the job is queued again while attempts remain, otherwise it fails with its draft. A
- * `PermanentJobError` fails at once.
+ * `PermanentJobError` fails at once. Only the attempt that still holds the job changes it: a run whose lease ran out
+ * and whose job was claimed again must not queue or fail the job under the run that has it now.
  */
 export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: unknown): Promise<'retry' | 'failed'> {
   const { DB } = runner.env;
@@ -136,17 +151,17 @@ export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: 
   if (job.attempts < MAX_JOB_ATTEMPTS && !(error instanceof PermanentJobError)) {
     await DB.prepare(
       `update jobs set state = 'queued', lease_until = null, updated_at = ?2, progress_json = ?3
-       where id = ?1 and state = 'running'`,
+       where id = ?1 and state = 'running' and attempts = ?4`,
     )
-      .bind(job.id, now, progress)
+      .bind(job.id, now, progress, job.attempts)
       .run();
     return 'retry';
   }
   await DB.batch([
     DB.prepare(
       `update jobs set state = 'failed', lease_until = null, updated_at = ?2, progress_json = ?3
-       where id = ?1 and state = 'running'`,
-    ).bind(job.id, now, progress),
+       where id = ?1 and state = 'running' and attempts = ?4`,
+    ).bind(job.id, now, progress, job.attempts),
     DB.prepare(
       `update drafts set state = 'FAILED', updated_at = ?3
        where id = ?1 and generation = ?2 and state = ?4 and changes() > 0`,

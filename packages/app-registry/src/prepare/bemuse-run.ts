@@ -5,8 +5,8 @@ import {
   writeBemuseChunkGroup,
   type BemuseAssetMetadata,
 } from '@be-music/chart-writer';
-import { BEMUSE_OGG_RECIPE, inputExtensionOf } from '../convert/recipes.ts';
-import { extendLease, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
+import { BEMUSE_OGG_RECIPE, inputExtensionOf, MAX_CONVERSION_INPUT_BYTES } from '../convert/recipes.ts';
+import { extendLease, leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { planBemuseExport, type BemuseExclusion } from './bemuse-export.ts';
 
@@ -24,7 +24,7 @@ export const derivedKey = (recipeId: string, sha256: string) => `derived/${recip
 export const BEMUSE_SONG_URL = 'bemuse/bemuse-song.json';
 
 /** Why a draft that allows Bemuse delivery has no export. */
-export type BemuseSkip = 'no-charts' | 'conversion-not-allowed' | 'no-converter';
+export type BemuseSkip = 'no-charts' | 'conversion-not-allowed' | 'no-converter' | 'sound-too-large';
 
 export interface BemuseExportResult {
   chartIds: string[];
@@ -88,6 +88,11 @@ export async function exportBemuse(
     bytes: 0,
   });
   if (plan.charts.length === 0) return skip('no-charts');
+  // Every sound is read whole, to convert it or to pack it into a chunk: one the Worker cannot hold skips the export
+  // instead of failing the preparation, whose native profile needs none of this.
+  if (plan.sounds.some((sound) => files.get(sound.sourcePath)!.size > MAX_CONVERSION_INPUT_BYTES)) {
+    return skip('sound-too-large');
+  }
   const converted = plan.sounds.filter((sound) => inputExtensionOf(sound.sourcePath) !== 'ogg');
   if (converted.length > 0 && !input.rights.derivatives) return skip('conversion-not-allowed');
   const converter = runner.converter;
@@ -123,7 +128,9 @@ export async function exportBemuse(
   const groups = planBemuseChunks(plan.sounds.map((sound) => ({ name: sound.name, size: keys.get(sound.name)!.size })));
   const metadata: BemuseAssetMetadata = { files: [], refs: [] };
   let bytes = 0;
+  const keepLease = leaseKeeper(runner, job);
   for (const [index, names] of groups.entries()) {
+    await keepLease();
     const members = [];
     for (const name of names) members.push({ name, bytes: await readBytes(artifacts, keys.get(name)!.key) });
     const { chunk, files: entries } = writeBemuseChunkGroup(index, members);
