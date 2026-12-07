@@ -8,6 +8,7 @@ import { RIGHTS_USES } from '../drafts/rights-model.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
+import type { PrepareSummary } from '../prepare/run.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { pageText, type PageText } from './text.ts';
 
@@ -112,6 +113,8 @@ export interface DraftPageInput {
   uploads: UploadSessionView[];
   job: JobView | null;
   report: ScanReport | null;
+  /** The summary of the latest preparation of the current generation, once one succeeded. */
+  prepared: PrepareSummary | null;
   /** A message after a form was sent: saved, or the draft changed meanwhile. */
   notice?: 'saved' | 'stale';
 }
@@ -143,9 +146,19 @@ function uploadSection(t: PageText, input: DraftPageInput) {
   );
 }
 
+/**
+ * The draft's latest job when it is of `kind`. A scan stays current across settings edits, which keep the files; a
+ * preparation only for the generation it prepared.
+ */
+const currentJob = (input: DraftPageInput, kind: 'scan' | 'prepare') =>
+  input.job !== null && input.job.kind === kind && (kind === 'scan' || input.job.generation === input.draft.generation)
+    ? input.job
+    : null;
+
 function scanStatus(t: PageText, input: DraftPageInput) {
-  const job = input.job;
-  if (job === null || job.generation !== input.draft.generation) return html`<p class="text-sm">${t.noScan}</p>`;
+  if (input.job?.kind === 'prepare') return nothing;
+  const job = currentJob(input, 'scan');
+  if (job === null) return html`<p class="text-sm">${t.noScan}</p>`;
   const lastError = (job.progress as { lastError?: string }).lastError;
   const cancel = html`<form method="post" action=${`/jobs/${job.id}/cancel`}>
     <button class="btn" data-variant="outline" data-size="sm" type="submit">${t.cancelScan}</button>
@@ -318,7 +331,72 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView) {
   );
 }
 
-/** One draft: its files and upload, the scan's results, its information and its rights (section 3.1). */
+function prepareStatus(t: PageText, input: DraftPageInput) {
+  const job = currentJob(input, 'prepare');
+  if (job === null || job.state === 'succeeded') return nothing;
+  const lastError = (job.progress as { lastError?: string }).lastError;
+  const form = (action: 'cancel' | 'retry') =>
+    html`<form method="post" action=${`/jobs/${job.id}/${action}`}>
+      <button class="btn" data-variant=${action === 'cancel' ? 'outline' : 'default'} data-size="sm" type="submit">
+        ${action === 'cancel' ? t.prepare.cancel : t.prepare.retry}
+      </button>
+    </form>`;
+  switch (job.state) {
+    case 'queued':
+    case 'running':
+      return html`<p class="text-sm" aria-live="polite">
+          ${job.state === 'queued' ? t.prepare.queued : t.prepare.running}
+        </p>
+        ${form('cancel')}`;
+    case 'failed':
+      return html`<p class="text-destructive text-sm">${t.prepare.failed(lastError)}</p>
+        ${form('retry')}`;
+    case 'cancelled':
+      return html`<p class="text-sm">${t.prepare.cancelled}</p>
+        ${form('retry')}`;
+  }
+}
+
+/** Preparing the release and trying it in the player (docs/registry-spec.md sections 3.3 and 5). */
+function prepareSection(t: PageText, input: DraftPageInput) {
+  const { draft, prepared } = input;
+  const scanned = draft.state === 'SCANNED' || draft.state === 'READY';
+  const declared =
+    draft.rights.declaration !== null &&
+    draft.rights.missingUses.length === 0 &&
+    draft.config.rights?.webPlayback === true;
+  const start =
+    !scanned || !declared
+      ? html`<p class="text-muted-foreground text-sm">${scanned ? t.prepare.needsRights : t.prepare.needsScan}</p>`
+      : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
+          <input type="hidden" name="generation" value=${String(draft.generation)} />
+          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : 'default'} type="submit">
+            ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
+          </button>
+        </form>`;
+  const ready =
+    draft.state !== 'READY' || prepared === null
+      ? nothing
+      : html`<p class="text-sm">${t.prepare.summary(prepared.charts, prepared.blobs)}</p>
+          ${
+            prepared.excludedCharts.length === 0
+              ? nothing
+              : html`<p class="text-sm">
+                  ${t.prepare.excluded} ${prepared.excludedCharts.map((chart) => html`<code>${chart.path}</code> `)}
+                </p>`
+          }
+          <form method="post" action=${`/drafts/${draft.id}/try`} target="_blank">
+            <button class="btn" type="submit">${t.prepare.tryIt}</button>
+          </form>`;
+  return section(
+    'prepare',
+    t.prepare.heading,
+    html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
+      ${prepareStatus(t, input)} ${ready} ${draft.state === 'PREPARING' ? nothing : start}`,
+  );
+}
+
+/** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult {
   const t = pageText(locale);
   const { draft } = input;
@@ -339,10 +417,10 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
     </div>
     ${uploadSection(t, input)}
     ${section('scan', t.scan, html`${scanStatus(t, input)} ${report === null ? nothing : reportBody(t, report)}`)}
-    ${informationSection(t, draft)} ${rightsSection(t, locale, draft)}`;
+    ${informationSection(t, draft)} ${rightsSection(t, locale, draft)} ${prepareSection(t, input)}`;
 }
 
-/** Whether the page should reload itself: a scan of the current generation is still on its way. */
+/** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
 export function draftPageRefreshes(input: Pick<DraftPageInput, 'draft' | 'job'>): boolean {
   return (
     input.job !== null &&

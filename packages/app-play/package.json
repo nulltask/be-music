@@ -37,6 +37,7 @@
     "lit": "^3.3.3"
   },
   "devDependencies": {
+    "@be-music/chart-writer": "workspace:*",
     "@lit-labs/ssr": "^4.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "basecoat-css": "^1.0.2",

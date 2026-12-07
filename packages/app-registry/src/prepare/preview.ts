@@ -1,0 +1,127 @@
+import { serviceOrigins } from '@be-music/service-web-theme';
+import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
+import { eq } from 'drizzle-orm';
+import type { Actor, AppContext } from '../context.ts';
+import { drafts } from '../db/schema.ts';
+import { Problem } from '../http/problem.ts';
+import { base64URL } from '../publishers/invitations.ts';
+import { blobKey } from './run.ts';
+import { latestPrepareJob, loadPrepared } from './start.ts';
+
+/** How long a preview link works: long enough to try every chart, short enough that a shared link soon stops. */
+export const PREVIEW_TTL_MS = 60 * 60 * 1000;
+
+interface PreviewClaims {
+  /** The draft. */
+  d: string;
+  /** The preparation whose manifest the preview serves. */
+  j: string;
+  /** Expiry, Unix milliseconds. */
+  e: number;
+}
+
+const encoder = new TextEncoder();
+
+async function hmacKey(c: AppContext): Promise<CryptoKey> {
+  const secret = c.env.SESSION_SECRET;
+  if (secret === undefined || secret === '') throw new Problem(503, 'not-configured', 'Previews are not configured.');
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(`registry-preview:${secret}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+}
+
+const fromBase64URL = (text: string) =>
+  Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+
+async function signPreview(c: AppContext, claims: PreviewClaims): Promise<string> {
+  const body = base64URL(encoder.encode(JSON.stringify(claims)));
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(c), encoder.encode(body)));
+  return `${body}.${base64URL(signature)}`;
+}
+
+/** The claims of a preview token this Registry signed and that has not expired; anything else is 404. */
+async function verifyPreview(c: AppContext, token: string): Promise<PreviewClaims> {
+  const gone = new Problem(404, 'not-found', 'No such preview.');
+  const match = /^([A-Za-z0-9_-]{1,512})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (match === null) throw gone;
+  let valid: boolean;
+  try {
+    valid = await crypto.subtle.verify('HMAC', await hmacKey(c), fromBase64URL(match[2]!), encoder.encode(match[1]!));
+  } catch {
+    throw gone;
+  }
+  if (!valid) throw gone;
+  const claims = JSON.parse(new TextDecoder().decode(fromBase64URL(match[1]!))) as PreviewClaims;
+  if (claims.e <= c.get('deps').now()) throw new Problem(410, 'preview-expired', 'This preview link expired.');
+  return claims;
+}
+
+const originOf = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+
+/**
+ * A short-lived link to try a prepared draft in the player (docs/registry-spec.md section 3.3): the manifest and its
+ * files are served to whoever holds the link, until it expires or the draft changes. Only the draft's authors get one.
+ */
+export async function createPreview(c: AppContext, actor: Actor, draftId: string) {
+  const { job } = await loadPrepared(c, actor, draftId);
+  const expiresAt = c.get('deps').now() + PREVIEW_TTL_MS;
+  const token = await signPreview(c, { d: draftId, j: job.id, e: expiresAt });
+  const manifestURL = `${originOf(c)}/preview/${token}/manifest.json`;
+  const play = serviceOrigins(new URL(originOf(c)).hostname).play;
+  return {
+    manifestURL,
+    playURL: `${play}?release=${encodeURIComponent(manifestURL)}`,
+    expiresAt: new Date(expiresAt).toISOString(),
+  };
+}
+
+/** The manifest a live preview serves: its preparation must still be the draft's latest, and the draft READY. */
+async function previewManifest(c: AppContext, token: string): Promise<BMSPackageManifestV1> {
+  const claims = await verifyPreview(c, token);
+  const draft = await c.get('db').query.drafts.findFirst({ where: eq(drafts.id, claims.d) });
+  const job = draft === undefined ? undefined : await latestPrepareJob(c, draft.id, draft.generation);
+  if (draft?.state !== 'READY' || job?.id !== claims.j || job.reportKey === null) {
+    throw new Problem(410, 'preview-expired', 'The draft changed since this preview; open a new one.');
+  }
+  const object = await c.env.ARTIFACTS?.get(job.reportKey);
+  if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
+  return (await object.json()) as BMSPackageManifestV1;
+}
+
+/**
+ * Headers of what a preview serves: any page may fetch it (the player is on another origin, and the link is the
+ * credential), nothing caches it, and the browser never runs it.
+ */
+const previewHeaders = (contentType: string) => ({
+  'content-type': contentType,
+  'access-control-allow-origin': '*',
+  'cache-control': 'private, no-store',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; sandbox",
+  'referrer-policy': 'no-referrer',
+});
+
+export async function servePreviewManifest(c: AppContext, token: string): Promise<Response> {
+  const manifest = await previewManifest(c, token);
+  return new Response(JSON.stringify(manifest), { headers: previewHeaders('application/json; charset=utf-8') });
+}
+
+/** A blob the preview's manifest delivers: a source file with a URL, or an asset of a profile. */
+export async function servePreviewFile(c: AppContext, token: string, sha256: string): Promise<Response> {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
+  const manifest = await previewManifest(c, token);
+  const listed =
+    manifest.sourceFiles.find((file) => file.sha256 === sha256 && file.url !== undefined)?.mediaType ??
+    manifest.profiles.flatMap((profile) => profile.assets).find((asset) => asset.blob?.sha256 === sha256)?.blob
+      ?.mediaType;
+  if (listed === undefined) throw new Problem(404, 'not-found', 'No such file.');
+  const object = await c.env.ARTIFACTS?.get(blobKey(sha256));
+  if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such file.');
+  return new Response(object.body, {
+    headers: { ...previewHeaders(listed), 'content-length': String(object.size) },
+  });
+}
