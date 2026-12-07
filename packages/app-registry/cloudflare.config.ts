@@ -78,6 +78,23 @@ export default defineConfig(({ mode }) => {
         OIDC_CLIENT_ID: bindings.text('registry'),
         API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         SESSION_SECRET: bindings.secret(),
+        // Rate limits per Account or address (docs/registry-spec.md section 10, src/http/rate-limit.ts). A draft opens
+        // one upload session per file, so its limit allows a large package to upload in minutes.
+        UPLOAD_LIMITER: bindings.rateLimit({
+          namespace: preview ? '2101' : '1101',
+          simple: { limit: 300, period: 60 },
+        }),
+        PUBLISH_LIMITER: bindings.rateLimit({
+          namespace: preview ? '2102' : '1102',
+          simple: { limit: 10, period: 60 },
+        }),
+        REPORT_LIMITER: bindings.rateLimit({ namespace: preview ? '2103' : '1103', simple: { limit: 5, period: 60 } }),
+        SEARCH_LIMITER: bindings.rateLimit({
+          namespace: preview ? '2104' : '1104',
+          simple: { limit: 120, period: 60 },
+        }),
+        DRAFT_LIMITER: bindings.rateLimit({ namespace: preview ? '2105' : '1105', simple: { limit: 30, period: 60 } }),
+        RETRY_LIMITER: bindings.rateLimit({ namespace: preview ? '2106' : '1106', simple: { limit: 10, period: 60 } }),
         // The moderators' Account IDs (comma-separated), set with `cf secret put` like the session secret.
         MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),

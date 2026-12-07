@@ -57,6 +57,20 @@
       "when": 1796637754218,
       "tag": "0007_difficulty_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796645831420,
+      "tag": "0008_registry_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796648165042,
+      "tag": "0009_draft_creator_index",
+      "breakpoints": true
     }
   ]
 }

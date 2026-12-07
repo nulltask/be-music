@@ -1,4 +1,5 @@
 import { createApp } from './app.ts';
+import { abortExpiredUploads } from './drafts/expiry.ts';
 import type { Env } from './env.ts';
 import { processOutbox } from './catalogs/outbox.ts';
 import { collectGarbage } from './gc/collect.ts';
@@ -25,6 +26,7 @@ export default {
     // Once an hour is enough for objects kept an hour or more.
     if (new Date(controller.scheduledTime).getUTCMinutes() === 0) {
       context.waitUntil(collectGarbage({ env, now: Date.now }));
+      context.waitUntil(abortExpiredUploads(env, Date.now()));
     }
   },
 } satisfies ExportedHandler<Env>;
