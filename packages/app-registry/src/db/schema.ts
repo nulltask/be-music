@@ -167,6 +167,7 @@ export const drafts = sqliteTable(
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
+    index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],
@@ -848,3 +849,14 @@ export const difficultyTableDraftEntries = sqliteTable(
     index('difficulty_table_draft_entries_release_idx').on(table.releaseId),
   ],
 );
+
+/**
+ * Settings operators change while the Registry runs (docs/registry-spec.md section 9.3), one JSON value per key, so a
+ * change takes effect at once without a deploy. `intake` pauses new uploads and jobs.
+ */
+export const registrySettings = sqliteTable('registry_settings', {
+  key: text('key').primaryKey(),
+  valueJSON: text('value_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBySub: text('updated_by_sub').notNull(),
+});

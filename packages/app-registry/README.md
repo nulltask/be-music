@@ -2,7 +2,7 @@
 
 # @be-music/app-registry
 
-This Hono app is the Be-Music Registry Worker on Cloudflare Workers. It stores data in D1 and, later, R2. [Implementation specification](../../docs/registry-spec.md)
+This Hono app is the Be-Music Registry Worker on Cloudflare Workers. It stores data in D1 and, later, R2. [Implementation specification](../../docs/registry-spec.md) · [Operations runbook](../../docs/registry-operations.md)
 
 ## What is implemented
 

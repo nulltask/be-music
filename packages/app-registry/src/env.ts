@@ -29,6 +29,16 @@ export interface Env {
    * Course stages (docs/registry-spec.md section 3.7). Without it only the Registry's own charts are found.
    */
   SCOREBOARD?: import('./courses/resolve.ts').ScoreboardChartsBinding;
+  /**
+   * Rate limits (docs/registry-spec.md section 10, `src/http/rate-limit.ts`): upload sessions, publications, reports and
+   * searches per Account or, signed out, per address. Unbound, nothing is limited.
+   */
+  UPLOAD_LIMITER?: RateLimit;
+  PUBLISH_LIMITER?: RateLimit;
+  REPORT_LIMITER?: RateLimit;
+  SEARCH_LIMITER?: RateLimit;
+  DRAFT_LIMITER?: RateLimit;
+  RETRY_LIMITER?: RateLimit;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }

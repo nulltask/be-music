@@ -9,6 +9,7 @@ import {
   requireModerator,
   takedownSchema,
 } from '../moderation/moderation.ts';
+import { intakeSchema, readIntake, setIntake } from '../operations/intake.ts';
 import { deliverOutbox } from './v1-releases.ts';
 import { privateJSON, uuidParam } from './v1.ts';
 
@@ -28,6 +29,16 @@ export function mountAdminRoutes(v1: Hono<AppEnv>): void {
     const decided = await decideReport(c, actor, uuidParam(c, 'id'), input);
     deliverOutbox(c);
     return privateJSON(c, decided);
+  });
+
+  v1.get('/admin/intake', async (c) => {
+    await requireModerator(c);
+    return privateJSON(c, await readIntake(c.env.DB));
+  });
+
+  v1.put('/admin/intake', async (c) => {
+    const actor = await requireModerator(c);
+    return privateJSON(c, await setIntake(c, actor, await readJSONBody(c.req.raw, intakeSchema)));
   });
 
   v1.post('/admin/releases/:id/takedown', async (c) => {

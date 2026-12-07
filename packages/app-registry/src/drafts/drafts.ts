@@ -116,6 +116,25 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
 /** The strong ETag of a draft generation, for `If-Match`. */
 export const draftETag = (generation: number) => `"${generation}"`;
 
+/** How many drafts one Account may start in {@link DRAFT_QUOTA_WINDOW_MS} (docs/registry-operations.md section 5). */
+export const DRAFT_QUOTA = 100;
+export const DRAFT_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Throws 429 `draft-quota` when the Account started {@link DRAFT_QUOTA} drafts in the last day. Drafts are never
+ * deleted, so the quota counts drafts started rather than drafts open: an abandoned draft stops counting a day later.
+ */
+async function assertDraftQuota(c: AppContext, actor: Actor, now: number): Promise<void> {
+  const row = await c.env.DB.prepare(
+    'select count(*) as started from drafts where created_by_account_sub = ?1 and created_at > ?2',
+  )
+    .bind(actor.sub, now - DRAFT_QUOTA_WINDOW_MS)
+    .first<{ started: number }>();
+  if ((row?.started ?? 0) >= DRAFT_QUOTA) {
+    throw new Problem(429, 'draft-quota', `An Account can start ${DRAFT_QUOTA} drafts a day; try again later.`);
+  }
+}
+
 export async function createDraft(
   c: AppContext,
   actor: Actor,
@@ -130,6 +149,7 @@ export async function createDraft(
     if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
   }
   const now = c.get('deps').now();
+  await assertDraftQuota(c, actor, now);
   const id = newId(c);
   const row: DraftRow = {
     id,
