@@ -43,6 +43,13 @@
       "when": 1796630164316,
       "tag": "0005_compilations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796637147531,
+      "tag": "0006_courses",
+      "breakpoints": true
     }
   ]
 }

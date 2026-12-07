@@ -438,6 +438,9 @@ importers:
       '@be-music/chart-writer':
         specifier: workspace:*
         version: link:../chart-writer
+      '@be-music/player-engine':
+        specifier: workspace:*
+        version: link:../player-engine
       '@be-music/registry-schema':
         specifier: workspace:*
         version: link:../registry-schema
