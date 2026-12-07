@@ -5,7 +5,9 @@ export { stringifyBmson } from './bmson.ts';
 export {
   BEMUSE_CHUNK_MAX_BYTES,
   packBemuseAssets,
+  planBemuseChunks,
   writeBemuseChunk,
+  writeBemuseChunkGroup,
   type BemuseAssetMetadata,
   type BemuseChunk,
   type BemusePackInput,

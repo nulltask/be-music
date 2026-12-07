@@ -48,16 +48,15 @@ export function writeBemuseChunk(payload: Uint8Array, metadata: Uint8Array = new
 }
 
 /**
- * Packs files into `.bemuse` chunks the way bemuse-tools does: largest first, each into the current chunk until the
- * next would pass the limit (next fit), chunks numbered from 1, named by their payload's MD5. Ties in size keep the
- * names' order, so the same files always pack the same. `refs[].size` is not written, as the official packer does not.
- * Names that collide when lower-cased are refused: Bemuse would load only one of them.
+ * Groups files into chunks the way bemuse-tools does: largest first, each into the current chunk until the next would
+ * pass the limit (next fit). Ties in size keep the names' order, so the same files always group the same. Needs only
+ * the sizes, so a caller can then read and write one chunk at a time. Names that collide when lower-cased are
+ * refused: Bemuse would load only one of them.
  */
-export function packBemuseAssets(
-  files: readonly BemusePackInput[],
-  options: BemusePackOptions = {},
-): { metadata: BemuseAssetMetadata; chunks: BemuseChunk[] } {
-  const group = options.group ?? 'ogg';
+export function planBemuseChunks(
+  files: readonly { name: string; size: number }[],
+  options: Pick<BemusePackOptions, 'maxChunkBytes'> = {},
+): string[][] {
   const max = options.maxChunkBytes ?? BEMUSE_CHUNK_MAX_BYTES;
   const seen = new Map<string, string>();
   for (const file of files) {
@@ -67,37 +66,71 @@ export function packBemuseAssets(
       throw new Error(`Bemuse cannot tell ${other} from ${file.name}: names differ only in case.`);
     seen.set(key, file.name);
   }
-  const sorted = [...files].sort(
-    (a, b) => b.bytes.length - a.bytes.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-  );
-  const groups: BemusePackInput[][] = [];
-  let current: BemusePackInput[] = [];
+  const sorted = [...files].sort((a, b) => b.size - a.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const groups: string[][] = [];
+  let current: string[] = [];
   let size = 0;
   for (const file of sorted) {
-    if (size > 0 && size + file.bytes.length > max) {
+    if (size > 0 && size + file.size > max) {
       groups.push(current);
       current = [];
       size = 0;
     }
-    current.push(file);
-    size += file.bytes.length;
+    current.push(file.name);
+    size += file.size;
   }
   if (current.length > 0) groups.push(current);
+  return groups;
+}
 
+/**
+ * Writes the chunk at `index` (from 0) of a plan from its members' bytes, in the plan's order: the chunk, named
+ * `<group>.<index + 1>.<md5-8>.bemuse` by its payload's MD5, and the `files` entries that point into it.
+ */
+export function writeBemuseChunkGroup(
+  index: number,
+  members: readonly BemusePackInput[],
+  group = 'ogg',
+): { chunk: BemuseChunk; files: BemuseAssetMetadata['files'] } {
+  const payload = new Uint8Array(members.reduce((sum, file) => sum + file.bytes.length, 0));
+  const files: BemuseAssetMetadata['files'] = [];
+  let offset = 0;
+  for (const file of members) {
+    payload.set(file.bytes, offset);
+    files.push({ name: file.name, ref: [index, offset, offset + file.bytes.length] });
+    offset += file.bytes.length;
+  }
+  const hash = md5HexOfBytes(payload);
+  return {
+    chunk: { path: `${group}.${index + 1}.${hash.slice(0, 8)}.bemuse`, hash, bytes: writeBemuseChunk(payload) },
+    files,
+  };
+}
+
+/**
+ * Packs files into `.bemuse` chunks the way bemuse-tools does (`planBemuseChunks`, then `writeBemuseChunkGroup` for
+ * each chunk). `refs[].size` is not written, as the official packer does not.
+ */
+export function packBemuseAssets(
+  files: readonly BemusePackInput[],
+  options: BemusePackOptions = {},
+): { metadata: BemuseAssetMetadata; chunks: BemuseChunk[] } {
+  const byName = new Map(files.map((file) => [file.name, file]));
+  const plan = planBemuseChunks(
+    files.map((file) => ({ name: file.name, size: file.bytes.length })),
+    options,
+  );
   const metadata: BemuseAssetMetadata = { files: [], refs: [] };
   const chunks: BemuseChunk[] = [];
-  groups.forEach((members, index) => {
-    const payload = new Uint8Array(members.reduce((sum, file) => sum + file.bytes.length, 0));
-    let offset = 0;
-    for (const file of members) {
-      payload.set(file.bytes, offset);
-      metadata.files.push({ name: file.name, ref: [index, offset, offset + file.bytes.length] });
-      offset += file.bytes.length;
-    }
-    const hash = md5HexOfBytes(payload);
-    const path = `${group}.${index + 1}.${hash.slice(0, 8)}.bemuse`;
-    metadata.refs.push({ path, hash });
-    chunks.push({ path, hash, bytes: writeBemuseChunk(payload) });
+  plan.forEach((names, index) => {
+    const written = writeBemuseChunkGroup(
+      index,
+      names.map((name) => byName.get(name)!),
+      options.group,
+    );
+    metadata.files.push(...written.files);
+    metadata.refs.push({ path: written.chunk.path, hash: written.chunk.hash });
+    chunks.push(written.chunk);
   });
   return { metadata, chunks };
 }
