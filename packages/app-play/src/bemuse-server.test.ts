@@ -10,6 +10,7 @@ import {
   bemusePackPayload,
   bemuseServerIndexURL,
   bemuseServerLabel,
+  bemuseTrackVersionJSON,
   extractBemuseAssetFile,
   parseBemuseAssetIndex,
   parseBemuseServerIndex,
@@ -380,5 +381,67 @@ describe('scanChartFileReferences', () => {
       images: ['eye.png', 'back.png', 'movie.mp4'],
     });
     expect(scanChartFileReferences('x.bmson', new TextEncoder().encode('{'))).toEqual({ sounds: [], images: [] });
+  });
+});
+
+describe('index extras Be-Music keeps', () => {
+  const indexURL = 'https://example.com/server/index.json';
+  const song = {
+    path: 's',
+    charts: [
+      {
+        file: 'a.bms',
+        md5: 'A'.repeat(32),
+        noteCount: 1234,
+        bpm: { init: 150, min: 75, median: 150, max: 300, extra: 'x' },
+        duration: 123.5,
+        keys: '7K',
+        scratch: true,
+        bga: { file: 'bga.mp4', offset: 1 },
+      },
+      { file: 'b.bms', noteCount: -1, bpm: { init: 'fast' }, duration: Number.NaN },
+    ],
+    preview_start: 42.5,
+    readme: 'README.md',
+    chart_names: { 'a.bms': 'NORMAL', 'b.bms': 7 },
+  };
+
+  test('keeps preview_start, readme, chart_names and each chart’s extras', () => {
+    const [track] = parseBemuseServerIndex({ songs: [song] }, indexURL).tracks;
+    expect(track!.indexMetadata).toEqual({
+      previewStartSeconds: 42.5,
+      readmeURL: 'https://example.com/server/s/README.md',
+      chartNames: { 'a.bms': 'NORMAL' },
+    });
+    expect(track!.charts).toEqual([
+      {
+        file: 'a.bms',
+        md5: 'a'.repeat(32),
+        indexInfo: {
+          noteCount: 1234,
+          bpm: { init: 150, min: 75, median: 150, max: 300 },
+          durationSeconds: 123.5,
+          keys: '7K',
+          scratch: true,
+          bga: { file: 'bga.mp4', offset: 1 },
+        },
+      },
+      { file: 'b.bms', md5: undefined },
+    ]);
+  });
+
+  test('leaves the extras out of a song’s version, so keeping them refetches nothing', () => {
+    const [withExtras] = parseBemuseServerIndex({ songs: [song] }, indexURL).tracks;
+    const plain = {
+      path: 's',
+      charts: [{ file: 'a.bms', md5: 'a'.repeat(32) }, { file: 'b.bms' }],
+    };
+    const [withoutExtras] = parseBemuseServerIndex({ songs: [plain] }, indexURL).tracks;
+    expect(bemuseTrackVersionJSON(withExtras!)).toBe(bemuseTrackVersionJSON(withoutExtras!));
+    const [otherMD5] = parseBemuseServerIndex(
+      { songs: [{ ...plain, charts: [{ file: 'a.bms', md5: 'b'.repeat(32) }, { file: 'b.bms' }] }] },
+      indexURL,
+    ).tracks;
+    expect(bemuseTrackVersionJSON(otherMD5!)).not.toBe(bemuseTrackVersionJSON(withoutExtras!));
   });
 });
