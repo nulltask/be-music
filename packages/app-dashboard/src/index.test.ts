@@ -5,7 +5,7 @@ import worker, { type Env } from './index.ts';
 
 let env: Env;
 let mf: Miniflare;
-const SESSION_COOKIE = '__Secure-be-music-accounts.session_token';
+const SESSION_COOKIE = '__Host-be-music-accounts.session_token';
 const cookies = (response: Response) =>
   response.headers
     .getSetCookie()
@@ -107,6 +107,24 @@ describe('Dashboard host', () => {
     );
     const script = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/dashboard.js`), env);
     expect(script.headers.get('content-type')).toBe('text/javascript');
+  });
+
+  test('sets only host-only Accounts cookies', async () => {
+    const setCookies = (await signInAsGuest()).headers.getSetCookie();
+    expect(setCookies.some((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`))).toBe(true);
+    for (const cookie of setCookies) {
+      expect(cookie.startsWith('__Host-be-music-accounts.'), cookie).toBe(true);
+      const attributes = cookie
+        .split(';')
+        .slice(1)
+        .map((attribute) => attribute.trim().toLowerCase());
+      expect(attributes, cookie).toContain('path=/');
+      expect(attributes, cookie).toContain('secure');
+      expect(
+        attributes.some((attribute) => attribute.startsWith('domain')),
+        cookie,
+      ).toBe(false);
+    }
   });
 
   test('signs out through Better Auth only for a same-origin form', async () => {
