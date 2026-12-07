@@ -13,4 +13,6 @@ export interface Env {
   OIDC_CLIENT_ID?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;
+  /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
+  TERMS_VERSION?: string;
 }
