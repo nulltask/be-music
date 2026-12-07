@@ -70,7 +70,17 @@ Catalogs, moderation and housekeeping (specification sections 3.6, 6.2, 8 and 10
 - Every hour the Cron collects R2 objects nothing references, after a grace period: manifests of publications that lost their race (a day), snapshots of older catalog generations (an hour), and preparations that are neither a draft's latest nor a Release's Bemuse export (7 days). Blobs are shared between drafts and Releases and are not collected yet.
 - The draft page publishes a prepared draft with a chosen visibility, then shows the Release with a link to its manifest and a button that takes it down.
 
-Nothing caches delivery responses on the server, so a takedown applies at once to new requests; clients may reuse a response for up to 60 seconds. Compilations, their catalogs, objections and the publication review come later.
+Nothing caches delivery responses on the server, so a takedown applies at once to new requests; clients may reuse a response for up to 60 seconds. Objections and the publication review come later.
+
+Compilations and subscriptions (specification sections 3.4, 3.5 and 7):
+
+- `POST /v1/compilations` creates a Compilation under a Publisher, with an empty draft; any member may create one. `GET`/`PATCH /v1/compilations/:id/draft` (with `If-Match`) edit its title, description, visibility (`public` or `unlisted`) and ordered entries, each a Release with an optional list of selected charts. An edit is refused (409 `entry-not-allowed`) when the Compilation may not list an entry.
+- A Compilation lists its owner's public Releases (and unlisted ones in an unlisted Compilation) and other Publishers' public Releases whose distributor allowed it: `PUT`/`DELETE /v1/releases/:id/compilation-grants/:compilationId` for one Compilation, or `…/public` for every public Compilation, and `GET /v1/releases/:id/compilation-grants`. Only the Release's owners, admins or Artist manage these. Private Releases are in no Compilation.
+- `POST /v1/compilations/:id/publish` (with `If-Match`; owners, admins and the Artist) publishes the draft as the next Edition. One D1 batch checks the draft generation, the revision and every entry's permission. An Edition never changes; `GET /v1/compilations/:id/editions/:revision` returns it with each entry marked unavailable once its Release is taken down or its permission revoked, and its ETag follows that. `POST /v1/compilations/:id/yank` takes the Compilation down; its Releases stay published.
+- `GET /v1/catalogs/compilation/:id` and `/bemuse/compilations/:id/index.json` list the latest Edition's available entries in order. The native catalog carries the Edition as `editionId` and its number as `revision`, and the Bemuse one keeps only the selected charts. Publishing an Edition, taking a Compilation down, and granting or revoking a permission rebuild them through the outbox, as do changes to the Releases they list. `GET /v1/compilations?q=&cursor=` searches public Compilations by slug and title, and `GET /v1/compilations/:id` returns one.
+- `GET /v1/me/subscriptions`, `PUT`/`DELETE /v1/me/subscriptions/:type/:id` keep an Account's subscriptions to Artists, Organizations, Tracks and public Compilations, each with its catalog URL. Subscribing again returns the same subscription (201 the first time, 200 after); guests cannot subscribe.
+
+The Compilation pages, the player's library and courses come later.
 
 ## Setup
 

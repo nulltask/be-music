@@ -507,6 +507,8 @@ export const CATALOG_KINDS = [
   'bemuse',
   'bemuse-artist',
   'bemuse-organization',
+  'compilation',
+  'bemuse-compilation',
 ] as const;
 export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
@@ -527,5 +529,158 @@ export const catalogGenerations = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.targetKind, table.targetId] }),
     check('catalog_generations_kind_check', sql`${table.targetKind} in (${inList(CATALOG_KINDS)})`),
+  ],
+);
+
+/** Who may see a Compilation: listed and searchable, or reachable only by its URL (section 3.4). */
+export const COMPILATION_VISIBILITIES = ['public', 'unlisted'] as const;
+export type CompilationVisibility = (typeof COMPILATION_VISIBILITIES)[number];
+
+/** A Compilation is a draft until its first Edition, and taken down by its Publisher. */
+export const COMPILATION_STATES = ['draft', 'published', 'yanked'] as const;
+export type CompilationState = (typeof COMPILATION_STATES)[number];
+
+/**
+ * A collection of Releases a Publisher owns (section 3.4). The row holds what its latest Edition published; edits wait
+ * in `compilation_drafts` until the next Edition. `next_revision` is the revision the next Edition takes.
+ */
+export const compilations = sqliteTable(
+  'compilations',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    visibility: text('visibility', { enum: COMPILATION_VISIBILITIES }).notNull(),
+    state: text('state', { enum: COMPILATION_STATES }).notNull().default('draft'),
+    currentEditionId: text('current_edition_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('compilations_owner_idx').on(table.ownerPublisherId),
+    check('compilations_visibility_check', sql`${table.visibility} in (${inList(COMPILATION_VISIBILITIES)})`),
+    check('compilations_state_check', sql`${table.state} in (${inList(COMPILATION_STATES)})`),
+  ],
+);
+
+/** A published, fixed version of a Compilation: its entries never change (section 3.4). */
+export const compilationEditions = sqliteTable(
+  'compilation_editions',
+  {
+    id: text('id').primaryKey(),
+    compilationId: text('compilation_id')
+      .notNull()
+      .references(() => compilations.id),
+    revision: integer('revision').notNull(),
+    title: text('title').notNull(),
+    /** The SHA-256 of the Edition's canonical entries, so a client can tell two Editions apart. */
+    digest: text('digest').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [uniqueIndex('compilation_editions_revision_idx').on(table.compilationId, table.revision)],
+);
+
+/** The Releases of an Edition in order, with the charts it selects (`null`: all of them). */
+export const compilationEntries = sqliteTable(
+  'compilation_entries',
+  {
+    editionId: text('edition_id')
+      .notNull()
+      .references(() => compilationEditions.id),
+    position: integer('position').notNull(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    selectedChartIdsJSON: text('selected_chart_ids_json'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.editionId, table.position] }),
+    uniqueIndex('compilation_entries_release_unique').on(table.editionId, table.releaseId),
+    index('compilation_entries_release_idx').on(table.releaseId),
+  ],
+);
+
+/** The edits waiting for the next Edition; `generation` advances on every edit (`If-Match`). */
+export const compilationDrafts = sqliteTable('compilation_drafts', {
+  compilationId: text('compilation_id')
+    .primaryKey()
+    .references(() => compilations.id),
+  generation: integer('generation').notNull(),
+  metadataJSON: text('metadata_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const compilationDraftEntries = sqliteTable(
+  'compilation_draft_entries',
+  {
+    compilationId: text('compilation_id')
+      .notNull()
+      .references(() => compilations.id),
+    position: integer('position').notNull(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    selectedChartIdsJSON: text('selected_chart_ids_json'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.compilationId, table.position] }),
+    uniqueIndex('compilation_draft_entries_release_unique').on(table.compilationId, table.releaseId),
+  ],
+);
+
+/** Permission scopes a distributor gives other Publishers' Compilations: all public ones, or one by ID. */
+export const COMPILATION_GRANT_SCOPES = ['public_compilations', 'specific_compilation'] as const;
+export type CompilationGrantScope = (typeof COMPILATION_GRANT_SCOPES)[number];
+
+/**
+ * A distributor's permission for other Publishers' Compilations to list a Release (section 3.4). Revoking keeps the
+ * row with `revoked_at`, and granting again clears it; the empty `compilation_id` is the scope of all public ones.
+ */
+export const releaseCompilationGrants = sqliteTable(
+  'release_compilation_grants',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    scope: text('scope', { enum: COMPILATION_GRANT_SCOPES }).notNull(),
+    compilationId: text('compilation_id').notNull(),
+    grantedByAccountSub: text('granted_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+    revokedAt: integer('revoked_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.scope, table.compilationId] }),
+    check('release_compilation_grants_scope_check', sql`${table.scope} in (${inList(COMPILATION_GRANT_SCOPES)})`),
+    check(
+      'release_compilation_grants_target_check',
+      sql`(${table.scope} = 'public_compilations') = (${table.compilationId} = '')`,
+    ),
+  ],
+);
+
+/** What an Account can subscribe to (section 3.5). */
+export const SUBSCRIPTION_KINDS = ['artist', 'organization', 'compilation', 'track'] as const;
+export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
+
+/** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    accountSub: text('account_sub').notNull(),
+    targetKind: text('target_kind', { enum: SUBSCRIPTION_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.accountSub, table.targetKind, table.targetId] }),
+    check('subscriptions_kind_check', sql`${table.targetKind} in (${inList(SUBSCRIPTION_KINDS)})`),
   ],
 );
