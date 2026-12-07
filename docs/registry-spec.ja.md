@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（1.0-draft.3、2026-12-07）。未実装です。BMS Package Manifest Specification 1.0.0 と BMS Library Catalog 1.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。
+> ステータス: 草案（1.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 1.0.0 と BMS Library Catalog 1.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意

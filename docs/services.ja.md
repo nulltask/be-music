@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry の Worker は作成中（`packages/app-registry`）で、まだデプロイしていません。Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は実装済みですが、まだデプロイしていません。Editor は未実装です。
 
 ## 1. サービス
 
