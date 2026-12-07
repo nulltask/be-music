@@ -48,6 +48,7 @@ describe('resolveServiceHosts', () => {
         dashboard: 'example.com',
         play: 'play.example.com',
         scoreboard: 'scoreboard.example.com',
+        registry: 'registry.example.com',
         donate: 'donate.example.com',
       },
     });
@@ -55,6 +56,7 @@ describe('resolveServiceHosts', () => {
       dashboard: 'preview.example.com',
       play: 'play.preview.example.com',
       scoreboard: 'scoreboard.preview.example.com',
+      registry: 'registry.preview.example.com',
       donate: 'donate.preview.example.com',
     });
   });
@@ -66,6 +68,7 @@ describe('resolveServiceHosts', () => {
         dashboard: 'dashboard.someone.workers.dev',
         play: 'play.someone.workers.dev',
         scoreboard: 'scoreboard.someone.workers.dev',
+        registry: 'registry.someone.workers.dev',
         donate: 'donate.someone.workers.dev',
       },
     });
@@ -86,6 +89,7 @@ describe('resolveServiceHosts', () => {
         dashboard: LOCAL_SITE_DOMAIN,
         play: `play.${LOCAL_SITE_DOMAIN}`,
         scoreboard: `scoreboard.${LOCAL_SITE_DOMAIN}`,
+        registry: `registry.${LOCAL_SITE_DOMAIN}`,
         donate: `donate.${LOCAL_SITE_DOMAIN}`,
       },
     });
