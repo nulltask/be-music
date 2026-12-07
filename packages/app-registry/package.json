@@ -1,0 +1,34 @@
+{
+  "name": "@be-music/app-registry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Be-Music Registry: publishers, BMS registration and delivery for Be-Music",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm run build:worker && cf dev",
+    "deploy": "pnpm run build:worker && cf deploy",
+    "deploy:preview": "pnpm run build:worker && cf deploy --mode preview",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID --local --persist-to .wrangler/state",
+    "db:migrate:preview": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PREVIEW_ID",
+    "db:migrate:production": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID",
+    "clean": "rimraf .wrangler .cloudflare dist",
+    "build:worker": "vp build --config vite.worker.config.ts"
+  },
+  "dependencies": {
+    "@be-music/registry-schema": "workspace:*",
+    "@be-music/service-auth-client": "workspace:*",
+    "@be-music/shared-utils": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261022.1",
+    "cf": "1.0.0-rc.7",
+    "drizzle-kit": "^0.31.11",
+    "miniflare": "5.20261006.1-alpha",
+    "wrangler": "^4.171.0"
+  }
+}

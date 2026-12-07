@@ -421,6 +421,43 @@ importers:
         specifier: ^4.171.0
         version: 4.171.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)(vitest@5.1.1)
 
+  packages/app-registry:
+    dependencies:
+      '@be-music/registry-schema':
+        specifier: workspace:*
+        version: link:../registry-schema
+      '@be-music/service-auth-client':
+        specifier: workspace:*
+        version: link:../service-auth-client
+      '@be-music/shared-utils':
+        specifier: workspace:*
+        version: link:../shared-utils
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7)
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
+      valibot:
+        specifier: ^1.5.0
+        version: 1.5.0(typescript@7.0.2)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261022.1
+        version: 5.20261022.1
+      cf:
+        specifier: 1.0.0-rc.7
+        version: 1.0.0-rc.7(@types/node@26.6.5)
+      drizzle-kit:
+        specifier: ^0.31.11
+        version: 0.31.11
+      miniflare:
+        specifier: 5.20261006.1-alpha
+        version: 5.20261006.1-alpha(@types/node@26.6.5)
+      wrangler:
+        specifier: ^4.171.0
+        version: 4.171.0(@cloudflare/workers-types@5.20261022.1)(@types/node@26.6.5)(vitest@5.1.1)
+
   packages/app-scoreboard:
     dependencies:
       '@be-music/chart-model':
