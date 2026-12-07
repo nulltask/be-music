@@ -21,7 +21,10 @@ export interface Env {
   PASSKEY_RP_ID: string;
   /** JSON map of first-party client IDs to exact origins. */
   OIDC_CLIENTS: string;
+  /** The Scoreboard's API audience. */
   API_AUDIENCE: string;
+  /** The Registry's API audience: a resource of its own, so neither service accepts a token issued for the other. */
+  REGISTRY_API_AUDIENCE?: string;
   BETTER_AUTH_SECRET: string;
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
@@ -131,7 +134,7 @@ function buildAuth(env: Env) {
         allowDynamicClientRegistration: false,
         clientPrivileges: () => false,
         resourcePrivileges: () => false,
-        // Only explicitly provisioned public PKCE clients exist; all use the single first-party API resource.
+        // Only explicitly provisioned public PKCE clients exist; each may ask for any first-party API resource.
         enforcePerClientResources: true,
         cachedTrustedClients: new Set(Object.keys(clients)),
         customIdTokenClaims: ({ user }) => claims(user),
@@ -152,19 +155,33 @@ export async function provisionClients(env: Env): Promise<void> {
     .update(schema.oauthClient)
     .set({ disabled: true })
     .where(notInArray(schema.oauthClient.clientId, Object.keys(clients)));
-  const resourceId = 'be-music-api';
-  // Follow `API_AUDIENCE` when it changes (the Leaderboard became the Scoreboard): a stale identifier rejects every
-  // authorization request for the new audience with `invalid_target`.
-  await db
-    .insert(schema.oauthResource)
-    .values({
-      id: resourceId,
-      identifier: env.API_AUDIENCE,
-      name: 'Be-Music API',
-      allowedScopes: ['openid', 'profile', 'be-music:api'],
-      accessTokenTtl: 900,
-    })
-    .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: env.API_AUDIENCE } });
+  // One resource per service API. A client names the one it wants (`resource`), and the token is bound to it. An
+  // audience that is not provisioned rejects every authorization request for it with `invalid_target`.
+  const resources = [
+    { id: 'be-music-api', key: 'api', identifier: env.API_AUDIENCE, name: 'Be-Music API' },
+    ...(env.REGISTRY_API_AUDIENCE
+      ? [
+          {
+            id: 'be-music-registry-api',
+            key: 'registry-api',
+            identifier: env.REGISTRY_API_AUDIENCE,
+            name: 'Be-Music Registry API',
+          },
+        ]
+      : []),
+  ];
+  // Follow an audience when it changes (the Leaderboard became the Scoreboard): the row keeps its ID.
+  for (const resource of resources)
+    await db
+      .insert(schema.oauthResource)
+      .values({
+        id: resource.id,
+        identifier: resource.identifier,
+        name: resource.name,
+        allowedScopes: ['openid', 'profile', 'be-music:api'],
+        accessTokenTtl: 900,
+      })
+      .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: resource.identifier } });
   for (const [clientId, origin] of Object.entries(clients)) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://'))
       throw new Error('Invalid OIDC client origin');
@@ -187,10 +204,11 @@ export async function provisionClients(env: Env): Promise<void> {
       .insert(schema.oauthClient)
       .values(value)
       .onConflictDoUpdate({ target: schema.oauthClient.clientId, set: value });
-    await db
-      .insert(schema.oauthClientResource)
-      .values({ id: `${clientId}-api`, clientId, resourceId: env.API_AUDIENCE })
-      .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: env.API_AUDIENCE } });
+    for (const resource of resources)
+      await db
+        .insert(schema.oauthClientResource)
+        .values({ id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier })
+        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: resource.identifier } });
   }
   provisioned.add(env);
 }

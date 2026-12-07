@@ -207,16 +207,17 @@ When Accounts moved into the Dashboard Worker, its database was recreated empty 
 The source is public, and an instance may run its services on any hosts. Everything the official instance pins is
 configuration:
 
-| Setting               | Meaning                                                                |
-| --------------------- | ---------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`       | The service's own origin; callback URLs derive from it                 |
-| `AUTH_ISSUER`         | Exact issuer, e.g. `https://example.com/api/auth`                      |
-| `OIDC_CLIENT_ID`      | Registered public PKCE client ID                                       |
-| `SESSION_SECRET`      | A separate random secret of at least 32 characters per app/environment |
-| `API_AUDIENCE`        | Exact protected API resource URI                                       |
-| `OIDC_CLIENTS`        | Accounts JSON map of client ID to exact app origin                     |
-| `PASSKEY_RP_ID`       | Accounts only; the relying party ID, e.g. the Dashboard host           |
-| `USER_CONTENT_ORIGIN` | Registry only; where uploaded files are served from                    |
+| Setting                 | Meaning                                                                |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `PUBLIC_ORIGIN`         | The service's own origin; callback URLs derive from it                 |
+| `AUTH_ISSUER`           | Exact issuer, e.g. `https://example.com/api/auth`                      |
+| `OIDC_CLIENT_ID`        | Registered public PKCE client ID                                       |
+| `SESSION_SECRET`        | A separate random secret of at least 32 characters per app/environment |
+| `API_AUDIENCE`          | Exact protected API resource URI                                       |
+| `REGISTRY_API_AUDIENCE` | Accounts only; the Registry's API resource URI, a resource of its own  |
+| `OIDC_CLIENTS`          | Accounts JSON map of client ID to exact app origin                     |
+| `PASSKEY_RP_ID`         | Accounts only; the relying party ID, e.g. the Dashboard host           |
+| `USER_CONTENT_ORIGIN`   | Registry only; where uploaded files are served from                    |
 
 - Accounts reads its list of clients and redirect URIs from configuration.
 - Discord and Google are optional: an instance can start with passkeys and guest sessions only. Discord sign-in
