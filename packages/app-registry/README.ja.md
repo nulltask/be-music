@@ -24,6 +24,8 @@ draft とアップロードです（仕様の §5.1 と §8）。
 - `PUT /v1/uploads/:id/parts/:number`、`POST /v1/uploads/:id/complete`、`DELETE /v1/uploads/:id`: part はちょうど 16 MiB（最後だけ短い）で、順不同で送れ、失われたら送り直せます。アップロードは受け取った part の一覧を返すので、中断したアップロードは残りだけを送ります。期限は 24 時間です。完了時には、すべての part と保存されたサイズを確かめます。
 - `POST /v1/drafts/:id/inventory/commit`（`If-Match` 付き）は、その generation のファイルを確定して scan ジョブを登録します。`GET /v1/jobs/:id` でジョブを確認できます。
 
+- `POST` / `GET /v1/drafts/:id/rights-declarations`: アップロードした人の権利宣言（仕様の §10.1）。立場（作者、権利者から許諾を得た配布者、差分譜面の作者）と、許可する用途それぞれ、差分なら本体パッケージの URL を受け取ります。Registry は規約のバージョン、アカウント、Publisher、日時を記録します。今の規約（`TERMS_VERSION`）と違うバージョンでの宣言は拒否します。draft は最新の宣言と、権利設定で有効にしたのに宣言されていない用途を返します。
+
 draft の状態と generation は仕様の §8 に従います。その Publisher で作者として操作できないアカウントには、draft、アップロード、ジョブのいずれも 404 を返します。
 
 scan です（仕様の §5.2）。
@@ -33,7 +35,14 @@ scan です（仕様の §5.2）。
 - レポートは staging に保存し、`GET /v1/drafts/:id/scan-report` が draft の今の generation のレポートを返します。エラーがある draft は NEEDS_FIX に、それ以外は SCANNED に進みます。draft がすでに別の generation に進んでいれば、その scan は適用せずにキャンセルします。
 - `POST /v1/jobs/:id/cancel` と `/retry` で scan を止めたり、やり直したりできます。
 
-scan は今のところ Worker の中で動きます。LRX の譜面と ZIP の入力はまだ scan しません。Container と Workflows での変換、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
+作者向けのページです（仕様の §3.1）。共通のサービステーマを使い、サーバーで描画します。
+
+- `/` は、そのアカウントが作者として操作できる draft の一覧です。名義にする Publisher を選んで新しい draft を作れます（同じ一覧を `GET /v1/drafts` でも返します）。
+- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。scan の実行中は 5 秒ごとに再読み込みします。
+- スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
+- フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
+
+scan は今のところ Worker の中で動きます。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。Container と Workflows での変換、譜面の試遊、release は、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 

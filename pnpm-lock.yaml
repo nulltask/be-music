@@ -438,15 +438,24 @@ importers:
       '@be-music/service-auth-client':
         specifier: workspace:*
         version: link:../service-auth-client
+      '@be-music/service-web-theme':
+        specifier: workspace:*
+        version: link:../service-web-theme
       '@be-music/shared-utils':
         specifier: workspace:*
         version: link:../shared-utils
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7)
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       hono:
         specifier: ^4.13.23
         version: 4.13.23
+      lit:
+        specifier: ^3.3.3
+        version: 3.3.3
       valibot:
         specifier: ^1.5.0
         version: 1.5.0(typescript@7.0.2)
@@ -460,6 +469,9 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       miniflare:
         specifier: 5.20261006.1-alpha
         version: 5.20261006.1-alpha(@types/node@26.6.5)

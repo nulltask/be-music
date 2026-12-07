@@ -24,6 +24,8 @@ Drafts and uploads (specification sections 5.1 and 8):
 - `PUT /v1/uploads/:id/parts/:number`, `POST /v1/uploads/:id/complete`, `DELETE /v1/uploads/:id`: parts of exactly 16 MiB (the last one shorter), sent in any order and again if lost. An upload lists the parts it has, so an interrupted one sends only the rest, and expires after 24 hours. Completing checks every part and the stored size.
 - `POST /v1/drafts/:id/inventory/commit` (with `If-Match`) fixes the files of the generation and queues its scan job. `GET /v1/jobs/:id` shows the job.
 
+- `POST` / `GET /v1/drafts/:id/rights-declarations`: the uploader's rights declaration (specification section 10.1): their role (author, licensed distributor or add-on chart author), each use they allow, and for an add-on the main package's URL. The Registry records the terms version, the Account, the Publisher and the time; a declaration under terms other than the current ones (`TERMS_VERSION`) is refused. The draft shows its latest declaration and the uses its rights settings turn on that nobody declared.
+
 The draft's states and the generation follow specification section 8. Drafts, uploads and jobs answer 404 to anyone who may not author under the Publisher.
 
 The scan (specification section 5.2):
@@ -33,7 +35,14 @@ The scan (specification section 5.2):
 - The report goes to staging. `GET /v1/drafts/:id/scan-report` returns it for the draft's current generation. A draft with errors goes to NEEDS_FIX, otherwise to SCANNED. A scan of a generation the draft has left is cancelled, not applied.
 - `POST /v1/jobs/:id/cancel` and `/retry` stop a scan or run it again.
 
-The scan runs in the Worker for now. LRX charts and ZIP input are not scanned yet. Conversion in Containers and Workflows, releases and the author pages come in the next steps of the implementation order (specification section 12).
+The author pages (specification section 3.1), rendered on the server with the shared service theme:
+
+- `/` lists the drafts the Account may author and starts a new one under a chosen Publisher (`GET /v1/drafts` gives the same list).
+- `/drafts/:id` shows a draft: its upload, the scan's status and results (charts, mode, BPM, encoding, MD5 and issues), its information and its rights. It reloads itself every 5 seconds while a scan runs.
+- The upload is the only script (`client/`, bundled into `src/pages/client.generated.ts` by `build:client`). It takes files, a folder or a drop, and opens a ZIP in the page. It sends each file in parts with retries, can pause, and resumes from what the Registry already holds: after a reload the author picks the same files again, and only the missing parts are sent.
+- The forms post back to the page's own paths and run the same operations as the API, with the same Origin check. The rights form sets the draft's rights to exactly the uses it declares.
+
+The scan runs in the Worker for now. LRX charts are not scanned yet, and a ZIP over 512 MiB must be extracted first. Conversion in Containers and Workflows, trying a chart and releases come in the next steps of the implementation order (specification section 12).
 
 ## Setup
 

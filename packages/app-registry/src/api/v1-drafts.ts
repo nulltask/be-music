@@ -13,6 +13,8 @@ import {
 } from '../drafts/drafts.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
+import { listMyDrafts } from '../drafts/list.ts';
+import { declareRights, listRightsDeclarations, rightsDeclarationSchema } from '../drafts/rights.ts';
 import { runScan } from '../scan/run.ts';
 import {
   abortUploadSession,
@@ -45,6 +47,11 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       status: 201,
       body: await createDraft(c, actor, input),
     }));
+  });
+
+  v1.get('/drafts', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, { items: await listMyDrafts(c, actor) });
   });
 
   v1.get('/drafts/:id', async (c) => {
@@ -89,6 +96,21 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       return { status: 202, body: committed };
     });
     return response;
+  });
+
+  v1.get('/drafts/:id/rights-declarations', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, { items: await listRightsDeclarations(c, actor, uuidParam(c, 'id')) });
+  });
+
+  v1.post('/drafts/:id/rights-declarations', async (c) => {
+    const actor = await requireAccount(c);
+    const draftId = uuidParam(c, 'id');
+    const input = await readJSONBody(c.req.raw, rightsDeclarationSchema);
+    return runIdempotent(c, actor, 'draft.rights.declare', { draftId, ...input }, async () => ({
+      status: 201,
+      body: await declareRights(c, actor, draftId, input),
+    }));
   });
 
   v1.get('/drafts/:id/scan-report', async (c) => {

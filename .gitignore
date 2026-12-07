@@ -31,5 +31,6 @@ tmp/*
 .vitest/
 
 packages/app-dashboard/src/accounts/client.generated.ts
+packages/app-registry/src/pages/client.generated.ts
 
 packages/service-web-theme/src/server.generated.ts

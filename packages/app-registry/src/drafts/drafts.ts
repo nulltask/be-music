@@ -9,6 +9,13 @@ import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
+import {
+  latestRightsDeclaration,
+  missingRightsUses,
+  termsVersionOf,
+  type RightsDeclarationView,
+  type RightsUse,
+} from './rights-model.ts';
 
 const shortTextSchema = v.pipe(
   v.string(),
@@ -48,6 +55,12 @@ export interface DraftView {
   createdAt: string;
   updatedAt: string;
   latestJob: { id: string; kind: string; state: string; generation: number } | null;
+  /** The latest rights declaration, the terms version a new one is made under, and the uses still undeclared. */
+  rights: {
+    declaration: RightsDeclarationView | null;
+    termsVersion: string;
+    missingUses: RightsUse[];
+  };
 }
 
 export type DraftRow = typeof drafts.$inferSelect;
@@ -76,15 +89,22 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     .where(eq(jobs.draftId, draft.id))
     .orderBy(desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
+  const config = JSON.parse(draft.configJSON) as DraftConfig;
+  const declaration = await latestRightsDeclaration(c, draft.id);
   return {
     id: draft.id,
     publisher,
     state: draft.state,
     generation: draft.generation,
-    config: JSON.parse(draft.configJSON) as DraftConfig,
+    config,
     createdAt: new Date(draft.createdAt).toISOString(),
     updatedAt: new Date(draft.updatedAt).toISOString(),
     latestJob: job ?? null,
+    rights: {
+      declaration,
+      termsVersion: termsVersionOf(c),
+      missingUses: missingRightsUses(declaration, config.rights),
+    },
   };
 }
 

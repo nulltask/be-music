@@ -3,6 +3,8 @@
 @import 'tailwindcss' source(none);
 @source './';
 @source '../../app-dashboard/src';
+@source '../../app-registry/src';
+@source '../../app-registry/client';
 @import 'basecoat-css';
 @import './skeleton.css';
 
