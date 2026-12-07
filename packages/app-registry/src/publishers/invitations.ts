@@ -1,7 +1,8 @@
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditStatement } from '../audit.ts';
+import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import {
   artists,
@@ -178,40 +179,47 @@ export async function acceptInvitation(
   }
   const now = c.get('deps').now();
   if (invitation.expiresAt <= now) throw new Problem(409, 'invitation-expired', 'The invitation has expired.');
-  const [accepted] = await db.batch([
-    db
-      .update(organizationInvitations)
-      .set({ status: 'accepted' })
-      .where(
-        and(
-          eq(organizationInvitations.id, invitationId),
-          eq(organizationInvitations.status, 'pending'),
-          gt(organizationInvitations.expiresAt, now),
+  // The audit event follows the acceptance directly, so `changes()` is the acceptance's: a lost race records nothing.
+  const [accepted] = await c.env.DB.batch([
+    toStatement(
+      c,
+      db
+        .update(organizationInvitations)
+        .set({ status: 'accepted' })
+        .where(
+          and(
+            eq(organizationInvitations.id, invitationId),
+            eq(organizationInvitations.status, 'pending'),
+            gt(organizationInvitations.expiresAt, now),
+          ),
         ),
-      ),
-    db
-      .insert(organizationMembers)
-      .select(
-        db
-          .select({
-            organizationId: organizationInvitations.organizationId,
-            accountSub: organizationInvitations.inviteeAccountSub,
-            role: organizationInvitations.role,
-            joinedAt: sql<number>`${now}`.as('joined_at'),
-          })
-          .from(organizationInvitations)
-          .where(and(eq(organizationInvitations.id, invitationId), eq(organizationInvitations.status, 'accepted'))),
-      )
-      .onConflictDoNothing(),
-    auditStatement(c, {
+    ),
+    auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: invitation.organizationId,
       action: 'organization.invitation.accept',
       targetId: invitationId,
       detail: { role: invitation.role },
     }),
+    toStatement(
+      c,
+      db
+        .insert(organizationMembers)
+        .select(
+          db
+            .select({
+              organizationId: organizationInvitations.organizationId,
+              accountSub: organizationInvitations.inviteeAccountSub,
+              role: organizationInvitations.role,
+              joinedAt: sql<number>`${now}`.as('joined_at'),
+            })
+            .from(organizationInvitations)
+            .where(and(eq(organizationInvitations.id, invitationId), eq(organizationInvitations.status, 'accepted'))),
+        )
+        .onConflictDoNothing(),
+    ),
   ]);
-  if (accepted.meta.changes === 0) {
+  if (accepted!.meta.changes === 0) {
     throw new Problem(409, 'conflict', 'The invitation is no longer pending.');
   }
   return { organizationId: invitation.organizationId, role: invitation.role };

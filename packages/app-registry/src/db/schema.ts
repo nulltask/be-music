@@ -127,3 +127,139 @@ export const auditEvents = sqliteTable(
   },
   (table) => [index('audit_events_target_idx').on(table.targetId, table.createdAt)],
 );
+
+/** A draft's states (docs/registry-spec.md section 8); this Worker moves it as far as UPLOADED. */
+export const DRAFT_STATES = [
+  'DRAFT',
+  'UPLOADING',
+  'UPLOADED',
+  'SCANNING',
+  'NEEDS_FIX',
+  'SCANNED',
+  'PREPARING',
+  'READY',
+  'FAILED',
+  'CANCELLED',
+  'PUBLISHED',
+  'YANKED',
+] as const;
+export type DraftState = (typeof DRAFT_STATES)[number];
+
+/**
+ * A registration in progress under one Publisher, fixed when it is created. `generation` advances with every edit, so
+ * a stale job or upload never moves a newer draft on. `distribution_id` stays empty for a new registration until it is
+ * first published.
+ */
+export const drafts = sqliteTable(
+  'drafts',
+  {
+    id: text('id').primaryKey(),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    distributionId: text('distribution_id'),
+    createdByAccountSub: text('created_by_account_sub').notNull(),
+    generation: integer('generation').notNull().default(1),
+    state: text('state', { enum: DRAFT_STATES }).notNull().default('DRAFT'),
+    configJSON: text('config_json').notNull().default('{}'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
+    check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
+    check('drafts_generation_check', sql`${table.generation} >= 1`),
+  ],
+);
+
+export const UPLOAD_SESSION_STATES = ['open', 'completed', 'aborted'] as const;
+export type UploadSessionState = (typeof UPLOAD_SESSION_STATES)[number];
+
+/** One file of a draft, uploaded through an R2 multipart upload under a key the client never chooses. */
+export const uploadSessions = sqliteTable(
+  'upload_sessions',
+  {
+    id: text('id').primaryKey(),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    path: text('path').notNull(),
+    /** `packagePathCollisionKey(path)`: paths that differ only in case or normalization collide. */
+    pathKey: text('path_key').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    uploadId: text('upload_id').notNull(),
+    expectedSize: integer('expected_size').notNull(),
+    state: text('state', { enum: UPLOAD_SESSION_STATES }).notNull().default('open'),
+    createdByAccountSub: text('created_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (table) => [
+    index('upload_sessions_draft_idx').on(table.draftId, table.state),
+    index('upload_sessions_path_idx').on(table.draftId, table.pathKey),
+    index('upload_sessions_expiry_idx').on(table.state, table.expiresAt),
+    check('upload_sessions_state_check', sql`${table.state} in (${inList(UPLOAD_SESSION_STATES)})`),
+    check('upload_sessions_size_check', sql`${table.expectedSize} >= 0`),
+  ],
+);
+
+export const uploadParts = sqliteTable(
+  'upload_parts',
+  {
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => uploadSessions.id),
+    partNumber: integer('part_number').notNull(),
+    etag: text('etag').notNull(),
+    size: integer('size').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sessionId, table.partNumber] })],
+);
+
+/** The files a draft generation is made of, fixed when its inventory is committed. */
+export const uploadInventory = sqliteTable(
+  'upload_inventory',
+  {
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    generation: integer('generation').notNull(),
+    path: text('path').notNull(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => uploadSessions.id),
+    expectedSize: integer('expected_size').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.draftId, table.generation, table.path] })],
+);
+
+export const JOB_KINDS = ['scan', 'prepare'] as const;
+export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
+export type JobState = (typeof JOB_STATES)[number];
+
+/** Work on one draft generation; a job of an older generation can never move the draft. */
+export const jobs = sqliteTable(
+  'jobs',
+  {
+    id: text('id').primaryKey(),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    generation: integer('generation').notNull(),
+    kind: text('kind', { enum: JOB_KINDS }).notNull(),
+    state: text('state', { enum: JOB_STATES }).notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    workflowId: text('workflow_id'),
+    reportKey: text('report_key'),
+    progressJSON: text('progress_json').notNull().default('{}'),
+    leaseUntil: integer('lease_until'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('jobs_state_lease_idx').on(table.state, table.leaseUntil),
+    index('jobs_draft_idx').on(table.draftId, table.createdAt),
+    check('jobs_kind_check', sql`${table.kind} in (${inList(JOB_KINDS)})`),
+    check('jobs_state_check', sql`${table.state} in (${inList(JOB_STATES)})`),
+  ],
+);
