@@ -6,6 +6,7 @@ import {
   resolveCloudflareEnv,
   resolvePlacement,
   resolveServiceHosts,
+  resolveUserContentHost,
 } from './env.ts';
 
 describe('isLocalCloudflareCommand', () => {
@@ -127,5 +128,25 @@ describe('resolvePlacement', () => {
   it('refuses a value that is not a cloud region', () => {
     expect(() => resolvePlacement({ WORKER_PLACEMENT_REGION: 'ap-northeast-1' })).toThrow('WORKER_PLACEMENT_REGION');
     expect(() => resolvePlacement({ WORKER_PLACEMENT_REGION: 'smart' })).toThrow('WORKER_PLACEMENT_REGION');
+  });
+});
+
+describe('resolveUserContentHost', () => {
+  it('serves files on the domain, the preview under preview.', () => {
+    expect(resolveUserContentHost({ USER_CONTENT_DOMAIN: ' Files.Example ' }, false)).toBe('files.example');
+    expect(resolveUserContentHost({ USER_CONTENT_DOMAIN: 'files.example' }, true)).toBe('preview.files.example');
+  });
+
+  it('leaves the files on the Registry host when unset', () => {
+    expect(resolveUserContentHost({}, false)).toBeUndefined();
+  });
+
+  it('refuses the site domain, its subdomains and malformed names', () => {
+    const site = { SITE_DOMAIN: 'be-music.app' };
+    expect(() => resolveUserContentHost({ ...site, USER_CONTENT_DOMAIN: 'be-music.app' }, false)).toThrow(/apart/);
+    expect(() => resolveUserContentHost({ ...site, USER_CONTENT_DOMAIN: 'files.be-music.app' }, false)).toThrow(
+      /apart/,
+    );
+    expect(() => resolveUserContentHost({ USER_CONTENT_DOMAIN: 'https://x.example' }, false)).toThrow(/bare domain/);
   });
 });

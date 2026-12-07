@@ -1,4 +1,5 @@
 import { checkPackagePath, packagePathCollisionKey } from '@be-music/registry-schema';
+import { assertIntakeOpen } from '../operations/intake.ts';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditIfChangedStatement } from '../audit.ts';
@@ -124,6 +125,7 @@ export async function createUploadSession(
 ): Promise<UploadSessionView> {
   const { draft } = await loadDraftFor(c, actor, draftId);
   requireEditable(draft);
+  await assertIntakeOpen(c);
   const pathProblem = checkPackagePath(input.path);
   if (pathProblem !== undefined) {
     throw new Problem(422, 'invalid-request', 'The path cannot name a file in a package.', [

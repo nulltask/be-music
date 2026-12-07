@@ -1,0 +1,1 @@
+CREATE INDEX `drafts_creator_idx` ON `drafts` (`created_by_account_sub`,`created_at`);

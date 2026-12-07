@@ -6,12 +6,20 @@ import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
 import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
+import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
+import { createDeliveryRoutes } from './releases/delivery.ts';
+import { contentOriginOf } from './releases/publish.ts';
+import { rateLimit } from './http/rate-limit.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** The API and sign-in answer problems as JSON; the author pages answer them as pages. */
 const isPagePath = (path: string) =>
-  !path.startsWith('/v1/') && !path.startsWith('/api/') && !path.startsWith('/preview/');
+  !path.startsWith('/v1/') &&
+  !path.startsWith('/api/') &&
+  !path.startsWith('/preview/') &&
+  !path.startsWith('/releases/') &&
+  !path.startsWith('/bemuse/');
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -40,6 +48,17 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     c.set('db', openDatabase(c.env.DB));
     c.set('requestId', c.req.header('cf-ray') ?? crypto.randomUUID());
     c.set('actor', undefined);
+    await next();
+  });
+
+  // Published files have a host of their own where one is configured (docs/registry-spec.md section 9.1): it answers
+  // nothing else, and the Registry's host, whose cookies it never sees, does not serve them.
+  app.use('*', async (c, next) => {
+    const content = contentOriginOf(c.env);
+    const onContentHost = content !== '' && new URL(c.req.url).origin === content;
+    if (content !== '' && onContentHost !== c.req.path.startsWith('/releases/')) {
+      throw new Problem(404, 'not-found', 'No such resource.');
+    }
     await next();
   });
 
@@ -73,6 +92,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     await next();
   });
 
+  app.use('*', rateLimit);
+
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
   app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
   app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
@@ -89,6 +110,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     }),
   );
 
+  app.route('/', createDeliveryRoutes());
+  app.route('/', createBemuseCatalogRoutes());
   app.route('/v1', createV1API());
   app.route('/', createPages());
 

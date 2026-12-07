@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import type { Env } from '../env.ts';
+import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const post = (path: string, as: string, fields: Record<string, string>) =>
+  registry.request(path, { method: 'POST', as, body: new URLSearchParams(fields), redirect: 'manual' });
+
+const generationOn = (page: string) => /name="generation" value="(\d+)"/.exec(page)![1]!;
+
+describe('Difficulty table pages', () => {
+  test('create a table, add a release and charts by line, publish it and show its page', async () => {
+    const as = 'table-page';
+    const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title: 'Page Song' } } });
+    const release = (await (
+      await registry.request(`/v1/drafts/${draft.id}/publish`, {
+        method: 'POST',
+        as,
+        key: 'table-page-publish',
+        headers: { 'if-match': `"${draft.generation}"` },
+        json: { visibility: 'public' },
+      })
+    ).json()) as { id: string };
+
+    const created = await post('/tables', as, {
+      ownerPublisherId: draft.publisherId,
+      slug: 'page-table',
+      name: 'Page Table',
+      symbol: '◆',
+    });
+    expect(created.status).toBe(303);
+    const edit = created.headers.get('location')!;
+    const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    expect(await (await registry.request('/tables', { as })).text()).toContain(`href="/tables/${id}/edit"`);
+
+    let page = await (await registry.request(edit, { as })).text();
+    const added = await post(`/tables/${id}/release`, as, {
+      generation: generationOn(page),
+      releaseId: release.id,
+      level: '5',
+    });
+    expect(added.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
+    page = await (await registry.request(edit, { as })).text();
+    // The chart's own title and artist, with its hashes and the release.
+    expect(page).toMatch(new RegExp(`5\\t[0-9a-f]{32}\\t[0-9a-f]{64}\\tSong\\tAnn\\t\\t\\t\\t${release.id}`));
+
+    const tsv = /<textarea[^>]*name="entries"[^>]*>\n?([^<]*)<\/textarea/.exec(page)![1]!;
+    const refused = await post(`/tables/${id}/draft`, as, {
+      generation: generationOn(page),
+      name: 'Page Table',
+      symbol: '◆',
+      visibility: 'public',
+      entries: `${tsv}\n7\t${'f'.repeat(32)}\t\tOutside\t\thttp://example.com/`,
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('entries.1.url');
+
+    const saved = await post(`/tables/${id}/draft`, as, {
+      generation: generationOn(page),
+      name: 'Page Table',
+      symbol: '◆',
+      visibility: 'public',
+      levelOrder: '7 5',
+      entries: `${tsv}\n7\t${'f'.repeat(32)}\t\tOutside`,
+    });
+    expect(saved.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
+    page = await (await registry.request(edit, { as })).text();
+    const published = await post(`/tables/${id}/publish`, as, { generation: generationOn(page) });
+    expect(published.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
+
+    const table = await (await registry.request('/tables/page-table/')).text();
+    expect(table).toContain('<meta name="bmstable" content="header.json"');
+    expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));
+    expect(table).toContain('Outside');
+    expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
+  });
+});

@@ -1,0 +1,426 @@
+import * as v from 'valibot';
+import { newId, type Actor, type AppContext } from '../context.ts';
+import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
+import { publisherAllows, requirePublisher } from '../drafts/access.ts';
+import { notFound, Problem } from '../http/problem.ts';
+import { organizationSlugSchema } from '../publishers/organizations.ts';
+import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import {
+  courseDraftSchema,
+  courseFingerprints,
+  courseIssues,
+  courseSearchText,
+  emptyCourseDraft,
+  normalizeCourseDraft,
+  type CourseDraftDefinition,
+  type PublishedCourseDefinition,
+  type PublishedCourseStage,
+} from './definition.ts';
+import { resolveStageFingerprints } from './resolve.ts';
+
+export const courseCreateSchema = v.strictObject({
+  ownerPublisherId: v.pipe(v.string(), v.uuid()),
+  slug: organizationSlugSchema,
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+  kind: v.picklist(COURSE_KINDS),
+  visibility: v.optional(v.picklist(COURSE_VISIBILITIES)),
+});
+
+interface CourseRow {
+  id: string;
+  owner_publisher_id: string;
+  slug: string;
+  name: string;
+  kind: CourseKindName;
+  visibility: CourseDraftDefinition['visibility'];
+  state: CourseState;
+  current_revision_id: string | null;
+  next_revision: number;
+  created_at: number;
+  updated_at: number;
+  owner_kind: 'artist' | 'organization';
+  owner_slug: string;
+  owner_name: string;
+  owner_status: string;
+  revision: number | null;
+  course_fingerprint: string | null;
+  definition_json: string | null;
+  published_at: number | null;
+}
+
+export interface CourseRevisionView {
+  id: string;
+  revision: number;
+  courseFingerprint: string;
+  /** A NONSTOP course's fingerprint under the player's LR2 placement; the Course's own is `courseFingerprint`. */
+  lr2CourseFingerprint?: string;
+  definition: PublishedCourseDefinition;
+  publishedAt: string;
+}
+
+export interface CourseView {
+  id: string;
+  slug: string;
+  name: string;
+  kind: CourseKindName;
+  visibility: CourseDraftDefinition['visibility'];
+  state: CourseState;
+  owner: { id: string; kind: 'artist' | 'organization'; slug: string; name: string };
+  currentRevision: CourseRevisionView | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const COURSE_SELECT = `select c.*, p.kind as owner_kind, p.slug as owner_slug, p.display_name as owner_name,
+    p.status as owner_status, r.revision, r.course_fingerprint, r.definition_json, r.published_at
+  from courses c join publishers p on p.id = c.owner_publisher_id
+    left join course_revisions r on r.id = c.current_revision_id`;
+
+async function loadCourseRow(c: AppContext, courseId: string): Promise<CourseRow | undefined> {
+  return (await c.env.DB.prepare(`${COURSE_SELECT} where c.id = ?`).bind(courseId).first<CourseRow>()) ?? undefined;
+}
+
+/** Whether anyone may read the Course: published, by an active Publisher. */
+const isPubliclyReadable = (row: CourseRow) => row.state === 'published' && row.owner_status === 'active';
+
+function courseView(row: CourseRow): CourseView {
+  let currentRevision: CourseRevisionView | null = null;
+  if (row.current_revision_id !== null) {
+    const definition = JSON.parse(row.definition_json!) as PublishedCourseDefinition;
+    const { lr2 } = courseFingerprints(definition);
+    currentRevision = {
+      id: row.current_revision_id,
+      revision: row.revision!,
+      courseFingerprint: row.course_fingerprint!,
+      ...(lr2 === undefined ? {} : { lr2CourseFingerprint: lr2 }),
+      definition,
+      publishedAt: new Date(row.published_at!).toISOString(),
+    };
+  }
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind,
+    visibility: row.visibility,
+    state: row.state,
+    owner: { id: row.owner_publisher_id, kind: row.owner_kind, slug: row.owner_slug, name: row.owner_name },
+    currentRevision,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
+/**
+ * The Course, if the actor may `action` it (docs/registry-spec.md sections 3.4 and 3.7, as for Compilations): every
+ * member edits, owners, admins and the Artist publish and take down. 404 for a Course they cannot read, else 403.
+ */
+async function courseFor(c: AppContext, actor: Actor, courseId: string, action: 'author' | 'publish') {
+  const row = await loadCourseRow(c, courseId);
+  if (row === undefined) throw notFound('The Course');
+  if ((await publisherAllows(c, actor, row.owner_publisher_id, action)) !== undefined) return row;
+  if (!isPubliclyReadable(row) && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) === undefined) {
+    throw notFound('The Course');
+  }
+  throw new Problem(403, 'forbidden', 'You cannot change this Course.');
+}
+
+function auditStatement(
+  c: AppContext,
+  actor: Actor,
+  publisherId: string,
+  action: string,
+  targetId: string,
+  detail: Record<string, unknown>,
+  condition = '1',
+) {
+  return c.env.DB.prepare(
+    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
+  ).bind(
+    newId(c),
+    actor.sub,
+    publisherId,
+    action,
+    targetId,
+    c.get('requestId'),
+    c.get('deps').now(),
+    JSON.stringify(detail),
+  );
+}
+
+/** Creates a Course with a draft of no stages; nothing is public until its first revision. */
+export async function createCourse(
+  c: AppContext,
+  actor: Actor,
+  input: v.InferOutput<typeof courseCreateSchema>,
+): Promise<CourseView> {
+  const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
+  const id = newId(c);
+  const now = c.get('deps').now();
+  const draft = emptyCourseDraft(input.kind, input.name, input.visibility ?? 'public');
+  const DB = c.env.DB;
+  try {
+    await DB.batch([
+      DB.prepare(
+        `insert into courses (id, owner_publisher_id, slug, name, kind, visibility, state, current_revision_id,
+           next_revision, search_text, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, 'draft', null, 1, ?, ?, ?)`,
+      ).bind(
+        id,
+        publisher.id,
+        input.slug,
+        input.name,
+        input.kind,
+        draft.visibility,
+        courseSearchText(input.slug, input.name),
+        now,
+        now,
+      ),
+      DB.prepare(
+        `insert into course_drafts (course_id, generation, definition_json, updated_by_account_sub, updated_at)
+         values (?, 1, ?, ?, ?)`,
+      ).bind(id, JSON.stringify(draft), actor.sub, now),
+      auditStatement(c, actor, publisher.id, 'course.create', id, { slug: input.slug, kind: input.kind }),
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Course already uses this slug.');
+    throw error;
+  }
+  return courseView((await loadCourseRow(c, id))!);
+}
+
+/** A Course anyone may read, or that the actor may edit; 404 otherwise. */
+export async function loadCourse(c: AppContext, actor: Actor | null, courseId: string): Promise<CourseView> {
+  const row = await loadCourseRow(c, courseId);
+  const visible =
+    row !== undefined &&
+    (isPubliclyReadable(row) ||
+      (actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined));
+  if (!visible) throw notFound('The Course');
+  return courseView(row);
+}
+
+/** The latest revision of a Course anyone may read, for the exports and the public page; 404 otherwise. */
+export async function loadPublishedCourse(c: AppContext, courseId: string) {
+  const row = await loadCourseRow(c, courseId);
+  if (row === undefined || !isPubliclyReadable(row) || row.current_revision_id === null) throw notFound('The Course');
+  const view = courseView(row);
+  return { course: view, revision: view.currentRevision! };
+}
+
+/**
+ * A page of public, published Courses whose slug or name contains `q`, oldest first; `fingerprint` finds the Courses
+ * whose latest revision has that course fingerprint, as the Scoreboard ranks them.
+ */
+export async function searchCourses(c: AppContext, query: SearchQuery & { fingerprint?: string }) {
+  const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+  const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
+  const params: string[] = [];
+  const normalized = query.q === undefined ? '' : courseSearchText('', query.q).trim();
+  if (normalized !== '') {
+    conditions.push(`c.search_text like ? escape '\\'`);
+    params.push(containsPattern(normalized));
+  }
+  if (query.fingerprint !== undefined) {
+    conditions.push('r.course_fingerprint = ?');
+    params.push(query.fingerprint);
+  }
+  if (query.cursor !== undefined) {
+    conditions.push('c.id > ?');
+    params.push(query.cursor);
+  }
+  const rows = await c.env.DB.prepare(
+    `${COURSE_SELECT} where ${conditions.join(' and ')} order by c.id limit ${limit + 1}`,
+  )
+    .bind(...params)
+    .all<CourseRow>();
+  const items = rows.results.slice(0, limit);
+  return { items: items.map(courseView), nextCursor: rows.results.length > limit ? items.at(-1)!.id : null };
+}
+
+export interface CourseDraftView {
+  courseId: string;
+  generation: number;
+  definition: CourseDraftDefinition;
+  updatedAt: string;
+}
+
+async function readDraft(c: AppContext, courseId: string): Promise<CourseDraftView> {
+  const draft = await c.env.DB.prepare(
+    'select generation, definition_json, updated_at from course_drafts where course_id = ?',
+  )
+    .bind(courseId)
+    .first<{ generation: number; definition_json: string; updated_at: number }>();
+  if (draft === null) throw notFound('The Course draft');
+  return {
+    courseId,
+    generation: draft.generation,
+    definition: JSON.parse(draft.definition_json) as CourseDraftDefinition,
+    updatedAt: new Date(draft.updated_at).toISOString(),
+  };
+}
+
+/** The draft of a Course the actor may edit. */
+export async function loadCourseDraft(c: AppContext, actor: Actor, courseId: string): Promise<CourseDraftView> {
+  await courseFor(c, actor, courseId, 'author');
+  return readDraft(c, courseId);
+}
+
+const draftChanged = () =>
+  new Problem(409, 'generation-mismatch', 'The Course changed since you read it; read it again and retry.');
+
+/** A draft edit: any of the definition's fields, replaced whole. */
+export const courseDraftPatchSchema = v.partial(courseDraftSchema);
+export type CourseDraftPatch = v.InferOutput<typeof courseDraftPatchSchema>;
+
+/**
+ * Replaces fields of a Course's draft against the generation in `If-Match`. The update applies only if the draft is
+ * still at that generation, so of two edits racing only one applies.
+ */
+export async function updateCourseDraft(
+  c: AppContext,
+  actor: Actor,
+  courseId: string,
+  generation: number,
+  patch: CourseDraftPatch,
+): Promise<CourseDraftView> {
+  const row = await courseFor(c, actor, courseId, 'author');
+  const draft = await readDraft(c, courseId);
+  if (draft.generation !== generation) throw draftChanged();
+  const definition = normalizeCourseDraft({ ...draft.definition, ...patch });
+  const DB = c.env.DB;
+  const [updated] = await DB.batch([
+    DB.prepare(
+      `update course_drafts set generation = ?2 + 1, definition_json = ?3, updated_by_account_sub = ?4,
+         updated_at = ?5 where course_id = ?1 and generation = ?2`,
+    ).bind(courseId, generation, JSON.stringify(definition), actor.sub, c.get('deps').now()),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'course.draft.update',
+      courseId,
+      { generation: generation + 1, fields: Object.keys(patch) },
+      'changes() > 0',
+    ),
+  ]);
+  if (updated!.meta.changes === 0) throw draftChanged();
+  return readDraft(c, courseId);
+}
+
+/**
+ * Publishes the draft as the Course's next revision (section 3.7). Every stage's chart fingerprint must be found, in
+ * the Registry or the Scoreboard; otherwise the Course stays a draft (409 `chart-not-found`). One D1 batch inserts
+ * the revision only if the draft is still at the generation the author saw and the revision is still free.
+ */
+export async function publishCourse(
+  c: AppContext,
+  actor: Actor,
+  courseId: string,
+  generation: number,
+): Promise<CourseView> {
+  const row = await courseFor(c, actor, courseId, 'publish');
+  const draft = await readDraft(c, courseId);
+  if (draft.generation !== generation) throw draftChanged();
+  const issues = courseIssues(draft.definition);
+  if (issues.length > 0) {
+    throw new Problem(
+      409,
+      'invalid-course',
+      'The Course cannot be published as it is.',
+      issues.map((message) => ({ path: 'definition', message })),
+    );
+  }
+  const resolution = await resolveStageFingerprints(c.env, draft.definition.stages);
+  if (resolution.issues.length > 0) {
+    throw new Problem(
+      409,
+      'chart-not-found',
+      'Some stages name charts the Registry does not know yet.',
+      resolution.issues.map((message) => ({ path: 'definition', message })),
+    );
+  }
+  const { visibility, ...rest } = draft.definition;
+  const definition: PublishedCourseDefinition = {
+    ...rest,
+    stages: resolution.stages as PublishedCourseStage[],
+  };
+  const fingerprint = courseFingerprints(definition).intended;
+  const revisionId = newId(c);
+  const revision = row.next_revision;
+  const now = c.get('deps').now();
+  const DB = c.env.DB;
+  const published = `exists (select 1 from course_revisions where id = ?1)`;
+  const [inserted] = await DB.batch([
+    DB.prepare(
+      `insert into course_revisions (id, course_id, revision, course_fingerprint, definition_json,
+         published_by_account_sub, published_at)
+       select ?3, ?1, ?4, ?5, ?6, ?7, ?8
+       where exists (select 1 from course_drafts where course_id = ?1 and generation = ?2)
+         and exists (select 1 from courses where id = ?1 and next_revision = ?4)`,
+    ).bind(courseId, generation, revisionId, revision, fingerprint, JSON.stringify(definition), actor.sub, now),
+    DB.prepare(
+      `update courses set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
+         kind = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${published}`,
+    ).bind(
+      revisionId,
+      courseId,
+      revision,
+      definition.name,
+      definition.kind,
+      visibility,
+      courseSearchText(row.slug, definition.name),
+      now,
+    ),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'course.publish',
+      courseId,
+      { revisionId, revision, courseFingerprint: fingerprint },
+      'changes() > 0',
+    ),
+  ]);
+  if (inserted!.meta.changes === 0) throw draftChanged();
+  return courseView((await loadCourseRow(c, courseId))!);
+}
+
+/** Takes a published Course down; publishing a new revision brings it back. Taking it down twice changes nothing. */
+export async function yankCourse(c: AppContext, actor: Actor, courseId: string): Promise<CourseView> {
+  const row = await courseFor(c, actor, courseId, 'publish');
+  if (row.state !== 'published') return courseView(row);
+  const DB = c.env.DB;
+  await DB.batch([
+    DB.prepare(`update courses set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`).bind(
+      courseId,
+      c.get('deps').now(),
+    ),
+    auditStatement(c, actor, row.owner_publisher_id, 'course.yank', courseId, {}, 'changes() > 0'),
+  ]);
+  return courseView((await loadCourseRow(c, courseId))!);
+}
+
+/** The Courses of the Publishers the actor belongs to, newest first, for the author pages. */
+export async function listMyCourses(c: AppContext, actor: Actor): Promise<CourseView[]> {
+  const rows = await c.env.DB.prepare(
+    `${COURSE_SELECT} where p.status = 'active' and (
+       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
+       or exists (select 1 from organization_members m where m.organization_id = c.owner_publisher_id
+         and m.account_sub = ?1))
+     order by c.updated_at desc limit 200`,
+  )
+    .bind(actor.sub)
+    .all<CourseRow>();
+  return rows.results.map(courseView);
+}
+
+/** A Course by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */
+export async function loadCourseBySlug(c: AppContext, actor: Actor | null, slug: string) {
+  const row = await c.env.DB.prepare(`${COURSE_SELECT} where c.slug = ?`).bind(slug).first<CourseRow>();
+  const editable =
+    row !== null && actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined;
+  if (row === null || !(isPubliclyReadable(row) || editable)) throw notFound('The Course');
+  return { course: courseView(row), editable };
+}

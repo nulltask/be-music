@@ -1,0 +1,115 @@
+import { catalogTargetName, type CatalogContext } from '../catalogs/build.ts';
+import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
+import { notFound } from '../http/problem.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * What the subscription operations need: the bindings, a clock and the Registry's origin for catalog URLs. The API
+ * builds it from a request; the `RegistryLibrary` entrypoint from its bindings.
+ */
+export interface LibraryContext extends CatalogContext {
+  origin: string;
+}
+
+/** A subscription's target from the path, or `undefined` when the kind or ID is not one. */
+export function parseSubscriptionTarget(type: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
+  if (!(SUBSCRIPTION_KINDS as readonly string[]).includes(type) || !UUID.test(id)) return undefined;
+  return { kind: type as SubscriptionKind, id };
+}
+
+export interface SubscriptionView {
+  type: SubscriptionKind;
+  id: string;
+  /** The target's current name, or `null` once it can no longer be read (suspended, taken down). */
+  name: string | null;
+  catalogURL: string;
+  subscribedAt: string;
+}
+
+const catalogURL = (ctx: LibraryContext, kind: SubscriptionKind, id: string) =>
+  `${ctx.origin}/v1/catalogs/${kind}/${id}`;
+
+/**
+ * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Organization,
+ * a Track, or a published public Compilation. `undefined` for anything else.
+ */
+async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id: string): Promise<string | undefined> {
+  const name = await catalogTargetName(ctx, { kind, id });
+  if (name === undefined || kind !== 'compilation') return name;
+  const row = await ctx.env.DB.prepare(`select 1 from compilations where id = ? and visibility = 'public'`)
+    .bind(id)
+    .first();
+  return row === null ? undefined : name;
+}
+
+interface SubscriptionRow {
+  target_kind: SubscriptionKind;
+  target_id: string;
+  created_at: number;
+}
+
+function view(ctx: LibraryContext, row: SubscriptionRow, name: string | null): SubscriptionView {
+  return {
+    type: row.target_kind,
+    id: row.target_id,
+    name,
+    catalogURL: catalogURL(ctx, row.target_kind, row.target_id),
+    subscribedAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+/** The Account's subscriptions, oldest first, each with its target's current name (section 3.5). */
+export async function listSubscriptions(ctx: LibraryContext, accountSub: string): Promise<SubscriptionView[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select target_kind, target_id, created_at from subscriptions where account_sub = ?
+     order by created_at, target_kind, target_id`,
+  )
+    .bind(accountSub)
+    .all<SubscriptionRow>();
+  const views: SubscriptionView[] = [];
+  for (const row of rows.results) {
+    const name = await catalogTargetName(ctx, { kind: row.target_kind, id: row.target_id });
+    views.push(view(ctx, row, name ?? null));
+  }
+  return views;
+}
+
+/**
+ * Subscribes the Account to a target (section 3.5). Subscribing again returns the existing subscription; `created`
+ * tells the two apart. A target that does not exist or is not public is 404.
+ */
+export async function subscribe(
+  ctx: LibraryContext,
+  accountSub: string,
+  kind: SubscriptionKind,
+  id: string,
+): Promise<{ subscription: SubscriptionView; created: boolean }> {
+  const name = await subscribableName(ctx, kind, id);
+  if (name === undefined) throw notFound('The subscription target');
+  const DB = ctx.env.DB;
+  const inserted = await DB.prepare(
+    `insert or ignore into subscriptions (account_sub, target_kind, target_id, created_at) values (?, ?, ?, ?)`,
+  )
+    .bind(accountSub, kind, id, ctx.now())
+    .run();
+  const row = await DB.prepare(
+    `select target_kind, target_id, created_at from subscriptions
+     where account_sub = ? and target_kind = ? and target_id = ?`,
+  )
+    .bind(accountSub, kind, id)
+    .first<SubscriptionRow>();
+  return { subscription: view(ctx, row!, name), created: inserted.meta.changes > 0 };
+}
+
+/** Unsubscribes; unsubscribing from what one does not follow changes nothing. History and records stay. */
+export async function unsubscribe(
+  ctx: LibraryContext,
+  accountSub: string,
+  kind: SubscriptionKind,
+  id: string,
+): Promise<void> {
+  await ctx.env.DB.prepare('delete from subscriptions where account_sub = ? and target_kind = ? and target_id = ?')
+    .bind(accountSub, kind, id)
+    .run();
+}

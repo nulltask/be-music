@@ -1,4 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm';
+import { assertIntakeOpen } from '../operations/intake.ts';
 import { auditIfChangedStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { drafts, jobs, uploadSessions, type JobState } from '../db/schema.ts';
@@ -50,6 +51,7 @@ export async function commitInventory(
 ): Promise<{ draft: DraftView; job: JobView }> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   if (draft.generation !== expectedGeneration) throw generationMismatch();
+  await assertIntakeOpen(c);
   if (draft.state !== 'UPLOADING') {
     throw new Problem(409, 'invalid-state', `Only a draft that is uploading can commit its files, not ${draft.state}.`);
   }

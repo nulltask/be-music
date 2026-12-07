@@ -9,7 +9,12 @@ import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
+import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { grantControl } from './compilation-pages.ts';
+import { compilationText } from './compilation-text.ts';
+import { courseText } from './course-text.ts';
+import { tableText } from './table-text.ts';
 import { pageText, type PageText } from './text.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -64,6 +69,11 @@ export function draftsBody(
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
+      <p class="flex gap-4 text-sm">
+        <a href="/compilations">${compilationText(locale).compilations} →</a>
+        <a href="/courses">${courseText(locale).courses} →</a>
+        <a href="/tables">${tableText(locale).tables} →</a>
+      </p>
     </div>
     ${section(
       'new',
@@ -115,6 +125,10 @@ export interface DraftPageInput {
   report: ScanReport | null;
   /** The summary of the latest preparation of the current generation, once one succeeded. */
   prepared: PrepareSummary | null;
+  /** The Release the draft became, once published. */
+  release?: ReleaseView | null;
+  /** Whether every public Compilation may list the Release; `undefined` when the actor cannot manage that. */
+  publicGranted?: boolean;
   /** A message after a form was sent: saved, or the draft changed meanwhile. */
   notice?: 'saved' | 'stale';
 }
@@ -396,6 +410,63 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   );
 }
 
+/**
+ * Publishing a prepared draft, and the Release it became (docs/registry-spec.md section 3.1): the visibility to publish
+ * with, then the Release's revision, its manifest and a way to take it down.
+ */
+function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
+  const { draft, release } = input;
+  if (release !== undefined && release !== null) {
+    const state =
+      release.state === 'yanked'
+        ? t.publish.yanked(release.yankedAt === null ? '' : formatDate(release.yankedAt, locale))
+        : release.held
+          ? t.publish.held
+          : t.publish.published(release.revision, t.publish.visibilities[release.visibility]);
+    return section(
+      'publish',
+      t.publish.heading,
+      html`<p class="text-sm" role="status">${state}</p>
+        ${
+          release.state === 'yanked'
+            ? nothing
+            : html`<p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
+                ${
+                  input.publicGranted === undefined
+                    ? nothing
+                    : grantControl(locale, {
+                        draftId: draft.id,
+                        releaseId: release.id,
+                        publicGranted: input.publicGranted,
+                      })
+                }
+                <form method="post" action=${`/drafts/${draft.id}/take-down`}>
+                  <input type="hidden" name="releaseId" value=${release.id} />
+                  <button class="btn" data-variant="destructive" type="submit">${t.publish.takeDown}</button>
+                </form>`
+        }`,
+    );
+  }
+  if (draft.state !== 'READY' || input.prepared === null) return nothing;
+  return section(
+    'publish',
+    t.publish.heading,
+    html`<p class="text-muted-foreground text-sm">${t.publish.lead}</p>
+      <form class="flex flex-wrap items-end gap-2" method="post" action=${`/drafts/${draft.id}/publish`}>
+        <input type="hidden" name="generation" value=${String(draft.generation)} />
+        <label class="grid gap-1 text-sm"
+          >${t.publish.visibility}
+          <select class="select" name="visibility">
+            ${(['public', 'unlisted', 'private'] as const).map(
+              (visibility) => html`<option value=${visibility}>${t.publish.visibilities[visibility]}</option>`,
+            )}
+          </select></label
+        >
+        <button class="btn" type="submit">${t.publish.start}</button>
+      </form>`,
+  );
+}
+
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult {
   const t = pageText(locale);
@@ -417,7 +488,8 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
     </div>
     ${uploadSection(t, input)}
     ${section('scan', t.scan, html`${scanStatus(t, input)} ${report === null ? nothing : reportBody(t, report)}`)}
-    ${informationSection(t, draft)} ${rightsSection(t, locale, draft)} ${prepareSection(t, input)}`;
+    ${informationSection(t, draft)} ${rightsSection(t, locale, draft)} ${prepareSection(t, input)}
+    ${publishSection(t, locale, input)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

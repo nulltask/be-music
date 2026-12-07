@@ -1,0 +1,92 @@
+import type { Hono } from 'hono';
+import { currentActor, requireAccount, type AppEnv } from '../context.ts';
+import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
+import { readJSONBody } from '../http/body.ts';
+import { runIdempotent } from '../http/idempotency.ts';
+import { notFound, Problem } from '../http/problem.ts';
+import { parseSearchQuery } from '../publishers/publishers.ts';
+import { servedData } from '../tables/serve.ts';
+import {
+  createTable,
+  listTableRevisions,
+  loadTable,
+  loadTableDraft,
+  publishTable,
+  searchTables,
+  tableCreateSchema,
+  tableDraftPatchSchema,
+  updateTableDraft,
+  yankTable,
+} from '../tables/tables.ts';
+import { privateJSON, uuidParam } from './v1.ts';
+
+/** Difficulty tables (docs/registry-spec.md sections 3.7 and 7). */
+export function mountTableRoutes(v1: Hono<AppEnv>): void {
+  v1.get('/tables', async (c) => {
+    c.header('cache-control', 'public, max-age=60');
+    c.header('access-control-allow-origin', '*');
+    return c.json(await searchTables(c, parseSearchQuery(c.req.query())));
+  });
+
+  v1.post('/tables', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, tableCreateSchema);
+    return runIdempotent(c, actor, 'table.create', input, async () => ({
+      status: 201,
+      body: await createTable(c, actor, input),
+    }));
+  });
+
+  v1.get('/tables/:id', async (c) => {
+    // Another origin reads it without credentials (Be-Music Play's add link), so it sees only what anyone may.
+    c.header('access-control-allow-origin', '*');
+    return privateJSON(c, await loadTable(c, await currentActor(c), uuidParam(c, 'id')));
+  });
+
+  v1.get('/tables/:id/draft', async (c) => {
+    const draft = await loadTableDraft(c, await requireAccount(c), uuidParam(c, 'id'));
+    c.header('etag', draftETag(draft.generation));
+    return privateJSON(c, draft);
+  });
+
+  v1.patch('/tables/:id/draft', async (c) => {
+    const actor = await requireAccount(c);
+    const generation = requireIfMatch(c.req.header('if-match'));
+    const patch = await readJSONBody(c.req.raw, tableDraftPatchSchema);
+    const draft = await updateTableDraft(c, actor, uuidParam(c, 'id'), generation, patch);
+    c.header('etag', draftETag(draft.generation));
+    return privateJSON(c, draft);
+  });
+
+  v1.post('/tables/:id/publish', async (c) => {
+    const actor = await requireAccount(c);
+    const tableId = uuidParam(c, 'id');
+    const generation = requireIfMatch(c.req.header('if-match'));
+    return runIdempotent(c, actor, 'table.publish', { tableId, generation }, async () => ({
+      status: 201,
+      body: await publishTable(c, actor, tableId, generation),
+    }));
+  });
+
+  v1.post('/tables/:id/yank', async (c) => {
+    return privateJSON(c, await yankTable(c, await requireAccount(c), uuidParam(c, 'id')));
+  });
+
+  v1.get('/tables/:id/revisions', async (c) => {
+    return privateJSON(c, { items: await listTableRevisions(c, await currentActor(c), uuidParam(c, 'id')) });
+  });
+
+  v1.get('/tables/:id/revisions/:revision/data.json', async (c) => {
+    const revision = c.req.param('revision');
+    if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such revision.');
+    const tableId = uuidParam(c, 'id');
+    await loadTable(c, await currentActor(c), tableId);
+    const row = await c.env.DB.prepare(
+      'select data_key from difficulty_table_revisions where table_id = ? and revision = ?',
+    )
+      .bind(tableId, Number(revision))
+      .first<{ data_key: string }>();
+    if (row === null) throw notFound('The revision');
+    return privateJSON(c, await servedData(c, row.data_key));
+  });
+}

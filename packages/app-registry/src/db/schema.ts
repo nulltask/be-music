@@ -167,6 +167,7 @@ export const drafts = sqliteTable(
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
+    index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],
@@ -293,3 +294,569 @@ export const rightsDeclarations = sqliteTable(
     check('rights_declarations_role_check', sql`${table.role} in (${inList(RIGHTS_ROLES)})`),
   ],
 );
+
+/** The musical work a Distribution delivers (docs/registry-spec.md sections 4.1 and 8). */
+export const tracks = sqliteTable(
+  'tracks',
+  {
+    id: text('id').primaryKey(),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    title: text('title').notNull(),
+    artist: text('artist').notNull(),
+    genre: text('genre'),
+    /** Title, artist and genre, NFKC and lower-cased, for the partial-match search (section 8). */
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('tracks_publisher_idx').on(table.publisherId)],
+);
+
+/** The delivery unit of one BMS: its Releases count up from revision 1, never reusing a number. */
+export const distributions = sqliteTable(
+  'distributions',
+  {
+    id: text('id').primaryKey(),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.id),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    nextRevision: integer('next_revision').notNull().default(1),
+    /** The latest published Release; empty when it was taken down (section 8). */
+    currentReleaseId: text('current_release_id'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('distributions_publisher_idx').on(table.publisherId),
+    index('distributions_track_idx').on(table.trackId),
+    check('distributions_revision_check', sql`${table.nextRevision} >= 1`),
+  ],
+);
+
+/** A logical chart, kept across the revisions of its Distribution. */
+export const charts = sqliteTable('charts', {
+  id: text('id').primaryKey(),
+  trackId: text('track_id')
+    .notNull()
+    .references(() => tracks.id),
+  ownerPublisherId: text('owner_publisher_id')
+    .notNull()
+    .references(() => publishers.id),
+  logicalLabel: text('logical_label').notNull(),
+});
+
+/** One version of a chart file's bytes, with the hashes it is looked up by. */
+export const chartRevisions = sqliteTable(
+  'chart_revisions',
+  {
+    id: text('id').primaryKey(),
+    chartId: text('chart_id')
+      .notNull()
+      .references(() => charts.id),
+    sha256: text('sha256').notNull(),
+    md5: text('md5').notNull(),
+    chartFingerprint: text('chart_fingerprint').notNull(),
+    format: text('format').notNull(),
+    metadataJSON: text('metadata_json').notNull(),
+  },
+  (table) => [
+    uniqueIndex('chart_revisions_chart_sha256_idx').on(table.chartId, table.sha256),
+    index('chart_revisions_sha256_idx').on(table.sha256),
+    index('chart_revisions_md5_idx').on(table.md5),
+    index('chart_revisions_fingerprint_idx').on(table.chartFingerprint),
+  ],
+);
+
+export const RELEASE_STATES = ['published', 'yanked'] as const;
+export type ReleaseState = (typeof RELEASE_STATES)[number];
+
+/** Who may find a Release: everyone, those holding its link, or its Publisher only (section 3.3). */
+export const RELEASE_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
+export type ReleaseVisibility = (typeof RELEASE_VISIBILITIES)[number];
+
+/** A published, immutable version of a Distribution; its manifest lives in R2 under `manifest_key`. */
+export const releases = sqliteTable(
+  'releases',
+  {
+    id: text('id').primaryKey(),
+    distributionId: text('distribution_id')
+      .notNull()
+      .references(() => distributions.id),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    revision: integer('revision').notNull(),
+    manifestKey: text('manifest_key').notNull(),
+    manifestDigest: text('manifest_digest').notNull(),
+    /** The R2 prefix of the Bemuse export, when the Release has one. */
+    bemusePrefix: text('bemuse_prefix'),
+    state: text('state', { enum: RELEASE_STATES }).notNull().default('published'),
+    visibility: text('visibility', { enum: RELEASE_VISIBILITIES }).notNull(),
+    rightsJSON: text('rights_json').notNull(),
+    publishedAt: integer('published_at').notNull(),
+    yankedAt: integer('yanked_at'),
+    /** Set while a moderator holds the Release for review (a rights report): nothing serves or lists it meanwhile. */
+    heldAt: integer('held_at'),
+  },
+  (table) => [
+    uniqueIndex('releases_distribution_revision_idx').on(table.distributionId, table.revision),
+    index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
+    index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
+    check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),
+    check('releases_visibility_check', sql`${table.visibility} in (${inList(RELEASE_VISIBILITIES)})`),
+  ],
+);
+
+/** The chart revisions a Release delivers, and the path of each in its files. */
+export const releaseCharts = sqliteTable(
+  'release_charts',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    chartRevisionId: text('chart_revision_id')
+      .notNull()
+      .references(() => chartRevisions.id),
+    sourcePath: text('source_path').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.chartRevisionId] }),
+    index('release_charts_revision_idx').on(table.chartRevisionId),
+  ],
+);
+
+/** A content-addressed file in the artifacts bucket. */
+export const blobs = sqliteTable('blobs', {
+  sha256: text('sha256').primaryKey(),
+  size: integer('size').notNull(),
+  r2Key: text('r2_key').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** The blobs a Release may deliver: the Delivery Worker serves nothing else under its URLs (section 9.2). */
+export const releaseBlobs = sqliteTable(
+  'release_blobs',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    sha256: text('sha256')
+      .notNull()
+      .references(() => blobs.sha256),
+    role: text('role').notNull(),
+    mediaType: text('media_type').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.sha256, table.role] }),
+    index('release_blobs_sha256_idx').on(table.sha256),
+  ],
+);
+
+export const OUTBOX_STATUSES = ['pending', 'done', 'failed'] as const;
+
+/** Events to deliver after a publication change commits (catalog regeneration, cache purges). */
+export const outbox = sqliteTable(
+  'outbox',
+  {
+    id: text('id').primaryKey(),
+    eventType: text('event_type').notNull(),
+    payloadJSON: text('payload_json').notNull(),
+    status: text('status', { enum: OUTBOX_STATUSES }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('outbox_status_idx').on(table.status, table.nextAttemptAt),
+    check('outbox_status_check', sql`${table.status} in (${inList(OUTBOX_STATUSES)})`),
+  ],
+);
+
+export const REPORT_CATEGORIES = ['rights', 'abuse', 'malware', 'broken', 'other'] as const;
+export const REPORT_STATUSES = ['open', 'resolved', 'dismissed'] as const;
+
+/** A report about a Release; the reporter's text lives in R2 under `evidence_key`, never in D1 (section 10). */
+export const reports = sqliteTable(
+  'reports',
+  {
+    id: text('id').primaryKey(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    reporterSub: text('reporter_sub'),
+    category: text('category', { enum: REPORT_CATEGORIES }).notNull(),
+    status: text('status', { enum: REPORT_STATUSES }).notNull().default('open'),
+    evidenceKey: text('evidence_key').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('reports_status_idx').on(table.status, table.createdAt),
+    index('reports_release_idx').on(table.releaseId),
+    check('reports_category_check', sql`${table.category} in (${inList(REPORT_CATEGORIES)})`),
+    check('reports_status_check', sql`${table.status} in (${inList(REPORT_STATUSES)})`),
+  ],
+);
+
+/** What a catalog lists: a Publisher's or a Track's native catalog, or a Bemuse catalog (sections 3.6 and 6.2). */
+export const CATALOG_KINDS = [
+  'artist',
+  'organization',
+  'track',
+  'bemuse',
+  'bemuse-artist',
+  'bemuse-organization',
+  'compilation',
+  'bemuse-compilation',
+] as const;
+export type CatalogKind = (typeof CATALOG_KINDS)[number];
+
+/**
+ * The current generation of each catalog and the R2 snapshot of it, once built. A publication change advances the
+ * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The global Bemuse
+ * catalog has the empty `target_id`.
+ */
+export const catalogGenerations = sqliteTable(
+  'catalog_generations',
+  {
+    targetKind: text('target_kind', { enum: CATALOG_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    generation: integer('generation').notNull(),
+    snapshotKey: text('snapshot_key'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.targetKind, table.targetId] }),
+    check('catalog_generations_kind_check', sql`${table.targetKind} in (${inList(CATALOG_KINDS)})`),
+  ],
+);
+
+/** Who may see a Compilation: listed and searchable, or reachable only by its URL (section 3.4). */
+export const COMPILATION_VISIBILITIES = ['public', 'unlisted'] as const;
+export type CompilationVisibility = (typeof COMPILATION_VISIBILITIES)[number];
+
+/** A Compilation is a draft until its first Edition, and taken down by its Publisher. */
+export const COMPILATION_STATES = ['draft', 'published', 'yanked'] as const;
+export type CompilationState = (typeof COMPILATION_STATES)[number];
+
+/**
+ * A collection of Releases a Publisher owns (section 3.4). The row holds what its latest Edition published; edits wait
+ * in `compilation_drafts` until the next Edition. `next_revision` is the revision the next Edition takes.
+ */
+export const compilations = sqliteTable(
+  'compilations',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    visibility: text('visibility', { enum: COMPILATION_VISIBILITIES }).notNull(),
+    state: text('state', { enum: COMPILATION_STATES }).notNull().default('draft'),
+    currentEditionId: text('current_edition_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('compilations_owner_idx').on(table.ownerPublisherId),
+    check('compilations_visibility_check', sql`${table.visibility} in (${inList(COMPILATION_VISIBILITIES)})`),
+    check('compilations_state_check', sql`${table.state} in (${inList(COMPILATION_STATES)})`),
+  ],
+);
+
+/** A published, fixed version of a Compilation: its entries never change (section 3.4). */
+export const compilationEditions = sqliteTable(
+  'compilation_editions',
+  {
+    id: text('id').primaryKey(),
+    compilationId: text('compilation_id')
+      .notNull()
+      .references(() => compilations.id),
+    revision: integer('revision').notNull(),
+    title: text('title').notNull(),
+    /** The SHA-256 of the Edition's canonical entries, so a client can tell two Editions apart. */
+    digest: text('digest').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [uniqueIndex('compilation_editions_revision_idx').on(table.compilationId, table.revision)],
+);
+
+/** The Releases of an Edition in order, with the charts it selects (`null`: all of them). */
+export const compilationEntries = sqliteTable(
+  'compilation_entries',
+  {
+    editionId: text('edition_id')
+      .notNull()
+      .references(() => compilationEditions.id),
+    position: integer('position').notNull(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    selectedChartIdsJSON: text('selected_chart_ids_json'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.editionId, table.position] }),
+    uniqueIndex('compilation_entries_release_unique').on(table.editionId, table.releaseId),
+    index('compilation_entries_release_idx').on(table.releaseId),
+  ],
+);
+
+/** The edits waiting for the next Edition; `generation` advances on every edit (`If-Match`). */
+export const compilationDrafts = sqliteTable('compilation_drafts', {
+  compilationId: text('compilation_id')
+    .primaryKey()
+    .references(() => compilations.id),
+  generation: integer('generation').notNull(),
+  metadataJSON: text('metadata_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const compilationDraftEntries = sqliteTable(
+  'compilation_draft_entries',
+  {
+    compilationId: text('compilation_id')
+      .notNull()
+      .references(() => compilations.id),
+    position: integer('position').notNull(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    selectedChartIdsJSON: text('selected_chart_ids_json'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.compilationId, table.position] }),
+    uniqueIndex('compilation_draft_entries_release_unique').on(table.compilationId, table.releaseId),
+  ],
+);
+
+/** Permission scopes a distributor gives other Publishers' Compilations: all public ones, or one by ID. */
+export const COMPILATION_GRANT_SCOPES = ['public_compilations', 'specific_compilation'] as const;
+export type CompilationGrantScope = (typeof COMPILATION_GRANT_SCOPES)[number];
+
+/**
+ * A distributor's permission for other Publishers' Compilations to list a Release (section 3.4). Revoking keeps the
+ * row with `revoked_at`, and granting again clears it; the empty `compilation_id` is the scope of all public ones.
+ */
+export const releaseCompilationGrants = sqliteTable(
+  'release_compilation_grants',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    scope: text('scope', { enum: COMPILATION_GRANT_SCOPES }).notNull(),
+    compilationId: text('compilation_id').notNull(),
+    grantedByAccountSub: text('granted_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+    revokedAt: integer('revoked_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.scope, table.compilationId] }),
+    check('release_compilation_grants_scope_check', sql`${table.scope} in (${inList(COMPILATION_GRANT_SCOPES)})`),
+    check(
+      'release_compilation_grants_target_check',
+      sql`(${table.scope} = 'public_compilations') = (${table.compilationId} = '')`,
+    ),
+  ],
+);
+
+/** What an Account can subscribe to (section 3.5). */
+export const SUBSCRIPTION_KINDS = ['artist', 'organization', 'compilation', 'track'] as const;
+export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
+
+/** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */
+export const subscriptions = sqliteTable(
+  'subscriptions',
+  {
+    accountSub: text('account_sub').notNull(),
+    targetKind: text('target_kind', { enum: SUBSCRIPTION_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.accountSub, table.targetKind, table.targetId] }),
+    check('subscriptions_kind_check', sql`${table.targetKind} in (${inList(SUBSCRIPTION_KINDS)})`),
+  ],
+);
+
+/** How a Course is played (`CourseKind` of `@be-music/player-engine/course`); a dan certification is `grade`. */
+export const COURSE_KINDS = ['grade', 'expert', 'nonstop'] as const;
+export type CourseKindName = (typeof COURSE_KINDS)[number];
+
+/** Courses are listed and searched (`public`) or reached by link only (`unlisted`); a draft is private. */
+export const COURSE_VISIBILITIES = ['public', 'unlisted'] as const;
+export type CourseVisibility = (typeof COURSE_VISIBILITIES)[number];
+
+export const COURSE_STATES = ['draft', 'published', 'yanked'] as const;
+export type CourseState = (typeof COURSE_STATES)[number];
+
+/**
+ * Charts played in order, a Publisher owns (section 3.7). The row holds what its latest revision published; edits wait
+ * in `course_drafts`. `next_revision` is the revision the next publication takes.
+ */
+export const courses = sqliteTable(
+  'courses',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: COURSE_KINDS }).notNull(),
+    visibility: text('visibility', { enum: COURSE_VISIBILITIES }).notNull(),
+    state: text('state', { enum: COURSE_STATES }).notNull().default('draft'),
+    currentRevisionId: text('current_revision_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('courses_owner_idx').on(table.ownerPublisherId),
+    check('courses_kind_check', sql`${table.kind} in (${inList(COURSE_KINDS)})`),
+    check('courses_visibility_check', sql`${table.visibility} in (${inList(COURSE_VISIBILITIES)})`),
+    check('courses_state_check', sql`${table.state} in (${inList(COURSE_STATES)})`),
+  ],
+);
+
+/** A published, immutable version of a Course, with every stage's chart fingerprint and the course fingerprint. */
+export const courseRevisions = sqliteTable(
+  'course_revisions',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    revision: integer('revision').notNull(),
+    courseFingerprint: text('course_fingerprint').notNull(),
+    definitionJSON: text('definition_json').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('course_revisions_revision_idx').on(table.courseId, table.revision),
+    index('course_revisions_fingerprint_idx').on(table.courseFingerprint),
+  ],
+);
+
+/** The edits waiting for the next revision; `generation` advances on every edit (`If-Match`). */
+export const courseDrafts = sqliteTable('course_drafts', {
+  courseId: text('course_id')
+    .primaryKey()
+    .references(() => courses.id),
+  generation: integer('generation').notNull(),
+  definitionJSON: text('definition_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** Difficulty tables are listed and searched (`public`) or reached by URL only (`unlisted`); a draft is private. */
+export const TABLE_VISIBILITIES = ['public', 'unlisted'] as const;
+export type TableVisibility = (typeof TABLE_VISIBILITIES)[number];
+
+export const TABLE_STATES = ['draft', 'published', 'yanked'] as const;
+export type TableState = (typeof TABLE_STATES)[number];
+
+/**
+ * A difficulty table a Publisher owns (section 3.7): charts with levels, plus courses, served in the de facto table
+ * format under `/tables/{slug}/`. The row holds what its latest revision published; edits wait in its draft.
+ */
+export const difficultyTables = sqliteTable(
+  'difficulty_tables',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    symbol: text('symbol').notNull(),
+    visibility: text('visibility', { enum: TABLE_VISIBILITIES }).notNull(),
+    state: text('state', { enum: TABLE_STATES }).notNull().default('draft'),
+    currentRevisionId: text('current_revision_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('difficulty_tables_owner_idx').on(table.ownerPublisherId),
+    check('difficulty_tables_visibility_check', sql`${table.visibility} in (${inList(TABLE_VISIBILITIES)})`),
+    check('difficulty_tables_state_check', sql`${table.state} in (${inList(TABLE_STATES)})`),
+  ],
+);
+
+/** A publication of a table: its `header.json` and `data.json` in R2, kept so revisions can be compared. */
+export const difficultyTableRevisions = sqliteTable(
+  'difficulty_table_revisions',
+  {
+    id: text('id').primaryKey(),
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTables.id),
+    revision: integer('revision').notNull(),
+    headerKey: text('header_key').notNull(),
+    dataKey: text('data_key').notNull(),
+    /** The SHA-256 of the published header and data. */
+    digest: text('digest').notNull(),
+    entryCount: integer('entry_count').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [uniqueIndex('difficulty_table_revisions_revision_idx').on(table.tableId, table.revision)],
+);
+
+/** The table's edits waiting for the next revision: its name, symbol, level order and courses. */
+export const difficultyTableDrafts = sqliteTable('difficulty_table_drafts', {
+  tableId: text('table_id')
+    .primaryKey()
+    .references(() => difficultyTables.id),
+  generation: integer('generation').notNull(),
+  metadataJSON: text('metadata_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** The draft's charts in order. `md5` is required for existing tools; `release_id` links a Registry Release. */
+export const difficultyTableDraftEntries = sqliteTable(
+  'difficulty_table_draft_entries',
+  {
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTables.id),
+    position: integer('position').notNull(),
+    md5: text('md5').notNull(),
+    sha256: text('sha256'),
+    chartFingerprint: text('chart_fingerprint'),
+    level: text('level').notNull(),
+    title: text('title'),
+    artist: text('artist'),
+    url: text('url'),
+    urlDiff: text('url_diff'),
+    comment: text('comment'),
+    releaseId: text('release_id').references(() => releases.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tableId, table.position] }),
+    index('difficulty_table_draft_entries_release_idx').on(table.releaseId),
+  ],
+);
+
+/**
+ * Settings operators change while the Registry runs (docs/registry-spec.md section 9.3), one JSON value per key, so a
+ * change takes effect at once without a deploy. `intake` pauses new uploads and jobs.
+ */
+export const registrySettings = sqliteTable('registry_settings', {
+  key: text('key').primaryKey(),
+  valueJSON: text('value_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBySub: text('updated_by_sub').notNull(),
+});

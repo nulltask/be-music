@@ -1,6 +1,7 @@
 import { containerConverter, type Converter } from '../convert/converter.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
+import { readIntake } from '../operations/intake.ts';
 import { runPendingJobs, runQueuedJob } from './handlers.ts';
 import { JOBS_PER_RUN, sweepJobs, type JobRunner } from './runner.ts';
 
@@ -34,6 +35,8 @@ export function dispatchJob(c: AppContext, jobId: string): void {
  * The Cron sweep: due jobs start as Workflow instances where the Workflow is bound, otherwise run here in turn.
  */
 export async function sweepAndDispatch(env: Env, deps: RunnerDependencies): Promise<void> {
+  // Paused by an operator: queued jobs wait, running ones finish (section 9.3).
+  if ((await readIntake(env.DB)).paused) return;
   const runner = runnerOf(env, deps);
   const workflow = env.JOB_WORKFLOW;
   if (workflow === undefined) {

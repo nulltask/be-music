@@ -71,6 +71,9 @@ describe('Dashboard host', () => {
     expect(html).toContain('data-state="signed-out"');
     expect(html).toContain('href="/login"');
     expect(response.headers.get('content-security-policy')).toContain("img-src 'self'");
+    // Nobody is signed in, so there is no summary to read.
+    expect(html).not.toContain('data-registry-summary');
+    expect(html).not.toContain('/assets/dashboard.js');
   });
 
   test('welcomes a new account before showing the Dashboard', async () => {
@@ -96,6 +99,14 @@ describe('Dashboard host', () => {
     expect(html).toContain('href="/account"');
     expect(html).toContain('<form method="post" action="/sign-out">');
     expect(html).toMatch(/src="https:\/\/dashboard\.example\/profiles\/[a-z0-9_]+\/avatar\?v=g"/);
+    // The Registry card reads the summary of this account from the Registry, the only origin the page may call.
+    expect(html).toMatch(/data-account-id="[^"]+"/);
+    expect(html).toContain('<script type="module" src="/assets/dashboard.js"></script>');
+    expect(response.headers.get('content-security-policy')).toContain(
+      "script-src 'self'; connect-src https://registry.",
+    );
+    const script = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/dashboard.js`), env);
+    expect(script.headers.get('content-type')).toBe('text/javascript');
   });
 
   test('signs out through Better Auth only for a same-origin form', async () => {

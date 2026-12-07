@@ -68,6 +68,7 @@ import {
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -78,6 +79,7 @@ import {
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
 import { readRegistryReleaseFiles, releaseFingerprintMismatches } from './registry-releases.ts';
+import { fetchSubscriptions, libraryReleases, readCatalog } from './registry-library.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -181,6 +183,8 @@ export class LibraryService {
   private readonly bemuseSongs: BemuseSongExtrasRegistry;
   private readonly backgroundRefresh = new LibraryRefresh();
   private readonly displayedBemuseIndexes = new Map<string, BemuseLibraryIndex>();
+  /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
+  private readonly registryLibraryReleases = new Set<string>();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -317,6 +321,7 @@ export class LibraryService {
       if (mediaParams.releaseURL) await this.loadRegistryRelease(mediaParams.releaseURL);
       const startedAt = Date.now();
       await Promise.all([
+        this.refreshRegistryLibrary(),
         ...bemuseServers.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
             if (await this.loadBemuseServer(url, startedAt, signal)) await this.showStartupLibrary();
@@ -969,6 +974,72 @@ export class LibraryService {
       hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();
     }
+  }
+
+  /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
+  public refreshRegistryLibrary(): Promise<void> {
+    return this.runBackgroundRefresh(async (signal) => {
+      if (await this.loadRegistryLibrary(signal)) await this.showStartupLibrary();
+    });
+  }
+
+  /**
+   * The Library (docs/registry-spec.md §3.5): every catalog the Account subscribes to and every external catalog in the
+   * settings, each release once, loaded as `?release=` loads one, then the external manifests. A source that cannot be
+   * read leaves what it listed before; signed out, only the external sources load. Returns whether any release was
+   * added.
+   */
+  private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
+    const catalogs: { name: string; entries: Awaited<ReturnType<typeof readCatalog>>['entries'] }[] = [];
+    const subscriptions = await fetchSubscriptions();
+    for (const subscription of subscriptions.ok ? subscriptions.value : []) {
+      try {
+        const catalog = await readCatalog(subscription.catalogURL, fetch, signal);
+        catalogs.push({ name: subscription.name ?? catalog.target.name, entries: catalog.entries });
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${subscription.type} ${subscription.id} could not be read`, error);
+      }
+    }
+    const external = readStoredExternalSources();
+    const externalFetch = limitedFetch((url, init) => fetch(url, init));
+    for (const source of external.filter((item) => item.kind === 'catalog')) {
+      try {
+        const catalog = await readCatalog(source.url, externalFetch, signal);
+        catalogs.push({ name: catalog.target.name, entries: catalog.entries });
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
+      }
+    }
+    const files: BrowserDroppedFile[] = [];
+    for (const { entry, via } of libraryReleases(catalogs)) {
+      if (this.registryLibraryReleases.has(entry.releaseId)) continue;
+      try {
+        const release = await readRegistryReleaseFiles(entry.manifestURL, { signal });
+        files.push(...release.files);
+        this.registryLibraryReleases.add(entry.releaseId);
+        dropLog.info(`Library: ${entry.title} (${via.join(', ')})`);
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
+      }
+    }
+    for (const source of external.filter((item) => item.kind === 'manifest')) {
+      if (this.registryLibraryReleases.has(source.url)) continue;
+      try {
+        // The release's files come through the same fetcher, so only the manifest parser's size limit applies here.
+        const release = await readRegistryReleaseFiles(source.url, { signal });
+        files.push(...release.files);
+        this.registryLibraryReleases.add(source.url);
+      } catch (error) {
+        signal.throwIfAborted();
+        dropLog.warn(`Library: ${source.url} could not be read`, error);
+      }
+    }
+    if (files.length === 0) return false;
+    await this.loadCharts(files, {}, signal);
+    return true;
   }
 
   /**
