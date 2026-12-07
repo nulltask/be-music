@@ -16,7 +16,7 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
 5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
 6. スモークチェック（§2.3）を行います。
-7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには R2、Workflows、Containers の編集権限も付けます。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
+7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには Workers R2 Storage と Workers Containers の編集権限も付けます。Workflows に専用の権限はなく、Workers スクリプトの編集権限でデプロイします。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
 
 ## 2. デプロイ
 
