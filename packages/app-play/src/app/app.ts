@@ -1,6 +1,6 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
-import { parseLibraryAddURL } from '../services/registry-library.ts';
+import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
 import { readStoredCourseTableURLs } from '../course-table-import.ts';
 import type { CourseDefinition } from '@be-music/player-engine/course';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
@@ -712,6 +712,7 @@ export class PlayApp {
       activeBeatorajaPlay: () => this.beatoraja.activeBeatorajaPlay,
       beatorajaSkinConfig: (entryPath, header) => this.beatoraja.beatorajaSkinConfig(entryPath, header),
       setStatus: (text) => this.status.set(text),
+      openLibraryAdd: (request) => this.openLibraryAdd(request),
       reusePreviousArrangement: () => this.playOptions.reusePreviousArrangement(this.guiState.judgeRuleset),
       clearArrangement: () => this.playOptions.clearArrangement(),
       setPlayOptions: (changes) => this.setPlayOptions(changes),
@@ -874,23 +875,24 @@ export class PlayApp {
     void this.library.autoLoad(window.location.href, initialSelectReady);
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
-    if (libraryAdd !== undefined) {
-      const maker = this.courseMaker.maker;
-      const sameCourse = (a: CourseDefinition, b: CourseDefinition) =>
-        a.name === b.name &&
-        a.kind === b.kind &&
-        a.stages.length === b.stages.length &&
-        a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
-      void initialSelectReady.then(() =>
-        openLibraryAddDialog(libraryAdd, {
-          subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
-          addCourse: (course) => maker.addCourse(course) !== undefined,
-          hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
-          addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
-          hasTable: (url) => readStoredCourseTableURLs().includes(url),
-        }),
-      );
-    }
+    if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
+  }
+
+  /** Asks whether to follow or add a Registry target: an add link, or a Registry URL entered in Options. */
+  private openLibraryAdd(request: LibraryAddRequest): void {
+    const maker = this.courseMaker.maker;
+    const sameCourse = (a: CourseDefinition, b: CourseDefinition) =>
+      a.name === b.name &&
+      a.kind === b.kind &&
+      a.stages.length === b.stages.length &&
+      a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
+    openLibraryAddDialog(request, {
+      subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
+      addCourse: (course) => maker.addCourse(course) !== undefined,
+      hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
+      addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
+      hasTable: (url) => readStoredCourseTableURLs().includes(url),
+    });
   }
 
   /**
