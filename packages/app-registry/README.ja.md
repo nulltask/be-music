@@ -107,6 +107,22 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 
 D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。モデレーターのアカウント ID も、同じ方法で secret の `MODERATOR_SUBS` に並べます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
 
+## ローカル開発
+
+```bash
+cp .dev.vars.example .dev.vars
+pnpm db:migrate:local
+pnpm dev
+```
+
+`pnpm dev` はクライアントと Worker をビルドし、Registry を <http://localhost:8788> で配信します（`cf dev`）。D1、R2 のバケット、Workflows はローカルのもので、状態は `.cloudflare/state` に置かれます。最初からやり直すには、このディレクトリを消してマイグレーションを適用し直します。
+
+開発サーバーに Accounts は要りません。`.dev.vars` の `DEV_ACCOUNT_SUB` を設定すると、ループバックのホストへのリクエストはすべてそのアカウントでサインインした扱いになり、「Local developer」という Artist が付きます。`MODERATOR_SUBS` に同じ ID を入れるとモデレーターになり、`/admin` を開けます。`cloudflare.config.ts` がこの変数を宣言するのは `cf dev` のときだけなので、デプロイした Worker には渡りません。
+
+- release の準備は変換用のコンテナで音声を変換するので、Docker を起動しておく必要があります。
+- 1 時間ごとの cron は自動では動きません。`curl "http://localhost:8788/cdn-cgi/handler/scheduled"` で実行します。
+- 公開したファイルは、`REGISTRY_USERCONTENT_HOST` のないデプロイと同じく、Registry 自身のホストから配信されます。
+
 ## データベース
 
 `pnpm db:generate` は `src/db/schema.ts` からマイグレーションを書き出します。`pnpm db:migrate:local`、`db:migrate:preview`、`db:migrate:production` で適用します。

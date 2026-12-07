@@ -6,8 +6,8 @@ describe('checkManifestURL', () => {
     'files/a.ogg',
     '../x/y.json',
     '/releases/x',
-    'HTTPS://files.be-music.app/a',
-    'https://files.be-music.app/a%20b?x=1#y',
+    'HTTPS://usercontent.be-music.app/a',
+    'https://usercontent.be-music.app/a%20b?x=1#y',
   ])('accepts %j', (url) => {
     expect(checkManifestURL(url)).toBeUndefined();
   });

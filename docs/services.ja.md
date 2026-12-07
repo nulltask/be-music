@@ -107,6 +107,11 @@ flowchart LR
   バージョンのプレビュー URL を切っており、カスタムドメインでだけ応答します。
 - **Web アプリのマニフェスト**は資格情報つき（`crossorigin="use-credentials"`）で取得するので、Access の下でも
   プレイヤーをインストールできます。
+- **公開のままにするホストが 1 つ**: プレビューの配信ホスト（`usercontent.preview.be-music.app`）には、Bypass の
+  ポリシーを持つ専用の Access アプリケーションを置きます。このホストに限って、ワイルドカードより優先されます。
+  ブラウザー以外のプレイヤーは公開されたファイルを匿名で読み、Access にサインインできないためです。このホストが
+  配信するのは、公開済みの release のファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
+  `USER_CONTENT_DOMAIN` がサイトのサブドメインのとき、`access-apply.ts` がこれを作ります。
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
@@ -189,10 +194,11 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 
 ## 4. ユーザーのファイル
 
-- ユーザーが Registry にアップロードしたファイル（BMS、音声、画像）は、`be-music.app` のサブドメインではなく、別の登録
-  ドメインから配信します。アップロードされた内容が、サービスの Cookie やページに届かないようにするためです。
-- 公開のファイルは、公開バケットから配信して構いません。非公開と限定公開のファイルは、期限の短い署名付き URL で配信
-  します。
+- ユーザーが Registry にアップロードしたファイル（BMS、音声、画像）は、ほかのものを配信しないホストから配信します。
+  公式の環境では `usercontent.be-music.app`、プレビューでは `usercontent.preview.be-music.app` です。サイトのサブドメインなので、
+  [ADR 0048](./adr/0048-user-content-subdomain.ja.md) の条件の下で認めます。スクリプトを実行しうるものを配信せず、
+  Cookie を発行せず、サービスの Cookie はホスト専用にします。インスタンスは別の登録ドメインを使うこともできます。
+- ファイルはすべて Registry の配信ハンドラーを通し、release の公開状態を確かめます。バケットは公開しません。
 - BMS は他人の楽曲を使うことが多いので、Registry はアップロードを受け付ける前に、利用規約、削除依頼の窓口、通報の仕組み
   を用意します。
 

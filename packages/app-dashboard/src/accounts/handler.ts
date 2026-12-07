@@ -2,6 +2,7 @@ import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } fr
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { createAuth, provisionClients, type Env } from './auth.ts';
+import { withHostOnlyCookies } from './cookies.ts';
 import { isLocale, localeFromCookie, localeSetCookie, resolveLocale } from '@be-music/service-web-theme';
 import { accountNotice, renderAccountPage, renderWelcomePage } from './page.ts';
 import { CLIENT_JS } from './client.generated.ts';
@@ -31,7 +32,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
   if (url.pathname === '/.well-known/oauth-authorization-server/api/auth')
     return oauthProviderAuthServerMetadata(auth)(request);
   if (url.pathname.startsWith('/api/auth/')) {
-    const response = await auth.handler(request);
+    const response = withHostOnlyCookies(await auth.handler(request));
     if (url.pathname === '/api/auth/passkey/verify-registration' && response.ok) {
       const session = await auth.api.getSession({ headers: request.headers });
       if (session) {

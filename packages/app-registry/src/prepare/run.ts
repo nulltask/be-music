@@ -3,6 +3,7 @@ import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
 import {
   failJobAttempt,
+  leaseKeeper,
   PermanentJobError,
   startJobOnDraft,
   systemAudit,
@@ -66,7 +67,9 @@ async function storeBlobs(runner: JobRunner, job: ClaimedJob, report: ScanReport
     .bind(job.draft_id, report.generation)
     .all<{ path: string; r2_key: string }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
+  const keepLease = leaseKeeper(runner, job);
   for (const file of report.files) {
+    await keepLease();
     if ((await ARTIFACTS.head(blobKey(file.sha256))) !== null) continue;
     const key = keys.get(file.path);
     const object = key === undefined ? null : await STAGING.get(key);
@@ -216,8 +219,8 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
   await DB.batch([
     DB.prepare(
       `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
-       where id = ?1 and state = 'running'`,
-    ).bind(job.id, key, JSON.stringify(summary), finished),
+       where id = ?1 and state = 'running' and attempts = ?5`,
+    ).bind(job.id, key, JSON.stringify(summary), finished, job.attempts),
     DB.prepare(
       `update drafts set state = 'READY', updated_at = ?3
        where id = ?1 and generation = ?2 and state = 'PREPARING' and changes() > 0`,

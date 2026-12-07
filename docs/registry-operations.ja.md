@@ -81,7 +81,7 @@ flowchart LR
 
 ## 4. 受け付けの停止
 
-停止すると、新しいアップロード、スキャン、準備を断り、待機中のジョブも始めません。動いているジョブは最後まで進み、閲覧、公開、取り下げはそのまま使えます。コストや変換 Container の様子がおかしいときは、まず停止してから調べます。
+停止すると、新しいアップロード、スキャン、準備、ジョブの再試行を断り、待機中のジョブも始めません。動いているジョブは最後まで進み、閲覧、公開、取り下げはそのまま使えます。コストや変換 Container の様子がおかしいときは、まず停止してから調べます。
 
 - **管理ページ**: `/admin` → 受け付け → 理由を入力（作者に表示されます）→「受け付けを停止」。「受け付けを再開」で戻します。
 - **API**: モデレーターとして `PUT /v1/admin/intake` に `{"paused": true, "reason": "…"}` を送ります。
@@ -90,19 +90,21 @@ flowchart LR
 
 ## 5. 制限
 
-| 制限                                 | 値                                   | 場所                                       |
-| ------------------------------------ | ------------------------------------ | ------------------------------------------ |
-| アップロードセッション               | Account ごとに毎分 300               | `cloudflare.config.ts` の `UPLOAD_LIMITER` |
-| 公開（すべての種類）                 | Account ごとに毎分 10                | `PUBLISH_LIMITER`                          |
-| 報告                                 | Account またはアドレスごとに毎分 5   | `REPORT_LIMITER`                           |
-| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120 | `SEARCH_LIMITER`                           |
-| 新しいドラフト                       | Account ごとに毎分 30                | `DRAFT_LIMITER`                            |
-| 新しいドラフト                       | Account ごとに 1 日 100              | `src/drafts/drafts.ts` の `DRAFT_QUOTA`    |
-| ジョブの再試行                       | Account ごとに毎分 10                | `RETRY_LIMITER`                            |
-| 同時に進める準備                     | Publisher ごとに 1（再試行を含む）   | `src/prepare/start.ts`                     |
-| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                            | `UPLOAD_LIMITS`、`src/scan/analyze.ts`     |
-| 終わっていないアップロード           | 開始から 24 時間で中止               | `abortExpiredUploads`（毎時）              |
-| 変換 Container                       | 4 インスタンス                       | `cloudflare.config.ts` の `maxInstances`   |
+| 制限                                 | 値                                                            | 場所                                       |
+| ------------------------------------ | ------------------------------------------------------------- | ------------------------------------------ |
+| アップロードセッション               | Account ごとに毎分 300                                        | `cloudflare.config.ts` の `UPLOAD_LIMITER` |
+| 公開（すべての種類）                 | Account ごとに毎分 10                                         | `PUBLISH_LIMITER`                          |
+| 報告                                 | Account またはアドレスごとに毎分 5                            | `REPORT_LIMITER`                           |
+| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                          | `SEARCH_LIMITER`                           |
+| 新しいドラフト                       | Account ごとに毎分 30                                         | `DRAFT_LIMITER`                            |
+| 新しいドラフト                       | Account ごとに 1 日 100                                       | `src/drafts/drafts.ts` の `DRAFT_QUOTA`    |
+| ジョブの再試行                       | Account ごとに毎分 10                                         | `RETRY_LIMITER`                            |
+| 同時に進める準備                     | Publisher ごとに 1（再試行を含む）                            | `src/prepare/start.ts`                     |
+| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                     | `UPLOAD_LIMITS`、`src/scan/analyze.ts`     |
+| 終わっていないアップロード           | 開始から 24 時間で中止                                        | `abortExpiredUploads`（毎時）              |
+| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除 | `discardStaleStaging`（毎時）              |
+| 冪等キー                             | リクエストから 24 時間で削除                                  | `purgeExpiredIdempotencyKeys`（毎時）      |
+| 変換 Container                       | 4 インスタンス                                                | `cloudflare.config.ts` の `maxInstances`   |
 
 Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。ドラフトは削除されないので、上限は開いているドラフトの数ではなく、直近 24 時間に Account が始めたドラフトの数で数えます。レート制限や Container 数の変更にはデプロイが必要です。
 
@@ -126,7 +128,7 @@ Cloudflare はレート制限を拠点ごとに数えるので、制限はおお
 ### 6.3 マルウェア、ドメインの警告
 
 1. リリースを取り下げ（§6.2）、続けてアップロードされそうなら受け付けを停止します。
-2. 該当するホスト（`files.be-music.app` か Registry のホスト）を Google Search Console（または警告を出したサービス）で確認します。
+2. 該当するホスト（`usercontent.be-music.app` か Registry のホスト）を Google Search Console（または警告を出したサービス）で確認します。
 3. 有害なものを配信しなくなってから、再審査を依頼します。
 
 ### 6.4 シークレットが漏れた

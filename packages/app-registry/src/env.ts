@@ -39,6 +39,11 @@ export interface Env {
   SEARCH_LIMITER?: RateLimit;
   DRAFT_LIMITER?: RateLimit;
   RETRY_LIMITER?: RateLimit;
+  /**
+   * Local development only (`.dev.vars`, never `cloudflare.config.ts`): the Account every request to a loopback host
+   * is signed in as, so the author pages work without Accounts running (`localDeveloper` in `src/auth.ts`).
+   */
+  DEV_ACCOUNT_SUB?: string;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }

@@ -1,14 +1,20 @@
-import { cloudflareAccountId, serviceHosts } from './env.ts';
+import { cloudflareAccountId, serviceHosts, userContentHost } from './env.ts';
 import {
   parseAllowedEmails,
   PREVIEW_ACCESS_APP_NAME,
   PREVIEW_ACCESS_POLICY_NAME,
+  PREVIEW_CONTENT_ACCESS_APP_NAME,
+  PREVIEW_CONTENT_ACCESS_POLICY_NAME,
   previewAccessApplication,
   previewAccessPolicy,
+  previewContentAccessApplication,
+  previewContentAccessHost,
+  previewContentAccessPolicy,
 } from './access.ts';
 
 /**
- * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts).
+ * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts), and
+ * opens the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site) to anyone.
  * Without `--apply` it only prints what it would send. Running it again updates the same policy and application.
  *
  * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
@@ -76,4 +82,19 @@ await upsert(
   apps.find((app) => app.name === PREVIEW_ACCESS_APP_NAME),
   previewAccessApplication(previewSite, policyId, github.id),
 );
+
+// The user content host under the preview site stays public: a more specific application with a bypass policy.
+const contentHost = previewContentAccessHost(previewSite, userContentHost(true));
+if (contentHost !== undefined) {
+  const contentPolicyId = await upsert(
+    '/policies',
+    policies.find((policy) => policy.name === PREVIEW_CONTENT_ACCESS_POLICY_NAME),
+    previewContentAccessPolicy(),
+  );
+  await upsert(
+    '/apps',
+    apps.find((app) => app.name === PREVIEW_CONTENT_ACCESS_APP_NAME),
+    previewContentAccessApplication(contentHost, contentPolicyId),
+  );
+}
 if (!apply) console.log('Nothing was changed. Run again with --apply to send it.');

@@ -12,6 +12,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@be-music/app-scoreboard", "run", "dev"],
       "port": 8787
+    },
+    {
+      "name": "app-registry",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@be-music/app-registry", "run", "dev"],
+      "port": 8788
     }
   ]
 }
