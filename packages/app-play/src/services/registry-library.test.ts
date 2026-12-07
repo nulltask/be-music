@@ -3,12 +3,15 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   catalogURLOf,
   deleteSubscription,
+  fetchRegistryCourse,
+  fetchRegistryTable,
   fetchSubscriptions,
   libraryAddPath,
   libraryReleases,
   parseLibraryAddURL,
   putSubscription,
   readCatalog,
+  registryCourseDefinition,
 } from './registry-library.ts';
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
@@ -46,6 +49,14 @@ describe('parseLibraryAddURL', () => {
   test('reads an add link and nothing else', () => {
     expect(parseLibraryAddURL(`https://play.example/library/add?type=compilation&id=${ID}`)).toEqual({
       type: 'compilation',
+      id: ID,
+    });
+    expect(parseLibraryAddURL(`https://play.example/library/add?type=course&id=${ID}`)).toEqual({
+      type: 'course',
+      id: ID,
+    });
+    expect(parseLibraryAddURL(`https://play.example/library/add?type=table&id=${ID}`)).toEqual({
+      type: 'table',
       id: ID,
     });
     expect(parseLibraryAddURL(`https://play.example/library/add?type=user&id=${ID}`)).toBeUndefined();
@@ -136,6 +147,94 @@ describe('libraryReleases', () => {
       ['Song 1', ['Ann']],
       ['Song 2', ['Ann', 'Pack']],
       ['Song 3', ['Pack']],
+    ]);
+  });
+});
+
+describe('Registry Courses and tables', () => {
+  const course = {
+    id: ID,
+    name: 'Dan 1',
+    currentRevision: {
+      revision: 1,
+      definition: {
+        name: 'Dan 1',
+        kind: 'grade',
+        keyMode: 7,
+        constraints: ['grade_mirror', 7],
+        trophies: [{ name: 'gold', missRate: 1, scoreRate: 90 }, { name: 'broken' }],
+        stages: [
+          { md5: 'a'.repeat(32), sha256: 'b'.repeat(64), title: 'One', artist: 'Ann' },
+          { md5: 'c'.repeat(32), chartFingerprint: 'x' },
+        ],
+      },
+    },
+  };
+
+  test('reads a published Course as one of My courses', () => {
+    expect(registryCourseDefinition(course)).toEqual({
+      name: 'Dan 1',
+      kind: 'grade',
+      keyMode: 7,
+      stages: [{ md5: 'a'.repeat(32), sha256: 'b'.repeat(64), title: 'One', artist: 'Ann' }, { md5: 'c'.repeat(32) }],
+      constraints: ['grade_mirror'],
+      trophies: [{ name: 'gold', missRate: 1, scoreRate: 90 }],
+      release: true,
+      source: { format: 'beatoraja-json' },
+    });
+    expect(registryCourseDefinition({ id: ID })).toBeUndefined();
+    expect(
+      registryCourseDefinition({ currentRevision: { definition: { kind: 'grade', stages: [] } } }),
+    ).toBeUndefined();
+    expect(
+      registryCourseDefinition({
+        currentRevision: { definition: { kind: 'nonstop', stages: [{ md5: 'a'.repeat(32) }] } },
+      }),
+    ).toMatchObject({ kind: 'nonstop', connections: [] });
+  });
+
+  test('fetch a Course and a table without credentials, saying why they failed', async () => {
+    const calls: string[] = [];
+    const answer =
+      (status: number, body: unknown = {}) =>
+      async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.credentials} ${url}`);
+        return json(body, status);
+      };
+    expect(await fetchRegistryCourse('https://registry.example', ID, answer(200, course))).toMatchObject({
+      ok: true,
+      value: { name: 'Dan 1' },
+    });
+    expect(await fetchRegistryCourse('https://registry.example', ID, answer(200, { id: ID }))).toEqual({
+      ok: false,
+      failure: 'not-found',
+    });
+    expect(await fetchRegistryCourse('https://registry.example', ID, answer(401))).toEqual({
+      ok: false,
+      failure: 'not-found',
+    });
+    expect(
+      await fetchRegistryTable(
+        'https://registry.example',
+        ID,
+        answer(200, { name: 'Insane', symbol: '★', tableURL: 'https://registry.example/tables/insane/' }),
+      ),
+    ).toEqual({ ok: true, value: { name: '★ Insane', tableURL: 'https://registry.example/tables/insane/' } });
+    expect(await fetchRegistryTable('https://registry.example', ID, answer(200, { name: 'Draft' }))).toEqual({
+      ok: false,
+      failure: 'not-found',
+    });
+    expect(
+      await fetchRegistryTable('https://registry.example', ID, async () => {
+        throw new TypeError('offline');
+      }),
+    ).toEqual({ ok: false, failure: 'unavailable' });
+    expect(calls).toEqual([
+      `omit https://registry.example/v1/courses/${ID}`,
+      `omit https://registry.example/v1/courses/${ID}`,
+      `omit https://registry.example/v1/courses/${ID}`,
+      `omit https://registry.example/v1/tables/${ID}`,
+      `omit https://registry.example/v1/tables/${ID}`,
     ]);
   });
 });

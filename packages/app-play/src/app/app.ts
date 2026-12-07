@@ -1,6 +1,8 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
 import { parseLibraryAddURL } from '../services/registry-library.ts';
+import { readStoredCourseTableURLs } from '../course-table-import.ts';
+import type { CourseDefinition } from '@be-music/player-engine/course';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
@@ -873,8 +875,20 @@ export class PlayApp {
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) {
+      const maker = this.courseMaker.maker;
+      const sameCourse = (a: CourseDefinition, b: CourseDefinition) =>
+        a.name === b.name &&
+        a.kind === b.kind &&
+        a.stages.length === b.stages.length &&
+        a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
       void initialSelectReady.then(() =>
-        openLibraryAddDialog(libraryAdd, () => void this.library.refreshRegistryLibrary()),
+        openLibraryAddDialog(libraryAdd, {
+          subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
+          addCourse: (course) => maker.addCourse(course) !== undefined,
+          hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
+          addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
+          hasTable: (url) => readStoredCourseTableURLs().includes(url),
+        }),
       );
     }
   }
