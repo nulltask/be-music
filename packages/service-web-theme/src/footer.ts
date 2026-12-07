@@ -31,7 +31,7 @@ export const SERVICE_FOOTER_COLUMNS_CLASS =
 
 export const SERVICE_COPYRIGHT = '© 2026 nulltask · MIT License';
 
-const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'donate'] as const;
+const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'registry', 'donate'] as const;
 
 export interface ServiceFooterInput {
   /** The service this page is. Omit it on Donate, which is not in the link row. */

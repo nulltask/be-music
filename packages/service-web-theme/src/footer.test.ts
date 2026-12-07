@@ -23,6 +23,8 @@ describe('serviceSite', () => {
     expect(serviceSite('play.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('scoreboard.be-music.app')).toBe('be-music.app');
     expect(serviceSite('donate.preview.be-music.app')).toBe('preview.be-music.app');
+    expect(serviceSite('registry.be-music.app')).toBe('be-music.app');
+    expect(serviceSite('registry.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('PLAY.be-music.app')).toBe('be-music.app');
   });
 
@@ -42,6 +44,7 @@ describe('serviceOrigins', () => {
       scoreboard: 'https://scoreboard.be-music.app/',
     });
     expect(serviceOrigins('scoreboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
+    expect(serviceOrigins('registry.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
     expect(serviceOrigins('localhost').dashboard).toBe('https://be-music.app/');
   });
 });

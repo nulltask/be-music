@@ -10,11 +10,14 @@ import {
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
+  PREVIEW_REGISTRY_ACCESS_APP_NAME,
+  previewRegistryAccessApplication,
 } from './access.ts';
 
 /**
  * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts), and
- * opens the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site) to anyone.
+ * opens to anyone the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site) and the
+ * paths of the preview Registry the player reads.
  * Without `--apply` it only prints what it would send. Running it again updates the same policy and application.
  *
  * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
@@ -83,18 +86,24 @@ await upsert(
   previewAccessApplication(previewSite, policyId, github.id),
 );
 
-// The user content host under the preview site stays public: a more specific application with a bypass policy.
+// Two parts of the preview stay public, each a more specific application with the same bypass policy: the user content
+// host, and the paths of the Registry the player reads from its own origin.
 const contentHost = previewContentAccessHost(previewSite, userContentHost(true));
+const bypassPolicyId = await upsert(
+  '/policies',
+  policies.find((policy) => policy.name === PREVIEW_CONTENT_ACCESS_POLICY_NAME),
+  previewContentAccessPolicy(),
+);
 if (contentHost !== undefined) {
-  const contentPolicyId = await upsert(
-    '/policies',
-    policies.find((policy) => policy.name === PREVIEW_CONTENT_ACCESS_POLICY_NAME),
-    previewContentAccessPolicy(),
-  );
   await upsert(
     '/apps',
     apps.find((app) => app.name === PREVIEW_CONTENT_ACCESS_APP_NAME),
-    previewContentAccessApplication(contentHost, contentPolicyId),
+    previewContentAccessApplication(contentHost, bypassPolicyId),
   );
 }
+await upsert(
+  '/apps',
+  apps.find((app) => app.name === PREVIEW_REGISTRY_ACCESS_APP_NAME),
+  previewRegistryAccessApplication(hosts.registry, bypassPolicyId),
+);
 if (!apply) console.log('Nothing was changed. Run again with --apply to send it.');
