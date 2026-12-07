@@ -95,6 +95,13 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 - `GET /v1/courses?q=&fingerprint=&cursor=` は、公開コースをスラッグと名前、またはコース fingerprint で検索し、`GET /v1/courses/:id` は 1 件を返します。`GET /v1/courses/:id/export?format=lr2crs|beatoraja` は、最新のリビジョンを Be-Music Play が読み戻せる形で書き出します。LR2 には全ステージの MD5 が必要で、beatoraja にはノンストップのコースがありません。`POST /v1/courses/:id/yank` はコースを取り下げます。
 - `/courses` はアカウントのコースの一覧と作成、`/courses/:id/edit` は編集と公開で、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポート、「Be-Music Play に追加」リンクを表示します。
 
+難易度表です（仕様の §3.7、§7）。
+
+- `POST /v1/tables` は、Publisher の下に名前と記号を持つ表を作ります。`GET`/`PATCH /v1/tables/:id/draft`（`If-Match` 付き）で、名前、記号、公開範囲、レベルの順序、ヘッダーに載せる公開済みのコース、譜面を編集します。譜面はまとめて置き換え、最大 2,000 件です。各譜面はレベルと MD5 を持ち、必要に応じて SHA-256、タイトル、アーティスト、本体と差分の HTTPS の URL、コメント、その譜面を配布する Registry の release の ID を持ちます。release は公開済みかつ公開範囲が公開で、そのハッシュの譜面を配布している必要があります。譜面には、Registry か Scoreboard が知っている譜面 fingerprint が付きます。編集は Organization のメンバー、公開は owner、admin、Artist が行います。
+- `POST /v1/tables/:id/publish` は、リビジョンの `header.json` と `data.json` を R2 に書き、リビジョンを記録します。URL のない release の譜面には、その曲のページへのリンクが付きます。`/tables/{slug}/` は最新のリビジョンを、サインインなしで CORS 付きで配信します。`<meta name="bmstable" content="header.json">` を持ち譜面をレベルごとに並べる HTML ページ、`header.json`（`name`、`symbol`、`data_url`、`level_order`、`course`）、`data.json` です。release が取り下げ、保留、限定公開、非公開になった譜面は、配信するデータからすぐ外れ、次の公開では受け付けません。
+- `GET /v1/tables?q=&cursor=` は公開されている表を検索し、`GET /v1/tables/:id` は 1 件を返します。`GET /v1/tables/:id/revisions` はすべての公開を一覧し、`…/revisions/:revision/data.json` は以前のリビジョンを返します。`POST /v1/tables/:id/yank` は表を取り下げます。
+- `/tables` はアカウントの表の一覧と作成です。`/tables/:id/edit` では、譜面をタブ区切りの行で編集し、release の譜面をすべて 1 つのレベルに追加し、表を公開し、リビジョンを確認できます。
+
 ## 準備
 
 D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。モデレーターのアカウント ID も、同じ方法で secret の `MODERATOR_SUBS` に並べます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
