@@ -55,6 +55,8 @@ export default defineConfig(({ mode }) => {
         ConverterContainer: exports.durableObject({ storage: 'sqlite', container: converter }),
         // One instance per job run (src/jobs/workflow.ts); the job keeps its attempts in D1.
         JobWorkflow: exports.workflow({ name: `registry-jobs${suffix}` }),
+        // Subscriptions for the Scoreboard, which signs players in on the player's origin (src/library/entrypoint.ts).
+        RegistryLibrary: exports.worker(),
       },
       // Every minute: jobs whose start after the request did not finish (src/jobs/dispatch.ts).
       triggers: [triggers.scheduled({ schedule: '* * * * *' })],
