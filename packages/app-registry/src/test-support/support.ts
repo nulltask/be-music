@@ -9,7 +9,7 @@ import { Problem } from '../http/problem.ts';
 const MIGRATIONS_DIR = join(import.meta.dirname, '../..', 'migrations');
 export const ORIGIN = 'http://localhost';
 
-/** A workerd-backed D1 database with every migration applied (test only). */
+/** A workerd-backed D1 database with every migration applied, and the staging R2 bucket (test only). */
 export async function startTestBindings(): Promise<{ env: Env; dispose: () => Promise<void> }> {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
@@ -17,9 +17,11 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
       script: 'export default {}',
       compatibilityDate: '2026-10-01',
       d1Databases: ['DB'],
+      r2Buckets: ['STAGING'],
     }),
   );
   const DB = (await mf.getD1Database('DB')) as unknown as D1Database;
+  const STAGING = (await mf.getR2Bucket('STAGING')) as unknown as R2Bucket;
   const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
   for (const file of files) {
     const text = await readFile(join(MIGRATIONS_DIR, file), 'utf8');
@@ -27,7 +29,7 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
       if (statement.trim().length > 0) await DB.prepare(statement).run();
     }
   }
-  return { env: { DB }, dispose: () => mf.dispose() };
+  return { env: { DB, STAGING }, dispose: () => mf.dispose() };
 }
 
 /**

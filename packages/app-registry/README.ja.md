@@ -17,7 +17,16 @@ Registry HTTP API v1 のうち publisher の部分です（仕様の §3.4 と �
 
 更新には、ゲストではないアカウントでのサインインが必要です。この API 向けの Accounts アクセストークンか、`Origin` が完全に一致する Registry のホスト専用セッションを使います。作成の POST には `Idempotency-Key` が必要です。エラーは `application/problem+json` で返します。更新はすべて監査イベントに記録します。
 
-draft、アップロード、scan、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
+draft とアップロードです（仕様の §5.1 と §8）。
+
+- `POST /v1/drafts`、`GET` / `PATCH /v1/drafts/:id`: そのアカウントが作者として使える Publisher（自分の Artist、または任意のロールで所属する Organization）の下の draft。曲の名前と権利を設定します。`PATCH` には draft の ETag（generation）を `If-Match` で送る必要があり、generation を 1 つ進めます。
+- `POST /v1/drafts/:id/uploads`、`GET /v1/drafts/:id/uploads`、`GET /v1/uploads/:id`: ファイルのパスごとに 1 つの R2 multipart upload。R2 のキーはサーバーが決めます。同じパスで送り直したファイルは前のファイルを置き換えます。大文字小文字や正規化だけが違うパスは拒否します。draft に入るのは最大 10,000 ファイル、合計 2 GiB で、1 ファイルは最大 512 MiB です。
+- `PUT /v1/uploads/:id/parts/:number`、`POST /v1/uploads/:id/complete`、`DELETE /v1/uploads/:id`: part はちょうど 16 MiB（最後だけ短い）で、順不同で送れ、失われたら送り直せます。アップロードは受け取った part の一覧を返すので、中断したアップロードは残りだけを送ります。期限は 24 時間です。完了時には、すべての part と保存されたサイズを確かめます。
+- `POST /v1/drafts/:id/inventory/commit`（`If-Match` 付き）は、その generation のファイルを確定して scan ジョブを登録します。`GET /v1/jobs/:id` でジョブを確認できます。
+
+draft の状態と generation は仕様の §8 に従います。その Publisher で作者として操作できないアカウントには、draft、アップロード、ジョブのいずれも 404 を返します。
+
+scan そのもの（ハッシュ、譜面の解析）、変換、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 

@@ -1,0 +1,5 @@
+---
+'@be-music/app-registry': minor
+---
+
+Add drafts and resumable uploads to the Registry Worker: a draft under a Publisher the Account may author for, settings edited against its generation with `If-Match`, per-file R2 multipart uploads in fixed 16 MiB parts that resume from the parts already sent, per-draft quotas, and an inventory commit that fixes a generation's files and queues its scan job.
