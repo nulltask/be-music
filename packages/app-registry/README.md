@@ -107,6 +107,22 @@ Difficulty tables (specification sections 3.7 and 7):
 
 Create the D1 databases (`cf d1 create registry`, `cf d1 create registry-preview`) and put their IDs in `REGISTRY_D1_PRODUCTION_ID` and `REGISTRY_D1_PREVIEW_ID` (`.env.cloudflare`). Create the R2 buckets `registry-staging`, `registry-artifacts` and their `-preview` counterparts, and set `SESSION_SECRET` with `cf secret put`. List the moderators' Account IDs in the secret `MODERATOR_SUBS` the same way. The Dashboard registers the `registry` OIDC client from `SERVICE_NAMES` (`scripts/cloudflare/env.ts`).
 
+## Local development
+
+```bash
+cp .dev.vars.example .dev.vars
+pnpm db:migrate:local
+pnpm dev
+```
+
+`pnpm dev` builds the client and the Worker and serves the Registry at <http://localhost:8788> (`cf dev`), on a local D1, local R2 buckets and local Workflows under `.cloudflare/state`. Delete that directory to start over, then apply the migrations again.
+
+The dev server needs no Accounts. `DEV_ACCOUNT_SUB` in `.dev.vars` signs every request to a loopback host in as that Account, with an Artist named "Local developer", and `MODERATOR_SUBS` makes it a moderator, so `/admin` opens. `cloudflare.config.ts` declares the variable only for `cf dev`: a deployed Worker never has it.
+
+- Preparing a release converts audio in the converter container, so it needs Docker running.
+- The hourly cron does not fire by itself. Run it with `curl "http://localhost:8788/cdn-cgi/handler/scheduled"`.
+- Published files are served from the Registry's own host, as in a deployment without `REGISTRY_USERCONTENT_HOST`.
+
 ## Database
 
 `pnpm db:generate` writes a migration from `src/db/schema.ts`. `pnpm db:migrate:local`, `db:migrate:preview` and `db:migrate:production` apply them.

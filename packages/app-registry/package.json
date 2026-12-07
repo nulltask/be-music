@@ -6,11 +6,11 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "pnpm run build:client && pnpm run build:worker && cf dev",
+    "dev": "pnpm run build:client && pnpm run build:worker && cf dev --port 8788",
     "deploy": "pnpm run build:client && pnpm run build:worker && cf deploy",
     "deploy:preview": "pnpm run build:client && pnpm run build:worker && cf deploy --mode preview",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID --local --persist-to .wrangler/state",
+    "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID --local --persist-to .cloudflare/state",
     "db:migrate:preview": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PREVIEW_ID",
     "db:migrate:production": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID",
     "clean": "rimraf .wrangler .cloudflare dist",
