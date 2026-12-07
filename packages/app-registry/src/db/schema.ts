@@ -167,6 +167,7 @@ export const drafts = sqliteTable(
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
+    index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],

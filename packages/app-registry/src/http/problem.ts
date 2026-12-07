@@ -42,6 +42,7 @@ export type ProblemCode =
   | 'rate-limited'
   | 'intake-paused'
   | 'too-many-jobs'
+  | 'draft-quota'
   | 'internal';
 
 export interface ProblemIssue {
