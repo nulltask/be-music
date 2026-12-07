@@ -7,7 +7,12 @@ import { generationMismatch, loadDraftFor, type DraftConfig } from '../drafts/dr
 import { jobView, type JobView } from '../drafts/inventory.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { assertIntakeOpen } from '../operations/intake.ts';
 import type { PrepareSummary } from './run.ts';
+
+/** A preparation of the Publisher's that is queued or running. */
+const PREPARING_FOR_PUBLISHER = `select 1 from jobs j join drafts d on d.id = j.draft_id
+  where d.publisher_id = ?4 and j.kind = 'prepare' and j.state in ('queued', 'running')`;
 
 /**
  * Queues the preparation of a scanned draft (docs/registry-spec.md section 5): SCANNED, or READY again after a
@@ -33,13 +38,16 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
   if (config.rights?.webPlayback !== true) {
     throw new Problem(409, 'rights-undeclared', 'Allow playing in the browser: a release without it plays nowhere.');
   }
+  await assertIntakeOpen(c);
   const now = c.get('deps').now();
   const jobId = newId(c);
+  // One preparation at a time per Publisher (section 9.3): checked in the update itself, so two starts cannot both pass.
   const [moved] = await c.env.DB.batch([
     c.env.DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
-       where id = ?1 and generation = ?2 and state in ('SCANNED', 'READY')`,
-    ).bind(draftId, generation, now),
+       where id = ?1 and generation = ?2 and state in ('SCANNED', 'READY')
+         and not exists (${PREPARING_FOR_PUBLISHER})`,
+    ).bind(draftId, generation, now, draft.publisherId),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: draft.publisherId,
@@ -52,7 +60,13 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
        select ?1, ?2, ?3, 'prepare', 'queued', 0, '{}', ?4, ?4 where changes() > 0`,
     ).bind(jobId, draftId, generation, now),
   ]);
-  if (moved!.meta.changes === 0) throw generationMismatch();
+  if (moved!.meta.changes === 0) {
+    const busy = await c.env.DB.prepare(PREPARING_FOR_PUBLISHER.replaceAll('?4', '?1')).bind(draft.publisherId).first();
+    if (busy !== null) {
+      throw new Problem(429, 'too-many-jobs', 'This publisher is preparing another draft; try again when it finishes.');
+    }
+    throw generationMismatch();
+  }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
 }
 

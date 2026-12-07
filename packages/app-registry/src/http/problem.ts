@@ -39,6 +39,9 @@ export type ProblemCode =
   | 'invalid-manifest'
   | 'catalog-changed'
   | 'entry-not-allowed'
+  | 'rate-limited'
+  | 'intake-paused'
+  | 'too-many-jobs'
   | 'internal';
 
 export interface ProblemIssue {
@@ -59,6 +62,7 @@ const TITLES: Record<number, string> = {
   416: 'Range Not Satisfiable',
   422: 'Unprocessable Content',
   428: 'Precondition Required',
+  429: 'Too Many Requests',
   500: 'Internal Server Error',
   503: 'Service Unavailable',
 };
@@ -89,7 +93,12 @@ export function problemResponse(problem: Problem, requestId: string): Response {
   };
   return new Response(JSON.stringify(body), {
     status: problem.status,
-    headers: { 'content-type': 'application/problem+json', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/problem+json',
+      'cache-control': 'no-store',
+      // The rate limits count per minute (src/http/rate-limit.ts).
+      ...(problem.code === 'rate-limited' ? { 'retry-after': '60' } : {}),
+    },
   });
 }
 
