@@ -3,6 +3,7 @@
 // (`/api/v0/library/subscriptions`), which forwards each call with the signed-in Account. A subscription names a
 // public catalog (BMS Library Catalog v1) the player pages through; each entry is a release manifest the library loads
 // as it loads `?release=` (`registry-releases.ts`): the charts now, every other file when a play opens it.
+import type { CourseDefinition, CourseKind } from '@be-music/player-engine/course';
 import { validateBMSLibraryCatalog, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
@@ -23,11 +24,23 @@ export const LIBRARY_SUBSCRIPTIONS_PATH = '/api/v0/library/subscriptions';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** What an add link asks for: `/library/add?type=…&id=…` (§3.5). */
+/** What an add link may add besides subscriptions: a Course, or a difficulty table (§3.7). */
+export const LIST_TYPES = ['course', 'table'] as const;
+export type ListType = (typeof LIST_TYPES)[number];
+
+/** What an add link asks for: `/library/add?type=…&id=…` (§3.5, §3.7). */
 export interface LibraryAddRequest {
-  type: SubscriptionType;
+  type: SubscriptionType | ListType;
   id: string;
 }
+
+/** A subscription the add link asks for. */
+export interface SubscriptionRequest extends LibraryAddRequest {
+  type: SubscriptionType;
+}
+
+export const isSubscriptionRequest = (request: LibraryAddRequest): request is SubscriptionRequest =>
+  (SUBSCRIPTION_TYPES as readonly string[]).includes(request.type);
 
 /** The add request of a page URL, or `undefined` when the page is not `/library/add` with a valid target. */
 export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined {
@@ -35,8 +48,9 @@ export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined 
   if (url.pathname !== '/library/add') return undefined;
   const type = url.searchParams.get('type') ?? '';
   const id = url.searchParams.get('id') ?? '';
-  if (!(SUBSCRIPTION_TYPES as readonly string[]).includes(type) || !UUID.test(id)) return undefined;
-  return { type: type as SubscriptionType, id };
+  const types: readonly string[] = [...SUBSCRIPTION_TYPES, ...LIST_TYPES];
+  if (!types.includes(type) || !UUID.test(id)) return undefined;
+  return { type: type as LibraryAddRequest['type'], id };
 }
 
 /** The add link of a target, as the Registry's public pages write it. */
@@ -81,7 +95,7 @@ export function fetchSubscriptions(doFetch: Fetch = fetch): Promise<LibraryAnswe
 
 /** Subscribes; subscribing again is harmless and returns the same subscription. */
 export function putSubscription(
-  request: LibraryAddRequest,
+  request: SubscriptionRequest,
   doFetch: Fetch = fetch,
 ): Promise<LibraryAnswer<LibrarySubscription>> {
   return call(
@@ -93,12 +107,12 @@ export function putSubscription(
 }
 
 /** Unsubscribes. History, records and charts reached through other subscriptions stay. */
-export function deleteSubscription(request: LibraryAddRequest, doFetch: Fetch = fetch): Promise<LibraryAnswer<null>> {
+export function deleteSubscription(request: SubscriptionRequest, doFetch: Fetch = fetch): Promise<LibraryAnswer<null>> {
   return call(doFetch, `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`, 'DELETE', async () => null);
 }
 
 /** The native catalog URL of a target on the Registry at `registryOrigin`. */
-export const catalogURLOf = (registryOrigin: string, request: LibraryAddRequest) =>
+export const catalogURLOf = (registryOrigin: string, request: SubscriptionRequest) =>
   new URL(`/v1/catalogs/${request.type}/${request.id}`, registryOrigin).href;
 
 /** Pages fetched at most per catalog: 200 entries a page, so up to 10,000 entries. */
@@ -168,4 +182,106 @@ export function libraryReleases(
     }
   }
   return [...byRelease.values()];
+}
+
+/** A published Registry Course as `GET /v1/courses/:id` answers it: the parts the player keeps. */
+interface RegistryCourseJSON {
+  name?: unknown;
+  currentRevision?: {
+    courseFingerprint?: unknown;
+    definition?: {
+      name?: unknown;
+      kind?: unknown;
+      stages?: { md5?: unknown; sha256?: unknown; title?: unknown; artist?: unknown }[];
+      constraints?: unknown;
+      trophies?: { name?: unknown; missRate?: unknown; scoreRate?: unknown }[];
+      keyMode?: unknown;
+      connections?: unknown;
+    };
+  } | null;
+}
+
+const KINDS: readonly CourseKind[] = ['grade', 'expert', 'nonstop'];
+const stringOf = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/**
+ * The course model of a published Registry Course (§3.7), fixed as the Registry published it (`release`), so its stages
+ * and constraints keep the course fingerprint the Scoreboard ranks. `undefined` for anything else.
+ */
+export function registryCourseDefinition(body: unknown): CourseDefinition | undefined {
+  const definition = (body as RegistryCourseJSON | null)?.currentRevision?.definition;
+  if (definition === undefined || !KINDS.includes(definition.kind as CourseKind) || !Array.isArray(definition.stages)) {
+    return undefined;
+  }
+  const stages = definition.stages.map((stage) => {
+    const md5 = stringOf(stage.md5);
+    const sha256 = stringOf(stage.sha256);
+    const title = stringOf(stage.title);
+    const artist = stringOf(stage.artist);
+    return {
+      ...(md5 === undefined ? {} : { md5 }),
+      ...(sha256 === undefined ? {} : { sha256 }),
+      ...(title === undefined ? {} : { title }),
+      ...(artist === undefined ? {} : { artist }),
+    };
+  });
+  if (stages.length === 0) return undefined;
+  const kind = definition.kind as CourseKind;
+  const course: CourseDefinition = {
+    name: stringOf(definition.name) ?? stringOf((body as RegistryCourseJSON).name) ?? '',
+    kind,
+    stages,
+    constraints: Array.isArray(definition.constraints)
+      ? (definition.constraints.filter((value) => typeof value === 'string') as CourseDefinition['constraints'])
+      : [],
+    trophies: (Array.isArray(definition.trophies) ? definition.trophies : []).flatMap((trophy) =>
+      typeof trophy.name === 'string' && typeof trophy.missRate === 'number' && typeof trophy.scoreRate === 'number'
+        ? [{ name: trophy.name, missRate: trophy.missRate, scoreRate: trophy.scoreRate }]
+        : [],
+    ),
+    release: true,
+    source: { format: 'beatoraja-json' },
+  };
+  if (typeof definition.keyMode === 'number') course.keyMode = definition.keyMode;
+  if (kind === 'nonstop') {
+    course.connections = (Array.isArray(definition.connections) ? definition.connections : []).filter(
+      (value) => typeof value === 'string',
+    ) as NonNullable<CourseDefinition['connections']>;
+  }
+  return course;
+}
+
+/** A published Registry Course by ID, read without credentials. */
+export async function fetchRegistryCourse(
+  registryOrigin: string,
+  id: string,
+  doFetch: Fetch = fetch,
+): Promise<LibraryAnswer<CourseDefinition>> {
+  try {
+    const response = await doFetch(new URL(`/v1/courses/${id}`, registryOrigin).href, { credentials: 'omit' });
+    if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
+    const course = registryCourseDefinition(await response.json());
+    return course === undefined ? { ok: false, failure: 'not-found' } : { ok: true, value: course };
+  } catch {
+    return { ok: false, failure: 'unavailable' };
+  }
+}
+
+/** A published Registry difficulty table by ID: its name and the URL the player imports. */
+export async function fetchRegistryTable(
+  registryOrigin: string,
+  id: string,
+  doFetch: Fetch = fetch,
+): Promise<LibraryAnswer<{ name: string; tableURL: string }>> {
+  try {
+    const response = await doFetch(new URL(`/v1/tables/${id}`, registryOrigin).href, { credentials: 'omit' });
+    if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
+    const body = (await response.json()) as { name?: unknown; symbol?: unknown; tableURL?: unknown };
+    const tableURL = stringOf(body.tableURL);
+    if (tableURL === undefined) return { ok: false, failure: 'not-found' };
+    const name = [stringOf(body.symbol), stringOf(body.name)].filter(Boolean).join(' ');
+    return { ok: true, value: { name, tableURL } };
+  } catch {
+    return { ok: false, failure: 'unavailable' };
+  }
 }
