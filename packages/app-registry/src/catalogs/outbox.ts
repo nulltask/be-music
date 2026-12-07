@@ -1,5 +1,6 @@
 import {
   advanceCatalogs,
+  catalogsOfCompilation,
   catalogsOfRelease,
   currentCatalog,
   type CatalogContext,
@@ -13,8 +14,15 @@ export const MAX_OUTBOX_ATTEMPTS = 8;
 /** How long a claimed event stays out of other runs' reach. */
 const CLAIM_MS = 5 * 60 * 1000;
 
-/** Publication changes that alter what catalogs list (docs/registry-spec.md section 8). */
-const RELEASE_EVENTS = new Set(['release.published', 'release.yanked', 'release.held', 'release.restored']);
+/** Publication and permission changes that alter what catalogs list (docs/registry-spec.md section 8). */
+const RELEASE_EVENTS = new Set([
+  'release.published',
+  'release.yanked',
+  'release.held',
+  'release.restored',
+  'release.grants-changed',
+]);
+const COMPILATION_EVENTS = new Set(['compilation.published', 'compilation.yanked']);
 
 /** The wait before retrying an event: 30 seconds, doubling each attempt. */
 export const outboxBackoffMs = (attempts: number) => 30_000 * 2 ** Math.max(0, attempts - 1);
@@ -60,6 +68,10 @@ export async function processOutbox(ctx: CatalogContext): Promise<number> {
 }
 
 async function handleEvent(ctx: CatalogContext, type: string, payload: Record<string, unknown>): Promise<void> {
+  if (COMPILATION_EVENTS.has(type) && typeof payload.compilationId === 'string') {
+    await refreshCatalogs(ctx, catalogsOfCompilation(payload.compilationId));
+    return;
+  }
   if (!RELEASE_EVENTS.has(type) || typeof payload.releaseId !== 'string') return;
   const targets = await catalogsOfRelease(ctx, payload.releaseId);
   await refreshCatalogs(ctx, targets);
