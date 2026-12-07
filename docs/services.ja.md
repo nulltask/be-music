@@ -247,6 +247,8 @@ Player は Service Worker を持つインストール可能な Web アプリで�
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（Google Fonts、各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 
+Registry のデプロイ、ロールバック、インシデント対応の手順は [Registry の運用](./registry-operations.ja.md)にあります。
+
 ## データの管理先
 
 公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Scoreboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
