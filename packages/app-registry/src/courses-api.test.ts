@@ -160,7 +160,9 @@ describe('Courses', () => {
     ).toBe(200);
     expect((await registry.request(`/v1/courses/${course.id}/export?format=lr2crs`)).status).toBe(404);
     expect((await publish('course-author', course.id)).status).toBe(201);
-    expect((await json(await registry.request(`/v1/courses/${course.id}`))).currentRevision.revision).toBe(2);
+    const read = await registry.request(`/v1/courses/${course.id}`);
+    expect(read.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await json(read)).currentRevision.revision).toBe(2);
   });
 
   test('refuses an edit against a stale generation and a dan certification without a grade constraint', async () => {

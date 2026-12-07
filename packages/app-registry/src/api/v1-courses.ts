@@ -50,7 +50,9 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
   });
 
   v1.get('/courses/:id', async (c) => {
-    // A draft is shown to its editors, so the answer depends on who asks.
+    // A draft is shown to its editors, so the answer depends on who asks. Another origin reads it without credentials
+    // (Be-Music Play's add link), so it sees only what anyone may.
+    c.header('access-control-allow-origin', '*');
     return privateJSON(c, await loadCourse(c, await currentActor(c), uuidParam(c, 'id')));
   });
 

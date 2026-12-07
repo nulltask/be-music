@@ -36,6 +36,25 @@ function maker(changes: CourseMakerChange[] = []): CourseMaker {
 }
 
 describe('CourseMaker', () => {
+  test('adds a course from elsewhere once, and only with every stage’s MD5', () => {
+    const changes: CourseMakerChange[] = [];
+    const courses = maker(changes);
+    const course: CourseDefinition = {
+      name: 'Registry Dan',
+      kind: 'grade',
+      stages: [{ md5: '1'.repeat(32), sha256: '2'.repeat(64), title: 'One' }],
+      constraints: ['grade', 'gauge_lr2'],
+      trophies: [],
+      release: true,
+      source: { format: 'beatoraja-json' },
+    };
+    expect(courses.addCourse(course)).toBe(course);
+    expect(courses.addCourse({ ...course, stages: [...course.stages] })).toBe(course);
+    expect(courses.addCourse({ ...course, name: 'No MD5', stages: [{ sha256: '2'.repeat(64) }] })).toBeUndefined();
+    expect(courses.courses).toEqual([course]);
+    expect(changes).toEqual(['courses']);
+  });
+
   test('makes a course from the songs decided, newest saved first', async () => {
     const changes: CourseMakerChange[] = [];
     const courses = maker(changes);
