@@ -34,6 +34,8 @@ export type ProblemCode =
   | 'accounts-unavailable'
   | 'release-taken-down'
   | 'artifact-missing'
+  | 'invalid-course'
+  | 'chart-not-found'
   | 'invalid-manifest'
   | 'catalog-changed'
   | 'entry-not-allowed'

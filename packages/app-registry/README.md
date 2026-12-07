@@ -86,7 +86,14 @@ Pages (specification sections 3.4 and 3.5):
 - `/compilations/:slug`, `/artists/:slug`, `/organizations/:slug` and `/tracks/:id` are public pages: what the subject publishes now, its catalog URLs, and an "Add to Be-Music Play" link to `https://play…/library/add?type=…&id=…`. The link only opens the player's confirmation.
 - A published release's draft page lets its owners allow or stop every public Compilation listing it.
 
-The player reaches an Account's subscriptions through the Scoreboard: the `RegistryLibrary` entrypoint (`src/library/entrypoint.ts`) offers the same subscription operations over a service binding, for the Account the Scoreboard has signed in. Accounts issues tokens for the Scoreboard only, so the player never calls the Registry API with the Account. Courses come later.
+The player reaches an Account's subscriptions through the Scoreboard: the `RegistryLibrary` entrypoint (`src/library/entrypoint.ts`) offers the same subscription operations over a service binding, for the Account the Scoreboard has signed in. Accounts issues tokens for the Scoreboard only, so the player never calls the Registry API with the Account.
+
+Courses and dan certifications (specification sections 3.7 and 7):
+
+- `POST /v1/courses` creates a Course (`grade`, `expert` or `nonstop`) under a Publisher with an empty draft. `GET`/`PATCH /v1/courses/:id/draft` (with `If-Match`) edit its name, visibility, stages (each an MD5 and/or SHA-256 with a title), constraints, trophies, key mode and NONSTOP connections. Members edit; owners, admins and the Artist publish and take down, as for Compilations.
+- `POST /v1/courses/:id/publish` finds every stage's chart fingerprint by hash: in the chart revisions of published, non-private Releases, then in the Scoreboard's file-hash aliases through the `SCOREBOARD` binding (its `ScoreboardCharts` entrypoint). A stage whose chart is not found, or whose hashes name different charts, keeps the Course a draft (409 `chart-not-found`), as does a dan certification without a lane-option constraint (409 `invalid-course`). Each publication is an immutable revision with the Scoreboard's course fingerprint (`bmcourse0:…`); a NONSTOP course also reports the fingerprint under the LR2 placement.
+- `GET /v1/courses?q=&fingerprint=&cursor=` searches public Courses by slug and name, or by course fingerprint; `GET /v1/courses/:id` returns one. `GET /v1/courses/:id/export?format=lr2crs|beatoraja` writes the latest revision as Be-Music Play reads it back. LR2 needs every stage's MD5, and beatoraja has no NONSTOP course. `POST /v1/courses/:id/yank` takes the Course down.
+- `/courses` lists and creates the Account's Courses, `/courses/:id/edit` edits and publishes one and shows what kept it a draft, and `/courses/:slug` is its public page with its stages, fingerprints, exports and an "Add to Be-Music Play" link.
 
 ## Setup
 

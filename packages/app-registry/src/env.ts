@@ -24,6 +24,11 @@ export interface Env {
   JOB_WORKFLOW?: Workflow<{ jobId: string }>;
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
   MODERATOR_SUBS?: string;
+  /**
+   * The Scoreboard's `ScoreboardCharts` entrypoint: the chart fingerprints of charts the Registry does not host, for
+   * Course stages (docs/registry-spec.md section 3.7). Without it only the Registry's own charts are found.
+   */
+  SCOREBOARD?: import('./courses/resolve.ts').ScoreboardChartsBinding;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }

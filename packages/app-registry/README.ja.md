@@ -86,7 +86,14 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 - `/compilations/:slug`、`/artists/:slug`、`/organizations/:slug`、`/tracks/:id` は公開ページです。いま公開しているもの、カタログの URL、`https://play…/library/add?type=…&id=…` への「Be-Music Play に追加」リンクを表示します。リンクはプレイヤーの確認画面を開くだけです。
 - 公開済みの release の draft ページでは、所有者がすべての公開 Compilation への掲載を許可したり、やめたりできます。
 
-プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。コースは後で追加します。
+プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。
+
+コースと段位認定です（仕様の §3.7、§7）。
+
+- `POST /v1/courses` は、Publisher の下に空の draft を持つコース（`grade`、`expert`、`nonstop`）を作ります。`GET`/`PATCH /v1/courses/:id/draft`（`If-Match` 付き）で、名前、公開範囲、ステージ（MD5 と SHA-256 の一方か両方と、タイトル）、制約、トロフィー、キー数、ノンストップのつなぎ方を編集します。Compilation と同じく、編集はメンバー、公開と取り下げは owner、admin、Artist が行います。
+- `POST /v1/courses/:id/publish` は、各ステージの譜面 fingerprint をハッシュで探します。まず公開済みで非公開でない release の chart revision を、次に `SCOREBOARD` binding（`ScoreboardCharts` エントリポイント）を通じて Scoreboard のファイルハッシュの別名を探します。譜面が見つからないステージや、ハッシュが別々の譜面を指すステージがあると、コースは draft のままです（409 `chart-not-found`）。レーンオプションの制約がない段位認定も同様です（409 `invalid-course`）。公開のたびに、Scoreboard と同じコース fingerprint（`bmcourse0:…`）を持つ変わらないリビジョンができます。ノンストップのコースは、LR2 の配置での fingerprint も返します。
+- `GET /v1/courses?q=&fingerprint=&cursor=` は、公開コースをスラッグと名前、またはコース fingerprint で検索し、`GET /v1/courses/:id` は 1 件を返します。`GET /v1/courses/:id/export?format=lr2crs|beatoraja` は、最新のリビジョンを Be-Music Play が読み戻せる形で書き出します。LR2 には全ステージの MD5 が必要で、beatoraja にはノンストップのコースがありません。`POST /v1/courses/:id/yank` はコースを取り下げます。
+- `/courses` はアカウントのコースの一覧と作成、`/courses/:id/edit` は編集と公開で、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポート、「Be-Music Play に追加」リンクを表示します。
 
 ## 準備
 
