@@ -50,7 +50,19 @@ scan です（仕様の §5.2）。
 - スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
 - フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
 
-scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。`native-web` は今も元の素材をそのまま渡します。ブラウザ向けの Opus、画像、動画、プレビューの変換は、仕様の §5.3 にあるずれと互換性のフィクスチャが揃ってから追加します。release は、実装順序（仕様の §12）の次の段階で追加します。
+scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。`native-web` は今も元の素材をそのまま渡します。ブラウザ向けの Opus、画像、動画、プレビューの変換は、仕様の §5.3 にあるずれと互換性のフィクスチャが揃ってから追加します。
+
+公開と release です（仕様の §4.6、§7、§8、§9.2）。
+
+- `POST /v1/drafts/:id/publish`（`If-Match`、`Idempotency-Key`、`public`・`unlisted`・`private` のいずれかの `visibility` が必要）は、READY の draft を release にします。Publisher の owner か admin が必要で、権利宣言が準備時の権利を今も満たしている必要があります。準備した manifest に release の ID、revision、日時を入れ、ファイルの URL を release 自身のパス（`/releases/:releaseId/…`）に移します。公開では、載せるファイルがすべて artifacts バケットにあることを確かめ、manifest を `releases/<id>/manifest.json` に書きます。そのうえで 1 つの D1 バッチを実行します。release の行は、draft がその generation のまま READY で、Distribution の次の revision が空いているときだけ挿入します。後続の文（曲、譜面とそのハッシュ、blob、Distribution の最新、draft、outbox、監査）は、その行があるときだけ実行します。
+- Publisher の `distributionId` を指定して作った draft は、その Distribution の次の revision として公開します。譜面の ID は、パスが同じもの、なければ中身が同じものから引き継ぎます。
+- `POST /v1/releases/:id/yank` は release を取り下げます。manifest とファイルは 410 を返し、別の release を公開するまで Distribution の最新はなくなります。
+- `GET /v1/distributions/:id` は最新の release と履歴を返します。`GET /v1/distributions/:id/releases/:revision/manifest` は変更されない manifest を、その digest を ETag にして返します。非公開の release は Publisher の作者にだけ見せます。
+- `GET /releases/:releaseId/files/:sha256` と `/releases/:releaseId/bemuse/…` は、公開された release のファイルを返します。返すのは manifest に載った blob だけで、HEAD、バイト範囲（206 と 416）、`If-None-Match`、CORS `*`、60 秒のキャッシュに対応します。release の状態はリクエストのたびに確かめます。`USER_CONTENT_DOMAIN`（`.env.cloudflare`）を設定すると、サービスとは別の登録可能ドメイン（`USER_CONTENT_ORIGIN`）で返します。そのホストはほかには何も返さず、Registry のホストはこれらを返さなくなります。本番では設定してください。設定しなければ Registry のホストが返します。
+- `GET /v1/charts/resolve?sha256=|md5=|fingerprint=` は、その譜面を配信する公開 release を新しい順にすべて返します。`GET /v1/tracks?q=&cursor=&limit=` は公開された曲を、タイトル、アーティスト、ジャンルの部分一致（NFKC、大文字小文字を区別しない）で検索します。カーソルは公開日時と release ID です。`GET /v1/tracks/:id` は公開された曲とその譜面を返します。
+- `POST /v1/reports` は、そのアカウントが見られる release について通報します。本文は R2 に保存し、D1 には参照だけを残します。
+
+カタログ、outbox の処理（カタログの再生成とキャッシュの purge）、運営による取り下げと通報への対応、Cache API、参照されなくなったオブジェクトの GC は次に追加します。作者向けのページからはまだ公開できないので、API を使ってください。
 
 ## 準備
 

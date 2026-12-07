@@ -1,0 +1,68 @@
+import { eq } from 'drizzle-orm';
+import * as v from 'valibot';
+import { newId, type Actor, type AppContext } from '../context.ts';
+import { distributions, REPORT_CATEGORIES, releases } from '../db/schema.ts';
+import { publisherAllows } from '../drafts/access.ts';
+import { notFound, Problem } from '../http/problem.ts';
+
+export const reportSchema = v.strictObject({
+  releaseId: v.pipe(v.string(), v.uuid()),
+  category: v.picklist(REPORT_CATEGORIES),
+  details: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
+  /** Where the operator can reach the reporter, for a rights holder writing on someone's behalf. */
+  contact: v.optional(v.pipe(v.string(), v.trim(), v.minLength(3), v.maxLength(254))),
+});
+export type ReportInput = v.InferOutput<typeof reportSchema>;
+
+/** The R2 key of a report's text: private, read only by the operator. */
+export const reportEvidenceKey = (reportId: string) => `reports/${reportId}.json`;
+
+/**
+ * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, malware or a broken
+ * release. The reporter's text goes to R2, D1 keeps only the reference; the report is open until the operator acts.
+ * A private Release can be reported only by those who can see it, so a report never reveals that one exists.
+ */
+export async function fileReport(c: AppContext, actor: Actor, input: ReportInput) {
+  const db = c.get('db');
+  const release = await db.query.releases.findFirst({ where: eq(releases.id, input.releaseId) });
+  const distribution =
+    release === undefined
+      ? undefined
+      : await db.query.distributions.findFirst({ where: eq(distributions.id, release.distributionId) });
+  if (release === undefined || distribution === undefined) throw notFound('The release');
+  if (
+    release.visibility === 'private' &&
+    (await publisherAllows(c, actor, distribution.publisherId, 'author')) === undefined
+  ) {
+    throw notFound('The release');
+  }
+  if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
+  const id = newId(c);
+  const now = c.get('deps').now();
+  const evidenceKey = reportEvidenceKey(id);
+  await c.env.ARTIFACTS.put(
+    evidenceKey,
+    JSON.stringify({ ...input, reporterSub: actor.sub, receivedAt: new Date(now).toISOString() }),
+    { httpMetadata: { contentType: 'application/json; charset=utf-8' } },
+  );
+  const DB = c.env.DB;
+  await DB.batch([
+    DB.prepare(
+      `insert into reports (id, release_id, reporter_sub, category, status, evidence_key, created_at)
+       values (?, ?, ?, ?, 'open', ?, ?)`,
+    ).bind(id, release.id, actor.sub, input.category, evidenceKey, now),
+    DB.prepare(
+      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+       values (?, ?, ?, 'report.file', ?, ?, ?, ?)`,
+    ).bind(
+      newId(c),
+      actor.sub,
+      distribution.publisherId,
+      id,
+      c.get('requestId'),
+      now,
+      JSON.stringify({ releaseId: release.id, category: input.category }),
+    ),
+  ]);
+  return { id, releaseId: release.id, category: input.category, status: 'open' as const };
+}

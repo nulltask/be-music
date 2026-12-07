@@ -5,6 +5,7 @@ import type { Actor, AppContext } from '../context.ts';
 import { drafts } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { base64URL } from '../publishers/invitations.ts';
+import { bemuseFileMediaType } from '../releases/delivery.ts';
 import { BEMUSE_SONG_URL, bemuseExportPrefix } from './bemuse-run.ts';
 import { blobKey } from './run.ts';
 import { latestPrepareJob, loadPrepared } from './start.ts';
@@ -149,26 +150,13 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
   });
 }
 
-const BEMUSE_MEDIA_TYPES: Record<string, string> = {
-  json: 'application/json; charset=utf-8',
-  bemuse: 'application/octet-stream',
-  bms: 'text/plain',
-  bme: 'text/plain',
-  bml: 'text/plain',
-};
-
 /**
  * A file of the preview's Bemuse export (`bemuse/bemuse-song.json`, the charts, `assets/…`), when the preparation made
  * one. Paths are checked before they name an R2 key: no `..`, no empty segment, a known file type.
  */
 export async function servePreviewBemuseFile(c: AppContext, token: string, path: string): Promise<Response> {
   const notFound = new Problem(404, 'not-found', 'No such file.');
-  const segments = path.split('/');
-  if (path.length > 1024 || segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
-    throw notFound;
-  }
-  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? '';
-  const mediaType = BEMUSE_MEDIA_TYPES[extension];
+  const mediaType = bemuseFileMediaType(path);
   if (mediaType === undefined) throw notFound;
   const preview = await livePreview(c, token);
   if (preview.manifest.distributions?.bemuse?.manifestURL !== BEMUSE_SONG_URL) throw notFound;

@@ -10,6 +10,11 @@ export interface Env {
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
+  /**
+   * The HTTPS origin that serves published files (docs/registry-spec.md section 4.6), routed to the delivery handler
+   * of this Worker. Unset, the Registry's own host serves them under `/releases/`.
+   */
+  USER_CONTENT_ORIGIN?: string;
   OIDC_CLIENT_ID?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;

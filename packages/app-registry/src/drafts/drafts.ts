@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
-import { drafts, jobs, type DraftState } from '../db/schema.ts';
+import { distributions, drafts, jobs, type DraftState } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
@@ -40,6 +40,8 @@ export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
 export const draftCreateSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
+  /** The Distribution a new Release of which the draft becomes; it must belong to the Publisher. */
+  distributionId: v.optional(v.pipe(v.string(), v.uuid())),
   config: v.optional(draftConfigSchema),
 });
 
@@ -49,6 +51,8 @@ export const FINAL_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['PUBLISHED',
 export interface DraftView {
   id: string;
   publisher: PublisherView;
+  /** The Distribution the draft publishes to: set for an update, and once a new registration is published. */
+  distributionId: string | null;
   state: DraftState;
   generation: number;
   config: DraftConfig;
@@ -94,6 +98,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
   return {
     id: draft.id,
     publisher,
+    distributionId: draft.distributionId,
     state: draft.state,
     generation: draft.generation,
     config,
@@ -118,12 +123,18 @@ export async function createDraft(
 ): Promise<DraftView> {
   const publisher = await requirePublisher(c, actor, input.publisherId, 'author');
   const db = c.get('db');
+  if (input.distributionId !== undefined) {
+    const distribution = await db.query.distributions.findFirst({
+      where: eq(distributions.id, input.distributionId),
+    });
+    if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
+  }
   const now = c.get('deps').now();
   const id = newId(c);
   const row: DraftRow = {
     id,
     publisherId: publisher.id,
-    distributionId: null,
+    distributionId: input.distributionId ?? null,
     createdByAccountSub: actor.sub,
     generation: 1,
     state: 'DRAFT',

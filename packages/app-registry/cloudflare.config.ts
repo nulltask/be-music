@@ -1,4 +1,10 @@
-import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
+import {
+  cloudflareAccountId,
+  d1DatabaseId,
+  serviceHosts,
+  userContentHost,
+  workerPlacement,
+} from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { bindings, defineConfig, defineContainer, exports, triggers } from 'cf/config';
 
@@ -19,6 +25,9 @@ export default defineConfig(({ mode }) => {
   // Created with `cf d1 create` (primary location APAC).
   const databaseId = d1DatabaseId(preview ? 'REGISTRY_D1_PREVIEW_ID' : 'REGISTRY_D1_PRODUCTION_ID');
   const workerName = `registry${suffix}`;
+  // Published files on a registrable domain of their own (docs/services.md section 4), routed to this Worker's
+  // delivery handler; without `USER_CONTENT_DOMAIN`, or on workers.dev, the Registry's host serves them at /releases/.
+  const contentHost = customDomains ? userContentHost(preview) : undefined;
   // FFmpeg for media conversion (docs/registry-spec.md section 9.1): no public entry, no network, a few small
   // instances, each driven by one `ConverterContainer` Durable Object (src/convert/container.ts).
   const converter = defineContainer({
@@ -36,7 +45,7 @@ export default defineConfig(({ mode }) => {
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       // Bundled by Vite+ (`build:worker`, vite.worker.config.ts) from src/index.ts.
       entrypoint: './dist/worker.js',
-      domains: customDomains ? [hosts.registry] : [],
+      domains: customDomains ? [hosts.registry, ...(contentHost === undefined ? [] : [contentHost])] : [],
       workersDev: !customDomains,
       previewUrls: false,
       observability: { enabled: true },
@@ -61,6 +70,7 @@ export default defineConfig(({ mode }) => {
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.registry}`),
+        ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),
         OIDC_CLIENT_ID: bindings.text('registry'),
         API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         SESSION_SECRET: bindings.secret(),

@@ -32,6 +32,9 @@ export type ProblemCode =
   | 'unsupported-media-type'
   | 'invalid-body'
   | 'accounts-unavailable'
+  | 'release-taken-down'
+  | 'artifact-missing'
+  | 'invalid-manifest'
   | 'internal';
 
 export interface ProblemIssue {
@@ -49,6 +52,7 @@ const TITLES: Record<number, string> = {
   411: 'Length Required',
   413: 'Content Too Large',
   415: 'Unsupported Media Type',
+  416: 'Range Not Satisfiable',
   422: 'Unprocessable Content',
   428: 'Precondition Required',
   500: 'Internal Server Error',
