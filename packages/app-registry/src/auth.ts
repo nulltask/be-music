@@ -23,11 +23,27 @@ export async function oidcRoutes(request: Request, env: Env): Promise<Response |
   return settings === undefined ? null : handleAuth(request, settings);
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The Account a local dev server signs every request in as: `DEV_ACCOUNT_SUB`, which only `.dev.vars` sets, and only
+ * for a request to a loopback host. A deployed Worker has neither: its configuration never carries the variable, and
+ * Cloudflare never routes a request for `localhost` to it, so the variable alone signs nobody in.
+ */
+export function localDeveloper(request: Request, env: Pick<Env, 'DEV_ACCOUNT_SUB'>): Actor | null {
+  const sub = env.DEV_ACCOUNT_SUB?.trim();
+  if (!sub || !LOOPBACK_HOSTS.has(new URL(request.url).hostname)) return null;
+  return { sub, anonymous: false };
+}
+
 /**
  * The Account behind a request: an Accounts access token bound to this API (`Authorization: Bearer`, as the player
- * sends) or the host-only session of the author pages. Without the OIDC configuration, nobody is signed in.
+ * sends) or the host-only session of the author pages. Without the OIDC configuration, nobody is signed in. A local
+ * dev server signs in its developer instead (`localDeveloper`).
  */
 export async function authenticateRequest(request: Request, env: Env): Promise<Actor | null> {
+  const developer = localDeveloper(request, env);
+  if (developer !== null) return developer;
   const settings = oidcEnv(env);
   if (settings === undefined) return null;
   const identity = request.headers.has('authorization')
@@ -38,6 +54,11 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
 
 /** The Accounts public profile of `sub`, through the Service Binding when there is one (as the Scoreboard reads it). */
 export async function fetchAccountProfile(env: Env, sub: string): Promise<AccountProfile> {
+  // The local developer has no Accounts profile to read: the Artist takes its handle from the variable.
+  if (env.DEV_ACCOUNT_SUB !== undefined && sub === env.DEV_ACCOUNT_SUB.trim()) {
+    const handle = /^[a-z0-9_-]{1,64}$/.test(sub) ? sub : 'local-dev';
+    return { handle, displayName: 'Local developer' };
+  }
   if (!env.AUTH_ISSUER) throw new Problem(503, 'accounts-unavailable', 'Accounts is not configured.');
   const request = new Request(new URL(`/api/profiles/${encodeURIComponent(sub)}`, env.AUTH_ISSUER));
   let response: Response;
