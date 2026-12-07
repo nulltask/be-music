@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { abortExpiredUploads } from './drafts/expiry.ts';
+import { DRAFT_QUOTA, DRAFT_QUOTA_WINDOW_MS } from './drafts/drafts.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
 import type { Env } from './env.ts';
 import { limitClassOf } from './http/rate-limit.ts';
@@ -65,8 +66,14 @@ async function declareAndPrepare(as: string, draft: { id: string; generation: nu
 }
 
 describe('limitClassOf', () => {
-  test('counts uploads, publications, reports and searches', () => {
+  test('counts uploads, publications, reports, searches, new drafts and retries', () => {
     expect(limitClassOf('POST', '/v1/drafts/x/uploads')).toBe('upload');
+    expect(limitClassOf('POST', '/v1/drafts')).toBe('draft');
+    expect(limitClassOf('POST', '/drafts')).toBe('draft');
+    expect(limitClassOf('POST', '/v1/jobs/x/retry')).toBe('retry');
+    expect(limitClassOf('POST', '/jobs/x/retry')).toBe('retry');
+    expect(limitClassOf('POST', '/v1/jobs/x/cancel')).toBeUndefined();
+    expect(limitClassOf('GET', '/v1/drafts')).toBeUndefined();
     expect(limitClassOf('POST', '/v1/drafts/x/publish')).toBe('publish');
     expect(limitClassOf('POST', '/courses/x/publish')).toBe('publish');
     expect(limitClassOf('POST', '/v1/reports')).toBe('report');
@@ -154,6 +161,54 @@ describe('preparations', () => {
     await registry.runBackground();
     expect((await declareAndPrepare('quinn', second)).status).toBe(202);
     await registry.runBackground();
+  });
+
+  test('a retried preparation waits for the publisher too', async () => {
+    const first = await steps.scannedDraft('sage');
+    const second = await steps.scannedDraft('sage');
+    const job = await json(await declareAndPrepare('sage', first));
+    const cancelled = await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'sage', key: key() });
+    expect(cancelled.status).toBe(200);
+    expect((await declareAndPrepare('sage', second)).status).toBe(202);
+    const retry = () => registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'sage', key: key() });
+    const busy = await retry();
+    expect(busy.status).toBe(429);
+    expect(await json(busy)).toMatchObject({ code: 'too-many-jobs' });
+    await registry.runBackground();
+    expect((await retry()).status).toBe(200);
+    await registry.runBackground();
+  });
+});
+
+describe('draft quota', () => {
+  test('an Account starts at most DRAFT_QUOTA drafts a day', async () => {
+    const draft = await newDraft('tess');
+    const row = await env.DB.prepare('select publisher_id, created_by_account_sub, created_at from drafts where id = ?')
+      .bind(draft.id)
+      .first<{ publisher_id: string; created_by_account_sub: string; created_at: number }>();
+    const insert = env.DB.prepare(
+      `insert into drafts (id, publisher_id, created_by_account_sub, generation, state, config_json, created_at, updated_at)
+       values (?1, ?2, ?3, 1, 'DRAFT', '{}', ?4, ?4)`,
+    );
+    await env.DB.batch(
+      Array.from({ length: DRAFT_QUOTA - 1 }, () =>
+        insert.bind(crypto.randomUUID(), row!.publisher_id, row!.created_by_account_sub, row!.created_at),
+      ),
+    );
+    const publisherId = await registry.artistOf('tess');
+    const refused = await registry.request('/v1/drafts', {
+      method: 'POST',
+      as: 'tess',
+      key: key(),
+      json: { publisherId, config: { rights: WEB_ONLY } },
+    });
+    expect(refused.status).toBe(429);
+    expect(await json(refused)).toMatchObject({ code: 'draft-quota' });
+    // A day later the drafts no longer count.
+    await env.DB.prepare('update drafts set created_at = created_at - ?2 where created_by_account_sub = ?1')
+      .bind(row!.created_by_account_sub, DRAFT_QUOTA_WINDOW_MS)
+      .run();
+    expect((await newDraft('tess')).id).toBeTypeOf('string');
   });
 });
 

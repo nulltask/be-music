@@ -93,6 +93,8 @@ export default defineConfig(({ mode }) => {
           namespace: preview ? '2104' : '1104',
           simple: { limit: 120, period: 60 },
         }),
+        DRAFT_LIMITER: bindings.rateLimit({ namespace: preview ? '2105' : '1105', simple: { limit: 30, period: 60 } }),
+        RETRY_LIMITER: bindings.rateLimit({ namespace: preview ? '2106' : '1106', simple: { limit: 10, period: 60 } }),
         // The moderators' Account IDs (comma-separated), set with `cf secret put` like the session secret.
         MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),

@@ -37,6 +37,8 @@ export interface Env {
   PUBLISH_LIMITER?: RateLimit;
   REPORT_LIMITER?: RateLimit;
   SEARCH_LIMITER?: RateLimit;
+  DRAFT_LIMITER?: RateLimit;
+  RETRY_LIMITER?: RateLimit;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }

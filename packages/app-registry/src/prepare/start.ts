@@ -10,8 +10,8 @@ import { notFound, Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import type { PrepareSummary } from './run.ts';
 
-/** A preparation of the Publisher's that is queued or running. */
-const PREPARING_FOR_PUBLISHER = `select 1 from jobs j join drafts d on d.id = j.draft_id
+/** A preparation of the Publisher's (`?4`) that is queued or running: a Publisher prepares one draft at a time. */
+export const PREPARING_FOR_PUBLISHER = `select 1 from jobs j join drafts d on d.id = j.draft_id
   where d.publisher_id = ?4 and j.kind = 'prepare' and j.state in ('queued', 'running')`;
 
 /**
@@ -61,13 +61,18 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
     ).bind(jobId, draftId, generation, now),
   ]);
   if (moved!.meta.changes === 0) {
-    const busy = await c.env.DB.prepare(PREPARING_FOR_PUBLISHER.replaceAll('?4', '?1')).bind(draft.publisherId).first();
-    if (busy !== null) {
-      throw new Problem(429, 'too-many-jobs', 'This publisher is preparing another draft; try again when it finishes.');
-    }
+    await assertPublisherNotPreparing(c, draft.publisherId);
     throw generationMismatch();
   }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
+}
+
+/** Throws 429 `too-many-jobs` when the Publisher is preparing a draft. */
+export async function assertPublisherNotPreparing(c: AppContext, publisherId: string): Promise<void> {
+  const busy = await c.env.DB.prepare(PREPARING_FOR_PUBLISHER.replaceAll('?4', '?1')).bind(publisherId).first();
+  if (busy !== null) {
+    throw new Problem(429, 'too-many-jobs', 'This publisher is preparing another draft; try again when it finishes.');
+  }
 }
 
 /** The latest finished preparation of the draft's current generation and the manifest it wrote. */

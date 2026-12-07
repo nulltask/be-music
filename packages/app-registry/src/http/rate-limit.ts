@@ -4,13 +4,15 @@ import type { Env } from '../env.ts';
 import { Problem } from './problem.ts';
 
 /** The kinds of request the Registry rate-limits (docs/registry-spec.md section 10), each with its own binding. */
-export type LimitClass = 'upload' | 'publish' | 'report' | 'search';
+export type LimitClass = 'upload' | 'publish' | 'report' | 'search' | 'draft' | 'retry';
 
 const BINDINGS = {
   upload: 'UPLOAD_LIMITER',
   publish: 'PUBLISH_LIMITER',
   report: 'REPORT_LIMITER',
   search: 'SEARCH_LIMITER',
+  draft: 'DRAFT_LIMITER',
+  retry: 'RETRY_LIMITER',
 } as const satisfies Record<LimitClass, keyof Env>;
 
 const SEARCHED = /^\/v1\/(?:artists|organizations|compilations|courses|tables|tracks|charts\/resolve)$/;
@@ -23,6 +25,8 @@ export function limitClassOf(method: string, path: string): LimitClass | undefin
   if (/^\/v1\/drafts\/[^/]+\/uploads$/.test(path)) return 'upload';
   if (PUBLISHED.test(path)) return 'publish';
   if (path === '/v1/reports') return 'report';
+  if (/^(?:\/v1)?\/drafts$/.test(path)) return 'draft';
+  if (/^(?:\/v1)?\/jobs\/[^/]+\/retry$/.test(path)) return 'retry';
   return undefined;
 }
 
