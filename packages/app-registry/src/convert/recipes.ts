@@ -5,10 +5,10 @@
  */
 
 /**
- * The toolchain every recipe runs on: the FFmpeg the Container image pins (`container/Dockerfile`). Debian's build
- * enables no nonfree component.
+ * The toolchain every recipe runs on: the prebuilt FFmpeg the Container image pins (`container/Dockerfile`), the LGPL
+ * build of BtbN/FFmpeg-Builds, which has no GPL or nonfree components.
  */
-export const FFMPEG_TOOLCHAIN = 'ffmpeg 7:5.1.9-0+deb12u1 (debian bookworm)';
+export const FFMPEG_TOOLCHAIN = 'ffmpeg n8.1.3-1018-g945159fc5b lgpl (BtbN autobuild-2026-11-30-12-45)';
 
 export interface ConversionRecipe {
   recipeId: string;
