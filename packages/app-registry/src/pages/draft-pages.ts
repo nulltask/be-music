@@ -1,7 +1,7 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
-import type { DraftView } from '../drafts/drafts.ts';
+import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import { RIGHTS_USES } from '../drafts/rights-model.ts';
@@ -254,6 +254,10 @@ function reportBody(t: PageText, report: ScanReport) {
     }`;
 }
 
+/** Whether the draft refuses a settings edit now: a job holds it, or it is published. Its save buttons are off. */
+const settingsLocked = (draft: DraftView) =>
+  JOB_HELD_DRAFT_STATES.has(draft.state) || FINAL_DRAFT_STATES.has(draft.state);
+
 function informationSection(t: PageText, draft: DraftView) {
   const track = draft.config.track ?? {};
   const field = (name: 'title' | 'artist' | 'genre', label: string) =>
@@ -266,7 +270,7 @@ function informationSection(t: PageText, draft: DraftView) {
     html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/information`}>
       <input type="hidden" name="generation" value=${String(draft.generation)} />
       ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
-      <div><button class="btn" type="submit">${t.save}</button></div>
+      <div><button class="btn" type="submit" ?disabled=${settingsLocked(draft)}>${t.save}</button></div>
     </form>`,
   );
 }
@@ -340,7 +344,7 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView) {
             draft.rights.termsVersion,
           )}</label
         >
-        <div><button class="btn" type="submit">${t.declare}</button></div>
+        <div><button class="btn" type="submit" ?disabled=${settingsLocked(draft)}>${t.declare}</button></div>
       </form>`,
   );
 }

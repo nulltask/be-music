@@ -221,6 +221,14 @@ describe('Organizations', () => {
       invitee: { id: grace, kind: 'artist' },
       token: expect.any(String),
     });
+    // The token is shown once: a retry of the same request is answered without it, and it is not stored.
+    const replayed = await invite(id, 'frank-admin', grace, 'editor');
+    expect(replayed.status).toBe(201);
+    expect(await json(replayed)).toEqual({ ...invitation, token: undefined });
+    const stored = await env.DB.prepare(
+      `select result_json from idempotency_keys where operation = 'organization.invitation.create'`,
+    ).all<{ result_json: string }>();
+    expect(stored.results.some((row) => row.result_json.includes(invitation.token as string))).toBe(false);
     const listed = await json(await registry.request(`/v1/organizations/${id}/invitations`, { as: 'frank' }));
     expect(listed.items).toEqual([expect.not.objectContaining({ token: expect.anything() })]);
     const accept = (as: string, token: unknown) =>

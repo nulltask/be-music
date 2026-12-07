@@ -154,6 +154,39 @@ describe('moderation', () => {
     expect(again.status).toBe(409);
   });
 
+  test('the hold stays until every rights report on the Release is decided', async () => {
+    const { release } = await published('mod-cat');
+    const file = async (category: string) =>
+      (
+        await json(
+          await registry.request('/v1/reports', {
+            method: 'POST',
+            as: 'mod-reporter',
+            key: steps.key(),
+            json: { releaseId: release.id, category, details: 'See this.', contact: 'owner@example.com' },
+          }),
+        )
+      ).id as string;
+    const dismiss = (id: string) =>
+      registry.request(`/v1/admin/reports/${id}/decision`, {
+        method: 'POST',
+        as: 'mod-one',
+        json: { decision: 'dismiss' },
+      });
+    const served = async () => (await registry.request(`/releases/${release.id}/files/${KICK}`)).status;
+    const broken = await file('broken');
+    const first = await file('rights');
+    const second = await file('rights');
+    expect(await served()).toBe(410);
+    expect((await dismiss(broken)).status).toBe(200);
+    expect(await served()).toBe(410);
+    expect((await dismiss(first)).status).toBe(200);
+    expect(await served()).toBe(410);
+    expect((await dismiss(second)).status).toBe(200);
+    await registry.runBackground();
+    expect(await served()).toBe(200);
+  });
+
   test('a moderator takes a reported Release down, from the API or the admin page', async () => {
     const { release } = await published('mod-ben');
     const filed = await json(

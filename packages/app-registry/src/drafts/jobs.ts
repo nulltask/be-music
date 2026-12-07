@@ -5,6 +5,7 @@ import { jobs } from '../db/schema.ts';
 import { RUNNING_DRAFT_STATE } from '../jobs/runner.ts';
 import { assertPublisherNotPreparing, PREPARING_FOR_PUBLISHER } from '../prepare/start.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { assertIntakeOpen } from '../operations/intake.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { loadDraftFor } from './drafts.ts';
 import { jobView, type JobView } from './inventory.ts';
@@ -62,6 +63,8 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
   if (job.generation !== draft.generation) {
     throw new Problem(409, 'generation-mismatch', 'The draft changed since this job; start from the draft again.');
   }
+  // A retry is new work, and the page starts it at once: a paused intake refuses it like any other job (section 9.3).
+  await assertIntakeOpen(c);
   const now = c.get('deps').now();
   const [queued] = await c.env.DB.batch([
     c.env.DB.prepare(

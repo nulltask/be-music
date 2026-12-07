@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { abortExpiredUploads } from './drafts/expiry.ts';
+import { abortExpiredUploads, discardStaleStaging, STAGING_GRACE_MS } from './drafts/expiry.ts';
 import { DRAFT_QUOTA, DRAFT_QUOTA_WINDOW_MS } from './drafts/drafts.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
 import type { Env } from './env.ts';
+import { IDEMPOTENCY_RESERVATION_MS, IDEMPOTENCY_TTL_MS, purgeExpiredIdempotencyKeys } from './http/idempotency.ts';
 import { limitClassOf } from './http/rate-limit.ts';
 import { draftSteps, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
@@ -134,6 +135,22 @@ describe('intake', () => {
     expect(audit.results.map((row) => row.action)).toEqual(['intake.pause', 'intake.resume']);
   });
 
+  test('paused, refuses a job retry from the API and from the page', async () => {
+    const draft = await steps.scannedDraft('pru');
+    const job = await json(await declareAndPrepare('pru', draft));
+    await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'pru' });
+    registry.state.background.splice(0);
+    await setIntake({ paused: true });
+    const refused = await registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' });
+    expect(refused.status).toBe(503);
+    expect(await json(refused)).toMatchObject({ code: 'intake-paused' });
+    expect((await registry.request(`/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(503);
+    expect(registry.state.background).toHaveLength(0);
+    await setIntake({ paused: false });
+    expect((await registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(200);
+    await registry.runBackground();
+  });
+
   test('the admin page shows it and pauses it from a form', async () => {
     const page = await (await registry.request('/admin', { as: 'mod' })).text();
     expect(page).toContain('action="/admin/intake"');
@@ -238,5 +255,92 @@ describe('abortExpiredUploads', () => {
       state: 'DRAFT',
     });
     expect(await abortExpiredUploads(env, Date.parse(session.expiresAt))).toBe(0);
+  });
+});
+
+describe('discardStaleStaging', () => {
+  const sessionsOf = async (draftId: string) =>
+    (
+      await env.DB.prepare('select state, r2_key from upload_sessions where draft_id = ?')
+        .bind(draftId)
+        .all<{ state: string; r2_key: string }>()
+    ).results;
+
+  test('deletes the staged files of a draft left untouched for the grace, and returns it to DRAFT', async () => {
+    const draft = await steps.scannedDraft('una');
+    const [session] = await sessionsOf(draft.id);
+    const updated = await env.DB.prepare('select updated_at from drafts where id = ?')
+      .bind(draft.id)
+      .first<{ updated_at: number }>();
+    const due = updated!.updated_at + STAGING_GRACE_MS;
+    await discardStaleStaging(env, due - 1);
+    expect(await env.STAGING!.head(session!.r2_key)).not.toBeNull();
+    expect(await discardStaleStaging(env, due)).toBeGreaterThanOrEqual(2);
+    expect(await env.STAGING!.head(session!.r2_key)).toBeNull();
+    expect((await sessionsOf(draft.id)).every((row) => row.state === 'aborted')).toBe(true);
+    expect(await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'una' }))).toMatchObject({
+      state: 'DRAFT',
+      generation: draft.generation + 1,
+    });
+    expect((await registry.request(`/v1/drafts/${draft.id}/scan-report`, { as: 'una' })).status).toBe(404);
+  });
+
+  test('skips a draft a job holds, and clears a published one at once', async () => {
+    const held = await steps.scannedDraft('val');
+    await env.DB.prepare(`update drafts set state = 'PREPARING', updated_at = 0 where id = ?`).bind(held.id).run();
+    const ready = await steps.readyDraft('val');
+    const publish = await registry.request(`/v1/drafts/${ready.id}/publish`, {
+      method: 'POST',
+      as: 'val',
+      key: key(),
+      headers: { 'if-match': `"${ready.generation}"` },
+      json: { visibility: 'unlisted' },
+    });
+    expect(publish.status).toBe(201);
+    await discardStaleStaging(env, registry.state.clock);
+    expect((await sessionsOf(held.id)).every((row) => row.state === 'completed')).toBe(true);
+    const published = await sessionsOf(ready.id);
+    expect(published.every((row) => row.state === 'aborted')).toBe(true);
+    expect(await env.STAGING!.head(published[0]!.r2_key)).toBeNull();
+    expect(await json(await registry.request(`/v1/drafts/${ready.id}`, { as: 'val' }))).toMatchObject({
+      state: 'PUBLISHED',
+      generation: ready.generation,
+    });
+    await env.DB.prepare(`update drafts set state = 'SCANNED' where id = ?`).bind(held.id).run();
+  });
+});
+
+describe('idempotency keys', () => {
+  const post = (as: string, idempotencyKey: string, publisherId: string) =>
+    registry.request('/v1/drafts', { method: 'POST', as, key: idempotencyKey, json: { publisherId } });
+
+  test('are purged once they expire', async () => {
+    const publisherId = await registry.artistOf('wes');
+    expect((await post('wes', 'purge-me', publisherId)).status).toBe(201);
+    const stored = () =>
+      env.DB.prepare(`select expires_at from idempotency_keys where actor_sub = 'wes' and key = 'purge-me'`).first<{
+        expires_at: number;
+      }>();
+    const { expires_at: expiresAt } = (await stored())!;
+    await purgeExpiredIdempotencyKeys(env.DB, expiresAt - 1);
+    expect(await stored()).not.toBeNull();
+    expect(await purgeExpiredIdempotencyKeys(env.DB, expiresAt)).toBeGreaterThanOrEqual(1);
+    expect(await stored()).toBeNull();
+  });
+
+  test('a reservation left unanswered lapses, so a retry is not refused for a day', async () => {
+    const publisherId = await registry.artistOf('xan');
+    const first = await json(await post('xan', 'abandoned', publisherId));
+    // The first invocation ended between reserving the key and storing its answer.
+    await env.DB.prepare(
+      `update idempotency_keys set status = 0, result_json = '' where actor_sub = 'xan' and key = 'abandoned'`,
+    ).run();
+    expect((await post('xan', 'abandoned', publisherId)).status).toBe(409);
+    await env.DB.prepare(`update idempotency_keys set expires_at = ?1 where actor_sub = 'xan' and key = 'abandoned'`)
+      .bind(registry.state.clock + IDEMPOTENCY_TTL_MS - IDEMPOTENCY_RESERVATION_MS)
+      .run();
+    const retried = await post('xan', 'abandoned', publisherId);
+    expect(retried.status).toBe(201);
+    expect((await json(retried)).id).not.toBe(first.id);
   });
 });

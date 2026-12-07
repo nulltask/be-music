@@ -115,6 +115,32 @@ describe('prepare', () => {
     expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
   });
 
+  test('holds the settings while it runs, and a settings edit after a cancelled one returns to SCANNED', async () => {
+    const draft = await scannedDraft('prep-eve');
+    await declare('prep-eve', draft.id);
+    const job = await json(await prepare('prep-eve', draft.id, draft.generation));
+    const edit = (generation: number) =>
+      registry.request(`/v1/drafts/${draft.id}`, {
+        method: 'PATCH',
+        as: 'prep-eve',
+        headers: { 'if-match': `"${generation}"` },
+        json: { track: { title: 'Renamed' } },
+      });
+    const held = await edit(draft.generation);
+    expect(held.status).toBe(409);
+    expect(await json(held)).toMatchObject({ code: 'invalid-state' });
+    await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'prep-eve' });
+    await registry.runBackground();
+    expect(await json(await edit(draft.generation))).toMatchObject({
+      state: 'SCANNED',
+      generation: draft.generation + 1,
+    });
+    expect((await prepare('prep-eve', draft.id, draft.generation + 1)).status).toBe(202);
+    await registry.runBackground();
+    const ready = await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'prep-eve' }));
+    expect(ready).toMatchObject({ state: 'READY', config: { track: { title: 'Renamed' } } });
+  });
+
   test('serves a preview to whoever holds the link, until the draft changes', async () => {
     const { id, generation } = await scannedDraft('prep-cid');
     await declare('prep-cid', id);

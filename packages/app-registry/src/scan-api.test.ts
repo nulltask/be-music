@@ -2,7 +2,7 @@ import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { runPendingJobs } from './jobs/handlers.ts';
-import { JOB_LEASE_MS as SCAN_LEASE_MS, MAX_JOB_ATTEMPTS as MAX_SCAN_ATTEMPTS } from './jobs/runner.ts';
+import { failJobAttempt, JOB_LEASE_MS as SCAN_LEASE_MS, MAX_JOB_ATTEMPTS as MAX_SCAN_ATTEMPTS } from './jobs/runner.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -95,20 +95,77 @@ describe('scan', () => {
     expect(report.issues).toEqual([expect.objectContaining({ code: 'no-charts', severity: 'error' })]);
   });
 
-  test('is cancelled, not applied, when the draft changed before it ran', async () => {
+  test('is cancelled, not applied, when the files changed before it ran', async () => {
     const { draftId, jobId } = await committedDraft('scan-cid', { 'a.bms': '#TITLE A' });
-    await registry.request(`/v1/drafts/${draftId}`, {
-      method: 'PATCH',
+    const added = await registry.request(`/v1/drafts/${draftId}/uploads`, {
+      method: 'POST',
       as: 'scan-cid',
-      headers: { 'if-match': '"1"' },
-      json: { track: { title: 'Changed' } },
+      key: key(),
+      json: { path: 'b.bms', size: 8 },
     });
+    expect(added.status).toBe(201);
     await registry.runBackground();
     expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-cid' }))).toMatchObject({
       state: 'cancelled',
       progress: { reason: 'superseded' },
     });
-    expect((await readDraft('scan-cid', draftId)).state).toBe('UPLOADED');
+    expect(await readDraft('scan-cid', draftId)).toMatchObject({ state: 'UPLOADING', generation: 2 });
+  });
+
+  test('holds the settings while it is queued or running, so an edit cannot strand the draft', async () => {
+    const { draftId } = await committedDraft('scan-gus', { 'a.bms': '#TITLE A' });
+    const edit = (generation: number) =>
+      registry.request(`/v1/drafts/${draftId}`, {
+        method: 'PATCH',
+        as: 'scan-gus',
+        headers: { 'if-match': `"${generation}"` },
+        json: { track: { title: 'Changed' } },
+      });
+    const held = await edit(1);
+    expect(held.status).toBe(409);
+    expect(await json(held)).toMatchObject({ code: 'invalid-state' });
+    await registry.runBackground();
+    expect(await readDraft('scan-gus', draftId)).toMatchObject({ state: 'SCANNED', generation: 1 });
+    expect(await json(await edit(1))).toMatchObject({ state: 'SCANNED', generation: 2 });
+  });
+
+  test('stays retryable when the settings change after it was cancelled', async () => {
+    const { draftId, jobId } = await committedDraft('scan-hal', { 'a.bms': '#TITLE A' });
+    await registry.request(`/v1/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-hal' });
+    await registry.runBackground();
+    const edited = await registry.request(`/v1/drafts/${draftId}`, {
+      method: 'PATCH',
+      as: 'scan-hal',
+      headers: { 'if-match': '"1"' },
+      json: { track: { title: 'Changed' } },
+    });
+    expect(await json(edited)).toMatchObject({ state: 'CANCELLED', generation: 2 });
+    const retried = await registry.request(`/v1/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-hal' });
+    expect(await json(retried)).toMatchObject({ state: 'queued', generation: 2 });
+    expect(await runPendingJobs(registry.scanRunner, 100)).toContain(jobId);
+    expect(await readDraft('scan-hal', draftId)).toMatchObject({ state: 'SCANNED', generation: 2 });
+    const { report } = await json(await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'scan-hal' }));
+    expect(report).toMatchObject({ generation: 2, summary: { files: 1, charts: 1 } });
+  });
+
+  test('ignores a run whose lease ran out once another run claimed the job', async () => {
+    const { draftId, jobId } = await committedDraft('scan-ian', { 'a.bms': '#TITLE A' });
+    registry.state.background.splice(0);
+    const stale = { id: jobId, draft_id: draftId, generation: 1, attempts: 1, kind: 'scan' as const };
+    // A second run holds the job: the first run's failure must not queue it again under that run.
+    await env.DB.prepare(`update jobs set state = 'running', attempts = 2, lease_until = ? where id = ?`)
+      .bind(registry.state.clock + SCAN_LEASE_MS, jobId)
+      .run();
+    await failJobAttempt(registry.scanRunner, stale, new Error('The job was cancelled or claimed again.'));
+    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
+      state: 'running',
+      attempts: 2,
+    });
+    await failJobAttempt(registry.scanRunner, { ...stale, attempts: 2 }, new Error('It failed.'));
+    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
+      state: 'queued',
+      progress: { lastError: 'It failed.' },
+    });
   });
 
   test('can be cancelled and retried', async () => {
