@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditStatement } from '../audit.ts';
+import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { artists, organizationMembers, organizations, publishers, type OrganizationRole } from '../db/schema.ts';
 import { displayNameSchema } from '../http/body.ts';
@@ -273,9 +274,9 @@ export async function changeMemberRole(
     eq(organizationMembers.accountSub, targetSub),
     notLastOwner(organizationId, targetSub),
   );
-  const [updated] = await db.batch([
-    db.update(organizationMembers).set({ role }).where(where),
-    auditStatement(c, {
+  const [updated] = await c.env.DB.batch([
+    toStatement(c, db.update(organizationMembers).set({ role }).where(where)),
+    auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: organizationId,
       action: 'organization.member.role',
@@ -283,7 +284,7 @@ export async function changeMemberRole(
       detail: { accountId: targetSub, from: previous, to: role },
     }),
   ]);
-  if (updated.meta.changes === 0) throw lastOwner();
+  if (updated!.meta.changes === 0) throw lastOwner();
 }
 
 /**
@@ -307,17 +308,20 @@ export async function removeMember(
     throw forbidden('An admin removes editors only; an owner removes admins and owners.');
   }
   const db = c.get('db');
-  const [removed] = await db.batch([
-    db
-      .delete(organizationMembers)
-      .where(
-        and(
-          eq(organizationMembers.organizationId, organizationId),
-          eq(organizationMembers.accountSub, targetSub),
-          notLastOwner(organizationId, targetSub),
+  const [removed] = await c.env.DB.batch([
+    toStatement(
+      c,
+      db
+        .delete(organizationMembers)
+        .where(
+          and(
+            eq(organizationMembers.organizationId, organizationId),
+            eq(organizationMembers.accountSub, targetSub),
+            notLastOwner(organizationId, targetSub),
+          ),
         ),
-      ),
-    auditStatement(c, {
+    ),
+    auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: organizationId,
       action: leaving ? 'organization.member.leave' : 'organization.member.remove',
@@ -325,7 +329,7 @@ export async function removeMember(
       detail: { accountId: targetSub, role: targetRole },
     }),
   ]);
-  if (removed.meta.changes === 0) throw lastOwner();
+  if (removed!.meta.changes === 0) throw lastOwner();
 }
 
 export interface MyPublishers {

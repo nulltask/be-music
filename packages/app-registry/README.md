@@ -17,7 +17,16 @@ The publisher part of the Registry HTTP API v1 (specification sections 3.4 and 7
 
 Updates need a signed-in Account that is not a guest: an Accounts access token bound to this API, or the Registry's host-only session with an exact `Origin`. Creating POSTs take an `Idempotency-Key`. Errors are `application/problem+json`. Every update writes an audit event.
 
-Drafts, uploads, the scan, releases and the author pages come in the next steps of the implementation order (specification section 12).
+Drafts and uploads (specification sections 5.1 and 8):
+
+- `POST /v1/drafts`, `GET` / `PATCH /v1/drafts/:id`: a draft under a Publisher the Account may author for (its Artist, or any role in an Organization), with the track's names and the rights. `PATCH` needs `If-Match` with the draft's ETag (its generation) and advances the generation.
+- `POST /v1/drafts/:id/uploads`, `GET /v1/drafts/:id/uploads`, `GET /v1/uploads/:id`: one R2 multipart upload per file path. The server chooses the R2 key. A file sent again under the same path replaces the earlier one; paths that differ only in case or normalization are refused. A draft holds at most 10,000 files and 2 GiB, each file at most 512 MiB.
+- `PUT /v1/uploads/:id/parts/:number`, `POST /v1/uploads/:id/complete`, `DELETE /v1/uploads/:id`: parts of exactly 16 MiB (the last one shorter), sent in any order and again if lost. An upload lists the parts it has, so an interrupted one sends only the rest, and expires after 24 hours. Completing checks every part and the stored size.
+- `POST /v1/drafts/:id/inventory/commit` (with `If-Match`) fixes the files of the generation and queues its scan job. `GET /v1/jobs/:id` shows the job.
+
+The draft's states and the generation follow specification section 8. Drafts, uploads and jobs answer 404 to anyone who may not author under the Publisher.
+
+The scan itself (hashes, chart analysis), conversion, releases and the author pages come in the next steps of the implementation order (specification section 12).
 
 ## Setup
 
