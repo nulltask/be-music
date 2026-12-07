@@ -106,6 +106,11 @@ flowchart LR
   version preview URLs, so they answer only on their custom domains.
 - **The web app manifest** is requested with credentials (`crossorigin="use-credentials"`), so the Player still
   installs behind Access.
+- **One host stays public**: the preview's user content host (`usercontent.preview.be-music.app`) has an Access
+  application of its own with a Bypass policy, which wins over the wildcard for that host alone. Players outside the
+  browser read published files anonymously and cannot sign in to Access; the host serves only files of published
+  releases ([ADR 0048](./adr/0048-user-content-subdomain.md)). `access-apply.ts` creates it when `USER_CONTENT_DOMAIN`
+  is a subdomain of the site.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
@@ -188,10 +193,12 @@ When Accounts moved into the Dashboard Worker, its database was recreated empty 
 
 ## 4. User content
 
-- Files users upload to the Registry (BMS, audio, images) are served from a separate registrable domain, never from a
-  subdomain of `be-music.app`, so uploaded content cannot reach the services' cookies or pages.
-- Public files may be served from a public bucket. Private and unlisted files are served through short-lived signed
-  URLs.
+- Files users upload to the Registry (BMS, audio, images) are served from a host that serves nothing else:
+  `usercontent.be-music.app`, and `usercontent.preview.be-music.app` for the preview. It is a subdomain of the site, allowed under
+  the conditions of [ADR 0048](./adr/0048-user-content-subdomain.md): nothing it serves can run script, it sets no
+  cookies, and the services' cookies are host-only. An instance may use a separate registrable domain instead.
+- Every file is served through the Registry's delivery handler, which checks the release's publication state; no bucket
+  is public.
 - The Registry needs terms of use, a takedown request channel and reporting before it accepts uploads, since BMS often
   uses third-party music.
 
