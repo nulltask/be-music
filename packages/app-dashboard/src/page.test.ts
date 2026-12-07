@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { escapeHTML, pickLocale, renderDashboard as renderPage, serviceLinks } from './page.ts';
+import { escapeHTML, pickLocale, registryLink, renderDashboard as renderPage, serviceLinks } from './page.ts';
 
 // Ignore template source indentation while preserving the existing markup/content assertions.
 function renderDashboard(input: Parameters<typeof renderPage>[0]): string {
@@ -17,6 +17,8 @@ describe('serviceLinks', () => {
       scoreboard: 'https://scoreboard.be-music.app/',
     });
     expect(serviceLinks('preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
+    expect(registryLink('be-music.app')).toBe('https://registry.be-music.app/');
+    expect(registryLink('preview.be-music.app')).toBe('https://registry.preview.be-music.app/');
   });
 });
 

@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
-import { requireAccount, type AppContext, type AppEnv } from '../context.ts';
+import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
 import { ORGANIZATION_ROLES } from '../db/schema.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
-import { Problem } from '../http/problem.ts';
+import { Problem, problemResponse } from '../http/problem.ts';
 import {
   artistPatchSchema,
   ensureArtist,
@@ -39,6 +39,7 @@ import { mountAdminRoutes } from './v1-admin.ts';
 import { mountCompilationRoutes } from './v1-compilations.ts';
 import { mountCourseRoutes } from './v1-courses.ts';
 import { mountTableRoutes } from './v1-tables.ts';
+import { accountSummary, dashboardCORS } from '../summary.ts';
 
 const memberPatchSchema = v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) });
 
@@ -74,6 +75,21 @@ export function createV1API() {
     return privateJSON(c, await updateMyArtist(c, actor, await readJSONBody(c.req.raw, artistPatchSchema)));
   });
 
+  // Read by the Dashboard's page from the browser (section 3.1): a 401 carries the CORS headers too, so it can tell a
+  // signed-out Registry from one that does not answer.
+  v1.get('/me/summary', async (c) => {
+    const headers = { ...dashboardCORS(c), 'cache-control': 'private, no-store' };
+    const actor = await currentActor(c);
+    if (actor === null) {
+      const response = problemResponse(
+        new Problem(401, 'sign-in-required', 'Sign in to the Registry first.'),
+        c.get('requestId'),
+      );
+      for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+      return response;
+    }
+    return c.json(await accountSummary(c, actor.sub), 200, headers);
+  });
   v1.get('/me/publishers', async (c) => privateJSON(c, await listMyPublishers(c, await requireAccount(c))));
 
   v1.get('/artists', async (c) => {
