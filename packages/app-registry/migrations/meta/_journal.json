@@ -50,6 +50,13 @@
       "when": 1796637147531,
       "tag": "0006_courses",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796637754218,
+      "tag": "0007_difficulty_tables",
+      "breakpoints": true
     }
   ]
 }
