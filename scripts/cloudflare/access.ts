@@ -62,3 +62,44 @@ export function previewAccessApplication(previewSite: string, policyId: string, 
     policies: [{ id: policyId, precedence: 1 }],
   };
 }
+
+export const PREVIEW_CONTENT_ACCESS_APP_NAME = 'Be-Music preview: user content';
+export const PREVIEW_CONTENT_ACCESS_POLICY_NAME = 'Be-Music preview: public files';
+
+/**
+ * The preview's user content host when the preview application covers it: a subdomain of the site puts it one level
+ * under `previewSite` (`usercontent.preview.<SITE_DOMAIN>`, docs/adr/0048-user-content-subdomain.md). A domain apart
+ * from the site, or no content host, is outside Access and needs nothing.
+ */
+export function previewContentAccessHost(previewSite: string, contentHost: string | undefined): string | undefined {
+  return contentHost !== undefined && contentHost.endsWith(`.${previewSite}`) ? contentHost : undefined;
+}
+
+/** A reusable Access policy that lets every request through without signing in. */
+export function previewContentAccessPolicy() {
+  return {
+    name: PREVIEW_CONTENT_ACCESS_POLICY_NAME,
+    decision: 'bypass',
+    include: [{ everyone: {} }],
+    require: [],
+    exclude: [],
+  };
+}
+
+/**
+ * The Access application that opens the preview's user content host to anyone: players outside the browser (Bemuse,
+ * beatoraja) read published files anonymously and cannot sign in to Access. The host serves only files of published
+ * releases, whose publication state the Registry checks. Access applies the more specific application, so this one wins
+ * over the wildcard of `previewAccessApplication` for this host alone.
+ */
+export function previewContentAccessApplication(contentHost: string, policyId: string) {
+  return {
+    type: 'self_hosted',
+    name: PREVIEW_CONTENT_ACCESS_APP_NAME,
+    domain: contentHost,
+    destinations: [{ type: 'public', uri: contentHost }],
+    app_launcher_visible: false,
+    session_duration: '24h',
+    policies: [{ id: policyId, precedence: 1 }],
+  };
+}

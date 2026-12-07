@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { parseAllowedEmails, previewAccessApplication, previewAccessHosts, previewAccessPolicy } from './access.ts';
+import {
+  parseAllowedEmails,
+  previewAccessApplication,
+  previewAccessHosts,
+  previewAccessPolicy,
+  previewContentAccessApplication,
+  previewContentAccessHost,
+  previewContentAccessPolicy,
+} from './access.ts';
 
 describe('parseAllowedEmails', () => {
   it('splits on commas and whitespace, lowercases and drops duplicates', () => {
@@ -30,6 +38,26 @@ describe('preview Access configuration', () => {
     expect(app.domain).toBe('preview.example.com');
     expect(app.destinations.map((destination) => destination.uri)).toEqual(previewAccessHosts('preview.example.com'));
     expect(app.allowed_idps).toEqual(['idp']);
+    expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
+  });
+});
+
+describe('preview user content Access configuration', () => {
+  it('names the content host only when the preview application covers it', () => {
+    const site = 'preview.example.com';
+    expect(previewContentAccessHost(site, 'usercontent.preview.example.com')).toBe('usercontent.preview.example.com');
+    expect(previewContentAccessHost(site, 'preview.files.example')).toBeUndefined();
+    expect(previewContentAccessHost(site, 'notpreview.example.com')).toBeUndefined();
+    expect(previewContentAccessHost(site, undefined)).toBeUndefined();
+  });
+
+  it('lets everyone through on that host alone', () => {
+    const policy = previewContentAccessPolicy();
+    expect(policy.decision).toBe('bypass');
+    expect(policy.include).toEqual([{ everyone: {} }]);
+    const app = previewContentAccessApplication('usercontent.preview.example.com', 'policy');
+    expect(app.domain).toBe('usercontent.preview.example.com');
+    expect(app.destinations).toEqual([{ type: 'public', uri: 'usercontent.preview.example.com' }]);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });

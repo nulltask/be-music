@@ -84,7 +84,7 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
     });
     define('registry-schema.checkManifestURL', {
       run: () => {
-        api.checkManifestURL('https://files.be-music.app/releases/x/files/abc');
+        api.checkManifestURL('https://usercontent.be-music.app/releases/x/files/abc');
       },
     });
     define('registry-schema.isHTTPSOrigin', {
