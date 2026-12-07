@@ -8,6 +8,7 @@ describe('serviceOriginsMetaHTML', () => {
       AUTH_ISSUER: 'https://dashboard-preview.someone.workers.dev/api/auth',
       PUBLIC_ORIGIN: 'https://play-preview.someone.workers.dev',
       API_AUDIENCE: 'https://scoreboard-preview.someone.workers.dev',
+      REGISTRY_ORIGIN: 'https://registry-preview.someone.workers.dev',
     });
     const content = /content="([^"]*)"/.exec(html)?.[1].replaceAll('&quot;', '"');
     expect(html.startsWith('<meta name="be-music-service-origins" ')).toBe(true);
@@ -15,6 +16,7 @@ describe('serviceOriginsMetaHTML', () => {
       dashboard: 'https://dashboard-preview.someone.workers.dev',
       play: 'https://play-preview.someone.workers.dev',
       scoreboard: 'https://scoreboard-preview.someone.workers.dev',
+      registry: 'https://registry-preview.someone.workers.dev',
     });
   });
 
