@@ -11,6 +11,7 @@ const workspacePackages = [
   'chart-writer',
   'audio-sample',
   'service-avatar',
+  'registry-schema',
   'chart-audio-renderer',
   'player-engine',
   'player-node-audio',
@@ -77,6 +78,7 @@ const runtimeNeutralSources = [
   'packages/player-engine/src/state-signals.ts',
   'packages/player-engine/src/utils.ts',
   'packages/player-scene-model/src/**/*.ts',
+  'packages/registry-schema/src/**/*.ts',
 ];
 /** Node / CLI entry points inside those trees: the runtime adapters the rule above points to. */
 const runtimeAdapterSources = ['packages/chart-parser/src/cli.ts', 'packages/chart-parser/src/node-file.ts'];
