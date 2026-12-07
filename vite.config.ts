@@ -25,6 +25,7 @@ const workspacePackages = [
   'player-browser',
   'service-auth-client',
   'app-dashboard',
+  'app-registry',
   'worker-play',
   'service-web-theme',
 ] as const;
