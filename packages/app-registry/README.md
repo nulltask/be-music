@@ -86,7 +86,7 @@ Pages (specification sections 3.4 and 3.5):
 - `/compilations/:slug`, `/artists/:slug`, `/organizations/:slug` and `/tracks/:id` are public pages: what the subject publishes now, its catalog URLs, and an "Add to Be-Music Play" link to `https://play…/library/add?type=…&id=…`. The link only opens the player's confirmation.
 - A published release's draft page lets its owners allow or stop every public Compilation listing it.
 
-The player's library and courses come later.
+The player reaches an Account's subscriptions through the Scoreboard: the `RegistryLibrary` entrypoint (`src/library/entrypoint.ts`) offers the same subscription operations over a service binding, for the Account the Scoreboard has signed in. Accounts issues tokens for the Scoreboard only, so the player never calls the Registry API with the Account. Courses come later.
 
 ## Setup
 

@@ -86,7 +86,7 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 - `/compilations/:slug`、`/artists/:slug`、`/organizations/:slug`、`/tracks/:id` は公開ページです。いま公開しているもの、カタログの URL、`https://play…/library/add?type=…&id=…` への「Be-Music Play に追加」リンクを表示します。リンクはプレイヤーの確認画面を開くだけです。
 - 公開済みの release の draft ページでは、所有者がすべての公開 Compilation への掲載を許可したり、やめたりできます。
 
-プレイヤーのライブラリーとコースは後で追加します。
+プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。コースは後で追加します。
 
 ## 準備
 
