@@ -35,6 +35,7 @@ export type ProblemCode =
   | 'release-taken-down'
   | 'artifact-missing'
   | 'invalid-manifest'
+  | 'catalog-changed'
   | 'internal';
 
 export interface ProblemIssue {

@@ -1,5 +1,6 @@
 import type { Hono } from 'hono';
-import { requireAccount, type AppEnv } from '../context.ts';
+import { processOutbox } from '../catalogs/outbox.ts';
+import { requireAccount, type AppContext, type AppEnv } from '../context.ts';
 import { requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
@@ -8,6 +9,12 @@ import { publishDraft, publishSchema, yankRelease, yankSchema } from '../release
 import { distributionView, resolveCharts, searchTracks, serveReleaseManifest, trackView } from '../releases/read.ts';
 import { fileReport, reportSchema } from '../releases/reports.ts';
 import { privateJSON, uuidParam } from './v1.ts';
+
+/** Delivers the outbox after the response, so catalogs follow a publication change at once; the Cron retries. */
+export function deliverOutbox(c: AppContext): void {
+  const deps = c.get('deps');
+  deps.runInBackground(c, () => processOutbox({ env: c.env, now: deps.now }));
+}
 
 /** Public answers that change when a Release is published or taken down: cached only briefly. */
 const SHORT_PUBLIC_CACHE = 'public, max-age=60';
@@ -22,16 +29,19 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
     const draftId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
     const { visibility } = await readJSONBody(c.req.raw, publishSchema);
-    return runIdempotent(c, actor, 'draft.publish', { draftId, generation, visibility }, async () => ({
-      status: 201,
-      body: await publishDraft(c, actor, draftId, generation, visibility),
-    }));
+    return runIdempotent(c, actor, 'draft.publish', { draftId, generation, visibility }, async () => {
+      const release = await publishDraft(c, actor, draftId, generation, visibility);
+      deliverOutbox(c);
+      return { status: 201, body: release };
+    });
   });
 
   v1.post('/releases/:id/yank', async (c) => {
     const actor = await requireAccount(c);
     const { reason } = await readJSONBody(c.req.raw, yankSchema);
-    return privateJSON(c, await yankRelease(c, actor, uuidParam(c, 'id'), reason));
+    const release = await yankRelease(c, actor, uuidParam(c, 'id'), reason);
+    deliverOutbox(c);
+    return privateJSON(c, release);
   });
 
   v1.get('/distributions/:id', async (c) => {
@@ -66,9 +76,10 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
   v1.post('/reports', async (c) => {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, reportSchema);
-    return runIdempotent(c, actor, 'report.file', input, async () => ({
-      status: 201,
-      body: await fileReport(c, actor, input),
-    }));
+    return runIdempotent(c, actor, 'report.file', input, async () => {
+      const report = await fileReport(c, actor, input);
+      deliverOutbox(c);
+      return { status: 201, body: report };
+    });
   });
 }

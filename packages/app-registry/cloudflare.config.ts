@@ -74,6 +74,8 @@ export default defineConfig(({ mode }) => {
         OIDC_CLIENT_ID: bindings.text('registry'),
         API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         SESSION_SECRET: bindings.secret(),
+        // The moderators' Account IDs (comma-separated), set with `cf secret put` like the session secret.
+        MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
         JOB_WORKFLOW: bindings.workflow({
           name: `registry-jobs${suffix}`,
