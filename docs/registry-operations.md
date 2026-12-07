@@ -1,0 +1,150 @@
+[日本語版](./registry-operations.ja.md)
+
+# Registry operations
+
+How to deploy, roll back and run the Be-Music Registry (`packages/app-registry`), and what to do when something goes wrong. The [Registry specification](./registry-spec.md) §9 and §10 set the rules these procedures follow; [Services and environments](./services.md) §6 covers the deployment setup all services share.
+
+Commands run from the repository root with `.env.cloudflare` filled in, unless a step says otherwise. `cf` is the primary tool; Wrangler fills the gaps `cf` does not cover (version rollback, D1 Time Travel). Commands marked _(unverified)_ follow the tools' documentation but have not been run against the Be-Music account yet; check them on the preview first.
+
+## 1. Before the first deployment
+
+Do this once per environment, preview first.
+
+1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
+2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
+3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
+4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The rate limiter namespaces (`2101` to `2104` on preview, `1101` to `1104` in production) must be unused in the account.
+5. Deploy the Dashboard and the Scoreboard after the Registry. The Dashboard registers the `registry` OIDC client and binds nothing to the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
+6. Run the smoke checks (§2.3).
+7. Add the Registry to `.github/workflows/deploy.yml`: migrations before the deploy, as for the Scoreboard. It is not there yet, so pushes do not deploy it.
+
+## 2. Deploying
+
+### 2.1 Order
+
+```mermaid
+flowchart LR
+  pr["PR to devel"] --> migrate["migrate preview D1"]
+  migrate --> deploy["deploy registry-preview"]
+  deploy --> smoke["smoke checks"]
+  smoke --> main["devel → main"]
+  main --> migrateProd["migrate production D1"]
+  migrateProd --> deployProd["deploy registry"]
+  deployProd --> smokeProd["smoke checks"]
+```
+
+- **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
+- **A Container image change** (`container/Dockerfile`) changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
+- **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
+
+### 2.2 Before deploying production
+
+- The preview deploy of the same commit passed the smoke checks.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy does not stop a Workflow, but a job run in the Worker's background ends with its request.
+
+### 2.3 Smoke checks
+
+Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` its `USER_CONTENT_ORIGIN`):
+
+| Check                                                  | Expect                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `curl -sI $REGISTRY/`                                  | 200, `content-security-policy` present                                 |
+| `curl -s $REGISTRY/v1/tracks?q=test`                   | 200 JSON                                                               |
+| `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
+| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
+| Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
+| Admin page as a moderator                              | the reports and "Intake: accepting"                                    |
+| A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
+
+## 3. Rolling back
+
+Roll back the Worker, not the data.
+
+1. List the versions and roll back to the last good one _(unverified)_:
+
+   ```bash
+   npx wrangler versions list --name registry
+   ```
+
+   ```bash
+   npx wrangler rollback <version-id> --name registry
+   ```
+
+2. Migrations stay applied. The previous code must run on the new schema, which the expand → switch → contract rule guarantees. If a migration itself is wrong, write a new migration that fixes it.
+3. Restoring D1 to a point in time is the last resort: it loses every write after that point, including publications and takedowns. Pause the intake (§4) first, and record what was lost _(unverified)_:
+
+   ```bash
+   npx wrangler d1 time-travel restore registry --timestamp=<RFC 3339 time>
+   ```
+
+4. R2 objects are not rolled back. Blobs are content-addressed and kept while anything refers to them; the garbage collection only removes what no row refers to, after a grace period.
+
+## 4. Pausing the intake
+
+Pausing refuses new uploads, scans and preparations and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
+
+- **Admin page**: `/admin` → Intake → give a reason (authors see it) → "Pause intake". "Resume intake" opens it again.
+- **API**: `PUT /v1/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
+
+Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect at once, with no deploy.
+
+## 5. Limits
+
+| Limit                             | Value                               | Where                                      |
+| --------------------------------- | ----------------------------------- | ------------------------------------------ |
+| Upload sessions                   | 300 a minute per Account            | `UPLOAD_LIMITER` in `cloudflare.config.ts` |
+| Publications (all kinds)          | 10 a minute per Account             | `PUBLISH_LIMITER`                          |
+| Reports                           | 5 a minute per Account or address   | `REPORT_LIMITER`                           |
+| Searches and chart resolution     | 120 a minute per Account or address | `SEARCH_LIMITER`                           |
+| Preparations at a time            | 1 per Publisher                     | `src/prepare/start.ts`                     |
+| Files, sizes and charts per draft | spec §9.3                           | `UPLOAD_LIMITS`, `src/scan/analyze.ts`     |
+| Unfinished uploads                | aborted 24 hours after they open    | `abortExpiredUploads`, hourly              |
+| Conversion Containers             | 4 instances                         | `maxInstances` in `cloudflare.config.ts`   |
+
+Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation answers `too-many-jobs`. Changing a rate limit or the Container count takes a deploy.
+
+## 6. Incidents
+
+Start every incident by writing down when it began, what users see and what you changed. Never log secrets, signed URLs, personal data or the contents of originals (spec §10).
+
+### 6.1 Costs rise or conversions run away
+
+1. Pause the intake (§4).
+2. Look at the jobs: `select kind, state, count(*) from jobs group by 1, 2`, and at Workers analytics for the Container and the Workflow.
+3. A job that keeps failing stops after `MAX_JOB_ATTEMPTS` (3). A job running past its lease (10 minutes without a heartbeat) is claimed again by the next sweep; if one draft loops, cancel its job from the draft page as its author, or set it `cancelled` in D1 and note why.
+4. Resume the intake once the cause is fixed and deployed.
+
+### 6.2 A release must come down now
+
+Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v1/admin/releases/:id/takedown` with a reason. The release stops being served at once, even from caches, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+
+If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
+
+### 6.3 Malware or a domain warning
+
+1. Take the release down (§6.2) and pause the intake if more uploads may follow.
+2. Check Google Search Console (or the service that warned) for the affected host, `files.be-music.app` or the Registry's.
+3. Request a review once nothing harmful is served.
+
+### 6.4 A secret leaked
+
+- **`SESSION_SECRET`**: set a new one with `cf secret put` and deploy. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
+- **OIDC or Accounts secrets**: follow the Dashboard's procedure; the Registry needs no change.
+- **A moderator's account**: remove its `sub` from `MODERATOR_SUBS`, then check `audit_events` for what it did.
+
+### 6.5 The Registry is down
+
+The player keeps the releases it loaded and skips catalogs it cannot read. The Dashboard shows the Registry card without figures ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)). Check the Workers dashboard for errors and D1 for its status, roll back if a deploy caused it (§3), and say what happened in the service status channel.
+
+## 7. Not measured yet
+
+Production readiness (spec §12 step 7) also needs work that cannot be done from the repository alone. Do it on the preview with licensed fixtures before opening uploads to everyone, and record the results here.
+
+| Work                                                                          | Status   |
+| ----------------------------------------------------------------------------- | -------- |
+| Load: uploads, catalogs and delivery at expected peaks                        | Not done |
+| Cost: Container time and R2 storage per release, budget alerts in the account | Not done |
+| Container disk and instance type against the largest real packages            | Not done |
+| Cross-browser: upload, try and play in Chrome, Firefox and Safari             | Not done |
+| E2E: catalogs and releases played on the real Bemuse (AC-09, AC-27, AC-35)    | Not done |
+| Malware scanning of original archives (spec §10, SHOULD)                      | Not done |
