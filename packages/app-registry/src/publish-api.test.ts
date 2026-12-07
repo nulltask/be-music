@@ -224,7 +224,7 @@ describe('search, resolution and reports', () => {
       method: 'POST',
       as: 'rep-bob',
       key: steps.key(),
-      json: { releaseId: release.id, category: 'rights', details: 'This is my song.' },
+      json: { releaseId: release.id, category: 'rights', details: 'This is my song.', contact: 'ann@example.com' },
     });
     expect(filed.status).toBe(201);
     const report = await json(filed);

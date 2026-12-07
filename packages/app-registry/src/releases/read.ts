@@ -1,4 +1,5 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { LISTED_RELEASE } from '../catalogs/build.ts';
 import * as v from 'valibot';
 import { currentActor, type AppContext } from '../context.ts';
 import { distributions, releases, tracks } from '../db/schema.ts';
@@ -71,7 +72,9 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   if (row === undefined || distribution === undefined) throw notFound('The release');
   const isPrivate = row.visibility === 'private';
   if (isPrivate && !(await seesPrivate(c, distribution.publisherId))) throw notFound('The release');
-  if (row.state !== 'published') throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  if (row.state !== 'published' || row.heldAt !== null) {
+    throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  }
   const etag = `"${row.manifestDigest}"`;
   const headers = new Headers({
     'content-type': 'application/json; charset=utf-8',
@@ -167,7 +170,7 @@ export async function resolveCharts(
         ? ['cr.md5', input.md5]
         : ['cr.chart_fingerprint', input.fingerprint];
   const rows = await c.env.DB.prepare(
-    `${CANDIDATE_SELECT} where ${column} = ? and r.state = 'published' and r.visibility = 'public'
+    `${CANDIDATE_SELECT} where ${column} = ? and ${LISTED_RELEASE}
      order by r.published_at desc, r.id desc limit ${MAX_RESOLVE_RESULTS}`,
   )
     .bind(value)
@@ -204,7 +207,7 @@ export async function searchTracks(c: AppContext, query: Record<string, string>)
   const parsed = v.safeParse(trackSearchSchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
   const { q, cursor, limit = DEFAULT_PAGE_SIZE } = parsed.output;
-  const conditions = [`r.state = 'published'`, `r.visibility = 'public'`];
+  const conditions = [LISTED_RELEASE];
   const params: (string | number)[] = [];
   const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
   if (normalized !== '') {
@@ -254,7 +257,14 @@ export async function trackView(c: AppContext, trackId: string) {
     .select({ distribution: distributions, release: releases })
     .from(distributions)
     .innerJoin(releases, eq(releases.id, distributions.currentReleaseId))
-    .where(and(eq(distributions.trackId, trackId), eq(releases.state, 'published'), eq(releases.visibility, 'public')));
+    .where(
+      and(
+        eq(distributions.trackId, trackId),
+        eq(releases.state, 'published'),
+        eq(releases.visibility, 'public'),
+        isNull(releases.heldAt),
+      ),
+    );
   if (current.length === 0) throw notFound('The track');
   const items: { distributionId: string; publisherId: string; release: ReleaseView; charts: ChartCandidate[] }[] = [];
   for (const { distribution, release } of current) {

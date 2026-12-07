@@ -60,13 +60,21 @@ scan は Worker または Workflow の中で動き、まだ Container は使い�
 - `GET /v1/distributions/:id` は最新の release と履歴を返します。`GET /v1/distributions/:id/releases/:revision/manifest` は変更されない manifest を、その digest を ETag にして返します。非公開の release は Publisher の作者にだけ見せます。
 - `GET /releases/:releaseId/files/:sha256` と `/releases/:releaseId/bemuse/…` は、公開された release のファイルを返します。返すのは manifest に載った blob だけで、HEAD、バイト範囲（206 と 416）、`If-None-Match`、CORS `*`、60 秒のキャッシュに対応します。release の状態はリクエストのたびに確かめます。`USER_CONTENT_DOMAIN`（`.env.cloudflare`）を設定すると、サービスとは別の登録可能ドメイン（`USER_CONTENT_ORIGIN`）で返します。そのホストはほかには何も返さず、Registry のホストはこれらを返さなくなります。本番では設定してください。設定しなければ Registry のホストが返します。
 - `GET /v1/charts/resolve?sha256=|md5=|fingerprint=` は、その譜面を配信する公開 release を新しい順にすべて返します。`GET /v1/tracks?q=&cursor=&limit=` は公開された曲を、タイトル、アーティスト、ジャンルの部分一致（NFKC、大文字小文字を区別しない）で検索します。カーソルは公開日時と release ID です。`GET /v1/tracks/:id` は公開された曲とその譜面を返します。
-- `POST /v1/reports` は、そのアカウントが見られる release について通報します。本文は R2 に保存し、D1 には参照だけを残します。
+- `POST /v1/reports` は、そのアカウントが見られる release について通報します。本文は R2 に保存し、D1 には参照だけを残します。権利侵害の通報には通報者の `contact` が必要で、受け付けた時点で release を止めます。モデレーターが判断するまで、配信もカタログへの掲載もしません（仕様の §10.1）。
 
-カタログ、outbox の処理（カタログの再生成とキャッシュの purge）、運営による取り下げと通報への対応、Cache API、参照されなくなったオブジェクトの GC は次に追加します。作者向けのページからはまだ公開できないので、API を使ってください。
+カタログ、モデレーション、後片付けです（仕様の §3.6、§6.2、§8、§10）。
+
+- `GET /v1/catalogs/:type/:id?cursor=` は、Artist、Organization、曲の native カタログ（BMS Library Catalog v1）を返します。各 Distribution の最新の公開 release を、1 ページ 200 件で返します。`GET /bemuse/index.json`、`/bemuse/artists/:id/index.json`、`/bemuse/organizations/:id/index.json` は、Bemuse 向けの書き出しがある release の Bemuse music server 用の index を返します。各曲の `path` は release の書き出しを指します。限定公開、非公開、停止中、取り下げ済みの release は、どのカタログにも載せません。
+- カタログごとに、D1 に generation を、R2 にそのスナップショットを持ちます。release の公開、取り下げ、停止、再開は outbox にイベントを書きます。outbox はレスポンスの直後と Cron の実行ごとに処理し、影響するカタログの generation を進めてスナップショットを作ります。カーソルは generation を含みます。始めたときのスナップショットで最後までたどれ、そのスナップショットが回収されたあとは 409 `catalog-changed` を返します。失敗したイベントは待ち時間を倍にしながら再試行し、8 回失敗したら脇に置きます。
+- `MODERATOR_SUBS` に並べたアカウントがモデレーターです。`GET /v1/admin/reports`、`POST /v1/admin/reports/:id/decision`（`takedown`、または停止を解く `dismiss`）、`POST /v1/admin/releases/:id/takedown` と `/admin` ページを使えます。それ以外のアカウントには 404 を返します。モデレーターの操作は、そのアカウントで監査ログに残します。
+- Cron は 1 時間ごとに、どこからも参照されない R2 のオブジェクトを猶予期間のあとで回収します。対象は、競合に負けた公開の manifest（1 日）、古い generation のカタログのスナップショット（1 時間）、draft の最新でも release の Bemuse 向け書き出しでもない準備（7 日）です。blob は draft と release で共有するため、まだ回収しません。
+- draft のページでは、準備した draft を公開範囲を選んで公開できます。公開後は release と manifest へのリンク、取り下げのボタンを表示します。
+
+配信のレスポンスはサーバー側でキャッシュしないので、取り下げは新しいリクエストにすぐ反映されます。クライアントは最大 60 秒までレスポンスを再利用することがあります。Compilation とそのカタログ、異議申し立て、公開前の審査は後で追加します。
 
 ## 準備
 
-D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
+D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。モデレーターのアカウント ID も、同じ方法で secret の `MODERATOR_SUBS` に並べます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
 
 ## データベース
 

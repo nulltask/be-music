@@ -397,6 +397,8 @@ export const releases = sqliteTable(
     rightsJSON: text('rights_json').notNull(),
     publishedAt: integer('published_at').notNull(),
     yankedAt: integer('yanked_at'),
+    /** Set while a moderator holds the Release for review (a rights report): nothing serves or lists it meanwhile. */
+    heldAt: integer('held_at'),
   },
   (table) => [
     uniqueIndex('releases_distribution_revision_idx').on(table.distributionId, table.revision),
@@ -494,5 +496,36 @@ export const reports = sqliteTable(
     index('reports_release_idx').on(table.releaseId),
     check('reports_category_check', sql`${table.category} in (${inList(REPORT_CATEGORIES)})`),
     check('reports_status_check', sql`${table.status} in (${inList(REPORT_STATUSES)})`),
+  ],
+);
+
+/** What a catalog lists: a Publisher's or a Track's native catalog, or a Bemuse catalog (sections 3.6 and 6.2). */
+export const CATALOG_KINDS = [
+  'artist',
+  'organization',
+  'track',
+  'bemuse',
+  'bemuse-artist',
+  'bemuse-organization',
+] as const;
+export type CatalogKind = (typeof CATALOG_KINDS)[number];
+
+/**
+ * The current generation of each catalog and the R2 snapshot of it, once built. A publication change advances the
+ * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The global Bemuse
+ * catalog has the empty `target_id`.
+ */
+export const catalogGenerations = sqliteTable(
+  'catalog_generations',
+  {
+    targetKind: text('target_kind', { enum: CATALOG_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    generation: integer('generation').notNull(),
+    snapshotKey: text('snapshot_key'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.targetKind, table.targetId] }),
+    check('catalog_generations_kind_check', sql`${table.targetKind} in (${inList(CATALOG_KINDS)})`),
   ],
 );

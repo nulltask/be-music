@@ -19,7 +19,8 @@ export const reportEvidenceKey = (reportId: string) => `reports/${reportId}.json
 
 /**
  * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, malware or a broken
- * release. The reporter's text goes to R2, D1 keeps only the reference; the report is open until the operator acts.
+ * release. A rights report needs the reporter's contact and holds the Release until a moderator decides. The
+ * reporter's text goes to R2, D1 keeps only the reference; the report is open until a moderator decides it.
  * A private Release can be reported only by those who can see it, so a report never reveals that one exists.
  */
 export async function fileReport(c: AppContext, actor: Actor, input: ReportInput) {
@@ -35,6 +36,11 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
     (await publisherAllows(c, actor, distribution.publisherId, 'author')) === undefined
   ) {
     throw notFound('The release');
+  }
+  if (input.category === 'rights' && input.contact === undefined) {
+    throw new Problem(400, 'invalid-body', 'A rights report needs the contact of the rights holder or their agent.', [
+      { path: 'contact', message: 'Required for a rights report.' },
+    ]);
   }
   if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
   const id = newId(c);
@@ -63,6 +69,20 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
       now,
       JSON.stringify({ releaseId: release.id, category: input.category }),
     ),
+    // A rights report holds the Release until a moderator decides (section 10.1): nothing serves or lists it
+    // meanwhile. The outbox event right after it is written only if this put the hold on (`changes()`).
+    ...(input.category === 'rights'
+      ? [
+          DB.prepare(`update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`).bind(
+            release.id,
+            now,
+          ),
+          DB.prepare(
+            `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
+             select ?1, 'release.held', ?2, 'pending', 0, ?3, ?3 where changes() > 0`,
+          ).bind(newId(c), JSON.stringify({ releaseId: release.id, reportId: id }), now),
+        ]
+      : []),
   ]);
   return { id, releaseId: release.id, category: input.category, status: 'open' as const };
 }
