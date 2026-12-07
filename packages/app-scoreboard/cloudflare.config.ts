@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => {
         // Accounts runs in the Dashboard Worker (ADR 0039). Sign-in and token verification reach the issuer through it,
         // not the public network, so they work while the preview hosts are behind Cloudflare Access.
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
+        // The player's subscriptions live in the Registry; this Worker vouches for the signed-in Account (src/library.ts).
+        REGISTRY: bindings.worker({ worker: `registry${suffix}`, exportName: 'RegistryLibrary' }),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.scoreboard}`),
         OIDC_CLIENT_ID: bindings.text('scoreboard'),
