@@ -32,6 +32,12 @@ import {
   parseStoredBemuseServerURLs,
   readStoredBemuseServerURLs,
 } from './bemuse-server.ts';
+import {
+  EXTERNAL_SOURCES_STORAGE_KEY,
+  parseExternalSources,
+  readStoredExternalSources,
+  type ExternalSource,
+} from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { parseStoredHiSpeed, HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
 import { parseStoredPlayTempoSettings, PLAY_TEMPO_STORAGE_KEY, type PlayTempoSettings } from './play-tempo-settings.ts';
@@ -258,6 +264,8 @@ export interface OptionSettings {
   removedDefaultCourseTableURLs: string[];
   /** The registered Bemuse music servers (Options → Library & records), as index URLs. */
   bemuseServerURLs: string[];
+  /** The registered external catalogs and manifests (Options → Library & records). */
+  externalSources: ExternalSource[];
 }
 
 /** The document in `localStorage` and on the player origin. `settings` holds only the fields that were saved. */
@@ -301,6 +309,7 @@ const LEGACY_KEYS = [
   COURSE_TABLE_URLS_STORAGE_KEY,
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
   BEMUSE_SERVER_URLS_STORAGE_KEY,
+  EXTERNAL_SOURCES_STORAGE_KEY,
 ] as const;
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -653,6 +662,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     const urls = parseStoredBemuseServerURLs(JSON.stringify(raw.bemuseServerURLs));
     if (urls.length > 0 || raw.bemuseServerURLs.length === 0) settings.bemuseServerURLs = urls;
   }
+  if (Array.isArray(raw.externalSources)) settings.externalSources = parseExternalSources(raw.externalSources);
   return settings;
 }
 
@@ -727,6 +737,9 @@ export function optionSettingsFromLegacy(
   }
   if (storage?.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY) != null) {
     settings.bemuseServerURLs = readStoredBemuseServerURLs(storage);
+  }
+  if (storage?.getItem(EXTERNAL_SOURCES_STORAGE_KEY) != null) {
+    settings.externalSources = readStoredExternalSources(storage);
   }
   return { version: DOCUMENT_VERSION, updatedAt, settings };
 }
@@ -933,6 +946,7 @@ export function captureOptionSettings(
     courseTableURLs: readonly string[];
     removedDefaultCourseTableURLs: readonly string[];
     bemuseServerURLs: readonly string[];
+    externalSources: readonly ExternalSource[];
     workerCount: number;
     updatedAt?: number;
   },
@@ -1119,6 +1133,7 @@ export function captureOptionSettings(
     courseTableURLs: [...extras.courseTableURLs],
     removedDefaultCourseTableURLs: [...extras.removedDefaultCourseTableURLs],
     bemuseServerURLs: [...extras.bemuseServerURLs],
+    externalSources: extras.externalSources.map((source) => ({ ...source })),
   };
   return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
 }
@@ -1173,6 +1188,9 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     }
     if (settings.bemuseServerURLs)
       storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(settings.bemuseServerURLs));
+    if (settings.externalSources) {
+      storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
+    }
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }
