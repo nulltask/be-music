@@ -983,7 +983,7 @@ In this repository:
 
 Open questions (the coding agent settles them in the first ADRs):
 
-- How the Dashboard gets the Registry summary. The Registry has a Service Binding to Accounts (the Dashboard Worker), so a binding from the Dashboard to the Registry would make them depend on each other ([ADR 0009](./adr/0009-accounts-profiles.md) avoided such a cycle). Weigh it against the browser calling the Registry's summary API.
+- How the Dashboard gets the Registry summary. The Registry has a Service Binding to Accounts (the Dashboard Worker), so a binding from the Dashboard to the Registry would make them depend on each other ([ADR 0009](./adr/0009-accounts-profiles.md) avoided such a cycle). Weigh it against the browser calling the Registry's summary API. Settled: the browser calls it ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)).
 - How to look up the chart fingerprint of an external chart in the Scoreboard (an API or a Service Binding).
 - Which fields of a table's `header.json` and `data.json` to support, as used by beatoraja and the major tables.
 - Whether Accounts' (better-auth) cookies can use the `__Host-` prefix, and what to do if not.

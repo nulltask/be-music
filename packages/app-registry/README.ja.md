@@ -79,6 +79,7 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 - `POST /v1/compilations/:id/publish`（`If-Match` 付き。owner、admin、Artist）は、draft を次の Edition として公開します。draft の generation、revision、各エントリーの許可を 1 つの D1 batch で確かめます。Edition は変わりません。`GET /v1/compilations/:id/editions/:revision` は、release が取り下げられたか許可が取り消されたエントリーを利用不可として返し、ETag もそれに合わせて変わります。`POST /v1/compilations/:id/yank` は Compilation を取り下げます。載っていた release の公開はそのままです。
 - `GET /v1/catalogs/compilation/:id` と `/bemuse/compilations/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Compilation の取り下げ、許可の付与と取り消し、載っている release の変更があると、outbox で作り直します。`GET /v1/compilations?q=&cursor=` は公開 Compilation をスラッグとタイトルで検索し、`GET /v1/compilations/:id` は 1 件を返します。
 - `GET /v1/me/subscriptions`、`PUT`/`DELETE /v1/me/subscriptions/:type/:id` は、Artist、Organization、曲、公開 Compilation の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。
+- `GET /v1/me/summary` は、Dashboard の Registry カード向けに、サインイン中のアカウントの作業中と修正が必要なドラフト、失敗したジョブ、公開中の release、Compilation、コース、難易度表、未対応の報告、購読と直近 7 日に更新された購読を数えます。ブラウザーから資格情報付きで読めるのは Dashboard（Accounts の issuer のオリジン）だけです（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
 
 ページです（仕様の §3.4、§3.5）。
 

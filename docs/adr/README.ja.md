@@ -77,3 +77,4 @@
 - [0044: plugout の規則を独立した ruleset として判定する](./0044-plugout-ruleset.ja.md)
 - [0045: 解析用ミックスのラウドネスを Be-Music 自身の測定器で測る](./0045-own-loudness-meter.ja.md)
 - [0046: Registry の文書規則を @be-music/registry-schema で共有する](./0046-registry-schema-package.ja.md)
+- [0047: Registry の要約は Dashboard のページがブラウザーで読む](./0047-dashboard-reads-registry-summary.ja.md)
