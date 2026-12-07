@@ -17,6 +17,9 @@
     "build:worker": "vp build --config vite.worker.config.ts"
   },
   "dependencies": {
+    "@be-music/chart-model": "workspace:*",
+    "@be-music/chart-parser": "workspace:*",
+    "@be-music/chart-source": "workspace:*",
     "@be-music/registry-schema": "workspace:*",
     "@be-music/service-auth-client": "workspace:*",
     "@be-music/shared-utils": "workspace:*",

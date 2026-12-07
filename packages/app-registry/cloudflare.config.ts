@@ -1,6 +1,6 @@
 import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
-import { bindings, defineConfig } from 'cf/config';
+import { bindings, defineConfig, triggers } from 'cf/config';
 
 /**
  * Registry Worker, one complete configuration per environment (docs/services.md section 2): the default mode is
@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
       observability: { enabled: true },
       // Next to D1, as the Scoreboard: an API call makes several queries (`WORKER_PLACEMENT_REGION`).
       ...(placement ? { placement } : {}),
+      // Every minute: scans whose start after the inventory commit did not finish (src/scan/run.ts).
+      triggers: [triggers.scheduled({ schedule: '* * * * *' })],
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
         BUILD_REVISION: bindings.text(buildInfo.revision),

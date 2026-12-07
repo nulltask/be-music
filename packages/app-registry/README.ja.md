@@ -26,7 +26,14 @@ draft とアップロードです（仕様の §5.1 と §8）。
 
 draft の状態と generation は仕様の §8 に従います。その Publisher で作者として操作できないアカウントには、draft、アップロード、ジョブのいずれも 404 を返します。
 
-scan そのもの（ハッシュ、譜面の解析）、変換、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
+scan です（仕様の §5.2）。
+
+- inventory の確定は、応答を返した直後に scan を始めます。1 分ごとの Cron Trigger が、待ちの scan と、Worker が途中で止まった scan（lease は 10 分）を拾います。3 回失敗した scan は失敗として終えます。
+- scan はすべてのファイルを staging から読み、SHA-256 をサーバーで計算します。各譜面を `@be-music/chart-parser` で解析し、MD5、譜面 fingerprint、エンコーディング、モード、特徴を求めます。譜面の音声、BGA、画像は、プレイヤーと同じ `@be-music/chart-model` の規則で解決します（`src/scan/analyze.ts`）。
+- レポートは staging に保存し、`GET /v1/drafts/:id/scan-report` が draft の今の generation のレポートを返します。エラーがある draft は NEEDS_FIX に、それ以外は SCANNED に進みます。draft がすでに別の generation に進んでいれば、その scan は適用せずにキャンセルします。
+- `POST /v1/jobs/:id/cancel` と `/retry` で scan を止めたり、やり直したりできます。
+
+scan は今のところ Worker の中で動きます。LRX の譜面と ZIP の入力はまだ scan しません。Container と Workflows での変換、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 

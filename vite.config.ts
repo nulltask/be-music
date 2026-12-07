@@ -47,6 +47,7 @@ const runtimeNeutralSources = [
   'packages/shared-utils/src/core.ts',
   'packages/shared-utils/src/audio-transform.ts',
   'packages/shared-utils/src/hash.ts',
+  'packages/shared-utils/src/md5.ts',
   'packages/shared-utils/src/async.ts',
   'packages/shared-utils/src/png.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',
