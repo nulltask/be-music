@@ -13,10 +13,10 @@ Do this once per environment, preview first.
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
-4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
+4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
 5. Deploy the Dashboard and the Scoreboard after the Registry. The Dashboard registers the `registry` OIDC client and binds nothing to the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
 6. Run the smoke checks (§2.3).
-7. Add the Registry to `.github/workflows/deploy.yml`: migrations before the deploy, as for the Scoreboard. It is not there yet, so pushes do not deploy it.
+7. From then on the Deploy workflow (`.github/workflows/deploy.yml`) migrates and deploys the Registry on every push to `devel` and `main`, between the Dashboard and the Scoreboard. Give it the secrets `REGISTRY_D1_PREVIEW_ID` and `REGISTRY_D1_PRODUCTION_ID`, the variable `USER_CONTENT_DOMAIN` if published files have a host of their own, and an API token that can also edit Workers R2 Storage and Workers Containers. Workflows have no permission of their own: the token deploys them with the permission to edit Workers scripts. Finish steps 1 to 6 for an environment before the first push that reaches it: the workflow fails without the database, and the Scoreboard's deploy needs the Registry's Worker.
 
 ## 2. Deploying
 
@@ -133,7 +133,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 
 ### 6.4 A secret leaked
 
-- **`SESSION_SECRET`**: set a new one with `cf secret put` and deploy. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
+- **`SESSION_SECRET`**: set a new one with `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` _(unverified)_. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
 - **OIDC or Accounts secrets**: follow the Dashboard's procedure; the Registry needs no change.
 - **A moderator's account**: remove its `sub` from `MODERATOR_SUBS`, then check `audit_events` for what it did.
 
