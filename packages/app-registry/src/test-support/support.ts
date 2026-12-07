@@ -44,6 +44,8 @@ export function createTestRegistry(env: Env) {
     counter: 0,
     accountsDown: false,
     background: [] as (() => Promise<unknown>)[],
+    /** Every conversion the fake Container ran: recipe, input extension and input text. */
+    conversions: [] as { recipeId: string; inputExtension: string; input: string }[],
   };
   const app = createApp({
     now: () => (state.clock += 1000),
@@ -56,6 +58,14 @@ export function createTestRegistry(env: Env) {
     authenticate: async (request): Promise<Actor | null> => {
       const sub = request.headers.get('x-test-sub');
       return sub === null ? null : { sub, anonymous: request.headers.get('x-test-guest') === '1' };
+    },
+    // A Container that "converts" by tagging the input, so a test can tell converted bytes from the source.
+    converter: {
+      convert: async (recipeId, inputExtension, bytes) => {
+        const input = new TextDecoder().decode(bytes);
+        state.conversions.push({ recipeId, inputExtension, input });
+        return new TextEncoder().encode(`OggS:${input}`);
+      },
     },
     // Work after the response waits for `runBackground`, so a test sees the state before it and then after it.
     runInBackground: (_c, task) => {

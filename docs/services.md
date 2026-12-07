@@ -251,12 +251,12 @@ Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-
 
 Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.
 
-| Worker                              | D1             | R2                                                                                                                                                          |
-| ----------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards                                                                                                       |
-| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                                                                                                                                 |
-| `registry` / `registry-preview`     | Same as Worker | `registry-staging` / `registry-staging-preview`: uploads before the scan; `registry-artifacts` / `registry-artifacts-preview`: blobs of drafts and releases |
-| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars                                                                                                                    |
-| `donate` / `donate-preview`         | None           | None; financial data stays in its repository                                                                                                                |
+| Worker                              | D1             | R2                                                                                                                                                                                          |
+| ----------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards                                                                                                                                       |
+| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                                                                                                                                                                 |
+| `registry` / `registry-preview`     | Same as Worker | `registry-staging` / `registry-staging-preview`: uploads before the scan; `registry-artifacts` / `registry-artifacts-preview`: blobs of drafts and releases, conversions and Bemuse exports |
+| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars                                                                                                                                                    |
+| `donate` / `donate-preview`         | None           | None; financial data stays in its repository                                                                                                                                                |
 
 The static public asset bucket is `assets`, served at `assets.be-music.app`. The FFmpeg upload script defaults to `play`; `pnpm --filter @be-music/app-play run cf:r2:push:preview` updates `play-preview` separately.

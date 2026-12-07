@@ -13,6 +13,10 @@ export interface Env {
   OIDC_CLIENT_ID?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;
+  /** The conversion Container's Durable Objects (`src/convert/container.ts`); without it nothing is converted. */
+  CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
+  /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
+  JOB_WORKFLOW?: Workflow<{ jobId: string }>;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }
