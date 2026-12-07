@@ -13,6 +13,14 @@ function defaultDependencies(): RegistryDependencies {
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     authenticate: authenticateRequest,
     fetchProfile: fetchAccountProfile,
+    runInBackground: (c, task) => {
+      const running = task().catch((error: unknown) => console.error(error));
+      try {
+        c.executionCtx.waitUntil(running);
+      } catch {
+        // No execution context (a test or a local call): the task runs on without one.
+      }
+    },
   };
 }
 

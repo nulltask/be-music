@@ -22,6 +22,8 @@ export interface RegistryDependencies {
   randomBytes: (length: number) => Uint8Array;
   authenticate: (request: Request, env: Env) => Promise<Actor | null>;
   fetchProfile: (env: Env, sub: string) => Promise<AccountProfile>;
+  /** Runs work after the response, as `waitUntil` does; a failure is only logged. */
+  runInBackground: (c: AppContext, task: () => Promise<unknown>) => void;
 }
 
 interface Variables {

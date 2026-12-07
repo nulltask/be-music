@@ -38,7 +38,12 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
  */
 export function createTestRegistry(env: Env) {
   const profiles = new Map<string, AccountProfile>();
-  const state = { clock: Date.UTC(2026, 11, 7), counter: 0, accountsDown: false };
+  const state = {
+    clock: Date.UTC(2026, 11, 7),
+    counter: 0,
+    accountsDown: false,
+    background: [] as (() => Promise<unknown>)[],
+  };
   const app = createApp({
     now: () => (state.clock += 1000),
     randomBytes: (length) => {
@@ -50,6 +55,10 @@ export function createTestRegistry(env: Env) {
     authenticate: async (request): Promise<Actor | null> => {
       const sub = request.headers.get('x-test-sub');
       return sub === null ? null : { sub, anonymous: request.headers.get('x-test-guest') === '1' };
+    },
+    // Work after the response waits for `runBackground`, so a test sees the state before it and then after it.
+    runInBackground: (_c, task) => {
+      state.background.push(task);
     },
     fetchProfile: async (_env, sub) => {
       const profile = profiles.get(sub);
@@ -75,5 +84,15 @@ export function createTestRegistry(env: Env) {
     if (response.status !== 200) throw new Error(`artist of ${sub}: ${response.status} ${await response.text()}`);
     return ((await response.json()) as { id: string }).id;
   };
-  return { app, profiles, state, request, artistOf };
+  const runBackground = async () => {
+    const tasks = state.background.splice(0);
+    for (const task of tasks) await task();
+  };
+  /** The scan runner the scheduled sweep uses, on the test clock. */
+  const scanRunner = {
+    env,
+    now: () => (state.clock += 1000),
+    randomBytes: (length: number) => crypto.getRandomValues(new Uint8Array(length)),
+  };
+  return { app, profiles, state, request, artistOf, runBackground, scanRunner };
 }
