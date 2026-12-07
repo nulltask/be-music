@@ -105,7 +105,7 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 
 ## 準備
 
-D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。モデレーターのアカウント ID も、同じ方法で secret の `MODERATOR_SUBS` に並べます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
+D1 のデータベース（`cf d1 create --name registry --primary-location-hint apac`、`registry-preview` も同様）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作ります。Worker には secret が 2 つ要ります。`SESSION_SECRET` と、モデレーターのアカウント ID をカンマ区切りで並べた `MODERATOR_SUBS` です。まだ存在しない Worker には、最初のデプロイで `NAME=value` を並べたファイルから渡します（`cf deploy --secrets-file <file>`）。以後は `cf workers secrets update <NAME> --worker <worker> --type secret_text --text <value>` で 1 つずつ変えます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
 
 ## ローカル開発
 

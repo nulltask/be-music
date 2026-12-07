@@ -102,7 +102,7 @@ export default defineConfig(({ mode }) => {
         // Local sign-in (`.dev.vars`, src/auth.ts `localDeveloper`): declared for `cf dev` only, so a deployed Worker
         // never has the variable.
         ...(dev ? { DEV_ACCOUNT_SUB: bindings.secret() } : {}),
-        // The moderators' Account IDs (comma-separated), set with `cf secret put` like the session secret.
+        // The moderators' Account IDs (comma-separated), a secret like the session secret (README, "Setup").
         MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
         JOB_WORKFLOW: bindings.workflow({
