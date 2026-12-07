@@ -11,6 +11,8 @@ import type { MyPublishers } from '../publishers/organizations.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { grantControl } from './compilation-pages.ts';
+import { compilationText } from './compilation-text.ts';
 import { pageText, type PageText } from './text.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -65,6 +67,7 @@ export function draftsBody(
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
+      <p class="text-sm"><a href="/compilations">${compilationText(locale).compilations} →</a></p>
     </div>
     ${section(
       'new',
@@ -118,6 +121,8 @@ export interface DraftPageInput {
   prepared: PrepareSummary | null;
   /** The Release the draft became, once published. */
   release?: ReleaseView | null;
+  /** Whether every public Compilation may list the Release; `undefined` when the actor cannot manage that. */
+  publicGranted?: boolean;
   /** A message after a form was sent: saved, or the draft changed meanwhile. */
   notice?: 'saved' | 'stale';
 }
@@ -420,6 +425,15 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
           release.state === 'yanked'
             ? nothing
             : html`<p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
+                ${
+                  input.publicGranted === undefined
+                    ? nothing
+                    : grantControl(locale, {
+                        draftId: draft.id,
+                        releaseId: release.id,
+                        publicGranted: input.publicGranted,
+                      })
+                }
                 <form method="post" action=${`/drafts/${draft.id}/take-down`}>
                   <input type="hidden" name="releaseId" value=${release.id} />
                   <button class="btn" data-variant="destructive" type="submit">${t.publish.takeDown}</button>
