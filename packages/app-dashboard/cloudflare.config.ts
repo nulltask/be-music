@@ -50,6 +50,8 @@ export default defineConfig(({ mode }) => {
         AUTH_ORIGIN: bindings.text(`https://${hosts.dashboard}`),
         PASSKEY_RP_ID: bindings.text(hosts.dashboard),
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
+        // The Registry's own audience: `API_AUDIENCE` in packages/app-registry/cloudflare.config.ts.
+        REGISTRY_API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         OIDC_CLIENTS: bindings.text(
           JSON.stringify(
             Object.fromEntries(
