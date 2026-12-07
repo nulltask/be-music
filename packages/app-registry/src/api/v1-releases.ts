@@ -1,0 +1,74 @@
+import type { Hono } from 'hono';
+import { requireAccount, type AppEnv } from '../context.ts';
+import { requireIfMatch } from '../drafts/drafts.ts';
+import { readJSONBody } from '../http/body.ts';
+import { runIdempotent } from '../http/idempotency.ts';
+import { Problem } from '../http/problem.ts';
+import { publishDraft, publishSchema, yankRelease, yankSchema } from '../releases/publish.ts';
+import { distributionView, resolveCharts, searchTracks, serveReleaseManifest, trackView } from '../releases/read.ts';
+import { fileReport, reportSchema } from '../releases/reports.ts';
+import { privateJSON, uuidParam } from './v1.ts';
+
+/** Public answers that change when a Release is published or taken down: cached only briefly. */
+const SHORT_PUBLIC_CACHE = 'public, max-age=60';
+
+/**
+ * Publishing, taking down, and the public reads of Releases (docs/registry-spec.md sections 7 and 8): Distributions,
+ * manifests, chart resolution, track search and reports.
+ */
+export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
+  v1.post('/drafts/:id/publish', async (c) => {
+    const actor = await requireAccount(c);
+    const draftId = uuidParam(c, 'id');
+    const generation = requireIfMatch(c.req.header('if-match'));
+    const { visibility } = await readJSONBody(c.req.raw, publishSchema);
+    return runIdempotent(c, actor, 'draft.publish', { draftId, generation, visibility }, async () => ({
+      status: 201,
+      body: await publishDraft(c, actor, draftId, generation, visibility),
+    }));
+  });
+
+  v1.post('/releases/:id/yank', async (c) => {
+    const actor = await requireAccount(c);
+    const { reason } = await readJSONBody(c.req.raw, yankSchema);
+    return privateJSON(c, await yankRelease(c, actor, uuidParam(c, 'id'), reason));
+  });
+
+  v1.get('/distributions/:id', async (c) => {
+    // The answer depends on who asks (private Releases), so no shared cache keeps it.
+    return privateJSON(c, await distributionView(c, uuidParam(c, 'id')));
+  });
+
+  v1.get('/distributions/:id/releases/:revision/manifest', async (c) => {
+    const revision = c.req.param('revision');
+    if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such release.');
+    return serveReleaseManifest(c, uuidParam(c, 'id'), Number(revision));
+  });
+
+  v1.get('/charts/resolve', async (c) => {
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('access-control-allow-origin', '*');
+    return c.json(await resolveCharts(c, c.req.query()));
+  });
+
+  v1.get('/tracks', async (c) => {
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('access-control-allow-origin', '*');
+    return c.json(await searchTracks(c, c.req.query()));
+  });
+
+  v1.get('/tracks/:id', async (c) => {
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('access-control-allow-origin', '*');
+    return c.json(await trackView(c, uuidParam(c, 'id')));
+  });
+
+  v1.post('/reports', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, reportSchema);
+    return runIdempotent(c, actor, 'report.file', input, async () => ({
+      status: 201,
+      body: await fileReport(c, actor, input),
+    }));
+  });
+}

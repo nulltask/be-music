@@ -293,3 +293,206 @@ export const rightsDeclarations = sqliteTable(
     check('rights_declarations_role_check', sql`${table.role} in (${inList(RIGHTS_ROLES)})`),
   ],
 );
+
+/** The musical work a Distribution delivers (docs/registry-spec.md sections 4.1 and 8). */
+export const tracks = sqliteTable(
+  'tracks',
+  {
+    id: text('id').primaryKey(),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    title: text('title').notNull(),
+    artist: text('artist').notNull(),
+    genre: text('genre'),
+    /** Title, artist and genre, NFKC and lower-cased, for the partial-match search (section 8). */
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('tracks_publisher_idx').on(table.publisherId)],
+);
+
+/** The delivery unit of one BMS: its Releases count up from revision 1, never reusing a number. */
+export const distributions = sqliteTable(
+  'distributions',
+  {
+    id: text('id').primaryKey(),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.id),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    nextRevision: integer('next_revision').notNull().default(1),
+    /** The latest published Release; empty when it was taken down (section 8). */
+    currentReleaseId: text('current_release_id'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('distributions_publisher_idx').on(table.publisherId),
+    index('distributions_track_idx').on(table.trackId),
+    check('distributions_revision_check', sql`${table.nextRevision} >= 1`),
+  ],
+);
+
+/** A logical chart, kept across the revisions of its Distribution. */
+export const charts = sqliteTable('charts', {
+  id: text('id').primaryKey(),
+  trackId: text('track_id')
+    .notNull()
+    .references(() => tracks.id),
+  ownerPublisherId: text('owner_publisher_id')
+    .notNull()
+    .references(() => publishers.id),
+  logicalLabel: text('logical_label').notNull(),
+});
+
+/** One version of a chart file's bytes, with the hashes it is looked up by. */
+export const chartRevisions = sqliteTable(
+  'chart_revisions',
+  {
+    id: text('id').primaryKey(),
+    chartId: text('chart_id')
+      .notNull()
+      .references(() => charts.id),
+    sha256: text('sha256').notNull(),
+    md5: text('md5').notNull(),
+    chartFingerprint: text('chart_fingerprint').notNull(),
+    format: text('format').notNull(),
+    metadataJSON: text('metadata_json').notNull(),
+  },
+  (table) => [
+    uniqueIndex('chart_revisions_chart_sha256_idx').on(table.chartId, table.sha256),
+    index('chart_revisions_sha256_idx').on(table.sha256),
+    index('chart_revisions_md5_idx').on(table.md5),
+    index('chart_revisions_fingerprint_idx').on(table.chartFingerprint),
+  ],
+);
+
+export const RELEASE_STATES = ['published', 'yanked'] as const;
+export type ReleaseState = (typeof RELEASE_STATES)[number];
+
+/** Who may find a Release: everyone, those holding its link, or its Publisher only (section 3.3). */
+export const RELEASE_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
+export type ReleaseVisibility = (typeof RELEASE_VISIBILITIES)[number];
+
+/** A published, immutable version of a Distribution; its manifest lives in R2 under `manifest_key`. */
+export const releases = sqliteTable(
+  'releases',
+  {
+    id: text('id').primaryKey(),
+    distributionId: text('distribution_id')
+      .notNull()
+      .references(() => distributions.id),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    revision: integer('revision').notNull(),
+    manifestKey: text('manifest_key').notNull(),
+    manifestDigest: text('manifest_digest').notNull(),
+    /** The R2 prefix of the Bemuse export, when the Release has one. */
+    bemusePrefix: text('bemuse_prefix'),
+    state: text('state', { enum: RELEASE_STATES }).notNull().default('published'),
+    visibility: text('visibility', { enum: RELEASE_VISIBILITIES }).notNull(),
+    rightsJSON: text('rights_json').notNull(),
+    publishedAt: integer('published_at').notNull(),
+    yankedAt: integer('yanked_at'),
+  },
+  (table) => [
+    uniqueIndex('releases_distribution_revision_idx').on(table.distributionId, table.revision),
+    index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
+    index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
+    check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),
+    check('releases_visibility_check', sql`${table.visibility} in (${inList(RELEASE_VISIBILITIES)})`),
+  ],
+);
+
+/** The chart revisions a Release delivers, and the path of each in its files. */
+export const releaseCharts = sqliteTable(
+  'release_charts',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    chartRevisionId: text('chart_revision_id')
+      .notNull()
+      .references(() => chartRevisions.id),
+    sourcePath: text('source_path').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.chartRevisionId] }),
+    index('release_charts_revision_idx').on(table.chartRevisionId),
+  ],
+);
+
+/** A content-addressed file in the artifacts bucket. */
+export const blobs = sqliteTable('blobs', {
+  sha256: text('sha256').primaryKey(),
+  size: integer('size').notNull(),
+  r2Key: text('r2_key').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** The blobs a Release may deliver: the Delivery Worker serves nothing else under its URLs (section 9.2). */
+export const releaseBlobs = sqliteTable(
+  'release_blobs',
+  {
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    sha256: text('sha256')
+      .notNull()
+      .references(() => blobs.sha256),
+    role: text('role').notNull(),
+    mediaType: text('media_type').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.releaseId, table.sha256, table.role] }),
+    index('release_blobs_sha256_idx').on(table.sha256),
+  ],
+);
+
+export const OUTBOX_STATUSES = ['pending', 'done', 'failed'] as const;
+
+/** Events to deliver after a publication change commits (catalog regeneration, cache purges). */
+export const outbox = sqliteTable(
+  'outbox',
+  {
+    id: text('id').primaryKey(),
+    eventType: text('event_type').notNull(),
+    payloadJSON: text('payload_json').notNull(),
+    status: text('status', { enum: OUTBOX_STATUSES }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('outbox_status_idx').on(table.status, table.nextAttemptAt),
+    check('outbox_status_check', sql`${table.status} in (${inList(OUTBOX_STATUSES)})`),
+  ],
+);
+
+export const REPORT_CATEGORIES = ['rights', 'abuse', 'malware', 'broken', 'other'] as const;
+export const REPORT_STATUSES = ['open', 'resolved', 'dismissed'] as const;
+
+/** A report about a Release; the reporter's text lives in R2 under `evidence_key`, never in D1 (section 10). */
+export const reports = sqliteTable(
+  'reports',
+  {
+    id: text('id').primaryKey(),
+    releaseId: text('release_id')
+      .notNull()
+      .references(() => releases.id),
+    reporterSub: text('reporter_sub'),
+    category: text('category', { enum: REPORT_CATEGORIES }).notNull(),
+    status: text('status', { enum: REPORT_STATUSES }).notNull().default('open'),
+    evidenceKey: text('evidence_key').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('reports_status_idx').on(table.status, table.createdAt),
+    index('reports_release_idx').on(table.releaseId),
+    check('reports_category_check', sql`${table.category} in (${inList(REPORT_CATEGORIES)})`),
+    check('reports_status_check', sql`${table.status} in (${inList(REPORT_STATUSES)})`),
+  ],
+);

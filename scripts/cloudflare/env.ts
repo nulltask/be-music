@@ -130,6 +130,27 @@ export function resolvePlacement(env: Record<string, string | undefined>): { reg
   return { region };
 }
 
+/**
+ * The host the Registry serves published files on, from `USER_CONTENT_DOMAIN`: that domain for production and
+ * `preview.<domain>` for the preview. It must be a registrable domain apart from `SITE_DOMAIN`, never one of its
+ * subdomains, so uploaded files never share a site with the services (docs/services.md section 4); its zone must be in
+ * the account. Unset, the Registry's own host serves them.
+ */
+export function resolveUserContentHost(env: Record<string, string | undefined>, preview: boolean): string | undefined {
+  const domain = env.USER_CONTENT_DOMAIN?.trim().toLowerCase();
+  if (!domain) return undefined;
+  if (!DOMAIN_PATTERN.test(domain)) {
+    throw new Error(
+      `USER_CONTENT_DOMAIN must be a bare domain name such as example.net, not ${JSON.stringify(domain)}.`,
+    );
+  }
+  const site = env.SITE_DOMAIN?.trim().toLowerCase();
+  if (site && (domain === site || domain.endsWith(`.${site}`) || site.endsWith(`.${domain}`))) {
+    throw new Error('USER_CONTENT_DOMAIN must be a domain apart from SITE_DOMAIN, not one of its subdomains.');
+  }
+  return preview ? `preview.${domain}` : domain;
+}
+
 let envFileLoaded = false;
 
 function loadCloudflareEnvFile(): void {
@@ -166,4 +187,10 @@ export function serviceHosts(preview: boolean, argv: readonly string[] = command
 export function workerPlacement(): { region: string } | undefined {
   loadCloudflareEnvFile();
   return resolvePlacement(process.env);
+}
+
+/** The host the Registry serves published files on (`resolveUserContentHost`), or undefined for its own host. */
+export function userContentHost(preview: boolean): string | undefined {
+  loadCloudflareEnvFile();
+  return resolveUserContentHost(process.env, preview);
 }
