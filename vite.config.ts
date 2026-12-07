@@ -243,6 +243,8 @@ const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], st
 };
 /** Packages with a browser client next to `src/`, whose node tests run with the package's. */
 const clientTestPackages = new Set<string>(['app-registry']);
+/** Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. */
+const workerdTestPackages = new Set<string>(['app-registry']);
 
 const workspaceProjects = workspacePackages.map((name) => ({
   extends: true as const,
@@ -254,6 +256,7 @@ const workspaceProjects = workspacePackages.map((name) => ({
     ],
     exclude: nodeTestExcludes,
     ...(generatedTestSetups[name] === undefined ? {} : { globalSetup: [generatedTestSetups[name]] }),
+    ...(workerdTestPackages.has(name) ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
   },
 }));
 

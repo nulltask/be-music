@@ -1,0 +1,178 @@
+import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
+import type { Env } from '../env.ts';
+
+/** A job that has not finished this long after it was claimed is claimed again. */
+export const JOB_LEASE_MS = 10 * 60 * 1000;
+
+/** Attempts before a job fails for good. */
+export const MAX_JOB_ATTEMPTS = 3;
+
+/** Jobs one scheduled run claims at most. */
+export const JOBS_PER_RUN = 4;
+
+export type JobKind = 'scan' | 'prepare';
+
+export interface JobRunner {
+  env: Env;
+  now: () => number;
+  randomBytes: (length: number) => Uint8Array;
+}
+
+export interface ClaimedJob {
+  id: string;
+  draft_id: string;
+  generation: number;
+  attempts: number;
+  kind: JobKind;
+}
+
+export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'failed';
+
+/** The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. */
+export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING'> = {
+  scan: 'SCANNING',
+  prepare: 'PREPARING',
+};
+
+/** Input the job can never succeed on: it fails at once instead of being retried (section 5.4). */
+export class PermanentJobError extends Error {
+  readonly details: readonly string[];
+  constructor(message: string, details: readonly string[] = []) {
+    super(message);
+    this.details = details;
+  }
+}
+
+/**
+ * Claims a queued job, or a running one whose lease ran out, for this run. The claim is one conditional update, so
+ * two runs never work on the same job at once; a job that used up its attempts is left to the sweep.
+ */
+export async function claimJob(runner: JobRunner, jobId: string): Promise<ClaimedJob | undefined> {
+  const now = runner.now();
+  return (
+    (await runner.env.DB.prepare(
+      `update jobs set state = 'running', attempts = attempts + 1, lease_until = ?2, updated_at = ?3
+       where id = ?1 and attempts < ?4
+         and (state = 'queued' or (state = 'running' and lease_until < ?3))
+       returning id, draft_id, generation, attempts, kind`,
+    )
+      .bind(jobId, now + JOB_LEASE_MS, now, MAX_JOB_ATTEMPTS)
+      .first<ClaimedJob>()) ?? undefined
+  );
+}
+
+/** An audit event by the system, written only if the statement before it in the batch changed a row. */
+export function systemAudit(runner: JobRunner, job: ClaimedJob, action: string, detail: Record<string, unknown>) {
+  return runner.env.DB.prepare(
+    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+     select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ? and changes() > 0`,
+  ).bind(
+    createUUIDv7(runner.now(), runner.randomBytes(UUID_V7_RANDOM_BYTES)),
+    `system:${job.kind}`,
+    action,
+    job.id,
+    job.id,
+    runner.now(),
+    JSON.stringify(detail),
+    job.draft_id,
+  );
+}
+
+/**
+ * Moves the draft into the job's running state, if it is still at the job's generation. A draft edited meanwhile
+ * cancels the job, since its result would describe files or settings the draft no longer has.
+ */
+export async function startJobOnDraft(
+  runner: JobRunner,
+  job: ClaimedJob,
+  fromStates: readonly string[],
+): Promise<boolean> {
+  const { DB } = runner.env;
+  const now = runner.now();
+  const placeholders = fromStates.map((_, index) => `?${index + 5}`).join(', ');
+  const started = await DB.prepare(
+    `update drafts set state = ?4, updated_at = ?3
+     where id = ?1 and generation = ?2 and state in (${placeholders})`,
+  )
+    .bind(job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind], ...fromStates)
+    .run();
+  if (started.meta.changes > 0) return true;
+  await DB.prepare(
+    `update jobs set state = 'cancelled', lease_until = null, updated_at = ?2, progress_json = '{"reason":"superseded"}'
+     where id = ?1 and state = 'running'`,
+  )
+    .bind(job.id, now)
+    .run();
+  return false;
+}
+
+/**
+ * One attempt failed: the job is queued again while attempts remain, otherwise it fails with its draft. A
+ * `PermanentJobError` fails at once.
+ */
+export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: unknown): Promise<'retry' | 'failed'> {
+  const { DB } = runner.env;
+  const message = error instanceof Error ? error.message.slice(0, 500) : 'The job failed.';
+  const details = error instanceof PermanentJobError ? error.details.slice(0, 50) : undefined;
+  const progress = JSON.stringify({ lastError: message, ...(details === undefined ? {} : { details }) });
+  const now = runner.now();
+  if (job.attempts < MAX_JOB_ATTEMPTS && !(error instanceof PermanentJobError)) {
+    await DB.prepare(
+      `update jobs set state = 'queued', lease_until = null, updated_at = ?2, progress_json = ?3
+       where id = ?1 and state = 'running'`,
+    )
+      .bind(job.id, now, progress)
+      .run();
+    return 'retry';
+  }
+  await DB.batch([
+    DB.prepare(
+      `update jobs set state = 'failed', lease_until = null, updated_at = ?2, progress_json = ?3
+       where id = ?1 and state = 'running'`,
+    ).bind(job.id, now, progress),
+    DB.prepare(
+      `update drafts set state = 'FAILED', updated_at = ?3
+       where id = ?1 and generation = ?2 and state = ?4 and changes() > 0`,
+    ).bind(job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
+    systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message }),
+  ]);
+  return 'failed';
+}
+
+export type JobHandlers = Record<JobKind, (runner: JobRunner, job: ClaimedJob) => Promise<JobOutcome>>;
+
+/** Claims and runs one job by ID, if it can be claimed now. */
+export async function runJob(runner: JobRunner, handlers: JobHandlers, jobId: string) {
+  const job = await claimJob(runner, jobId);
+  return job === undefined ? 'not-claimed' : handlers[job.kind](runner, job);
+}
+
+/**
+ * The scheduled sweep: jobs that are queued or whose lease ran out, oldest first, and a failure for jobs that used up
+ * their attempts while their lease ran out (a Worker that died mid-job).
+ */
+export async function runQueuedJobs(runner: JobRunner, handlers: JobHandlers, limit = JOBS_PER_RUN): Promise<string[]> {
+  const now = runner.now();
+  const { DB } = runner.env;
+  const exhausted = await DB.prepare(
+    `select id, draft_id, generation, attempts, kind from jobs
+     where state = 'running' and lease_until < ? and attempts >= ?`,
+  )
+    .bind(now, MAX_JOB_ATTEMPTS)
+    .all<ClaimedJob>();
+  for (const job of exhausted.results) {
+    await failJobAttempt(runner, job, new Error('The job stopped before it finished.'));
+  }
+  const candidates = await DB.prepare(
+    `select id from jobs
+     where (state = 'queued' or (state = 'running' and lease_until < ?)) and attempts < ?
+     order by created_at, id limit ?`,
+  )
+    .bind(now, MAX_JOB_ATTEMPTS, limit)
+    .all<{ id: string }>();
+  const ran: string[] = [];
+  for (const { id } of candidates.results) {
+    if ((await runJob(runner, handlers, id)) !== 'not-claimed') ran.push(id);
+  }
+  return ran;
+}

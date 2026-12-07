@@ -1,7 +1,8 @@
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
-import { MAX_SCAN_ATTEMPTS, runQueuedScans, SCAN_LEASE_MS } from './scan/run.ts';
+import { runPendingJobs } from './jobs/handlers.ts';
+import { JOB_LEASE_MS as SCAN_LEASE_MS, MAX_JOB_ATTEMPTS as MAX_SCAN_ATTEMPTS } from './jobs/runner.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -120,7 +121,7 @@ describe('scan', () => {
     const retried = await registry.request(`/v1/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-dee' });
     expect(await json(retried)).toMatchObject({ state: 'queued', attempts: 0 });
     expect((await readDraft('scan-dee', draftId)).state).toBe('SCANNING');
-    expect(await runQueuedScans(registry.scanRunner, 100)).toContain(jobId);
+    expect(await runPendingJobs(registry.scanRunner, 100)).toContain(jobId);
     expect((await readDraft('scan-dee', draftId)).state).toBe('SCANNED');
   });
 
@@ -133,11 +134,11 @@ describe('scan', () => {
       .run();
     registry.state.clock += SCAN_LEASE_MS + 1;
     await env.DB.prepare(`update drafts set state = 'SCANNING' where id = ?`).bind(draftId).run();
-    await runQueuedScans(registry.scanRunner, 100);
+    await runPendingJobs(registry.scanRunner, 100);
     expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-eli' }))).toMatchObject({
       state: 'failed',
       retryable: true,
-      progress: { lastError: 'The scan stopped before it finished.' },
+      progress: { lastError: 'The job stopped before it finished.' },
     });
     expect((await readDraft('scan-eli', draftId)).state).toBe('FAILED');
   });
@@ -148,7 +149,7 @@ describe('scan', () => {
     const listed = await env.STAGING!.list({ prefix: `drafts/${draftId}/uploads/` });
     for (const object of listed.objects) await env.STAGING!.delete(object.key);
     for (let attempt = 1; attempt <= MAX_SCAN_ATTEMPTS; attempt += 1) {
-      await runQueuedScans(registry.scanRunner, 100);
+      await runPendingJobs(registry.scanRunner, 100);
     }
     const job = await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-fox' }));
     expect(job).toMatchObject({ state: 'failed', attempts: MAX_SCAN_ATTEMPTS });

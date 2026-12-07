@@ -393,6 +393,9 @@ importers:
         specifier: ^3.3.3
         version: 3.3.3
     devDependencies:
+      '@be-music/chart-writer':
+        specifier: workspace:*
+        version: link:../chart-writer
       '@lit-labs/ssr':
         specifier: ^4.1.0
         version: 4.1.0(@types/node@26.6.5)

@@ -5,11 +5,13 @@ import type { AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
+import { servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** The API and sign-in answer problems as JSON; the author pages answer them as pages. */
-const isPagePath = (path: string) => !path.startsWith('/v1/') && !path.startsWith('/api/');
+const isPagePath = (path: string) =>
+  !path.startsWith('/v1/') && !path.startsWith('/api/') && !path.startsWith('/preview/');
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -70,6 +72,18 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     }
     await next();
   });
+
+  // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
+  app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
+  app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
+  app.options('/preview/*', (c) =>
+    c.body(null, 204, {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, HEAD',
+      'access-control-allow-headers': 'range',
+      'access-control-max-age': '86400',
+    }),
+  );
 
   app.route('/v1', createV1API());
   app.route('/', createPages());
