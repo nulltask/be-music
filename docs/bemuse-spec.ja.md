@@ -23,7 +23,7 @@
 
 ## 対応状況の要約
 
-- 対応レベル: 一部対応（Web プレイヤーが Bemuse 音楽サーバーを読める。パーサー・CLI・ライターは未対応）
+- 対応レベル: 一部対応（Web プレイヤーが Bemuse 音楽サーバーを読み、`@be-music/chart-writer` が音声パッケージと曲のエントリーを書ける。パーサーと CLI は未対応）
 - 方針: bemuse を「譜面形式」ではなく「配布コンテナ」として扱う
 - 変換方針: `@be-music/chart-source` の `sourceFormat` は `bms` / `bmson` を維持し、bemuse は入力解決レイヤで吸収する
 
@@ -132,17 +132,27 @@ index が譜面以外に持つ曲の情報は、解析後の譜面に載せる�
 
 ### chart-writer (`@be-music/chart-source` -> bemuse assets)
 
-- [ ] `resources.wav` で参照される音声ファイルを収集
-- [ ] チャンク分割の上限を `1,474,560` byte（公式実装の `max`）で適用
-- [ ] ファイルをサイズ降順で詰める
-- [ ] `files[].ref` の `[start,end)` を payload 連結順で生成
-- [ ] チャンク名を `<group>.<seq>.<md5-8>.bemuse` 形式で出力
-- [ ] `refs[].hash` を payload の MD5 で出力
-- [ ] `refs[].size` の出力方針（省略/出力）を実装方針どおり固定
-- [ ] `BEMUSEPACK` + `metadataLength` + payload でバイナリを書き出す
-- [ ] 非空 `metadata` ブロック (`metadataLength > 0`) の書き出し可否を方針化
-- [ ] `assets/metadata.json` を同時出力
-- [ ] `bemuse-song.json` / `index.json` の生成（single-song / multi-song server）をサポート
+ライターは `@be-music/chart-writer`（`bemuse-pack.ts`、`bemuse-index.ts`）にあり、Registry のエクスポーターが変換済みの音声を渡して呼び出します。`app-play/src/bemuse-export.test.ts` が、その出力を Web プレイヤーのリーダーで読み戻します。
+
+- [ ] `resources.wav` で参照される音声ファイルを収集（変換したファイルを選ぶ Registry のエクスポーターの役割）
+- [x] チャンク分割の上限を `1,474,560` byte（公式実装の `max`）で適用（`packBemuseAssets`）
+- [x] ファイルをサイズ降順に next fit で詰める。同じサイズは名前順のまま
+- [x] `files[].ref` の `[start,end)` を payload 連結順で生成
+- [x] チャンク名を `<group>.<seq>.<md5-8>.bemuse` 形式で出力（`seq` は 1 から）
+- [x] `refs[].hash` を payload の MD5 で出力
+- [x] `refs[].size` の出力方針（省略/出力）を実装方針どおり固定: 公式の packer と同じく省略する
+- [x] `BEMUSEPACK` + `metadataLength` + payload でバイナリを書き出す（`writeBemuseChunk`）
+- [x] 非空 `metadata` ブロック (`metadataLength > 0`) の書き出し可否を方針化: `writeBemuseChunk` は書けるが、packer は書かない
+- [x] `assets/metadata.json` を同時出力
+- [x] `bemuse-song.json` / `index.json` の生成（single-song / multi-song server）をサポート: `bemuseChartEntry` と `bemuseSongEntry`
+
+譜面のエントリーは bemuse-indexer に合わせています（`index.ts`、`bpm-info.ts`、`duration.ts`、`keys.ts` のソースで確認済み）。
+
+- `keys`: チャンネル 11〜29 を数え、ロングノートのチャンネル 51〜69 は 40 を引いて重ねます。2P 側のレーンがあれば、どちらかの側のレーン 8〜9 にノートがあるとき `14K`、なければ `10K` です。片側だけなら `7K` か `5K` です。
+- `scratch`: チャンネル 16 か 26 にノートがあること。bemuse-indexer はここでロングノートのチャンネルから 20 を引くため、ロングノートだけのスクラッチは数えません。ライターもそれに合わせます。
+- `bpm`: 最後のオブジェクトまでの時間を、テンポと STOP のイベントごとに区切り、秒数で重みづけします。`min`、`median`、`max` はその 2、50、98 パーセンタイルです。曲の `bpm` は、各譜面の median の中央値（偶数なら上側）です。
+- `duration`: 最後のオブジェクトまでの秒数。BGM も含みます。
+- `bms` ライブラリは読んでいないため推測です: `noteCount` はロングノートを 1 回と数え、#LNOBJ の終点はノートとして数えます。サブタイトルは `#SUBTITLE`、なければタイトル末尾の `[…]`、`(…)`、`-…-`、`"…"` です。
 
 ### player / chart-audio-renderer
 
