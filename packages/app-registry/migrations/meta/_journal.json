@@ -15,6 +15,13 @@
       "when": 1796606675310,
       "tag": "0001_drafts_and_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796609224604,
+      "tag": "0002_rights_declarations",
+      "breakpoints": true
     }
   ]
 }
