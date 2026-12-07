@@ -4,6 +4,8 @@
 
 The private Be-Music service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers. It runs as one Cloudflare Worker with its own D1, and every other service signs in through it with [`@be-music/service-auth-client`](../service-auth-client/README.md).
 
+The Dashboard page links each service. Its Registry card shows the signed-in account's Registry summary, which the page's script (`/assets/dashboard.js`) reads from the Registry in the browser; the page works without it ([ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.md)).
+
 See [Services and environments](../../docs/services.md) and [ADR 0039](../../docs/adr/0039-accounts-in-dashboard.md).
 
 ## Scripts

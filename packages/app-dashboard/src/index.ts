@@ -5,7 +5,8 @@ import { handleAccounts } from './accounts/handler.ts';
 import { publicProfile } from './accounts/profile-http.ts';
 import { createProfile, needsOnboarding } from './accounts/profiles.ts';
 import { openDatabase } from './accounts/db/client.ts';
-import { renderDashboard, type DashboardAccount } from './page.ts';
+import { DASHBOARD_JS } from './dashboard-client.generated.ts';
+import { registryLink, renderDashboard, type DashboardAccount } from './page.ts';
 
 /**
  * The Dashboard Worker (docs/services.md, ADR 0039). It is also the Accounts service: Better Auth and the OIDC provider
@@ -15,12 +16,21 @@ export interface Env extends AccountsEnv {
   PLAY_ORIGIN: string;
   SCOREBOARD_ORIGIN: string;
   DONATE_ORIGIN: string;
+  /** The Registry, whose summary the page's script reads (docs/registry-spec.md section 3.1). */
+  REGISTRY_ORIGIN?: string;
+}
+
+/** The Registry's origin: configured, or next to this host (`registry.be-music.app` beside `be-music.app`). */
+export function registryOrigin(env: Pick<Env, 'REGISTRY_ORIGIN'>, hostname: string): string {
+  if (env.REGISTRY_ORIGIN) return `${new URL(env.REGISTRY_ORIGIN).origin}/`;
+  return registryLink(hostname);
 }
 
 async function dashboard(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const session = await createAuth(env).api.getSession({ headers: request.headers });
   let account: DashboardAccount | undefined;
+  const registry = registryOrigin(env, url.hostname);
   if (session) {
     try {
       const db = openDatabase(env.DB);
@@ -53,6 +63,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         ? { builtAt: env.BUILD_TIMESTAMP, revision: env.BUILD_REVISION ?? 'unknown' }
         : undefined,
       account,
+      ...(account === undefined ? {} : { accountId: session!.user.id }),
       hostname: url.hostname,
       showDonateLink: env.SHOW_DONATE_LINK === 'true',
       locale: resolveLocale({
@@ -61,7 +72,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         acceptLanguage: request.headers.get('accept-language') ?? undefined,
       }),
       requestURL: request.url,
-      links: { play: env.PLAY_ORIGIN, scoreboard: env.SCOREBOARD_ORIGIN, donate: env.DONATE_ORIGIN },
+      links: { play: env.PLAY_ORIGIN, scoreboard: env.SCOREBOARD_ORIGIN, donate: env.DONATE_ORIGIN, registry },
     }),
     {
       headers: {
@@ -69,8 +80,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         'cache-control': 'private, no-store',
         vary: 'cookie, accept-language',
         ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
-        'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin}; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
       },
     },
   );
@@ -99,6 +109,11 @@ export default {
       return dashboard(request, env);
     }
     if (url.pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
+    if (url.pathname === '/assets/dashboard.js' && request.method === 'GET') {
+      return new Response(DASHBOARD_JS, {
+        headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
+      });
+    }
     return handleAccounts(request, env);
   },
 } satisfies ExportedHandler<Env>;

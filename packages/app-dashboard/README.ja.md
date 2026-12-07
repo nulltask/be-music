@@ -4,6 +4,8 @@
 
 非公開の Be-Music サービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）です。専用の D1 を持つ 1 つの Cloudflare Worker として動き、ほかのサービスは [`@be-music/service-auth-client`](../service-auth-client/README.ja.md) を通じてここでログインします。
 
+ダッシュボードのページは各サービスへリンクします。Registry のカードには、サインイン中のアカウントの Registry の要約が出ます。要約はページのスクリプト（`/assets/dashboard.js`）がブラウザーで Registry から読みます。読めなくてもページは動きます（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
+
 [サービスと環境](../../docs/services.ja.md) と [ADR 0039](../../docs/adr/0039-accounts-in-dashboard.ja.md) を参照してください。
 
 ## スクリプト
