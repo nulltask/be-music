@@ -6,6 +6,7 @@ import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
 import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
+import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
 
@@ -16,7 +17,8 @@ const isPagePath = (path: string) =>
   !path.startsWith('/v1/') &&
   !path.startsWith('/api/') &&
   !path.startsWith('/preview/') &&
-  !path.startsWith('/releases/');
+  !path.startsWith('/releases/') &&
+  !path.startsWith('/bemuse/');
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -106,6 +108,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   );
 
   app.route('/', createDeliveryRoutes());
+  app.route('/', createBemuseCatalogRoutes());
   app.route('/v1', createV1API());
   app.route('/', createPages());
 

@@ -45,6 +45,8 @@ export interface ReleaseView {
   manifestDigest: string;
   publishedAt: string;
   yankedAt: string | null;
+  /** Whether a moderator holds the Release for review: nothing serves or lists it meanwhile. */
+  held: boolean;
 }
 
 type ReleaseRow = typeof releases.$inferSelect;
@@ -60,7 +62,14 @@ export function releaseView(c: AppContext, row: ReleaseRow): ReleaseView {
     manifestDigest: row.manifestDigest,
     publishedAt: new Date(row.publishedAt).toISOString(),
     yankedAt: row.yankedAt === null ? null : new Date(row.yankedAt).toISOString(),
+    held: row.heldAt !== null,
   };
+}
+
+/** The Release a draft became, if it was published. */
+export async function releaseOfDraft(c: AppContext, draftId: string): Promise<ReleaseView | null> {
+  const row = await c.get('db').query.releases.findFirst({ where: eq(releases.draftId, draftId) });
+  return row === undefined ? null : releaseView(c, row);
 }
 
 /**
@@ -341,37 +350,53 @@ export async function yankRelease(
     distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
   if (row === undefined || publisher === undefined) throw notFound('The release');
   if (row.state === 'yanked') return releaseView(c, row);
+  await c.env.DB.batch(
+    takedownStatements(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason }),
+  );
+  const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  return releaseView(c, after!);
+}
+
+/**
+ * The statements that take a published Release down, for one D1 batch: the Release, its Distribution's latest, its
+ * draft, an outbox event and an audit event. Every statement after the first runs only if the first took this Release
+ * down now, so a second takedown racing the first changes nothing. `extra` statements run under the same condition.
+ */
+export function takedownStatements(
+  c: AppContext,
+  row: Pick<ReleaseRow, 'id' | 'distributionId' | 'draftId' | 'revision'>,
+  input: { actorSub: string; publisherId: string | null; action: string; reason: string | undefined },
+): D1PreparedStatement[] {
   const now = c.get('deps').now();
   const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
   const DB = c.env.DB;
-  await DB.batch([
+  return [
     DB.prepare(`update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`).bind(
-      releaseId,
+      row.id,
       now,
     ),
     DB.prepare(
       `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
-    ).bind(releaseId, now, row.distributionId),
+    ).bind(row.id, now, row.distributionId),
     DB.prepare(
       `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
-    ).bind(releaseId, now, row.draftId),
+    ).bind(row.id, now, row.draftId),
     DB.prepare(
       `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
        select ?3, 'release.yanked', ?4, 'pending', 0, ?2, ?2 where ${yanked}`,
-    ).bind(releaseId, now, newId(c), JSON.stringify({ releaseId, distributionId: row.distributionId })),
+    ).bind(row.id, now, newId(c), JSON.stringify({ releaseId: row.id, distributionId: row.distributionId })),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-       select ?3, ?4, ?5, 'release.yank', ?1, ?6, ?2, ?7 where ${yanked}`,
+       select ?3, ?4, ?5, ?6, ?1, ?7, ?2, ?8 where ${yanked}`,
     ).bind(
-      releaseId,
+      row.id,
       now,
       newId(c),
-      actor.sub,
-      publisher.id,
+      input.actorSub,
+      input.publisherId,
+      input.action,
       c.get('requestId'),
-      JSON.stringify({ distributionId: row.distributionId, revision: row.revision, reason: reason ?? null }),
+      JSON.stringify({ distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null }),
     ),
-  ]);
-  const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  return releaseView(c, after!);
+  ];
 }

@@ -22,6 +22,8 @@ export interface Env {
   CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<{ jobId: string }>;
+  /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
+  MODERATOR_SUBS?: string;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }

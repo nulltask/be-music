@@ -22,6 +22,10 @@ import { listMyPublishers } from '../publishers/organizations.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
+import { deliverOutbox } from '../api/v1-releases.ts';
+import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
+import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
+import { adminBody } from './admin-pages.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import { draftBody, draftPageRefreshes, draftsBody, signInBody, type DraftPageInput } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
@@ -165,7 +169,7 @@ export function createPages() {
     const { actor } = author;
     const { draft, publisher } = await loadDraftFor(c, actor, idParam(c));
     const view = await draftView(c, draft, publisher);
-    const [uploads, job, report, prepared] = await Promise.all([
+    const [uploads, job, report, prepared, release] = await Promise.all([
       listDraftUploads(c, actor, draft.id),
       view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
       loadScanReport(c, actor, draft.id).then(
@@ -178,6 +182,7 @@ export function createPages() {
             () => null,
           )
         : null,
+      view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
     ]);
     const notice = c.req.query('notice');
     const input: DraftPageInput = {
@@ -186,6 +191,7 @@ export function createPages() {
       job,
       report,
       prepared,
+      release,
       ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
     };
     const frame = await frameFor(c, actor, {
@@ -260,6 +266,51 @@ export function createPages() {
     if ('response' in author) return author.response;
     const preview = await createPreview(c, author.actor, idParam(c));
     return seeOther(c, preview.playURL);
+  });
+
+  pages.post('/drafts/:id/publish', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const { visibility } = parse(publishSchema, { visibility: text(form, 'visibility') ?? '' });
+    return draftForm(c, draftId, async () => {
+      await publishDraft(c, author.actor, draftId, generationOf(form), visibility);
+      deliverOutbox(c);
+    });
+  });
+
+  pages.post('/drafts/:id/take-down', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const release = await releaseOfDraft(c, draftId);
+    if (release === null || release.id !== text(form, 'releaseId'))
+      throw new Problem(404, 'not-found', 'No such page.');
+    await yankRelease(c, author.actor, release.id, undefined);
+    deliverOutbox(c);
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  // The moderators' queue (section 10.1); anyone else finds no such page.
+  pages.get('/admin', async (c) => {
+    const actor = await currentActor(c);
+    if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such page.');
+    const frame = await frameFor(c, actor);
+    return page(c, frame, pageText(frame.locale).admin.heading, adminBody(frame.locale, await listReports(c, {})));
+  });
+
+  pages.post('/admin/reports/:id/decision', async (c) => {
+    const actor = await requireModerator(c);
+    const form = await c.req.formData();
+    const input = parse(decisionSchema, {
+      decision: text(form, 'decision') ?? '',
+      ...(text(form, 'note') === undefined ? {} : { note: text(form, 'note') }),
+    });
+    await decideReport(c, actor, idParam(c), input);
+    deliverOutbox(c);
+    return seeOther(c, '/admin');
   });
 
   pages.post('/jobs/:id/cancel', async (c) => {
