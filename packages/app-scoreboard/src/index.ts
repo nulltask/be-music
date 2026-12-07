@@ -5,6 +5,7 @@ import type { Env } from './env.ts';
 import { backfillPlayedFiles } from './scores/backfill.ts';
 
 export type { AppType } from './app.ts';
+export { ScoreboardCharts } from './charts-entrypoint.ts';
 
 const app = createApp();
 

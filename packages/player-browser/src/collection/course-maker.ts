@@ -391,6 +391,25 @@ export class CourseMaker {
     return this.replace(course, withCourseConstraints(course, constraints));
   }
 
+  /**
+   * Keeps a course from elsewhere (a Be-Music Registry Course) as the newest saved course. It is kept as a course of
+   * this format keeps it, so every stage needs an MD5; a course without one is not added (`undefined`). A course already
+   * saved with the same name, kind and stages is returned as it is.
+   */
+  addCourse(course: CourseDefinition): CourseDefinition | undefined {
+    if (course.stages.length === 0 || course.stages.some((stage) => stage.md5 === undefined)) return undefined;
+    const sameStages = (saved: CourseDefinition) =>
+      saved.stages.length === course.stages.length &&
+      saved.stages.every((stage, index) => stage.md5 === course.stages[index]!.md5);
+    const known = this.savedCourses.find(
+      (saved) => saved.name === course.name && saved.kind === course.kind && sameStages(saved),
+    );
+    if (known !== undefined) return known;
+    this.savedCourses = [course, ...this.savedCourses];
+    this.emit('courses');
+    return course;
+  }
+
   /** Deletes a saved course. */
   deleteCourse(course: CourseDefinition): void {
     if (!this.owns(course)) return;

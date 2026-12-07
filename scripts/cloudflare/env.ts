@@ -41,7 +41,7 @@ export function resolveCloudflareEnv<Local extends string | undefined>(
 }
 
 /** The services a deployment runs, each on its own host. Donate lives in another repository but is linked to. */
-export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'donate'] as const;
+export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'registry', 'donate'] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 /**
@@ -71,7 +71,13 @@ export function resolveServiceHosts(
 ): ServiceHosts {
   const siteHosts = (domain: string) => {
     const site = preview ? `preview.${domain}` : domain;
-    return { dashboard: site, play: `play.${site}`, scoreboard: `scoreboard.${site}`, donate: `donate.${site}` };
+    return {
+      dashboard: site,
+      play: `play.${site}`,
+      scoreboard: `scoreboard.${site}`,
+      registry: `registry.${site}`,
+      donate: `donate.${site}`,
+    };
   };
   const domain = env.SITE_DOMAIN?.trim().toLowerCase();
   const subdomain = env.WORKERS_DEV_SUBDOMAIN?.trim().toLowerCase();
@@ -101,6 +107,7 @@ export function resolveServiceHosts(
         dashboard: host('dashboard'),
         play: host('play'),
         scoreboard: host('scoreboard'),
+        registry: host('registry'),
         donate: host('donate'),
       },
     };
@@ -123,6 +130,38 @@ export function resolvePlacement(env: Record<string, string | undefined>): { reg
   return { region };
 }
 
+/**
+ * The host the Registry serves published files on, from `USER_CONTENT_DOMAIN`, a host that serves nothing else, so
+ * uploaded files never share an origin with the services. A subdomain of `SITE_DOMAIN` (`usercontent.be-music.app` on the
+ * official deployment) has its preview under the preview site, `usercontent.preview.<SITE_DOMAIN>`, under the conditions of
+ * docs/adr/0048-user-content-subdomain.md; a domain apart from `SITE_DOMAIN` has it on `preview.<domain>`. It is never
+ * `SITE_DOMAIN` itself or a parent of it, a service's host, or a host under the preview site; its zone must be in the
+ * account. Unset, the Registry's own host serves the files.
+ */
+export function resolveUserContentHost(env: Record<string, string | undefined>, preview: boolean): string | undefined {
+  const domain = env.USER_CONTENT_DOMAIN?.trim().toLowerCase();
+  if (!domain) return undefined;
+  if (!DOMAIN_PATTERN.test(domain)) {
+    throw new Error(
+      `USER_CONTENT_DOMAIN must be a bare host name such as usercontent.example.com, not ${JSON.stringify(domain)}.`,
+    );
+  }
+  const site = env.SITE_DOMAIN?.trim().toLowerCase();
+  if (site && (domain === site || site.endsWith(`.${domain}`))) {
+    throw new Error('USER_CONTENT_DOMAIN must be a host of its own, not SITE_DOMAIN or a parent of it.');
+  }
+  if (!site || !domain.endsWith(`.${site}`)) return preview ? `preview.${domain}` : domain;
+  const prefix = domain.slice(0, -(site.length + 1));
+  // The label right under the site names whose host this would be: a service's, or the preview site's.
+  const owner = prefix.slice(prefix.lastIndexOf('.') + 1);
+  if (owner === 'preview' || (SERVICE_NAMES as readonly string[]).includes(owner)) {
+    throw new Error(
+      `USER_CONTENT_DOMAIN must not be a service's host or under the preview site, not ${JSON.stringify(domain)}.`,
+    );
+  }
+  return preview ? `${prefix}.preview.${site}` : domain;
+}
+
 let envFileLoaded = false;
 
 function loadCloudflareEnvFile(): void {
@@ -135,6 +174,11 @@ function loadCloudflareEnvFile(): void {
 /** The arguments after the `cf` or script name, e.g. `['deploy', '--mode', 'preview']`. */
 function commandArgs(): string[] {
   return process.argv.slice(2);
+}
+
+/** Whether this is `cf dev`, the local dev server: a config gives it what only a local run may have. */
+export function isDevCommand(argv: readonly string[] = commandArgs()): boolean {
+  return argv[0] === 'dev';
 }
 
 /** `CLOUDFLARE_ACCOUNT_ID`, pinned in each config so a `cf` session signed in to another account cannot deploy. */
@@ -159,4 +203,10 @@ export function serviceHosts(preview: boolean, argv: readonly string[] = command
 export function workerPlacement(): { region: string } | undefined {
   loadCloudflareEnvFile();
   return resolvePlacement(process.env);
+}
+
+/** The host the Registry serves published files on (`resolveUserContentHost`), or undefined for its own host. */
+export function userContentHost(preview: boolean): string | undefined {
+  loadCloudflareEnvFile();
+  return resolveUserContentHost(process.env, preview);
 }

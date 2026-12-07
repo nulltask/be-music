@@ -28,6 +28,7 @@
     "@be-music/player-scene-model": "workspace:*",
     "@be-music/player-skin-sdk": "workspace:*",
     "@be-music/player-ui": "workspace:*",
+    "@be-music/registry-schema": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",
     "@be-music/skin-beatoraja": "workspace:*",
@@ -36,6 +37,7 @@
     "lit": "^3.3.3"
   },
   "devDependencies": {
+    "@be-music/chart-writer": "workspace:*",
     "@lit-labs/ssr": "^4.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "basecoat-css": "^1.0.2",

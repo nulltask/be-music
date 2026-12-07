@@ -2,7 +2,7 @@
 
 # Services and environments
 
-> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. Registry and Editor remain planned.
+> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry Worker (`packages/app-registry`) is implemented but not deployed yet; Editor remains planned.
 
 ## 1. Services
 
@@ -40,6 +40,7 @@ flowchart LR
 ```
 
 - The Editor works without signing in for local export; publishing to the Registry needs an account.
+- The Registry's draft design is the [Be-Music Registry implementation specification](./registry-spec.md).
 - Courses and dan certifications refer to charts by the [Be-Music Fingerprint](./fingerprint-spec.md), the same key the
   Scoreboard uses.
 - Donations never unlock features. Supporters are listed only with their consent, as a thank-you.
@@ -105,6 +106,11 @@ flowchart LR
   version preview URLs, so they answer only on their custom domains.
 - **The web app manifest** is requested with credentials (`crossorigin="use-credentials"`), so the Player still
   installs behind Access.
+- **One host stays public**: the preview's user content host (`usercontent.preview.be-music.app`) has an Access
+  application of its own with a Bypass policy, which wins over the wildcard for that host alone. Players outside the
+  browser read published files anonymously and cannot sign in to Access; the host serves only files of published
+  releases ([ADR 0048](./adr/0048-user-content-subdomain.md)). `access-apply.ts` creates it when `USER_CONTENT_DOMAIN`
+  is a subdomain of the site.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
@@ -187,10 +193,12 @@ When Accounts moved into the Dashboard Worker, its database was recreated empty 
 
 ## 4. User content
 
-- Files users upload to the Registry (BMS, audio, images) are served from a separate registrable domain, never from a
-  subdomain of `be-music.app`, so uploaded content cannot reach the services' cookies or pages.
-- Public files may be served from a public bucket. Private and unlisted files are served through short-lived signed
-  URLs.
+- Files users upload to the Registry (BMS, audio, images) are served from a host that serves nothing else:
+  `usercontent.be-music.app`, and `usercontent.preview.be-music.app` for the preview. It is a subdomain of the site, allowed under
+  the conditions of [ADR 0048](./adr/0048-user-content-subdomain.md): nothing it serves can run script, it sets no
+  cookies, and the services' cookies are host-only. An instance may use a separate registrable domain instead.
+- Every file is served through the Registry's delivery handler, which checks the release's publication state; no bucket
+  is public.
 - The Registry needs terms of use, a takedown request channel and reporting before it accepts uploads, since BMS often
   uses third-party music.
 
@@ -231,13 +239,14 @@ configuration:
 | Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
 | Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
 | Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                     |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet            |
 | Donate     | `donate` / `donate-preview`, OIDC login and public financial data                      |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
 production and `devel` to the preview. All of them run in the Be-Music Cloudflare account, which bills only Be-Music.
 Its `workers.dev` subdomain is `be-music.workers.dev`.
 
-The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `SCOREBOARD_D1_PREVIEW_ID` and `SCOREBOARD_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). So do where the services answer and where the Workers run, so another operator can deploy Be-Music to their own account, with or without a domain of their own. `SITE_DOMAIN` is the production domain (`be-music.app`), whose zone must be in the account: the Dashboard runs on it, every other service on a subdomain, and the preview under `preview.<SITE_DOMAIN>`. Without a domain, `WORKERS_DEV_SUBDOMAIN` is the account's `workers.dev` subdomain and each Worker answers on `<worker>.<subdomain>.workers.dev` (`dashboard`, `play`, `scoreboard`, and `dashboard-preview` and so on for the preview); the preview is then public unless Access is turned on for each Worker's `workers.dev` route. `WORKER_PLACEMENT_REGION` (`aws:ap-northeast-1`) pins the Scoreboard and Dashboard Workers to the cloud region of their D1 primaries, and leaving it empty runs them next to the visitor. The deploy workflow sets the IDs from GitHub secrets and the rest from GitHub variables of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to (only one of `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN` is needed, and `WORKER_PLACEMENT_REGION` is optional); `cf dev` and `--local` migrations run without them and link the official `be-music.app` hosts.
+The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `SCOREBOARD_D1_PREVIEW_ID`, `SCOREBOARD_D1_PRODUCTION_ID`, `REGISTRY_D1_PREVIEW_ID` and `REGISTRY_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). So do where the services answer and where the Workers run, so another operator can deploy Be-Music to their own account, with or without a domain of their own. `SITE_DOMAIN` is the production domain (`be-music.app`), whose zone must be in the account: the Dashboard runs on it, every other service on a subdomain, and the preview under `preview.<SITE_DOMAIN>`. Without a domain, `WORKERS_DEV_SUBDOMAIN` is the account's `workers.dev` subdomain and each Worker answers on `<worker>.<subdomain>.workers.dev` (`dashboard`, `play`, `scoreboard`, `registry`, and `dashboard-preview` and so on for the preview); the preview is then public unless Access is turned on for each Worker's `workers.dev` route. `WORKER_PLACEMENT_REGION` (`aws:ap-northeast-1`) pins the Scoreboard and Dashboard Workers to the cloud region of their D1 primaries, and leaving it empty runs them next to the visitor. The deploy workflow sets the IDs from GitHub secrets and the rest from GitHub variables of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to (only one of `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN` is needed, and `WORKER_PLACEMENT_REGION` is optional); `cf dev` and `--local` migrations run without them and link the official `be-music.app` hosts.
 
 The services link to each other through the origins their bindings carry, not by guessing from their own host, because `workers.dev` hosts share no parent domain: the Dashboard and Accounts use `PLAY_ORIGIN`, `SCOREBOARD_ORIGIN` and `OIDC_CLIENTS`, and the Scoreboard uses `AUTH_ISSUER` and `PLAY_ORIGIN`. One Player build serves every deployment, so the `play` Worker writes the origins into each page it serves as a `<meta name="be-music-service-origins">` element (`packages/worker-play/src/service-origins.ts`), and `PLAY_ENVIRONMENT` gives the preview its title on any host. A page without them, such as one from a local dev server, derives its siblings from its host and falls back to `be-music.app`.
 
@@ -245,15 +254,18 @@ The Player is an installable web app with a service worker ([player-browser.md](
 
 Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (Google Fonts, avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
 
+The Registry's deployment, rollback and incident procedures are in [Registry operations](./registry-operations.md).
+
 ## Storage ownership
 
 Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.
 
-| Worker                              | D1             | R2                                                    |
-| ----------------------------------- | -------------- | ----------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards |
-| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                           |
-| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars              |
-| `donate` / `donate-preview`         | None           | None; financial data stays in its repository          |
+| Worker                              | D1             | R2                                                                                                                                                                                          |
+| ----------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards                                                                                                                                       |
+| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                                                                                                                                                                 |
+| `registry` / `registry-preview`     | Same as Worker | `registry-staging` / `registry-staging-preview`: uploads before the scan; `registry-artifacts` / `registry-artifacts-preview`: blobs of drafts and releases, conversions and Bemuse exports |
+| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars                                                                                                                                                    |
+| `donate` / `donate-preview`         | None           | None; financial data stays in its repository                                                                                                                                                |
 
 The static public asset bucket is `assets`, served at `assets.be-music.app`. The FFmpeg upload script defaults to `play`; `pnpm --filter @be-music/app-play run cf:r2:push:preview` updates `play-preview` separately.

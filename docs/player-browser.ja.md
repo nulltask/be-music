@@ -281,12 +281,29 @@ flowchart TD
 
 - dropped path は共有の `@be-music/shared-utils/core` path helper で normalize します。
 - chart discovery は `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, ナナシグルーヴ2 の `.n2s`, LRX の `.lrs`（隣の `.lrh` と `.lrm` も読みます）を受け付けます。
-- file lookup は case-insensitive です。大文字小文字だけが異なる LR2 / beatoraja 風の asset reference でも browser drop で解決できます。
+- file lookup は case-insensitive です。大文字小文字だけが異なる LR2 / beatoraja 風の asset reference でも browser drop で解決できます。アセットを探すフォルダーと名前の順序は、実行環境に依存しない `@be-music/chart-model`（`asset-resolution.ts`）にあり、Registry の scan も同じ方法で譜面のアセットを解決します。collection は自身のファイル索引を lookup として渡します。
 - 大きな audio / video file は既定で lazy な `File` reference のまま保持します。image、skin、chart、小さな metadata file は collection loading 中に bytes として読み込みます。
 - folder walking と file read は bounded concurrency と progress callback を使い、大きな folder でも browser の FileSystem API や UI update loop を過剰に詰まらせないようにします。 譜面ファイルの読み込みはパースと並行して進みます。パース用 worker の数より多くの譜面を同時に扱い、残りは worker pool が待ち行列に入れます。
 - parse error は drop 全体を abort せず、collection に蓄積します。
 
 演奏と選曲プレビューは、候補音声の読み込みやデコードに失敗すると、次の異なる素材を試します。探索順は既存の Opus → Ogg → MP3 → WAV → M4A → 宣言されたパスを維持し、フォルダー探索・大文字小文字を区別しない照合・`#PATH_WAV` も適用します。読み込みが中断されたり選曲が変わったりした場合は、次の候補を試しません。NONSTOP の音声は、連結後のリソースパスをキーとする `BrowserAssetSource.audioFallbacks` に各ステージの候補列を保持し、元のステージの別フォルダーにある形式にも切り替えます。デコード結果は引き続き譜面で宣言されたリソース名をキーに保持します。
+
+### Be-Music Registry の release
+
+`?release=<manifest の URL>` のリンクは、Be-Music Registry の release を 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`services/registry-releases.ts`）。
+
+- ほかのものを取得する前に、`@be-music/registry-schema` で manifest を検証します。拒否された manifest では読み込みを止め、ステータスに問題のコードを出します。
+- Player が対応する capability の optimized プロファイルのうち最初のものを選び、なければ original プロファイルを選びます。どれにも対応しないときは、各プロファイルに必要な capability をステータスに出します。
+- release は `Be-Music Registry` の下のフォルダになります。譜面は読み込み時に、アセットはプレイで開くときに取得します。バンドルのスライスは `Range` リクエストで読みます。Range を無視するサーバーはバンドル全体を返すので、それを同じ release のほかのスライスにも使います。
+- すべてのファイルのサイズと SHA-256、譜面の MD5 が manifest と一致する必要があります。一致しない譜面は除いてログに記録し、一致しないアセットは開けません。
+- 譜面の読み込み後、chart fingerprint を manifest の値と比べます。不一致は警告のログだけです。バイト列は公開されたものと同じですが、この Player の読み方が違うため、記録が公開者のランキングと一致しません。
+
+`?release=` のリンクで読み込んだ release は、その訪問のあいだだけ使います。Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースの release を読み込みます（仕様 §3.5、`services/external-sources.ts`）。
+
+- カタログの入力欄は、URL を一度読んで種類を判別します。BMS Library Catalog と BMS Package Manifest はソースとして保存し、Bemuse サーバーは Bemuse サーバーの一覧に加えます。Registry の曲ページ、カタログ、コース、難易度表の URL では、代わりにフォローのダイアログが開きます。それ以外は不明な形式として知らせます。
+- 保存するのは公開された HTTPS の URL だけです。一覧はアカウントでサインインしたすべてのブラウザーに同期されるため、ユーザー名やパスワード、このコンピューターやプライベートネットワーク上のホスト、トークンやキーを運ぶクエリパラメーターを含む URL は保存しません。
+- 外部の文書は資格情報なしで取得し、1 件あたり最大 4 MiB、15 秒までです。直接取得し、CORS で読めないときだけ Player のプロキシを通します。Registry がこれらを取得することはありません。
+- 一覧は Options の設定ドキュメントの一部（`externalSources`）で、最大 50 件です。削除したソースの release は、Player を次に開くまで一覧に残ります。
 
 ## コースと段位認定
 

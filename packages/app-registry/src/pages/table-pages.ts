@@ -1,0 +1,289 @@
+import type { Locale } from '@be-music/service-web-theme';
+import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import type { MyPublishers } from '../publishers/organizations.ts';
+import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
+import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
+import { compilationText } from './compilation-text.ts';
+import { tableText } from './table-text.ts';
+
+const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
+  html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
+    <header><h2 id=${`${id}-heading`}>${title}</h2></header>
+    <section class="grid gap-4">${body}</section>
+  </section>`;
+
+const visibilityOptions = (locale: Locale, selected: string) =>
+  (['public', 'unlisted'] as const).map(
+    (visibility) =>
+      html`<option value=${visibility} ?selected=${visibility === selected}>
+        ${compilationText(locale).visibilities[visibility]}
+      </option>`,
+  );
+
+/** The Account's difficulty tables and a form to start one (docs/registry-spec.md section 3.7). */
+export function tablesBody(locale: Locale, input: { publishers: MyPublishers; tables: TableView[] }): TemplateResult {
+  const t = tableText(locale);
+  const shared = compilationText(locale);
+  const owners = [
+    ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
+    ...input.publishers.organizations,
+  ];
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.tables}</h1>
+      <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
+    </div>
+    ${card(
+      'new-table',
+      t.newTable,
+      html`<form class="flex flex-wrap items-end gap-2" method="post" action="/tables">
+        <label class="grid gap-1 text-sm"
+          >${shared.owner}
+          <select class="select" name="ownerPublisherId" required>
+            ${owners.map((publisher) => html`<option value=${publisher.id}>${publisher.displayName}</option>`)}
+          </select></label
+        >
+        <label class="grid gap-1 text-sm"
+          >${shared.slug}
+          <input
+            class="input"
+            name="slug"
+            required
+            minlength="3"
+            maxlength="40"
+            pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+            autocomplete="off"
+        /></label>
+        <label class="grid gap-1 text-sm"
+          >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
+        /></label>
+        <label class="grid gap-1 text-sm"
+          >${t.symbol} <input class="input w-20" name="symbol" required maxlength="8" autocomplete="off"
+        /></label>
+        <button class="btn" type="submit">${shared.create}</button>
+      </form>`,
+    )}
+    ${
+      input.tables.length === 0
+        ? html`<p class="text-muted-foreground">${t.none}</p>`
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.name}</th>
+                <th>${shared.owner}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.tables.map(
+                (table) =>
+                  html`<tr>
+                    <td><a href=${`/tables/${table.id}/edit`}>${table.symbol} ${table.name}</a></td>
+                    <td>${table.owner.name}</td>
+                    <td><span class="badge" data-variant="secondary">${shared.states[table.state]}</span></td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`
+    }`;
+}
+
+export interface TableEditInput {
+  table: TableView;
+  draft: TableDraftView;
+  revisions: TableRevisionSummary[];
+  notice?: 'saved' | 'stale';
+  issues?: readonly string[];
+}
+
+/** Editing a difficulty table: its details, charts, publishing, revisions and taking it down (section 3.7). */
+export function tableEditBody(locale: Locale, input: TableEditInput): TemplateResult {
+  const t = tableText(locale);
+  const shared = compilationText(locale);
+  const { table, draft } = input;
+  const revision = table.currentRevision?.revision;
+  const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
+  return html`<div class="grid gap-2">
+      <p class="text-sm"><a href="/tables">← ${t.back}</a></p>
+      <h1 class="text-2xl font-semibold tracking-tight">${draft.symbol} ${draft.name}</h1>
+      <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+        ${table.owner.name}
+        <span class="badge" data-variant="secondary">${shared.states[table.state]}</span>
+        ${table.tableURL === null ? nothing : html`<a href=${table.tableURL}>${t.tableURL}</a>`}
+      </p>
+      ${
+        input.notice === undefined
+          ? nothing
+          : html`<p class=${input.notice === 'stale' ? 'text-destructive text-sm' : 'text-sm'} role="status">
+              ${input.notice === 'stale' ? shared.stale : shared.saved}
+            </p>`
+      }
+      ${
+        input.issues === undefined || input.issues.length === 0
+          ? nothing
+          : html`<div class="text-destructive text-sm" role="alert">
+              <p>${t.issues}</p>
+              <ul class="list-disc pl-5">
+                ${input.issues.map((issue) => html`<li>${issue}</li>`)}
+              </ul>
+            </div>`
+      }
+    </div>
+    ${card(
+      'details',
+      shared.details,
+      html`<form class="grid gap-3" method="post" action=${`/tables/${table.id}/draft`}>
+        ${generation}
+        <div class="flex flex-wrap gap-3">
+          <label class="grid gap-1 text-sm"
+            >${t.name} <input class="input" name="name" required maxlength="200" value=${draft.name}
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >${t.symbol} <input class="input w-20" name="symbol" required maxlength="8" value=${draft.symbol}
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >${shared.visibility}
+            <select class="select" name="visibility">
+              ${visibilityOptions(locale, draft.visibility)}
+            </select></label
+          >
+        </div>
+        <label class="grid gap-1 text-sm"
+          >${t.levelOrder} <input class="input" name="levelOrder" value=${draft.levelOrder.join(' ')} />
+          <span class="text-muted-foreground">${t.levelOrderLead}</span>
+        </label>
+        <label class="grid gap-1 text-sm"
+          >${t.courseIds}
+          <textarea class="textarea font-mono" name="courseIds" rows="2">${draft.courseIds.join('\n')}</textarea>
+          <span class="text-muted-foreground">${t.courseIdsLead}</span>
+        </label>
+        <label class="grid gap-1 text-sm"
+          >${t.entries}
+          <textarea class="textarea font-mono text-xs" name="entries" rows="12" wrap="off">
+${tableTSV(draft.entries)}</textarea>
+          <span class="text-muted-foreground">${t.entriesLead}</span>
+        </label>
+        <p><button class="btn" type="submit">${shared.save}</button></p>
+      </form>`,
+    )}
+    ${card(
+      'add-release',
+      t.addRelease,
+      html`<p class="text-muted-foreground text-sm">${t.addReleaseLead}</p>
+        <form class="flex flex-wrap items-end gap-2" method="post" action=${`/tables/${table.id}/release`}>
+          ${generation}
+          <label class="grid gap-1 text-sm"
+            >${t.releaseId} <input class="input" name="releaseId" required maxlength="36" autocomplete="off"
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
+          /></label>
+          <button class="btn" type="submit">${shared.add}</button>
+        </form>`,
+    )}
+    ${card(
+      'publish',
+      shared.publish,
+      html`<p class="text-sm" role="status">
+          ${revision === undefined || table.state !== 'published' ? shared.publishedNever : t.published(revision)}
+        </p>
+        <p class="text-muted-foreground text-sm">${t.publishLead((revision ?? 0) + 1)}</p>
+        <div class="flex flex-wrap gap-2">
+          <form method="post" action=${`/tables/${table.id}/publish`}>
+            ${generation}
+            <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${shared.publish}</button>
+          </form>
+          ${
+            table.state === 'published'
+              ? html`<form method="post" action=${`/tables/${table.id}/take-down`}>
+                  <button class="btn" data-variant="destructive" type="submit">${shared.takeDown}</button>
+                </form>`
+              : nothing
+          }
+        </div>
+        ${
+          input.revisions.length === 0
+            ? nothing
+            : html`<table class="table">
+                <thead>
+                  <tr>
+                    <th>${t.revisions}</th>
+                    <th>${t.entries}</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${input.revisions.map(
+                    (item) =>
+                      html`<tr>
+                        <td>
+                          <a href=${`/v1/tables/${table.id}/revisions/${item.revision}/data.json`}
+                            >${t.revision(item.revision)}</a
+                          >
+                        </td>
+                        <td>${t.charts(item.entries)}</td>
+                        <td class="text-sm">${item.publishedAt.slice(0, 10)}</td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>`
+        }`,
+    )}`;
+}
+
+/**
+ * The page at a table's URL (section 3.7): what people see, and the `<meta name="bmstable">` the tools read. The
+ * charts are grouped by level, in the table's order.
+ */
+export function tablePublicBody(
+  locale: Locale,
+  input: {
+    table: TableView;
+    levelOrder: readonly string[];
+    entries: readonly Omit<StoredTableEntry, 'releaseId'>[];
+    /** `https://play…/library/add?type=table&id=…` (section 3.7). */
+    followURL: string;
+  },
+): TemplateResult {
+  const t = tableText(locale);
+  const { table } = input;
+  const levels = orderedLevels(input.levelOrder, input.entries);
+  return html`<div class="grid gap-2">
+      <p class="text-muted-foreground text-sm">${t.tables} · ${t.revision(table.currentRevision!.revision)}</p>
+      <h1 class="text-2xl font-semibold tracking-tight">${table.symbol} ${table.name}</h1>
+      <p class="text-muted-foreground text-sm">${table.owner.name} · ${t.charts(input.entries.length)}</p>
+      <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
+      <p class="text-muted-foreground text-sm">${t.addLead}</p>
+      <p><a class="btn no-underline" href=${input.followURL}>${compilationText(locale).follow}</a></p>
+    </div>
+    ${levels.map((level) => {
+      const charts = input.entries.filter((entry) => entry.level === level);
+      return html`<section class="grid gap-2" aria-label=${`${table.symbol}${level}`}>
+        <h2 class="text-lg font-semibold">${table.symbol}${level}</h2>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>${t.title}</th>
+              <th>${t.artist}</th>
+              <th>${t.links}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${charts.map(
+              (entry) =>
+                html`<tr>
+                  <td>
+                    ${entry.title ?? entry.md5}
+                    ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
+                  </td>
+                  <td>${entry.artist ?? ''}</td>
+                  <td class="flex flex-wrap gap-2 text-sm">
+                    ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
+                    ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
+                  </td>
+                </tr>`,
+            )}
+          </tbody>
+        </table>
+      </section>`;
+    })}`;
+}

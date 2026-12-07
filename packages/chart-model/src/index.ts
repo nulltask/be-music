@@ -350,3 +350,17 @@ export {
   type LRXBGASprite,
 } from './lrx-bga.ts';
 export { LRX_PLAY_END_TAIL_SECONDS, resolveLRXPlayEndSeconds } from './lrx-play-end.ts';
+export {
+  chartAssetCandidatesInFolder,
+  chartAssetLookupFolders,
+  chartAudioFallbackPaths,
+  chartAudioPathsInFolder,
+  chartImageFallbackPaths,
+  chartStillImageFallbackPaths,
+  isChartVideoPath,
+  joinChartPathWAVPrefix,
+  resolveChartAssetKey,
+  resolveChartAudioKey,
+  resolveChartBGAKey,
+  type ChartAssetLookup,
+} from './asset-resolution.ts';

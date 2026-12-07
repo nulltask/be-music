@@ -15,6 +15,7 @@ import { runWithConcurrency } from '@be-music/shared-utils/core';
 import {
   BEMUSE_UNPACKED_FILE_PATTERN,
   bemusePackPayload,
+  bemuseTrackVersionJSON,
   bemuseReplayGainLinear,
   bemuseServerLabel,
   bemuseSoundFileCandidates,
@@ -269,7 +270,7 @@ function decodeJSON(bytes: Uint8Array): unknown {
  * the index lists the song the same way.
  */
 function trackVersion(track: BemuseServerTrack): string {
-  return md5HexOfBytes(new TextEncoder().encode(JSON.stringify(track)));
+  return md5HexOfBytes(new TextEncoder().encode(bemuseTrackVersionJSON(track)));
 }
 
 /**
@@ -534,7 +535,9 @@ export async function readBemuseServerFiles(
     displayed !== undefined &&
     (indexRead.source === 'stale' ||
       (displayed.length === index.tracks.length &&
-        index.tracks.every((track, index) => JSON.stringify(track) === JSON.stringify(displayed[index]!.track))))
+        index.tracks.every(
+          (track, index) => bemuseTrackVersionJSON(track) === bemuseTrackVersionJSON(displayed[index]!.track),
+        )))
   ) {
     return {
       folder: root,

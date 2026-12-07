@@ -26,6 +26,7 @@ These specifications cover chart formats, playback, skins, and services in `be-m
 - [Be-Music Fingerprint specification](./fingerprint-spec.md)
 - [Scoreboard specification](./scoreboard.md)
 - [Services and environments](./services.md)
+- [Be-Music Registry implementation specification (draft)](./registry-spec.md)
 - [LR2 skin implementation notes](./lr2-skin.md)
 - [beatoraja skin implementation notes](./beatoraja-skin.md)
 - [Writing a Be-Music Skin](./be-music-skin.md)

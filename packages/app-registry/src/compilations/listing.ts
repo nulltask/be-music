@@ -1,0 +1,105 @@
+import type { Actor, AppContext } from '../context.ts';
+import { publisherAllows } from '../drafts/access.ts';
+import { notFound } from '../http/problem.ts';
+import {
+  COMPILATION_SELECT,
+  compilationView,
+  isPubliclyReadable,
+  type CompilationRow,
+  type CompilationView,
+} from './compilations.ts';
+
+/** Every Compilation of the Publishers the Account may author for, newest first (the author pages). */
+export async function listMyCompilations(c: AppContext, actor: Actor): Promise<CompilationView[]> {
+  const rows = await c.env.DB.prepare(
+    `${COMPILATION_SELECT}
+     where p.status = 'active' and (
+       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
+       or exists (select 1 from organization_members m where m.organization_id = c.owner_publisher_id
+         and m.account_sub = ?1))
+     order by c.updated_at desc, c.id desc limit 200`,
+  )
+    .bind(actor.sub)
+    .all<CompilationRow>();
+  return rows.results.map((row) => compilationView(c, row));
+}
+
+/** A Compilation by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */
+export async function loadCompilationBySlug(c: AppContext, actor: Actor | null, slug: string) {
+  const row = await c.env.DB.prepare(`${COMPILATION_SELECT} where c.slug = ?`).bind(slug).first<CompilationRow>();
+  const editable =
+    row !== null && actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined;
+  if (row === null || !(isPubliclyReadable(row) || editable)) throw notFound('The Compilation');
+  return { compilation: compilationView(c, row), editable };
+}
+
+/** What the author pages show of a Release: its Track, revision, Publisher and state. */
+export interface ReleaseSummary {
+  id: string;
+  title: string;
+  artist: string;
+  revision: number;
+  publisherName: string;
+  visibility: 'public' | 'unlisted' | 'private';
+  state: 'published' | 'yanked';
+  held: boolean;
+}
+
+interface SummaryRow {
+  id: string;
+  title: string;
+  artist: string;
+  revision: number;
+  publisher_name: string;
+  visibility: ReleaseSummary['visibility'];
+  state: ReleaseSummary['state'];
+  held_at: number | null;
+}
+
+const SUMMARY_SELECT = `select r.id, t.title, t.artist, r.revision, p.display_name as publisher_name, r.visibility,
+    r.state, r.held_at
+  from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+    join publishers p on p.id = d.publisher_id`;
+
+const summaryOf = (row: SummaryRow): ReleaseSummary => ({
+  id: row.id,
+  title: row.title,
+  artist: row.artist,
+  revision: row.revision,
+  publisherName: row.publisher_name,
+  visibility: row.visibility,
+  state: row.state,
+  held: row.held_at !== null,
+});
+
+/** Summaries of the given Releases, by ID; an unknown ID is left out. */
+export async function releaseSummaries(c: AppContext, ids: readonly string[]): Promise<Map<string, ReleaseSummary>> {
+  if (ids.length === 0) return new Map();
+  const rows = await c.env.DB.prepare(`${SUMMARY_SELECT} where r.id in (select value from json_each(?))`)
+    .bind(JSON.stringify(ids))
+    .all<SummaryRow>();
+  return new Map(rows.results.map((row) => [row.id, summaryOf(row)]));
+}
+
+/** The latest published, not private Release of each of a Publisher's Distributions: what it can add to its own. */
+export async function ownReleaseCandidates(c: AppContext, publisherId: string): Promise<ReleaseSummary[]> {
+  const rows = await c.env.DB.prepare(
+    `${SUMMARY_SELECT} where d.publisher_id = ? and r.id = d.current_release_id and r.state = 'published'
+       and r.visibility <> 'private' and r.held_at is null
+     order by t.title, r.id limit 500`,
+  )
+    .bind(publisherId)
+    .all<SummaryRow>();
+  return rows.results.map(summaryOf);
+}
+
+/** A public Publisher page's subject: an active Artist or Organization by its slug. */
+export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'organization', slug: string) {
+  const row = await c.env.DB.prepare(
+    `select id, display_name from publishers where kind = ? and slug = ? and status = 'active'`,
+  )
+    .bind(kind, slug)
+    .first<{ id: string; display_name: string }>();
+  if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Organization');
+  return { id: row.id, name: row.display_name };
+}

@@ -1,0 +1,995 @@
+[日本語版](./registry-spec.ja.md)
+
+# Be-Music Registry implementation specification
+
+> Status: draft (1.0-draft.3, 2026-12-07). Implemented in `packages/registry-schema`, `packages/app-registry` and the player, but not deployed yet: see [Registry operations](./registry-operations.md). The BMS Package Manifest Specification 1.0.0 and the BMS Library Catalog 1.0.0 are new specifications defined here, not existing BMS standards.
+
+- Audience: coding agents and Be-Music developers
+- Requirement levels: MUST = required; SHOULD = required unless an exception is recorded with its reason; MAY = optional
+- Terms: follow the [glossary](./glossary.md). A musical work is a Track and a playable score is a Chart. `song` is used only for names in external specifications such as Bemuse (`songs[]`, `bemuse-song.json`). IR means the intermediate representation of `@be-music/chart-source`; internet ranking is the Scoreboard
+
+## 0. Instructions for coding agents
+
+First survey the repository's layout, authentication, BMS parser, asset resolution, player, FFmpeg processing, the Scoreboard's chart identity (the Be-Music Fingerprint), UI components and Cloudflare configuration. Reuse existing implementations first, and do not refactor unrelated code or change frameworks. Package names and limits below are initial proposals; adjust them to the naming rules in [AGENTS.md](../AGENTS.md) and record the changes in an ADR. Domains and service boundaries follow §0.1 and [Services and environments](./services.md).
+
+MUST: deliver the implementation, D1 migrations, JSON Schemas, tests, Cloudflare deployment configuration and runbooks in the same change set. Do not claim "fully compatible" until compatibility is verified against the real Bemuse. Never ignore unsupported formats or failures silently. Check existing licenses and do not copy external implementations without permission.
+
+### 0.1 What the repository already decides
+
+This specification assumes the following facts about the `be-music` repository (`devel`, as of 2026-12-07). Where they conflict with this document, the existing policy wins; changing one needs an ADR.
+
+| Area                        | Existing policy or implementation                                                                                                                                                                                                                 | How this specification treats it                                                                                                                                                                                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosts                       | Dashboard and Accounts run on the apex `be-music.app` ([ADR 0039](./adr/0039-accounts-in-dashboard.md)). The Registry is `registry.be-music.app`, its preview `registry.preview.be-music.app` ([Services and environments](./services.md) §1, §2) | The Registry owns the author pages, the API and the catalogs. The Dashboard shows a summary (glance) of the Registry and links to it for details                                                                                                                                                                              |
+| User content                | Served from a separate registrable domain, never a subdomain of `be-music.app`; configured as `USER_CONTENT_ORIGIN` ([Services and environments](./services.md) §4, §5)                                                                           | Changed to the subdomain `usercontent.be-music.app` (preview `usercontent.preview.be-music.app`), under the conditions in §10; [ADR 0048](./adr/0048-user-content-subdomain.md) amends services.md §4. The Delivery Worker runs on `USER_CONTENT_ORIGIN`, and URL examples here write it as `https://{USER_CONTENT_ORIGIN}/…` |
+| Authentication              | Accounts (inside the Dashboard Worker) is the OIDC issuer. Each service is an OIDC client through `@be-music/service-auth-client`                                                                                                                 | Add the Registry to `SERVICE_NAMES` (`scripts/cloudflare/env.ts`) and `OIDC_CLIENTS`. Accounts are referenced by their OIDC `sub`                                                                                                                                                                                             |
+| Public profiles             | Accounts owns the handle, display name and avatar ([ADR 0009](./adr/0009-accounts-profiles.md))                                                                                                                                                   | An Artist is a projection of them; §3.4                                                                                                                                                                                                                                                                                       |
+| Chart identity              | The Scoreboard, courses and replays key charts by the chart fingerprint (`bmfp0:…`, [Be-Music Fingerprint specification](./fingerprint-spec.md)). SHA-256 and MD5 are file aliases (`chartAlias`)                                                 | Add the chart fingerprint to the manifest and the resolve API; §4.2                                                                                                                                                                                                                                                           |
+| Grouping charts into works  | The Scoreboard's `chartset` groups charts by BMS Search's work ID                                                                                                                                                                                 | Used to suggest Tracks; a Track and a chartset are never merged automatically; §5.2                                                                                                                                                                                                                                           |
+| Environments and deployment | Two environments: production (from `main`) and preview (from `devel`). Preview sits behind Cloudflare Access. Configuration is `cloudflare.config.ts` with `cf deploy`; D1 uses drizzle and `scripts/cloudflare/d1-migrate.ts`                    | Use these two environments instead of dev/staging/prod; §9.1                                                                                                                                                                                                                                                                  |
+| API                         | The Scoreboard uses Hono, valibot, `@valibot/to-json-schema`, Scalar and a generated `openapi.json`                                                                                                                                               | Use the same stack; §7                                                                                                                                                                                                                                                                                                        |
+| Web UI                      | Lit and htmx; server pages render through `@be-music/service-web-theme/server` ([AGENTS.md](../AGENTS.md) Web UI Rules)                                                                                                                           | The author pages follow it; §3.1                                                                                                                                                                                                                                                                                              |
+| Bemuse                      | The player (`@be-music/app-play`) reads `index.json`, `assets/metadata.json` and `.bemuse` chunks and keeps them in Cache Storage ([Bemuse implementation specifications](./bemuse-spec.md))                                                      | Extend that importer; §6                                                                                                                                                                                                                                                                                                      |
+| Fetching external URLs      | The player fetches Bemuse servers without CORS, `?music=` archives and difficulty tables through `/__url-load-proxy` (`packages/worker-play/src/url-load-proxy.ts`)                                                                               | The Registry never fetches on a client's behalf. The player's existing proxy stays; §3.5, §6.4                                                                                                                                                                                                                                |
+| Storing external sources    | Bemuse server URLs and difficulty table URLs live in the Options settings document, synced per account (`packages/worker-play/src/player-settings.ts`)                                                                                            | External catalog URLs go into the same document. The Registry keeps no table for them                                                                                                                                                                                                                                         |
+| Loudness                    | The player measures the AUTO play mix with its own BS.1770 meter ([ADR 0045](./adr/0045-own-loudness-meter.md), [Loudness normalization](./loudness-normalization.md)); browser only                                                              | §5.3                                                                                                                                                                                                                                                                                                                          |
+| Asset resolution            | `resolveChartAsset` and its siblings live in the collection layer of `@be-music/player-browser`; the case-insensitive index in `@be-music/shared-utils`                                                                                           | Moved to `@be-music/chart-model` (`asset-resolution.ts`), which the Container can share; §5.2                                                                                                                                                                                                                                 |
+| Folder drops                | `dropEntries` in `@be-music/player-browser` walks `webkitGetAsEntry()` recursively                                                                                                                                                                | The author pages reuse it; §3.2                                                                                                                                                                                                                                                                                               |
+
+## 1. Purpose and scope
+
+Provide a registry where BMS authors, add-on chart authors and licensed distributors register, validate, optimize, try, publish, update and take down BMS using only a web browser. Anyone can search, listen to previews, play, and download originals where the license allows. Implement reading and writing of Bemuse music servers, and resolve charts by the MD5 / SHA-256 that existing BMS difficulty tables use and by the Scoreboard's chart fingerprint. Courses, dan certifications and difficulty tables that refer to charts can be registered and published too (§3.7).
+
+### 1.1 Non-goals
+
+- Do not require a user-facing CLI, native app, local FFmpeg, manual ZIP extraction or manual file hosting.
+- A BMS chart editor, a reimplementation of the Scoreboard, running an IPFS node and server-side crawling of arbitrary URLs are not v1 requirements.
+- Publishing directly from the Editor (`edit.be-music.app`) is out of scope for v1. The v1 API and data model must allow adding it later.
+- Reproducing every BMS dialect in Bemuse is not a goal. Distinguish delivery compatibility from gameplay and judgment compatibility.
+- No DRM. Nothing can fully prevent saving material a browser can play.
+
+### 1.2 Approach
+
+1. The native manifest is the authoritative delivery format; the Bemuse-compatible view is derived from it.
+2. Never change the bytes of an original chart. Keep BMS hashes and delivered asset hashes apart.
+3. Deliver from Cloudflare only: Workers for control, R2 for data, D1 for metadata, Workflows to orchestrate long jobs, and Containers for heavy work such as native FFmpeg.
+4. Finish processing on the server after upload. FFmpeg in the browser is an optional optimization (previews and the like), never a requirement.
+5. Keep originals, derivatives, publishing rights and chart identity separate.
+6. The Registry (`registry.be-music.app`) owns the author pages, the API and the catalogs; user content is served from `USER_CONTENT_ORIGIN`. Accounts is authoritative for accounts and profiles.
+
+## 2. Architecture
+
+```mermaid
+flowchart TD
+  U[Author browser] --> UI[Registry author pages]
+  UI --> API[Registry Worker / API]
+  UI -->|authenticated chunked upload| UP[Upload Worker]
+  UP --> Q[(R2 staging)]
+  API --> DB[(D1)]
+  API --> W[Cloudflare Workflows]
+  W --> C[Cloudflare Containers / native FFmpeg]
+  C -->|scoped internal API, chunked| Q
+  C -->|verified artifacts| B[(R2 private blobs)]
+  W --> API
+  API -->|switch public pointer| DB
+  P[Be-Music Play] --> API
+  P --> CDN[Delivery Worker]
+  BM[Bemuse Player] --> COMP[Bemuse catalog / manifest]
+  COMP --> CDN
+  CDN --> DB
+  CDN --> B
+  API --> COMP
+```
+
+| Component                          | Responsibility                                                                                                                                      |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| be-music.app (Dashboard, Accounts) | Existing. Sign-in, the OIDC issuer, the authoritative public profiles and avatars. The Dashboard shows a summary (glance) of the Registry           |
+| registry.be-music.app              | Author pages, admin pages, public pages, API, search, hash resolution, catalogs, schema hosting                                                     |
+| `USER_CONTENT_ORIGIN`              | The Delivery Worker; serves files of published releases (R2 stays private). `usercontent.be-music.app` (preview `usercontent.preview.be-music.app`) |
+| play.be-music.app                  | The existing Be-Music Play; native and Bemuse importers                                                                                             |
+| D1                                 | Permissions, releases, jobs, file references, public pointers, search index                                                                         |
+| R2 staging                         | Unverified uploads and intermediate job output. Private                                                                                             |
+| R2 blobs                           | Verified objects keyed by SHA-256. Private                                                                                                          |
+| Workflows                          | Job orchestration that can retry and recover state. Never holds binaries in its state                                                               |
+| Containers                         | Extraction, analysis, conversion, validation, pack generation. Isolated per job                                                                     |
+| Queues                             | Optional. Event handling such as catalog regeneration, GC and notifications. In v1 Workflows alone orchestrate the main jobs                        |
+
+A Cloudflare Worker has 128 MB of memory. Never hold a large file whole with `arrayBuffer()` / `formData()`. The HTTP request size limit depends on the zone's plan, so the application standardizes on 16 MiB upload parts. Containers' outbound requests are limited too, so split large artifacts the same way. Given the Workflow step limits, never wait on a long conversion within one HTTP request or one step.
+
+[Services and environments](./services.md) §4 said public files are served from a public bucket and private and unlisted files through signed URLs. This specification serves public files from private R2 through the Delivery Worker as well, so takedowns take effect at once and references are checked. [ADR 0048](./adr/0048-user-content-subdomain.md) records the change, and services.md §4 follows it.
+
+Containers are a paid resource. When implementing, check their availability, limits and pricing on the target account. If they are not available, do not force FFmpeg into Workers; a switch to browser preprocessing needs its own ADR.
+
+## 3. Browser UX
+
+### 3.1 Pages
+
+| Page              | What it does                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| Track list        | List and search drafts, processing, published, taken down and failed                          |
+| New registration  | ZIP, folder picker, drag and drop. Can add to an existing track                               |
+| Upload            | Progress, retry, pause, resume, size and limits                                               |
+| Scan results      | Charts, BPM, mode, encoding, missing assets, warnings, splitting into tracks                  |
+| Metadata          | Title, artist, genre, tags, credits, event, source, license                                   |
+| Delivery settings | Original download, native / Bemuse publishing, preview, BGA, conversion settings              |
+| Try               | Preview every chart in the existing player; show whether it is Bemuse compatible and why      |
+| Publish review    | Visibility, size, license, changes, confirmation                                              |
+| After publishing  | Play URL, Bemuse URL, manifest URL, MD5 / SHA-256, update and take down                       |
+| Admin             | Reports, review, takedown, reprocessing, audit, storage and job limits                        |
+| Courses           | Create dan certifications and courses, search and order charts, constraints, trophies, export |
+| Difficulty tables | Create a table, add charts per level, edit together, publication history                      |
+
+The pages are Registry server pages built with Lit and htmx and rendered through `@be-music/service-web-theme/server` ([AGENTS.md](../AGENTS.md) Web UI Rules). Trying a chart uses the player components of `@be-music/player-ui`. The Dashboard (`be-music.app`) is where each service's summary (glance) is listed. For the Registry it shows the signed-in account's summary (drafts in progress, failed jobs, numbers published, open reports, subscriptions with updates) and links to the matching Registry pages. The Registry returns the summary from `GET /v1/me/summary`. The Dashboard keeps working when the Registry does not respond. Registering and editing stay out of the Dashboard.
+
+```mermaid
+flowchart LR
+  A[Sign in] --> B[ZIP or folder]
+  B --> C[Chunked upload]
+  C --> D[Server scan]
+  D --> E[Edit info, fix warnings]
+  E --> F[Generate delivery data]
+  F --> G[Listen and try]
+  G --> H[Confirm license, publish]
+  H --> I[Share URL]
+  I --> J[Update or take down]
+  D -->|needs fixes| E
+  F -->|failed| E
+```
+
+### 3.2 Input and resuming
+
+- Support ZIP (required), folder selection (required where the browser supports it) and multiple file selection. RAR, 7z and LZH may come later; say in the browser that an archive is unsupported.
+- Feature-detect `webkitdirectory` and `File.webkitRelativePath` for folder selection. For drops use `webkitGetAsEntry()` and recurse until `readEntries()` returns nothing (reuse `dropEntries` from `@be-music/player-browser`, moving it into a shared browser module if needed). Keep relative paths and upload each file (§5.1). Do not require the File System Access API. Always keep plain ZIP input.
+- Store the upload session ID, part numbers and ETags in IndexedDB. On a return visit, check them against the server and resend only the missing parts. When files must be picked again, say so, and match them by size, hash and so on.
+- Target the latest stable desktop Chrome / Edge, Safari and Firefox. On iOS and Android, ZIP upload is the minimum goal; say that folder selection is unsupported. Record the versions tested.
+- After the upload completes, scanning and conversion continue even if the tab is closed. Background transfer is not guaranteed when the tab closes mid-upload.
+- Poll by default; SSE is optional. Progress counts items actually processed; show indeterminate progress when it cannot be computed.
+- Supported browsers need no extra software. Errors have Japanese / English i18n keys and machine-readable codes. Text that Lit renders is localized through its bindings.
+
+### 3.3 Permissions and visibility
+
+A draft is visible only to its owner, editors granted access and admins. Files for trying a draft require authentication, are served through a short-lived session, and carry `Cache-Control: private, no-store`. Trying a chart in Bemuse itself happens only after publishing (never hand a draft's signed URL to a third-party site). Visibility is `public` (searchable), `unlisted` (reachable by URL, not listed in search) or `private` (not published). Unlisted is not access control.
+
+### 3.4 Publishers, compilations and shared management (normative)
+
+| Term                           | Definition                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Be-Music Account               | The authenticated principal. Accounts (the OIDC issuer) manages it, and the Registry refers to it by its OIDC `sub`. It owns subscriptions and play history                                                                                                                                                                                                                                                 |
+| Artist                         | The author identity, one per Account. Each account gets exactly one Artist with an immutable ID (created at first use, or lazily and idempotently). Its display name, handle and avatar are a projection of the Accounts public profile, which the Registry does not edit ([ADR 0009](./adr/0009-accounts-profiles.md)). The Registry stores only Registry-specific fields such as a bio and external links |
+| Organization                   | A team that several Accounts manage together. It can register BMS directly under its own public name. The Registry stores its name, slug and icon                                                                                                                                                                                                                                                           |
+| Publisher                      | The common publishing identity of an Artist or an Organization. Distinct from an Account                                                                                                                                                                                                                                                                                                                    |
+| Track / Distribution / Release | The musical work / the delivery unit of one BMS / an immutable published version of it                                                                                                                                                                                                                                                                                                                      |
+| Compilation                    | A collection of several tracks, such as GroundbreakinG or the BMS Starter Pack, managed by an Artist or an Organization. It is not a BMS file delivery unit. It is not called a "Package", to keep it apart from npm packages, Bemuse asset packages and the BMS Package Manifest                                                                                                                           |
+| Subscription                   | Something added to the player's library. Unrelated to publishing or purchase rights                                                                                                                                                                                                                                                                                                                         |
+
+```mermaid
+erDiagram
+  ACCOUNT ||--|| ARTIST : has
+  ACCOUNT ||--o{ ORGANIZATION_MEMBER : joins
+  ORGANIZATION ||--o{ ORGANIZATION_MEMBER : has
+  PUBLISHER ||--o{ TRACK : owns
+  PUBLISHER ||--o{ DISTRIBUTION : owns
+  PUBLISHER ||--o{ COMPILATION : owns
+  TRACK ||--o{ DISTRIBUTION : has
+  DISTRIBUTION ||--o{ RELEASE : versions
+  COMPILATION ||--o{ COMPILATION_EDITION : versions
+  COMPILATION_EDITION ||--o{ COMPILATION_ENTRY : contains
+  RELEASE ||--o{ COMPILATION_ENTRY : referenced_by
+  ACCOUNT ||--o{ SUBSCRIPTION : follows
+```
+
+A Publisher ID is shared, exclusively, by Artists and Organizations. An Artist ID need not equal the Account's `sub`. Changing a display name or slug changes neither IDs nor subscriptions. A chart's `#ARTIST` / `#SUBARTIST` and credits are credits: never use them for ownership or to link an Artist page automatically. A track published under an Organization goes into the Organization's catalog and is not copied into every member's Artist catalog. Publishing under one's own name remains possible where the license allows.
+
+The Publisher that registers a Track first owns it. The Track's owning Publisher (an owner or admin, or the Artist in person) chooses per Track how another Publisher's add-on chart Distribution is attached to it: `approval` (the default) attaches after the owner approves, `open` attaches as soon as it is requested. Under either policy the owner can detach an add-on later. An add-on that is not approved, or is detached, remains a separate Track owned by its author's Publisher, and the relation stays a displayed link. Attaching does not transfer the Distribution's publishing or takedown rights.
+
+The Registry's author pages provide switching the publisher (personal Artist or an Organization one belongs to), inviting, leaving and changing member roles, and managing Compilations. The Publisher is fixed when the BMS is uploaded. Registering directly under an Organization does not require a Compilation. Existing published Releases can be added to a Compilation, also after a new BMS is registered. Several Compilations reference the same Release without copying files. Adding another Publisher's published Release requires the scope its distributor explicitly allowed (all public Compilations, or a grant for a specific Compilation). Adding to a Compilation grants no right to rehost, edit the track or take it down. When the permission is revoked, the entry is hidden.
+
+| Action                                                              | Artist (self) | Org owner | Org admin | Org editor |
+| ------------------------------------------------------------------- | ------------- | --------- | --------- | ---------- |
+| Edit the owner's Registry-specific profile and settings             | Yes           | Yes       | Yes       | No         |
+| Create a BMS draft, upload, try                                     | Yes           | Yes       | Yes       | Yes        |
+| Publish a BMS, publish an update, take down                         | Yes           | Yes       | Yes       | No         |
+| Set the add-on policy; approve or detach another Publisher's add-on | Yes           | Yes       | Yes       | No         |
+| Create a Compilation, edit and reorder entries                      | Yes           | Yes       | Yes       | Yes        |
+| Publish or take down a Compilation                                  | Yes           | Yes       | Yes       | No         |
+| Invite members, manage editors                                      | —             | Yes       | Yes       | No         |
+| Change admins / owners, delete the Organization                     | —             | Yes       | No        | No         |
+
+Refuse the last owner leaving or being demoted. Invitations expire, target one Account and need that person's acceptance. Every API checks current membership, and leaving or demotion revokes any operation rights already issued. BMS and Compilations owned by an Organization stay when the member who registered them leaves. Joining a team does not transfer a personal Artist's property. In v1, transferring ownership goes through admin review and never happens automatically. Audit records keep both the acting Account (`sub`) and the Publisher. Shared management of a Compilation uses the Organization's permissions; inviting collaborators directly to a personally owned Compilation is out of scope for v1. How to handle an account deleted or merged in Accounts (including merging a guest) is decided in an ADR, following how Accounts notifies other services.
+
+A Compilation Edition fixes, at publication, an ordered list of Release references and selected charts. Edits are a draft; publishing makes a new Edition. Subscribing to a Compilation follows its latest published Edition; updates of individual Releases do not replace entries automatically (a compilation stays reproducible). A takedown or permission revocation of an earlier version overrides the fixed Edition, and the track shows as unavailable. In v1, unlisted or private tracks without collection permission cannot be added to a public Compilation. Taking down or deleting a Compilation does not affect the individual Releases' publishing rights. Compilations do not nest.
+
+### 3.5 Adding to and subscribing in the player's library (normative)
+
+Implement a Library (Following / Discover / External) in Be-Music Play (`play.be-music.app`). Integrate it into the existing library (folders, Bemuse servers, library charts) on the same select screen rather than adding another. Put an "Add to Be-Music Play / Follow" button on the Registry's public pages (`/artists/{slug}`, `/organizations/{slug}`, `/compilations/{slug}`, `/tracks/{id}`) and in the player's search. Ordinary HTTPS links work from other sites and social media. No native app, extension or custom URI scheme is needed.
+
+```text
+https://play.be-music.app/library/add?type=artist&id={uuid}
+https://play.be-music.app/library/add?type=organization&id={uuid}
+https://play.be-music.app/library/add?type=compilation&id={uuid}
+https://play.be-music.app/library/add?type=track&id={uuid}
+https://play.be-music.app/library/add?type=course&id={uuid}
+https://play.be-music.app/library/add?type=table&id={uuid}
+https://play.be-music.app/library/add?type=external&url={encodedHttpsUrl}
+```
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as Player
+  participant A as Registry API
+  participant D as Registry D1
+  participant R as Delivery Worker
+  U->>P: Add link / Search / Paste URL
+  P->>A: Resolve target (read only)
+  A-->>P: Display metadata and availability
+  U->>P: Confirm Follow/Add
+  Note over P,A: Sign in if necessary; restore pending intent
+  P->>A: PUT subscription (access token)
+  A->>D: Insert or return existing subscription
+  A-->>P: Subscription + catalog reference
+  P->>A: GET catalog (ETag)
+  A-->>P: Entries and release references
+  U->>P: Select chart and play
+  P->>A: Resolve release manifest
+  P->>R: Fetch selected assets
+```
+
+- An add link (GET) never creates a subscription by itself. Show the target and update only on an explicit action. When not signed in, return to the same confirmation after signing in. Redirect only to allowed internal paths. Adding twice is idempotent; unfollowing deletes the named target. Guests keep playing local files and trying public charts, but persistent subscriptions need an Account, guests included (v1 policy). The player calls the Registry API, as it does the Scoreboard, with an Accounts access token whose audience is the Registry.
+- An Artist subscription shows the latest Release of each searchable public Distribution under that name; an Organization subscription the same for the team's name; a Track subscription the latest Release of each public Distribution of the Track; a Compilation subscription the fixed entries of the latest Edition. Members' personal tracks are not included. Subscribing to a Compilation does not follow the external Artists it contains.
+- Registry subscriptions are stored with the account (in the Registry's D1) and synced across devices. When the same Release / Chart arrives by several routes, the list of all charts deduplicates by `(issuer, releaseId, chartId)` and keeps the Artists, Organizations and Compilations as badges and filters. Charts with the same SHA-256 or chart fingerprint but different assets or Releases are not merged automatically. A Compilation's fixed earlier version and the Artist's latest version are shown apart. Records (bests, lamps) are looked up by chart fingerprint as today, so the same chart shares its records whatever the route.
+- Revalidate right after subscribing, at player start, on returning to the foreground and on manual refresh; never replace the list or a chart during play. By default, also check every 60 seconds (configurable) while visible. Use ETag / 304, and fetch catalog changes page by page. No WebSocket. Show additions, updates and unavailability. Offline, show when the data was last fetched and that it is stale; a cached entry whose takedown state cannot be checked is not treated as newly available online.
+- Fetch only catalogs and metadata when subscribing; fetch keysounds, BGA and the like for the selected chart as needed. Follow the existing Cache Storage approach (`services/remote-cache.ts`, `bemuse-chunk-store.ts`) with a size limit, LRU and user deletion. Unsubscribing never deletes play history, scores or tracks reached through other subscriptions. A taken-down track refuses new fetches but stays in history. Subscriptions grant no purchase or limited-access rights.
+- External URLs recognized are public page URLs, native catalogs / manifests and Bemuse catalogs / manifests. Registry public pages resolve to IDs from the service's fixed origin and paths. External sources are stored, like the existing Bemuse server URLs and difficulty table URLs, in the Options settings document (already synced per account); the Registry adds no table or API for them. External sources are never republished as Registry tracks.
+- The player fetches external URLs; the Registry never fetches them on its behalf. The player uses its existing approach: fetch directly, and only when CORS blocks it go through `/__url-load-proxy`. Direct fetches omit credentials and enforce size and time limits and schema validation. Never register URLs to local or private networks, non-HTTPS URLs, URLs with credentials, or URLs carrying secret tokens. Say when a format is unknown.
+- Trying a chart and "Play now" need no subscription; Artist, Organization and Compilation public pages play directly. Say clearly when a profile is unsupported, rights are suspended or fetching fails, and never play a different chart by mistake.
+
+### 3.6 Catalog format (BMS Library Catalog v1.0.0)
+
+The Package Manifest (§4) describes one Release. The catalogs one subscribes to are defined by a separate public JSON Schema, `/schemas/bms-catalog/1.0.0.json`. The catalogId is the subscription target's ID; revision is a monotonically increasing integer of the published catalog, which for a Compilation equals the Edition number. When takedowns change what an Edition shows, update the HTTP ETag but never alter the Edition's content.
+
+```ts
+interface BMSLibraryCatalogV1 {
+  schemaVersion: '1.0.0';
+  issuer: string; // HTTPS origin
+  target: { type: 'artist' | 'organization' | 'compilation' | 'track'; id: UUID; name: string };
+  revision: number;
+  editionId?: UUID; // compilation only
+  updatedAt: DateTime;
+  entries: {
+    trackId: UUID;
+    distributionId: UUID;
+    releaseId: UUID;
+    manifestURL: URI;
+    manifestDigest: SHA256;
+    title: string;
+    artist: string;
+    publisher: { id: UUID; kind: 'artist' | 'organization'; name: string };
+    chartIds?: UUID[]; // omit = all published charts
+    position?: number; // compilation order
+  }[];
+  nextCursor?: string; // omitted if final page
+}
+```
+
+Catalog pages are bound to one snapshot / ETag; if it changes midway, start again from the first page. A snapshot is generated per generation whenever visibility changes and stored in R2, and the cursor carries the generation. Snapshots of old generations are deleted after a grace period, and their cursors get 409 / `CATALOG_CHANGED`. Deletions are applied only after a full sync completes; an error midway never removes existing library entries. UUIDs are qualified by their issuer. A Compilation keeps its entry order; other catalogs sort stably by publication time and ID. Takedowns and permission revocations apply both to the latest catalog and to authorization at delivery. A catalog itself grants no delivery permission.
+
+### 3.7 Courses, dan certifications and difficulty tables (normative)
+
+Besides delivering charts, the Registry registers and publishes lists that refer to charts. Each refers to charts only by chart fingerprint and file hashes, never copying audio or chart files, and may refer to charts the Registry does not host (charts distributed elsewhere).
+
+| Kind              | What it is                                                                                                        | Existing format                                                                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Course            | Charts played in order. kind is `grade` (dan certification), `expert` or `nonstop`, with constraints and trophies | `CourseDefinition` (`@be-music/player-engine/course`). Exported as beatoraja `course/*.json`, LR2 `.lr2crs` and the `course` of a difficulty table header        |
+| Dan certification | A Course of `kind: 'grade'`; no separate type                                                                     | As above                                                                                                                                                         |
+| Difficulty table  | A list of charts with levels, plus its courses                                                                    | The de facto difficulty table format (an HTML page with `<meta name="bmstable">`, `header.json`, `data.json`), which beatoraja and Be-Music Play read from a URL |
+
+- **Ownership and editing:** a Publisher (Artist or Organization) owns them, following the Compilation rows of the permission table in §3.4. Difficulty tables are often maintained by many people, so an Organization's editors edit drafts and admins or owners publish.
+- **Identity:** a Course stage requires a chart fingerprint and also carries sha256 / md5 for external tools. The chart fingerprint of an external chart is looked up in the Registry's chart_revisions, then in the Scoreboard's file-hash aliases (`chartAlias`). Publishing computes and keeps the course fingerprint (`bmcourse0:…`, the Scoreboard's own `computeCourseFingerprint`), so the course shares the Scoreboard's ranking. A course with a stage whose chart fingerprint cannot be found stays a draft.
+- **Versions:** each publication of a Course makes an immutable revision; changing charts or constraints changes the course fingerprint. Difficulty tables are updated continually, so the public URL returns the latest version, and every publication is kept as a revision so differences can be shown.
+- **Dan ranks:** the player's dan rank stays a local record judged from the course name ([Courses and dan certification](./course.md)). A dan course registered in the Registry is not an official certification. How to handle official certification is left to a future ADR.
+- **Table contents:** each entry has `md5` (required, for compatibility with existing tools), `sha256`, `level`, `title`, `artist`, `url` / `url_diff` (the source and add-on URLs, HTTPS only) and `comment`. An entry referring to a published Registry Release puts its public page in `url`. Private, unlisted and taken-down Releases are never listed; a takedown applies when the table is regenerated.
+- **Rights:** courses and tables only refer to charts and grant no delivery permission. External URLs are user input; the Registry never fetches them (v1 does not detect broken links either).
+- **Delivery:** a table is served anonymously with CORS as `registry.be-music.app/tables/{slug}/` (the HTML, `header.json`, `data.json`). Courses are served through the API and exports (`.lr2crs`, beatoraja JSON).
+- **Player:** a table URL is added the same way as the existing difficulty table list in Options (the settings document). A Course goes into the player's existing course list. The player reads only the courses of `header.json` today, not the chart list behind `data_url`. Showing a table as folders per level is a separate player change and not part of the Registry's acceptance criteria.
+
+## 4. BMS Package Manifest Specification v1.0.0
+
+### 4.1 Principles
+
+One manifest describes one immutable Release. A Distribution is the delivery unit of one BMS, a Track the musical work, a Chart a logical chart, a Chart Revision one version of a chart file's bytes, and a Release a published version of a Distribution. In v1 a Distribution has exactly one Track; an archive holding several tracks is split at registration. An external add-on chart is a separate Distribution that can be attached to the same Track (after the approval in §3.4). The name BMS Package Manifest Specification is kept as the name of the file format. A user-facing collection of tracks is a Compilation, which is a different thing from this format.
+
+JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v1 reader MUST ignore unknown optional fields of 1.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/1.0.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly,, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
+
+The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. The package is `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
+
+### 4.2 Identifiers and hashes
+
+| Item                                           | Rule                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| trackId / distributionId / chartId / releaseId | UUID v7 (lower case, hyphenated), permanent within the registry, qualified by the external issuer. Existing services use `crypto.randomUUID()` (v4), so put a v7 generator in the shared package                                                                     |
+| revision                                       | A positive integer per distribution, increasing from 1. Gaps (failures) are allowed; numbers are never reused                                                                                                                                                        |
+| sha256                                         | 64 lower-case hex characters: SHA-256 of the original bytes or of that blob's bytes                                                                                                                                                                                  |
+| md5                                            | 32 lower-case hex characters, for original charts only, for compatibility lookups. Never used for integrity or authorization                                                                                                                                         |
+| chartFingerprint                               | The chart fingerprint of the Be-Music Fingerprint (`bmfp0:…`, [Be-Music Fingerprint specification](./fingerprint-spec.md)), the same key the Scoreboard, courses and replays use. Computed by `@be-music/chart-model` from the original chart and its file extension |
+| manifestDigest                                 | SHA-256 of the manifest's UTF-8 bytes canonicalized with RFC 8785 JCS. Not part of the manifest itself; served by the API and in the ETag                                                                                                                            |
+
+Never change a chart's line endings, BOM, encoding, whitespace or content before hashing. The same original chart does not always play the same with different assets. A file hash says "the same file"; the chart fingerprint says "a chart that plays the same". Neither stands in for the other. The Scoreboard keeps receiving the chart fingerprint, the play fingerprint and the file's SHA-256 / MD5. In addition, native history keeps the releaseId, manifestDigest, chartId and profileId. Replays already record the RANDOM outcomes and the parser and judge versions.
+
+### 4.3 Types (normative data model)
+
+Translate the types and constraints below into JSON Schema. Check referential integrity that a schema cannot express with a separate validator. `?` means optional; `null` is allowed only where a type says so explicitly. The publisher keeps array order stable except where order means something. Identifier and JSON key casing follows the Naming Rules in [AGENTS.md](../AGENTS.md) (`manifestURL`, `licenseURL`).
+
+```ts
+type UUID = string;
+type SHA256 = string;
+type MD5 = string;
+type ChartFingerprint = string; // 'bmfp0:' + digest
+type DateTime = string; // RFC3339 UTC
+// A URL is relative to the manifest URL, or an absolute HTTPS URL
+type URI = string;
+
+// The same values as PlayModeLayoutId in @be-music/chart-model
+type Mode = '5' | '7' | '9-pms' | '9-bme' | '10' | '14' | '24' | '48' | `generic-${number}`;
+// Format of the original file. .n2s is a container around .pms (ADR 0042); .lrx is its own format (ADR 0043)
+type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'lrx' | 'n2s';
+type FileRole = 'chart' | 'audio' | 'image' | 'video' | 'readme' | 'other';
+interface BlobDescriptor {
+  sha256: SHA256;
+  size: number; // nonnegative safe integer; bytes
+  mediaType: string;
+  url: URI;
+}
+interface SourceFile {
+  path: string; // distribution-root relative, not a URL
+  role: FileRole;
+  sha256: SHA256;
+  size: number;
+  mediaType: string;
+  url?: URI; // only when delivering the original is allowed; always required for a role=chart entry a chart names (§4.4)
+}
+interface Chart {
+  chartId: UUID;
+  format: ChartFormat;
+  sourcePath: string; // exactly one sourceFiles entry with role=chart
+  sha256: SHA256; // must equal source file sha256
+  md5: MD5;
+  chartFingerprint: ChartFingerprint;
+  encoding: string; // decoder label e.g. shift_jis, utf-8; bmson=utf-8
+  mode: Mode;
+  title: string;
+  subtitle?: string;
+  artist?: string;
+  subartists?: string[];
+  difficulty?: number; // raw declared value, no forced interpretation
+  level?: number; // finite, >=0
+  bpm?: { initial: number; min: number; max: number };
+  durationMs?: number;
+  noteCount?: { value: number; algorithm: string };
+  features: string[]; // e.g. random, stop, scroll, lnobj, event-bga
+  requiredCapabilities: string[];
+  assetRefs: string[]; // logical source paths, union of supported branches
+  resolutionComplete: boolean;
+}
+interface Credit {
+  name: string;
+  role: 'music' | 'chart' | 'bga' | 'artwork' | 'vocal' | 'other';
+  url?: URI;
+}
+interface Rights {
+  // Publication requires confirmed grants for each enabled use.
+  licenseExpression?: string; // SPDX expression if applicable
+  licenseURL?: URI;
+  attribution?: string;
+  webPlayback: boolean;
+  originalDownload: boolean;
+  derivatives: boolean;
+  bemuseDistribution: boolean;
+}
+interface BundleSlice {
+  bundleId: string;
+  offset: number; // absolute byte offset in the complete bundle
+  length: number;
+  sha256: SHA256; // hash of slice bytes
+  mediaType: string;
+}
+// A logical path maps to either a standalone blob or a range in a bundle, never both
+type AssetMapping = { sourcePath: string } & (
+  | { blob: BlobDescriptor; bundleSlice?: never }
+  | { bundleSlice: BundleSlice; blob?: never }
+);
+interface Profile {
+  id: string; // unique, lower-case slug, e.g. native-original, native-web
+  kind: 'original' | 'optimized';
+  chartIds: UUID[];
+  requiredCapabilities: string[];
+  assets: AssetMapping[];
+  bundles?: { id: string; blob: BlobDescriptor }[];
+  conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
+}
+interface Presentation {
+  preview?: BlobDescriptor;
+  artwork?: BlobDescriptor;
+  banner?: BlobDescriptor;
+  readmePath?: string;
+  // Measurements only. The playback policy (docs/loudness-normalization.md) decides the gain applied
+  loudness?: {
+    integratedLufs: number;
+    truePeakDbtp: number;
+    algorithm: string; // meter and mix version; the player uses the values only when it matches its own meter (§5.3)
+    referenceChartId: UUID;
+  };
+}
+interface BMSPackageManifestV1 {
+  $schema?: URI;
+  schemaVersion: string; // 1.x.y
+  issuer: URI; // HTTPS origin (no path/query/fragment)
+  distributionId: UUID;
+  trackId: UUID;
+  releaseId: UUID;
+  revision: number;
+  publishedAt: DateTime;
+  publisher: { id: UUID; kind: 'artist' | 'organization'; name: string }; // snapshot of the name at publication
+  track: {
+    title: string;
+    artist: string;
+    genre?: string;
+    description?: string;
+    tags?: string[];
+    credits: Credit[];
+    links?: { label: string; url: URI }[];
+  };
+  rights: Rights;
+  sourceFiles: SourceFile[];
+  charts: Chart[];
+  profiles: Profile[];
+  presentation?: Presentation;
+  distributions?: {
+    originalArchive?: BlobDescriptor;
+    bemuse?: { manifestURL: URI; chartIds: UUID[] };
+    ipfs?: { cid: string }; // optional; do not invent CID from SHA-256 alone
+  };
+  extensions?: Record<string, unknown>; // reverse-DNS namespace
+}
+```
+
+### 4.4 Constraints, references and the public manifest
+
+- `sourceFiles` lists the originals the published profiles can reference. Originals that are not published (assets before conversion and so on) stay in a separate internal source inventory. Even when only an optimized profile is published, the original charts are published for delivery, with their MD5 / SHA-256 and chart fingerprint.
+- Include `SourceFile.url` only when access to the original is allowed. It is always required for the entry a `Chart.sourcePath` names. Logical asset paths may reference source entries without a URL. If even the paths and digests of unpublished originals must stay secret, refuse the registration or leave it to a future specification.
+- With `originalDownload=false`, omit `originalArchive` and publish no original profile. The license screen still states that the original charts, and the converted assets needed to play, can be fetched.
+- With `derivatives=false`, generate no converted audio, images, previews, BGA and so on; publishing is possible only when the original assets play on the web as they are. With both `originalDownload=false` and `derivatives=false`, neither an original nor an optimized profile can be made, so v1 cannot publish unless the charts play on their own. The author pages explain why and offer to add either permission.
+- `bemuseDistribution=true` means web playback, the necessary conversions and fetching by third-party players are allowed. Without it, omit `distributions.bemuse`.
+- `sourceFiles.path` is UTF-8 NFC, `/`-separated and relative. Refuse empty segments, `.`, `..`, backslashes, NUL and control characters, absolute paths, drive letters and URL forms. Paths are at most 1024 UTF-8 bytes. Keep the ZIP's original file name bytes and the decoding decision in the internal inventory. Never alter the original archive.
+- Paths are case-sensitive and unique. On a collision under NFC or case folding, never overwrite: ask the user to fix it. Alternative resolution by case and extension shares the existing player's rules (§5.2), and the result is recorded.
+- URIs follow the HTTP client's URL resolver: a URL relative to the manifest, or HTTPS only. `data:`, `file:`, `javascript:` and URLs with credentials are forbidden. Never confuse paths with URLs; encode per segment. File URLs in manifests the service issues are limited to the release's own Delivery Worker paths.
+- chartIds, profileIds, bundleIds and source paths are unique within their scope. Chart.sha256 equals SourceFile.sha256. chartFingerprint equals the value recomputed from the original. A profile's chartIds are a subset of charts. Assets reference only paths in sourceFiles. Every asset a chart needs resolves in each profile (a profile without BGA needs an explicit capability or constraint). Bundle slices satisfy `0 <= offset`, `0 < length`, `offset+length <= bundle.size`. Hashes match the actual bytes.
+- A chart with `resolutionComplete=false` is not part of any published profile. Never publish while ignoring some RANDOM branches. When analysis fails, say why.
+- Sizes, times and offsets are nonnegative safe integers; BPM is a finite positive number; loudness values are finite. No NaN or Infinity. Refuse duplicate JSON keys. A manifest is at most 8 MiB (initial setting). Put per-string and per-array limits in the JSON Schema.
+- `requiredCapabilities` contains only strings whose meaning the implementation defines. Initial v1 candidates: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`. Publish the capability dictionary with the specification, and refuse unknown required values. The player picks a supported profile and says why others are unsupported.
+- `rights` is the distributor's public summary of what they declare, not proof of rights. Never put rights evidence or personal data in a manifest. Rights are recorded per release; the current takedown state and Compilation permissions (mutable) are resolved by the Registry API. Compilation permissions stay separate from the immutable manifest's rights snapshot.
+
+### 4.5 Delivery profiles and bundles
+
+`native-original` is offered only when allowed. `native-web` is the profile optimized for browser playback. Audio is delivered as individual blobs or, optionally, as bundles. In v1 a native delivery bundle is plain concatenation (no header; offsets are absolute from the start of the file). It supports range or whole fetches, checked by the slice SHA-256. An MVP may use individual blobs, but measure with many small files and generate bundles first if needed. The Bemuse-compatible bundle is a different format (`.bemuse`, §6.3).
+
+Never rewrite an original BMS to replace file names. The player's resolver maps logical paths to converted assets. Only when a converted BMS is needed for compatibility is it a derived chart with its own hash.
+
+### 4.6 URL examples
+
+```text
+https://registry.be-music.app/v1/distributions/{distributionId}/releases/{revision}/manifest
+https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/files/{sha256}
+https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
+```
+
+`{USER_CONTENT_ORIGIN}` is `usercontent.be-music.app` on the official deployment (preview `usercontent.preview.be-music.app`); a self-hosted instance sets its own ([Services and environments](./services.md) §5). The public pointer (latest) is mutable; a revision's manifest is immutable but refused once taken down. "Immutable" does not mean permanently reachable.
+
+## 5. Registration and conversion pipeline
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as Registry API
+  participant R as R2
+  participant W as Workflow
+  participant C as Container
+  participant D as D1
+  B->>A: create draft + upload session
+  loop 16 MiB parts
+    B->>A: upload part (stream)
+    A->>R: uploadPart
+    A-->>B: ETag
+  end
+  B->>A: complete upload
+  A->>R: complete multipart + HEAD
+  B->>A: commit inventory
+  A->>D: state=UPLOADED + job/outbox
+  A->>W: start or reconcile job
+  W->>C: start scan (idempotent job id)
+  C->>R: read staging via scoped internal API
+  C->>C: extract, hash, parse, validate
+  C->>R: verified inventory + report
+  W->>D: SCANNED / NEEDS_FIX
+  B->>A: edit metadata + prepare
+  A->>W: start preparation job
+  W->>C: convert, package, verify
+  C->>R: immutable blobs + manifests
+  W->>D: READY
+  B->>A: preview + publish
+  A->>D: atomic public pointer switch
+  A-->>B: public URLs
+```
+
+### 5.1 Upload
+
+MUST: use the R2 multipart API. The Upload Worker streams parts from the browser through. Check part number, length, session owner, expiry and quota. Every part but the last is a fixed 16 MiB (above R2's 5 MiB minimum). The session stores the uploadId and the R2 key; the client can never choose a key. An ETag manages the transfer and is not a SHA-256. On completion, check every part and the total size, and compute the SHA-256 on the server.
+
+Start with the authenticated Upload Worker. Presigned PUT / UploadPart directly to R2 may come after load measurements. Signed URLs must then be short-lived, fixed to one key and part, with CORS limited to the exact origin and verification and quota after completion. Never give long-lived R2 credentials to the browser.
+
+Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Each file's session belongs to the draft; once all complete, the inventory is committed and the scan starts. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
+
+### 5.2 Validation and analysis
+
+- Extract archives safely. Check paths, links, sizes, compression ratios and nesting. Verify file types by magic bytes and an actual decoder, not just the extension.
+- Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / bmson / LRX (including `.n2s`). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
+- Suggest candidates for the same track, but never merge into another author's track by title or hash alone. Candidates come from the Registry's Tracks and the Scoreboard's `chartset` (BMS Search's works). Record the chartset match as a reference only; never use it for Track ownership or permissions. When stripping a common folder prefix, check the path references.
+- Extract BPM, STOP, SCROLL, RANDOM, LN, BGA, mode and so on with the existing parser (`@be-music/chart-parser`, with the `node-file` adapter in the Container) and `@be-music/chart-model`. State the noteCount algorithm and version. For RANDOM, check the assets each branch depends on; exceeding the search limit blocks publishing that chart rather than warning.
+- Resolve a BMS's asset references (case, relative paths, alternative extensions) exactly as the existing player does. The rules live in `@be-music/chart-model` (`resolveChartAssetKey`, `resolveChartAudioKey`, `resolveChartBGAKey` and the candidate lists they walk), which is runtime-neutral: the player and the Container pass their own case-insensitive file index as the lookup. Classify missing audio, conflicts and broken files. Having no BGA is not an error.
+
+### 5.3 Media conversion
+
+| Target           | Initial policy (adjust after measuring)                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Native keysounds | The originals when allowed; Opus or a widely compatible audio profile when optimized, with a fallback for browsers that lack it |
+| Bemuse keysounds | Ogg Vorbis. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                      |
+| Images           | WebP or PNG (keeping transparency); check support on the real Bemuse                                                            |
+| Video            | H.264 / MP4 or VP8 / VP9 WebM. BGA is video only by default, keeping its timing                                                 |
+| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed |
+| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                       |
+
+Never normalize audio files individually. Keep the keysounds' balance, leading silence, length, sample positions, bmson audio slicing, loops and so on. Measure with fixtures the drift codec delay / padding and resampling cause. When optimizing assets would lose fidelity, provide the original profile or a lossless fallback rather than forcing a conversion.
+
+The player owns loudness measurement. Before playing, it renders the AUTO play mix in an OfflineAudioContext, measures integrated loudness and true peak with its own BS.1770 meter (`runtime/loudness-meter.ts`, [ADR 0045](./adr/0045-own-loudness-meter.md)), and decides the gain from the −18 LUFS target, the true peak ceiling and the maximum boost ([Loudness normalization](./loudness-normalization.md)). The meter runs only in browsers, and FFmpeg's `ebur128` in the Container would not give the same values.
+
+So the v1 Registry works as follows:
+
+- The Registry never decides a gain. It publishes only measurements (integrated loudness, true peak); the playback policy decides the gain.
+- `presentation.loudness` is optional. Include it only when the Container can run the same rendering as the player (a Node mix such as `@be-music/chart-audio-renderer`) with the same meter, and tests show it agrees with the player within tolerance on the same fixtures. `algorithm` names the meter and mix version.
+- The player uses the values only when `algorithm` matches its own meter; otherwise it measures as it does today.
+- Bemuse reads the `replaygain` of an export with its playback formula (volume `10^((gain + 4) / 20)`, [Bemuse implementation specifications](./bemuse-spec.md)). Decide how to compute it after checking what basis Bemuse's official tools use (an open question in §13); until then, omit it.
+- When analysis fails, omit the value and say why. Successful audio conversion alone never claims BGA compatibility.
+
+### 5.4 Running and retrying jobs
+
+- A Workflow starts scan, prepare, catalog refresh and the like as independent jobs, linking the jobId to the instance ID. Large data passes through R2.
+- Send the Container short start / status / cancel RPCs. Make work rerunnable per checkpoint. Persist job state in D1 / R2; never make the Container's local disk or process the only place state lives.
+- After a Container stops or times out, a new instance reruns the unfinished steps. Retry at most 3 times with exponential backoff; never retry invalid input. A cancel also applies to the final publishing CAS.
+- Pin the toolchain and recipeId. Artifacts are identified by SHA-256, and retries within a job never publish twice. Do not assume re-encoding is byte-for-byte deterministic.
+- Recover failures between D1 and starting the Workflow with an outbox / reconciler. If a Queue is used, assume at-least-once delivery.
+
+## 6. Bemuse music server compatibility
+
+### 6.1 Scope
+
+Importer: the player (`@be-music/app-play`) already reads `songs[]` of `index.json`, `assets/metadata.json` and `.bemuse` chunks and keeps them in Cache Storage ([Bemuse implementation specifications](./bemuse-spec.md), `bemuse-server.ts`, `services/bemuse-servers.ts`). v1 extends it, completing the open items of the checklist in that document such as a single `bemuse-song.json` as input. Do not build a second importer. Exporter: generate the same formats from the service's published releases. Prefer Bemuse's current Song Workshop method. Add the legacy music server's default file layout after confirming it with fixtures. Ignore unknown fields, but validate required fields, URLs, sizes and hashes.
+
+The official catalog holds a `songs` array with each song's metadata and charts expanded. Treat `path` as the song's base URL. A single-song manifest resolves relative URLs against its actual URL. Confirm the precedence of `path` and the manifest URL, and the legacy default paths, against the Bemuse commit targeted, and pin them in fixtures.
+
+Bemuse's documentation limits regular BGA, #RANK, #TOTAL and more. Publish only confirmed modes such as 5K and 7K; do not treat DP, PMS, special LN, bmson, LRX and the like as compatible until tested on the real Bemuse. From a mixed distribution, export only the supported charts, and show the author why the others are left out.
+
+### 6.2 Delivery layout
+
+```text
+registry.be-music.app/bemuse/index.json
+registry.be-music.app/bemuse/artists/{id}/index.json
+registry.be-music.app/bemuse/organizations/{id}/index.json
+registry.be-music.app/bemuse/compilations/{id}/index.json
+{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/
+  bemuse-song.json
+  charts/...
+  assets/metadata.json
+  assets/ogg.0.{md5-8}.bemuse
+  _bemuse_preview.mp3
+  bga.webm
+  README.md
+```
+
+Chunks are named as the official packer names them, `<group>.<seq>.<first 8 hex digits of the payload MD5>.bemuse`, and the asset index sits at the default `assets/metadata.json`, so it is found even without `bemusepack_url`. Put the preview at the default name `_bemuse_preview.mp3`, or point to it with `preview_url`. Catalog JSON is served from `registry.be-music.app` and files from `USER_CONTENT_ORIGIN`.
+
+`GET /bemuse/index.json` returns only the latest compatible releases that are published. Per Artist or Organization, it returns that publisher's latest published compatible Releases; per Compilation, the Releases of the latest Edition (selected charts only) that are currently published, permitted for the Compilation and Bemuse compatible. Takedowns show without changing the Compilation Edition. Bemuse gets no account-synced subscriptions; catalog URLs are shared instead. When native and Bemuse select different charts, show why. Unlisted tracks are reachable only by their single-song URL. `songOfTheDayEnabled=false`. A catalog `id` is a stable distribution identifier; `path` is the revision's delivery base URL (with a trailing slash). When including an external add-on distribution of the same Track, avoid catalog ID collisions.
+
+```json
+{
+  "songOfTheDayEnabled": false,
+  "songs": [
+    {
+      "id": "example-distribution",
+      "path": "https://usercontent.be-music.app/releases/EXAMPLE/bemuse/",
+      "title": "Example",
+      "artist": "Example Artist",
+      "genre": "TECHNO",
+      "bpm": 150,
+      "charts": [
+        {
+          "md5": "0123456789abcdef0123456789abcdef",
+          "info": {
+            "title": "Example",
+            "artist": "Example Artist",
+            "genre": "TECHNO",
+            "subtitles": [],
+            "subartists": [],
+            "difficulty": 3,
+            "level": 8
+          },
+          "noteCount": 750,
+          "bpm": { "init": 150, "min": 150, "median": 150, "max": 150 },
+          "duration": 120,
+          "scratch": true,
+          "keys": "7K",
+          "file": "charts/hyper.bms"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The data above is synthetic and only illustrates the structure; it is not a playable fixture. Compute real chart MD5s, BPM medians, note counts and durations with Bemuse-compatible algorithms. `duration` is in seconds here; native uses ms. Do not output `replaygain` until §5.3 decides how to compute it. Include preview_url, video_url, video_offset, readme and the like only once generated and verified. In Bemuse, video_offset is the chart second at which the video starts ([Bemuse implementation specifications](./bemuse-spec.md)); confirm its sign against the targeted source.
+
+### 6.3 The .bemuse binary
+
+Follow [Bemuse implementation specifications](./bemuse-spec.md) and the player's reader (`packages/app-play/src/bemuse-server.ts`). Where the official documentation and official code disagree, apply that document's "Differences between primary sources and adoption rules".
+
+- The first 10 bytes are ASCII `BEMUSEPACK`, the next 4 bytes a UInt32LE `metadataLength`. A metadata area of `metadataLength` bytes follows, then the concatenated audio data (the payload).
+- Reading: the payload starts at `14 + metadataLength`. Never assume `metadataLength` is 0 (the official code reads it).
+- Writing: as the official tools do today, leave the metadata area empty (`metadataLength = 0`).
+- `metadata.json.files[].ref` is `[chunkIndex, start, end]`, with start and end relative to the start of the payload, as `[start, end)`.
+- `refs[].path` is a URL relative to metadata.json; `hash` is the MD5 of the payload (lower-case hex). The player caches only chunks whose hash matches, so a hash including the header would stop the existing player from caching them. `size` is the byte length of the whole chunk file; readers treat it as optional.
+- A chunk holds at most 1,474,560 bytes, the official packer's `max`. Pack files in descending size order. A file larger than the limit gets a chunk of its own and is never split.
+- File names follow Bemuse's actual resolver (a map of lower-cased names, and `SamplesLoader`'s alternative extensions). Detect same-name collisions caused by conversion, and never mix up the original keysounds.
+
+```ts
+// decode example; validate header, metadataLength, size, MD5 and ranges first
+const payloadOffset = 14 + metadataLength;
+const sample = chunk.subarray(payloadOffset + start, payloadOffset + end);
+```
+
+If the exporter has to generate a derived chart, its MD5 is that of the derived bytes delivered. Never fake the original BMS's MD5. The chart fingerprint excludes BGA and audio, so a derived chart and its original may share it. Scoreboard records group by chart fingerprint, while file hashes are kept apart.
+
+### 6.4 URLs and external integration
+
+Single song: `https://bemuse.ninja/?server=` + `encodeURIComponent(bemuseSongManifestURL)`
+
+Catalog: `https://bemuse.ninja/?server=` + `encodeURIComponent(catalogURL)`
+
+Public files are served over HTTPS, to anonymous GET / HEAD, with CORS `Access-Control-Allow-Origin: *` (no credentials) and correct Content-Types. Bemuse fetches external servers directly from the browser, so the Registry and `USER_CONTENT_ORIGIN` always send CORS headers. The Registry never works around other servers' restrictions with a server-side proxy. When Be-Music Play reads an external Bemuse server without CORS, it may keep using its existing `/__url-load-proxy` (an existing player feature, separate from Registry delivery). In v1, registering an external server stays the user's personal reference (the Options settings document); redistributing through the Registry needs permission and the originals. Never trust what an external importer downloads; check sizes, URLs and hashes.
+
+## 7. Registry HTTP API v1
+
+Use the existing authentication. As an OIDC client of Accounts (`@be-music/service-auth-client`), the Registry accepts a host-only service session for the author pages, and for API calls from the player an Accounts access token whose audience is the Registry (as the Scoreboard does). Define the API with Hono and valibot, like the Scoreboard, and provide OpenAPI 3.1 (a generated `openapi.json` with a Scalar reference) and a typed client. JSON responses are UTF-8. Public APIs allow anonymous reads; updates require authentication and an ownership check. With cookie authentication, protect against CSRF (exact Origin check). Every update leaves an audit event.
+
+| Method         | Path                                                                                                              | Purpose                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| GET            | `/v1/artists?q=&cursor=` / `/v1/artists/:id`                                                                      | Search artists, profile (display name, handle and avatar from the Accounts public profile)                                 |
+| GET/PATCH      | `/v1/me/artist`                                                                                                   | Get one's Artist, edit Registry-specific fields (created idempotently)                                                     |
+| GET            | `/v1/organizations?q=&cursor=` / `/v1/organizations/:id`                                                          | Search teams, public information                                                                                           |
+| POST/PATCH     | `/v1/organizations` / `/v1/organizations/:id`                                                                     | Create a team, settings                                                                                                    |
+| GET/POST       | `/v1/organizations/:id/invitations`                                                                               | List and issue invitations                                                                                                 |
+| POST           | `/v1/invitations/:id/accept`                                                                                      | Accept an invitation                                                                                                       |
+| GET            | `/v1/organizations/:id/members`                                                                                   | Members, as permissions allow                                                                                              |
+| PATCH/DELETE   | `/v1/organizations/:id/members/:accountId`                                                                        | Change role, leave or remove (`accountId` is the OIDC `sub`)                                                               |
+| GET            | `/v1/compilations?q=&cursor=` / `/v1/compilations/:id`                                                            | Search compilations, details                                                                                               |
+| POST           | `/v1/compilations`                                                                                                | Create a Compilation (ownerPublisherId required)                                                                           |
+| PATCH          | `/v1/compilations/:id/draft`                                                                                      | Edit metadata and the ordered entries (If-Match)                                                                           |
+| POST           | `/v1/compilations/:id/publish` / `/v1/compilations/:id/yank`                                                      | Publish an Edition, take the Compilation down                                                                              |
+| GET            | `/v1/compilations/:id/editions/:revision`                                                                         | A published Edition (with current delivery permissions applied)                                                            |
+| GET/PUT/DELETE | `/v1/releases/:id/compilation-grants` / `/v1/releases/:id/compilation-grants/:compilationId`                      | Manage Compilation permissions (publisher only; allowing all public Compilations is a settings API)                        |
+| GET            | `/v1/catalogs/:type/:id?cursor=`                                                                                  | Native subscription catalogs (artist / organization / compilation / track)                                                 |
+| GET            | `/v1/me/subscriptions`                                                                                            | The signed-in Account's subscriptions                                                                                      |
+| PUT/DELETE     | `/v1/me/subscriptions/:type/:id`                                                                                  | Subscribe, unsubscribe (idempotent)                                                                                        |
+| GET            | `/bemuse/artists/:id/index.json` / `/bemuse/organizations/:id/index.json` / `/bemuse/compilations/:id/index.json` | Bemuse-compatible catalogs per publisher and Compilation                                                                   |
+| GET            | `/v1/tracks?q=&cursor=&limit=`                                                                                    | Search public tracks, filter by tag, artist, mode and so on                                                                |
+| GET            | `/v1/tracks/:trackId`                                                                                             | A public track, its available distributions and charts                                                                     |
+| POST           | `/v1/tracks/:trackId/link-requests`                                                                               | Ask to attach another Publisher's add-on Distribution (§3.4)                                                               |
+| POST           | `/v1/link-requests/:id/approve` / `/reject`                                                                       | Approval or rejection by the Track's owning Publisher                                                                      |
+| PUT            | `/v1/tracks/:trackId/add-on-policy`                                                                               | Set the add-on policy (`approval` / `open`)                                                                                |
+| DELETE         | `/v1/tracks/:trackId/distributions/:distributionId`                                                               | Detach an attached add-on (Track owner)                                                                                    |
+| GET            | `/v1/courses?q=&cursor=` / `/v1/courses/:id`                                                                      | Search courses, details (kind, stages, course fingerprint)                                                                 |
+| POST/PATCH     | `/v1/courses` / `/v1/courses/:id/draft`                                                                           | Create a course, edit its draft (If-Match)                                                                                 |
+| POST           | `/v1/courses/:id/publish` / `/v1/courses/:id/yank`                                                                | Publish a new revision, take down                                                                                          |
+| GET            | `/v1/courses/:id/export?format=lr2crs\|beatoraja`                                                                 | Export a course                                                                                                            |
+| GET            | `/v1/tables?q=&cursor=` / `/v1/tables/:id`                                                                        | Search difficulty tables, details                                                                                          |
+| POST/PATCH     | `/v1/tables` / `/v1/tables/:id/draft`                                                                             | Create a table, edit its draft (If-Match)                                                                                  |
+| POST           | `/v1/tables/:id/publish` / `/v1/tables/:id/yank`                                                                  | Publish a new revision, take down                                                                                          |
+| GET            | `/tables/:slug/` / `/tables/:slug/header.json` / `/tables/:slug/data.json`                                        | The public table format                                                                                                    |
+| GET            | `/v1/me/summary`                                                                                                  | Totals for the signed-in account, for the Dashboard's summary (glance)                                                     |
+| GET            | `/v1/distributions/:distributionId`                                                                               | Latest published version, publication history                                                                              |
+| GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                                   | The immutable native manifest                                                                                              |
+| GET            | `/v1/charts/resolve?fingerprint=...`                                                                              | Delivery candidates by chart fingerprint (for courses and the Scoreboard)                                                  |
+| GET            | `/v1/charts/resolve?sha256=...`                                                                                   | Delivery candidates by the original chart's hash                                                                           |
+| GET            | `/v1/charts/resolve?md5=...`                                                                                      | Compatibility lookup for LR2 and others                                                                                    |
+| POST           | `/v1/drafts`                                                                                                      | New registration, or a draft updating an existing distribution (publisherId required; for updates it must match the owner) |
+| GET            | `/v1/drafts/:id`                                                                                                  | Draft, state, latest job                                                                                                   |
+| PATCH          | `/v1/drafts/:id`                                                                                                  | Metadata, license, target charts, conversion settings                                                                      |
+| POST           | `/v1/drafts/:id/uploads`                                                                                          | Create a multipart session                                                                                                 |
+| GET            | `/v1/uploads/:id`                                                                                                 | Expiry, uploaded parts                                                                                                     |
+| PUT            | `/v1/uploads/:id/parts/:number`                                                                                   | Send a part; responds with its ETag                                                                                        |
+| POST           | `/v1/uploads/:id/complete`                                                                                        | Commit the part list                                                                                                       |
+| DELETE         | `/v1/uploads/:id`                                                                                                 | Abort; multipart abort                                                                                                     |
+| POST           | `/v1/drafts/:id/inventory/commit`                                                                                 | Commit the inventory after every upload completes; starts the scan                                                         |
+| GET            | `/v1/drafts/:id/scan-report`                                                                                      | Scan results, warnings and errors                                                                                          |
+| POST           | `/v1/drafts/:id/prepare`                                                                                          | Start conversion and package generation                                                                                    |
+| GET            | `/v1/jobs/:id`                                                                                                    | State, progress, whether it can be retried                                                                                 |
+| POST           | `/v1/jobs/:id/cancel`                                                                                             | Request cancellation                                                                                                       |
+| POST           | `/v1/jobs/:id/retry`                                                                                              | Retry a failed or cancelled job                                                                                            |
+| POST           | `/v1/drafts/:id/preview`                                                                                          | Issue an authenticated try session                                                                                         |
+| POST           | `/v1/drafts/:id/publish`                                                                                          | Publish the verified release                                                                                               |
+| POST           | `/v1/releases/:id/yank`                                                                                           | Take down (never rolls back to an earlier version automatically)                                                           |
+| POST           | `/v1/reports`                                                                                                     | Report rights infringement, abusive registrations and the like                                                             |
+| GET            | `/bemuse/index.json`                                                                                              | The catalog of published tracks judged compatible                                                                          |
+
+There is no API to register external sources (Bemuse servers, external catalog URLs); they live in the player's Options settings document (§3.5).
+
+The Registry Worker receives upload parts (`PUT /v1/uploads/:id/parts/:number`) itself. If they later move to a separate Upload Worker, the path and authorization stay the same.
+
+- Creating, completing, committing the inventory, prepare and publish (POST) require an `Idempotency-Key`, bound to the actor, the operation and a hash of the request. The same key with a different request is 409. PATCH and publish use optimistic locking with `If-Match` or the draft generation. Starting work returns 202 with a jobId; creation returns 201.
+- Search uses a stable cursor order (publication time plus ID); limit defaults to 50, at most 100. Never return private, taken-down or unreviewed items. When several match an MD5, return them all. A chart fingerprint may also match several Releases (different assets, re-saves). Prefer SHA-256, and never treat an MD5 or fingerprint match alone as the one delivery.
+- A public manifest's ETag matches the actual HTTP representation. If the JCS digest is served in another field or header, keep it apart from the raw response's strong ETag, or serve the JCS form as is.
+- Errors are `application/problem+json` (RFC 9457) with `code`, `requestId` and, where needed, `issues` (path / chartId, severity, code, message). Never return internal paths or secrets. Use 401 / 403 / 404 / 409 / 413 / 415 / 422 / 429 / 503 distinctly. Never reveal to third parties that a private resource exists.
+- Hash lookups return candidates that can be delivered. They never crawl difficulty table URLs or infer delivery permission.
+
+## 8. D1 data model and consistency
+
+The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them to the Storage ownership table of [Services and environments](./services.md)). Accounts and profiles live in Accounts' D1, a separate database, so no foreign key can reach them. Refer to an account by its OIDC `sub` (column `account_sub`) and check its existence and state when verifying tokens and in consistency audits. Do not copy display names, handles or avatars; if needed, keep a read projection as the Scoreboard does ([ADR 0009](./adr/0009-accounts-profiles.md)). The tables below are logical. Define the schema with drizzle and apply migrations with `scripts/cloudflare/d1-migrate.ts`. Artists and Organizations reference the shared publishers table. UUID v7 is TEXT, sizes and times INTEGER, JSON TEXT stored after validation. Define FK, UNIQUE, CHECK and indexes in the migrations.
+
+| Table                          | Main columns and constraints                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/organization), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                  |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                    |
+| organizations                  | publisher_id PK/FK, created_by_account_sub, created_at                                                                                              |
+| organization_members           | organization_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(organization_id,account_sub)                                          |
+| organization_invitations       | id, organization_id, invitee_account_sub, role, token_hash, expires_at, status                                                                      |
+| compilations                   | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                   |
+| compilation_editions           | id, compilation_id, revision, catalog_key, digest, published_at; UNIQUE(compilation_id,revision)                                                    |
+| compilation_entries            | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                    |
+| compilation_drafts             | compilation_id PK, generation, metadata_json, updated_by_account_sub                                                                                |
+| compilation_draft_entries      | compilation_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(compilation_id,release_id)                                         |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                          |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                       |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                 |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                       |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                     |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                        |
+| drafts                         | id, distribution_id, created_by_account_sub, generation, state, config_json, source_key, updated_at                                                 |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)        |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                         |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                 |
+| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                             |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at; one session per file path for folder input                                       |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                             |
+| release_compilation_grants     | release_id, scope (public_compilations/specific_compilation), compilation_id (nullable), granted_by_account_sub, revoked_at; unique per scope       |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                   |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                   |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                               |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                         |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                              |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                   |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                        |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                       |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)  |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                  |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                             |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                               |
+
+There is no table for external sources (§3.5).
+
+Further consistency rules: a Publisher's kind matches its Artist / Organization subtype; the last Org owner is protected; publishing a Compilation Edition atomically checks the generation CAS, the publication state of each entry's Release and the Compilation permission. Subscriptions check that the target kind and ID exist and are public. D1's polymorphic references combine application checks with consistency audits. Publishing a Compilation, changing a Compilation permission, taking down or updating a Release, and changing a publisher's visibility all bump the generation of the affected catalogs and emit outbox events. Subscriptions never copy tracks.
+
+Indexes: subscriptions(account_sub,target_kind), organization_members(account_sub), distributions(publisher_id), compilation_entries(release_id), compilations(owner_publisher_id), release_compilation_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), releases(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at). Title search starts as a normalized search column with paging. Measure Japanese partial-match quality and D1 rows scanned before adding FTS or similar. Large manifests, scan results and logs go in R2; D1 holds only references.
+
+Publishing first confirms that every artifact exists in R2 and that the draft generation and permissions match, then updates the release state, current_release_id and outbox in one atomic D1 batch or an equivalent CAS. D1 runs later statements even when a conditional update matched 0 rows, so apply the same condition to every update or roll back on failure. Do not assume distributed transactions across R2 and D1. R2 objects are unreachable from outside before publication; orphans are collected by GC. Authorization and takedown checks never use a stale read replica.
+
+State transitions:
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> UPLOADING
+  UPLOADING --> UPLOADED: inventory committed
+  UPLOADING --> DRAFT: upload aborted
+  UPLOADED --> SCANNING
+  SCANNING --> NEEDS_FIX
+  NEEDS_FIX --> UPLOADING: files replaced
+  NEEDS_FIX --> SCANNING: settings fixed
+  SCANNING --> SCANNED
+  SCANNED --> PREPARING
+  PREPARING --> READY
+  PREPARING --> FAILED
+  SCANNING --> FAILED
+  SCANNING --> CANCELLED: cancel
+  PREPARING --> CANCELLED: cancel
+  FAILED --> SCANNING: retry scan
+  FAILED --> PREPARING: retry prepare
+  CANCELLED --> SCANNING: retry scan
+  CANCELLED --> PREPARING: retry prepare
+  READY --> SCANNED: settings changed
+  READY --> PUBLISHED: explicit publish
+  PUBLISHED --> YANKED: takedown
+```
+
+Edits advance the generation, so a stale job can never move a draft to READY or PUBLISHED. CANCELLED means the job was stopped; the draft and existing artifacts remain. Changes after publication go through a new draft and release; a published version is never overwritten. A taken-down release is never restored without an explicit re-publication review. When the latest published version is taken down, latest becomes empty or an explicitly chosen other version.
+
+## 9. Cloudflare delivery and operations
+
+### 9.1 Bindings and environments
+
+- Follow the existing services: define each package's configuration in `cloudflare.config.ts` (`cf/config`) and deploy with `cf deploy` / `cf deploy --mode preview`. Derive hosts from `serviceHosts` (`scripts/cloudflare/env.ts`) and add `registry` to `SERVICE_NAMES`. Pin the account ID with `cloudflareAccountId()`.
+- Registry Worker (`registry` / `registry-preview`): D1 `DB`, R2 `STAGING` / `ARTIFACTS`, a Workflow binding, a Service Binding `ACCOUNTS` to Accounts (as the Scoreboard has, so the issuer is reached through the binding rather than the public network), `AUTH_ISSUER`, `PUBLIC_ORIGIN`, `OIDC_CLIENT_ID`, `API_AUDIENCE`, `USER_CONTENT_ORIGIN`, `SESSION_SECRET`. Compatibility flags are `nodejs_compat` and `global_fetch_strictly_public`, like the others. Place the Worker near D1 (`WORKER_PLACEMENT_REGION`).
+- Delivery Worker (the `USER_CONTENT_ORIGIN` host): D1 (to check publication state and release / blob relations), R2 `ARTIFACTS`, the Cache API. Disable the bucket's r2.dev and any direct public custom domain so nothing bypasses access control. It has neither Accounts cookies nor a Service Binding to Accounts; try sessions are checked with short-lived tokens the Registry issues.
+- Container: Linux amd64, an image pinned by digest, non-root, network and resource limits. It reads and writes R2 through an internal Worker with per-job scoped permissions. No public HTTP entry.
+- The same two environments as the rest: production (from `main`) and preview (from `devel`), sharing no data. CI pins dependencies, compatibility dates, the Container image and the FFmpeg version. Provide D1 migrations, binding checks, smoke tests, staged deployment and rollback procedures.
+- Preview hosts sit behind Cloudflare Access ([Services and environments](./services.md) §2.1). The real Bemuse (`bemuse.ninja`) and beatoraja cannot get through Access for the tests on them (AC-09, AC-27, AC-35), so exempt only the paths below from Access. Only public data read by anonymous GET / HEAD is exempted; the author pages, updating APIs and try sessions stay behind Access. Preview holds only licensed test fixtures and sends `X-Robots-Tag: noindex`. Add this exception to [Services and environments](./services.md) §2.1.
+  - the whole preview `USER_CONTENT_ORIGIN` host (files of published releases; the Delivery Worker checks their publication state)
+  - `/bemuse/*` (Bemuse catalogs) and `/tables/*` (difficulty tables) of `registry.preview.be-music.app` Never let version preview URLs or workers.dev bypass Access.
+- Workflows return only job state and references; binaries go to R2. Design for Containers sleeping and restarting, Workflows rerunning, and the Worker memory limit.
+
+### 9.2 Delivery and takedowns
+
+Public assets use URLs carrying the releaseId; check the release's visibility and its reference to the blob before reading the cache. Implement R2 range GETs, HEAD, Content-Length, ETag and 206 / 416. CORS is `*` (no credentials) for public assets only. Never store authenticated responses, errors or private previews in a shared cache.
+
+Generate catalogs only from published, Bemuse-compatible releases. Leave unlisted ones out. Per-Artist, per-Organization and per-Compilation catalogs apply the same conditions. Regenerate through the outbox when publication changes, and reconcile periodically. Refuse a taken-down release's URLs even on a cache hit. Confirm that no automatic cache in front bypasses the Worker. Purge the affected cache on takedown. Data clients already fetched cannot be recalled. Because the first version values fast takedowns, it uses no long-lived immutable client caching, only short TTLs or revalidation. Manage the server-side immutable blob cache separately from publication state.
+
+### 9.3 Initial limits (product proposals, not Cloudflare limits)
+
+| Item                | Initial value                                       |
+| ------------------- | --------------------------------------------------- |
+| Compressed upload   | 512 MiB per distribution                            |
+| Total extracted     | 2 GiB per distribution                              |
+| Files               | 10,000 per distribution                             |
+| Single file         | 512 MiB                                             |
+| Charts              | 200 per distribution                                |
+| Compression ratio   | 200×, together with a cap on the total extracted    |
+| Concurrent prepares | 1 per publisher; global value set by operations     |
+| Unfinished uploads  | Aborted after 24 hours                              |
+| Unpublished staging | 7 days after the last action (excluding processing) |
+| Manifest            | 8 MiB                                               |
+
+Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
+
+GC collects unreferenced blobs by mark and sweep. It respects leases of jobs in progress, public and private releases and anything held for audit, gives deletion candidates a grace period and checks them again just before deleting. R2 lifecycle rules only help with staging; never put a blanket expiry on public blobs.
+
+## 10. Security, rights and moderation
+
+- Roles follow §3.4 (Artist owner, Organization owner / admin / editor) plus service moderators and admins. Integrate publishing, takedown and editing permissions with existing authorization and prevent IDOR. Audit admins' privileged operations.
+- Refuse ZIP Slip, symlinks and hard links, ZIP bombs, duplicate paths, huge metadata, integer overflow and broken files. Extract and decode in an isolated Container, non-root, with timeouts and CPU, memory and disk limits. Start FFmpeg with an argument array, never by concatenating a shell string, and restrict network protocols and external playlists. FFmpeg may be built with GPL components (libx264 and the like). Never include nonfree components (those that cannot be redistributed and need `--enable-nonfree`, such as libfdk-aac). FFmpeg only runs on the server and its binaries are not distributed, but if the Container image is ever published to a public registry, make the corresponding source available as the GPL requires. The repository's Dockerfile is a build recipe and contains no GPL binaries. Record the build configuration (the `./configure` arguments) and version in an ADR and in the image's labels.
+- The Registry never fetches arbitrary external URLs on the server. The player's existing `/__url-load-proxy` is outside this rule (§6.4). If the Registry ever implements a proxy, it needs SSRF protection, DNS re-resolution, re-checking redirect targets, refusing internal and reserved IPs, and size and time limits.
+- Never trust READMEs, titles, artists, images or media. Sanitize Markdown and forbid HTML and scripts. Never serve SVG or HTML as raw inline public assets. Set `X-Content-Type-Options: nosniff` and a suitable CSP. Put user content on the subdomain `usercontent.be-music.app` (`USER_CONTENT_ORIGIN`). [Services and environments](./services.md) §4 asked for a separate registrable domain, so [ADR 0048](./adr/0048-user-content-subdomain.md) amends it to the conditions below.
+  - **Execute nothing:** never serve formats that can run scripts, such as HTML, SVG or XML. Every response carries `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. Downloads such as the original ZIP are served with `Content-Disposition: attachment`.
+  - **Protect cookies:** every service's cookies, Accounts included, use the `__Host-` prefix (host-only, no `Domain` attribute), so a subdomain cannot overwrite them (cookie tossing). The Delivery Worker sets no cookies. The services' `__Host-be-music.session` already qualifies; Accounts' (better-auth) cookies carry it too, through the cookie prefix (`packages/app-dashboard/src/accounts/cookies.ts`).
+  - **Protect with Origin:** the subdomain is same-site, so SameSite does not stop CSRF. Updates stay protected by an exact Origin match, as today ([ADR 0009](./adr/0009-accounts-profiles.md)).
+  - **Protect the reputation:** an original with malware could get all of `be-music.app` flagged by Safe Browsing and the like. Scan original archives for malware during the scan (SHOULD), watch for domain warnings in Google Search Console or similar, and allow immediate takedown from a report.
+- Rights declarations distinguish delivering originals, browser playback, transcoding and preview generation, and delivery to third-party players such as Bemuse. An add-on chart author does not automatically hold redistribution rights to the original audio and BGA. Distinguish linking to an external source from rehosting. Store when a declaration was made, the terms version and who made it.
+- Before publishing, provide license confirmation, a report form, immediate takedown by admins, a way to file objections, and auditing (§10.1). The operator must review the privacy policy and terms. This specification alone does not guarantee legal compliance.
+- Rate-limit uploads, search, reports and publishing. Adopt WAF / Turnstile against abuse as needed, with accessibility in mind. Never log secrets, signed URLs, personal data or the contents of originals.
+
+### 10.1 Terms and operating policy
+
+The following is an outline of policy, not the wording. The operator writes the terms of use, privacy policy and rights declarations, and accepts publications only after a legal review. Also check how far Japan's Information Distribution Platform Act (formerly the Provider Liability Limitation Act) and similar laws apply. Days and counts are initial values the operator can change in settings.
+
+| Item                    | Policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rights declaration      | At upload, the uploader chooses their role (the author / a distributor licensed by the rights holder / an add-on chart author) and ticks each use allowed (distributing originals, web playback, conversion and preview generation, delivery to third-party players such as Bemuse). Add-on chart authors are told they do not automatically hold redistribution rights to the original audio and BGA, and enter the main package's source URL. Store when the declaration was made, the terms version, the Account and the Publisher |
+| Publication review      | Post-moderation by default: a publication takes effect at once. A Publisher's first publication, an add-on attached to another Publisher's Track under the `open` policy, and anything automatic checks warn about are reviewed before publication. A Publisher that has passed review is post-moderated only from then on. Guest accounts can draft and try, but not publish                                                                                                                                                         |
+| Reports                 | Categories: rights infringement, malware or broken files, inappropriate content, impersonation, other. A rights report requires the name and contact of the rights holder or their agent, the work and the basis of the right; other categories accept anonymous reports. A reporter's contact details are never disclosed to the author automatically                                                                                                                                                                                |
+| Handling and objections | A rights report hides the release on receipt and notifies the author (first response within 72 hours as a target). The author can object with reasons, and the operator decides whether to republish or keep it down. A Publisher with 3 confirmed infringements loses publishing rights. Taken-down data is kept 180 days for objections and audit, then deleted                                                                                                                                                                     |
+| Terms of use outline    | The license the operator receives is limited to what delivery needs (storing, converting, delivering, generating thumbnails and previews); no rights are transferred. Define prohibited content, when accounts are suspended, disclaimers, governing law (Japan) and jurisdiction. State that copies already downloaded cannot be recalled after a takedown                                                                                                                                                                           |
+| Privacy                 | Define the data collected (what Accounts holds, upload and operation logs, report contents), retention periods for IP addresses and the like, and when data is disclosed to third parties. When an account is deleted, publications owned by an Organization remain and a personal Artist's publications are taken down                                                                                                                                                                                                               |
+
+## 11. Tests and acceptance criteria
+
+| ID    | Acceptance criterion                                                                                                                                                                                                              |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-01 | An author registers a ZIP from the browser and completes every step without extra software                                                                                                                                        |
+| AC-02 | Browsers with folder selection allow the same; others are guided to ZIP input                                                                                                                                                     |
+| AC-03 | An upload interrupted midway resumes and sends only the missing parts                                                                                                                                                             |
+| AC-04 | After completion, scan / prepare continue with the tab closed, and a return visit restores the state                                                                                                                              |
+| AC-05 | Original hashes and chart fingerprints of CP932 / UTF-8 and BMS / BME / BML / PMS / bmson / LRX match known fixtures (the chart fingerprint equals the player's and the Scoreboard's; record the coverage)                        |
+| AC-06 | Audio conversion and package updates never change the original chart's MD5 / SHA-256 or chart fingerprint                                                                                                                         |
+| AC-07 | With fixtures containing RANDOM / LN / BGA / DP, native dependency resolution is correct and unsupported features are stated                                                                                                      |
+| AC-08 | Be-Music Play reads and plays a real Bemuse single-song manifest and index.json (licensed fixtures)                                                                                                                               |
+| AC-09 | Single-song and catalog URLs the Be-Music Registry generates open in unmodified Bemuse and play the target charts' audio                                                                                                          |
+| AC-10 | The .bemuse header (`metadataLength`), payload MD5, size and slices match the official packer's output in cross fixtures, and the existing player caches the chunks                                                               |
+| AC-11 | Unsupported DP / BGA and the like never appear in a Bemuse catalog by mistake, and the author can see why                                                                                                                         |
+| AC-12 | Stopping, rerunning and duplicate requests of jobs, Workflows and Containers never publish twice or publish something incomplete                                                                                                  |
+| AC-13 | No one can read or edit another user's drafts, uploads, jobs or previews                                                                                                                                                          |
+| AC-14 | ZIP Slip, bombs, invalid URLs, XSS, spoofed MIME types, broken bundles and the like are refused                                                                                                                                   |
+| AC-15 | After a takedown, the release disappears from search, hash resolution and Bemuse catalogs, and new fetches of its delivery URLs are refused (copies already fetched aside)                                                        |
+| AC-16 | Updates never alter earlier versions, and their manifest and blob digests can be verified again                                                                                                                                   |
+| AC-17 | A browser compatibility table records the versions, OS and results tested for Chrome / Edge / Safari / Firefox                                                                                                                    |
+| AC-18 | The Cloudflare preview environment verifies 512 MiB-class input, retries after failure, range delivery, CORS, cache takedowns and memory / disk limits                                                                            |
+| AC-19 | An Account has exactly one Artist, never duplicated even by concurrent first creation; changing the handle or display name in Accounts keeps subscriptions and shows on the Artist page                                           |
+| AC-20 | An Organization registers and publishes directly under its name; editors only draft; a member who left loses access and their work remains                                                                                        |
+| AC-21 | An Organization edits and publishes a Compilation together, and referencing the same Release from several Compilations adds no blobs                                                                                              |
+| AC-22 | Permissions over the Compilation and Compilation permissions on a Release are kept apart; adding an external Release without permission, editing a third party's Release and removing the last owner are refused                  |
+| AC-23 | A Compilation Edition reproduces its fixed order and versions, is not replaced when an entry's newer version appears, and reflects takedowns and revoked permissions                                                              |
+| AC-24 | The same Artist / Org / Compilation can be subscribed from public pages, player search and a pasted URL; returning after sign-in, idempotent adds, device sync and unsubscribing work                                             |
+| AC-25 | New publications by an Artist / Org and new Compilation Editions sync to the player; subscribing does not fetch all audio at once; duplicates, history and tracks from other subscriptions are handled correctly                  |
+| AC-26 | The player registers external Bemuse / native URLs, they sync across devices through the Options settings document, invalid URLs and huge JSON are refused, and the Registry neither fetches nor redistributes them               |
+| AC-27 | Artist / Org / Compilation Bemuse URLs work in the real Bemuse, with takedowns, entry selection and the compatibility filter in effect                                                                                            |
+| AC-28 | Catalog paging recovers from changes and network failures midway; a GET link alone never subscribes; no one can update another Account's subscriptions                                                                            |
+| AC-29 | A folder drop keeps relative paths and every file; per-file uploads resume and processing after the inventory commit succeeds                                                                                                     |
+| AC-30 | From the same originals, the Container's scan and the player resolve the same assets (case, alternative extensions)                                                                                                               |
+| AC-31 | `resolve?fingerprint=` returns published delivery candidates for a Scoreboard chart fingerprint and never taken-down ones                                                                                                         |
+| AC-32 | Under the `approval` policy an add-on is not attached until the owner approves; under `open` it is attached as soon as requested; under either the owner can detach it                                                            |
+| AC-33 | When `presentation.loudness` is included, it agrees with the player's measurement within tolerance on the same fixtures, and the player measures itself when `algorithm` differs                                                  |
+| AC-34 | A published course's course fingerprint matches the Scoreboard's, and the exported `.lr2crs`, beatoraja JSON and the `course` of a table header read back through Be-Music Play's existing parsers as the same `CourseDefinition` |
+| AC-35 | Be-Music Play and beatoraja read a Registry difficulty table URL; private, unlisted and taken-down Releases are not listed; every entry has an `md5`                                                                              |
+| AC-36 | The Dashboard shows only the signed-in account's Registry summary and keeps working when the Registry does not respond                                                                                                            |
+| AC-37 | `usercontent.be-music.app` serves no HTML or SVG, every response carries `nosniff` and a `sandbox` CSP, and every cookie of Accounts and the services uses the `__Host-` prefix                                                   |
+| AC-38 | A guest account cannot publish; a Publisher's first publication waits for review; a rights report hides the release and notifies the author; an objection can lead to republication                                               |
+
+Test layers: unit tests of the parser / resolver, schemas and packer; integration tests of the API, D1 and R2; browser E2E; compatibility tests against the real Bemuse; load tests on Cloudflare preview. Keep small self-made fixtures in the repository and never redistribute third-party tracks without permission. Record the Bemuse commit or release tested and the date. Test the browser's audio autoplay restrictions with E2E that uses user gestures.
+
+Initial performance targets: p95 of 500 ms or less for a public search of 100 items (measured on preview in the same region), no Worker memory overruns on large uploads, and time to start trying a chart measured with and without cache and by number of keysound files. Report the conditions and failure rates, and never count a target as met before measuring it.
+
+## 12. Implementation order and deliverables
+
+1. **Compatibility spike**: pin the target Bemuse commit and check fixtures of real JSON, the packer / resolver and catalogs. Write the JSON Schema, TypeScript types, validator and digest tests of native manifest v1.
+2. **Reading**: integrate a native manifest reader into the existing player and complete the open items of the existing Bemuse reader (the checklist in [Bemuse implementation specifications](./bemuse-spec.md)). Move the asset resolution rules into a runtime-neutral package. Verify original hashes, chart fingerprints, profile resolution and CORS errors.
+3. **Registration MVP**: the Registry Worker (`cloudflare.config.ts`, OIDC client registration), D1 migrations, one Artist per account (projected from Accounts) and Organizations with membership and RBAC, switching publishers, drafts, chunked browser uploads, R2, the scan job, the scan results UI, rights settings. Verify resuming on Cloudflare preview.
+4. **Generation and trying**: Containers / Workflows, the native profile, conversion, previews, private previews, retries. Finish the Bemuse exporter and its compatibility fixtures.
+5. **Publishing and search**: release CAS, delivery, catalogs, hash resolution, updates and takedowns, reports and the admin UI, auditing, cache and GC.
+6. **Compilations, courses, tables and the Library**: Compilation permissions, Edition management, public pages, native / Bemuse catalogs per Artist / Organization / Compilation, subscriptions, sync and integration into the player's select screen. Registering, publishing and exporting courses, dan certifications and difficulty tables. External URLs are added to the existing settings document. The Dashboard summary.
+7. **Production readiness**: security, load, quotas, cost measurement, cross-browser checks, E2E on the real Bemuse, deployment / rollback / incident runbooks.
+
+Deliverables: OpenAPI, the JSON Schemas of the BMS Package Manifest and the Library Catalog, updates to [Services and environments](./services.md) and its Storage ownership table, documents as English (`.md`) and Japanese (`.ja.md`) pairs, the capability dictionary, a manifest specification README, D1 migrations, Cloudflare configuration, the Container Dockerfile, the UI, test fixtures, a compatibility matrix, ADRs and runbooks. Following the monorepo's structure, split the parser, manifest, packaging and registry client into shared libraries. No user-facing CLI is needed, but internal CLIs and verification scripts for development and CI are allowed.
+
+## 13. Sources and decisions before implementation
+
+Accessed 2026-12-07 JST. These are references for upstream specifications and operational limits; the API and data model this document proposes are not upstream specifications.
+
+- Bemuse Song Workshop: https://bemuse.ninja/project/docs/song-workshop/
+- Bemuse pack format: https://bemuse.ninja/project/docs/bemusepack/
+- Bemuse legacy music server: https://bemuse.ninja/project/docs/music-server/
+- Bemuse BMS support: https://bemuse.ninja/project/docs/bms-support/
+- Bemuse source: https://github.com/bemusic/bemuse
+- Official catalog: https://github.com/bemusic/bemuse-official-music-server
+- Song Workshop source: https://github.com/bemusic/song-workshop
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
+- R2 upload: https://developers.cloudflare.com/r2/objects/upload-objects/
+- R2 limits: https://developers.cloudflare.com/r2/platform/limits/
+- Containers limits: https://developers.cloudflare.com/containers/platform/limits/
+- Containers lifecycle: https://developers.cloudflare.com/containers/concepts/architecture/
+- Workflows: https://developers.cloudflare.com/workflows/get-started/guide/
+- D1 limits: https://developers.cloudflare.com/d1/platform/limits/
+- JSON Schema: https://json-schema.org/draft/2020-12
+- JCS: https://www.rfc-editor.org/rfc/rfc8785
+- UUID: https://www.rfc-editor.org/rfc/rfc9562
+- Problem Details: https://www.rfc-editor.org/rfc/rfc9457
+
+In this repository:
+
+- Services, hosts, user content: [Services and environments](./services.md), `scripts/cloudflare/env.ts`
+- Accounts and profiles: [ADR 0008](./adr/0008-accounts-oidc.md), [ADR 0009](./adr/0009-accounts-profiles.md), [ADR 0039](./adr/0039-accounts-in-dashboard.md)
+- Chart identity: [Be-Music Fingerprint specification](./fingerprint-spec.md), `packages/app-scoreboard/src/db/schema.ts` (`chart`, `chartAlias`, `chartset`)
+- Bemuse: [Bemuse implementation specifications](./bemuse-spec.md), `packages/app-play/src/bemuse-server.ts`, `packages/app-play/src/services/bemuse-*.ts`
+- Fetching external URLs and syncing settings: `packages/worker-play/src/url-load-proxy.ts`, `packages/worker-play/src/player-settings.ts`
+- Loudness: [Loudness normalization](./loudness-normalization.md), [ADR 0045](./adr/0045-own-loudness-meter.md)
+- Asset resolution and drops: `packages/chart-model/src/asset-resolution.ts`, `packages/player-browser/src/collection/collection.ts`, `packages/shared-utils/src/core.ts`
+- Terms and naming: [Glossary](./glossary.md), [AGENTS.md](../AGENTS.md)
+
+Open questions (the coding agent settles them in the first ADRs):
+
+- How the Dashboard gets the Registry summary. The Registry has a Service Binding to Accounts (the Dashboard Worker), so a binding from the Dashboard to the Registry would make them depend on each other ([ADR 0009](./adr/0009-accounts-profiles.md) avoided such a cycle). Weigh it against the browser calling the Registry's summary API. Settled: the browser calls it ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)).
+- How to look up the chart fingerprint of an external chart in the Scoreboard (an API or a Service Binding).
+- Which fields of a table's `header.json` and `data.json` to support, as used by beatoraja and the major tables.
+- Whether Accounts' (better-auth) cookies can use the `__Host-` prefix, and what to do if not. Settled: Better Auth has no setting for it, so the prefix is part of its cookie prefix and its own `__Secure-` prefix is off; a cookie a plugin scopes to a path is rewritten to `Path=/` ([ADR 0048](./adr/0048-user-content-subdomain.md)).
+- How to scan original archives for malware (the scanner in the Container and keeping it updated).
+- The Registry-specific fields of an Artist, and how Accounts reports deleted and merged accounts (including guests).
+- Whether the Container can run the player's rendering and meter to publish `presentation.loudness`; how to compute Bemuse's `replaygain`.
+- The Cloudflare plan and Container sizes and costs, the target Bemuse commit and every resolver / metadata field, compatibility and quality per codec, FFmpeg's build configuration, and the wording of the terms of use, privacy policy and rights declarations following §10.1, with a legal review.
+
+Deploying to the real account, testing on the real Bemuse and estimating costs had not been done when this was written. The initial limits, the API and manifest v1 are implementation proposals; serving user content from the subdomain `usercontent.be-music.app`, serving public files through the Delivery Worker, fixed Compilation Editions, shared management by Organization, explicit Compilation permissions, approval for attaching add-ons to Tracks, Accounts required for persistent subscriptions and the sync frequency are design decisions of this document. When tests or existing implementations conflict with it, record the reason in an ADR.

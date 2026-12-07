@@ -1,0 +1,155 @@
+[English version](./registry-operations.md)
+
+# Registry の運用
+
+Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバック、日々の運用と、問題が起きたときの対応をまとめます。手順が従う規則は [Registry 仕様](./registry-spec.ja.md)の §9 と §10 に、全サービス共通のデプロイ構成は[サービスと環境](./services.ja.md)の §6 にあります。
+
+特に断りがなければ、コマンドは `.env.cloudflare` を用意したうえでリポジトリのルートで実行します。主に使うのは `cf` で、`cf` が扱えない操作（バージョンのロールバック、D1 Time Travel）だけ Wrangler を使います。_（未検証）_ と書いたコマンドは各ツールのドキュメントに沿っていますが、Be-Music のアカウントではまだ実行していません。先にプレビューで確かめてください。
+
+## 1. 初回デプロイの前に
+
+環境ごとに一度だけ行います。プレビューから始めます。
+
+1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
+2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
+3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
+4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
+5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
+6. スモークチェック（§2.3）を行います。
+7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには Workers R2 Storage と Workers Containers の編集権限も付けます。Workflows に専用の権限はなく、Workers スクリプトの編集権限でデプロイします。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
+
+## 2. デプロイ
+
+### 2.1 順序
+
+```mermaid
+flowchart LR
+  pr["devel への PR"] --> migrate["プレビュー D1 を移行"]
+  migrate --> deploy["registry-preview をデプロイ"]
+  deploy --> smoke["スモークチェック"]
+  smoke --> main["devel → main"]
+  main --> migrateProd["本番 D1 を移行"]
+  migrateProd --> deployProd["registry をデプロイ"]
+  deployProd --> smokeProd["スモークチェック"]
+```
+
+- **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
+- **Container イメージの変更**（`container/Dockerfile`）では `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` も変わります。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
+- **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
+
+### 2.2 本番デプロイの前に
+
+- 同じコミットのプレビューデプロイがスモークチェックを通っている。
+- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。デプロイで Workflow は止まりませんが、Worker のバックグラウンドで動くジョブはそのリクエストとともに終わります。
+
+### 2.3 スモークチェック
+
+デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。
+
+| 確認                                                   | 期待する結果                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                    |
+| `curl -s $REGISTRY/v1/tracks?q=test`                   | 200 の JSON                                                              |
+| `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                  |
+| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし |
+| `$REGISTRY` にサインインし、ドラフトのページを開く     | Artist とドラフトの一覧                                                  |
+| モデレーターで管理ページを開く                         | 報告の一覧と「受け付け中」                                               |
+| フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                     |
+
+## 3. ロールバック
+
+戻すのは Worker で、データは戻しません。
+
+1. バージョンを一覧し、最後に正常だったものへ戻します _（未検証）_。
+
+   ```bash
+   npx wrangler versions list --name registry
+   ```
+
+   ```bash
+   npx wrangler rollback <version-id> --name registry
+   ```
+
+2. マイグレーションは適用されたままです。前のコードは新しいスキーマで動く必要があり、expand → switch → contract の規則がそれを保証します。マイグレーション自体が誤っていたときは、それを直す新しいマイグレーションを書きます。
+3. D1 を過去の時点に戻すのは最後の手段です。その時点より後の書き込みは、公開や取り下げも含めてすべて失われます。先に受け付けを停止し（§4）、失ったものを記録してください _（未検証）_。
+
+   ```bash
+   npx wrangler d1 time-travel restore registry --timestamp=<RFC 3339 time>
+   ```
+
+4. R2 のオブジェクトは戻しません。Blob は内容でアドレスされ、参照がある限り残ります。ガベージコレクションが消すのは、猶予期間を過ぎても参照する行がないものだけです。
+
+## 4. 受け付けの停止
+
+停止すると、新しいアップロード、スキャン、準備、ジョブの再試行を断り、待機中のジョブも始めません。動いているジョブは最後まで進み、閲覧、公開、取り下げはそのまま使えます。コストや変換 Container の様子がおかしいときは、まず停止してから調べます。
+
+- **管理ページ**: `/admin` → 受け付け → 理由を入力（作者に表示されます）→「受け付けを停止」。「受け付けを再開」で戻します。
+- **API**: モデレーターとして `PUT /v1/admin/intake` に `{"paused": true, "reason": "…"}` を送ります。
+
+どちらも監査ログに残り（`intake.pause`、`intake.resume`）、デプロイなしですぐに効きます。
+
+## 5. 制限
+
+| 制限                                 | 値                                                            | 場所                                       |
+| ------------------------------------ | ------------------------------------------------------------- | ------------------------------------------ |
+| アップロードセッション               | Account ごとに毎分 300                                        | `cloudflare.config.ts` の `UPLOAD_LIMITER` |
+| 公開（すべての種類）                 | Account ごとに毎分 10                                         | `PUBLISH_LIMITER`                          |
+| 報告                                 | Account またはアドレスごとに毎分 5                            | `REPORT_LIMITER`                           |
+| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                          | `SEARCH_LIMITER`                           |
+| 新しいドラフト                       | Account ごとに毎分 30                                         | `DRAFT_LIMITER`                            |
+| 新しいドラフト                       | Account ごとに 1 日 100                                       | `src/drafts/drafts.ts` の `DRAFT_QUOTA`    |
+| ジョブの再試行                       | Account ごとに毎分 10                                         | `RETRY_LIMITER`                            |
+| 同時に進める準備                     | Publisher ごとに 1（再試行を含む）                            | `src/prepare/start.ts`                     |
+| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                     | `UPLOAD_LIMITS`、`src/scan/analyze.ts`     |
+| 終わっていないアップロード           | 開始から 24 時間で中止                                        | `abortExpiredUploads`（毎時）              |
+| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除 | `discardStaleStaging`（毎時）              |
+| 冪等キー                             | リクエストから 24 時間で削除                                  | `purgeExpiredIdempotencyKeys`（毎時）      |
+| 変換 Container                       | 4 インスタンス                                                | `cloudflare.config.ts` の `maxInstances`   |
+
+Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。ドラフトは削除されないので、上限は開いているドラフトの数ではなく、直近 24 時間に Account が始めたドラフトの数で数えます。レート制限や Container 数の変更にはデプロイが必要です。
+
+## 6. インシデント
+
+どのインシデントも、始まった時刻、利用者に見えていること、自分が変えたことを書き留めるところから始めます。シークレット、署名付き URL、個人データ、原本の中身はログに残しません（仕様 §10）。
+
+### 6.1 コストが上がる、変換が止まらない
+
+1. 受け付けを停止します（§4）。
+2. ジョブを確認します: `select kind, state, count(*) from jobs group by 1, 2`。Container と Workflow は Workers のアナリティクスで確認します。
+3. 失敗し続けるジョブは `MAX_JOB_ATTEMPTS`（3）回で止まります。リース（ハートビートなしで 10 分）を過ぎたジョブは次のスイープで再び取得されます。一つのドラフトが繰り返すときは、作者としてドラフトのページからジョブを取り消すか、D1 で `cancelled` にして理由を残します。
+4. 原因を直してデプロイしたら、受け付けを再開します。
+
+### 6.2 リリースをすぐに取り下げる
+
+権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v1/admin/releases/:id/takedown` を呼びます。リリースはキャッシュからも含めてすぐに配信されなくなり、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
+
+数分たってもカタログに残っているときは、アウトボックスを確認します: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`。8 回試して `failed` になったイベントはオペレーターを待っています。原因を直してから、`attempts = 0` で `pending` に戻してください。
+
+### 6.3 マルウェア、ドメインの警告
+
+1. リリースを取り下げ（§6.2）、続けてアップロードされそうなら受け付けを停止します。
+2. 該当するホスト（`usercontent.be-music.app` か Registry のホスト）を Google Search Console（または警告を出したサービス）で確認します。
+3. 有害なものを配信しなくなってから、再審査を依頼します。
+
+### 6.4 シークレットが漏れた
+
+- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` で新しい値を設定します _（未検証）_。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
+- **OIDC や Accounts のシークレット**: Dashboard の手順に従います。Registry 側の変更は要りません。
+- **モデレーターのアカウント**: その `sub` を `MODERATOR_SUBS` から外し、`audit_events` で何をしたかを確認します。
+
+### 6.5 Registry が落ちている
+
+プレイヤーは読み込んだリリースを保持し、読めないカタログは飛ばします。Dashboard は数字なしで Registry のカードを表示します（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。Workers のダッシュボードでエラーを、D1 の状態を確認し、デプロイが原因ならロールバックして（§3）、サービスの状況チャンネルで経緯を伝えます。
+
+## 7. 未計測のもの
+
+本番の準備（仕様 §12 のステップ 7）には、リポジトリだけではできない作業も必要です。誰でもアップロードできるようにする前に、ライセンスのあるフィクスチャを使ってプレビューで行い、結果をここに記録してください。
+
+| 作業                                                                        | 状態   |
+| --------------------------------------------------------------------------- | ------ |
+| 負荷: 想定ピーク時のアップロード、カタログ、配信                            | 未実施 |
+| コスト: リリースあたりの Container 時間と R2 容量、アカウントの予算アラート | 未実施 |
+| 実際の最大級のパッケージに対する Container のディスクとインスタンスタイプ   | 未実施 |
+| ブラウザー間: Chrome、Firefox、Safari でのアップロード、試聴、プレイ        | 未実施 |
+| E2E: 実際の Bemuse でのカタログとリリースのプレイ（AC-09、AC-27、AC-35）    | 未実施 |
+| 原本アーカイブのマルウェアスキャン（仕様 §10、SHOULD）                      | 未実施 |

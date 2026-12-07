@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry と Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は実装済みですが、まだデプロイしていません。Editor は未実装です。
 
 ## 1. サービス
 
@@ -40,6 +40,7 @@ flowchart LR
 ```
 
 - Editor は、ローカルへの書き出しならログインなしで使えます。Registry での公開にはアカウントが要ります。
+- Registry の設計の草案は [Be-Music Registry 実装仕様](./registry-spec.ja.md) にあります。
 - コースと段位認定は、譜面を [Be-Music Fingerprint](./fingerprint-spec.ja.md) で参照します。Scoreboard と同じキーです。
 - 寄付で機能は解放しません。支援者は、本人が同意した場合だけ、感謝として名前を載せます。
 
@@ -106,6 +107,11 @@ flowchart LR
   バージョンのプレビュー URL を切っており、カスタムドメインでだけ応答します。
 - **Web アプリのマニフェスト**は資格情報つき（`crossorigin="use-credentials"`）で取得するので、Access の下でも
   プレイヤーをインストールできます。
+- **公開のままにするホストが 1 つ**: プレビューの配信ホスト（`usercontent.preview.be-music.app`）には、Bypass の
+  ポリシーを持つ専用の Access アプリケーションを置きます。このホストに限って、ワイルドカードより優先されます。
+  ブラウザー以外のプレイヤーは公開されたファイルを匿名で読み、Access にサインインできないためです。このホストが
+  配信するのは、公開済みの release のファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
+  `USER_CONTENT_DOMAIN` がサイトのサブドメインのとき、`access-apply.ts` がこれを作ります。
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
@@ -188,10 +194,11 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 
 ## 4. ユーザーのファイル
 
-- ユーザーが Registry にアップロードしたファイル（BMS、音声、画像）は、`be-music.app` のサブドメインではなく、別の登録
-  ドメインから配信します。アップロードされた内容が、サービスの Cookie やページに届かないようにするためです。
-- 公開のファイルは、公開バケットから配信して構いません。非公開と限定公開のファイルは、期限の短い署名付き URL で配信
-  します。
+- ユーザーが Registry にアップロードしたファイル（BMS、音声、画像）は、ほかのものを配信しないホストから配信します。
+  公式の環境では `usercontent.be-music.app`、プレビューでは `usercontent.preview.be-music.app` です。サイトのサブドメインなので、
+  [ADR 0048](./adr/0048-user-content-subdomain.ja.md) の条件の下で認めます。スクリプトを実行しうるものを配信せず、
+  Cookie を発行せず、サービスの Cookie はホスト専用にします。インスタンスは別の登録ドメインを使うこともできます。
+- ファイルはすべて Registry の配信ハンドラーを通し、release の公開状態を確かめます。バケットは公開しません。
 - BMS は他人の楽曲を使うことが多いので、Registry はアップロードを受け付ける前に、利用規約、削除依頼の窓口、通報の仕組み
   を用意します。
 
@@ -231,13 +238,14 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
+| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。まだデプロイしていない     |
 | Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、
 `devel` をプレビューにデプロイします。どれも Be-Music の Cloudflare アカウントで動いていて、このアカウントの請求は
 Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.workers.dev` です。
 
-アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`SCOREBOARD_D1_PREVIEW_ID`、`SCOREBOARD_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。サービスを公開する場所と Worker を動かす場所も環境変数から読むので、別の運用者が自分のアカウントに Be-Music をデプロイできます。独自ドメインがなくても動かせます。`SITE_DOMAIN` は本番のドメイン（`be-music.app`）で、そのゾーンはアカウントにある必要があります。Dashboard はこのドメインで、ほかのサービスはサブドメインで動き、プレビューは `preview.<SITE_DOMAIN>` の下に置きます。独自ドメインがなければ、`WORKERS_DEV_SUBDOMAIN` にアカウントの `workers.dev` のサブドメインを入れます。各 Worker は `<Worker 名>.<サブドメイン>.workers.dev`（`dashboard`、`play`、`scoreboard`、プレビューは `dashboard-preview` など）で動きます。このときプレビューは、各 Worker の `workers.dev` のルートで Access を有効にしない限り公開されます。`WORKER_PLACEMENT_REGION`（`aws:ap-northeast-1`）は Scoreboard と Dashboard の Worker を D1 のプライマリがあるクラウドリージョンに固定します。空にすると訪問者の近くで動きます。デプロイの workflow は、ID を同じ名前の GitHub secrets から、それ以外を同じ名前の GitHub variables から設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します（`SITE_DOMAIN` と `WORKERS_DEV_SUBDOMAIN` はどちらか一方で足ります。`WORKER_PLACEMENT_REGION` は省略できます）。`cf dev` と `--local` のマイグレーションは値なしで動き、公式の `be-music.app` のホストにリンクします。
+アカウント ID と D1 のデータベース ID はリポジトリに置きません。`cloudflare.config.ts` と `db:migrate:*` スクリプトは `CLOUDFLARE_ACCOUNT_ID`、`DASHBOARD_D1_PREVIEW_ID`、`DASHBOARD_D1_PRODUCTION_ID`、`SCOREBOARD_D1_PREVIEW_ID`、`SCOREBOARD_D1_PRODUCTION_ID`、`REGISTRY_D1_PREVIEW_ID`、`REGISTRY_D1_PRODUCTION_ID` を環境変数から読みます（`scripts/cloudflare/env.ts`）。サービスを公開する場所と Worker を動かす場所も環境変数から読むので、別の運用者が自分のアカウントに Be-Music をデプロイできます。独自ドメインがなくても動かせます。`SITE_DOMAIN` は本番のドメイン（`be-music.app`）で、そのゾーンはアカウントにある必要があります。Dashboard はこのドメインで、ほかのサービスはサブドメインで動き、プレビューは `preview.<SITE_DOMAIN>` の下に置きます。独自ドメインがなければ、`WORKERS_DEV_SUBDOMAIN` にアカウントの `workers.dev` のサブドメインを入れます。各 Worker は `<Worker 名>.<サブドメイン>.workers.dev`（`dashboard`、`play`、`scoreboard`、`registry`、プレビューは `dashboard-preview` など）で動きます。このときプレビューは、各 Worker の `workers.dev` のルートで Access を有効にしない限り公開されます。`WORKER_PLACEMENT_REGION`（`aws:ap-northeast-1`）は Scoreboard と Dashboard の Worker を D1 のプライマリがあるクラウドリージョンに固定します。空にすると訪問者の近くで動きます。デプロイの workflow は、ID を同じ名前の GitHub secrets から、それ以外を同じ名前の GitHub variables から設定します。手元からデプロイするときは `.env.cloudflare.example` を git で無視される `.env.cloudflare` にコピーして値を入れます。値がないとき、デプロイとリモートのマイグレーションは `cf` がログインしているアカウントを使わずに失敗します（`SITE_DOMAIN` と `WORKERS_DEV_SUBDOMAIN` はどちらか一方で足ります。`WORKER_PLACEMENT_REGION` は省略できます）。`cf dev` と `--local` のマイグレーションは値なしで動き、公式の `be-music.app` のホストにリンクします。
 
 `workers.dev` のホストには共通の親ドメインがないので、各サービスは自分のホスト名から推測せず、バインディングで渡された URL で互いにリンクします。Dashboard と Accounts は `PLAY_ORIGIN`、`SCOREBOARD_ORIGIN`、`OIDC_CLIENTS` を、Scoreboard は `AUTH_ISSUER` と `PLAY_ORIGIN` を使います。Player は 1 つのビルドをすべてのデプロイで配るので、`play` Worker が配信する各ページに `<meta name="be-music-service-origins">` 要素として URL を書き込みます（`packages/worker-play/src/service-origins.ts`）。プレビューのタイトルは、どのホストでも `PLAY_ENVIRONMENT` で付きます。ローカルの開発サーバーのページなど、この要素がないページは自分のホストから兄弟サービスを推測し、わからなければ `be-music.app` を使います。
 
@@ -245,15 +253,18 @@ Player は Service Worker を持つインストール可能な Web アプリで�
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（Google Fonts、各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 
+Registry のデプロイ、ロールバック、インシデント対応の手順は [Registry の運用](./registry-operations.ja.md)にあります。
+
 ## データの管理先
 
 公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Scoreboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
 
-| Worker                              | D1            | R2                                                  |
-| ----------------------------------- | ------------- | --------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード |
-| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                          |
-| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター           |
-| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                  |
+| Worker                              | D1            | R2                                                                                                                                                                                     |
+| ----------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード                                                                                                                                    |
+| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                                                                                                                                                             |
+| `registry` / `registry-preview`     | Worker と同名 | `registry-staging` / `registry-staging-preview`：scan 前のアップロード。`registry-artifacts` / `registry-artifacts-preview`：draft と release の blob、変換結果、Bemuse 向けの書き出し |
+| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター                                                                                                                                              |
+| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                                                                                                                                                     |
 
 公開の静的アセットは `assets` バケットを `assets.be-music.app` で配信します。FFmpeg のアップロード先は既定で `play` です。`pnpm --filter @be-music/app-play run cf:r2:push:preview` で `play-preview` を別に更新します。

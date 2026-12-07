@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'vite-plus/test';
+import type { ScanReport } from '../scan/analyze.ts';
+import { buildManifest, ManifestProblem, mediaTypeOf, PASSTHROUGH_RECIPE, type ManifestInput } from './manifest.ts';
+
+const sha = (n: number) => n.toString(16).padStart(64, '0');
+const id = (n: number) => `0190a000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+
+const report: ScanReport = {
+  version: 1,
+  generation: 1,
+  files: [
+    { path: 'song/a.bms', size: 10, sha256: sha(1), role: 'chart' },
+    { path: 'song/b.bms', size: 10, sha256: sha(2), role: 'chart' },
+    { path: 'song/kick.wav', size: 4, sha256: sha(3), role: 'audio' },
+    { path: 'song/readme.txt', size: 4, sha256: sha(4), role: 'other' },
+  ],
+  charts: [
+    {
+      path: 'song/a.bms',
+      format: 'bms',
+      sha256: sha(1),
+      md5: '0'.repeat(32),
+      chartFingerprint: `bmfp0:${sha(9)}`,
+      encoding: 'shift_jis',
+      mode: '7',
+      title: 'Song',
+      artist: 'Ann',
+      bpm: 150,
+      features: [],
+      requiredCapabilities: ['bms'],
+      assetRefs: ['song/kick.wav'],
+      missingAudio: [],
+      missingImages: [],
+      resolutionComplete: true,
+    },
+    {
+      path: 'song/b.bms',
+      format: 'bms',
+      sha256: sha(2),
+      md5: '1'.repeat(32),
+      chartFingerprint: `bmfp0:${sha(8)}`,
+      encoding: 'shift_jis',
+      mode: '7',
+      title: 'Song',
+      bpm: 150,
+      features: [],
+      requiredCapabilities: ['bms'],
+      assetRefs: [],
+      missingAudio: ['gone.wav'],
+      missingImages: [],
+      resolutionComplete: false,
+    },
+  ],
+  issues: [],
+  summary: { files: 4, bytes: 28, charts: 2, errors: 0, warnings: 0 },
+};
+
+const input = (rights: Partial<ManifestInput['rights']>): ManifestInput => ({
+  issuer: 'https://registry.be-music.app',
+  distributionId: id(1),
+  trackId: id(2),
+  releaseId: id(3),
+  revision: 1,
+  publishedAt: '2026-12-07T00:00:00.000Z',
+  publisher: { id: id(4), kind: 'artist', name: 'Ann' },
+  track: { title: 'Song', artist: 'Ann' },
+  rights: { webPlayback: true, originalDownload: false, derivatives: false, bemuseDistribution: false, ...rights },
+  report,
+  chartIds: new Map([
+    ['song/a.bms', id(5)],
+    ['song/b.bms', id(6)],
+  ]),
+});
+
+describe('buildManifest', () => {
+  test('delivers the originals when they may be downloaded, and leaves out charts missing sounds', () => {
+    const { manifest, excludedCharts } = buildManifest(input({ originalDownload: true }));
+    expect(manifest.profiles).toEqual([
+      {
+        id: 'native-original',
+        kind: 'original',
+        chartIds: [id(5)],
+        requiredCapabilities: ['bms'],
+        assets: [
+          {
+            sourcePath: 'song/kick.wav',
+            blob: { sha256: sha(3), size: 4, mediaType: 'audio/wav', url: `files/${sha(3)}` },
+          },
+        ],
+      },
+    ]);
+    expect(manifest.sourceFiles.every((file) => file.url !== undefined)).toBe(true);
+    expect(manifest.sourceFiles.find((file) => file.path === 'song/readme.txt')?.role).toBe('readme');
+    expect(manifest.presentation).toEqual({ readmePath: 'song/readme.txt' });
+    expect(excludedCharts).toEqual([{ path: 'song/b.bms', reason: 'unresolved-assets' }]);
+  });
+
+  test('passes the assets through when only browser play is allowed, and links only the charts', () => {
+    const { manifest } = buildManifest(input({}));
+    expect(manifest.profiles[0]).toMatchObject({ id: 'native-web', kind: 'optimized', conversion: PASSTHROUGH_RECIPE });
+    const linked = manifest.sourceFiles.filter((file) => file.url !== undefined).map((file) => file.path);
+    expect(linked).toEqual(['song/a.bms', 'song/b.bms']);
+  });
+
+  test('refuses a release that cannot be played', () => {
+    expect(() => buildManifest(input({ webPlayback: false }))).toThrow(ManifestProblem);
+    const unresolved = { ...report, charts: [report.charts[1]!] };
+    expect(() => buildManifest({ ...input({}), report: unresolved })).toThrow(/No chart has all of its sounds/);
+  });
+});
+
+describe('mediaTypeOf', () => {
+  test('never serves an executable type', () => {
+    expect(mediaTypeOf('a.OGG')).toBe('audio/ogg');
+    expect(mediaTypeOf('x.svg')).toBe('application/octet-stream');
+    expect(mediaTypeOf('x.html')).toBe('application/octet-stream');
+  });
+});

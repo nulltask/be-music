@@ -1,0 +1,47 @@
+import { containerConverter, type Converter } from '../convert/converter.ts';
+import type { AppContext } from '../context.ts';
+import type { Env } from '../env.ts';
+import { readIntake } from '../operations/intake.ts';
+import { runPendingJobs, runQueuedJob } from './handlers.ts';
+import { JOBS_PER_RUN, sweepJobs, type JobRunner } from './runner.ts';
+
+/** The clock, randomness and converter a job runs with. */
+export interface RunnerDependencies {
+  now: () => number;
+  randomBytes: (length: number) => Uint8Array;
+  converter?: Converter;
+}
+
+/** A job runner over `env`: the given converter, else the bound Container's, else none. */
+export function runnerOf(env: Env, deps: RunnerDependencies): JobRunner {
+  const converter = deps.converter ?? (env.CONVERTER === undefined ? undefined : containerConverter(env.CONVERTER));
+  return { env, now: deps.now, randomBytes: deps.randomBytes, ...(converter === undefined ? {} : { converter }) };
+}
+
+/**
+ * Starts a queued job after the response (docs/registry-spec.md section 5.4): as a Workflow instance where the
+ * Workflow is bound, which may run long and outlives the request, otherwise in this Worker's background. Either way
+ * the job's claim and lease keep two runs from working on it at once.
+ */
+export function dispatchJob(c: AppContext, jobId: string): void {
+  const deps = c.get('deps');
+  const workflow = c.env.JOB_WORKFLOW;
+  deps.runInBackground(c, () =>
+    workflow === undefined ? runQueuedJob(runnerOf(c.env, deps), jobId) : workflow.create({ params: { jobId } }),
+  );
+}
+
+/**
+ * The Cron sweep: due jobs start as Workflow instances where the Workflow is bound, otherwise run here in turn.
+ */
+export async function sweepAndDispatch(env: Env, deps: RunnerDependencies): Promise<void> {
+  // Paused by an operator: queued jobs wait, running ones finish (section 9.3).
+  if ((await readIntake(env.DB)).paused) return;
+  const runner = runnerOf(env, deps);
+  const workflow = env.JOB_WORKFLOW;
+  if (workflow === undefined) {
+    await runPendingJobs(runner);
+    return;
+  }
+  for (const jobId of await sweepJobs(runner, JOBS_PER_RUN)) await workflow.create({ params: { jobId } });
+}

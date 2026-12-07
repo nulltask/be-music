@@ -13,6 +13,7 @@ import {
   SERVICE_FOOTER_LINK_CLASS,
   configuredServiceOrigins,
   serviceOrigins,
+  serviceSite,
   type BuildInfo,
   type Locale,
 } from '@be-music/service-web-theme';
@@ -32,6 +33,9 @@ export function serviceLinks(hostname: string): { play: string; scoreboard: stri
   const origins = serviceOrigins(hostname);
   return { play: origins.play, scoreboard: origins.scoreboard };
 }
+
+/** The Registry next to this Dashboard host (`registry.be-music.app` beside `be-music.app`). */
+export const registryLink = (hostname: string) => `https://registry.${serviceSite(hostname)}/`;
 
 /** Japanese when the browser prefers it, English otherwise. `?lang=` and the language cookie win in `resolveLocale`. */
 export function pickLocale(acceptLanguage: string | null): Locale {
@@ -70,17 +74,46 @@ export function escapeHTML(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+/** The Registry card: a link, and an empty root the page's script fills with the summary of `accountId`. */
+function registryCard(locale: Locale, links: { registry: string; play: string }, accountId: string | undefined) {
+  const ja = locale === 'ja';
+  return html`<section class="card" data-size="sm" aria-labelledby="registry-heading">
+    <header><h3 id="registry-heading" class="font-medium">Registry</h3></header>
+    <section class="grid gap-3">
+      <p class="text-muted-foreground text-sm">
+        ${ja ? '譜面の登録と公開、コース、難易度表。' : 'Register and publish charts, courses and difficulty tables.'}
+      </p>
+      ${
+        accountId === undefined
+          ? nothing
+          : html`<div
+              data-registry-summary
+              data-registry-origin=${links.registry}
+              data-play-origin=${links.play}
+              data-account-id=${accountId}
+            ></div>`
+      }
+      <a class="font-medium" href=${links.registry}
+        >${ja ? 'Registry を開く' : 'Open the Registry'} <span aria-hidden="true">→</span></a
+      >
+    </section>
+  </section>`;
+}
+
 export function renderDashboard(input: {
   account: DashboardAccount | undefined;
+  /** The Accounts `sub` of the signed-in account; the Registry card shows the summary of this account only. */
+  accountId?: string;
   hostname: string;
   locale: Locale;
   showDonateLink?: boolean;
   buildInfo?: BuildInfo;
   requestURL?: string;
-  links?: { play: string; scoreboard: string; donate: string };
+  links?: { play: string; scoreboard: string; donate: string; registry?: string };
 }): string {
   const t = TEXT[input.locale];
   const links = input.links ?? { ...serviceLinks(input.hostname), donate: `https://donate.${input.hostname}/` };
+  const registry = links.registry ?? registryLink(input.hostname);
   const donate = input.showDonateLink
     ? html` ·
         <a class=${SERVICE_FOOTER_LINK_CLASS} href=${links.donate}>${input.locale === 'ja' ? '寄付' : 'Donate'}</a>`
@@ -173,9 +206,11 @@ export function renderDashboard(input: {
                 ${serviceCard(links.play, 'Play', input.locale === 'ja' ? 'BMS・bmson の譜面をブラウザでプレイ。' : 'Play BMS and bmson charts in your browser.', t.play)}
                 ${serviceCard(links.scoreboard, 'Scoreboard', input.locale === 'ja' ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.', t.scoreboard)}
               </nav>
+              <div class="mt-4">${registryCard(input.locale, { registry, play: links.play }, input.accountId)}</div>
             </section>
           </main>
           ${footer}
+          ${input.accountId === undefined ? nothing : html`<script type="module" src="/assets/dashboard.js"></script>`}
         </body>
       </html>`,
   );

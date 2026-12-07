@@ -1,0 +1,265 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
+import type { Env } from './env.ts';
+import { PREVIEW_TTL_MS } from './prepare/preview.ts';
+import { blobKey } from './prepare/run.ts';
+import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { sha256Hex } from '@be-music/shared-utils/hash';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let keyCounter = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const json = async (response: Response) => (await response.json()) as Record<string, any>;
+const key = () => `prepare-key-${(keyCounter += 1)}`;
+const CHART = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#00111:01\n#00118:01';
+const uses = { originalDownload: false, webPlayback: true, derivatives: false, bemuseDistribution: false };
+
+/** A scanned draft of `as` with a chart and its sound, its generation and its ID. */
+async function scannedDraft(
+  as: string,
+  rights: typeof uses = uses,
+  files: Record<string, string> = { 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' },
+) {
+  const publisherId = await registry.artistOf(as);
+  const draft = await json(
+    await registry.request('/v1/drafts', {
+      method: 'POST',
+      as,
+      key: key(),
+      json: { publisherId, config: { rights } },
+    }),
+  );
+  for (const [path, text] of Object.entries(files)) {
+    const bytes = new TextEncoder().encode(text);
+    const session = await json(
+      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path, size: bytes.length },
+      }),
+    );
+    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+  }
+  await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    method: 'POST',
+    as,
+    key: key(),
+    headers: { 'if-match': '"1"' },
+  });
+  await registry.runBackground();
+  const scanned = await json(await registry.request(`/v1/drafts/${draft.id}`, { as }));
+  expect(scanned.state).toBe('SCANNED');
+  return { id: draft.id as string, generation: scanned.generation as number };
+}
+
+const declare = (as: string, id: string, declared: typeof uses = uses) =>
+  registry.request(`/v1/drafts/${id}/rights-declarations`, {
+    method: 'POST',
+    as,
+    key: key(),
+    json: { role: 'author', uses: declared, termsVersion: DEFAULT_TERMS_VERSION },
+  });
+
+const prepare = (as: string, id: string, generation: number) =>
+  registry.request(`/v1/drafts/${id}/prepare`, {
+    method: 'POST',
+    as,
+    key: key(),
+    headers: { 'if-match': `"${generation}"` },
+  });
+
+describe('prepare', () => {
+  test('needs the rights declared first', async () => {
+    const { id, generation } = await scannedDraft('prep-ann');
+    const refused = await prepare('prep-ann', id, generation);
+    expect(refused.status).toBe(409);
+    expect((await json(refused)).code).toBe('rights-undeclared');
+  });
+
+  test('stores the blobs, writes a valid manifest and makes the draft READY', async () => {
+    const { id, generation } = await scannedDraft('prep-ben');
+    await declare('prep-ben', id);
+    const started = await prepare('prep-ben', id, generation);
+    expect(started.status).toBe(202);
+    expect(await json(started)).toMatchObject({ kind: 'prepare', state: 'queued' });
+    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('PREPARING');
+    await registry.runBackground();
+    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('READY');
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'prep-ben' }));
+    expect(manifest).toMatchObject({
+      schemaVersion: '1.0.0',
+      issuer: 'https://registry.localhost',
+      publisher: { name: 'PREP-BEN' },
+      track: { title: 'Song', artist: 'Ann' },
+      profiles: [{ id: 'native-web' }],
+    });
+    expect(summary).toMatchObject({ profiles: ['native-web'], charts: 1, blobs: 2, excludedCharts: [] });
+    expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
+  });
+
+  test('holds the settings while it runs, and a settings edit after a cancelled one returns to SCANNED', async () => {
+    const draft = await scannedDraft('prep-eve');
+    await declare('prep-eve', draft.id);
+    const job = await json(await prepare('prep-eve', draft.id, draft.generation));
+    const edit = (generation: number) =>
+      registry.request(`/v1/drafts/${draft.id}`, {
+        method: 'PATCH',
+        as: 'prep-eve',
+        headers: { 'if-match': `"${generation}"` },
+        json: { track: { title: 'Renamed' } },
+      });
+    const held = await edit(draft.generation);
+    expect(held.status).toBe(409);
+    expect(await json(held)).toMatchObject({ code: 'invalid-state' });
+    await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'prep-eve' });
+    await registry.runBackground();
+    expect(await json(await edit(draft.generation))).toMatchObject({
+      state: 'SCANNED',
+      generation: draft.generation + 1,
+    });
+    expect((await prepare('prep-eve', draft.id, draft.generation + 1)).status).toBe(202);
+    await registry.runBackground();
+    const ready = await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'prep-eve' }));
+    expect(ready).toMatchObject({ state: 'READY', config: { track: { title: 'Renamed' } } });
+  });
+
+  test('serves a preview to whoever holds the link, until the draft changes', async () => {
+    const { id, generation } = await scannedDraft('prep-cid');
+    await declare('prep-cid', id);
+    await prepare('prep-cid', id, generation);
+    await registry.runBackground();
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-cid' }));
+    expect(preview.playURL).toMatch(/^https:\/\/play\./);
+    expect(new URL(preview.playURL).searchParams.get('release')).toBe(preview.manifestURL);
+    const path = new URL(preview.manifestURL).pathname;
+    const manifest = await registry.request(path);
+    expect(manifest.headers.get('access-control-allow-origin')).toBe('*');
+    expect(manifest.headers.get('cache-control')).toBe('private, no-store');
+    const body = await json(manifest);
+    const chart = body.sourceFiles.find((file: { path: string }) => file.path === 'song/a.bms');
+    const file = await registry.request(path.replace('manifest.json', chart.url));
+    expect(file.headers.get('content-type')).toBe('text/plain');
+    expect(await file.text()).toBe(CHART);
+    // A blob the manifest does not deliver is not served, even if stored.
+    expect((await registry.request(path.replace('manifest.json', `files/${'0'.repeat(64)}`))).status).toBe(404);
+    // A forged token is refused.
+    expect((await registry.request(path.replace(/\.[^./]+\/manifest/, `.${'A'.repeat(43)}/manifest`))).status).toBe(
+      404,
+    );
+
+    await registry.request(`/v1/drafts/${id}`, {
+      method: 'PATCH',
+      as: 'prep-cid',
+      headers: { 'if-match': `"${generation}"` },
+      json: { track: { title: 'Changed' } },
+    });
+    expect((await registry.request(path)).status).toBe(410);
+  });
+
+  test('expires a preview link', async () => {
+    const { id, generation } = await scannedDraft('prep-dee');
+    await declare('prep-dee', id);
+    await prepare('prep-dee', id, generation);
+    await registry.runBackground();
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-dee' }));
+    registry.state.clock += PREVIEW_TTL_MS + 1;
+    const expired = await registry.request(new URL(preview.manifestURL).pathname);
+    expect(expired.status).toBe(410);
+    expect(expired.headers.get('content-type')).toBe('application/problem+json');
+  });
+});
+
+describe('the Bemuse export', () => {
+  const bemuse = { ...uses, derivatives: true, bemuseDistribution: true };
+  const files = {
+    'song/a.bms': CHART,
+    'song/b.bms': '#TITLE Song [B]\n#WAV01 kick.wav\n#WAV02 hat.ogg\n#00111:0102',
+    'song/kick.wav': 'RIFF',
+    'song/hat.ogg': 'OggS:hat',
+    'song/dp.bms': '#WAV01 kick.wav\n#00121:01',
+  };
+
+  async function prepared(as: string, rights = bemuse) {
+    const { id, generation } = await scannedDraft(as, rights, files);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
+  }
+
+  test('packs the playable charts with their sounds in Ogg, and lists it in the manifest', async () => {
+    const before = registry.state.conversions.length;
+    const { id, manifest, summary } = await prepared('bem-ann');
+    // Only the WAV goes through the Container; the Ogg is packed as it is.
+    expect(registry.state.conversions.slice(before)).toEqual([
+      { recipeId: 'bemuse-ogg-1', inputExtension: 'wav', input: 'RIFF' },
+    ]);
+    expect(summary.bemuse).toEqual({
+      charts: 2,
+      chunks: 1,
+      bytes: 14 + 'OggS:RIFF'.length + 'OggS:hat'.length,
+      excludedCharts: [{ path: 'song/dp.bms', reason: 'unsupported-keys' }],
+    });
+    const chartIds = manifest.charts
+      .filter((chart: { sourcePath: string }) => chart.sourcePath !== 'song/dp.bms')
+      .map((chart: { chartId: string }) => chart.chartId);
+    expect(manifest.distributions).toEqual({ bemuse: { manifestURL: 'bemuse/bemuse-song.json', chartIds } });
+
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'bem-ann' }));
+    expect(preview.bemuseURL).toBe(`https://bemuse.ninja/?server=${encodeURIComponent(preview.bemuseSongURL)}`);
+    const base = new URL(preview.bemuseSongURL).pathname.replace('bemuse-song.json', '');
+    const song = await json(await registry.request(`${base}bemuse-song.json`));
+    expect(song).toMatchObject({ title: 'Song', artist: 'Ann', bpm: 130 });
+    expect(song.charts.map((chart: { file: string; keys: string }) => [chart.file, chart.keys])).toEqual([
+      ['a.bms', '7K'],
+      ['b.bms', '5K'],
+    ]);
+    const chart = await registry.request(`${base}a.bms`);
+    expect(chart.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await chart.text()).toBe(CHART);
+    const metadata = await json(await registry.request(`${base}assets/metadata.json`));
+    expect(metadata.files.map((file: { name: string }) => file.name)).toEqual(['kick.ogg', 'hat.ogg']);
+    const chunk = new Uint8Array(
+      await (await registry.request(`${base}assets/${metadata.refs[0].path}`)).arrayBuffer(),
+    );
+    expect(new TextDecoder().decode(chunk.subarray(14))).toBe('OggS:RIFFOggS:hat');
+    expect((await registry.request(`${base}%2E%2E/a.bms`)).status).toBe(404);
+    expect((await registry.request(`${base}assets/x.exe`)).status).toBe(404);
+  });
+
+  test('reuses its conversions when the draft is prepared again', async () => {
+    await prepared('bem-ben');
+    const before = registry.state.conversions.length;
+    const { id } = await prepared('bem-cid');
+    // The same WAV, already converted for another draft, is not converted again.
+    expect(registry.state.conversions.length).toBe(before);
+    expect(
+      (await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'bem-cid' }))).summary.bemuse.charts,
+    ).toBe(2);
+  });
+
+  test('leaves the export out when converting is not allowed', async () => {
+    const { manifest, summary } = await prepared('bem-dee', { ...uses, bemuseDistribution: true });
+    expect(summary.bemuse).toMatchObject({ charts: 0, skipped: 'conversion-not-allowed' });
+    expect(manifest.distributions).toBeUndefined();
+  });
+});

@@ -283,12 +283,29 @@ flowchart TD
 
 - Dropped paths are normalized with the shared `@be-music/shared-utils/core` path helpers.
 - Chart discovery accepts `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, Nanasi Groove 2's `.n2s`, and LRX `.lrs` (read with the `.lrh` and `.lrm` beside it).
-- File lookup is case-insensitive so browser drops work with LR2 and beatoraja asset references that differ only by letter case.
+- File lookup is case-insensitive so browser drops work with LR2 and beatoraja asset references that differ only by letter case. The folders and names an asset is tried under live in `@be-music/chart-model` (`asset-resolution.ts`), runtime-neutral, so the Registry's scan resolves a chart's assets the same way; the collection passes its file index as the lookup.
 - Large audio and video files stay as lazy `File` references by default. Image, skin, chart, and smaller metadata files are read into bytes during collection loading.
 - Folder walking and file reads use bounded concurrency and progress callbacks so large folders can load without flooding the browser's FileSystem APIs or UI update loop. Chart files are read while others are parsed: more charts are in flight than there are parse workers, and the worker pool queues the rest.
 - Parse errors are accumulated in the collection instead of aborting the whole drop.
 
 Gameplay and select previews try the next distinct audio asset when reading or decoding a codec candidate fails. The existing order stays Opus → Ogg → MP3 → WAV → M4A → the declared path; folder lookup, case-insensitive matching and `#PATH_WAV` still apply. A cancelled or superseded load stops before the next attempt. NONSTOP sources retain each stage's candidate chain in `BrowserAssetSource.audioFallbacks`, keyed by its stitched resource path, so failed codecs can still fall back across original stage folders. Decoded samples remain keyed by the chart's declared resource name.
+
+### Be-Music Registry releases
+
+A `?release=<manifest URL>` link loads one Be-Music Registry release ([Registry specification](./registry-spec.md) §4), the way `?music=` loads an archive (`services/registry-releases.ts`):
+
+- The manifest is validated with `@be-music/registry-schema` before anything else is fetched. A refused manifest stops the load and the status line names its issue codes.
+- The player takes the first optimized profile whose capabilities it supports, else the original one. When none is supported, the status line says which capabilities each profile needs.
+- The release becomes a folder under `Be-Music Registry`. Its charts are fetched as it loads, its assets as a play opens them. A bundle slice is read with a `Range` request; a server that ignores the range sends the whole bundle, which serves the release's other slices.
+- Every file's size and SHA-256, and a chart's MD5, must match the manifest. A chart that does not is left out and logged; an asset that does not fails to open.
+- After the charts load, their chart fingerprints are compared with the manifest's. A mismatch only logs a warning: the bytes are the published ones, but this player reads them differently, so their records would not meet the publisher's rankings.
+
+A `?release=` link loads its release for that visit only. The Library loads, on every start, the releases of the catalogs the account follows on the Registry and of the external sources in Options → Library & records → Catalogs (spec §3.5, `services/external-sources.ts`):
+
+- The Catalogs field reads a URL once to tell what it is: a BMS Library Catalog or a BMS Package Manifest is kept as a source, a Bemuse server joins the Bemuse servers, and a Registry Track page, catalog, Course or table URL opens the follow dialog instead. Anything else is reported as an unknown format.
+- Only public HTTPS URLs are kept: no user name or password, no host on this computer or a private network, and no query parameter that carries a token or key, since the list syncs to every browser the account signs in to.
+- External documents are fetched without credentials, at most 4 MiB and 15 seconds each, directly or through the player's proxy when CORS blocks it. The Registry never fetches them.
+- The list is part of the Options settings document (`externalSources`), at most 50 sources. A removed source's releases stay listed until the player opens again.
 
 ## Courses and dan certification
 

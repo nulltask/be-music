@@ -107,5 +107,11 @@ export async function loadSession(env: Env, request: Request) {
     if (account?.isAnonymous === false) return { session: null, setCookies: [] };
   }
   const userId = await syncIdentity(env, identity);
-  return { session: { user: { id: userId, name: identity.name, isAnonymous: identity.anonymous } }, setCookies: [] };
+  return {
+    session: {
+      user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
+      account: { sub: identity.sub, anonymous: identity.anonymous },
+    },
+    setCookies: [],
+  };
 }
