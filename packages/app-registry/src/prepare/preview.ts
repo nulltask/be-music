@@ -5,8 +5,12 @@ import type { Actor, AppContext } from '../context.ts';
 import { drafts } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { base64URL } from '../publishers/invitations.ts';
+import { BEMUSE_SONG_URL, bemuseExportPrefix } from './bemuse-run.ts';
 import { blobKey } from './run.ts';
 import { latestPrepareJob, loadPrepared } from './start.ts';
+
+/** Bemuse opens a single song by its manifest URL (docs/registry-spec.md section 6.4). */
+export const BEMUSE_PLAY_URL = 'https://bemuse.ninja/';
 
 /** How long a preview link works: long enough to try every chart, short enough that a shared link soon stops. */
 export const PREVIEW_TTL_MS = 60 * 60 * 1000;
@@ -67,20 +71,34 @@ const originOf = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).or
  * files are served to whoever holds the link, until it expires or the draft changes. Only the draft's authors get one.
  */
 export async function createPreview(c: AppContext, actor: Actor, draftId: string) {
-  const { job } = await loadPrepared(c, actor, draftId);
+  const { job, manifest } = await loadPrepared(c, actor, draftId);
   const expiresAt = c.get('deps').now() + PREVIEW_TTL_MS;
   const token = await signPreview(c, { d: draftId, j: job.id, e: expiresAt });
   const manifestURL = `${originOf(c)}/preview/${token}/manifest.json`;
   const play = serviceOrigins(new URL(originOf(c)).hostname).play;
+  const bemuse = manifest.distributions?.bemuse;
+  const bemuseSongURL = bemuse === undefined ? undefined : new URL(bemuse.manifestURL, manifestURL).href;
   return {
     manifestURL,
     playURL: `${play}?release=${encodeURIComponent(manifestURL)}`,
+    // Bemuse reads the export from this Registry directly; the preview sends CORS headers for it (section 6.4).
+    ...(bemuseSongURL === undefined
+      ? {}
+      : { bemuseSongURL, bemuseURL: `${BEMUSE_PLAY_URL}?server=${encodeURIComponent(bemuseSongURL)}` }),
     expiresAt: new Date(expiresAt).toISOString(),
   };
 }
 
 /** The manifest a live preview serves: its preparation must still be the draft's latest, and the draft READY. */
 async function previewManifest(c: AppContext, token: string): Promise<BMSPackageManifestV1> {
+  return (await livePreview(c, token)).manifest;
+}
+
+/** A live preview's manifest and the preparation it comes from. */
+async function livePreview(
+  c: AppContext,
+  token: string,
+): Promise<{ manifest: BMSPackageManifestV1; draftId: string; generation: number; jobId: string }> {
   const claims = await verifyPreview(c, token);
   const draft = await c.get('db').query.drafts.findFirst({ where: eq(drafts.id, claims.d) });
   const job = draft === undefined ? undefined : await latestPrepareJob(c, draft.id, draft.generation);
@@ -89,7 +107,12 @@ async function previewManifest(c: AppContext, token: string): Promise<BMSPackage
   }
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
-  return (await object.json()) as BMSPackageManifestV1;
+  return {
+    manifest: (await object.json()) as BMSPackageManifestV1,
+    draftId: draft.id,
+    generation: draft.generation,
+    jobId: job.id,
+  };
 }
 
 /**
@@ -123,5 +146,37 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such file.');
   return new Response(object.body, {
     headers: { ...previewHeaders(listed), 'content-length': String(object.size) },
+  });
+}
+
+const BEMUSE_MEDIA_TYPES: Record<string, string> = {
+  json: 'application/json; charset=utf-8',
+  bemuse: 'application/octet-stream',
+  bms: 'text/plain',
+  bme: 'text/plain',
+  bml: 'text/plain',
+};
+
+/**
+ * A file of the preview's Bemuse export (`bemuse/bemuse-song.json`, the charts, `assets/…`), when the preparation made
+ * one. Paths are checked before they name an R2 key: no `..`, no empty segment, a known file type.
+ */
+export async function servePreviewBemuseFile(c: AppContext, token: string, path: string): Promise<Response> {
+  const notFound = new Problem(404, 'not-found', 'No such file.');
+  const segments = path.split('/');
+  if (path.length > 1024 || segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    throw notFound;
+  }
+  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? '';
+  const mediaType = BEMUSE_MEDIA_TYPES[extension];
+  if (mediaType === undefined) throw notFound;
+  const preview = await livePreview(c, token);
+  if (preview.manifest.distributions?.bemuse?.manifestURL !== BEMUSE_SONG_URL) throw notFound;
+  const object = await c.env.ARTIFACTS?.get(
+    `${bemuseExportPrefix(preview.draftId, preview.generation, preview.jobId)}${path}`,
+  );
+  if (object === null || object === undefined) throw notFound;
+  return new Response(object.body, {
+    headers: { ...previewHeaders(mediaType), 'content-length': String(object.size) },
   });
 }
