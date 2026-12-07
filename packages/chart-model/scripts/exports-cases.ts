@@ -859,4 +859,63 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true });
     },
   });
+  const assetFiles = new Map(
+    ['songs/a/kick.ogg', 'songs/a/bga.mp4', 'songs/a/back.png'].map((path) => [path.toLowerCase(), path]),
+  );
+  const assetLookup = (candidate: string) => assetFiles.get(candidate.toLowerCase());
+  define('chart-model.chartAssetLookupFolders', {
+    run: () => {
+      chartAPI.chartAssetLookupFolders('songs/a/extra/7key.bms');
+    },
+  });
+  define('chart-model.chartAssetCandidatesInFolder', {
+    run: () => {
+      chartAPI.chartAssetCandidatesInFolder('songs/a/7key.bms', 'wav/kick.wav');
+    },
+  });
+  define('chart-model.chartAudioFallbackPaths', {
+    run: () => {
+      chartAPI.chartAudioFallbackPaths('kick.wav');
+    },
+  });
+  define('chart-model.chartAudioPathsInFolder', {
+    run: () => {
+      chartAPI.chartAudioPathsInFolder('kick.wav', 'wav/');
+    },
+  });
+  define('chart-model.joinChartPathWAVPrefix', {
+    run: () => {
+      chartAPI.joinChartPathWAVPrefix('wav/', 'kick.wav');
+    },
+  });
+  define('chart-model.chartImageFallbackPaths', {
+    run: () => {
+      chartAPI.chartImageFallbackPaths('bga.mpg');
+    },
+  });
+  define('chart-model.chartStillImageFallbackPaths', {
+    run: () => {
+      chartAPI.chartStillImageFallbackPaths('back');
+    },
+  });
+  define('chart-model.isChartVideoPath', {
+    run: () => {
+      chartAPI.isChartVideoPath('bga.wmv');
+    },
+  });
+  define('chart-model.resolveChartAssetKey', {
+    run: () => {
+      chartAPI.resolveChartAssetKey('songs/a/extra/7key.bms', 'back.png', assetLookup);
+    },
+  });
+  define('chart-model.resolveChartAudioKey', {
+    run: () => {
+      chartAPI.resolveChartAudioKey('songs/a/extra/7key.bms', 'kick.wav', assetLookup);
+    },
+  });
+  define('chart-model.resolveChartBGAKey', {
+    run: () => {
+      chartAPI.resolveChartBGAKey('songs/a/7key.bms', 'bga.mpg', assetLookup);
+    },
+  });
 }

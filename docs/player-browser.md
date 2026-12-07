@@ -283,7 +283,7 @@ flowchart TD
 
 - Dropped paths are normalized with the shared `@be-music/shared-utils/core` path helpers.
 - Chart discovery accepts `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, Nanasi Groove 2's `.n2s`, and LRX `.lrs` (read with the `.lrh` and `.lrm` beside it).
-- File lookup is case-insensitive so browser drops work with LR2 and beatoraja asset references that differ only by letter case.
+- File lookup is case-insensitive so browser drops work with LR2 and beatoraja asset references that differ only by letter case. The folders and names an asset is tried under live in `@be-music/chart-model` (`asset-resolution.ts`), runtime-neutral, so the Registry's scan resolves a chart's assets the same way; the collection passes its file index as the lookup.
 - Large audio and video files stay as lazy `File` references by default. Image, skin, chart, and smaller metadata files are read into bytes during collection loading.
 - Folder walking and file reads use bounded concurrency and progress callbacks so large folders can load without flooding the browser's FileSystem APIs or UI update loop. Chart files are read while others are parsed: more charts are in flight than there are parse workers, and the worker pool queues the rest.
 - Parse errors are accumulated in the collection instead of aborting the whole drop.

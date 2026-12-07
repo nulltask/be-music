@@ -50,7 +50,9 @@ index が譜面以外に持つ曲の情報は、解析後の譜面に載せる�
 | `eyecatch_image_url`                        | 曲の読み込み中に表示する                                                      | 譜面に `#STAGEFILE` がなければそれにする                                                                               |
 | `back_image_url`                            | プレイの背面に表示する                                                        | 譜面に `#BACKBMP` がなければそれにする                                                                                 |
 | `replaygain`                                | 音量 `10^((gain + 4) / 20)`。欠落や `"<n> dB"` 以外は `-12.2 dB`              | 同じゲインを譜面の `#VOLWAV` のゲインに掛ける（`0 < n < 200` の範囲に収める）。Options の「Bemuse ReplayGain」で切れる |
-| `preview_start`                             | プレイヤーでは使わない（プレビューファイルの作成時に使う）                    | 使わない                                                                                                               |
+| `preview_start`                             | プレイヤーでは使わない（プレビューファイルの作成時に使う）                    | 曲とともに保持する（`indexMetadata`）が、使わない                                                                      |
+
+曲の `readme` と `chart_names` は曲とともに（`indexMetadata`）、各譜面の `noteCount`、`bpm`、`duration`、`keys`、`scratch`、`bga` は譜面とともに（`indexInfo`）保持します。Be-Music はこれらの事実を譜面そのものから読むので、今はどれも表示しません。曲の版（`bemuseTrackVersionJSON`）には含めないため、保持しても曲を取得し直すことはありません。
 
 譜面の BGA が名前を挙げるファイルも動画も曲が配信しないと、譜面の BGA は 1 つも読み込めません。このとき組み込みスキンは、モニターを黒い四角にせず SOUND ONLY を表示します。LR2 スキンの HAS_BGA（op 170）は、これまでどおり譜面が BGA を宣言しているかで決まります。
 
@@ -112,21 +114,21 @@ index が譜面以外に持つ曲の情報は、解析後の譜面に載せる�
 
 ### parser (bemuse -> `@be-music/chart-source`)
 
-- [ ] `index.json` (`MusicServerIndex`) を受理し、`songs[]` を列挙
-- [ ] `songs[].id` / `songs[].path` を保持し、`path` 末尾 `/` を正規化
-- [ ] `song.path` + `charts[].file` から譜面ファイル URL/パスを解決
-- [ ] `bemuse-song.json` 単体入力を受理
-- [ ] `?server=<url>` で `index.json` 省略時に自動補完して解決
-- [ ] `?server=<url/to/bemuse-song.json>` を single-song server として解決
+- [x] `index.json` (`MusicServerIndex`) を受理し、`songs[]` を列挙（Web プレイヤー）
+- [x] `songs[].id` / `songs[].path` を保持し、`path` 末尾 `/` を正規化（Web プレイヤー）
+- [x] `song.path` + `charts[].file` から譜面ファイル URL/パスを解決（Web プレイヤー）
+- [x] `bemuse-song.json` 単体入力を受理（Web プレイヤー）
+- [x] `?server=<url>` で `index.json` 省略時に自動補完して解決（Web プレイヤー）
+- [x] `?server=<url/to/bemuse-song.json>` を single-song server として解決（Web プレイヤー）
 - [x] `bemusepack_url` の `undefined/null/string` を規則通りに解決（Web プレイヤー）
-- [ ] `bemusepack_url` 文字列を `assetsBase` と `metadataFilename` に分解して解決
-- [ ] `assets/metadata.json` を読み、`files[].name` を大小文字非区別で参照
-- [ ] `*.bemuse` の `BEMUSEPACK` / `metadataLength` を検証
-- [ ] `ref = [index,start,end]` で payload 範囲を抽出
-- [ ] 参照不正（index 範囲外、`start > end`、payload 範囲外）をエラー化
-- [ ] `SongMetadata` の拡張項目（`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`）を保持
-- [ ] `charts[]` の付帯情報（`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`）を保持
-- [ ] 取得した譜面文字列を既存 `parseBMS` / `parseBmson` に委譲
+- [x] `bemusepack_url` 文字列を `assetsBase` と `metadataFilename` に分解して解決（Web プレイヤー）
+- [x] `assets/metadata.json` を読み、`files[].name` を大小文字非区別で参照（Web プレイヤー）
+- [x] `*.bemuse` の `BEMUSEPACK` / `metadataLength` を検証（Web プレイヤー）
+- [x] `ref = [index,start,end]` で payload 範囲を抽出（Web プレイヤー）
+- [x] 参照不正（index 範囲外、`start > end`、payload 範囲外）をエラー化（Web プレイヤー）
+- [x] `SongMetadata` の拡張項目（`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`）を保持（Web プレイヤー）
+- [x] `charts[]` の付帯情報（`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`）を保持（Web プレイヤー）
+- [x] 取得した譜面文字列を既存 `parseBMS` / `parseBmson` に委譲（Web プレイヤー）
 
 ### chart-writer (`@be-music/chart-source` -> bemuse assets)
 

@@ -281,7 +281,7 @@ flowchart TD
 
 - dropped path は共有の `@be-music/shared-utils/core` path helper で normalize します。
 - chart discovery は `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, ナナシグルーヴ2 の `.n2s`, LRX の `.lrs`（隣の `.lrh` と `.lrm` も読みます）を受け付けます。
-- file lookup は case-insensitive です。大文字小文字だけが異なる LR2 / beatoraja 風の asset reference でも browser drop で解決できます。
+- file lookup は case-insensitive です。大文字小文字だけが異なる LR2 / beatoraja 風の asset reference でも browser drop で解決できます。アセットを探すフォルダーと名前の順序は、実行環境に依存しない `@be-music/chart-model`（`asset-resolution.ts`）にあり、Registry の scan も同じ方法で譜面のアセットを解決します。collection は自身のファイル索引を lookup として渡します。
 - 大きな audio / video file は既定で lazy な `File` reference のまま保持します。image、skin、chart、小さな metadata file は collection loading 中に bytes として読み込みます。
 - folder walking と file read は bounded concurrency と progress callback を使い、大きな folder でも browser の FileSystem API や UI update loop を過剰に詰まらせないようにします。 譜面ファイルの読み込みはパースと並行して進みます。パース用 worker の数より多くの譜面を同時に扱い、残りは worker pool が待ち行列に入れます。
 - parse error は drop 全体を abort せず、collection に蓄積します。
