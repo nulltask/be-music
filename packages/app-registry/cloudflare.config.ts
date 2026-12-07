@@ -70,6 +70,8 @@ export default defineConfig(({ mode }) => {
         // Accounts runs in the Dashboard Worker (ADR 0039): sign-in, token verification and the public profiles an
         // Artist projects are reached through the binding, not the public network.
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
+        // Course stages over charts the Registry does not host find their chart fingerprints in the Scoreboard.
+        SCOREBOARD: bindings.worker({ worker: `scoreboard${suffix}`, exportName: 'ScoreboardCharts' }),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.registry}`),
         ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),

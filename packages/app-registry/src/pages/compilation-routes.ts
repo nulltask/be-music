@@ -34,7 +34,7 @@ import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther,
  * A slug from the path. Compilation and Organization slugs are narrower, but an Artist's is its Accounts handle: up
  * to 64 characters without spaces or slashes, kept lowercase.
  */
-function slugParam(c: AppContext): string {
+export function slugParam(c: AppContext): string {
   const slug = decodeURIComponent(c.req.param('slug') ?? '');
   if (slug.length === 0 || slug.length > 64 || /[\s/\p{Cc}]/u.test(slug)) {
     throw new Problem(404, 'not-found', 'No such page.');
@@ -43,7 +43,7 @@ function slugParam(c: AppContext): string {
 }
 
 /** Where Be-Music Play confirms a follow (docs/registry-spec.md section 3.5). */
-const followURL = (c: AppContext, kind: string, id: string) =>
+export const followURL = (c: AppContext, kind: string, id: string) =>
   new URL(`/library/add?type=${kind}&id=${id}`, serviceOrigins(new URL(c.req.url).hostname).play).href;
 
 const origin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;

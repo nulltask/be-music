@@ -13,6 +13,7 @@ import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
+import { courseText } from './course-text.ts';
 import { pageText, type PageText } from './text.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -67,7 +68,10 @@ export function draftsBody(
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
-      <p class="text-sm"><a href="/compilations">${compilationText(locale).compilations} →</a></p>
+      <p class="flex gap-4 text-sm">
+        <a href="/compilations">${compilationText(locale).compilations} →</a>
+        <a href="/courses">${courseText(locale).courses} →</a>
+      </p>
     </div>
     ${section(
       'new',

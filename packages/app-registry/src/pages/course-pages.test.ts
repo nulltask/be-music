@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import type { Env } from '../env.ts';
+import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const post = (path: string, as: string, fields: Record<string, string> | URLSearchParams) =>
+  registry.request(path, {
+    method: 'POST',
+    as,
+    body: fields instanceof URLSearchParams ? fields : new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+const generationOn = (page: string) => /name="generation" value="(\d+)"/.exec(page)![1]!;
+
+describe('Course pages', () => {
+  test('create, fill, publish and show a Course, with what kept it a draft', async () => {
+    const draft = await steps.readyDraft('course-page', { rights: WEB_ONLY, config: { track: { title: 'P' } } });
+    const published = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+      method: 'POST',
+      as: 'course-page',
+      key: 'course-page-publish',
+      headers: { 'if-match': `"${draft.generation}"` },
+      json: { visibility: 'public' },
+    });
+    expect(published.status).toBe(201);
+    const { md5 } = (await env.DB.prepare('select md5 from chart_revisions limit 1').first<{ md5: string }>())!;
+
+    const created = await post('/courses', 'course-page', {
+      ownerPublisherId: draft.publisherId,
+      slug: 'page-dan',
+      name: 'Page Dan',
+      kind: 'grade',
+    });
+    expect(created.status).toBe(303);
+    const edit = created.headers.get('location')!;
+    const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    expect(await (await registry.request('/courses', { as: 'course-page' })).text()).toContain(
+      `href="/courses/${id}/edit"`,
+    );
+
+    let page = await (await registry.request(edit, { as: 'course-page' })).text();
+    const form = new URLSearchParams({
+      generation: generationOn(page),
+      name: 'Page Dan',
+      kind: 'grade',
+      visibility: 'public',
+      stages: `${md5} Song\n${'f'.repeat(32)} Elsewhere`,
+      trophies: 'Gold 5 80',
+    });
+    form.append('constraints', 'grade');
+    form.append('constraints', 'gauge_lr2');
+    expect((await post(`/courses/${id}/draft`, 'course-page', form)).headers.get('location')).toBe(
+      `/courses/${id}/edit?notice=saved`,
+    );
+
+    page = await (await registry.request(edit, { as: 'course-page' })).text();
+    expect(page).toContain(`${md5} Song`);
+    const refused = await post(`/courses/${id}/publish`, 'course-page', { generation: generationOn(page) });
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain('Stage 2');
+
+    form.set('generation', generationOn(page));
+    form.set('stages', `${md5} Song`);
+    await post(`/courses/${id}/draft`, 'course-page', form);
+    page = await (await registry.request(edit, { as: 'course-page' })).text();
+    const done = await post(`/courses/${id}/publish`, 'course-page', { generation: generationOn(page) });
+    expect(done.headers.get('location')).toBe(`/courses/${id}/edit?notice=saved`);
+
+    const publicPage = await (await registry.request('/courses/page-dan')).text();
+    expect(publicPage).toContain('Page Dan');
+    expect(publicPage).toContain('bmcourse0:');
+    expect(publicPage).toContain(`/v1/courses/${id}/export?format=lr2crs`);
+    expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
+  });
+});
