@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) => {
         PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
         SCOREBOARD_ORIGIN: bindings.text(`https://${hosts.scoreboard}/`),
         DONATE_ORIGIN: bindings.text(`https://${hosts.donate}/`),
+        REGISTRY_ORIGIN: bindings.text(`https://${hosts.registry}/`),
         BETTER_AUTH_SECRET: bindings.secret(),
         DISCORD_CLIENT_ID: bindings.secret(),
         DISCORD_CLIENT_SECRET: bindings.secret(),
