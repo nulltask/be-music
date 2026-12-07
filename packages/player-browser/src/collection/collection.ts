@@ -1,3 +1,12 @@
+import {
+  chartAssetCandidatesInFolder,
+  chartAssetLookupFolders,
+  chartAudioPathsInFolder,
+  resolveChartAssetKey,
+  resolveChartAudioKey,
+  resolveChartBGAKey,
+  type ChartAssetLookup,
+} from '@be-music/chart-model';
 import { runBrowserTask, getBrowserWorkerCount } from '../compute/index.ts';
 import { unzipTask } from '../compute/tasks.ts';
 import { yieldToTask } from '../compute/yield.ts';
@@ -724,111 +733,32 @@ export function resolveChartSource(
 }
 
 /**
- * Resolves a chart-relative asset path (BMP, WAV, banner, …) to its decoded byte array within a song asset source.
- * Mirrors the BMS convention of looking next to the chart file first, then falling back to the source's root and the
- * basename, then — as LR2 does — the same one folder up from the chart. Used by both gameplay (BGA/audio) and select (banner / preview) loaders.
- *
- * Lookup is **case-insensitive** at every candidate step: real-world BMS archives routinely mix `KICK.WAV` / `kick.WAV`
- * / `Kick.wav`, and demanding the chart's casing match the file's would scuttle a large fraction of legitimate drops on
- * case-sensitive filesystems (and in `webkitRelativePath` directory drops). The `findCaseInsensitiveMapPath` helper
- * builds a lazy lower-key index the first time it's called per source and caches it via WeakMap.
+ * The case-insensitive lookup of a source's files the shared resolution rules (`@be-music/chart-model`'s
+ * asset-resolution) walk. Real-world BMS archives mix `KICK.WAV` / `kick.WAV` / `Kick.wav`, so every candidate is
+ * matched without case; `findCaseInsensitiveMapPath` builds a lazy lower-key index the first time per source. An
+ * entry in `excludedEntries` (rejected by the decoder) is passed over, so the walk continues to the next candidate.
+ */
+function sourceLookup(source: BrowserAssetSource, excludedEntries?: ReadonlySet<BrowserAssetEntry>): ChartAssetLookup {
+  return (candidate) => {
+    const key = findCaseInsensitiveMapPath(source.files, candidate, { rejectCandidate: isMaliciousAssetPath });
+    if (key === undefined) return undefined;
+    const entry = source.files.get(key);
+    return entry !== undefined && !excludedEntries?.has(entry) ? key : undefined;
+  };
+}
+
+/**
+ * Resolves a chart-relative asset path (BMP, WAV, banner, …) to its entry within a song asset source: next to the
+ * chart, then the source's top and the file name alone, then — as LR2 does — the same one folder up from the chart
+ * (`resolveChartAssetKey`). Used by both gameplay (BGA/audio) and select (banner / preview) loaders.
  */
 export function resolveChartAsset(
   source: BrowserAssetSource,
   chartPath: string,
   assetPath: string,
 ): BrowserAssetEntry | undefined {
-  for (const folderChartPath of chartLookupFolders(chartPath)) {
-    const entry = resolveChartAssetInFolder(source, folderChartPath, assetPath);
-    if (entry) return entry;
-  }
-  return undefined;
-}
-
-/**
- * Where a chart's assets are looked for, as chart paths: the chart itself, then — as LR2 does — a stand-in one folder
- * up, so a 差分 (alternate difficulty) chart shipped in a sub-folder finds the keysounds and BGA beside its parent.
- * A chart directly under the dropped folder has no extra entry: its parent is the top, which the lookup always tries.
- * Every extension is tried in the chart's own folder before the parent's (see {@link resolveChartAudioAsset}).
- */
-function chartLookupFolders(chartPath: string): string[] {
-  const parent = dirname(dirname(chartPath));
-  return parent === '' ? [chartPath] : [chartPath, `${parent}/${basename(chartPath)}`];
-}
-
-/** {@link resolveChartAsset} in one folder: next to `chartPath`, then the top of the source. */
-function resolveChartAssetInFolder(
-  source: BrowserAssetSource,
-  chartPath: string,
-  assetPath: string,
-  excludedEntries?: ReadonlySet<BrowserAssetEntry>,
-): BrowserAssetEntry | undefined {
-  const key = resolveChartAssetKeyInFolder(source, chartPath, assetPath, excludedEntries);
+  const key = resolveChartAssetKey(chartPath, assetPath, sourceLookup(source));
   return key === undefined ? undefined : source.files.get(key);
-}
-
-/** {@link resolveChartAssetInFolder}, naming the key in `source.files` it found the file under. */
-function resolveChartAssetKeyInFolder(
-  source: BrowserAssetSource,
-  chartPath: string,
-  assetPath: string,
-  excludedEntries?: ReadonlySet<BrowserAssetEntry>,
-): string | undefined {
-  const parts = chartAssetPathParts(assetPath);
-  return parts === undefined
-    ? undefined
-    : resolveChartAssetPartsKey(source, dirname(chartPath), parts, excludedEntries);
-}
-
-/** An asset path as the folder lookup reads it: normalized, and its file name alone. */
-interface ChartAssetPathParts {
-  readonly normalized: string;
-  readonly baseName: string;
-}
-
-/**
- * `assetPath` split for {@link resolveChartAssetPartsKey}, or `undefined` for a malicious path. bmson 1.0.0 spec MUST:
- * reject malicious paths at the chart-asset entry point. `findCaseInsensitiveMapPath` also vets each candidate as
- * defense-in-depth, but short-circuiting here means we don't even synthesize the joined `${base}/${assetPath}`
- * candidate for a path the chart never had any business referencing.
- */
-function chartAssetPathParts(assetPath: string): ChartAssetPathParts | undefined {
-  if (isMaliciousAssetPath(assetPath)) return undefined;
-  const normalized = normalizePath(assetPath);
-  return { normalized, baseName: basename(normalized) };
-}
-
-/**
- * The key an asset is found under from the chart folder `base`: the path joined to the folder, the path from the top of
- * the source, the file name in the folder, then the file name at the top. `missed` holds paths already looked up and
- * missed in the same resolution; they are not looked up again, and this lookup's misses join them.
- */
-function resolveChartAssetPartsKey(
-  source: BrowserAssetSource,
-  base: string,
-  { normalized, baseName }: ChartAssetPathParts,
-  excludedEntries?: ReadonlySet<BrowserAssetEntry>,
-  missed?: Set<string>,
-): string | undefined {
-  const candidates = [
-    normalizePath(`${base}/${normalized}`),
-    normalized,
-    normalizePath(`${base}/${baseName}`),
-    baseName,
-  ];
-  for (const candidate of candidates) {
-    if (missed?.has(candidate)) continue;
-    const key = findCaseInsensitiveMapPath(source.files, candidate, { rejectCandidate: isMaliciousAssetPath });
-    if (key === undefined) {
-      missed?.add(candidate);
-      continue;
-    }
-    const entry = source.files.get(key);
-    if (entry !== undefined && !excludedEntries?.has(entry)) {
-      return key;
-    }
-  }
-  return undefined;
 }
 
 export interface ResolveChartAudioAssetOptions {
@@ -853,7 +783,12 @@ export function resolveChartAudioAsset(
   const compositeCandidates = source.audioFallbacks?.get(normalizePath(assetPath));
   if (compositeCandidates !== undefined)
     return compositeCandidates.find((entry) => !options.excludedEntries?.has(entry));
-  const key = resolveChartAudioKey(source, chartPath, assetPath, options);
+  const key = resolveChartAudioKey(
+    chartPath,
+    assetPath,
+    sourceLookup(source, options.excludedEntries),
+    options.pathPrefix === undefined ? {} : { pathPrefix: options.pathPrefix },
+  );
   return key === undefined ? undefined : source.files.get(key);
 }
 
@@ -878,105 +813,35 @@ export function resolveChartAudioAssetCandidates(
   const found: Array<{ entry: BrowserAssetEntry; key: string | undefined }> = [];
   const seen = new Set<BrowserAssetEntry>();
   const tried = new Set<string>();
-  const collect = (folderChartPath: string, path: string): void => {
-    if (isMaliciousAssetPath(path)) return;
-    const base = dirname(folderChartPath);
-    const normalized = normalizePath(path);
-    const baseName = basename(normalized);
-    for (const candidate of [
-      normalizePath(`${base}/${normalized}`),
-      normalized,
-      normalizePath(`${base}/${baseName}`),
-      baseName,
-    ]) {
-      if (tried.has(candidate)) continue;
-      tried.add(candidate);
-      const key = findCaseInsensitiveMapPath(source.files, candidate, { rejectCandidate: isMaliciousAssetPath });
-      const entry = key === undefined ? undefined : source.files.get(key);
-      if (entry === undefined || seen.has(entry)) continue;
-      seen.add(entry);
-      found.push({ entry, key });
-    }
-  };
+  const lookup = sourceLookup(source);
   // The order of resolveChartAudioKey: every codec in the chart's folder before any in its parent, each with the
   // `#PATH_WAV` prefix before the bare name.
-  for (const folderChartPath of chartLookupFolders(chartPath)) {
-    for (const candidate of audioFallbackPaths(assetPath.replaceAll('\\', '/'))) {
-      const prefixed = joinPathWAVPrefix(options.pathPrefix, candidate);
-      if (prefixed !== undefined) collect(folderChartPath, prefixed);
-      collect(folderChartPath, candidate);
+  for (const folderChartPath of chartAssetLookupFolders(chartPath)) {
+    for (const path of chartAudioPathsInFolder(assetPath, options.pathPrefix)) {
+      for (const candidate of chartAssetCandidatesInFolder(folderChartPath, path)) {
+        if (tried.has(candidate)) continue;
+        tried.add(candidate);
+        const key = lookup(candidate);
+        const entry = key === undefined ? undefined : source.files.get(key);
+        if (entry === undefined || seen.has(entry)) continue;
+        seen.add(entry);
+        found.push({ entry, key });
+      }
     }
   }
   return found;
 }
 
-/** The key of {@link resolveChartAudioAsset}'s file in `source.files`, from its folder and codec fallbacks. */
-function resolveChartAudioKey(
-  source: BrowserAssetSource,
-  chartPath: string,
-  assetPath: string,
-  options: ResolveChartAudioAssetOptions,
-): string | undefined {
-  // Every codec in the chart's folder before any in its parent, as LR2 does.
-  for (const folderChartPath of chartLookupFolders(chartPath)) {
-    for (const candidate of audioFallbackPaths(assetPath.replaceAll('\\', '/'))) {
-      // Try the `#PATH_WAV` prefixed form first when supplied; fall through to the bare name if the prefix-joined path
-      // doesn't resolve. Charts that don't author `#PATH_WAV` pass `pathPrefix: undefined` and behave exactly as
-      // before.
-      const prefixed = joinPathWAVPrefix(options.pathPrefix, candidate);
-      if (prefixed !== undefined) {
-        const key = resolveChartAssetKeyInFolder(source, folderChartPath, prefixed, options.excludedEntries);
-        if (key !== undefined) return key;
-      }
-      const key = resolveChartAssetKeyInFolder(source, folderChartPath, candidate, options.excludedEntries);
-      if (key !== undefined) return key;
-    }
-  }
-  return undefined;
-}
-
-function joinPathWAVPrefix(prefix: string | undefined, samplePath: string): string | undefined {
-  if (typeof prefix !== 'string') return undefined;
-  const trimmedPrefix = prefix.trim();
-  if (trimmedPrefix.length === 0) return undefined;
-  // Skip when the chart already includes the prefix in the sample path — common when `#WAV01` already references
-  // `wav/kick.wav` AND `#PATH_WAV wav/` is also set. The bare-path candidate (returned without the second prefix
-  // application) already resolves correctly.
-  const normalizedPrefix = trimmedPrefix.replaceAll('\\', '/');
-  const normalizedSample = samplePath.replaceAll('\\', '/');
-  const prefixWithSep = normalizedPrefix.endsWith('/') ? normalizedPrefix : `${normalizedPrefix}/`;
-  if (normalizedSample.startsWith(prefixWithSep)) {
-    return undefined;
-  }
-  return `${prefixWithSep}${samplePath}`;
-}
-
-function audioFallbackPaths(path: string): string[] {
-  const lastSlash = path.lastIndexOf('/');
-  const dotIndex = path.lastIndexOf('.');
-  // bmson permits extensionless names, which get the same fallback list.
-  const base = dotIndex > lastSlash ? path.slice(0, dotIndex) : path;
-  const alternatives = [`${base}.opus`, `${base}.ogg`, `${base}.mp3`, `${base}.wav`, `${base}.m4a`];
-  const authored = path.toLowerCase();
-  return [path, ...alternatives.filter((candidate) => candidate.toLowerCase() !== authored)];
-}
-
 /**
- * Image-asset variant of {@link resolveChartAsset} that walks the common BMS image-format extensions before giving up.
- * BMS charts historically declare `#BMPxx test.bmp`, but archives ship the actual graphic as `.png` / `.jpg` / `.gif`
- * more often than as a real Windows bitmap. Mirrors {@link resolveChartAudioAsset}'s codec-walking behavior:
- *
- * - 1. the path the chart names, as LR2 tries it before any other extension (OpenLR2 `LR2f.cpp` L14607-L14673). A
- *   same-stem file is not guaranteed to hold the same picture, so it never replaces a file that is there (#1192).
- * - 2. when that file is missing, the same name as `.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`, without repeating
- *   the named extension. The order is a Be-Music policy: LR2 tries `.png`, `.jpg`, `.bmp` and beatoraja `.jpg`,
- *   `.jpeg`, `.gif`, `.bmp`, `.png`, `.tga`; `.webp` is first so a pack re-encoded to save space resolves.
+ * Image-asset variant of {@link resolveChartAsset} that walks the common BMS image-format extensions before giving up
+ * (`chartImageFallbackPaths`): the path the chart names first, as LR2 tries it before any other extension (OpenLR2
+ * `LR2f.cpp` L14607-L14673; a same-stem file is not guaranteed to hold the same picture, #1192), then the same name as
+ * `.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`. The order is a Be-Music policy: LR2 tries `.png`, `.jpg`, `.bmp`
+ * and beatoraja `.jpg`, `.jpeg`, `.gif`, `.bmp`, `.png`, `.tga`; `.webp` is first so a pack re-encoded to save space
+ * resolves.
  *
  * The bytes are decoded by content, not by the declared extension, so a `#BMPxx foo.bmp` resolved to `foo.webp` decodes
  * as WebP.
- *
- * Case is handled by `resolveChartAsset` itself (case-insensitive lookup), so this list doesn't need explicit
- * upper-case duplicates.
  */
 export function resolveChartImageAsset(
   source: BrowserAssetSource,
@@ -995,76 +860,9 @@ export function resolveChartBGAAsset(
   chartPath: string,
   assetPath: string,
 ): { entry: BrowserAssetEntry; path: string; key: string } | undefined {
-  const primary = imageFallbackPaths(assetPath);
-  const stills = isVideoExtensionPath(assetPath)
-    ? stillImageFallbackPaths(assetPath.slice(0, assetPath.lastIndexOf('.')))
-    : [];
-  // Each candidate is split once and each folder named once; a path missed once stays missed, since the bare forms
-  // recur across folders.
-  const missed = new Set<string>();
-  // Exhaust the video candidates across both folders before trying still images.
-  for (const paths of [primary, stills]) {
-    // Split lazily: a hit in the chart's own folder usually comes on the first candidate or two.
-    const split: (ChartAssetPathParts | null | undefined)[] = [];
-    for (const folderChartPath of chartLookupFolders(chartPath)) {
-      const base = dirname(folderChartPath);
-      for (let index = 0; index < paths.length; index += 1) {
-        const candidate = paths[index]!;
-        const candidateParts = (split[index] ??= chartAssetPathParts(candidate) ?? null);
-        if (candidateParts === null) continue;
-        const key = resolveChartAssetPartsKey(source, base, candidateParts, undefined, missed);
-        const entry = key === undefined ? undefined : source.files.get(key);
-        if (key !== undefined && entry !== undefined) return { entry, path: candidate, key };
-      }
-    }
-  }
-  return undefined;
-}
-
-/**
- * The video extensions tried, in order, when a chart's declared video BGA isn't there under its own name: packs often
- * re-encode `_bga.mpg` / `_bga.wmv` to `_bga.mp4` without touching the chart (beatoraja looks for the other
- * extensions too). Browser-native containers ({@link NATIVE_VIDEO_EXTENSIONS}) come first.
- */
-const VIDEO_FALLBACK_EXTENSIONS = ['mp4', 'webm', 'm4v', 'mov', 'mpg', 'mpeg', 'wmv', 'avi', 'mkv'] as const;
-
-/** The video containers every supported browser plays without a transcode. */
-const NATIVE_VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'm4v'];
-
-function imageFallbackPaths(path: string): string[] {
-  const lastSlash = path.lastIndexOf('/');
-  const dotIndex = path.lastIndexOf('.');
-  if (dotIndex < 0 || dotIndex < lastSlash) {
-    return [path];
-  }
-  if (isVideoExtensionPath(path)) {
-    const videoBase = path.slice(0, dotIndex);
-    const declared = path.slice(dotIndex + 1).toLowerCase();
-    const others = VIDEO_FALLBACK_EXTENSIONS.filter((ext) => ext !== declared).map((ext) => `${videoBase}.${ext}`);
-    if (NATIVE_VIDEO_EXTENSIONS.includes(declared)) return [path, ...others];
-    // A Be-Music policy: a declared container the browser cannot play (`.mpg`, `.wmv`, `.avi`, ...) yields to a
-    // browser-native file of the same name beside it, the re-encode a pack ships, so the video plays without an
-    // ffmpeg.wasm transcode. beatoraja also looks for `.mp4` before the written name.
-    const native = others.slice(0, NATIVE_VIDEO_EXTENSIONS.length);
-    return [...native, path, ...others.slice(NATIVE_VIDEO_EXTENSIONS.length)];
-  }
-  const base = path.slice(0, dotIndex);
-  const authored = path.toLowerCase();
-  // The file the chart names first, as LR2 looks images up: a same-stem file is not guaranteed to be the same picture.
-  return [path, ...stillImageFallbackPaths(base).filter((candidate) => candidate.toLowerCase() !== authored)];
-}
-
-function stillImageFallbackPaths(base: string): string[] {
-  return ['webp', 'png', 'jpg', 'jpeg', 'gif', 'bmp'].map((extension) => `${base}.${extension}`);
-}
-
-/**
- * Local copy of `isVideoExtension` from `chart/bga-timeline.ts`. Pulled inline rather than imported so
- * `collection.ts` (the data-layer entry point) doesn't take a dependency on the play's BGA helpers; the patterns are
- * tiny and trivially kept in sync.
- */
-function isVideoExtensionPath(path: string): boolean {
-  return /\.(mpg|mpeg|mp4|m4v|avi|mov|wmv|webm|mkv)$/iu.test(path);
+  const found = resolveChartBGAKey(chartPath, assetPath, sourceLookup(source));
+  const entry = found === undefined ? undefined : source.files.get(found.key);
+  return found === undefined || entry === undefined ? undefined : { entry, path: found.path, key: found.key };
 }
 
 function basenameWithoutExtension(path: string): string {
