@@ -1,0 +1,72 @@
+/** A file the author picked, by its path inside the package. */
+export interface PickedFile {
+  path: string;
+  size: number;
+}
+
+/** What the Registry already holds for a path (`GET /v1/drafts/:id/uploads`). */
+export interface ExistingUpload {
+  id: string;
+  path: string;
+  expectedSize: number;
+  partCount: number;
+  state: 'open' | 'completed' | 'aborted';
+  expiresAt: string;
+  parts: { partNumber: number }[];
+}
+
+export type UploadStep =
+  | { kind: 'skip'; path: string; sessionId: string }
+  | { kind: 'resume'; path: string; sessionId: string; parts: number[] }
+  | { kind: 'new'; path: string };
+
+/**
+ * What to send for each picked file (docs/registry-spec.md section 3.2): nothing for a file the Registry already has
+ * at the same path and size, only the missing parts of an open upload that has not expired, and a new upload for
+ * anything else. Matching by path and size is what lets an author pick the same folder again after a reload.
+ */
+export function planUploads(
+  files: readonly PickedFile[],
+  existing: readonly ExistingUpload[],
+  now: number,
+): UploadStep[] {
+  const byPath = new Map(
+    existing.filter((upload) => upload.state !== 'aborted').map((upload) => [upload.path, upload]),
+  );
+  return files.map((file): UploadStep => {
+    const upload = byPath.get(file.path);
+    if (upload === undefined || upload.expectedSize !== file.size) return { kind: 'new', path: file.path };
+    if (upload.state === 'completed') return { kind: 'skip', path: file.path, sessionId: upload.id };
+    if (Date.parse(upload.expiresAt) <= now) return { kind: 'new', path: file.path };
+    const received = new Set(upload.parts.map((part) => part.partNumber));
+    const parts: number[] = [];
+    for (let number = 1; number <= upload.partCount; number += 1) if (!received.has(number)) parts.push(number);
+    return { kind: 'resume', path: file.path, sessionId: upload.id, parts };
+  });
+}
+
+/**
+ * The package path of a picked file: its folder-relative path for a folder pick or a drop, its name otherwise.
+ * Backslashes from other systems' archives become slashes; the Registry checks the rest (`checkPackagePath`).
+ */
+export function packagePathOf(name: string, relativePath: string | undefined): string {
+  const path = relativePath !== undefined && relativePath.length > 0 ? relativePath : name;
+  return path.replaceAll('\\', '/');
+}
+
+/** Archives the browser cannot open; ZIP is read in the page, these are refused with a message (section 3.2). */
+export const UNSUPPORTED_ARCHIVES = /\.(rar|7z|lzh|lha|tar|gz|tgz)$/i;
+
+/** Byte ranges of the parts to send of a file of `size` bytes in parts of `partSize`. */
+export function partRange(size: number, partSize: number, partNumber: number): { start: number; end: number } {
+  const start = (partNumber - 1) * partSize;
+  return { start, end: Math.min(size, start + partSize) };
+}
+
+/** How many bytes the given parts of a file hold, for the progress of a resumed upload. */
+export function bytesInParts(size: number, partSize: number, parts: readonly number[]): number {
+  return parts.reduce((sum, number) => {
+    const { start, end } = partRange(size, partSize, number);
+    return sum + end - start;
+  }, 0);
+}

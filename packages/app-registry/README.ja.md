@@ -35,7 +35,14 @@ scan です（仕様の §5.2）。
 - レポートは staging に保存し、`GET /v1/drafts/:id/scan-report` が draft の今の generation のレポートを返します。エラーがある draft は NEEDS_FIX に、それ以外は SCANNED に進みます。draft がすでに別の generation に進んでいれば、その scan は適用せずにキャンセルします。
 - `POST /v1/jobs/:id/cancel` と `/retry` で scan を止めたり、やり直したりできます。
 
-scan は今のところ Worker の中で動きます。LRX の譜面と ZIP の入力はまだ scan しません。Container と Workflows での変換、release、作者向けページは、実装順序（仕様の §12）の次の段階で追加します。
+作者向けのページです（仕様の §3.1）。共通のサービステーマを使い、サーバーで描画します。
+
+- `/` は、そのアカウントが作者として操作できる draft の一覧です。名義にする Publisher を選んで新しい draft を作れます（同じ一覧を `GET /v1/drafts` でも返します）。
+- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。scan の実行中は 5 秒ごとに再読み込みします。
+- スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
+- フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
+
+scan は今のところ Worker の中で動きます。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。Container と Workflows での変換、譜面の試遊、release は、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 
