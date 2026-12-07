@@ -1,6 +1,7 @@
 import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
+import { entryAllowed } from '../compilations/rules.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { contentOriginOf } from '../releases/publish.ts';
 import { releaseContentPath } from '../releases/stamp.ts';
@@ -39,6 +40,40 @@ interface ListedRow {
   publisher_id: string;
   publisher_kind: 'artist' | 'organization';
   publisher_name: string;
+  /** A Compilation entry's place and selected charts (JSON, `null`: all). */
+  position?: number;
+  selected_chart_ids_json?: string | null;
+}
+
+const isCompilation = (target: CatalogTarget) => target.kind === 'compilation' || target.kind === 'bemuse-compilation';
+
+const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest,
+  r.bemuse_prefix, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
+  p.display_name as publisher_name`;
+
+/**
+ * The entries of a Compilation's latest Edition it may list now, in the Edition's order (section 3.4): each the
+ * fixed Release, not the Distribution's latest, and only while it is published and permitted.
+ */
+async function compilationReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
+  const allowed = entryAllowed({
+    release: 'r',
+    compilationId: 'c.id',
+    visibility: 'c.visibility',
+    ownerPublisherId: 'c.owner_publisher_id',
+  });
+  const rows = await ctx.env.DB.prepare(
+    `select ${LISTED_COLUMNS}, e.position, e.selected_chart_ids_json
+     from compilations c join compilation_entries e on e.edition_id = c.current_edition_id
+       join releases r on r.id = e.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
+     where c.id = ? and c.state = 'published' and ${allowed}
+       ${target.kind === 'bemuse-compilation' ? 'and r.bemuse_prefix is not null' : ''}
+     order by e.position`,
+  )
+    .bind(target.id)
+    .all<ListedRow>();
+  return rows.results;
 }
 
 /**
@@ -47,6 +82,7 @@ interface ListedRow {
  * private Releases are never in a catalog.
  */
 async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
+  if (isCompilation(target)) return compilationReleases(ctx, target);
   const conditions = [LISTED_RELEASE, `p.status = 'active'`];
   const params: string[] = [];
   if (target.kind === 'track') {
@@ -58,8 +94,7 @@ async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promi
   }
   if (target.kind.startsWith('bemuse')) conditions.push('r.bemuse_prefix is not null');
   const rows = await ctx.env.DB.prepare(
-    `select r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.bemuse_prefix,
-       t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind, p.display_name as publisher_name
+    `select ${LISTED_COLUMNS}
      from distributions d join releases r on r.id = d.current_release_id join tracks t on t.id = d.track_id
        join publishers p on p.id = d.publisher_id
      where ${conditions.join(' and ')} order by r.published_at, r.id`,
@@ -72,6 +107,15 @@ async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promi
 /** The name a native catalog gives its target, or `undefined` when the target does not exist (or is suspended). */
 export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarget): Promise<string | undefined> {
   if (target.kind === 'bemuse') return 'Be-Music Registry';
+  if (isCompilation(target)) {
+    const compilation = await ctx.env.DB.prepare(
+      `select c.title as name from compilations c join publishers p on p.id = c.owner_publisher_id
+       where c.id = ? and c.state = 'published' and p.status = 'active'`,
+    )
+      .bind(target.id)
+      .first<{ name: string }>();
+    return compilation?.name;
+  }
   const row =
     target.kind === 'track'
       ? await ctx.env.DB.prepare('select title as name from tracks where id = ?')
@@ -93,19 +137,28 @@ export interface NativeSnapshot extends Omit<BMSLibraryCatalogV1, 'nextCursor'> 
   entries: CatalogEntry[];
 }
 
+const selectedChartIds = (row: ListedRow) =>
+  row.selected_chart_ids_json == null ? undefined : (JSON.parse(row.selected_chart_ids_json) as string[]);
+
+/**
+ * A native catalog snapshot (section 3.6). A Compilation's carries its Edition, whose number is the revision, and
+ * each entry's place and selected charts; another's revision is the catalog generation.
+ */
 function nativeSnapshot(
   ctx: CatalogContext,
   target: CatalogTarget,
   name: string,
-  generation: number,
+  revision: number,
   rows: ListedRow[],
+  editionId?: string,
 ): NativeSnapshot {
   const base = registryBase(ctx.env);
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    target: { type: target.kind as 'artist' | 'organization' | 'track', id: target.id, name },
-    revision: generation,
+    target: { type: target.kind as 'artist' | 'organization' | 'compilation' | 'track', id: target.id, name },
+    revision,
+    ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
     entries: rows.map((row) => ({
       trackId: row.track_id,
@@ -116,14 +169,17 @@ function nativeSnapshot(
       title: row.title,
       artist: row.artist,
       publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
+      ...(selectedChartIds(row) === undefined ? {} : { chartIds: selectedChartIds(row) }),
+      ...(row.position === undefined ? {} : { position: row.position }),
     })),
   };
 }
 
 /**
  * A Bemuse music server index (section 6.2): each Release's `bemuse-song.json`, with the Distribution as the stable
- * `id` and the Release's export as `path`. A song whose export cannot be read is left out rather than failing the
- * whole catalog.
+ * `id` and the Release's export as `path`. A Compilation entry that selects charts keeps only those (matched by
+ * MD5), and is left out if none of them is in the export. A song whose export cannot be read is left out rather than
+ * failing the whole catalog.
  */
 async function bemuseSnapshot(ctx: CatalogContext, rows: ListedRow[]) {
   const content = contentOriginOf(ctx.env) || registryBase(ctx.env);
@@ -131,10 +187,39 @@ async function bemuseSnapshot(ctx: CatalogContext, rows: ListedRow[]) {
   for (const row of rows) {
     const object = await ctx.env.ARTIFACTS?.get(`${row.bemuse_prefix}bemuse-song.json`);
     if (object === null || object === undefined) continue;
-    const song = (await object.json()) as Record<string, unknown>;
+    let song = (await object.json()) as Record<string, unknown>;
+    const selected = selectedChartIds(row);
+    if (selected !== undefined) {
+      const md5s = await selectedChartMD5s(ctx, row.release_id, selected);
+      const charts = ((song.charts ?? []) as { md5?: string }[]).filter((chart) => md5s.has(chart.md5 ?? ''));
+      if (charts.length === 0) continue;
+      song = { ...song, charts };
+    }
     songs.push({ ...song, id: row.distribution_id, path: `${content}${releaseContentPath(row.release_id)}bemuse/` });
   }
   return { songOfTheDayEnabled: false, songs };
+}
+
+/** The MD5s of the charts of a Release a Compilation entry selects. */
+async function selectedChartMD5s(ctx: CatalogContext, releaseId: string, chartIds: readonly string[]) {
+  const rows = await ctx.env.DB.prepare(
+    `select cr.md5 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+     where rc.release_id = ? and cr.chart_id in (select value from json_each(?))`,
+  )
+    .bind(releaseId, JSON.stringify(chartIds))
+    .all<{ md5: string }>();
+  return new Set(rows.results.map((row) => row.md5));
+}
+
+/** A Compilation's latest Edition: the revision its native catalog carries. */
+async function currentEdition(ctx: CatalogContext, compilationId: string) {
+  const row = await ctx.env.DB.prepare(
+    `select e.id, e.revision from compilations c join compilation_editions e on e.id = c.current_edition_id
+     where c.id = ?`,
+  )
+    .bind(compilationId)
+    .first<{ id: string; revision: number }>();
+  return row ?? undefined;
 }
 
 /** Builds a catalog generation and stores it in R2; `undefined` when the target does not exist. */
@@ -146,9 +231,13 @@ export async function buildCatalogSnapshot(
   const name = await catalogTargetName(ctx, target);
   if (name === undefined || ctx.env.ARTIFACTS === undefined) return undefined;
   const rows = await listedReleases(ctx, target);
-  const snapshot = target.kind.startsWith('bemuse')
-    ? await bemuseSnapshot(ctx, rows)
-    : nativeSnapshot(ctx, target, name, generation, rows);
+  let snapshot;
+  if (target.kind.startsWith('bemuse')) snapshot = await bemuseSnapshot(ctx, rows);
+  else if (target.kind === 'compilation') {
+    const edition = await currentEdition(ctx, target.id);
+    if (edition === undefined) return undefined;
+    snapshot = nativeSnapshot(ctx, target, name, edition.revision, rows, edition.id);
+  } else snapshot = nativeSnapshot(ctx, target, name, generation, rows);
   const key = catalogSnapshotKey(target, generation);
   await ctx.env.ARTIFACTS.put(key, JSON.stringify(snapshot), {
     httpMetadata: { contentType: 'application/json; charset=utf-8' },
@@ -208,19 +297,36 @@ export async function currentCatalog(
   return { generation: row.generation, key };
 }
 
-/** The catalogs a Release's publication change affects: its Publisher's and Track's, native and Bemuse. */
+/** A Compilation's catalogs, native and Bemuse. */
+export const catalogsOfCompilation = (compilationId: string): CatalogTarget[] => [
+  { kind: 'compilation', id: compilationId },
+  { kind: 'bemuse-compilation', id: compilationId },
+];
+
+/**
+ * The catalogs a Release's publication change affects: its Publisher's and Track's, native and Bemuse, and those of
+ * every Compilation whose latest Edition lists it.
+ */
 export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string): Promise<CatalogTarget[]> {
+  const compilations = await ctx.env.DB.prepare(
+    `select c.id from compilations c join compilation_entries e on e.edition_id = c.current_edition_id
+     where e.release_id = ? order by c.id`,
+  )
+    .bind(releaseId)
+    .all<{ id: string }>();
+  const listing = compilations.results.flatMap((row) => catalogsOfCompilation(row.id));
   const row = await ctx.env.DB.prepare(
     `select d.publisher_id, d.track_id, p.kind from releases r join distributions d on d.id = r.distribution_id
        join publishers p on p.id = d.publisher_id where r.id = ?`,
   )
     .bind(releaseId)
     .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'organization' }>();
-  if (row === null) return [];
+  if (row === null) return listing;
   return [
     { kind: row.kind, id: row.publisher_id },
     { kind: 'track', id: row.track_id },
     { kind: 'bemuse', id: '' },
     { kind: `bemuse-${row.kind}`, id: row.publisher_id },
+    ...listing,
   ];
 }

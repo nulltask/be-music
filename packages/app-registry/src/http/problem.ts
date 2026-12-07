@@ -36,6 +36,7 @@ export type ProblemCode =
   | 'artifact-missing'
   | 'invalid-manifest'
   | 'catalog-changed'
+  | 'entry-not-allowed'
   | 'internal';
 
 export interface ProblemIssue {
