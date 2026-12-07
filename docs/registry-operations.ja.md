@@ -13,10 +13,10 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
 2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
 3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
-4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
+4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
 5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
 6. スモークチェック（§2.3）を行います。
-7. Registry を `.github/workflows/deploy.yml` に加えます。Scoreboard と同じく、デプロイの前にマイグレーションを実行します。現時点では入っていないので、push してもデプロイされません。
+7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには Workers R2 Storage と Workers Containers の編集権限も付けます。Workflows に専用の権限はなく、Workers スクリプトの編集権限でデプロイします。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
 
 ## 2. デプロイ
 
@@ -133,7 +133,7 @@ Cloudflare はレート制限を拠点ごとに数えるので、制限はおお
 
 ### 6.4 シークレットが漏れた
 
-- **`SESSION_SECRET`**: `cf secret put` で新しい値を設定してデプロイします。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
+- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` で新しい値を設定します _（未検証）_。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
 - **OIDC や Accounts のシークレット**: Dashboard の手順に従います。Registry 側の変更は要りません。
 - **モデレーターのアカウント**: その `sub` を `MODERATOR_SUBS` から外し、`audit_events` で何をしたかを確認します。
 

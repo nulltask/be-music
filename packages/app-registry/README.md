@@ -105,7 +105,7 @@ Difficulty tables (specification sections 3.7 and 7):
 
 ## Setup
 
-Create the D1 databases (`cf d1 create registry`, `cf d1 create registry-preview`) and put their IDs in `REGISTRY_D1_PRODUCTION_ID` and `REGISTRY_D1_PREVIEW_ID` (`.env.cloudflare`). Create the R2 buckets `registry-staging`, `registry-artifacts` and their `-preview` counterparts, and set `SESSION_SECRET` with `cf secret put`. List the moderators' Account IDs in the secret `MODERATOR_SUBS` the same way. The Dashboard registers the `registry` OIDC client from `SERVICE_NAMES` (`scripts/cloudflare/env.ts`).
+Create the D1 databases (`cf d1 create --name registry --primary-location-hint apac`, and the same for `registry-preview`) and put their IDs in `REGISTRY_D1_PRODUCTION_ID` and `REGISTRY_D1_PREVIEW_ID` (`.env.cloudflare`). Create the R2 buckets `registry-staging`, `registry-artifacts` and their `-preview` counterparts, The Worker needs two secrets: `SESSION_SECRET`, and `MODERATOR_SUBS` with the moderators' Account IDs (comma-separated). A Worker that does not exist yet takes them from a file of `NAME=value` lines on its first deployment (`cf deploy --secrets-file <file>`); afterwards `cf workers secrets update <NAME> --worker <worker> --type secret_text --text <value>` changes one. The Dashboard registers the `registry` OIDC client from `SERVICE_NAMES` (`scripts/cloudflare/env.ts`).
 
 ## Local development
 
