@@ -1,0 +1,95 @@
+import { REGISTRY_LIMITS, type Rights } from '@be-music/registry-schema';
+import { desc, eq } from 'drizzle-orm';
+import * as v from 'valibot';
+import type { AppContext } from '../context.ts';
+import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
+
+/**
+ * The terms the Registry asks uploaders to accept, until the operator configures `TERMS_VERSION`. A declaration made
+ * under older terms is still recorded with the version it was made under; publishing asks for the current one.
+ */
+export const DEFAULT_TERMS_VERSION = 'draft-1';
+
+export const termsVersionOf = (c: AppContext) => c.env.TERMS_VERSION ?? DEFAULT_TERMS_VERSION;
+
+/** The uses a declaration grants, one tick each (docs/registry-spec.md section 10.1). */
+export const RIGHTS_USES = ['originalDownload', 'webPlayback', 'derivatives', 'bemuseDistribution'] as const;
+export type RightsUse = (typeof RIGHTS_USES)[number];
+
+const httpsURLSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(REGISTRY_LIMITS.url),
+  v.url(),
+  v.check((value) => value.startsWith('https://'), 'Use an https:// URL.'),
+);
+
+export const rightsDeclarationSchema = v.pipe(
+  v.strictObject({
+    role: v.picklist(RIGHTS_ROLES),
+    uses: v.strictObject(
+      Object.fromEntries(RIGHTS_USES.map((use) => [use, v.boolean()])) as Record<RightsUse, v.BooleanSchema<undefined>>,
+    ),
+    /** Where the main package of an add-on is distributed; required for an add-on chart author. */
+    sourceURL: v.optional(httpsURLSchema),
+    /** The terms version the uploader read; it must be the current one. */
+    termsVersion: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+  }),
+  v.forward(
+    v.check(
+      (input) => input.role !== 'addon-author' || input.sourceURL !== undefined,
+      'An add-on chart needs the URL of the main package.',
+    ),
+    ['sourceURL'],
+  ),
+);
+export type RightsDeclarationInput = v.InferOutput<typeof rightsDeclarationSchema>;
+
+export interface RightsDeclarationView {
+  id: string;
+  role: (typeof RIGHTS_ROLES)[number];
+  uses: Record<RightsUse, boolean>;
+  sourceURL: string | null;
+  termsVersion: string;
+  declaredBy: string;
+  publisherId: string;
+  declaredAt: string;
+}
+
+export type DeclarationRow = typeof rightsDeclarations.$inferSelect;
+
+export function declarationView(row: DeclarationRow): RightsDeclarationView {
+  return {
+    id: row.id,
+    role: row.role,
+    uses: JSON.parse(row.usesJSON) as Record<RightsUse, boolean>,
+    sourceURL: row.sourceURL,
+    termsVersion: row.termsVersion,
+    declaredBy: row.accountSub,
+    publisherId: row.publisherId,
+    declaredAt: new Date(row.declaredAt).toISOString(),
+  };
+}
+
+/**
+ * The uses a draft's rights settings need that the declaration does not grant: a draft may not ask for more than its
+ * uploader declared. An undeclared draft lacks every use its settings turn on.
+ */
+export function missingRightsUses(
+  declaration: Pick<RightsDeclarationView, 'uses'> | null,
+  rights: Partial<Pick<Rights, RightsUse>> | undefined,
+): RightsUse[] {
+  return RIGHTS_USES.filter((use) => rights?.[use] === true && declaration?.uses[use] !== true);
+}
+
+/** The draft's latest declaration, or null. Declarations are append-only: the latest one stands. */
+export async function latestRightsDeclaration(c: AppContext, draftId: string): Promise<RightsDeclarationView | null> {
+  const [row] = await c
+    .get('db')
+    .select()
+    .from(rightsDeclarations)
+    .where(eq(rightsDeclarations.draftId, draftId))
+    .orderBy(desc(rightsDeclarations.declaredAt), desc(rightsDeclarations.id))
+    .limit(1);
+  return row === undefined ? null : declarationView(row);
+}

@@ -14,6 +14,7 @@ export type ProblemCode =
   | 'slug-taken'
   | 'last-owner'
   | 'invitation-expired'
+  | 'terms-changed'
   | 'precondition-required'
   | 'generation-mismatch'
   | 'invalid-state'

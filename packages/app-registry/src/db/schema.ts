@@ -263,3 +263,33 @@ export const jobs = sqliteTable(
     check('jobs_state_check', sql`${table.state} in (${inList(JOB_STATES)})`),
   ],
 );
+
+/** Who an uploader says they are toward the work (docs/registry-spec.md section 10.1). */
+export const RIGHTS_ROLES = ['author', 'licensed-distributor', 'addon-author'] as const;
+
+/**
+ * An uploader's rights declaration for a draft, kept as a record of who declared what under which terms. Rows are
+ * never updated: a new declaration supersedes the older ones.
+ */
+export const rightsDeclarations = sqliteTable(
+  'rights_declarations',
+  {
+    id: text('id').primaryKey(),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => drafts.id),
+    publisherId: text('publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    accountSub: text('account_sub').notNull(),
+    role: text('role', { enum: RIGHTS_ROLES }).notNull(),
+    usesJSON: text('uses_json').notNull(),
+    sourceURL: text('source_url'),
+    termsVersion: text('terms_version').notNull(),
+    declaredAt: integer('declared_at').notNull(),
+  },
+  (table) => [
+    index('rights_declarations_draft_idx').on(table.draftId, table.declaredAt),
+    check('rights_declarations_role_check', sql`${table.role} in (${inList(RIGHTS_ROLES)})`),
+  ],
+);

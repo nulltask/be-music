@@ -24,6 +24,8 @@ Drafts and uploads (specification sections 5.1 and 8):
 - `PUT /v1/uploads/:id/parts/:number`, `POST /v1/uploads/:id/complete`, `DELETE /v1/uploads/:id`: parts of exactly 16 MiB (the last one shorter), sent in any order and again if lost. An upload lists the parts it has, so an interrupted one sends only the rest, and expires after 24 hours. Completing checks every part and the stored size.
 - `POST /v1/drafts/:id/inventory/commit` (with `If-Match`) fixes the files of the generation and queues its scan job. `GET /v1/jobs/:id` shows the job.
 
+- `POST` / `GET /v1/drafts/:id/rights-declarations`: the uploader's rights declaration (specification section 10.1): their role (author, licensed distributor or add-on chart author), each use they allow, and for an add-on the main package's URL. The Registry records the terms version, the Account, the Publisher and the time; a declaration under terms other than the current ones (`TERMS_VERSION`) is refused. The draft shows its latest declaration and the uses its rights settings turn on that nobody declared.
+
 The draft's states and the generation follow specification section 8. Drafts, uploads and jobs answer 404 to anyone who may not author under the Publisher.
 
 The scan (specification section 5.2):
