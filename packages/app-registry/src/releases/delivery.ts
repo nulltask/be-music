@@ -99,11 +99,13 @@ async function servableRelease(c: AppContext, releaseId: string): Promise<{ bemu
     throw new Problem(404, 'not-found', 'No such file.');
   }
   // Read on every request, never from a cache, so a takedown takes effect at once (section 9.2).
-  const row = await c.env.DB.prepare('select state, visibility, bemuse_prefix from releases where id = ?')
+  const row = await c.env.DB.prepare('select state, visibility, bemuse_prefix, held_at from releases where id = ?')
     .bind(releaseId)
-    .first<{ state: string; visibility: string; bemuse_prefix: string | null }>();
+    .first<{ state: string; visibility: string; bemuse_prefix: string | null; held_at: number | null }>();
   if (row === null || row.visibility === 'private') throw new Problem(404, 'not-found', 'No such file.');
-  if (row.state !== 'published') throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  if (row.state !== 'published' || row.held_at !== null) {
+    throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  }
   return { bemusePrefix: row.bemuse_prefix };
 }
 
