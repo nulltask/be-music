@@ -299,9 +299,9 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 
 One manifest describes one immutable Release. A Distribution is the delivery unit of one BMS, a Track the musical work, a Chart a logical chart, a Chart Revision one version of a chart file's bytes, and a Release a published version of a Distribution. In v1 a Distribution has exactly one Track; an archive holding several tracks is split at registration. An external add-on chart is a separate Distribution that can be attached to the same Track (after the approval in §3.4). The name BMS Package Manifest Specification is kept as the name of the file format. A user-facing collection of tracks is a Compilation, which is a different thing from this format.
 
-JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v1 reader MUST ignore unknown optional fields of 1.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/1.0.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions (the same `@valibot/to-json-schema` the Scoreboard uses; if it cannot emit Draft 2020-12, convert the output or decide the approach in an ADR), and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
+JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v1 reader MUST ignore unknown optional fields of 1.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/1.0.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly,, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
 
-The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. Name the package in an ADR, following the naming rules in [AGENTS.md](../AGENTS.md) and the existing prefixes (`chart-*`, `service-*`, `app-*`, `worker-*`).
+The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. The package is `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
 
 ### 4.2 Identifiers and hashes
 
@@ -989,8 +989,7 @@ Open questions (the coding agent settles them in the first ADRs):
 - Whether Accounts' (better-auth) cookies can use the `__Host-` prefix, and what to do if not.
 - How to scan original archives for malware (the scanner in the Container and keeping it updated).
 - The Registry-specific fields of an Artist, and how Accounts reports deleted and merged accounts (including guests).
-- The name and split of the shared packages holding the manifest, the validator and asset resolution.
-- How to get JSON Schema Draft 2020-12 from valibot.
+- Where asset resolution shared by the Container and the player lives; the manifest types, the validator and the digest are in `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
 - Whether the Container can run the player's rendering and meter to publish `presentation.loudness`; how to compute Bemuse's `replaygain`.
 - The Cloudflare plan and Container sizes and costs, the target Bemuse commit and every resolver / metadata field, compatibility and quality per codec, FFmpeg's build configuration, and the wording of the terms of use, privacy policy and rights declarations following §10.1, with a legal review.
 

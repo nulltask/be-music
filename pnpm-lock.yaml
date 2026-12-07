@@ -250,6 +250,9 @@ importers:
       '@be-music/player-ui-vue':
         specifier: workspace:*
         version: link:packages/player-ui-vue
+      '@be-music/registry-schema':
+        specifier: workspace:*
+        version: link:packages/registry-schema
       '@be-music/service-avatar':
         specifier: workspace:*
         version: link:packages/service-avatar
@@ -846,6 +849,18 @@ importers:
       vue:
         specifier: ^3.5.46
         version: 3.5.46(typescript@7.0.2)
+
+  packages/registry-schema:
+    dependencies:
+      '@be-music/shared-utils':
+        specifier: workspace:*
+        version: link:../shared-utils
+      '@valibot/to-json-schema':
+        specifier: ^1.8.0
+        version: 1.8.0(valibot@1.5.0(typescript@7.0.2))
+      valibot:
+        specifier: ^1.5.0
+        version: 1.5.0(typescript@7.0.2)
 
   packages/service-auth-client:
     dependencies:
