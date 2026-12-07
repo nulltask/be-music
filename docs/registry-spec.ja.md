@@ -33,7 +33,7 @@ MUST: 実装、DBマイグレーション、JSON Schema、テスト、Cloudflare
 | 外部URLの取得      | Player は `/__url-load-proxy`（`packages/worker-play/src/url-load-proxy.ts`）で CORS 非対応の Bemuse サーバ、`?music=`、難易度表を取得する                                                                                          | Registry は代理取得しない。Player の既存プロキシは変えない。§3.5・§6.4                                                                                                                                                                    |
 | 外部ソースの保存   | Bemuse サーバURL と難易度表URL は Options の設定ドキュメントにあり、アカウントで同期する（`packages/worker-play/src/player-settings.ts`）                                                                                           | 外部カタログURLも同じ設定ドキュメントに置く。Registry に別テーブルを作らない                                                                                                                                                              |
 | ラウドネス         | Player は自前の BS.1770 メーターで AUTO play のミックスを測る（[ADR 0045](./adr/0045-own-loudness-meter.ja.md)、[音量の正規化](./loudness-normalization.ja.md)）。ブラウザ専用                                                      | §5.3                                                                                                                                                                                                                                      |
-| アセット解決       | `resolveChartAsset` 等は `@be-music/player-browser` の collection 層、大文字小文字の索引は `@be-music/shared-utils`                                                                                                                 | Container と共有するため runtime-neutral なパッケージへ切り出す。§5.2                                                                                                                                                                     |
+| アセット解決       | `resolveChartAsset` 等は `@be-music/player-browser` の collection 層、大文字小文字の索引は `@be-music/shared-utils`                                                                                                                 | Container と共有できる `@be-music/chart-model`（`asset-resolution.ts`）へ切り出した。§5.2                                                                                                                                                 |
 | フォルダのドロップ | `@be-music/player-browser` の `dropEntries` が `webkitGetAsEntry()` を再帰走査する                                                                                                                                                  | 作者画面でも再利用する。§3.2                                                                                                                                                                                                              |
 
 ## 1. 目的とスコープ
@@ -535,7 +535,7 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 - BMS/BME/BML/PMS/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
 - 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。共通フォルダprefixを除く場合はパス参照を検証する。
 - BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`、Container では `node-file` アダプタ）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
-- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。現在の規則は `@be-music/player-browser` の collection 層（`resolveChartAsset`、`resolveChartAudioAssetCandidates` 等）と `@be-music/shared-utils` にある。ブラウザ層の関数は Container から呼べないため、DOM に依存しない部分を runtime-neutral なパッケージへ切り出し、Player と Container が同じ実装を使う（[AGENTS.md](../AGENTS.md) Layering rules。切り出したファイルは `runtimeNeutralSources` に加える）。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。
+- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。
 
 ### 5.3 メディア変換
 
@@ -978,7 +978,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 - Bemuse: [Bemuse 実装仕様](./bemuse-spec.ja.md)、`packages/app-play/src/bemuse-server.ts`、`packages/app-play/src/services/bemuse-*.ts`
 - 外部URLの取得と設定の同期: `packages/worker-play/src/url-load-proxy.ts`、`packages/worker-play/src/player-settings.ts`
 - ラウドネス: [音量の正規化](./loudness-normalization.ja.md)、[ADR 0045](./adr/0045-own-loudness-meter.ja.md)
-- アセット解決とドロップ: `packages/player-browser/src/collection/collection.ts`、`packages/shared-utils/src/core.ts`
+- アセット解決とドロップ: `packages/chart-model/src/asset-resolution.ts`、`packages/player-browser/src/collection/collection.ts`、`packages/shared-utils/src/core.ts`
 - 用語と命名: [用語集](./glossary.ja.md)、[AGENTS.md](../AGENTS.md)
 
 未確定事項（コーディングエージェントが最初のADRで確定）:
@@ -989,7 +989,6 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 - Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。
 - 原本アーカイブのマルウェア検査の方法（Container で動かす検査器と、その更新）。
 - Artist の Registry 固有項目の範囲と、Accounts でのアカウント削除・統合（guest を含む）の伝え方。
-- Container と Player が共有するアセット解決を置く場所。manifest の型・validator・digest は `@be-music/registry-schema` に置いた（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 - `presentation.loudness` を出すために Container で Player と同じ描画・メーターを動かせるか。Bemuse の `replaygain` の算出方法。
 - Cloudflare契約とContainerのサイズ/費用、Bemuse対象commitと実際のresolver/metadata全項目、codec別互換性と変換品質、FFmpeg のビルド構成、§10.1 に沿った利用規約・プライバシーポリシー・権利申告の文面と法務確認。
 
