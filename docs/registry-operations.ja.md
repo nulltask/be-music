@@ -13,7 +13,7 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
 2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
 3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
-4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。レートリミッターの namespace（プレビューは `2101`〜`2104`、本番は `1101`〜`1104`）がアカウント内で未使用である必要があります。
+4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
 5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
 6. スモークチェック（§2.3）を行います。
 7. Registry を `.github/workflows/deploy.yml` に加えます。Scoreboard と同じく、デプロイの前にマイグレーションを実行します。現時点では入っていないので、push してもデプロイされません。
@@ -96,12 +96,15 @@ flowchart LR
 | 公開（すべての種類）                 | Account ごとに毎分 10                | `PUBLISH_LIMITER`                          |
 | 報告                                 | Account またはアドレスごとに毎分 5   | `REPORT_LIMITER`                           |
 | 検索と譜面の解決                     | Account またはアドレスごとに毎分 120 | `SEARCH_LIMITER`                           |
-| 同時に進める準備                     | Publisher ごとに 1                   | `src/prepare/start.ts`                     |
+| 新しいドラフト                       | Account ごとに毎分 30                | `DRAFT_LIMITER`                            |
+| 新しいドラフト                       | Account ごとに 1 日 100              | `src/drafts/drafts.ts` の `DRAFT_QUOTA`    |
+| ジョブの再試行                       | Account ごとに毎分 10                | `RETRY_LIMITER`                            |
+| 同時に進める準備                     | Publisher ごとに 1（再試行を含む）   | `src/prepare/start.ts`                     |
 | ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                            | `UPLOAD_LIMITS`、`src/scan/analyze.ts`     |
 | 終わっていないアップロード           | 開始から 24 時間で中止               | `abortExpiredUploads`（毎時）              |
 | 変換 Container                       | 4 インスタンス                       | `cloudflare.config.ts` の `maxInstances`   |
 
-Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited`、断られた準備は `too-many-jobs` を返します。レート制限や Container 数の変更にはデプロイが必要です。
+Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。ドラフトは削除されないので、上限は開いているドラフトの数ではなく、直近 24 時間に Account が始めたドラフトの数で数えます。レート制限や Container 数の変更にはデプロイが必要です。
 
 ## 6. インシデント
 

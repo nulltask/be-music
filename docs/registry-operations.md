@@ -13,7 +13,7 @@ Do this once per environment, preview first.
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
-4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The rate limiter namespaces (`2101` to `2104` on preview, `1101` to `1104` in production) must be unused in the account.
+4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
 5. Deploy the Dashboard and the Scoreboard after the Registry. The Dashboard registers the `registry` OIDC client and binds nothing to the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
 6. Run the smoke checks (§2.3).
 7. Add the Registry to `.github/workflows/deploy.yml`: migrations before the deploy, as for the Scoreboard. It is not there yet, so pushes do not deploy it.
@@ -96,12 +96,15 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 | Publications (all kinds)          | 10 a minute per Account             | `PUBLISH_LIMITER`                          |
 | Reports                           | 5 a minute per Account or address   | `REPORT_LIMITER`                           |
 | Searches and chart resolution     | 120 a minute per Account or address | `SEARCH_LIMITER`                           |
-| Preparations at a time            | 1 per Publisher                     | `src/prepare/start.ts`                     |
+| New drafts                        | 30 a minute per Account             | `DRAFT_LIMITER`                            |
+| New drafts                        | 100 a day per Account               | `DRAFT_QUOTA` in `src/drafts/drafts.ts`    |
+| Job retries                       | 10 a minute per Account             | `RETRY_LIMITER`                            |
+| Preparations at a time            | 1 per Publisher, retries included   | `src/prepare/start.ts`                     |
 | Files, sizes and charts per draft | spec §9.3                           | `UPLOAD_LIMITS`, `src/scan/analyze.ts`     |
 | Unfinished uploads                | aborted 24 hours after they open    | `abortExpiredUploads`, hourly              |
 | Conversion Containers             | 4 instances                         | `maxInstances` in `cloudflare.config.ts`   |
 
-Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation answers `too-many-jobs`. Changing a rate limit or the Container count takes a deploy.
+Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. Drafts are never deleted, so the quota counts the drafts an Account started in the last 24 hours, not the drafts still open. Changing a rate limit or the Container count takes a deploy.
 
 ## 6. Incidents
 
