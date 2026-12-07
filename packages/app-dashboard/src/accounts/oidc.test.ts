@@ -46,12 +46,16 @@ beforeAll(async () => {
     BETTER_AUTH_SECRET: 'test-provider-secret-with-at-least-32-characters',
     OIDC_CLIENTS: JSON.stringify({ play: app.PUBLIC_ORIGIN, donate: 'https://support.another.net' }),
   };
+  stubAccounts(env);
+});
+/** Route the services' back-channel requests (discovery, token, keys) to Accounts running with `accounts`. */
+function stubAccounts(accounts: Env) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    if (new URL(request.url).origin !== env.AUTH_ORIGIN) throw new Error('Unexpected network request');
-    return worker.fetch(request, env);
+    if (new URL(request.url).origin !== accounts.AUTH_ORIGIN) throw new Error('Unexpected network request');
+    return worker.fetch(request, accounts);
   });
-});
+}
 afterAll(async () => {
   vi.unstubAllGlobals();
   await mf.dispose();
@@ -263,6 +267,53 @@ describe('Accounts OIDC across unrelated domains', () => {
       .bind('donate')
       .first<{ disabled: number }>();
     expect(row?.disabled).toBe(1);
+  });
+  test('issues a token for the Registry only when its audience is provisioned', async () => {
+    const registry: OIDCEnv = {
+      ...app,
+      PUBLIC_ORIGIN: 'https://registry.fourth.dev',
+      API_AUDIENCE: 'https://registry.fourth.dev',
+      OIDC_CLIENT_ID: 'registry',
+    };
+    const clients = JSON.stringify({ play: app.PUBLIC_ORIGIN, registry: registry.PUBLIC_ORIGIN });
+    const signIn = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      env,
+    );
+    const providerCookie = cookies(signIn);
+    async function authorize(config: OIDCEnv, accounts: Env) {
+      const start = (await handleAuth(new Request(`${config.PUBLIC_ORIGIN}/api/auth/sign-in`), config))!;
+      const answer = await worker.fetch(
+        new Request(start.headers.get('location')!, { headers: { cookie: providerCookie } }),
+        accounts,
+      );
+      return { start, callback: new URL(answer.headers.get('location')!) };
+    }
+
+    const without = await authorize(registry, { ...env, OIDC_CLIENTS: clients });
+    expect(without.callback.searchParams.get('error')).toBe('invalid_target');
+
+    const accounts = { ...env, OIDC_CLIENTS: clients, REGISTRY_API_AUDIENCE: registry.API_AUDIENCE };
+    const { start, callback } = await authorize(registry, accounts);
+    expect(callback.searchParams.get('error')).toBeNull();
+    stubAccounts(accounts);
+    const finish = (await handleAuth(new Request(callback, { headers: { cookie: cookies(start) } }), registry))!;
+    expect(finish.status, await finish.clone().text()).toBe(302);
+    const session = await readSession(
+      new Request(registry.PUBLIC_ORIGIN, { headers: { cookie: cookies(finish) } }),
+      registry,
+    );
+    const bearer = { headers: { authorization: `Bearer ${session!.accessToken}` } };
+    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v1/me`, bearer), registry))?.sub).toBeTruthy();
+    // The Scoreboard's audience does not accept the Registry's token.
+    expect(await verifyAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
+    // A client still gets a token for the Scoreboard's audience.
+    expect((await authorize(app, accounts)).callback.searchParams.get('error')).toBeNull();
+    stubAccounts(env);
   });
   test('moves the API resource to a changed audience', async () => {
     const next = { ...env, API_AUDIENCE: 'https://api.renamed.org' };
