@@ -1,6 +1,6 @@
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
-import { runQueuedScans } from './scan/run.ts';
+import { runPendingJobs } from './jobs/handlers.ts';
 
 export type { AppType } from './app.ts';
 
@@ -8,10 +8,10 @@ const app = createApp();
 
 export default {
   fetch: app.fetch,
-  /** The Cron Trigger (`cloudflare.config.ts`): scans that are queued or whose Worker stopped mid-scan. */
+  /** The Cron Trigger (`cloudflare.config.ts`): jobs that are queued or whose Worker stopped mid-job. */
   async scheduled(_controller, env, context) {
     context.waitUntil(
-      runQueuedScans({ env, now: Date.now, randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)) }),
+      runPendingJobs({ env, now: Date.now, randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)) }),
     );
   },
 } satisfies ExportedHandler<Env>;

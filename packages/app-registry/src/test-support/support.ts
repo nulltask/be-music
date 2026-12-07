@@ -17,11 +17,12 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
       script: 'export default {}',
       compatibilityDate: '2026-10-01',
       d1Databases: ['DB'],
-      r2Buckets: ['STAGING'],
+      r2Buckets: ['STAGING', 'ARTIFACTS'],
     }),
   );
   const DB = (await mf.getD1Database('DB')) as unknown as D1Database;
   const STAGING = (await mf.getR2Bucket('STAGING')) as unknown as R2Bucket;
+  const ARTIFACTS = (await mf.getR2Bucket('ARTIFACTS')) as unknown as R2Bucket;
   const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
   for (const file of files) {
     const text = await readFile(join(MIGRATIONS_DIR, file), 'utf8');
@@ -29,7 +30,7 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
       if (statement.trim().length > 0) await DB.prepare(statement).run();
     }
   }
-  return { env: { DB, STAGING }, dispose: () => mf.dispose() };
+  return { env: { DB, STAGING, ARTIFACTS, SESSION_SECRET: 'test-session-secret' }, dispose: () => mf.dispose() };
 }
 
 /**
@@ -88,7 +89,7 @@ export function createTestRegistry(env: Env) {
     const tasks = state.background.splice(0);
     for (const task of tasks) await task();
   };
-  /** The scan runner the scheduled sweep uses, on the test clock. */
+  /** The job runner the scheduled sweep uses, on the test clock. */
   const scanRunner = {
     env,
     now: () => (state.clock += 1000),

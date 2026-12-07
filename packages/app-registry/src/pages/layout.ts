@@ -30,10 +30,11 @@ export interface PageFrame {
 
 /**
  * The content security policy of the author pages: no inline script, the one client script from this origin, and
- * requests only back to the Registry.
+ * requests only back to the Registry. Forms post to the Registry; trying a draft redirects to `playOrigin`, which
+ * `form-action` must allow too.
  */
-export const PAGE_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+export const pageCSP = (playOrigin: string) =>
+  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
 export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
@@ -81,13 +82,13 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
   );
 }
 
-/** The response headers of a private author page. */
-export function pageHeaders(): Record<string, string> {
+/** The response headers of a private author page served at `requestURL`. */
+export function pageHeaders(requestURL: string): Record<string, string> {
   return {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'private, no-store',
     vary: 'cookie, accept-language',
-    'content-security-policy': PAGE_CSP,
+    'content-security-policy': pageCSP(new URL(serviceOrigins(new URL(requestURL).hostname).play).origin),
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'same-origin',
   };
