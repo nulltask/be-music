@@ -15,6 +15,9 @@ export type ProblemCode =
   | 'last-owner'
   | 'invitation-expired'
   | 'terms-changed'
+  | 'rights-undeclared'
+  | 'preview-expired'
+  | 'not-configured'
   | 'precondition-required'
   | 'generation-mismatch'
   | 'invalid-state'
@@ -42,6 +45,7 @@ const TITLES: Record<number, string> = {
   403: 'Forbidden',
   404: 'Not Found',
   409: 'Conflict',
+  410: 'Gone',
   411: 'Length Required',
   413: 'Content Too Large',
   415: 'Unsupported Media Type',

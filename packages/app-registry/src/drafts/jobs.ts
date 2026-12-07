@@ -2,6 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { auditIfChangedStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { jobs } from '../db/schema.ts';
+import { RUNNING_DRAFT_STATE } from '../jobs/runner.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { loadDraftFor } from './drafts.ts';
@@ -60,7 +61,6 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
   if (job.generation !== draft.generation) {
     throw new Problem(409, 'generation-mismatch', 'The draft changed since this job; start from the draft again.');
   }
-  if (job.kind !== 'scan') throw new Problem(409, 'invalid-state', 'Only scans can be retried yet.');
   const now = c.get('deps').now();
   const [queued] = await c.env.DB.batch([
     c.env.DB.prepare(
@@ -76,9 +76,9 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
       detail: { draftId: draft.id, kind: job.kind },
     }),
     c.env.DB.prepare(
-      `update drafts set state = 'SCANNING', updated_at = ?3
+      `update drafts set state = ?4, updated_at = ?3
        where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED') and changes() > 0`,
-    ).bind(draft.id, job.generation, now),
+    ).bind(draft.id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
   ]);
   if (queued!.meta.changes === 0) throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
@@ -90,23 +90,20 @@ export async function loadScanReport(
   actor: Actor,
   draftId: string,
 ): Promise<{ job: JobView; report: ScanReport }> {
-  const { draft } = await loadDraftFor(c, actor, draftId);
+  await loadDraftFor(c, actor, draftId);
+  // Committing new files always queues a newer scan, and editing the settings keeps the files: the latest scan
+  // describes the current files whatever the generation, but only once it succeeded.
   const [job] = await c
     .get('db')
     .select()
     .from(jobs)
-    .where(
-      and(
-        eq(jobs.draftId, draftId),
-        eq(jobs.generation, draft.generation),
-        eq(jobs.kind, 'scan'),
-        eq(jobs.state, 'succeeded'),
-      ),
-    )
-    .orderBy(desc(jobs.updatedAt), desc(jobs.id))
+    .where(and(eq(jobs.draftId, draftId), eq(jobs.kind, 'scan')))
+    .orderBy(desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
-  if (job === undefined || job.reportKey === null) throw notFound('A scan report of this generation');
+  if (job === undefined || job.state !== 'succeeded' || job.reportKey === null) {
+    throw notFound('A scan report of the current files');
+  }
   const object = await c.env.STAGING?.get(job.reportKey);
-  if (object === undefined || object === null) throw notFound('A scan report of this generation');
+  if (object === undefined || object === null) throw notFound('A scan report of the current files');
   return { job: jobView(job), report: (await object.json()) as ScanReport };
 }

@@ -15,7 +15,9 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, listRightsDeclarations, rightsDeclarationSchema } from '../drafts/rights.ts';
-import { runScan } from '../scan/run.ts';
+import { runQueuedJob } from '../jobs/handlers.ts';
+import { createPreview } from '../prepare/preview.ts';
+import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import {
   abortUploadSession,
   completeUploadSession,
@@ -91,7 +93,7 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       // Start the scan now rather than at the next scheduled sweep; the sweep takes over if this one stops.
       const deps = c.get('deps');
       deps.runInBackground(c, () =>
-        runScan({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, committed.job.id),
+        runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, committed.job.id),
       );
       return { status: 202, body: committed };
     });
@@ -111,6 +113,28 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       status: 201,
       body: await declareRights(c, actor, draftId, input),
     }));
+  });
+
+  v1.post('/drafts/:id/prepare', async (c) => {
+    const actor = await requireAccount(c);
+    const draftId = uuidParam(c, 'id');
+    const generation = requireIfMatch(c.req.header('if-match'));
+    return runIdempotent(c, actor, 'draft.prepare', { draftId, generation }, async () => {
+      const job = await startPrepare(c, actor, draftId, generation);
+      const deps = c.get('deps');
+      deps.runInBackground(c, () => runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, job.id));
+      return { status: 202, body: job };
+    });
+  });
+
+  v1.get('/drafts/:id/prepared', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await loadPrepared(c, actor, uuidParam(c, 'id')));
+  });
+
+  v1.post('/drafts/:id/previews', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await createPreview(c, actor, uuidParam(c, 'id')), 201);
   });
 
   v1.get('/drafts/:id/scan-report', async (c) => {

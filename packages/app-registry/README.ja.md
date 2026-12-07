@@ -32,17 +32,23 @@ scan です（仕様の §5.2）。
 
 - inventory の確定は、応答を返した直後に scan を始めます。1 分ごとの Cron Trigger が、待ちの scan と、Worker が途中で止まった scan（lease は 10 分）を拾います。3 回失敗した scan は失敗として終えます。
 - scan はすべてのファイルを staging から読み、SHA-256 をサーバーで計算します。各譜面を `@be-music/chart-parser` で解析し、MD5、譜面 fingerprint、エンコーディング、モード、特徴を求めます。譜面の音声、BGA、画像は、プレイヤーと同じ `@be-music/chart-model` の規則で解決します（`src/scan/analyze.ts`）。
-- レポートは staging に保存し、`GET /v1/drafts/:id/scan-report` が draft の今の generation のレポートを返します。エラーがある draft は NEEDS_FIX に、それ以外は SCANNED に進みます。draft がすでに別の generation に進んでいれば、その scan は適用せずにキャンセルします。
-- `POST /v1/jobs/:id/cancel` と `/retry` で scan を止めたり、やり直したりできます。
+- レポートは staging に保存し、`GET /v1/drafts/:id/scan-report` は最新の scan のレポートを返します。設定を編集してもファイルは変わらないため、このレポートはそのまま有効です。エラーがある draft は NEEDS_FIX に、それ以外は SCANNED に進みます。draft がすでに別の generation に進んでいれば、その scan は適用せずにキャンセルします。
+- `POST /v1/jobs/:id/cancel` と `/retry` で scan や準備を止めたり、やり直したりできます。
+
+準備と試遊（仕様の §3.3、§4、§5）:
+
+- `POST /v1/drafts/:id/prepare`（`If-Match` と `Idempotency-Key` が必要）は、SCANNED または READY の draft の準備をキューに入れます。権利設定で有効にした用途はすべて宣言済みで、ブラウザでのプレイが有効になっている必要があります。scan と同じく、レスポンスの直後に実行し、Cron の巡回でも拾います。
+- 準備では、すべてのファイルを SHA-256 をキーに artifacts バケット（`blobs/<sha256>`）へコピーします。R2 が書き込み時にハッシュを検証します。そのうえで manifest v1（`@be-music/registry-schema`）を書きます。profile は 1 つで、元のファイルを配布できるなら `native-original`、そうでなければ `native-web` です。`native-web` は、変換が実装されるまで元の素材をそのまま渡します（`passthrough-1`）。音声ファイルが揃わない譜面は manifest に記述しますが、profile には含めません。draft は READY になり、`GET /v1/drafts/:id/prepared` が manifest と概要を返します。
+- `POST /v1/drafts/:id/previews` は非公開のプレビューを返します。`SESSION_SECRET` で署名した 1 時間有効の manifest URL と、それを開く Be-Music Play の URL です。`/preview/:token/manifest.json` と `/preview/:token/files/:sha256` は、リンクを持つ人なら誰にでも、manifest とそこに載ったファイルをキャッシュさせずに返します。draft が変わると 410 を返します。
 
 作者向けのページです（仕様の §3.1）。共通のサービステーマを使い、サーバーで描画します。
 
 - `/` は、そのアカウントが作者として操作できる draft の一覧です。名義にする Publisher を選んで新しい draft を作れます（同じ一覧を `GET /v1/drafts` でも返します）。
-- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。scan の実行中は 5 秒ごとに再読み込みします。
+- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。準備の状態も表示します。scan や準備の実行中は 5 秒ごとに再読み込みします。「Be-Music Play で試す」ボタンは、そのたびに新しいプレビューを開きます。
 - スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
 - フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
 
-scan は今のところ Worker の中で動きます。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。Container と Workflows での変換、譜面の試遊、release は、実装順序（仕様の §12）の次の段階で追加します。
+scan と準備は今のところ Worker の中で動き、準備ではまだ変換しません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。Container と Workflows での変換、Bemuse への書き出し、release は、実装順序（仕様の §12）の次の段階で追加します。
 
 ## 準備
 

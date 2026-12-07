@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { PAGE_CSP } from './layout.ts';
+import { pageCSP } from './layout.ts';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -41,7 +41,7 @@ describe('author pages', () => {
   test('ask a visitor to sign in and a guest to keep their account', async () => {
     const signedOut = await registry.request('/', { headers: { 'accept-language': 'ja' } });
     expect(signedOut.status).toBe(200);
-    expect(signedOut.headers.get('content-security-policy')).toBe(PAGE_CSP);
+    expect(signedOut.headers.get('content-security-policy')).toBe(pageCSP('https://play.be-music.app'));
     expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
     const page = await signedOut.text();
     expect(page).toContain('<html lang="ja"');
@@ -175,6 +175,62 @@ describe('author pages', () => {
     expect(page).not.toContain('http-equiv="refresh"');
     expect(page).toContain('Scanned');
     expect(page).toContain('Sounds the chart uses are missing.');
+  });
+
+  test('prepare a draft and open it in Be-Music Play', async () => {
+    const publisherId = await registry.artistOf('page-ivy');
+    const draft = (await (
+      await registry.request('/v1/drafts', { method: 'POST', as: 'page-ivy', key: key(), json: { publisherId } })
+    ).json()) as { id: string };
+    for (const [path, text] of Object.entries({ 'a.bms': '#TITLE Ivy\n#WAV01 k.wav\n#00111:01', 'k.wav': 'RIFF' })) {
+      const bytes = new TextEncoder().encode(text);
+      const session = (await (
+        await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+          method: 'POST',
+          as: 'page-ivy',
+          key: key(),
+          json: { path, size: bytes.length },
+        })
+      ).json()) as { id: string };
+      await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+        method: 'PUT',
+        as: 'page-ivy',
+        headers: { 'content-length': String(bytes.length) },
+        body: bytes,
+      });
+      await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-ivy', key: key() });
+    }
+    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as: 'page-ivy',
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    await registry.runBackground();
+    const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
+    expect(await pageOf()).toContain('Declare the rights, with playing in the browser turned on, to prepare.');
+    const generation = () =>
+      registry
+        .request(`/v1/drafts/${draft.id}`, { as: 'page-ivy' })
+        .then(async (response) => ((await response.json()) as { generation: number }).generation);
+    await post(`/drafts/${draft.id}/rights`, 'page-ivy', {
+      generation: String(await generation()),
+      termsVersion: DEFAULT_TERMS_VERSION,
+      role: 'author',
+      uses: ['webPlayback'],
+      agree: '1',
+    });
+    expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
+    const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
+    expect(prepared.status).toBe(303);
+    expect(await pageOf()).toContain('http-equiv="refresh"');
+    await registry.runBackground();
+    const ready = await pageOf();
+    expect(ready).toContain('1 playable chart, 2 files.');
+    const tried = await post(`/drafts/${draft.id}/try`, 'page-ivy', {});
+    expect(tried.status).toBe(303);
+    const release = new URL(tried.headers.get('location')!).searchParams.get('release')!;
+    expect((await registry.request(new URL(release).pathname)).status).toBe(200);
   });
 
   test('serve the client script, cached for good under its hash', async () => {

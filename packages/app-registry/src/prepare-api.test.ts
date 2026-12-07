@@ -1,0 +1,158 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
+import type { Env } from './env.ts';
+import { PREVIEW_TTL_MS } from './prepare/preview.ts';
+import { blobKey } from './prepare/run.ts';
+import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { sha256Hex } from '@be-music/shared-utils/hash';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let keyCounter = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const json = async (response: Response) => (await response.json()) as Record<string, any>;
+const key = () => `prepare-key-${(keyCounter += 1)}`;
+const CHART = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#00111:01\n#00118:01';
+const uses = { originalDownload: false, webPlayback: true, derivatives: false, bemuseDistribution: false };
+
+/** A scanned draft of `as` with a chart and its sound, its generation and its ID. */
+async function scannedDraft(as: string) {
+  const publisherId = await registry.artistOf(as);
+  const draft = await json(
+    await registry.request('/v1/drafts', {
+      method: 'POST',
+      as,
+      key: key(),
+      json: { publisherId, config: { rights: uses } },
+    }),
+  );
+  for (const [path, text] of Object.entries({ 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' })) {
+    const bytes = new TextEncoder().encode(text);
+    const session = await json(
+      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path, size: bytes.length },
+      }),
+    );
+    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+  }
+  await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    method: 'POST',
+    as,
+    key: key(),
+    headers: { 'if-match': '"1"' },
+  });
+  await registry.runBackground();
+  const scanned = await json(await registry.request(`/v1/drafts/${draft.id}`, { as }));
+  expect(scanned.state).toBe('SCANNED');
+  return { id: draft.id as string, generation: scanned.generation as number };
+}
+
+const declare = (as: string, id: string) =>
+  registry.request(`/v1/drafts/${id}/rights-declarations`, {
+    method: 'POST',
+    as,
+    key: key(),
+    json: { role: 'author', uses, termsVersion: DEFAULT_TERMS_VERSION },
+  });
+
+const prepare = (as: string, id: string, generation: number) =>
+  registry.request(`/v1/drafts/${id}/prepare`, {
+    method: 'POST',
+    as,
+    key: key(),
+    headers: { 'if-match': `"${generation}"` },
+  });
+
+describe('prepare', () => {
+  test('needs the rights declared first', async () => {
+    const { id, generation } = await scannedDraft('prep-ann');
+    const refused = await prepare('prep-ann', id, generation);
+    expect(refused.status).toBe(409);
+    expect((await json(refused)).code).toBe('rights-undeclared');
+  });
+
+  test('stores the blobs, writes a valid manifest and makes the draft READY', async () => {
+    const { id, generation } = await scannedDraft('prep-ben');
+    await declare('prep-ben', id);
+    const started = await prepare('prep-ben', id, generation);
+    expect(started.status).toBe(202);
+    expect(await json(started)).toMatchObject({ kind: 'prepare', state: 'queued' });
+    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('PREPARING');
+    await registry.runBackground();
+    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('READY');
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'prep-ben' }));
+    expect(manifest).toMatchObject({
+      schemaVersion: '1.0.0',
+      issuer: 'https://registry.localhost',
+      publisher: { name: 'PREP-BEN' },
+      track: { title: 'Song', artist: 'Ann' },
+      profiles: [{ id: 'native-web' }],
+    });
+    expect(summary).toMatchObject({ profiles: ['native-web'], charts: 1, blobs: 2, excludedCharts: [] });
+    expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
+  });
+
+  test('serves a preview to whoever holds the link, until the draft changes', async () => {
+    const { id, generation } = await scannedDraft('prep-cid');
+    await declare('prep-cid', id);
+    await prepare('prep-cid', id, generation);
+    await registry.runBackground();
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-cid' }));
+    expect(preview.playURL).toMatch(/^https:\/\/play\./);
+    expect(new URL(preview.playURL).searchParams.get('release')).toBe(preview.manifestURL);
+    const path = new URL(preview.manifestURL).pathname;
+    const manifest = await registry.request(path);
+    expect(manifest.headers.get('access-control-allow-origin')).toBe('*');
+    expect(manifest.headers.get('cache-control')).toBe('private, no-store');
+    const body = await json(manifest);
+    const chart = body.sourceFiles.find((file: { path: string }) => file.path === 'song/a.bms');
+    const file = await registry.request(path.replace('manifest.json', chart.url));
+    expect(file.headers.get('content-type')).toBe('text/plain');
+    expect(await file.text()).toBe(CHART);
+    // A blob the manifest does not deliver is not served, even if stored.
+    expect((await registry.request(path.replace('manifest.json', `files/${'0'.repeat(64)}`))).status).toBe(404);
+    // A forged token is refused.
+    expect((await registry.request(path.replace(/\.[^./]+\/manifest/, `.${'A'.repeat(43)}/manifest`))).status).toBe(
+      404,
+    );
+
+    await registry.request(`/v1/drafts/${id}`, {
+      method: 'PATCH',
+      as: 'prep-cid',
+      headers: { 'if-match': `"${generation}"` },
+      json: { track: { title: 'Changed' } },
+    });
+    expect((await registry.request(path)).status).toBe(410);
+  });
+
+  test('expires a preview link', async () => {
+    const { id, generation } = await scannedDraft('prep-dee');
+    await declare('prep-dee', id);
+    await prepare('prep-dee', id, generation);
+    await registry.runBackground();
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-dee' }));
+    registry.state.clock += PREVIEW_TTL_MS + 1;
+    const expired = await registry.request(new URL(preview.manifestURL).pathname);
+    expect(expired.status).toBe(410);
+    expect(expired.headers.get('content-type')).toBe('application/problem+json');
+  });
+});

@@ -32,17 +32,23 @@ The scan (specification section 5.2):
 
 - The commit starts the scan right after its response; a Cron Trigger every minute picks up queued scans and those whose Worker stopped (a 10-minute lease), and fails a scan after 3 attempts.
 - The scan reads every file from staging and computes its SHA-256 on the server. It parses each chart with `@be-music/chart-parser` and computes its MD5, chart fingerprint, encoding, mode and features. It resolves the chart's sounds, BGA and images with the player's rules from `@be-music/chart-model` (`src/scan/analyze.ts`).
-- The report goes to staging. `GET /v1/drafts/:id/scan-report` returns it for the draft's current generation. A draft with errors goes to NEEDS_FIX, otherwise to SCANNED. A scan of a generation the draft has left is cancelled, not applied.
-- `POST /v1/jobs/:id/cancel` and `/retry` stop a scan or run it again.
+- The report goes to staging. `GET /v1/drafts/:id/scan-report` returns the latest scan's, which still describes the files after the settings are edited. A draft with errors goes to NEEDS_FIX, otherwise to SCANNED. A scan of a generation the draft has left is cancelled, not applied.
+- `POST /v1/jobs/:id/cancel` and `/retry` stop a scan or a preparation, or run it again.
+
+Preparing and trying (specification sections 3.3, 4 and 5):
+
+- `POST /v1/drafts/:id/prepare` (with `If-Match` and an `Idempotency-Key`) queues the preparation of a SCANNED or READY draft. Its rights settings must all be declared, and browser playback must be on. It runs like the scan: right after the response, then on the Cron sweep.
+- The preparation copies every file into the artifacts bucket under its SHA-256 (`blobs/<sha256>`); R2 checks the hash on the way in. It writes a manifest v1 (`@be-music/registry-schema`) with one profile: `native-original` when the originals may be distributed, otherwise `native-web`, which passes the original assets through (`passthrough-1`) until conversion exists. A chart whose sounds did not all resolve is described but left out of the profile. The draft becomes READY, and `GET /v1/drafts/:id/prepared` returns the manifest and a summary.
+- `POST /v1/drafts/:id/previews` returns a private preview: a manifest URL signed with `SESSION_SECRET` that expires after an hour, and a Be-Music Play URL that opens it. `/preview/:token/manifest.json` and `/preview/:token/files/:sha256` serve the manifest and the files it lists to anyone who holds the link, without caching, and stop (410) once the draft changes.
 
 The author pages (specification section 3.1), rendered on the server with the shared service theme:
 
 - `/` lists the drafts the Account may author and starts a new one under a chosen Publisher (`GET /v1/drafts` gives the same list).
-- `/drafts/:id` shows a draft: its upload, the scan's status and results (charts, mode, BPM, encoding, MD5 and issues), its information and its rights. It reloads itself every 5 seconds while a scan runs.
+- `/drafts/:id` shows a draft: its upload, the scan's status and results (charts, mode, BPM, encoding, MD5 and issues), its information, its rights and its preparation. It reloads itself every 5 seconds while a scan or preparation runs. Its "Try in Be-Music Play" button opens a fresh preview.
 - The upload is the only script (`client/`, bundled into `src/pages/client.generated.ts` by `build:client`). It takes files, a folder or a drop, and opens a ZIP in the page. It sends each file in parts with retries, can pause, and resumes from what the Registry already holds: after a reload the author picks the same files again, and only the missing parts are sent.
 - The forms post back to the page's own paths and run the same operations as the API, with the same Origin check. The rights form sets the draft's rights to exactly the uses it declares.
 
-The scan runs in the Worker for now. LRX charts are not scanned yet, and a ZIP over 512 MiB must be extracted first. Conversion in Containers and Workflows, trying a chart and releases come in the next steps of the implementation order (specification section 12).
+The scan runs in the Worker for now. LRX charts are not scanned yet, and a ZIP over 512 MiB must be extracted first. So does the preparation, which converts nothing yet. Conversion in Containers and Workflows, the Bemuse export and releases come in the next steps of the implementation order (specification section 12).
 
 ## Setup
 

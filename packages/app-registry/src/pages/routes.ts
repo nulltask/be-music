@@ -19,7 +19,9 @@ import { listDraftUploads } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
 import { ensureArtist } from '../publishers/artists.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
-import { runScan } from '../scan/run.ts';
+import { runQueuedJob } from '../jobs/handlers.ts';
+import { createPreview } from '../prepare/preview.ts';
+import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import { draftBody, draftPageRefreshes, draftsBody, signInBody, type DraftPageInput } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
@@ -69,7 +71,7 @@ async function frameFor(c: AppContext, actor: Actor | null, extra: Partial<PageF
 }
 
 const page = (c: AppContext, frame: PageFrame, title: string, body: Parameters<typeof renderPage>[2], status = 200) =>
-  c.body(renderPage(frame, title, body), status as 200, pageHeaders());
+  c.body(renderPage(frame, title, body), status as 200, pageHeaders(frame.requestURL));
 
 const seeOther = (c: AppContext, location: string) => c.redirect(location, 303);
 
@@ -119,6 +121,12 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
 }
 
+/** Runs a queued job after the response, as the scheduled sweep would. */
+function runJobLater(c: AppContext, jobId: string) {
+  const deps = c.get('deps');
+  deps.runInBackground(c, () => runQueuedJob({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, jobId));
+}
+
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
  * post to the same paths the pages live under and call the same operations as the API, with its checks.
@@ -163,13 +171,19 @@ export function createPages() {
     const { actor } = author;
     const { draft, publisher } = await loadDraftFor(c, actor, idParam(c));
     const view = await draftView(c, draft, publisher);
-    const [uploads, job, report] = await Promise.all([
+    const [uploads, job, report, prepared] = await Promise.all([
       listDraftUploads(c, actor, draft.id),
       view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
       loadScanReport(c, actor, draft.id).then(
         ({ report }) => report,
         () => null,
       ),
+      view.state === 'READY'
+        ? loadPrepared(c, actor, draft.id).then(
+            ({ summary }) => summary,
+            () => null,
+          )
+        : null,
     ]);
     const notice = c.req.query('notice');
     const input: DraftPageInput = {
@@ -177,6 +191,7 @@ export function createPages() {
       uploads,
       job,
       report,
+      prepared,
       ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
     };
     const frame = await frameFor(c, actor, {
@@ -234,6 +249,25 @@ export function createPages() {
     });
   });
 
+  pages.post('/drafts/:id/prepare', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    return draftForm(c, draftId, async () => {
+      const job = await startPrepare(c, author.actor, draftId, generationOf(form));
+      runJobLater(c, job.id);
+    });
+  });
+
+  // A fresh link each time: the page never holds one that could expire while it is open.
+  pages.post('/drafts/:id/try', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const preview = await createPreview(c, author.actor, idParam(c));
+    return seeOther(c, preview.playURL);
+  });
+
   pages.post('/jobs/:id/cancel', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -245,8 +279,7 @@ export function createPages() {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const job = await retryJob(c, author.actor, idParam(c));
-    const deps = c.get('deps');
-    deps.runInBackground(c, () => runScan({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, job.id));
+    runJobLater(c, job.id);
     return seeOther(c, `/drafts/${job.draftId}`);
   });
 
