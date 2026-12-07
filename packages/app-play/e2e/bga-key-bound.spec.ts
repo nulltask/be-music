@@ -260,52 +260,74 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
       'SWBGA video play',
     );
     await expect.poll(() => correctPixels(player, 'base')).toBe(true);
-    // Only the BGA is captured: a full-page capture can take longer than the clip's half-second red frame.
+    // The BGA is read in the page every frame: a capture can take longer than the clip's half-second red frame (a
+    // Canvas skin on a software renderer takes about a second), so polling screenshots can miss it.
     const bounds = bgaBounds.get(player)!;
-    const clip = {
-      x: bounds[0]!,
-      y: bounds[1]!,
-      width: bounds[2]! - bounds[0]! + 1,
-      height: bounds[3]! - bounds[1]! + 1,
-    };
-    const colors = async () =>
-      player.page.evaluate(
-        async ({ base64, size }) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${base64}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.width;
-          canvas.height = image.height;
-          const context = canvas.getContext('2d')!;
-          context.drawImage(image, 0, 0);
-          return [
-            [98, 98],
-            [112, 112],
-            [160, 160],
-          ].map(([x, y]) => {
-            const sx = Math.floor((x! / 256) * size.width);
-            const sy = Math.floor((y! / 256) * size.height);
-            const [r, g, b] = context.getImageData(sx, sy, 1, 1).data;
-            if (Math.abs(r! - 21) < 4 && Math.abs(g! - 79) < 4 && Math.abs(b! - 227) < 4) return 'blue';
-            if (r! > 150 && r! > g! * 2 && r! > b! * 2) return 'red';
-            if (g! > 150 && g! > r! * 2 && g! > b! * 1.5) return 'green';
-            return 'other';
-          });
-        },
-        { base64: (await player.page.screenshot({ clip })).toString('base64'), size: clip },
-      );
+    await player.page.evaluate((bounds) => {
+      // The native family draws the BGA on its own element's canvas, the others on the stage.
+      const find = (root: Document | ShadowRoot): HTMLCanvasElement | undefined => {
+        const bga = root.querySelector('be-music-bga');
+        if (bga) return (bga.shadowRoot ?? bga).querySelector('canvas') ?? undefined;
+        for (const element of root.querySelectorAll('*'))
+          if (element.shadowRoot) {
+            const found = find(element.shadowRoot);
+            if (found) return found;
+          }
+        return undefined;
+      };
+      const stage = find(document) ?? document.querySelector<HTMLCanvasElement>('#stage canvas')!;
+      const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const samples: string[] = [];
+      const sample = (): void => {
+        const rect = stage.getBoundingClientRect();
+        const scale = stage.width / rect.width;
+        const colors = [98, 112, 160].map((at) => {
+          const x = (bounds[0]! + (at / 256) * (bounds[2]! - bounds[0]! + 1) - rect.left) * scale;
+          const y = (bounds[1]! + (at / 256) * (bounds[3]! - bounds[1]! + 1) - rect.top) * scale;
+          probe.drawImage(stage, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
+          const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+          if (Math.abs(r! - 21) < 4 && Math.abs(g! - 79) < 4 && Math.abs(b! - 227) < 4) return 'blue';
+          if (r! > 150 && r! > g! * 2 && r! > b! * 2) return 'red';
+          if (g! > 150 && g! > r! * 2 && g! > b! * 1.5) return 'green';
+          return 'other';
+        });
+        const seen = colors.join(',');
+        if (samples.at(-1) !== seen) samples.push(seen);
+        requestAnimationFrame(sample);
+      };
+      (window as { bgaSamples?: string[] }).bgaSamples = samples;
+      requestAnimationFrame(sample);
+    }, bounds);
+    // The distinct colour sets the BGA has shown since the last call, in order.
+    const shown = async (): Promise<string[]> =>
+      player.page.evaluate(() => (window as { bgaSamples?: string[] }).bgaSamples!.splice(0));
+    const latest = async (): Promise<string | undefined> =>
+      player.page.evaluate(() => (window as { bgaSamples?: string[] }).bgaSamples!.at(-1));
+    await expect.poll(latest).toBe('blue,blue,blue');
     for (let attempt = 0; attempt < 2; attempt++) {
+      await shown();
       await player.page.keyboard.down('z');
+      const sequence: string[] = [];
       try {
-        await expect.poll(colors, { timeout: 3000, intervals: [25] }).toEqual(['blue', 'red', 'blue']);
-        await expect.poll(colors, { timeout: 3000, intervals: [25] }).toEqual(['blue', 'green', 'blue']);
-        await expect.poll(colors, { timeout: 4000, intervals: [25] }).toEqual(['green', 'green', 'green']);
+        // The crop restarts red, turns green with the clip, then the full-source frame follows.
+        await expect
+          .poll(
+            async () => {
+              sequence.push(...(await shown()));
+              return sequence.at(-1);
+            },
+            { timeout: 6000, intervals: [100] },
+          )
+          .toBe('green,green,green');
         await player.page.screenshot({ path: info.outputPath(`video-${attempt}.png`) });
       } finally {
         await player.page.keyboard.up('z');
       }
-      await expect.poll(colors, { timeout: 3000, intervals: [25] }).toEqual(['blue', 'blue', 'blue']);
+      const phases = ['blue,red,blue', 'blue,green,blue', 'green,green,green'];
+      let next = 0;
+      for (const seen of sequence) if (seen === phases[next]) next++;
+      expect(phases.slice(0, next), sequence.join(' > ')).toEqual(phases);
+      await expect.poll(latest, { timeout: 3000 }).toBe('blue,blue,blue');
     }
   });
 }
