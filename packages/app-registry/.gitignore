@@ -1,0 +1,6 @@
+# cf / Wrangler build output, generated types and local state
+.cloudflare/
+.wrangler/
+dist/
+# Local secrets for `cf dev` (never committed)
+.dev.vars
