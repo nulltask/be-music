@@ -7,6 +7,8 @@ import {
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
+  previewRegistryAccessApplication,
+  previewRegistryAccessPaths,
 } from './access.ts';
 
 describe('parseAllowedEmails', () => {
@@ -58,6 +60,19 @@ describe('preview user content Access configuration', () => {
     const app = previewContentAccessApplication('usercontent.preview.example.com', 'policy');
     expect(app.domain).toBe('usercontent.preview.example.com');
     expect(app.destinations).toEqual([{ type: 'public', uri: 'usercontent.preview.example.com' }]);
+    expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
+  });
+
+  it('opens only the paths of the Registry the player reads across origins', () => {
+    const host = 'registry.preview.example.com';
+    expect(previewRegistryAccessPaths(host)).toEqual([`${host}/v1/*`, `${host}/preview/*`]);
+    const app = previewRegistryAccessApplication(host, 'policy');
+    expect(app.domain).toBe(`${host}/v1/*`);
+    expect(app.destinations).toEqual([
+      { type: 'public', uri: `${host}/v1/*` },
+      { type: 'public', uri: `${host}/preview/*` },
+    ]);
+    expect(app.destinations.some((destination) => destination.uri === host)).toBe(false);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });
