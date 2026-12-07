@@ -12,6 +12,8 @@ import {
   type DraftView,
 } from '../drafts/drafts.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
+import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
+import { runScan } from '../scan/run.ts';
 import {
   abortUploadSession,
   completeUploadSession,
@@ -77,10 +79,21 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
-    return runIdempotent(c, actor, 'draft.inventory.commit', { generation }, async () => ({
-      status: 202,
-      body: await commitInventory(c, actor, draftId, generation),
-    }));
+    const response = await runIdempotent(c, actor, 'draft.inventory.commit', { generation }, async () => {
+      const committed = await commitInventory(c, actor, draftId, generation);
+      // Start the scan now rather than at the next scheduled sweep; the sweep takes over if this one stops.
+      const deps = c.get('deps');
+      deps.runInBackground(c, () =>
+        runScan({ env: c.env, now: deps.now, randomBytes: deps.randomBytes }, committed.job.id),
+      );
+      return { status: 202, body: committed };
+    });
+    return response;
+  });
+
+  v1.get('/drafts/:id/scan-report', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await loadScanReport(c, actor, uuidParam(c, 'id')));
   });
 
   v1.get('/uploads/:id', async (c) => {
@@ -113,5 +126,15 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
   v1.get('/jobs/:id', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await loadJob(c, actor, uuidParam(c, 'id')));
+  });
+
+  v1.post('/jobs/:id/cancel', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await cancelJob(c, actor, uuidParam(c, 'id')));
+  });
+
+  v1.post('/jobs/:id/retry', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await retryJob(c, actor, uuidParam(c, 'id')));
   });
 }

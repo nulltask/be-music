@@ -423,6 +423,15 @@ importers:
 
   packages/app-registry:
     dependencies:
+      '@be-music/chart-model':
+        specifier: workspace:*
+        version: link:../chart-model
+      '@be-music/chart-parser':
+        specifier: workspace:*
+        version: link:../chart-parser
+      '@be-music/chart-source':
+        specifier: workspace:*
+        version: link:../chart-source
       '@be-music/registry-schema':
         specifier: workspace:*
         version: link:../registry-schema
