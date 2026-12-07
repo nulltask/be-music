@@ -236,7 +236,13 @@ ${tableTSV(draft.entries)}</textarea>
  */
 export function tablePublicBody(
   locale: Locale,
-  input: { table: TableView; levelOrder: readonly string[]; entries: readonly Omit<StoredTableEntry, 'releaseId'>[] },
+  input: {
+    table: TableView;
+    levelOrder: readonly string[];
+    entries: readonly Omit<StoredTableEntry, 'releaseId'>[];
+    /** `https://play…/library/add?type=table&id=…` (section 3.7). */
+    followURL: string;
+  },
 ): TemplateResult {
   const t = tableText(locale);
   const { table } = input;
@@ -247,6 +253,7 @@ export function tablePublicBody(
       <p class="text-muted-foreground text-sm">${table.owner.name} · ${t.charts(input.entries.length)}</p>
       <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
       <p class="text-muted-foreground text-sm">${t.addLead}</p>
+      <p><a class="btn no-underline" href=${input.followURL}>${compilationText(locale).follow}</a></p>
     </div>
     ${levels.map((level) => {
       const charts = input.entries.filter((entry) => entry.level === level);

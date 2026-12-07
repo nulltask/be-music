@@ -54,7 +54,13 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
     const body = renderPage(
       frame,
       table.name,
-      tablePublicBody(frame.locale, { table, levelOrder: header.level_order ?? [], entries }),
+      tablePublicBody(frame.locale, {
+        table,
+        levelOrder: header.level_order ?? [],
+        entries,
+        followURL: new URL(`/library/add?type=table&id=${table.id}`, serviceOrigins(new URL(c.req.url).hostname).play)
+          .href,
+      }),
     );
     return c.body(body, 200, {
       ...PUBLIC_HEADERS,
