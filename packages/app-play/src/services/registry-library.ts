@@ -1,0 +1,171 @@
+// The player's Library of Be-Music Registry subscriptions (docs/registry-spec.md §3.5). Subscriptions live in the
+// Registry with the Account; the player reaches them through the Scoreboard on its own origin
+// (`/api/v0/library/subscriptions`), which forwards each call with the signed-in Account. A subscription names a
+// public catalog (BMS Library Catalog v1) the player pages through; each entry is a release manifest the library loads
+// as it loads `?release=` (`registry-releases.ts`): the charts now, every other file when a play opens it.
+import { validateBMSLibraryCatalog, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
+import type { Fetch } from './bemuse-fetch.ts';
+
+export const SUBSCRIPTION_TYPES = ['artist', 'organization', 'compilation', 'track'] as const;
+export type SubscriptionType = (typeof SUBSCRIPTION_TYPES)[number];
+
+/** A subscription as the Scoreboard passes it on from the Registry. */
+export interface LibrarySubscription {
+  type: SubscriptionType;
+  id: string;
+  name: string | null;
+  catalogURL: string;
+  subscribedAt: string;
+}
+
+/** Where the player keeps the Account's subscriptions: the Scoreboard API on this origin. */
+export const LIBRARY_SUBSCRIPTIONS_PATH = '/api/v0/library/subscriptions';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** What an add link asks for: `/library/add?type=…&id=…` (§3.5). */
+export interface LibraryAddRequest {
+  type: SubscriptionType;
+  id: string;
+}
+
+/** The add request of a page URL, or `undefined` when the page is not `/library/add` with a valid target. */
+export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined {
+  const url = new URL(href);
+  if (url.pathname !== '/library/add') return undefined;
+  const type = url.searchParams.get('type') ?? '';
+  const id = url.searchParams.get('id') ?? '';
+  if (!(SUBSCRIPTION_TYPES as readonly string[]).includes(type) || !UUID.test(id)) return undefined;
+  return { type: type as SubscriptionType, id };
+}
+
+/** The add link of a target, as the Registry's public pages write it. */
+export const libraryAddPath = (request: LibraryAddRequest) => `/library/add?type=${request.type}&id=${request.id}`;
+
+/** Why the subscriptions could not be read or changed: signed out, a guest, unknown target, or anything else. */
+export type LibraryFailure = 'sign-in-required' | 'account-required' | 'not-found' | 'unavailable';
+
+export type LibraryAnswer<T> = { ok: true; value: T } | { ok: false; failure: LibraryFailure };
+
+function failureOf(status: number): LibraryFailure {
+  if (status === 401) return 'sign-in-required';
+  if (status === 403) return 'account-required';
+  if (status === 404) return 'not-found';
+  return 'unavailable';
+}
+
+async function call<T>(
+  doFetch: Fetch,
+  path: string,
+  method: string,
+  read: (response: Response) => Promise<T>,
+): Promise<LibraryAnswer<T>> {
+  try {
+    // Absolute, so a fetch that is not the browser's (a test's, a worker's) reads it the same way.
+    const url = new URL(path, globalThis.location?.href ?? 'http://localhost/').href;
+    const response = await doFetch(url, { method, credentials: 'same-origin' });
+    if (!response.ok) return { ok: false, failure: failureOf(response.status) };
+    return { ok: true, value: await read(response) };
+  } catch {
+    return { ok: false, failure: 'unavailable' };
+  }
+}
+
+/** The Account's subscriptions, oldest first. */
+export function fetchSubscriptions(doFetch: Fetch = fetch): Promise<LibraryAnswer<LibrarySubscription[]>> {
+  return call(doFetch, LIBRARY_SUBSCRIPTIONS_PATH, 'GET', async (response) => {
+    const body = (await response.json()) as { items?: LibrarySubscription[] };
+    return Array.isArray(body.items) ? body.items : [];
+  });
+}
+
+/** Subscribes; subscribing again is harmless and returns the same subscription. */
+export function putSubscription(
+  request: LibraryAddRequest,
+  doFetch: Fetch = fetch,
+): Promise<LibraryAnswer<LibrarySubscription>> {
+  return call(
+    doFetch,
+    `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`,
+    'PUT',
+    async (response) => (await response.json()) as LibrarySubscription,
+  );
+}
+
+/** Unsubscribes. History, records and charts reached through other subscriptions stay. */
+export function deleteSubscription(request: LibraryAddRequest, doFetch: Fetch = fetch): Promise<LibraryAnswer<null>> {
+  return call(doFetch, `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`, 'DELETE', async () => null);
+}
+
+/** The native catalog URL of a target on the Registry at `registryOrigin`. */
+export const catalogURLOf = (registryOrigin: string, request: LibraryAddRequest) =>
+  new URL(`/v1/catalogs/${request.type}/${request.id}`, registryOrigin).href;
+
+/** Pages fetched at most per catalog: 200 entries a page, so up to 10,000 entries. */
+const MAX_CATALOG_PAGES = 50;
+
+async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal): Promise<BMSLibraryCatalogV1 | 409> {
+  const response = await doFetch(url, { credentials: 'omit', ...(signal === undefined ? {} : { signal }) });
+  if (response.status === 409) return 409;
+  if (!response.ok) throw new Error(`catalog ${url}: HTTP ${response.status}`);
+  const result = validateBMSLibraryCatalog(await response.json());
+  if (!result.ok) throw new Error(`catalog ${url}: ${result.issues[0]?.message ?? 'invalid'}`);
+  return result.catalog;
+}
+
+/**
+ * Every entry of a catalog, page by page (§3.6). The pages of one walk come from one snapshot; when the snapshot
+ * changes midway (409), the walk starts again from the first page, once. An error leaves the caller's earlier entries
+ * as they are: it throws rather than answering a partial list.
+ */
+export async function readCatalog(
+  catalogURL: string,
+  doFetch: Fetch = fetch,
+  signal?: AbortSignal,
+): Promise<{ target: BMSLibraryCatalogV1['target']; revision: number; entries: CatalogEntry[] }> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const entries: CatalogEntry[] = [];
+    let url: string | undefined = catalogURL;
+    let first: BMSLibraryCatalogV1 | undefined;
+    let restarted = false;
+    for (let page = 0; url !== undefined; page += 1) {
+      if (page >= MAX_CATALOG_PAGES) throw new Error(`catalog ${catalogURL}: too many pages`);
+      const result = await catalogPage(url, doFetch, signal);
+      if (result === 409) {
+        restarted = true;
+        break;
+      }
+      first ??= result;
+      entries.push(...result.entries);
+      url =
+        result.nextCursor === undefined ? undefined : `${catalogURL}?cursor=${encodeURIComponent(result.nextCursor)}`;
+    }
+    if (!restarted && first !== undefined) return { target: first.target, revision: first.revision, entries };
+  }
+  throw new Error(`catalog ${catalogURL}: changed while it was read`);
+}
+
+/** One release the library loads, and the subscriptions that list it (shown as badges and filters, §3.5). */
+export interface LibraryRelease {
+  entry: CatalogEntry;
+  via: string[];
+}
+
+/**
+ * The releases of every catalog, each once: the same release reached through several subscriptions is loaded once
+ * and remembers all of them (§3.5). Different releases of one track stay apart: a Compilation's fixed release and the
+ * Artist's latest are both listed.
+ */
+export function libraryReleases(
+  catalogs: readonly { name: string; entries: readonly CatalogEntry[] }[],
+): LibraryRelease[] {
+  const byRelease = new Map<string, LibraryRelease>();
+  for (const catalog of catalogs) {
+    for (const entry of catalog.entries) {
+      const known = byRelease.get(entry.releaseId);
+      if (known === undefined) byRelease.set(entry.releaseId, { entry, via: [catalog.name] });
+      else if (!known.via.includes(catalog.name)) known.via.push(catalog.name);
+    }
+  }
+  return [...byRelease.values()];
+}
