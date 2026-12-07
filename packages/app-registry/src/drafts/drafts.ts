@@ -169,9 +169,13 @@ export async function createDraft(
   return draftView(c, row, publisher);
 }
 
-/** The generation `If-Match` names; a draft edit without one is 428. */
+/**
+ * The generation `If-Match` names; a draft edit without one is 428. The weak form (`W/"3"`) names the same
+ * generation: a proxy that compresses the response weakens the ETag on its way to the client, which sends it back as
+ * it arrived.
+ */
 export function requireIfMatch(header: string | undefined): number {
-  const match = header === undefined ? null : /^"(\d{1,15})"$/.exec(header.trim());
+  const match = header === undefined ? null : /^(?:W\/)?"(\d{1,15})"$/.exec(header.trim());
   if (match === null) {
     throw new Problem(428, 'precondition-required', 'Send If-Match with the draft ETag you edited.');
   }
