@@ -32,6 +32,8 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
   プレイの非表示、コース、そのランキングと自分の順位。コースとルールセットごとのベスト（トロフィーのベストを含む）を持ちます。
 - `GET /api/v0/openapi.json`: OpenAPI 3.1 のドキュメント。ルートの valibot スキーマ（`src/api/schemas.ts`）から生成します。リファレンスページは `/api-reference` です。コピーを [`openapi.json`](./openapi.json) としてコミットしており、古くなるとテストが失敗します。API を変えたら `vp test run -u` で更新してください。
 
+- `GET /api/v0/library/subscriptions` と `PUT`/`DELETE /api/v0/library/subscriptions/:type/:id`: サインイン中の Account の Be-Music Registry のサブスクリプション。`REGISTRY` service binding を通じて Registry の `RegistryLibrary` エントリポイントに渡します。サインインしていなければ 401、ゲストなら 403、binding がなければ 503 を返します。
+
 - `scoreboard.be-music.app` のルートのページ: 新着スコアとコースのプレイ（トップ）、スコア、譜面のランキング、作品、コース、
   コースのプレイ、プレイヤー。
 
