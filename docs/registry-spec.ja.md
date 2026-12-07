@@ -983,7 +983,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 
 未確定事項（コーディングエージェントが最初のADRで確定）:
 
-- Dashboard が Registry の要約を取得する方法。Registry は Accounts（Dashboard Worker）へ Service Binding を持つため、Dashboard から Registry への binding は相互依存になる（[ADR 0009](./adr/0009-accounts-profiles.ja.md) はこの種の循環を避けた）。ブラウザから Registry の要約 API を呼ぶ方式と比べて決める。
+- Dashboard が Registry の要約を取得する方法。Registry は Accounts（Dashboard Worker）へ Service Binding を持つため、Dashboard から Registry への binding は相互依存になる（[ADR 0009](./adr/0009-accounts-profiles.ja.md) はこの種の循環を避けた）。ブラウザから Registry の要約 API を呼ぶ方式と比べて決める。決定: ブラウザから呼ぶ（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。
 - 外部の譜面の chart fingerprint を Scoreboard から引く方法（API か Service Binding か）。
 - 難易度表の `header.json`・`data.json` の項目のうち、beatoraja と主要な難易度表が使う範囲。
 - Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。
