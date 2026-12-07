@@ -87,5 +87,6 @@ describe('Difficulty table pages', () => {
     expect(table).toContain('<meta name="bmstable" content="header.json"');
     expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));
     expect(table).toContain('Outside');
+    expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
   });
 });

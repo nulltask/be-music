@@ -38,6 +38,8 @@ export function mountTableRoutes(v1: Hono<AppEnv>): void {
   });
 
   v1.get('/tables/:id', async (c) => {
+    // Another origin reads it without credentials (Be-Music Play's add link), so it sees only what anyone may.
+    c.header('access-control-allow-origin', '*');
     return privateJSON(c, await loadTable(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
