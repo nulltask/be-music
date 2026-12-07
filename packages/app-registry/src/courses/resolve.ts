@@ -52,6 +52,28 @@ function stageHashes(stage: CourseDraftStage): ChartHash[] {
   ];
 }
 
+/**
+ * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's listed charts know, then,
+ * for the rest, those the Scoreboard's file-hash aliases know. A hash neither knows is absent.
+ */
+export async function resolveChartHashes(env: Env, hashes: readonly ChartHash[]): Promise<Map<string, Set<string>>> {
+  const known = await registryFingerprints(env, hashes);
+  const missing = [...new Map(hashes.map((hash) => [chartHashKey(hash), hash])).values()].filter(
+    (hash) => !known.has(chartHashKey(hash)),
+  );
+  if (missing.length > 0 && env.SCOREBOARD !== undefined) {
+    try {
+      const answers = await env.SCOREBOARD.chartFingerprints(missing);
+      for (const [key, fingerprints] of Object.entries(answers)) {
+        if (fingerprints.length > 0) known.set(key, new Set(fingerprints));
+      }
+    } catch {
+      // The Scoreboard is unavailable: the hashes only it knows stay unresolved.
+    }
+  }
+  return known;
+}
+
 export interface StageResolution {
   stages: (PublishedCourseStage | undefined)[];
   /** One message per stage that could not be published, by its 1-based number. */
@@ -67,19 +89,7 @@ export async function resolveStageFingerprints(
   env: Env,
   stages: readonly CourseDraftStage[],
 ): Promise<StageResolution> {
-  const hashes = stages.flatMap(stageHashes);
-  const known = await registryFingerprints(env, hashes);
-  const missing = hashes.filter((hash) => !known.has(chartHashKey(hash)));
-  if (missing.length > 0 && env.SCOREBOARD !== undefined) {
-    try {
-      const answers = await env.SCOREBOARD.chartFingerprints(missing);
-      for (const [key, fingerprints] of Object.entries(answers)) {
-        if (fingerprints.length > 0) known.set(key, new Set(fingerprints));
-      }
-    } catch {
-      // The Scoreboard is unavailable: the stages only it knows stay unresolved, and publishing says so.
-    }
-  }
+  const known = await resolveChartHashes(env, stages.flatMap(stageHashes));
   const resolved: (PublishedCourseStage | undefined)[] = [];
   const issues: string[] = [];
   for (const [index, stage] of stages.entries()) {

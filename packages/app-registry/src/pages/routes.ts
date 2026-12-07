@@ -27,6 +27,7 @@ import { listCompilationGrants } from '../compilations/grants.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
+import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import { draftBody, draftPageRefreshes, draftsBody, type DraftPageInput } from './draft-pages.ts';
 import { pageText } from './text.ts';
@@ -256,6 +257,7 @@ export function createPages() {
 
   mountCompilationPages(pages);
   mountCoursePages(pages);
+  mountTablePages(pages);
   return pages;
 }
 

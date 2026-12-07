@@ -14,6 +14,7 @@ import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
+import { tableText } from './table-text.ts';
 import { pageText, type PageText } from './text.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -71,6 +72,7 @@ export function draftsBody(
       <p class="flex gap-4 text-sm">
         <a href="/compilations">${compilationText(locale).compilations} →</a>
         <a href="/courses">${courseText(locale).courses} →</a>
+        <a href="/tables">${tableText(locale).tables} →</a>
       </p>
     </div>
     ${section(
