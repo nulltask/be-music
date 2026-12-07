@@ -67,7 +67,7 @@ import {
 } from '../loading-overlay.ts';
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
-import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -1027,9 +1027,9 @@ export class LibraryService {
       }
       // Reuse parse keys only for songs whose index entry still describes the same files.
       const unchanged = new Set<string>();
-      const before = new Map(index?.songs.map(({ folder, track }) => [folder, JSON.stringify(track)]));
+      const before = new Map(index?.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
       for (const { folder, track, paths } of server.indexedSongs) {
-        if (before.get(folder) === JSON.stringify(track)) {
+        if (before.get(folder) === bemuseTrackVersionJSON(track)) {
           for (const path of paths) unchanged.add(`${folder}/${path}`);
         }
       }

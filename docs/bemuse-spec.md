@@ -50,7 +50,9 @@ What the index says about a song beyond its charts goes onto the parsed charts (
 | `eyecatch_image_url`                          | Shown while the song loads                                                                      | The chart's `#STAGEFILE` when it has none                                                                                         |
 | `back_image_url`                              | Shown behind the play                                                                           | The chart's `#BACKBMP` when it has none                                                                                           |
 | `replaygain`                                  | Sound volume `10^((gain + 4) / 20)`, `-12.2 dB` when missing or not `"<n> dB"`                  | The same gain, multiplied into the chart's `#VOLWAV` gain (kept inside `0 < n < 200`); Options → "Bemuse ReplayGain" turns it off |
-| `preview_start`                               | Not used by the player (used when the preview file is made)                                     | Not used                                                                                                                          |
+| `preview_start`                               | Not used by the player (used when the preview file is made)                                     | Kept with the song (`indexMetadata`), not used                                                                                    |
+
+The song's `readme` and `chart_names` are kept with it (`indexMetadata`), and each chart's `noteCount`, `bpm`, `duration`, `keys`, `scratch` and `bga` with the chart (`indexInfo`); Be-Music reads those facts from the chart itself and shows none of them yet. They are left out of a song's version (`bemuseTrackVersionJSON`), so keeping them never fetches a song again.
 
 A song may serve neither the files its chart's BGA names nor a video, so none of the chart's BGA loads. The built-in skins then show SOUND ONLY in the monitor instead of a black square. An LR2 skin still reads the chart's BGA declaration for its HAS_BGA op (170).
 
@@ -112,21 +114,21 @@ Extraction formula:
 
 ### parser (bemuse -> `@be-music/chart-source`)
 
-- [ ] Accept `index.json` (`MusicServerIndex`) and enumerate `songs[]`
-- [ ] Keep `songs[].id` / `songs[].path` and normalize `/` at the end of `path`
-- [ ] Resolve music file URL/path from `song.path` + `charts[].file`
-- [ ] `bemuse-song.json` Accept single input
-- [ ] `?server=<url>` resolves by auto-completion when `index.json` is omitted.
-- [ ] Resolve `?server=<url/to/bemuse-song.json>` as single-song server
+- [x] Accept `index.json` (`MusicServerIndex`) and enumerate `songs[]` (web player)
+- [x] Keep `songs[].id` / `songs[].path` and normalize `/` at the end of `path` (web player)
+- [x] Resolve music file URL/path from `song.path` + `charts[].file` (web player)
+- [x] `bemuse-song.json` Accept single input (web player)
+- [x] `?server=<url>` resolves by auto-completion when `index.json` is omitted. (web player)
+- [x] Resolve `?server=<url/to/bemuse-song.json>` as single-song server (web player)
 - [x] Resolve `undefined/null/string` in `bemusepack_url` according to rules. (web player)
-- [ ] Solved by decomposing `bemusepack_url` string into `assetsBase` and `metadataFilename`
-- [ ] Read `assets/metadata.json` and refer to `files[].name` case-insensitively
-- [ ] Verify `BEMUSEPACK` / `metadataLength` of `*.bemuse`
-- [ ] Extract payload range with `ref = [index,start,end]`
-- [ ] Invalid reference (outside index range, `start > end`, out of payload range) is treated as an error.
-- [ ] Retains extended items of `SongMetadata` (`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`)
-- [ ] Retains additional information of `charts[]` (`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`)
-- [ ] Delegate the obtained music score string to the existing `parseBMS` / `parseBmson`
+- [x] Solved by decomposing `bemusepack_url` string into `assetsBase` and `metadataFilename` (web player)
+- [x] Read `assets/metadata.json` and refer to `files[].name` case-insensitively (web player)
+- [x] Verify `BEMUSEPACK` / `metadataLength` of `*.bemuse` (web player)
+- [x] Extract payload range with `ref = [index,start,end]` (web player)
+- [x] Invalid reference (outside index range, `start > end`, out of payload range) is treated as an error. (web player)
+- [x] Retains extended items of `SongMetadata` (`replaygain`, `preview_start`, `preview_url`, `video_url`, `video_offset`, `readme`, `chart_names`) (web player)
+- [x] Retains additional information of `charts[]` (`md5`, `noteCount`, `bpm`, `duration`, `keys`, `scratch`, `bga`) (web player)
+- [x] Delegate the obtained music score string to the existing `parseBMS` / `parseBmson` (web player)
 
 ### chart-writer (`@be-music/chart-source` -> bemuse assets)
 
