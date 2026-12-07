@@ -32,11 +32,12 @@ import {
   updateOrganization,
 } from '../publishers/organizations.ts';
 import { DEFAULT_PAGE_SIZE, parseSearchQuery } from '../publishers/publishers.ts';
+import { mountDraftRoutes } from './v1-drafts.ts';
 
 const memberPatchSchema = v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) });
 
 /** A path ID: Registry IDs are UUID v7, an Account's is its OIDC `sub` (at most 255 visible characters). */
-function uuidParam(c: AppContext, name: string): string {
+export function uuidParam(c: AppContext, name: string): string {
   const value = c.req.param(name) ?? '';
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) {
     throw new Problem(404, 'not-found', 'No such resource.');
@@ -51,7 +52,7 @@ function accountParam(c: AppContext): string {
 }
 
 /** Private answers: they depend on who asks, so no shared cache keeps them. */
-function privateJSON(c: AppContext, body: unknown, status: 200 | 201 = 200): Response {
+export function privateJSON(c: AppContext, body: unknown, status: 200 | 201 = 200): Response {
   c.header('cache-control', 'private, no-store');
   return c.json(body, status);
 }
@@ -136,6 +137,8 @@ export function createV1API() {
     const { token } = await readJSONBody(c.req.raw, invitationAcceptSchema);
     return privateJSON(c, await acceptInvitation(c, actor, uuidParam(c, 'id'), token));
   });
+
+  mountDraftRoutes(v1);
 
   return v1;
 }

@@ -1,0 +1,177 @@
+import { rightsSchema, REGISTRY_LIMITS } from '@be-music/registry-schema';
+import { and, desc, eq } from 'drizzle-orm';
+import * as v from 'valibot';
+import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { toStatement } from '../d1.ts';
+import { newId, type Actor, type AppContext } from '../context.ts';
+import { drafts, jobs, type DraftState } from '../db/schema.ts';
+import { hasControlCharacter } from '../http/body.ts';
+import { notFound, Problem } from '../http/problem.ts';
+import type { PublisherView } from '../publishers/publishers.ts';
+import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
+
+const shortTextSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(REGISTRY_LIMITS.shortText),
+  v.check((value) => !hasControlCharacter(value), 'No control characters.'),
+);
+
+/** What the author sets on a draft before the scan fills in the rest: the track's names and the rights granted. */
+export const draftConfigSchema = v.strictObject({
+  track: v.optional(
+    v.strictObject({
+      title: v.optional(shortTextSchema),
+      artist: v.optional(shortTextSchema),
+      genre: v.optional(shortTextSchema),
+    }),
+  ),
+  rights: v.optional(v.strictObject(rightsSchema.entries)),
+});
+export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
+
+export const draftCreateSchema = v.strictObject({
+  publisherId: v.pipe(v.string(), v.uuid()),
+  config: v.optional(draftConfigSchema),
+});
+
+/** States whose files or settings can no longer change: a new draft and release carry later changes. */
+export const FINAL_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['PUBLISHED', 'YANKED']);
+
+export interface DraftView {
+  id: string;
+  publisher: PublisherView;
+  state: DraftState;
+  generation: number;
+  config: DraftConfig;
+  createdAt: string;
+  updatedAt: string;
+  latestJob: { id: string; kind: string; state: string; generation: number } | null;
+}
+
+export type DraftRow = typeof drafts.$inferSelect;
+
+/**
+ * The draft and its Publisher, if the actor may do `action` for that Publisher. Anyone else gets 404, so a draft's
+ * existence never leaks (AC-13).
+ */
+export async function loadDraftFor(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  action: DraftAction = 'author',
+): Promise<{ draft: DraftRow; publisher: PublisherView }> {
+  const draft = await c.get('db').query.drafts.findFirst({ where: eq(drafts.id, draftId) });
+  const publisher = draft === undefined ? undefined : await publisherAllows(c, actor, draft.publisherId, action);
+  if (draft === undefined || publisher === undefined) throw notFound('The draft');
+  return { draft, publisher };
+}
+
+export async function draftView(c: AppContext, draft: DraftRow, publisher: PublisherView): Promise<DraftView> {
+  const [job] = await c
+    .get('db')
+    .select({ id: jobs.id, kind: jobs.kind, state: jobs.state, generation: jobs.generation })
+    .from(jobs)
+    .where(eq(jobs.draftId, draft.id))
+    .orderBy(desc(jobs.createdAt), desc(jobs.id))
+    .limit(1);
+  return {
+    id: draft.id,
+    publisher,
+    state: draft.state,
+    generation: draft.generation,
+    config: JSON.parse(draft.configJSON) as DraftConfig,
+    createdAt: new Date(draft.createdAt).toISOString(),
+    updatedAt: new Date(draft.updatedAt).toISOString(),
+    latestJob: job ?? null,
+  };
+}
+
+/** The strong ETag of a draft generation, for `If-Match`. */
+export const draftETag = (generation: number) => `"${generation}"`;
+
+export async function createDraft(
+  c: AppContext,
+  actor: Actor,
+  input: v.InferOutput<typeof draftCreateSchema>,
+): Promise<DraftView> {
+  const publisher = await requirePublisher(c, actor, input.publisherId, 'author');
+  const db = c.get('db');
+  const now = c.get('deps').now();
+  const id = newId(c);
+  const row: DraftRow = {
+    id,
+    publisherId: publisher.id,
+    distributionId: null,
+    createdByAccountSub: actor.sub,
+    generation: 1,
+    state: 'DRAFT',
+    configJSON: JSON.stringify(input.config ?? {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.batch([
+    db.insert(drafts).values(row),
+    auditStatement(c, { actorSub: actor.sub, publisherId: publisher.id, action: 'draft.create', targetId: id }),
+  ]);
+  return draftView(c, row, publisher);
+}
+
+/** The generation `If-Match` names; a draft edit without one is 428. */
+export function requireIfMatch(header: string | undefined): number {
+  const match = header === undefined ? null : /^"(\d{1,15})"$/.exec(header.trim());
+  if (match === null) {
+    throw new Problem(428, 'precondition-required', 'Send If-Match with the draft ETag you edited.');
+  }
+  return Number(match[1]);
+}
+
+/**
+ * Replaces the given parts of the draft's settings. The edit is checked against the generation in `If-Match` and
+ * advances it, so a job of the old generation can no longer move the draft. A READY draft goes back to SCANNED: what
+ * was prepared no longer matches its settings.
+ */
+export async function updateDraftConfig(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  expectedGeneration: number,
+  patch: DraftConfig,
+): Promise<DraftView> {
+  const { draft, publisher } = await loadDraftFor(c, actor, draftId);
+  if (FINAL_DRAFT_STATES.has(draft.state)) {
+    throw new Problem(409, 'invalid-state', `A ${draft.state} draft cannot change; start a new draft.`);
+  }
+  if (draft.generation !== expectedGeneration) throw generationMismatch();
+  const config = { ...(JSON.parse(draft.configJSON) as DraftConfig), ...patch };
+  const next: DraftRow = {
+    ...draft,
+    configJSON: JSON.stringify(config),
+    generation: draft.generation + 1,
+    state: draft.state === 'READY' ? 'SCANNED' : draft.state,
+    updatedAt: c.get('deps').now(),
+  };
+  const db = c.get('db');
+  const [updated] = await c.env.DB.batch([
+    toStatement(
+      c,
+      db
+        .update(drafts)
+        .set({ configJSON: next.configJSON, generation: next.generation, state: next.state, updatedAt: next.updatedAt })
+        .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration))),
+    ),
+    auditIfChangedStatement(c, {
+      actorSub: actor.sub,
+      publisherId: draft.publisherId,
+      action: 'draft.update',
+      targetId: draftId,
+      detail: { generation: next.generation, fields: Object.keys(patch) },
+    }),
+  ]);
+  if (updated!.meta.changes === 0) throw generationMismatch();
+  return draftView(c, next, publisher);
+}
+
+export const generationMismatch = () =>
+  new Problem(409, 'generation-mismatch', 'The draft changed since you read it; read it again and retry.');
