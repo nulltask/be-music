@@ -756,3 +756,95 @@ export const courseDrafts = sqliteTable('course_drafts', {
   updatedByAccountSub: text('updated_by_account_sub').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
+
+/** Difficulty tables are listed and searched (`public`) or reached by URL only (`unlisted`); a draft is private. */
+export const TABLE_VISIBILITIES = ['public', 'unlisted'] as const;
+export type TableVisibility = (typeof TABLE_VISIBILITIES)[number];
+
+export const TABLE_STATES = ['draft', 'published', 'yanked'] as const;
+export type TableState = (typeof TABLE_STATES)[number];
+
+/**
+ * A difficulty table a Publisher owns (section 3.7): charts with levels, plus courses, served in the de facto table
+ * format under `/tables/{slug}/`. The row holds what its latest revision published; edits wait in its draft.
+ */
+export const difficultyTables = sqliteTable(
+  'difficulty_tables',
+  {
+    id: text('id').primaryKey(),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    symbol: text('symbol').notNull(),
+    visibility: text('visibility', { enum: TABLE_VISIBILITIES }).notNull(),
+    state: text('state', { enum: TABLE_STATES }).notNull().default('draft'),
+    currentRevisionId: text('current_revision_id'),
+    nextRevision: integer('next_revision').notNull().default(1),
+    searchText: text('search_text').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('difficulty_tables_owner_idx').on(table.ownerPublisherId),
+    check('difficulty_tables_visibility_check', sql`${table.visibility} in (${inList(TABLE_VISIBILITIES)})`),
+    check('difficulty_tables_state_check', sql`${table.state} in (${inList(TABLE_STATES)})`),
+  ],
+);
+
+/** A publication of a table: its `header.json` and `data.json` in R2, kept so revisions can be compared. */
+export const difficultyTableRevisions = sqliteTable(
+  'difficulty_table_revisions',
+  {
+    id: text('id').primaryKey(),
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTables.id),
+    revision: integer('revision').notNull(),
+    headerKey: text('header_key').notNull(),
+    dataKey: text('data_key').notNull(),
+    /** The SHA-256 of the published header and data. */
+    digest: text('digest').notNull(),
+    entryCount: integer('entry_count').notNull(),
+    publishedByAccountSub: text('published_by_account_sub').notNull(),
+    publishedAt: integer('published_at').notNull(),
+  },
+  (table) => [uniqueIndex('difficulty_table_revisions_revision_idx').on(table.tableId, table.revision)],
+);
+
+/** The table's edits waiting for the next revision: its name, symbol, level order and courses. */
+export const difficultyTableDrafts = sqliteTable('difficulty_table_drafts', {
+  tableId: text('table_id')
+    .primaryKey()
+    .references(() => difficultyTables.id),
+  generation: integer('generation').notNull(),
+  metadataJSON: text('metadata_json').notNull(),
+  updatedByAccountSub: text('updated_by_account_sub').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** The draft's charts in order. `md5` is required for existing tools; `release_id` links a Registry Release. */
+export const difficultyTableDraftEntries = sqliteTable(
+  'difficulty_table_draft_entries',
+  {
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTables.id),
+    position: integer('position').notNull(),
+    md5: text('md5').notNull(),
+    sha256: text('sha256'),
+    chartFingerprint: text('chart_fingerprint'),
+    level: text('level').notNull(),
+    title: text('title'),
+    artist: text('artist'),
+    url: text('url'),
+    urlDiff: text('url_diff'),
+    comment: text('comment'),
+    releaseId: text('release_id').references(() => releases.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tableId, table.position] }),
+    index('difficulty_table_draft_entries_release_idx').on(table.releaseId),
+  ],
+);

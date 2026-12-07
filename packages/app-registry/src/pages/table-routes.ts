@@ -1,0 +1,141 @@
+import type { Hono } from 'hono';
+import type { Actor, AppContext, AppEnv } from '../context.ts';
+import { Problem } from '../http/problem.ts';
+import { listMyPublishers } from '../publishers/organizations.ts';
+import { parseTableTSV } from '../tables/format.ts';
+import { mountTableDelivery } from '../tables/serve.ts';
+import {
+  createTable,
+  listMyTables,
+  listTableRevisions,
+  loadTable,
+  loadTableDraft,
+  publishTable,
+  releaseEntries,
+  tableCreateSchema,
+  tableDraftPatchSchema,
+  updateTableDraft,
+  yankTable,
+} from '../tables/tables.ts';
+import { tableEditBody, tablesBody, type TableEditInput } from './table-pages.ts';
+import { tableText } from './table-text.ts';
+import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+
+async function editPage(
+  c: AppContext,
+  actor: Actor,
+  id: string,
+  extra: Pick<TableEditInput, 'notice' | 'issues'> = {},
+  status = 200,
+) {
+  const [table, draft, revisions] = await Promise.all([
+    loadTable(c, actor, id),
+    loadTableDraft(c, actor, id),
+    listTableRevisions(c, actor, id),
+  ]);
+  const frame = await frameFor(c, actor);
+  return page(c, frame, draft.name, tableEditBody(frame.locale, { table, draft, revisions, ...extra }), status);
+}
+
+/**
+ * Runs a form's change and returns to the table. One that changed meanwhile says so; one the table cannot take
+ * (an entry or Course it may not list, a field that is not valid) shows why on the edit page.
+ */
+async function tableForm(c: AppContext, actor: Actor, id: string, change: () => Promise<unknown>) {
+  try {
+    await change();
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    if (error.code === 'generation-mismatch') return seeOther(c, `/tables/${id}/edit?notice=stale`);
+    if (['entry-not-allowed', 'invalid-body', 'invalid-state'].includes(error.code)) {
+      const issues = error.issues?.map((issue) => `${issue.path}: ${issue.message}`) ?? [error.message];
+      return editPage(c, actor, id, { issues }, error.status);
+    }
+    throw error;
+  }
+  return seeOther(c, `/tables/${id}/edit?notice=saved`);
+}
+
+/** The difficulty table author pages and the tables' own URLs (docs/registry-spec.md section 3.7). */
+export function mountTablePages(pages: Hono<AppEnv>): void {
+  mountTableDelivery(pages);
+
+  pages.get('/tables', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { actor } = author;
+    const frame = await frameFor(c, actor);
+    const [publishers, tables] = await Promise.all([listMyPublishers(c, actor), listMyTables(c, actor)]);
+    return page(c, frame, tableText(frame.locale).tables, tablesBody(frame.locale, { publishers, tables }));
+  });
+
+  pages.post('/tables', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const form = await c.req.formData();
+    const input = parse(tableCreateSchema, {
+      ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
+      slug: text(form, 'slug') ?? '',
+      name: text(form, 'name') ?? '',
+      symbol: text(form, 'symbol') ?? '',
+    });
+    const table = await createTable(c, author.actor, input);
+    return seeOther(c, `/tables/${table.id}/edit`);
+  });
+
+  pages.get('/tables/:id/edit', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const notice = c.req.query('notice');
+    return editPage(c, author.actor, idParam(c), notice === 'saved' || notice === 'stale' ? { notice } : {});
+  });
+
+  pages.post('/tables/:id/draft', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    return tableForm(c, author.actor, id, async () => {
+      const patch = parse(tableDraftPatchSchema, {
+        name: text(form, 'name') ?? '',
+        symbol: text(form, 'symbol') ?? '',
+        visibility: text(form, 'visibility') ?? '',
+        levelOrder: (text(form, 'levelOrder') ?? '').split(/\s+/).filter(Boolean),
+        courseIds: (text(form, 'courseIds') ?? '').split(/\s+/).filter(Boolean),
+        entries: parseTableTSV(typeof form.get('entries') === 'string' ? (form.get('entries') as string) : ''),
+      });
+      await updateTableDraft(c, author.actor, id, generationOf(form), patch);
+    });
+  });
+
+  pages.post('/tables/:id/release', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    return tableForm(c, author.actor, id, async () => {
+      const draft = await loadTableDraft(c, author.actor, id);
+      const added = await releaseEntries(c, text(form, 'releaseId') ?? '', text(form, 'level') ?? '');
+      const entries = [
+        ...draft.entries.map(({ chartFingerprint: _chartFingerprint, ...entry }) => entry),
+        ...added.filter((entry) => !draft.entries.some((known) => known.md5 === entry.md5)),
+      ];
+      await updateTableDraft(c, author.actor, id, generationOf(form), parse(tableDraftPatchSchema, { entries }));
+    });
+  });
+
+  pages.post('/tables/:id/publish', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    return tableForm(c, author.actor, id, () => publishTable(c, author.actor, id, generationOf(form)));
+  });
+
+  pages.post('/tables/:id/take-down', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    return tableForm(c, author.actor, id, () => yankTable(c, author.actor, id));
+  });
+}

@@ -26,6 +26,8 @@ export interface PageFrame {
   clientScript?: string;
   /** Seconds until the page reloads itself, while a job runs (polling, section 3.2). */
   refreshSeconds?: number;
+  /** A difficulty table's header URL, which `<meta name="bmstable">` names for the tools that read tables. */
+  bmstable?: string;
 }
 
 /**
@@ -53,6 +55,7 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
               ? nothing
               : html`<meta http-equiv="refresh" content=${String(frame.refreshSeconds)} />`
           }
+          ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
           <title>${title} · ${t.service}</title>
           ${unsafeHTML(`<style>${SERVICE_CSS}</style>`)}
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
