@@ -2,7 +2,7 @@
 
 # @be-music/app-registry
 
-Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。データは D1 に保存し、今後 R2 も使います。[実装仕様](../../docs/registry-spec.ja.md)
+Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。データは D1 に保存し、今後 R2 も使います。[実装仕様](../../docs/registry-spec.ja.md) · [運用手順](../../docs/registry-operations.ja.md)
 
 ## 実装済みのもの
 
@@ -50,11 +50,62 @@ scan です（仕様の §5.2）。
 - スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。
 - フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
 
-scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。`native-web` は今も元の素材をそのまま渡します。ブラウザ向けの Opus、画像、動画、プレビューの変換は、仕様の §5.3 にあるずれと互換性のフィクスチャが揃ってから追加します。release は、実装順序（仕様の §12）の次の段階で追加します。
+scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。`native-web` は今も元の素材をそのまま渡します。ブラウザ向けの Opus、画像、動画、プレビューの変換は、仕様の §5.3 にあるずれと互換性のフィクスチャが揃ってから追加します。
+
+公開と release です（仕様の §4.6、§7、§8、§9.2）。
+
+- `POST /v1/drafts/:id/publish`（`If-Match`、`Idempotency-Key`、`public`・`unlisted`・`private` のいずれかの `visibility` が必要）は、READY の draft を release にします。Publisher の owner か admin が必要で、権利宣言が準備時の権利を今も満たしている必要があります。準備した manifest に release の ID、revision、日時を入れ、ファイルの URL を release 自身のパス（`/releases/:releaseId/…`）に移します。公開では、載せるファイルがすべて artifacts バケットにあることを確かめ、manifest を `releases/<id>/manifest.json` に書きます。そのうえで 1 つの D1 バッチを実行します。release の行は、draft がその generation のまま READY で、Distribution の次の revision が空いているときだけ挿入します。後続の文（曲、譜面とそのハッシュ、blob、Distribution の最新、draft、outbox、監査）は、その行があるときだけ実行します。
+- Publisher の `distributionId` を指定して作った draft は、その Distribution の次の revision として公開します。譜面の ID は、パスが同じもの、なければ中身が同じものから引き継ぎます。
+- `POST /v1/releases/:id/yank` は release を取り下げます。manifest とファイルは 410 を返し、別の release を公開するまで Distribution の最新はなくなります。
+- `GET /v1/distributions/:id` は最新の release と履歴を返します。`GET /v1/distributions/:id/releases/:revision/manifest` は変更されない manifest を、その digest を ETag にして返します。非公開の release は Publisher の作者にだけ見せます。
+- `GET /releases/:releaseId/files/:sha256` と `/releases/:releaseId/bemuse/…` は、公開された release のファイルを返します。返すのは manifest に載った blob だけで、HEAD、バイト範囲（206 と 416）、`If-None-Match`、CORS `*`、60 秒のキャッシュに対応します。release の状態はリクエストのたびに確かめます。`USER_CONTENT_DOMAIN`（`.env.cloudflare`）を設定すると、サービスとは別の登録可能ドメイン（`USER_CONTENT_ORIGIN`）で返します。そのホストはほかには何も返さず、Registry のホストはこれらを返さなくなります。本番では設定してください。設定しなければ Registry のホストが返します。
+- `GET /v1/charts/resolve?sha256=|md5=|fingerprint=` は、その譜面を配信する公開 release を新しい順にすべて返します。`GET /v1/tracks?q=&cursor=&limit=` は公開された曲を、タイトル、アーティスト、ジャンルの部分一致（NFKC、大文字小文字を区別しない）で検索します。カーソルは公開日時と release ID です。`GET /v1/tracks/:id` は公開された曲とその譜面を返します。
+- `POST /v1/reports` は、そのアカウントが見られる release について通報します。本文は R2 に保存し、D1 には参照だけを残します。権利侵害の通報には通報者の `contact` が必要で、受け付けた時点で release を止めます。モデレーターが判断するまで、配信もカタログへの掲載もしません（仕様の §10.1）。
+
+カタログ、モデレーション、後片付けです（仕様の §3.6、§6.2、§8、§10）。
+
+- `GET /v1/catalogs/:type/:id?cursor=` は、Artist、Organization、曲の native カタログ（BMS Library Catalog v1）を返します。各 Distribution の最新の公開 release を、1 ページ 200 件で返します。`GET /bemuse/index.json`、`/bemuse/artists/:id/index.json`、`/bemuse/organizations/:id/index.json` は、Bemuse 向けの書き出しがある release の Bemuse music server 用の index を返します。各曲の `path` は release の書き出しを指します。限定公開、非公開、停止中、取り下げ済みの release は、どのカタログにも載せません。
+- カタログごとに、D1 に generation を、R2 にそのスナップショットを持ちます。release の公開、取り下げ、停止、再開は outbox にイベントを書きます。outbox はレスポンスの直後と Cron の実行ごとに処理し、影響するカタログの generation を進めてスナップショットを作ります。カーソルは generation を含みます。始めたときのスナップショットで最後までたどれ、そのスナップショットが回収されたあとは 409 `catalog-changed` を返します。失敗したイベントは待ち時間を倍にしながら再試行し、8 回失敗したら脇に置きます。
+- `MODERATOR_SUBS` に並べたアカウントがモデレーターです。`GET /v1/admin/reports`、`POST /v1/admin/reports/:id/decision`（`takedown`、または停止を解く `dismiss`）、`POST /v1/admin/releases/:id/takedown` と `/admin` ページを使えます。それ以外のアカウントには 404 を返します。モデレーターの操作は、そのアカウントで監査ログに残します。
+- Cron は 1 時間ごとに、どこからも参照されない R2 のオブジェクトを猶予期間のあとで回収します。対象は、競合に負けた公開の manifest（1 日）、古い generation のカタログのスナップショット（1 時間）、draft の最新でも release の Bemuse 向け書き出しでもない準備（7 日）です。blob は draft と release で共有するため、まだ回収しません。
+- draft のページでは、準備した draft を公開範囲を選んで公開できます。公開後は release と manifest へのリンク、取り下げのボタンを表示します。
+
+配信のレスポンスはサーバー側でキャッシュしないので、取り下げは新しいリクエストにすぐ反映されます。クライアントは最大 60 秒までレスポンスを再利用することがあります。異議申し立てと公開前の審査は後で追加します。
+
+Compilation と購読です（仕様の §3.4、§3.5、§7）。
+
+- `POST /v1/compilations` は、Publisher の下に空の draft を持つ Compilation を作ります。作成はメンバーなら誰でもできます。`GET`/`PATCH /v1/compilations/:id/draft`（`If-Match` 付き）で、タイトル、説明、公開範囲（`public` か `unlisted`）、順序付きのエントリーを編集します。エントリーは release と、必要なら選んだ譜面の一覧です。Compilation に載せられないエントリーがあれば、編集を断ります（409 `entry-not-allowed`）。
+- Compilation に載せられるのは、所有者自身の公開 release（限定公開の Compilation なら限定公開の release も）と、配布者が許可したほかの Publisher の公開 release です。許可は `PUT`/`DELETE /v1/releases/:id/compilation-grants/:compilationId` で Compilation ごとに、`…/public` ですべての公開 Compilation に出し、`GET /v1/releases/:id/compilation-grants` で確かめます。管理できるのは、その release の owner、admin、Artist だけです。非公開の release はどの Compilation にも載りません。
+- `POST /v1/compilations/:id/publish`（`If-Match` 付き。owner、admin、Artist）は、draft を次の Edition として公開します。draft の generation、revision、各エントリーの許可を 1 つの D1 batch で確かめます。Edition は変わりません。`GET /v1/compilations/:id/editions/:revision` は、release が取り下げられたか許可が取り消されたエントリーを利用不可として返し、ETag もそれに合わせて変わります。`POST /v1/compilations/:id/yank` は Compilation を取り下げます。載っていた release の公開はそのままです。
+- `GET /v1/catalogs/compilation/:id` と `/bemuse/compilations/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Compilation の取り下げ、許可の付与と取り消し、載っている release の変更があると、outbox で作り直します。`GET /v1/compilations?q=&cursor=` は公開 Compilation をスラッグとタイトルで検索し、`GET /v1/compilations/:id` は 1 件を返します。
+- `GET /v1/me/subscriptions`、`PUT`/`DELETE /v1/me/subscriptions/:type/:id` は、Artist、Organization、曲、公開 Compilation の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。
+- `GET /v1/me/summary` は、Dashboard の Registry カード向けに、サインイン中のアカウントの作業中と修正が必要なドラフト、失敗したジョブ、公開中の release、Compilation、コース、難易度表、未対応の報告、購読と直近 7 日に更新された購読を数えます。ブラウザーから資格情報付きで読めるのは Dashboard（Accounts の issuer のオリジン）だけです（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
+
+ページです（仕様の §3.4、§3.5）。
+
+- `/compilations` は、アカウントの Compilation の一覧と作成です。`/compilations/:id/edit` では、基本情報の編集、Publisher 自身の release や ID を指定した release の追加、エントリーの並べ替えと削除、Edition の公開、Compilation の取り下げができます。
+- `/compilations/:slug`、`/artists/:slug`、`/organizations/:slug`、`/tracks/:id` は公開ページです。いま公開しているもの、カタログの URL、`https://play…/library/add?type=…&id=…` への「Be-Music Play に追加」リンクを表示します。リンクはプレイヤーの確認画面を開くだけです。
+- 公開済みの release の draft ページでは、所有者がすべての公開 Compilation への掲載を許可したり、やめたりできます。
+
+プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。
+
+コースと段位認定です（仕様の §3.7、§7）。
+
+- `POST /v1/courses` は、Publisher の下に空の draft を持つコース（`grade`、`expert`、`nonstop`）を作ります。`GET`/`PATCH /v1/courses/:id/draft`（`If-Match` 付き）で、名前、公開範囲、ステージ（MD5 と SHA-256 の一方か両方と、タイトル）、制約、トロフィー、キー数、ノンストップのつなぎ方を編集します。Compilation と同じく、編集はメンバー、公開と取り下げは owner、admin、Artist が行います。
+- `POST /v1/courses/:id/publish` は、各ステージの譜面 fingerprint をハッシュで探します。まず公開済みで非公開でない release の chart revision を、次に `SCOREBOARD` binding（`ScoreboardCharts` エントリポイント）を通じて Scoreboard のファイルハッシュの別名を探します。譜面が見つからないステージや、ハッシュが別々の譜面を指すステージがあると、コースは draft のままです（409 `chart-not-found`）。レーンオプションの制約がない段位認定も同様です（409 `invalid-course`）。公開のたびに、Scoreboard と同じコース fingerprint（`bmcourse0:…`）を持つ変わらないリビジョンができます。ノンストップのコースは、LR2 の配置での fingerprint も返します。
+- `GET /v1/courses?q=&fingerprint=&cursor=` は、公開コースをスラッグと名前、またはコース fingerprint で検索し、`GET /v1/courses/:id` は 1 件を返します。`GET /v1/courses/:id/export?format=lr2crs|beatoraja` は、最新のリビジョンを Be-Music Play が読み戻せる形で書き出します。LR2 には全ステージの MD5 が必要で、beatoraja にはノンストップのコースがありません。`POST /v1/courses/:id/yank` はコースを取り下げます。
+- `/courses` はアカウントのコースの一覧と作成、`/courses/:id/edit` は編集と公開で、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポート、「Be-Music Play に追加」リンクを表示します。
+
+難易度表です（仕様の §3.7、§7）。
+
+- `POST /v1/tables` は、Publisher の下に名前と記号を持つ表を作ります。`GET`/`PATCH /v1/tables/:id/draft`（`If-Match` 付き）で、名前、記号、公開範囲、レベルの順序、ヘッダーに載せる公開済みのコース、譜面を編集します。譜面はまとめて置き換え、最大 2,000 件です。各譜面はレベルと MD5 を持ち、必要に応じて SHA-256、タイトル、アーティスト、本体と差分の HTTPS の URL、コメント、その譜面を配布する Registry の release の ID を持ちます。release は公開済みかつ公開範囲が公開で、そのハッシュの譜面を配布している必要があります。譜面には、Registry か Scoreboard が知っている譜面 fingerprint が付きます。編集は Organization のメンバー、公開は owner、admin、Artist が行います。
+- `POST /v1/tables/:id/publish` は、リビジョンの `header.json` と `data.json` を R2 に書き、リビジョンを記録します。URL のない release の譜面には、その曲のページへのリンクが付きます。`/tables/{slug}/` は最新のリビジョンを、サインインなしで CORS 付きで配信します。`<meta name="bmstable" content="header.json">` を持ち、譜面をレベルごとに並べて「Be-Music Play に追加」リンクを置く HTML ページ、`header.json`（`name`、`symbol`、`data_url`、`level_order`、`course`）、`data.json` です。release が取り下げ、保留、限定公開、非公開になった譜面は、配信するデータからすぐ外れ、次の公開では受け付けません。`GET /v1/courses/:id` と `GET /v1/tables/:id` は CORS `*` で答えるので、プレイヤーは資格情報なしで公開されたコースや難易度表を読めます。
+- `GET /v1/tables?q=&cursor=` は公開されている表を検索し、`GET /v1/tables/:id` は 1 件を返します。`GET /v1/tables/:id/revisions` はすべての公開を一覧し、`…/revisions/:revision/data.json` は以前のリビジョンを返します。`POST /v1/tables/:id/yank` は表を取り下げます。
+- `/tables` はアカウントの表の一覧と作成です。`/tables/:id/edit` では、譜面をタブ区切りの行で編集し、release の譜面をすべて 1 つのレベルに追加し、表を公開し、リビジョンを確認できます。
 
 ## 準備
 
-D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
+D1 のデータベース（`cf d1 create registry`、`cf d1 create registry-preview`）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作り、`SESSION_SECRET` を `cf secret put` で設定します。モデレーターのアカウント ID も、同じ方法で secret の `MODERATOR_SUBS` に並べます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
 
 ## データベース
 

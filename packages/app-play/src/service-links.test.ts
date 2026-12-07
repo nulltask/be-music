@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { footerServiceOrigins, scoreboardAvatarURL, scoreboardLink, siteOfPlayHost } from './service-links.ts';
+import {
+  footerServiceOrigins,
+  scoreboardAvatarURL,
+  scoreboardLink,
+  siteOfPlayHost,
+  registryOrigin,
+} from './service-links.ts';
 
 describe('siteOfPlayHost', () => {
   test('finds the site under a play host, preview included', () => {
@@ -72,5 +78,15 @@ describe('scoreboardLink', () => {
 
   test('anywhere else links production', () => {
     expect(scoreboardLink('/players/abc', 'localhost')).toBe('https://scoreboard.be-music.app/players/abc');
+  });
+});
+
+describe('registryOrigin', () => {
+  test('follows the configured Registry, else the site next to the player', () => {
+    expect(registryOrigin('play.be-music.app', { registry: 'https://registry.example/x' })).toBe(
+      'https://registry.example',
+    );
+    expect(registryOrigin('play.preview.be-music.app', {})).toBe('https://registry.preview.be-music.app');
+    expect(registryOrigin('localhost', {})).toBe('https://registry.be-music.app');
   });
 });

@@ -1,0 +1,629 @@
+import * as v from 'valibot';
+import { newId, type Actor, type AppContext } from '../context.ts';
+import { COMPILATION_VISIBILITIES, type CompilationState, type CompilationVisibility } from '../db/schema.ts';
+import { publisherAllows, requirePublisher } from '../drafts/access.ts';
+import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
+import { organizationSlugSchema } from '../publishers/organizations.ts';
+import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import { releaseManifestURL } from '../releases/publish.ts';
+import { compilationSearchText, editionDigest, entryAllowed, type CompilationEntryInput } from './rules.ts';
+
+/** The most entries a Compilation holds: one catalog's worth (registry-schema `REGISTRY_LIMITS.catalogEntries`). */
+export const MAX_COMPILATION_ENTRIES = 1000;
+
+const titleSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200));
+const descriptionSchema = v.pipe(v.string(), v.trim(), v.maxLength(2000));
+const idSchema = v.pipe(v.string(), v.uuid());
+
+export const compilationCreateSchema = v.strictObject({
+  ownerPublisherId: idSchema,
+  slug: organizationSlugSchema,
+  title: titleSchema,
+  description: v.optional(descriptionSchema),
+  visibility: v.optional(v.picklist(COMPILATION_VISIBILITIES)),
+});
+
+const entrySchema = v.strictObject({
+  releaseId: idSchema,
+  chartIds: v.optional(
+    v.pipe(
+      v.array(idSchema),
+      v.minLength(1),
+      v.maxLength(1024),
+      v.check((ids) => new Set(ids).size === ids.length, 'A chart is selected twice.'),
+    ),
+  ),
+});
+
+export const compilationDraftPatchSchema = v.strictObject({
+  title: v.optional(titleSchema),
+  description: v.optional(descriptionSchema),
+  visibility: v.optional(v.picklist(COMPILATION_VISIBILITIES)),
+  entries: v.optional(
+    v.pipe(
+      v.array(entrySchema),
+      v.maxLength(MAX_COMPILATION_ENTRIES),
+      v.check(
+        (entries) => new Set(entries.map((entry) => entry.releaseId)).size === entries.length,
+        'A Release is in the Compilation twice.',
+      ),
+    ),
+  ),
+});
+export type CompilationDraftPatch = v.InferOutput<typeof compilationDraftPatchSchema>;
+
+export interface CompilationRow {
+  id: string;
+  owner_publisher_id: string;
+  slug: string;
+  title: string;
+  description: string;
+  visibility: CompilationVisibility;
+  state: CompilationState;
+  current_edition_id: string | null;
+  next_revision: number;
+  created_at: number;
+  updated_at: number;
+  owner_kind: 'artist' | 'organization';
+  owner_slug: string;
+  owner_name: string;
+  owner_status: 'active' | 'suspended';
+  edition_revision: number | null;
+  edition_digest: string | null;
+  edition_published_at: number | null;
+}
+
+export interface CompilationView {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  visibility: CompilationVisibility;
+  state: CompilationState;
+  owner: { id: string; kind: 'artist' | 'organization'; slug: string; name: string };
+  currentEdition: { id: string; revision: number; digest: string; publishedAt: string } | null;
+  /** The native catalog of the latest Edition, and the Bemuse one, once an Edition is published. */
+  catalogURL: string | null;
+  bemuseURL: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const registryOrigin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+
+export const COMPILATION_SELECT = `select c.*, p.kind as owner_kind, p.slug as owner_slug, p.display_name as owner_name,
+    p.status as owner_status, e.revision as edition_revision, e.digest as edition_digest,
+    e.published_at as edition_published_at
+  from compilations c join publishers p on p.id = c.owner_publisher_id
+    left join compilation_editions e on e.id = c.current_edition_id`;
+
+async function loadCompilationRow(c: AppContext, compilationId: string): Promise<CompilationRow | undefined> {
+  const row = await c.env.DB.prepare(`${COMPILATION_SELECT} where c.id = ?`)
+    .bind(compilationId)
+    .first<CompilationRow>();
+  return row ?? undefined;
+}
+
+/** Whether anyone may read the Compilation: published, by an active Publisher. */
+export const isPubliclyReadable = (row: CompilationRow) => row.state === 'published' && row.owner_status === 'active';
+
+export function compilationView(c: AppContext, row: CompilationRow): CompilationView {
+  const published = row.state === 'published' && row.current_edition_id !== null;
+  const origin = registryOrigin(c);
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    visibility: row.visibility,
+    state: row.state,
+    owner: { id: row.owner_publisher_id, kind: row.owner_kind, slug: row.owner_slug, name: row.owner_name },
+    currentEdition:
+      row.current_edition_id === null
+        ? null
+        : {
+            id: row.current_edition_id,
+            revision: row.edition_revision!,
+            digest: row.edition_digest!,
+            publishedAt: new Date(row.edition_published_at!).toISOString(),
+          },
+    catalogURL: published ? `${origin}/v1/catalogs/compilation/${row.id}` : null,
+    bemuseURL: published ? `${origin}/bemuse/compilations/${row.id}/index.json` : null,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
+/**
+ * The Compilation and its owner, if the actor may `action` it (docs/registry-spec.md section 3.4): every member
+ * creates and edits, owners, admins and the Artist publish and take down. Anyone else gets 404 for a Compilation they
+ * cannot read and 403 otherwise.
+ */
+async function compilationFor(c: AppContext, actor: Actor, compilationId: string, action: 'author' | 'publish') {
+  const row = await loadCompilationRow(c, compilationId);
+  if (row === undefined) throw notFound('The Compilation');
+  const publisher = await publisherAllows(c, actor, row.owner_publisher_id, action);
+  if (publisher !== undefined) return row;
+  if (!isPubliclyReadable(row) && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) === undefined) {
+    throw notFound('The Compilation');
+  }
+  throw new Problem(403, 'forbidden', 'You cannot change this Compilation.');
+}
+
+/** Creates a Compilation with an empty draft; nothing is listed until its first Edition. */
+export async function createCompilation(
+  c: AppContext,
+  actor: Actor,
+  input: v.InferOutput<typeof compilationCreateSchema>,
+): Promise<CompilationView> {
+  const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
+  const id = newId(c);
+  const now = c.get('deps').now();
+  const visibility = input.visibility ?? 'public';
+  const description = input.description ?? '';
+  const DB = c.env.DB;
+  try {
+    await DB.batch([
+      DB.prepare(
+        `insert into compilations (id, owner_publisher_id, slug, title, description, visibility, state,
+           current_edition_id, next_revision, search_text, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, 'draft', null, 1, ?, ?, ?)`,
+      ).bind(
+        id,
+        publisher.id,
+        input.slug,
+        input.title,
+        description,
+        visibility,
+        compilationSearchText(input.slug, input.title),
+        now,
+        now,
+      ),
+      DB.prepare(
+        `insert into compilation_drafts (compilation_id, generation, metadata_json, updated_by_account_sub, updated_at)
+         values (?, 1, ?, ?, ?)`,
+      ).bind(id, JSON.stringify({ title: input.title, description, visibility }), actor.sub, now),
+      auditStatement(c, actor, publisher.id, 'compilation.create', id, { slug: input.slug }),
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Compilation already uses this slug.');
+    throw error;
+  }
+  return compilationView(c, (await loadCompilationRow(c, id))!);
+}
+
+function auditStatement(
+  c: AppContext,
+  actor: Actor,
+  publisherId: string,
+  action: string,
+  targetId: string,
+  detail: Record<string, unknown>,
+  condition = '1',
+) {
+  return c.env.DB.prepare(
+    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
+  ).bind(
+    newId(c),
+    actor.sub,
+    publisherId,
+    action,
+    targetId,
+    c.get('requestId'),
+    c.get('deps').now(),
+    JSON.stringify(detail),
+  );
+}
+
+/** A Compilation anyone may read, or that the actor may edit; 404 otherwise. */
+export async function loadCompilation(c: AppContext, actor: Actor | null, compilationId: string) {
+  const row = await loadCompilationRow(c, compilationId);
+  const visible =
+    row !== undefined &&
+    (isPubliclyReadable(row) ||
+      (actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined));
+  if (!visible) throw notFound('The Compilation');
+  return compilationView(c, row);
+}
+
+/** A page of public, published Compilations whose slug or title contains `q`, oldest first. */
+export async function searchCompilations(c: AppContext, query: SearchQuery) {
+  const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+  const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
+  const params: string[] = [];
+  const normalized = query.q === undefined ? '' : compilationSearchText('', query.q);
+  if (normalized !== '') {
+    conditions.push(`c.search_text like ? escape '\\'`);
+    params.push(containsPattern(normalized));
+  }
+  if (query.cursor !== undefined) {
+    conditions.push('c.id > ?');
+    params.push(query.cursor);
+  }
+  const rows = await c.env.DB.prepare(
+    `${COMPILATION_SELECT} where ${conditions.join(' and ')} order by c.id limit ${limit + 1}`,
+  )
+    .bind(...params)
+    .all<CompilationRow>();
+  const items = rows.results.slice(0, limit);
+  return {
+    items: items.map((row) => compilationView(c, row)),
+    nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
+  };
+}
+
+interface DraftMetadata {
+  title: string;
+  description: string;
+  visibility: CompilationVisibility;
+}
+
+export interface CompilationDraftView extends DraftMetadata {
+  compilationId: string;
+  generation: number;
+  entries: (CompilationEntryInput & { position: number })[];
+  updatedAt: string;
+}
+
+async function readDraft(c: AppContext, compilationId: string): Promise<CompilationDraftView> {
+  const DB = c.env.DB;
+  const draft = await DB.prepare(
+    'select generation, metadata_json, updated_at from compilation_drafts where compilation_id = ?',
+  )
+    .bind(compilationId)
+    .first<{ generation: number; metadata_json: string; updated_at: number }>();
+  if (draft === null) throw notFound('The Compilation draft');
+  const entries = await DB.prepare(
+    `select position, release_id, selected_chart_ids_json from compilation_draft_entries where compilation_id = ?
+     order by position`,
+  )
+    .bind(compilationId)
+    .all<{ position: number; release_id: string; selected_chart_ids_json: string | null }>();
+  return {
+    compilationId,
+    generation: draft.generation,
+    ...(JSON.parse(draft.metadata_json) as DraftMetadata),
+    entries: entries.results.map((entry) => ({
+      position: entry.position,
+      releaseId: entry.release_id,
+      chartIds: entry.selected_chart_ids_json === null ? null : (JSON.parse(entry.selected_chart_ids_json) as string[]),
+    })),
+    updatedAt: new Date(draft.updated_at).toISOString(),
+  };
+}
+
+/** The draft of a Compilation the actor may edit. */
+export async function loadCompilationDraft(c: AppContext, actor: Actor, compilationId: string) {
+  await compilationFor(c, actor, compilationId, 'author');
+  return readDraft(c, compilationId);
+}
+
+/**
+ * Why each entry cannot be in the Compilation as it would be: a Release it may not list (section 3.4) or a selected
+ * chart the Release does not deliver. Empty when every entry is allowed.
+ */
+async function entryIssues(
+  c: AppContext,
+  compilation: { id: string; ownerPublisherId: string; visibility: CompilationVisibility },
+  entries: readonly CompilationEntryInput[],
+): Promise<ProblemIssue[]> {
+  if (entries.length === 0) return [];
+  const DB = c.env.DB;
+  const ids = JSON.stringify(entries.map((entry) => entry.releaseId));
+  const allowed = await DB.prepare(
+    `select r.id from releases r where r.id in (select value from json_each(?1))
+       and ${entryAllowed({ release: 'r', compilationId: '?2', visibility: '?3', ownerPublisherId: '?4' })}`,
+  )
+    .bind(ids, compilation.id, compilation.visibility, compilation.ownerPublisherId)
+    .all<{ id: string }>();
+  const allowedIds = new Set(allowed.results.map((row) => row.id));
+  const charts = await DB.prepare(
+    `select rc.release_id, cr.chart_id from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+     where rc.release_id in (select value from json_each(?))`,
+  )
+    .bind(ids)
+    .all<{ release_id: string; chart_id: string }>();
+  const chartsOf = new Map<string, Set<string>>();
+  for (const row of charts.results) {
+    chartsOf.set(row.release_id, (chartsOf.get(row.release_id) ?? new Set()).add(row.chart_id));
+  }
+  const issues: ProblemIssue[] = [];
+  entries.forEach((entry, index) => {
+    if (!allowedIds.has(entry.releaseId)) {
+      issues.push({
+        path: `/entries/${index}/releaseId`,
+        message: 'This Release is not published, or its distributor has not allowed this Compilation to list it.',
+      });
+      return;
+    }
+    const delivered = chartsOf.get(entry.releaseId) ?? new Set<string>();
+    entry.chartIds?.forEach((chartId, chartIndex) => {
+      if (!delivered.has(chartId)) {
+        issues.push({ path: `/entries/${index}/chartIds/${chartIndex}`, message: 'The Release has no such chart.' });
+      }
+    });
+  });
+  return issues;
+}
+
+const draftChanged = () =>
+  new Problem(409, 'generation-mismatch', 'The Compilation changed since you read it; read it again and retry.');
+
+/**
+ * Edits the draft of a Compilation against the generation in `If-Match` (section 3.4): its title, description,
+ * visibility and ordered entries. The entries are checked as they would be published, and the next Edition checks
+ * them again. Every statement runs only if the draft is still at the expected generation, the last one advancing it,
+ * so of two edits racing only one applies.
+ */
+export async function updateCompilationDraft(
+  c: AppContext,
+  actor: Actor,
+  compilationId: string,
+  generation: number,
+  patch: CompilationDraftPatch,
+): Promise<CompilationDraftView> {
+  const row = await compilationFor(c, actor, compilationId, 'author');
+  const draft = await readDraft(c, compilationId);
+  if (draft.generation !== generation) throw draftChanged();
+  const metadata: DraftMetadata = {
+    title: patch.title ?? draft.title,
+    description: patch.description ?? draft.description,
+    visibility: patch.visibility ?? draft.visibility,
+  };
+  const entries: CompilationEntryInput[] =
+    patch.entries?.map((entry) => ({ releaseId: entry.releaseId, chartIds: entry.chartIds ?? null })) ??
+    draft.entries.map(({ releaseId, chartIds }) => ({ releaseId, chartIds }));
+  const issues = await entryIssues(
+    c,
+    { id: compilationId, ownerPublisherId: row.owner_publisher_id, visibility: metadata.visibility },
+    entries,
+  );
+  if (issues.length > 0) {
+    throw new Problem(409, 'entry-not-allowed', 'The Compilation cannot list some of these entries.', issues);
+  }
+  const now = c.get('deps').now();
+  const DB = c.env.DB;
+  const unchanged = `exists (select 1 from compilation_drafts where compilation_id = ?1 and generation = ?2)`;
+  const statements: D1PreparedStatement[] = [];
+  if (patch.entries !== undefined) {
+    statements.push(
+      DB.prepare(`delete from compilation_draft_entries where compilation_id = ?1 and ${unchanged}`).bind(
+        compilationId,
+        generation,
+      ),
+      DB.prepare(
+        `insert into compilation_draft_entries (compilation_id, position, release_id, selected_chart_ids_json)
+         select ?1, cast(j.key as integer), json_extract(j.value, '$.releaseId'), json_extract(j.value, '$.chartIds')
+         from json_each(?3) j where ${unchanged}`,
+      ).bind(
+        compilationId,
+        generation,
+        JSON.stringify(
+          entries.map((entry) => ({
+            releaseId: entry.releaseId,
+            chartIds: entry.chartIds === null ? null : JSON.stringify(entry.chartIds),
+          })),
+        ),
+      ),
+    );
+  }
+  statements.push(
+    DB.prepare(
+      `update compilation_drafts set generation = ?2 + 1, metadata_json = ?3, updated_by_account_sub = ?4,
+         updated_at = ?5 where compilation_id = ?1 and generation = ?2`,
+    ).bind(compilationId, generation, JSON.stringify(metadata), actor.sub, now),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'compilation.draft.update',
+      compilationId,
+      { generation: generation + 1, fields: Object.keys(patch) },
+      'changes() > 0',
+    ),
+  );
+  const results = await DB.batch(statements);
+  if (results.at(-2)!.meta.changes === 0) throw draftChanged();
+  return readDraft(c, compilationId);
+}
+
+/**
+ * Publishes the draft as the Compilation's next Edition (section 3.4). One D1 batch inserts the Edition only if the
+ * draft is still at the generation the author saw, the revision is still free, and every entry is still allowed;
+ * the entries, the Compilation's published metadata, an outbox event and an audit event follow only if it did.
+ */
+export async function publishCompilation(
+  c: AppContext,
+  actor: Actor,
+  compilationId: string,
+  generation: number,
+): Promise<CompilationView> {
+  const row = await compilationFor(c, actor, compilationId, 'publish');
+  const draft = await readDraft(c, compilationId);
+  if (draft.generation !== generation) throw draftChanged();
+  if (draft.entries.length === 0) {
+    throw new Problem(409, 'invalid-state', 'Add at least one Release before publishing the Compilation.');
+  }
+  const scope = { id: compilationId, ownerPublisherId: row.owner_publisher_id, visibility: draft.visibility };
+  const issues = await entryIssues(c, scope, draft.entries);
+  if (issues.length > 0) {
+    throw new Problem(409, 'entry-not-allowed', 'The Compilation can no longer list some of its entries.', issues);
+  }
+  const editionId = newId(c);
+  const revision = row.next_revision;
+  const now = c.get('deps').now();
+  const digest = editionDigest({ compilationId, revision, title: draft.title, entries: draft.entries });
+  const DB = c.env.DB;
+  const allowed = entryAllowed({ release: 'r', compilationId: '?1', visibility: '?6', ownerPublisherId: '?7' });
+  const edition = `exists (select 1 from compilation_editions where id = ?1)`;
+  const [inserted] = await DB.batch([
+    DB.prepare(
+      `insert into compilation_editions (id, compilation_id, revision, title, digest, published_by_account_sub,
+         published_at)
+       select ?3, ?1, ?4, ?5, ?8, ?9, ?10
+       where exists (select 1 from compilation_drafts where compilation_id = ?1 and generation = ?2)
+         and exists (select 1 from compilations where id = ?1 and next_revision = ?4 and owner_publisher_id = ?7)
+         and (select count(*) from compilation_draft_entries de join releases r on r.id = de.release_id
+              where de.compilation_id = ?1 and ${allowed}) = ?11`,
+    ).bind(
+      compilationId,
+      generation,
+      editionId,
+      revision,
+      draft.title,
+      draft.visibility,
+      row.owner_publisher_id,
+      digest,
+      actor.sub,
+      now,
+      draft.entries.length,
+    ),
+    DB.prepare(
+      `insert into compilation_entries (edition_id, position, release_id, selected_chart_ids_json)
+       select ?1, position, release_id, selected_chart_ids_json from compilation_draft_entries
+       where compilation_id = ?2 and exists (select 1 from compilation_editions where id = ?1)`,
+    ).bind(editionId, compilationId),
+    DB.prepare(
+      `update compilations set state = 'published', current_edition_id = ?1, next_revision = ?3 + 1, title = ?4,
+         description = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${edition}`,
+    ).bind(
+      editionId,
+      compilationId,
+      revision,
+      draft.title,
+      draft.description,
+      draft.visibility,
+      compilationSearchText(row.slug, draft.title),
+      now,
+    ),
+    outboxStatement(c, 'compilation.published', { compilationId, editionId, revision }, edition, editionId),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'compilation.publish',
+      compilationId,
+      { editionId, revision, digest, entries: draft.entries.length },
+      // Right after the outbox event, which is written only if the Edition was.
+      'changes() > 0',
+    ),
+  ]);
+  if (inserted!.meta.changes === 0) throw draftChanged();
+  return compilationView(c, (await loadCompilationRow(c, compilationId))!);
+}
+
+/** An outbox event written only when `condition` holds; `?1` in it is `conditionParam`. */
+function outboxStatement(
+  c: AppContext,
+  eventType: string,
+  payload: Record<string, unknown>,
+  condition: string,
+  conditionParam: string,
+) {
+  const now = c.get('deps').now();
+  return c.env.DB.prepare(
+    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
+     select ?2, ?3, ?4, 'pending', 0, ?5, ?5 where ${condition}`,
+  ).bind(conditionParam, newId(c), eventType, JSON.stringify(payload), now);
+}
+
+/**
+ * Takes a published Compilation down (section 3.4): its catalogs and Editions stop answering, and the Releases it
+ * listed keep their own publication. Publishing a new Edition brings it back. Taking it down twice changes nothing.
+ */
+export async function yankCompilation(c: AppContext, actor: Actor, compilationId: string): Promise<CompilationView> {
+  const row = await compilationFor(c, actor, compilationId, 'publish');
+  if (row.state !== 'published') return compilationView(c, row);
+  const DB = c.env.DB;
+  const now = c.get('deps').now();
+  await DB.batch([
+    DB.prepare(`update compilations set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`).bind(
+      compilationId,
+      now,
+    ),
+    outboxStatement(c, 'compilation.yanked', { compilationId }, 'changes() > 0', compilationId),
+    auditStatement(c, actor, row.owner_publisher_id, 'compilation.yank', compilationId, {}, 'changes() > 0'),
+  ]);
+  return compilationView(c, (await loadCompilationRow(c, compilationId))!);
+}
+
+export interface EditionEntryView {
+  position: number;
+  releaseId: string;
+  chartIds: string[] | null;
+  /** Whether the entry is listed now: a takedown or a revoked permission hides it without changing the Edition. */
+  available: boolean;
+  distributionId?: string;
+  revision?: number;
+  manifestURL?: string;
+  title?: string;
+  artist?: string;
+}
+
+/**
+ * A published Edition with the current permissions applied (section 3.4): its order and versions are fixed, and an
+ * entry whose Release was taken down or whose permission was revoked shows as unavailable, with nothing but its place
+ * and Release ID.
+ */
+export async function loadEdition(c: AppContext, compilationId: string, revision: number) {
+  const row = await loadCompilationRow(c, compilationId);
+  if (row === undefined || !isPubliclyReadable(row)) throw notFound('The Compilation');
+  const DB = c.env.DB;
+  const edition = await DB.prepare(
+    `select id, revision, title, digest, published_at from compilation_editions where compilation_id = ? and revision = ?`,
+  )
+    .bind(compilationId, revision)
+    .first<{ id: string; revision: number; title: string; digest: string; published_at: number }>();
+  if (edition === null) throw notFound('The Edition');
+  const allowed = entryAllowed({
+    release: 'r',
+    compilationId: 'c.id',
+    visibility: 'c.visibility',
+    ownerPublisherId: 'c.owner_publisher_id',
+  });
+  const entries = await DB.prepare(
+    `select e.position, e.release_id, e.selected_chart_ids_json, r.distribution_id, r.revision, t.title, t.artist,
+       (${allowed}) as available
+     from compilation_entries e join compilations c on c.id = ?2 join releases r on r.id = e.release_id
+       join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+     where e.edition_id = ?1 order by e.position`,
+  )
+    .bind(edition.id, compilationId)
+    .all<{
+      position: number;
+      release_id: string;
+      selected_chart_ids_json: string | null;
+      distribution_id: string;
+      revision: number;
+      title: string;
+      artist: string;
+      available: number;
+    }>();
+  return {
+    id: edition.id,
+    compilationId,
+    revision: edition.revision,
+    title: edition.title,
+    digest: edition.digest,
+    publishedAt: new Date(edition.published_at).toISOString(),
+    entries: entries.results.map((entry): EditionEntryView => {
+      const base = {
+        position: entry.position,
+        releaseId: entry.release_id,
+        chartIds:
+          entry.selected_chart_ids_json === null ? null : (JSON.parse(entry.selected_chart_ids_json) as string[]),
+      };
+      if (entry.available !== 1) return { ...base, available: false };
+      return {
+        ...base,
+        available: true,
+        distributionId: entry.distribution_id,
+        revision: entry.revision,
+        manifestURL: releaseManifestURL(c, entry.distribution_id, entry.revision),
+        title: entry.title,
+        artist: entry.artist,
+      };
+    }),
+  };
+}

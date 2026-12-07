@@ -3,6 +3,7 @@ import { auditIfChangedStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { jobs } from '../db/schema.ts';
 import { RUNNING_DRAFT_STATE } from '../jobs/runner.ts';
+import { assertPublisherNotPreparing, PREPARING_FOR_PUBLISHER } from '../prepare/start.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { loadDraftFor } from './drafts.ts';
@@ -66,8 +67,9 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
     c.env.DB.prepare(
       `update jobs set state = 'queued', attempts = 0, lease_until = null, progress_json = '{}', updated_at = ?2
        where id = ?1 and state in ('failed', 'cancelled')
-         and generation = (select generation from drafts where id = ?3)`,
-    ).bind(jobId, now, draft.id),
+         and generation = (select generation from drafts where id = ?3)
+         and (kind != 'prepare' or not exists (${PREPARING_FOR_PUBLISHER}))`,
+    ).bind(jobId, now, draft.id, draft.publisherId),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: draft.publisherId,
@@ -80,7 +82,10 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
        where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED') and changes() > 0`,
     ).bind(draft.id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
   ]);
-  if (queued!.meta.changes === 0) throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
+  if (queued!.meta.changes === 0) {
+    if (job.kind === 'prepare') await assertPublisherNotPreparing(c, draft.publisherId);
+    throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
+  }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
 }
 

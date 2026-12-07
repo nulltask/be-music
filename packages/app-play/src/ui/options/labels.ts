@@ -282,6 +282,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Local folders': 'ローカルフォルダ',
   'Bemuse servers': 'Bemuse サーバー',
   'Difficulty tables': '難易度表',
+  Catalogs: 'カタログ',
   'Video format': '動画の形式',
   'Video quality': '動画の画質',
   'Transcode quality': '変換の画質',

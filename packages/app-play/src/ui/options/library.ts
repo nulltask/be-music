@@ -7,6 +7,7 @@ import { optionLabel } from './labels.ts';
 import { LocalDataPanel } from '../../local-data-panel.ts';
 import { parseURLMediaParams } from '../../url-load.ts';
 import { mountBemuseServerManager } from './bemuse-servers.ts';
+import { mountExternalSourceManager } from './external-sources.ts';
 import { mountCourseTableManager } from './course-tables.ts';
 import type { ReplayAutoSaveRule } from '../../services/replay-slots.ts';
 import type { OptionsDialog } from './index.ts';
@@ -62,6 +63,15 @@ export function buildLibraryFolder(this: OptionsDialog): void {
     library: this.library,
     setStatus: (text) => this.setStatus(text),
     saveSettings: () => this.scheduleSettingsSave(),
+  });
+  // Catalogs and release manifests from other sites, synced with the settings and listed on every load.
+  const externalSources = document.createElement('div');
+  this.place('externalSources').addElement(externalSources);
+  mountExternalSourceManager(externalSources, {
+    library: this.library,
+    setStatus: (text) => this.setStatus(text),
+    saveSettings: () => this.scheduleSettingsSave(),
+    openLibraryAdd: (request) => this.deps.openLibraryAdd(request),
   });
 
   const urlParams = parseURLMediaParams(window.location.href);

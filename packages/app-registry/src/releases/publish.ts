@@ -1,0 +1,402 @@
+import {
+  computeManifestDigest,
+  isHTTPSOrigin,
+  validateBMSPackageManifest,
+  type BMSPackageManifestV1,
+} from '@be-music/registry-schema';
+import { eq } from 'drizzle-orm';
+import * as v from 'valibot';
+import { newId, type Actor, type AppContext } from '../context.ts';
+import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
+import { publisherAllows } from '../drafts/access.ts';
+import { generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
+import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
+import type { Env } from '../env.ts';
+import { notFound, Problem } from '../http/problem.ts';
+import { bemuseExportPrefix } from '../prepare/bemuse-run.ts';
+import { blobKey } from '../prepare/run.ts';
+import { latestPrepareJob } from '../prepare/start.ts';
+import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
+
+export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
+
+/** The R2 key of a Release's manifest: written once, never overwritten. */
+export const releaseManifestKey = (releaseId: string) => `releases/${releaseId}/manifest.json`;
+
+/** The HTTPS origin the Delivery Worker answers on, or `''` where the Registry's own host serves the files. */
+export function contentOriginOf(env: Env): string {
+  const origin = env.USER_CONTENT_ORIGIN;
+  return origin !== undefined && isHTTPSOrigin(origin) ? origin : '';
+}
+
+const registryOrigin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+
+/** The URL of a Release's immutable manifest (docs/registry-spec.md section 4.6). */
+export const releaseManifestURL = (c: AppContext, distributionId: string, revision: number) =>
+  `${registryOrigin(c)}/v1/distributions/${distributionId}/releases/${revision}/manifest`;
+
+export interface ReleaseView {
+  id: string;
+  distributionId: string;
+  revision: number;
+  state: 'published' | 'yanked';
+  visibility: ReleaseVisibility;
+  manifestURL: string;
+  manifestDigest: string;
+  publishedAt: string;
+  yankedAt: string | null;
+  /** Whether a moderator holds the Release for review: nothing serves or lists it meanwhile. */
+  held: boolean;
+}
+
+type ReleaseRow = typeof releases.$inferSelect;
+
+export function releaseView(c: AppContext, row: ReleaseRow): ReleaseView {
+  return {
+    id: row.id,
+    distributionId: row.distributionId,
+    revision: row.revision,
+    state: row.state,
+    visibility: row.visibility,
+    manifestURL: releaseManifestURL(c, row.distributionId, row.revision),
+    manifestDigest: row.manifestDigest,
+    publishedAt: new Date(row.publishedAt).toISOString(),
+    yankedAt: row.yankedAt === null ? null : new Date(row.yankedAt).toISOString(),
+    held: row.heldAt !== null,
+  };
+}
+
+/** The Release a draft became, if it was published. */
+export async function releaseOfDraft(c: AppContext, draftId: string): Promise<ReleaseView | null> {
+  const row = await c.get('db').query.releases.findFirst({ where: eq(releases.draftId, draftId) });
+  return row === undefined ? null : releaseView(c, row);
+}
+
+/**
+ * The chart IDs an update keeps: a chart of the new Release takes the ID of the earlier Releases' chart at the same
+ * path, or else of the one with the same bytes, so courses and scores keep pointing at it (section 4.2).
+ */
+async function carriedChartIds(
+  c: AppContext,
+  distributionId: string,
+  charts: BMSPackageManifestV1['charts'],
+): Promise<Map<string, string>> {
+  const rows = await c.env.DB.prepare(
+    `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
+     from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+       join releases r on r.id = rc.release_id
+     where r.distribution_id = ? order by r.revision desc`,
+  )
+    .bind(distributionId)
+    .all<{ path: string; sha256: string; chart_id: string }>();
+  const byPath = new Map<string, string>();
+  const bySHA256 = new Map<string, string>();
+  for (const row of rows.results) {
+    if (!byPath.has(row.path)) byPath.set(row.path, row.chart_id);
+    if (!bySHA256.has(row.sha256)) bySHA256.set(row.sha256, row.chart_id);
+  }
+  const carried = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const chart of charts) {
+    const id = byPath.get(chart.sourcePath) ?? bySHA256.get(chart.sha256);
+    if (id === undefined || taken.has(id)) continue;
+    carried.set(chart.chartId, id);
+    taken.add(id);
+  }
+  return carried;
+}
+
+/** The prepared manifest of a READY draft at `generation`, and the preparation that wrote it. */
+async function preparedRelease(c: AppContext, draftId: string, generation: number) {
+  const job = await latestPrepareJob(c, draftId, generation);
+  const object = job?.reportKey == null ? null : await c.env.ARTIFACTS?.get(job.reportKey);
+  if (job === undefined || object === null || object === undefined) {
+    throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
+  }
+  return { job, prepared: (await object.json()) as BMSPackageManifestV1 };
+}
+
+/** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
+async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV1, bemusePrefix: string | null) {
+  const bucket = c.env.ARTIFACTS!;
+  const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
+  for (const [sha256, size] of sizes) {
+    const head = await bucket.head(blobKey(sha256));
+    if (head === null || head.size !== size) {
+      throw new Problem(409, 'artifact-missing', 'A prepared file is missing; prepare the draft again.');
+    }
+  }
+  if (bemusePrefix !== null && (await bucket.head(`${bemusePrefix}bemuse-song.json`)) === null) {
+    throw new Problem(409, 'artifact-missing', 'The Bemuse export is missing; prepare the draft again.');
+  }
+}
+
+/** What a chart revision records beside its hashes, for search results and resolution. */
+function chartMetadata(chart: BMSPackageManifestV1['charts'][number]) {
+  const { title, subtitle, artist, mode, difficulty, level, bpm, durationMs } = chart;
+  return { title, subtitle, artist, mode, difficulty, level, bpm, durationMs };
+}
+
+/**
+ * Publishes a READY draft as a new Release (docs/registry-spec.md section 8). The manifest and every object it names
+ * are checked in R2 first; then one D1 batch inserts the Release only if the draft is still READY at the generation
+ * the author saw and the Distribution's next revision is still the one chosen, and every later statement runs only if
+ * that Release row exists. A lost race leaves a manifest no row points to, for the GC.
+ */
+export async function publishDraft(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  generation: number,
+  visibility: ReleaseVisibility,
+): Promise<ReleaseView> {
+  if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
+  const { draft, publisher } = await loadDraftFor(c, actor, draftId, 'publish');
+  if (draft.generation !== generation) throw generationMismatch();
+  if (draft.state !== 'READY') {
+    throw new Problem(409, 'invalid-state', `Only a prepared draft can be published, not ${draft.state}.`);
+  }
+  const { job, prepared } = await preparedRelease(c, draftId, generation);
+  const declaration = await latestRightsDeclaration(c, draftId);
+  const missing = missingRightsUses(declaration, prepared.rights);
+  if (declaration === null || missing.length > 0) {
+    throw new Problem(409, 'rights-undeclared', 'The rights declaration no longer covers this release.');
+  }
+
+  const db = c.get('db');
+  let distributionId = prepared.distributionId;
+  let trackId = prepared.trackId;
+  let revision = 1;
+  let chartIds: Map<string, string> | undefined;
+  const newDistribution = draft.distributionId === null;
+  if (!newDistribution) {
+    const existing = await db.query.distributions.findFirst({ where: eq(distributions.id, draft.distributionId!) });
+    if (existing === undefined || existing.publisherId !== draft.publisherId) throw notFound('The distribution');
+    distributionId = existing.id;
+    trackId = existing.trackId;
+    revision = existing.nextRevision;
+    chartIds = await carriedChartIds(c, distributionId, prepared.charts);
+  }
+
+  const now = c.get('deps').now();
+  const releaseId = newId(c);
+  const manifest = stampReleaseManifest(prepared, {
+    distributionId,
+    trackId,
+    releaseId,
+    revision,
+    publishedAt: new Date(now).toISOString(),
+    contentOrigin: contentOriginOf(c.env),
+    ...(chartIds === undefined ? {} : { chartIds }),
+  });
+  const validation = validateBMSPackageManifest(manifest);
+  if (!validation.ok) {
+    throw new Problem(
+      422,
+      'invalid-manifest',
+      'The release manifest does not validate.',
+      validation.issues.map((issue) => ({ path: issue.path, message: issue.message })),
+    );
+  }
+  const bemusePrefix =
+    manifest.distributions?.bemuse === undefined ? null : bemuseExportPrefix(draftId, job.generation, job.id);
+  await requireArtifacts(c, manifest, bemusePrefix);
+  const manifestKey = releaseManifestKey(releaseId);
+  const manifestDigest = computeManifestDigest(manifest);
+  await c.env.ARTIFACTS.put(manifestKey, JSON.stringify(manifest), {
+    httpMetadata: { contentType: 'application/json; charset=utf-8' },
+  });
+
+  const DB = c.env.DB;
+  const draftReady = `exists (select 1 from drafts where id = ?1 and generation = ?2 and state = 'READY')`;
+  const released = `exists (select 1 from releases where id = ?1)`;
+  const chartRows = manifest.charts.map((chart) => ({
+    chartId: chart.chartId,
+    revisionId: newId(c),
+    path: chart.sourcePath,
+    sha256: chart.sha256,
+    md5: chart.md5,
+    fingerprint: chart.chartFingerprint,
+    format: chart.format,
+    metadata: JSON.stringify(chartMetadata(chart)),
+  }));
+  const blobRows = releaseBlobsOf(manifest).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
+  const field = (name: string) => `json_extract(j.value, '$.${name}')`;
+  const statements: D1PreparedStatement[] = [];
+  if (newDistribution) {
+    statements.push(
+      DB.prepare(
+        `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at)
+         select ?3, ?4, ?5, ?6, ?7, ?8, ?9 where ${draftReady}
+           and not exists (select 1 from distributions where id = ?10)`,
+      ).bind(
+        draftId,
+        generation,
+        trackId,
+        publisher.id,
+        manifest.track.title,
+        manifest.track.artist,
+        manifest.track.genre ?? null,
+        trackSearchText(manifest.track),
+        now,
+        distributionId,
+      ),
+      DB.prepare(
+        `insert into distributions (id, track_id, publisher_id, next_revision, current_release_id, created_at)
+         select ?3, ?4, ?5, 1, null, ?6 where ${draftReady} and not exists (select 1 from distributions where id = ?3)`,
+      ).bind(draftId, generation, distributionId, trackId, publisher.id, now),
+    );
+  }
+  statements.push(
+    // The compare-and-set: the draft unchanged and the revision still free.
+    DB.prepare(
+      `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
+         state, visibility, rights_json, published_at)
+       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11 where ${draftReady}
+         and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
+    ).bind(
+      draftId,
+      generation,
+      releaseId,
+      distributionId,
+      revision,
+      manifestKey,
+      manifestDigest,
+      bemusePrefix,
+      visibility,
+      JSON.stringify(manifest.rights),
+      now,
+      publisher.id,
+    ),
+    DB.prepare(
+      `insert or ignore into charts (id, track_id, owner_publisher_id, logical_label)
+       select ${field('chartId')}, ?2, ?3, ${field('path')} from json_each(?4) j where ${released}`,
+    ).bind(releaseId, trackId, publisher.id, JSON.stringify(chartRows)),
+    DB.prepare(
+      `insert or ignore into chart_revisions (id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json)
+       select ${field('revisionId')}, ${field('chartId')}, ${field('sha256')}, ${field('md5')},
+         ${field('fingerprint')}, ${field('format')}, ${field('metadata')} from json_each(?2) j where ${released}`,
+    ).bind(releaseId, JSON.stringify(chartRows)),
+    DB.prepare(
+      `insert into release_charts (release_id, chart_revision_id, source_path)
+       select ?1, (select id from chart_revisions where chart_id = ${field('chartId')} and sha256 = ${field('sha256')}),
+         ${field('path')} from json_each(?2) j where ${released}`,
+    ).bind(releaseId, JSON.stringify(chartRows)),
+    DB.prepare(
+      `insert or ignore into blobs (sha256, size, r2_key, created_at)
+       select ${field('sha256')}, ${field('size')}, ${field('key')}, ?2 from json_each(?3) j where ${released}`,
+    ).bind(releaseId, now, JSON.stringify(blobRows)),
+    DB.prepare(
+      `insert into release_blobs (release_id, sha256, role, media_type)
+       select ?1, ${field('sha256')}, ${field('role')}, ${field('mediaType')} from json_each(?2) j where ${released}`,
+    ).bind(releaseId, JSON.stringify(blobRows)),
+    DB.prepare(
+      `update distributions set next_revision = ?3 + 1, current_release_id = ?1 where id = ?2 and ${released}`,
+    ).bind(releaseId, distributionId, revision),
+    DB.prepare(
+      `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
+    ).bind(releaseId, distributionId, now, draftId),
+    outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
+    DB.prepare(
+      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+       select ?2, ?3, ?4, 'release.publish', ?1, ?5, ?6, ?7 where ${released}`,
+    ).bind(
+      releaseId,
+      newId(c),
+      actor.sub,
+      publisher.id,
+      c.get('requestId'),
+      now,
+      JSON.stringify({ draftId, generation, distributionId, revision, visibility, manifestDigest }),
+    ),
+  );
+  await DB.batch(statements);
+  const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  if (row === undefined) throw generationMismatch();
+  return releaseView(c, row);
+}
+
+/** An outbox event, written only if the Release exists (the guard of the batch it runs in). */
+function outboxStatement(c: AppContext, releaseId: string, eventType: string, payload: Record<string, unknown>) {
+  const now = c.get('deps').now();
+  return c.env.DB.prepare(
+    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
+     select ?2, ?3, ?4, 'pending', 0, ?5, ?5 where exists (select 1 from releases where id = ?1)`,
+  ).bind(releaseId, newId(c), eventType, JSON.stringify(payload), now);
+}
+
+export const yankSchema = v.strictObject({
+  reason: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(500))),
+});
+
+/**
+ * Takes a Release down (docs/registry-spec.md section 8): its manifest and files answer 410 from then on, and when it
+ * was the Distribution's latest, the Distribution has no latest until another Release is published; an earlier one is
+ * never restored automatically. Taking down a Release already down changes nothing.
+ */
+export async function yankRelease(
+  c: AppContext,
+  actor: Actor,
+  releaseId: string,
+  reason: string | undefined,
+): Promise<ReleaseView> {
+  const db = c.get('db');
+  const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  const distribution =
+    row === undefined
+      ? undefined
+      : await db.query.distributions.findFirst({ where: eq(distributions.id, row.distributionId) });
+  const publisher =
+    distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
+  if (row === undefined || publisher === undefined) throw notFound('The release');
+  if (row.state === 'yanked') return releaseView(c, row);
+  await c.env.DB.batch(
+    takedownStatements(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason }),
+  );
+  const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  return releaseView(c, after!);
+}
+
+/**
+ * The statements that take a published Release down, for one D1 batch: the Release, its Distribution's latest, its
+ * draft, an outbox event and an audit event. Every statement after the first runs only if the first took this Release
+ * down now, so a second takedown racing the first changes nothing. `extra` statements run under the same condition.
+ */
+export function takedownStatements(
+  c: AppContext,
+  row: Pick<ReleaseRow, 'id' | 'distributionId' | 'draftId' | 'revision'>,
+  input: { actorSub: string; publisherId: string | null; action: string; reason: string | undefined },
+): D1PreparedStatement[] {
+  const now = c.get('deps').now();
+  const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
+  const DB = c.env.DB;
+  return [
+    DB.prepare(`update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`).bind(
+      row.id,
+      now,
+    ),
+    DB.prepare(
+      `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
+    ).bind(row.id, now, row.distributionId),
+    DB.prepare(
+      `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
+    ).bind(row.id, now, row.draftId),
+    DB.prepare(
+      `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
+       select ?3, 'release.yanked', ?4, 'pending', 0, ?2, ?2 where ${yanked}`,
+    ).bind(row.id, now, newId(c), JSON.stringify({ releaseId: row.id, distributionId: row.distributionId })),
+    DB.prepare(
+      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+       select ?3, ?4, ?5, ?6, ?1, ?7, ?2, ?8 where ${yanked}`,
+    ).bind(
+      row.id,
+      now,
+      newId(c),
+      input.actorSub,
+      input.publisherId,
+      input.action,
+      c.get('requestId'),
+      JSON.stringify({ distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null }),
+    ),
+  ];
+}

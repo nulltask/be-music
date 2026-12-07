@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
-import { drafts, jobs, type DraftState } from '../db/schema.ts';
+import { distributions, drafts, jobs, type DraftState } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
@@ -40,6 +40,8 @@ export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
 export const draftCreateSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
+  /** The Distribution a new Release of which the draft becomes; it must belong to the Publisher. */
+  distributionId: v.optional(v.pipe(v.string(), v.uuid())),
   config: v.optional(draftConfigSchema),
 });
 
@@ -49,6 +51,8 @@ export const FINAL_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['PUBLISHED',
 export interface DraftView {
   id: string;
   publisher: PublisherView;
+  /** The Distribution the draft publishes to: set for an update, and once a new registration is published. */
+  distributionId: string | null;
   state: DraftState;
   generation: number;
   config: DraftConfig;
@@ -94,6 +98,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
   return {
     id: draft.id,
     publisher,
+    distributionId: draft.distributionId,
     state: draft.state,
     generation: draft.generation,
     config,
@@ -111,6 +116,25 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
 /** The strong ETag of a draft generation, for `If-Match`. */
 export const draftETag = (generation: number) => `"${generation}"`;
 
+/** How many drafts one Account may start in {@link DRAFT_QUOTA_WINDOW_MS} (docs/registry-operations.md section 5). */
+export const DRAFT_QUOTA = 100;
+export const DRAFT_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Throws 429 `draft-quota` when the Account started {@link DRAFT_QUOTA} drafts in the last day. Drafts are never
+ * deleted, so the quota counts drafts started rather than drafts open: an abandoned draft stops counting a day later.
+ */
+async function assertDraftQuota(c: AppContext, actor: Actor, now: number): Promise<void> {
+  const row = await c.env.DB.prepare(
+    'select count(*) as started from drafts where created_by_account_sub = ?1 and created_at > ?2',
+  )
+    .bind(actor.sub, now - DRAFT_QUOTA_WINDOW_MS)
+    .first<{ started: number }>();
+  if ((row?.started ?? 0) >= DRAFT_QUOTA) {
+    throw new Problem(429, 'draft-quota', `An Account can start ${DRAFT_QUOTA} drafts a day; try again later.`);
+  }
+}
+
 export async function createDraft(
   c: AppContext,
   actor: Actor,
@@ -118,12 +142,19 @@ export async function createDraft(
 ): Promise<DraftView> {
   const publisher = await requirePublisher(c, actor, input.publisherId, 'author');
   const db = c.get('db');
+  if (input.distributionId !== undefined) {
+    const distribution = await db.query.distributions.findFirst({
+      where: eq(distributions.id, input.distributionId),
+    });
+    if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
+  }
   const now = c.get('deps').now();
+  await assertDraftQuota(c, actor, now);
   const id = newId(c);
   const row: DraftRow = {
     id,
     publisherId: publisher.id,
-    distributionId: null,
+    distributionId: input.distributionId ?? null,
     createdByAccountSub: actor.sub,
     generation: 1,
     state: 'DRAFT',

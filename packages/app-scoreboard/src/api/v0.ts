@@ -17,6 +17,7 @@ import { afterResponse } from '../http/after-response.ts';
 import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/detail.ts';
 import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
+import { mountLibraryRoutes } from '../library.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
 import {
   accountResponse,
@@ -70,6 +71,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
     // Signed-out reads (most of the API's traffic) carry no session cookie and skip the session lookup altogether.
     const { session, setCookies } = await loadSession(c.env, c.req.raw);
     c.set('userId', session?.user.id);
+    c.set('account', session !== null && 'account' in session ? session.account : undefined);
     await next();
     passOnSetCookies(c.res, setCookies);
   });
@@ -446,6 +448,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   );
 
   mountCourseRoutes(v0, { now, newId });
+  mountLibraryRoutes(v0);
 
   return v0;
 }

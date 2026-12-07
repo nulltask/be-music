@@ -328,6 +328,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261022.1)(kysely@0.29.7)
+      lit:
+        specifier: ^3.3.3
+        version: 3.3.3
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^5.20261022.1
@@ -438,6 +441,9 @@ importers:
       '@be-music/chart-writer':
         specifier: workspace:*
         version: link:../chart-writer
+      '@be-music/player-engine':
+        specifier: workspace:*
+        version: link:../player-engine
       '@be-music/registry-schema':
         specifier: workspace:*
         version: link:../registry-schema

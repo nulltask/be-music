@@ -1,0 +1,177 @@
+import { Hono } from 'hono';
+import type { AppContext, AppEnv } from '../context.ts';
+import { Problem } from '../http/problem.ts';
+import { blobKey } from '../prepare/run.ts';
+
+/** A byte range of a file: `offset` and `length` within its size. */
+export interface ByteRange {
+  offset: number;
+  length: number;
+}
+
+/**
+ * The range a `Range` header asks of a file of `size` bytes (RFC 9110 section 14): `null` for the whole file (no
+ * header, a unit other than bytes, several ranges, or a malformed one, all of which a server may ignore), `'unsatisfiable'`
+ * for a range that starts past the end (416).
+ */
+export function parseByteRange(header: string | undefined, size: number): ByteRange | null | 'unsatisfiable' {
+  if (header === undefined) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (match === null) return null;
+  const [, first = '', last = ''] = match;
+  if (first === '' && last === '') return null;
+  if (first === '') {
+    const suffix = Number(last);
+    if (suffix === 0) return 'unsatisfiable';
+    const length = Math.min(suffix, size);
+    return { offset: size - length, length };
+  }
+  const offset = Number(first);
+  if (offset >= size) return 'unsatisfiable';
+  const end = last === '' ? size - 1 : Math.min(Number(last), size - 1);
+  if (end < offset) return null;
+  return { offset, length: end - offset + 1 };
+}
+
+/** Whether an `If-None-Match` header matches the strong ETag `etag`. */
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  if (header.trim() === '*') return true;
+  return header.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === etag);
+}
+
+/**
+ * How long a client or cache may reuse a public file before checking again: short, so a takedown takes effect soon
+ * (docs/registry-spec.md section 9.2).
+ */
+export const PUBLIC_MAX_AGE_SECONDS = 60;
+
+/** Headers every published file carries: readable from any page, never run, not cached for long. */
+const contentHeaders = (contentType: string, etag: string) => ({
+  'content-type': contentType,
+  etag,
+  'accept-ranges': 'bytes',
+  'cache-control': `public, max-age=${PUBLIC_MAX_AGE_SECONDS}`,
+  'access-control-allow-origin': '*',
+  'access-control-expose-headers': 'accept-ranges, content-length, content-range, etag',
+  'cross-origin-resource-policy': 'cross-origin',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; sandbox",
+  'referrer-policy': 'no-referrer',
+});
+
+/**
+ * Serves an R2 object as a published file: HEAD, the whole file or one byte range (206, 416), and 304 for a matching
+ * `If-None-Match`.
+ */
+export async function serveObject(
+  c: AppContext,
+  key: string,
+  contentType: string,
+  etagOf: (object: R2Object) => string,
+): Promise<Response> {
+  const bucket = c.env.ARTIFACTS;
+  const head = await bucket?.head(key);
+  if (bucket === undefined || head === null || head === undefined) throw new Problem(404, 'not-found', 'No such file.');
+  const etag = etagOf(head);
+  const headers = new Headers(contentHeaders(contentType, etag));
+  if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+  const range = parseByteRange(c.req.header('range'), head.size);
+  if (range === 'unsatisfiable') {
+    headers.set('content-range', `bytes */${head.size}`);
+    return new Response(null, { status: 416, headers });
+  }
+  const status = range === null ? 200 : 206;
+  const length = range === null ? head.size : range.length;
+  headers.set('content-length', String(length));
+  if (range !== null) {
+    headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${head.size}`);
+  }
+  if (c.req.method === 'HEAD') return new Response(null, { status, headers });
+  const object = await bucket.get(key, range === null ? {} : { range });
+  if (object === null) throw new Problem(404, 'not-found', 'No such file.');
+  return new Response(object.body, { status, headers });
+}
+
+/** A Release the content host may serve: published and not private; a taken-down one is gone (410). */
+async function servableRelease(c: AppContext, releaseId: string): Promise<{ bemusePrefix: string | null }> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(releaseId)) {
+    throw new Problem(404, 'not-found', 'No such file.');
+  }
+  // Read on every request, never from a cache, so a takedown takes effect at once (section 9.2).
+  const row = await c.env.DB.prepare('select state, visibility, bemuse_prefix, held_at from releases where id = ?')
+    .bind(releaseId)
+    .first<{ state: string; visibility: string; bemuse_prefix: string | null; held_at: number | null }>();
+  if (row === null || row.visibility === 'private') throw new Problem(404, 'not-found', 'No such file.');
+  if (row.state !== 'published' || row.held_at !== null) {
+    throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  }
+  return { bemusePrefix: row.bemuse_prefix };
+}
+
+const BEMUSE_MEDIA_TYPES: Record<string, string> = {
+  json: 'application/json; charset=utf-8',
+  bemuse: 'application/octet-stream',
+  bms: 'text/plain',
+  bme: 'text/plain',
+  bml: 'text/plain',
+};
+
+/** The media type of a path in a Bemuse export, or `undefined` for a path that names no file of one. */
+export function bemuseFileMediaType(path: string): string | undefined {
+  const segments = path.split('/');
+  if (path.length > 1024 || segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return undefined;
+  }
+  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? '';
+  return BEMUSE_MEDIA_TYPES[extension];
+}
+
+/**
+ * The Delivery Worker's routes (docs/registry-spec.md sections 4.6 and 9.2): a published Release's blobs, only those
+ * its manifest lists, and its Bemuse export. Everything is public, so any origin may read it.
+ */
+export function createDeliveryRoutes() {
+  const delivery = new Hono<AppEnv>();
+
+  delivery.get('/releases/:releaseId/files/:sha256', async (c) => {
+    const releaseId = c.req.param('releaseId');
+    const sha256 = c.req.param('sha256');
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
+    await servableRelease(c, releaseId);
+    const listed = await c.env.DB.prepare(
+      'select media_type from release_blobs where release_id = ? and sha256 = ? limit 1',
+    )
+      .bind(releaseId, sha256)
+      .first<{ media_type: string }>();
+    if (listed === null) throw new Problem(404, 'not-found', 'No such file.');
+    return serveObject(c, blobKey(sha256), listed.media_type, () => `"${sha256}"`);
+  });
+
+  delivery.get('/releases/:releaseId/bemuse/*', async (c) => {
+    const releaseId = c.req.param('releaseId');
+    const prefix = `/releases/${releaseId}/bemuse/`;
+    let path: string;
+    try {
+      path = decodeURIComponent(c.req.path.slice(prefix.length));
+    } catch {
+      throw new Problem(404, 'not-found', 'No such file.');
+    }
+    const mediaType = bemuseFileMediaType(path);
+    if (mediaType === undefined) throw new Problem(404, 'not-found', 'No such file.');
+    const { bemusePrefix } = await servableRelease(c, releaseId);
+    if (bemusePrefix === null) throw new Problem(404, 'not-found', 'No such file.');
+    return serveObject(c, `${bemusePrefix}${path}`, mediaType, (object) => object.httpEtag);
+  });
+
+  delivery.options('/releases/*', (c) =>
+    c.body(null, 204, {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, HEAD',
+      'access-control-allow-headers': 'range, if-none-match',
+      'access-control-max-age': '86400',
+    }),
+  );
+
+  return delivery;
+}

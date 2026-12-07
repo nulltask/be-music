@@ -10,6 +10,11 @@ export interface Env {
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
+  /**
+   * The HTTPS origin that serves published files (docs/registry-spec.md section 4.6), routed to the delivery handler
+   * of this Worker. Unset, the Registry's own host serves them under `/releases/`.
+   */
+  USER_CONTENT_ORIGIN?: string;
   OIDC_CLIENT_ID?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;
@@ -17,6 +22,23 @@ export interface Env {
   CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<{ jobId: string }>;
+  /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
+  MODERATOR_SUBS?: string;
+  /**
+   * The Scoreboard's `ScoreboardCharts` entrypoint: the chart fingerprints of charts the Registry does not host, for
+   * Course stages (docs/registry-spec.md section 3.7). Without it only the Registry's own charts are found.
+   */
+  SCOREBOARD?: import('./courses/resolve.ts').ScoreboardChartsBinding;
+  /**
+   * Rate limits (docs/registry-spec.md section 10, `src/http/rate-limit.ts`): upload sessions, publications, reports and
+   * searches per Account or, signed out, per address. Unbound, nothing is limited.
+   */
+  UPLOAD_LIMITER?: RateLimit;
+  PUBLISH_LIMITER?: RateLimit;
+  REPORT_LIMITER?: RateLimit;
+  SEARCH_LIMITER?: RateLimit;
+  DRAFT_LIMITER?: RateLimit;
+  RETRY_LIMITER?: RateLimit;
   /** The version of the terms uploaders accept; `DEFAULT_TERMS_VERSION` until the operator sets one. */
   TERMS_VERSION?: string;
 }
