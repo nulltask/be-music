@@ -5,7 +5,7 @@ import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../dr
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
-import { RIGHTS_USES } from '../drafts/rights-model.ts';
+import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
@@ -129,6 +129,58 @@ export interface DraftShareLinks {
   playURL: string | null;
 }
 
+/** A settings form on the draft page: the track information or the rights. */
+export type DraftFormSection = 'information' | 'rights';
+
+/** Why a settings form was not saved, in the words the page shows; `fields` are the form fields to mark. */
+export interface DraftFormError {
+  kind: 'stale' | 'terms-changed' | 'locked' | 'invalid' | 'addon-source' | 'other';
+  fields: string[];
+}
+
+/** A settings form the server refused, shown again with what the author sent instead of the saved values. */
+export interface DraftFormState {
+  section: DraftFormSection;
+  /** The text fields as sent. */
+  values: Readonly<Record<string, string>>;
+  /** The rights uses ticked, for the rights form. */
+  uses: readonly string[];
+  error: DraftFormError;
+}
+
+/** A refused form's problem as the page explains it: which fields to check, by their form names. */
+export function draftFormError(problem: {
+  code: string;
+  issues?: readonly { path: string; message: string }[] | undefined;
+}): DraftFormError {
+  switch (problem.code) {
+    case 'generation-mismatch':
+      return { kind: 'stale', fields: [] };
+    case 'terms-changed':
+      return { kind: 'terms-changed', fields: [] };
+    case 'invalid-state':
+      return { kind: 'locked', fields: [] };
+    case 'invalid-body': {
+      // A path names the API's field (`track.title`, `rights.licenseURL`, `sourceURL`); the form uses its last part.
+      const fields = [...new Set((problem.issues ?? []).map((issue) => issue.path.split('.').at(-1) ?? ''))].filter(
+        (field) => field !== '',
+      );
+      if (fields.length === 0) return { kind: 'other', fields: [] };
+      // The only rule across fields: an add-on author names the main package.
+      if (
+        fields.length === 1 &&
+        fields[0] === 'sourceURL' &&
+        problem.issues?.some((issue) => /add-on/i.test(issue.message))
+      ) {
+        return { kind: 'addon-source', fields };
+      }
+      return { kind: 'invalid', fields };
+    }
+    default:
+      return { kind: 'other', fields: [] };
+  }
+}
+
 export interface DraftPageInput {
   draft: DraftView;
   uploads: UploadSessionView[];
@@ -144,6 +196,8 @@ export interface DraftPageInput {
   share?: DraftShareLinks;
   /** A message after a form was sent: saved, or the draft changed meanwhile. */
   notice?: 'saved' | 'stale';
+  /** A settings form the server refused, shown again with its input and why. */
+  form?: DraftFormState;
 }
 
 /** Why a draft's files cannot change from the page, for a state outside {@link UPLOADABLE_STATES}. */
@@ -321,27 +375,101 @@ function reportBody(t: PageText, report: ScanReport) {
 const settingsLocked = (draft: DraftView) =>
   JOB_HELD_DRAFT_STATES.has(draft.state) || FINAL_DRAFT_STATES.has(draft.state);
 
-function informationSection(t: PageText, draft: DraftView) {
+/** The labels of a settings form's fields, to name the ones a refused form asks to check. */
+function fieldLabels(t: PageText): Record<string, string> {
+  return {
+    title: t.title,
+    artist: t.artist,
+    genre: t.genre,
+    role: t.role,
+    sourceURL: t.sourceURL,
+    licenseExpression: t.licenseExpression,
+    licenseURL: t.licenseURL,
+    attribution: t.attribution,
+    agree: t.formError.agree,
+  };
+}
+
+/** Why the form was refused, above it. */
+function formErrorAlert(t: PageText, error: DraftFormError) {
+  const labels = fieldLabels(t);
+  const message = (() => {
+    switch (error.kind) {
+      case 'stale':
+        return t.formError.stale;
+      case 'terms-changed':
+        return t.formError.termsChanged;
+      case 'locked':
+        return t.formError.locked;
+      case 'addon-source':
+        return t.formError.addonSource;
+      case 'invalid':
+        return t.formError.invalid(error.fields.map((field) => labels[field] ?? field).join(', '));
+      case 'other':
+        return t.formError.other;
+    }
+  })();
+  return html`<div class="alert" data-variant="destructive" role="alert" data-form-error>
+    <section>${message}</section>
+  </div>`;
+}
+
+/**
+ * The controls of a settings form, off while the draft refuses edits. A running job reloads the page every few
+ * seconds, so the fields are off too: text typed into them would be lost on the next reload.
+ */
+function settingsFields(t: PageText, draft: DraftView, content: unknown) {
+  return html`${
+      JOB_HELD_DRAFT_STATES.has(draft.state)
+        ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>`
+        : nothing
+    }
+    <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
+}
+
+function informationSection(t: PageText, draft: DraftView, form: DraftFormState | undefined) {
   const track = draft.config.track ?? {};
+  const value = (name: 'title' | 'artist' | 'genre') => (form === undefined ? track[name] : form.values[name]) ?? '';
   const field = (name: 'title' | 'artist' | 'genre', label: string) =>
     html`<label class="grid gap-1 text-sm"
-      >${label} <input class="input" name=${name} maxlength="256" autocomplete="off" value=${track[name] ?? ''}
+      >${label}
+      <input
+        class="input"
+        name=${name}
+        maxlength="256"
+        autocomplete="off"
+        value=${value(name)}
+        aria-invalid=${form?.error.fields.includes(name) ? 'true' : nothing}
     /></label>`;
   return section(
     'information',
     t.information,
     html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/information`}>
+      ${form === undefined ? nothing : formErrorAlert(t, form.error)}
       <input type="hidden" name="generation" value=${String(draft.generation)} />
-      ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
-      <div><button class="btn" type="submit" ?disabled=${settingsLocked(draft)}>${t.save}</button></div>
+      ${settingsFields(
+        t,
+        draft,
+        html`${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
+          <div><button class="btn" type="submit">${t.save}</button></div>`,
+      )}
     </form>`,
   );
 }
 
-function rightsSection(t: PageText, locale: Locale, draft: DraftView) {
+function rightsSection(t: PageText, locale: Locale, draft: DraftView, form: DraftFormState | undefined) {
   const declaration = draft.rights.declaration;
   const rights = draft.config.rights;
-  const role = declaration?.role ?? 'author';
+  const role = form === undefined ? (declaration?.role ?? 'author') : form.values.role;
+  const used = (use: RightsUse) => (form === undefined ? (rights?.[use] ?? false) : form.uses.includes(use));
+  const saved = {
+    sourceURL: declaration?.sourceURL ?? '',
+    licenseExpression: rights?.licenseExpression ?? '',
+    licenseURL: rights?.licenseURL ?? '',
+    attribution: rights?.attribution ?? '',
+  };
+  const value = (name: keyof typeof saved) => (form === undefined ? saved[name] : (form.values[name] ?? ''));
+  const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
   return section(
     'rights',
     t.rights,
@@ -365,49 +493,72 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView) {
             </div>`
       }
       <form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/rights`}>
+        ${form === undefined ? nothing : formErrorAlert(t, form.error)}
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
-        <fieldset class="grid gap-1 text-sm">
-          <legend class="font-medium">${t.role}</legend>
-          ${RIGHTS_ROLES.map(
-            (value) =>
-              html`<label class="flex items-center gap-2"
-                ><input class="input" type="radio" name="role" value=${value} ?checked=${value === role} required />
-                ${t.roles[value]}</label
-              >`,
-          )}
-        </fieldset>
-        <fieldset class="grid gap-1 text-sm">
-          ${RIGHTS_USES.map(
-            (use) =>
-              html`<label class="flex items-center gap-2"
-                ><input class="input" type="checkbox" name="uses" value=${use} ?checked=${rights?.[use] ?? false} />
-                ${t.uses[use]}</label
-              >`,
-          )}
-        </fieldset>
-        <label class="grid gap-1 text-sm"
-          >${t.sourceURL}
-          <input class="input" type="url" name="sourceURL" maxlength="2048" value=${declaration?.sourceURL ?? ''}
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.licenseExpression}
-          <input class="input" name="licenseExpression" maxlength="256" value=${rights?.licenseExpression ?? ''}
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.licenseURL}
-          <input class="input" type="url" name="licenseURL" maxlength="2048" value=${rights?.licenseURL ?? ''}
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.attribution}
-          <textarea class="textarea" name="attribution" maxlength="16384">${rights?.attribution ?? ''}</textarea>
-        </label>
-        <label class="flex items-center gap-2 text-sm"
-          ><input class="input" type="checkbox" name="agree" value="1" required /> ${t.agree(
-            draft.rights.termsVersion,
-          )}</label
-        >
-        <div><button class="btn" type="submit" ?disabled=${settingsLocked(draft)}>${t.declare}</button></div>
+        ${settingsFields(
+          t,
+          draft,
+          html`<fieldset class="grid gap-1 text-sm">
+              <legend class="font-medium">${t.role}</legend>
+              ${RIGHTS_ROLES.map(
+                (value) =>
+                  html`<label class="flex items-center gap-2"
+                    ><input class="input" type="radio" name="role" value=${value} ?checked=${value === role} required />
+                    ${t.roles[value]}</label
+                  >`,
+              )}
+            </fieldset>
+            <fieldset class="grid gap-1 text-sm">
+              ${RIGHTS_USES.map(
+                (use) =>
+                  html`<label class="flex items-center gap-2"
+                    ><input class="input" type="checkbox" name="uses" value=${use} ?checked=${used(use)} />
+                    ${t.uses[use]}</label
+                  >`,
+              )}
+            </fieldset>
+            <label class="grid gap-1 text-sm"
+              >${t.sourceURL}
+              <input
+                class="input"
+                type="url"
+                name="sourceURL"
+                maxlength="2048"
+                value=${value('sourceURL')}
+                aria-invalid=${invalid('sourceURL')}
+            /></label>
+            <label class="grid gap-1 text-sm"
+              >${t.licenseExpression}
+              <input
+                class="input"
+                name="licenseExpression"
+                maxlength="256"
+                value=${value('licenseExpression')}
+                aria-invalid=${invalid('licenseExpression')}
+            /></label>
+            <label class="grid gap-1 text-sm"
+              >${t.licenseURL}
+              <input
+                class="input"
+                type="url"
+                name="licenseURL"
+                maxlength="2048"
+                value=${value('licenseURL')}
+                aria-invalid=${invalid('licenseURL')}
+            /></label>
+            <label class="grid gap-1 text-sm"
+              >${t.attribution}
+              <textarea class="textarea" name="attribution" maxlength="16384" aria-invalid=${invalid('attribution')}>
+${value('attribution')}</textarea>
+            </label>
+            <label class="flex items-center gap-2 text-sm"
+              ><input class="input" type="checkbox" name="agree" value="1" required /> ${t.agree(
+                draft.rights.termsVersion,
+              )}</label
+            >
+            <div><button class="btn" type="submit">${t.declare}</button></div>`,
+        )}
       </form>`,
   );
 }
@@ -596,8 +747,9 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
     </div>
     ${uploadSection(t, input)}
     ${section('scan', t.scan, html`${scanStatus(t, input)} ${report === null ? nothing : reportBody(t, report)}`)}
-    ${informationSection(t, draft)} ${rightsSection(t, locale, draft)} ${prepareSection(t, input)}
-    ${publishSection(t, locale, input)}`;
+    ${informationSection(t, draft, input.form?.section === 'information' ? input.form : undefined)}
+    ${rightsSection(t, locale, draft, input.form?.section === 'rights' ? input.form : undefined)}
+    ${prepareSection(t, input)} ${publishSection(t, locale, input)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

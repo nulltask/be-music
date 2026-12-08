@@ -32,7 +32,14 @@ import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
-import { draftBody, draftPageRefreshes, draftsBody, type DraftPageInput } from './draft-pages.ts';
+import {
+  draftBody,
+  draftFormError,
+  draftPageRefreshes,
+  draftsBody,
+  type DraftFormState,
+  type DraftPageInput,
+} from './draft-pages.ts';
 import { pageText } from './text.ts';
 import { pageHeaders, renderPage } from './layout.ts';
 import {
@@ -140,6 +147,42 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   };
 }
 
+/** A form's text fields as the author sent them, to show again when the form is refused. */
+function sentValues(form: FormData, names: readonly string[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const name of names) {
+    const value = form.get(name);
+    if (typeof value === 'string') values[name] = value;
+  }
+  return values;
+}
+
+/**
+ * Saves a settings form of the draft page. When the server refuses it (a field it does not take, a draft changed
+ * meanwhile, terms that changed), the page comes back with what the author sent and why, instead of an error page
+ * that loses the input.
+ */
+async function draftSettingsForm(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  sent: Omit<DraftFormState, 'error'>,
+  change: () => Promise<unknown>,
+): Promise<Response> {
+  try {
+    await change();
+  } catch (error) {
+    if (!(error instanceof Problem) || error.status >= 500 || error.status === 404) throw error;
+    const input = await draftPageInput(c, actor, draftId);
+    input.form = { ...sent, error: draftFormError(error) };
+    delete input.notice;
+    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: 5 } : {});
+    const t = pageText(frame.locale);
+    return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input), error.status);
+  }
+  return seeOther(c, `/drafts/${draftId}?notice=saved`);
+}
+
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
  * post to the same paths the pages live under and call the same operations as the API, with its checks.
@@ -193,13 +236,16 @@ export function createPages() {
     if ('response' in author) return author.response;
     const draftId = idParam(c);
     const form = await c.req.formData();
-    const track: Record<string, string> = {};
-    for (const name of ['title', 'artist', 'genre'] as const) {
-      const value = text(form, name);
-      if (value !== undefined) track[name] = value;
-    }
-    const patch = parse(draftConfigSchema, { track });
-    return draftForm(c, draftId, () => updateDraftConfig(c, author.actor, draftId, generationOf(form), patch));
+    const sent = { section: 'information', values: sentValues(form, ['title', 'artist', 'genre']), uses: [] } as const;
+    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
+      const track: Record<string, string> = {};
+      for (const name of ['title', 'artist', 'genre'] as const) {
+        const value = text(form, name);
+        if (value !== undefined) track[name] = value;
+      }
+      const patch = parse(draftConfigSchema, { track });
+      await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
+    });
   });
 
   pages.post('/drafts/:id/rights', async (c) => {
@@ -207,29 +253,38 @@ export function createPages() {
     if ('response' in author) return author.response;
     const draftId = idParam(c);
     const form = await c.req.formData();
-    if (form.get('agree') !== '1') throw new Problem(400, 'invalid-body', 'Confirm the declaration first.');
-    const ticked = new Set(form.getAll('uses'));
-    const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
-      (typeof RIGHTS_USES)[number],
-      boolean
-    >;
-    const declaration = parse(rightsDeclarationSchema, {
-      role: text(form, 'role') ?? '',
-      uses,
-      termsVersion: text(form, 'termsVersion') ?? '',
-      ...(text(form, 'sourceURL') === undefined ? {} : { sourceURL: text(form, 'sourceURL') }),
-    });
-    const optional = (name: string) => (text(form, name) === undefined ? {} : { [name]: text(form, name) });
-    const patch: DraftConfig = parse(draftConfigSchema, {
-      rights: {
-        ...uses,
-        ...optional('licenseExpression'),
-        ...optional('licenseURL'),
-        ...optional('attribution'),
-      },
-    });
-    // The settings ask for exactly the uses declared, so a draft never asks for more than its uploader granted.
-    return draftForm(c, draftId, async () => {
+    const sent = {
+      section: 'rights',
+      values: sentValues(form, ['role', 'sourceURL', 'licenseExpression', 'licenseURL', 'attribution']),
+      uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
+    } as const;
+    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
+      if (form.get('agree') !== '1') {
+        throw new Problem(400, 'invalid-body', 'Confirm the declaration first.', [
+          { path: 'agree', message: 'Confirm the declaration first.' },
+        ]);
+      }
+      const ticked = new Set(sent.uses);
+      const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
+        (typeof RIGHTS_USES)[number],
+        boolean
+      >;
+      const declaration = parse(rightsDeclarationSchema, {
+        role: text(form, 'role') ?? '',
+        uses,
+        termsVersion: text(form, 'termsVersion') ?? '',
+        ...(text(form, 'sourceURL') === undefined ? {} : { sourceURL: text(form, 'sourceURL') }),
+      });
+      const optional = (name: string) => (text(form, name) === undefined ? {} : { [name]: text(form, name) });
+      const patch: DraftConfig = parse(draftConfigSchema, {
+        rights: {
+          ...uses,
+          ...optional('licenseExpression'),
+          ...optional('licenseURL'),
+          ...optional('attribution'),
+        },
+      });
+      // The settings ask for exactly the uses declared, so a draft never asks for more than its uploader granted.
       await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
       await declareRights(c, author.actor, draftId, declaration);
     });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { uploadLockReason } from './draft-pages.ts';
+import { draftFormError, uploadLockReason } from './draft-pages.ts';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -37,6 +37,38 @@ async function draftThroughPage(as: string, title?: string) {
   expect(response.status).toBe(303);
   return /\/drafts\/([0-9a-f-]+)$/.exec(response.headers.get('location')!)![1]!;
 }
+
+describe('draftFormError', () => {
+  test('tells a changed draft, changed terms and a locked state apart', () => {
+    expect(draftFormError({ code: 'generation-mismatch' })).toEqual({ kind: 'stale', fields: [] });
+    expect(draftFormError({ code: 'terms-changed' })).toEqual({ kind: 'terms-changed', fields: [] });
+    expect(draftFormError({ code: 'invalid-state' })).toEqual({ kind: 'locked', fields: [] });
+    expect(draftFormError({ code: 'intake-paused' })).toEqual({ kind: 'other', fields: [] });
+  });
+
+  test('names the form fields an invalid body points at, once each', () => {
+    expect(
+      draftFormError({
+        code: 'invalid-body',
+        issues: [
+          { path: 'rights.licenseURL', message: 'Invalid URL' },
+          { path: 'track.title', message: 'Too long' },
+          { path: 'rights.licenseURL', message: 'Not https' },
+        ],
+      }),
+    ).toEqual({ kind: 'invalid', fields: ['licenseURL', 'title'] });
+    expect(draftFormError({ code: 'invalid-body', issues: [] })).toEqual({ kind: 'other', fields: [] });
+  });
+
+  test('explains the main package an add-on chart needs', () => {
+    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main package.' }];
+    expect(draftFormError({ code: 'invalid-body', issues })).toEqual({ kind: 'addon-source', fields: ['sourceURL'] });
+    expect(draftFormError({ code: 'invalid-body', issues: [{ path: 'sourceURL', message: 'Invalid URL' }] })).toEqual({
+      kind: 'invalid',
+      fields: ['sourceURL'],
+    });
+  });
+});
 
 describe('uploadLockReason', () => {
   test('names why the files are fixed: a scan, a preparation or the published release', () => {
@@ -109,7 +141,7 @@ describe('author pages', () => {
     expect(hidden.headers.get('content-type')).toContain('text/html');
   });
 
-  test('save the information, and say so when the draft changed meanwhile', async () => {
+  test('save the information, and keep what was typed when the draft changed meanwhile', async () => {
     const id = await draftThroughPage('page-dee');
     const saved = await post(`/drafts/${id}/information`, 'page-dee', {
       generation: '1',
@@ -118,7 +150,15 @@ describe('author pages', () => {
     });
     expect(saved.headers.get('location')).toBe(`/drafts/${id}?notice=saved`);
     const stale = await post(`/drafts/${id}/information`, 'page-dee', { generation: '1', title: 'Again' });
-    expect(stale.headers.get('location')).toBe(`/drafts/${id}?notice=stale`);
+    expect(stale.status).toBe(409);
+    const kept = await stale.text();
+    expect(kept).toContain('data-form-error');
+    expect(kept).toContain('What you entered is kept below');
+    expect(kept).toMatch(/name="title"[^>]*value="Again"/);
+    // What was sent replaces the saved values, so the genre left blank stays blank.
+    expect(kept).not.toContain('value="Trance"');
+    // The form posts against the draft as it is now, so sending it again saves it.
+    expect(kept).toContain('name="generation" value="2"');
     const draft = (await (await registry.request(`/v1/drafts/${id}`, { as: 'page-dee' })).json()) as Record<
       string,
       any
@@ -134,6 +174,26 @@ describe('author pages', () => {
       role: 'author',
     });
     expect(missingAgreement.status).toBe(400);
+    expect(await missingAgreement.text()).toContain('Check these fields: the confirmation of the terms of use.');
+    const addOn = await post(`/drafts/${id}/rights`, 'page-eli', {
+      generation: '1',
+      termsVersion: DEFAULT_TERMS_VERSION,
+      role: 'addon-author',
+      uses: ['derivatives'],
+      licenseExpression: 'CC0-1.0',
+      attribution: 'Thanks to Ann',
+      agree: '1',
+    });
+    expect(addOn.status).toBe(400);
+    const refused = await addOn.text();
+    expect(refused).toContain('An add-on chart needs the URL where its main package is distributed.');
+    expect(refused).toMatch(/name="sourceURL"[^>]*aria-invalid="true"/);
+    expect(refused).toMatch(/value="addon-author"[^>]*checked/);
+    expect(refused).toMatch(/value="derivatives"[^>]*checked/);
+    expect(refused).not.toMatch(/value="webPlayback"[^>]*checked/);
+    expect(refused).toContain('value="CC0-1.0"');
+    // The parser drops a newline right after <textarea>, so the template may start the content on its own line.
+    expect(refused).toMatch(/name="attribution"[^>]*>\n?Thanks to Ann<\/textarea>/);
     const declared = await post(`/drafts/${id}/rights`, 'page-eli', {
       generation: '1',
       termsVersion: DEFAULT_TERMS_VERSION,
@@ -208,6 +268,9 @@ describe('author pages', () => {
     const scanning = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
     expect(scanning).not.toContain(`action="/drafts/${draft.id}/commit"`);
     expect(scanning).toContain('http-equiv="refresh"');
+    // The page reloads while the scan runs, so the settings cannot be typed into and lost meanwhile.
+    expect(scanning).toMatch(/<fieldset[^>]*disabled/);
+    expect(scanning).toContain('These cannot change until the scan or preparation finishes.');
   });
 
   test('show the scan results and refresh while the scan runs', async () => {
