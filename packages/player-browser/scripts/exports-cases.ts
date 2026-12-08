@@ -978,6 +978,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.readOutputLatencySeconds(BENCH_OUTPUT_LATENCY_SOURCE, 1010);
     },
   });
+  define('player-browser.canDecodeOggOpus', {
+    run: async () => {
+      await playerBrowserAPI.canDecodeOggOpus(async (bytes) => bytes.byteLength);
+    },
+  });
   define('player-browser.createOutputLatencySampler', {
     run: () => {
       const sampler = playerBrowserAPI.createOutputLatencySampler();
