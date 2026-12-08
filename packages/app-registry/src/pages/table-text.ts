@@ -20,6 +20,9 @@ const TEXT = {
       'One chart per line, tab-separated: level, MD5, SHA-256, title, artist, URL, add-on URL, comment, Registry release ID. Only the level and MD5 are required; URLs must be HTTPS. A chart of a Registry release links its public page, and leaves the table once the release is taken down.',
     addRelease: 'Add a Registry release',
     addReleaseLead: 'Adds every chart of a published public release at one level.',
+    addFiles: 'Add from chart files',
+    addFilesLead:
+      'For charts the Registry does not host: pick their chart files to add each at one level, with its MD5, SHA-256, title and artist. Only the hashes and the chart fingerprint are kept; the files are not stored or shared.',
     releaseId: 'Release ID',
     level: 'Level',
     publishLead: (revision: number) =>
@@ -55,6 +58,9 @@ const TEXT = {
       '1 行に 1 譜面ずつ、タブ区切りで、レベル、MD5、SHA-256、タイトル、アーティスト、URL、差分の URL、コメント、Registry の release ID の順に書きます。必須はレベルと MD5 だけで、URL は HTTPS に限ります。Registry の release の譜面は公開ページにリンクし、release が取り下げられると表から外れます。',
     addRelease: 'Registry の release を追加',
     addReleaseLead: '公開済みの公開 release の譜面を、すべて 1 つのレベルに追加します。',
+    addFiles: '譜面ファイルから追加',
+    addFilesLead:
+      'Registry にない譜面のためのものです。譜面ファイルを選ぶと、それぞれ MD5、SHA-256、タイトル、アーティストを付けて 1 つのレベルに追加します。記録するのはハッシュと譜面 fingerprint だけで、ファイルは保存も配布もしません。',
     releaseId: 'release ID',
     level: 'レベル',
     publishLead: (revision: number) =>

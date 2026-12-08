@@ -89,4 +89,34 @@ describe('Difficulty table pages', () => {
     expect(table).toContain('Outside');
     expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
   });
+
+  test('add entries from chart files the Registry does not host, at one level', async () => {
+    const as = 'table-files-page';
+    const created = await post('/tables', as, {
+      ownerPublisherId: await registry.artistOf(as),
+      slug: 'files-table',
+      name: 'Files Table',
+      symbol: '★',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    let page = await (await registry.request(edit, { as })).text();
+    const form = new FormData();
+    form.set('generation', generationOn(page));
+    form.set('level', '12');
+    form.append('files', new File(['#TITLE Far\n#ARTIST Cy\n#00111:01'], 'far.bme'));
+    const added = await registry.request(`/tables/${id}/chart-files`, {
+      method: 'POST',
+      as,
+      body: form,
+      redirect: 'manual',
+    });
+    expect(added.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
+    page = await (await registry.request(edit, { as })).text();
+    expect(page).toMatch(/12\t[0-9a-f]{32}\t[0-9a-f]{64}\tFar\tCy/);
+    const draft = (await (await registry.request(`/v1/tables/${id}/draft`, { as })).json()) as {
+      entries: { chartFingerprint?: string }[];
+    };
+    expect(draft.entries[0]?.chartFingerprint).toMatch(/^bmfp0:/);
+  });
 });

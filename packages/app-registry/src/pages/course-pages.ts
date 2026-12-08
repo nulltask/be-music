@@ -207,6 +207,21 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
       </form>`,
     )}
     ${card(
+      'stage-files',
+      t.stageFiles,
+      html`<p class="text-muted-foreground text-sm">${t.stageFilesLead}</p>
+        <form
+          class="flex flex-wrap items-end gap-2"
+          method="post"
+          enctype="multipart/form-data"
+          action=${`/courses/${course.id}/stage-files`}
+        >
+          ${generation}
+          <input class="input" type="file" name="files" multiple required accept=".bms,.bme,.bml,.pms,.bmson" />
+          <button class="btn" type="submit">${shared.add}</button>
+        </form>`,
+    )}
+    ${card(
       'publish',
       shared.publish,
       html`<p class="text-sm" role="status">
