@@ -23,7 +23,17 @@ import { tableListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
 import { tableEditBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
-import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+import {
+  authorOrSignIn,
+  confirmTakeDown,
+  frameFor,
+  generationOf,
+  idParam,
+  page,
+  parse,
+  seeOther,
+  text,
+} from './page-kit.ts';
 
 async function editPage(
   c: AppContext,
@@ -182,6 +192,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
+    confirmTakeDown(await c.req.formData());
     return tableForm(c, author.actor, id, () => yankTable(c, author.actor, id));
   });
 }

@@ -2,7 +2,7 @@ import { html } from '@be-music/service-web-theme/server';
 import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import * as v from 'valibot';
-import { currentActor, type AppContext, type AppEnv } from '../context.ts';
+import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
   createDraft,
   draftConfigSchema,
@@ -25,6 +25,7 @@ import { deliverOutbox } from '../api/v1-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';
+import { releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
@@ -34,7 +35,17 @@ import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import { draftBody, draftPageRefreshes, draftsBody, type DraftPageInput } from './draft-pages.ts';
 import { pageText } from './text.ts';
 import { pageHeaders, renderPage } from './layout.ts';
-import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+import {
+  authorOrSignIn,
+  confirmTakeDown,
+  frameFor,
+  generationOf,
+  idParam,
+  page,
+  parse,
+  seeOther,
+  text,
+} from './page-kit.ts';
 
 /** Runs a form's change and returns to the draft; a draft that changed meanwhile says so instead of failing. */
 async function draftForm(c: AppContext, draftId: string, change: () => Promise<unknown>): Promise<Response> {
@@ -89,6 +100,46 @@ const PAGE_GROUPS = [
   mountUploadPages,
 ];
 
+/** Everything one draft's page shows, loaded for the actor. */
+async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Promise<DraftPageInput> {
+  const { draft, publisher } = await loadDraftFor(c, actor, draftId);
+  const view = await draftView(c, draft, publisher);
+  const [uploads, job, report, prepared, release] = await Promise.all([
+    listDraftUploads(c, actor, draft.id),
+    view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
+    loadScanReport(c, actor, draft.id).then(
+      ({ report }) => report,
+      () => null,
+    ),
+    view.state === 'READY'
+      ? loadPrepared(c, actor, draft.id).then(
+          ({ summary }) => summary,
+          () => null,
+        )
+      : null,
+    view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
+  ]);
+  const notice = c.req.query('notice');
+  // Only the Release's owners, admins and Artist manage its permissions; for anyone else the control stays hidden.
+  const grants =
+    release?.state === 'published'
+      ? await listCompilationGrants(c, actor, release.id).catch(() => undefined)
+      : undefined;
+  const share =
+    release === null || release === undefined ? undefined : await releaseShareLinks(c, release, view.publisher);
+  return {
+    draft: view,
+    uploads,
+    job,
+    report,
+    prepared,
+    release,
+    ...(share === undefined ? {} : { share }),
+    ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_compilations') }),
+    ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
+  };
+}
+
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
  * post to the same paths the pages live under and call the same operations as the API, with its checks.
@@ -131,42 +182,10 @@ export function createPages() {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const { actor } = author;
-    const { draft, publisher } = await loadDraftFor(c, actor, idParam(c));
-    const view = await draftView(c, draft, publisher);
-    const [uploads, job, report, prepared, release] = await Promise.all([
-      listDraftUploads(c, actor, draft.id),
-      view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
-      loadScanReport(c, actor, draft.id).then(
-        ({ report }) => report,
-        () => null,
-      ),
-      view.state === 'READY'
-        ? loadPrepared(c, actor, draft.id).then(
-            ({ summary }) => summary,
-            () => null,
-          )
-        : null,
-      view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
-    ]);
-    const notice = c.req.query('notice');
-    // Only the Release's owners, admins and Artist manage its permissions; for anyone else the control stays hidden.
-    const grants =
-      release?.state === 'published'
-        ? await listCompilationGrants(c, actor, release.id).catch(() => undefined)
-        : undefined;
-    const input: DraftPageInput = {
-      draft: view,
-      uploads,
-      job,
-      report,
-      prepared,
-      release,
-      ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_compilations') }),
-      ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
-    };
+    const input = await draftPageInput(c, actor, idParam(c));
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: 5 } : {});
     const t = pageText(frame.locale);
-    return page(c, frame, view.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
+    return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
   });
 
   pages.post('/drafts/:id/information', async (c) => {
@@ -252,6 +271,7 @@ export function createPages() {
     if ('response' in author) return author.response;
     const draftId = idParam(c);
     const form = await c.req.formData();
+    confirmTakeDown(form);
     const release = await releaseOfDraft(c, draftId);
     if (release === null || release.id !== text(form, 'releaseId'))
       throw new Problem(404, 'not-found', 'No such page.');

@@ -5,6 +5,7 @@ import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText } from './compilation-text.ts';
+import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -215,14 +216,15 @@ ${tableTSV(draft.entries)}</textarea>
             ${generation}
             <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${shared.publish}</button>
           </form>
-          ${
-            table.state === 'published'
-              ? html`<form method="post" action=${`/tables/${table.id}/take-down`}>
-                  <button class="btn" data-variant="destructive" type="submit">${shared.takeDown}</button>
-                </form>`
-              : nothing
-          }
         </div>
+        ${
+          table.state === 'published'
+            ? takeDownControl(`/tables/${table.id}/take-down`, {
+                ...shared.takeDownDialog,
+                warning: shared.takeDownDialog.warning.table,
+              })
+            : nothing
+        }
         ${
           input.revisions.length === 0
             ? nothing

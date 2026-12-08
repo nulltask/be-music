@@ -6,6 +6,7 @@ import { ensureArtist } from '../publishers/artists.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
 import { signInBody } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
+import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
 import { pageText } from './text.ts';
 
 /** What every page route shares: the locale, the frame, forms and redirects. */
@@ -95,6 +96,15 @@ export function parse<const Schema extends v.GenericSchema>(schema: Schema, valu
     );
   }
   return result.output;
+}
+
+/** Refuses a take-down sent without its confirmation, so a stray request cannot take anything down in one step. */
+export function confirmTakeDown(form: FormData): void {
+  if (text(form, TAKE_DOWN_CONFIRMATION) !== 'yes') {
+    throw new Problem(400, 'invalid-body', 'Confirm the take-down first.', [
+      { path: TAKE_DOWN_CONFIRMATION, message: 'Confirm the take-down first.' },
+    ]);
+  }
 }
 
 export const generationOf = (form: FormData) => {

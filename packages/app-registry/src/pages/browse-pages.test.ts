@@ -40,7 +40,7 @@ async function published(as: string, title: string, visibility = 'public') {
   const distribution = (await (
     await registry.request(`/v1/distributions/${release.distributionId}`, { as })
   ).json()) as { track: { id: string } };
-  return { publisherId: draft.publisherId, release, trackId: distribution.track.id };
+  return { draftId: draft.id, publisherId: draft.publisherId, release, trackId: distribution.track.id };
 }
 
 const manifestOf = (release: { manifestURL: string }) =>
@@ -194,5 +194,51 @@ describe('public pages', () => {
     expect(await text('/artists/browse-cat')).not.toContain('Shown Epsilon');
     // With nothing left to find, the Artist leaves the list; its page stays.
     expect(await text('/artists?q=browse-cat')).not.toContain('href="/artists/browse-cat"');
+  });
+});
+
+describe('the draft page of a published release', () => {
+  const draftPage = async (as: string, draftId: string) =>
+    (await registry.request(`/drafts/${draftId}`, { as })).text();
+  const takeDown = (as: string, draftId: string, fields: Record<string, string>) =>
+    registry.request(`/drafts/${draftId}/take-down`, {
+      method: 'POST',
+      as,
+      body: new URLSearchParams(fields),
+      redirect: 'manual',
+    });
+
+  test('share a public release by its track page and Be-Music Play, an unlisted one by Be-Music Play only', async () => {
+    const shown = await published('share-ada', 'Shared Zeta');
+    const page = await draftPage('share-ada', shown.draftId);
+    expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
+    expect(page).toContain('?release=');
+    // Nothing is left to upload or prepare once the release is out.
+    expect(page).not.toContain('files uploaded');
+    expect(page).not.toContain(`action="/drafts/${shown.draftId}/prepare"`);
+
+    const hidden = await published('share-ada', 'Shared Eta', 'unlisted');
+    const unlisted = await draftPage('share-ada', hidden.draftId);
+    expect(unlisted).toContain('?release=');
+    expect(unlisted).not.toContain(`/tracks/${hidden.trackId}`);
+  });
+
+  test('take a release down only once the author confirms', async () => {
+    const shown = await published('share-bea', 'Kept Theta');
+    const page = await draftPage('share-bea', shown.draftId);
+    expect(page).toContain('data-take-down');
+    expect(page).toMatch(/<input[^>]*name="confirm"[^>]*required/);
+
+    const unconfirmed = await takeDown('share-bea', shown.draftId, { releaseId: shown.release.id });
+    expect(unconfirmed.status).toBe(400);
+    expect((await registry.request(`/tracks/${shown.trackId}`)).status).toBe(302);
+
+    const confirmed = await takeDown('share-bea', shown.draftId, { releaseId: shown.release.id, confirm: 'yes' });
+    expect(confirmed.status).toBe(303);
+    await registry.runBackground();
+    expect((await registry.request(`/tracks/${shown.trackId}`)).status).toBe(404);
+    const after = await draftPage('share-bea', shown.draftId);
+    expect(after).not.toContain('data-take-down');
+    expect(after).not.toContain('data-share');
   });
 });
