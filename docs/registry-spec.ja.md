@@ -204,6 +204,8 @@ Compilation Editionは公開時の順序付きRelease参照と選択譜面を固
 
 Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/organizations/{slug}`、`/compilations/{slug}`、`/tracks/{id}`）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
 
+選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**Artist**（フォローした Artist や Organization ごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Compilation**（フォローした Compilation や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。
+
 ```text
 https://play.be-music.app/library/add?type=artist&id={uuid}
 https://play.be-music.app/library/add?type=organization&id={uuid}
@@ -292,7 +294,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開 Release を参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みの Release は掲載しない。停止は表の再生成で反映する。
 - **権利:** コースと難易度表は譜面を参照するだけで、配信許諾を与えない。外部 URL は利用者の入力であり、Registry はそれを取得しない（v1 ではリンク切れの検出もしない）。
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
-- **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player の既存のコース一覧に取り込む。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
+- **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player のコース一覧に取り込み、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5）。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
 
 ## 4. BMS Package Manifest Specification v1.0.0
 
