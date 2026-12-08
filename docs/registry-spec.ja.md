@@ -202,7 +202,7 @@ Compilation Editionは公開時の順序付きRelease参照と選択譜面を固
 
 ### 3.5 Playerのライブラリ登録と購読（規範）
 
-Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/organizations/{slug}`、`/compilations/{slug}`、`/tracks/{id}`）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
+Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/organizations/{slug}`、`/compilations/{slug}`、楽曲のページ `/artists/{slug}/tracks/{id}` または `/organizations/{slug}/tracks/{id}`。`/tracks/{id}` からも楽曲のページに移動する）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。Registryは公開中のものを `/artists`、`/tracks`、`/compilations`、`/courses`、`/difficulty-tables` で一覧・検索できるようにする。`/difficulty-tables` は各表のURL（`/tables/{slug}/`、§3.7）へリンクする。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
 
 選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**Artist**（フォローした Artist や Organization ごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Compilation**（フォローした Compilation や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。
 

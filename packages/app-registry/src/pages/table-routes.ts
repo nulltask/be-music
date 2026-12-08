@@ -13,11 +13,14 @@ import {
   loadTableDraft,
   publishTable,
   releaseEntries,
+  searchTables,
   tableCreateSchema,
   tableDraftPatchSchema,
   updateTableDraft,
   yankTable,
 } from '../tables/tables.ts';
+import { tableListBody } from './browse-pages.ts';
+import { listState, parseList, visitor } from './browse-routes.ts';
 import { tableEditBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
@@ -57,17 +60,35 @@ async function tableForm(c: AppContext, actor: Actor, id: string, change: () => 
   return seeOther(c, `/tables/${id}/edit?notice=saved`);
 }
 
-/** The difficulty table author pages and the tables' own URLs (docs/registry-spec.md section 3.7). */
+/**
+ * The difficulty table pages (docs/registry-spec.md section 3.7): the public list, which also holds a signed-in
+ * Account's own tables, the author pages and the tables' own URLs.
+ */
 export function mountTablePages(pages: Hono<AppEnv>): void {
   mountTableDelivery(pages);
 
-  pages.get('/tables', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const { actor } = author;
+  // A table itself is served at `/tables/{slug}/`, the URL players and beatoraja add, so the list has a path of its
+  // own; the author pages' earlier list leads there.
+  pages.get('/tables', (c) => seeOther(c, '/difficulty-tables'));
+  pages.get('/difficulty-tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
+
+  pages.get('/difficulty-tables', async (c) => {
+    const actor = await visitor(c);
     const frame = await frameFor(c, actor);
-    const [publishers, tables] = await Promise.all([listMyPublishers(c, actor), listMyTables(c, actor)]);
-    return page(c, frame, tableText(frame.locale).tables, tablesBody(frame.locale, { publishers, tables }));
+    const result = await searchTables(c, parseList(c));
+    const manage =
+      actor === null || actor.anonymous
+        ? undefined
+        : tablesBody(frame.locale, {
+            publishers: await listMyPublishers(c, actor),
+            tables: await listMyTables(c, actor),
+          });
+    return page(
+      c,
+      frame,
+      tableText(frame.locale).tables,
+      tableListBody(frame.locale, { ...listState(c, result.nextCursor, manage), items: result.items }),
+    );
   });
 
   pages.post('/tables', async (c) => {

@@ -112,6 +112,16 @@ describe('Compilation pages', () => {
     expect(publicPage).toContain('Page Pack');
     expect(publicPage.indexOf('Page Two')).toBeLessThan(publicPage.indexOf('Page One'));
     expect(publicPage).toContain(`https://play.be-music.app/library/add?type=compilation&amp;id=${id}`);
+    // Each entry links its track and tries its release in the player.
+    expect(publicPage).toMatch(/href="\/tracks\/[0-9a-f-]{36}"/);
+    expect(publicPage).toContain(
+      'href="https://play.be-music.app/?release=http%3A%2F%2Flocalhost%2Fv1%2Fdistributions%2F',
+    );
+    // Anyone finds the published Compilation in the list; only its author sees the link that edits it.
+    const listed = await (await registry.request('/compilations?q=page')).text();
+    expect(listed).toContain('href="/compilations/page-pack"');
+    expect(listed).not.toContain(`href="/compilations/${id}/edit"`);
+    expect(await (await registry.request('/compilations?q=nothing-like-it')).text()).not.toContain('page-pack');
 
     const artist = await (await registry.request('/artists/cpage-ann')).text();
     expect(artist).toContain(`library/add?type=artist&amp;id=${ownerPublisherId}`);
@@ -126,6 +136,7 @@ describe('Compilation pages', () => {
     expect(takeDown.status).toBe(303);
     await registry.runBackground();
     expect((await registry.request('/compilations/page-pack')).status).toBe(404);
+    expect(await (await registry.request('/compilations')).text()).not.toContain('page-pack');
   });
 
   test('let every public Compilation list a Release from its draft page', async () => {

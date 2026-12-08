@@ -1,0 +1,198 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
+import type { Env } from '../env.ts';
+import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+import { listHref } from './browse-pages.ts';
+import { sectionOf } from './layout.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+let keys = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+/** A published Release of `as` with the given title; returns its IDs and its track's. */
+async function published(as: string, title: string, visibility = 'public') {
+  const draft = await steps.readyDraft(as, {
+    rights: WEB_ONLY,
+    config: { track: { title, artist: as, genre: 'TEST' } },
+  });
+  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+    method: 'POST',
+    as,
+    key: `browse-publish-${(keys += 1)}`,
+    headers: { 'if-match': `"${draft.generation}"` },
+    json: { visibility },
+  });
+  await registry.runBackground();
+  const release = (await response.json()) as { id: string; distributionId: string; manifestURL: string };
+  const distribution = (await (
+    await registry.request(`/v1/distributions/${release.distributionId}`, { as })
+  ).json()) as { track: { id: string } };
+  return { publisherId: draft.publisherId, release, trackId: distribution.track.id };
+}
+
+const manifestOf = (release: { manifestURL: string }) =>
+  encodeURIComponent(new URL(release.manifestURL, 'http://localhost').href);
+
+const text = async (path: string, as?: string) => (await registry.request(path, as === undefined ? {} : { as })).text();
+const redirect = async (path: string) => {
+  const response = await registry.request(path, { redirect: 'manual' });
+  return [response.status, response.headers.get('location')];
+};
+
+describe('listHref', () => {
+  test('keeps the search and the cursor, and nothing when there is neither', () => {
+    expect(listHref('/tracks', undefined)).toBe('/tracks');
+    expect(listHref('/tracks', '  ')).toBe('/tracks');
+    expect(listHref('/tracks', ' a b ')).toBe('/tracks?q=a+b');
+    expect(listHref('/tracks', 'a&b', '12.x')).toBe('/tracks?q=a%26b&cursor=12.x');
+    expect(listHref('/artists', undefined, null)).toBe('/artists');
+  });
+});
+
+describe('sectionOf', () => {
+  test('names the section of each path', () => {
+    expect(sectionOf('/')).toBe('register');
+    expect(sectionOf('/drafts/x')).toBe('register');
+    expect(sectionOf('/artists')).toBe('artists');
+    expect(sectionOf('/artists/ann')).toBe('artists');
+    expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
+    expect(sectionOf('/organizations/team/tracks/x')).toBe('tracks');
+    expect(sectionOf('/tracks')).toBe('tracks');
+    expect(sectionOf('/compilations/pack')).toBe('compilations');
+    expect(sectionOf('/courses/x/edit')).toBe('courses');
+    expect(sectionOf('/difficulty-tables')).toBe('tables');
+    expect(sectionOf('/tables/x/')).toBe('tables');
+    expect(sectionOf('/organizations/team')).toBeUndefined();
+    expect(sectionOf('/admin')).toBeUndefined();
+    expect(sectionOf('/artistsx')).toBeUndefined();
+  });
+});
+
+describe('paths and labels', () => {
+  test('a track lives under its Publisher, whose slug is encoded', () => {
+    expect(publisherPath({ kind: 'artist', slug: 'ann' })).toBe('/artists/ann');
+    expect(trackPath({ kind: 'organization', slug: 'a?b' }, 'id')).toBe('/organizations/a%3Fb/tracks/id');
+  });
+
+  test('a manifest value reads as a text, a number or a range', () => {
+    expect(metadataLabel(12)).toBe('12');
+    expect(metadataLabel(' ')).toBeNull();
+    expect(metadataLabel('7KEYS')).toBe('7KEYS');
+    expect(metadataLabel({ initial: 150, min: 150, max: 150 })).toBe('150');
+    expect(metadataLabel({ initial: 150, min: 75, max: 300 })).toBe('75–300');
+    expect(metadataLabel(undefined)).toBeNull();
+    expect(metadataLabel(Number.NaN)).toBeNull();
+  });
+});
+
+describe('public pages', () => {
+  test('list and search Artists and tracks, and show an Artist, its tracks and their charts', async () => {
+    const alpha = await published('browse-ann', 'Browse Alpha');
+    const beta = await published('browse-ann', 'Browse Beta');
+    const other = await published('browse-ben', 'Other Gamma');
+    // An Account that opened the Registry has an Artist, but nothing to list.
+    await registry.artistOf('browse-idle');
+
+    const artists = await registry.request('/artists', { headers: { 'accept-language': 'ja' } });
+    expect(artists.status).toBe(200);
+    expect(artists.headers.get('cache-control')).toBe('private, no-store');
+    const artistList = await artists.text();
+    expect(artistList).toContain('<html lang="ja"');
+    expect(artistList).toContain('href="/artists/browse-ann"');
+    expect(artistList).toContain('href="/artists/browse-ben"');
+    expect(artistList).not.toContain('browse-idle');
+    expect(artistList).toContain('aria-current="page"');
+    const found = await text('/artists?q=BROWSE-BE');
+    expect(found).toContain('href="/artists/browse-ben"');
+    expect(found).not.toContain('href="/artists/browse-ann"');
+    expect((await registry.request('/artists?cursor=nope')).status).toBe(400);
+
+    const tracks = await text('/tracks');
+    const alphaPath = `/artists/browse-ann/tracks/${alpha.trackId}`;
+    expect(tracks).toContain(`href="${alphaPath}"`);
+    expect(tracks).toContain('Other Gamma');
+    // Newest first, each with the link that opens its release in the player.
+    expect(tracks.indexOf('Other Gamma')).toBeLessThan(tracks.indexOf('Browse Alpha'));
+    expect(tracks).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
+    const searched = await text('/tracks?q=ｂｒｏｗｓｅ%20BETA');
+    expect(searched).toContain('Browse Beta');
+    expect(searched).not.toContain('Browse Alpha');
+    expect(await text('/tracks?q=nothing-like-it')).toContain('Nothing found.');
+
+    const artist = await text('/artists/browse-ann');
+    expect(artist).toContain(`library/add?type=artist&amp;id=${alpha.publisherId}`);
+    expect(artist).toContain(`href="${alphaPath}"`);
+    expect(artist).toContain(`release=${manifestOf(beta.release)}`);
+    expect(artist).not.toContain('Other Gamma');
+    expect(artist).not.toContain('In your library');
+    // A link by ID, as the catalogs name the Artist, and the list of its tracks both lead to its page.
+    expect(await redirect(`/artists/${alpha.publisherId}`)).toEqual([302, '/artists/browse-ann']);
+    expect(await redirect('/artists/browse-ann/tracks')).toEqual([302, '/artists/browse-ann#tracks']);
+    expect((await registry.request('/artists/browse-idle')).status).toBe(200);
+
+    // One page per track, under its Publisher.
+    expect(await redirect(`/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
+    expect(await redirect(`/artists/browse-ben/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
+    expect(await redirect(`/organizations/browse-ann/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
+    const track = await text(alphaPath);
+    expect(track).toContain('Browse Alpha');
+    expect(track).toContain('href="/artists/browse-ann"');
+    expect(track).toContain('song/a.bms');
+    expect(track).toMatch(/MD5 [0-9a-f]{32}/);
+    expect(track).toContain(`library/add?type=track&amp;id=${alpha.trackId}`);
+    expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
+    expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
+
+    // Once the Account follows them, the pages say so; nobody else sees that.
+    for (const [type, id] of [
+      ['artist', alpha.publisherId],
+      ['track', alpha.trackId],
+    ]) {
+      const followed = await registry.request(`/v1/me/subscriptions/${type}/${id}`, {
+        method: 'PUT',
+        as: 'browse-fan',
+      });
+      expect(followed.status).toBe(201);
+    }
+    await registry.artistOf('browse-fan');
+    expect(await text('/artists/browse-ann', 'browse-fan')).toContain('In your library');
+    expect(await text(alphaPath, 'browse-fan')).toContain('In your library');
+    expect(await text(alphaPath, 'browse-ben')).not.toContain('In your library');
+  });
+
+  test('show only releases anyone may find', async () => {
+    const unlisted = await published('browse-cat', 'Hidden Delta', 'unlisted');
+    const shown = await published('browse-cat', 'Shown Epsilon');
+    expect(await text('/tracks?q=hidden')).not.toContain('Hidden Delta');
+    expect((await registry.request(`/tracks/${unlisted.trackId}`)).status).toBe(404);
+    expect((await registry.request(`/artists/browse-cat/tracks/${unlisted.trackId}`)).status).toBe(404);
+    expect(await text('/artists/browse-cat')).not.toContain('Hidden Delta');
+    expect(await text('/artists?q=browse-cat')).toContain('href="/artists/browse-cat"');
+
+    const yanked = await registry.request(`/v1/releases/${shown.release.id}/yank`, {
+      method: 'POST',
+      as: 'browse-cat',
+      json: {},
+    });
+    expect(yanked.status).toBe(200);
+    await registry.runBackground();
+    expect(await text('/tracks?q=shown')).not.toContain('Shown Epsilon');
+    expect((await registry.request(`/tracks/${shown.trackId}`)).status).toBe(404);
+    expect(await text('/artists/browse-cat')).not.toContain('Shown Epsilon');
+    // With nothing left to find, the Artist leaves the list; its page stays.
+    expect(await text('/artists?q=browse-cat')).not.toContain('href="/artists/browse-cat"');
+  });
+});
