@@ -103,17 +103,19 @@ function registryCard(locale: Locale, links: { registry: string; play: string },
 /** The Scoreboard card: a link, and an empty root the page's script fills with the summary of `accountId`. */
 function scoreboardCard(locale: Locale, scoreboard: string, accountId: string | undefined, open: string) {
   const ja = locale === 'ja';
-  return html`<section class="card gap-3 px-4" data-size="sm" aria-labelledby="scoreboard-heading">
-    <h3 id="scoreboard-heading" class="font-medium">Scoreboard</h3>
-    <p class="text-muted-foreground">
-      ${ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.'}
-    </p>
-    ${
-      accountId === undefined
-        ? nothing
-        : html`<div data-scoreboard-summary data-scoreboard-origin=${scoreboard} data-account-id=${accountId}></div>`
-    }
-    <a class="mt-auto font-medium" href=${scoreboard}>${open} <span aria-hidden="true">→</span></a>
+  return html`<section class="card" data-size="sm" aria-labelledby="scoreboard-heading">
+    <header><h3 id="scoreboard-heading" class="font-medium">Scoreboard</h3></header>
+    <section class="flex flex-1 flex-col gap-3">
+      <p class="text-muted-foreground text-sm">
+        ${ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.'}
+      </p>
+      ${
+        accountId === undefined
+          ? nothing
+          : html`<div data-scoreboard-summary data-scoreboard-origin=${scoreboard} data-account-id=${accountId}></div>`
+      }
+      <a class="mt-auto font-medium" href=${scoreboard}>${open} <span aria-hidden="true">→</span></a>
+    </section>
   </section>`;
 }
 
@@ -162,13 +164,15 @@ export function renderDashboard(input: {
         : 'Manage account';
   const serviceCard = (href: string, title: string, description: string, open: string) =>
     html` <a
-      class="card hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-3 gap-3 px-4 no-underline outline-none"
+      class="card hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-3 no-underline outline-none"
       data-size="sm"
       href=${href}
     >
-      <h3 class="font-medium">${title}</h3>
-      <p class="text-muted-foreground flex-1">${description}</p>
-      <span class="font-medium">${open} <span aria-hidden="true">→</span></span>
+      <header><h3 class="font-medium">${title}</h3></header>
+      <section class="flex flex-1 flex-col gap-3">
+        <p class="text-muted-foreground flex-1">${description}</p>
+        <span class="font-medium">${open} <span aria-hidden="true">→</span></span>
+      </section>
     </a>`;
   return renderHTML(
     html`<!doctype html>

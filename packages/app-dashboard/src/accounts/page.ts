@@ -202,9 +202,11 @@ export function renderAccountPage(input: {
       ? html` <section class="grid gap-4 border-t pt-4">
           <h2 class="text-sm font-medium">${t.profile}</h2>
           <form id="profile-form" class="grid gap-4">
-            <label class="grid gap-2 text-sm font-medium"
-              >${t.handle}<input
+            <div class="field">
+              <label for="profile-handle">${t.handle}</label
+              ><input
                 class="input"
+                id="profile-handle"
                 name="handle"
                 value=${input.profile.handle}
                 required
@@ -212,27 +214,28 @@ export function renderAccountPage(input: {
                 maxlength="15"
                 pattern="[A-Za-z0-9_]{3,15}"
                 autocomplete="username"
-            /></label>
-            <label class="grid gap-2 text-sm font-medium"
-              >${t.displayName}<input
+              />
+            </div>
+            <div class="field">
+              <label for="profile-display-name">${t.displayName}</label
+              ><input
                 class="input"
+                id="profile-display-name"
                 name="displayName"
                 value=${input.profile.displayName}
                 required
                 maxlength="64"
                 autocomplete="nickname"
-            /></label>
+              />
+            </div>
             <button class="btn w-full whitespace-normal" type="submit">${t.saveProfile}</button>
           </form>
           <h2 class="text-sm font-medium">${t.avatar}</h2>
           ${avatarTemplate({ src: input.profile.avatarURL, size: 96, className: 'size-24', alt: t.yourAvatar })}
-          <label class="grid gap-2 text-sm font-medium"
-            >${t.uploadAvatar}<input
-              class="input"
-              type="file"
-              id="avatar-input"
-              accept="image/png,image/jpeg,image/webp"
-          /></label>
+          <div class="field">
+            <label for="avatar-input">${t.uploadAvatar}</label
+            ><input class="input" type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp" />
+          </div>
           <button class="btn w-full whitespace-normal" data-variant="outline" type="button" data-action="remove-avatar">
             ${t.generatedAvatar}
           </button>
@@ -403,23 +406,30 @@ export function renderWelcomePage(input: {
           ${avatarTemplate({ src: input.profile.avatarURL, size: 64, className: 'size-16', alt: t.yourAvatar })}
           <p class="text-muted-foreground text-sm">${w.avatarLead}</p>
         </div>
-        <label class="grid gap-2 text-sm font-medium"
-          >${t.uploadAvatar}<input class="input" type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp"
-        /></label>
+        <div class="field">
+          <label for="avatar-input">${t.uploadAvatar}</label
+          ><input class="input" type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp" />
+        </div>
         <form id="welcome-profile-form" class="grid gap-4" data-next=${afterProfile}>
-          <label class="grid gap-2 text-sm font-medium"
-            >${t.displayName}<input
+          <div class="field">
+            <label for="welcome-display-name">${t.displayName}</label
+            ><input
               class="input"
+              id="welcome-display-name"
               name="displayName"
               value=${placeholderName ? '' : input.profile.displayName}
               placeholder=${input.profile.displayName}
               maxlength="32"
               autocomplete="nickname"
-            /><span class="text-muted-foreground text-xs font-normal">${w.displayNameHint}</span></label
-          >
-          <label class="grid gap-2 text-sm font-medium"
-            >${t.handle}<input
+              aria-describedby="welcome-display-name-hint"
+            />
+            <p class="text-xs" id="welcome-display-name-hint">${w.displayNameHint}</p>
+          </div>
+          <div class="field">
+            <label for="welcome-handle">${t.handle}</label
+            ><input
               class="input"
+              id="welcome-handle"
               name="handle"
               value=${input.profile.handle}
               required
@@ -428,10 +438,9 @@ export function renderWelcomePage(input: {
               pattern="[A-Za-z0-9_]{3,15}"
               autocomplete="username"
               aria-describedby="welcome-handle-status"
-            /><span class="text-muted-foreground text-xs font-normal" id="welcome-handle-status" aria-live="polite"
-              >${w.handleHint}</span
-            ></label
-          >
+            />
+            <p class="text-xs" id="welcome-handle-status" aria-live="polite">${w.handleHint}</p>
+          </div>
           <button class="btn w-full whitespace-normal" type="submit">${w.saveAndNext}</button>
         </form>
         ${later(afterProfile)}
