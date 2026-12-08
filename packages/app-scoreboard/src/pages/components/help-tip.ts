@@ -19,7 +19,7 @@ export function HelpTip(props: { topic: HelpId; label: string; children: PageCon
   const anchor = `--${id}`;
   return html`<button
       type="button"
-      class="btn text-muted-foreground hover:text-foreground relative z-10 cursor-help align-middle"
+      class="btn text-muted-foreground hover:text-foreground relative z-10 size-5 cursor-help rounded-full align-middle"
       data-variant="ghost"
       data-size="icon-xs"
       popovertarget=${id ?? nothing}
