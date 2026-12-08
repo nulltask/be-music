@@ -1,6 +1,7 @@
 import { parseTableHeaderCourses } from '@be-music/player-engine/course';
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  constraintsForKind,
   courseFingerprints,
   courseIssues,
   emptyCourseDraft,
@@ -67,6 +68,13 @@ describe('Course definitions', () => {
     expect(draft.constraints).toEqual(['no_good', 'ln']);
     expect(draft.connections).toEqual(['cut']);
     expect(normalizeCourseDraft({ ...draft, kind: 'expert' }).connections).toBeUndefined();
+  });
+
+  test('makes the lane options follow the kind', () => {
+    expect(constraintsForKind('expert', ['grade', 'grade_mirror', 'gauge_lr2'])).toEqual(['gauge_lr2']);
+    expect(constraintsForKind('nonstop', ['grade_random', 'no_speed'])).toEqual(['no_speed']);
+    expect(constraintsForKind('grade', ['gauge_lr2'])).toEqual(['grade', 'gauge_lr2']);
+    expect(constraintsForKind('grade', ['grade_mirror', 'gauge_7k'])).toEqual(['grade_mirror', 'gauge_7k']);
   });
 
   test('says why a draft cannot be published', () => {
