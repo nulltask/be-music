@@ -33,10 +33,11 @@ export interface PageFrame {
 /**
  * The content security policy of the author pages: no inline script, the one client script from this origin, and
  * requests only back to the Registry. Forms post to the Registry; trying a draft redirects to `playOrigin`, which
- * `form-action` must allow too.
+ * `form-action` must allow too. The upload renews an ended session in a hidden frame that passes through Accounts
+ * (`accountsOrigin`) and comes back to the Registry; only the page it lands on may be framed, and only by the Registry.
  */
-export const pageCSP = (playOrigin: string) =>
-  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${playOrigin}`;
+export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
+  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' ${accountsOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
 export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
@@ -86,12 +87,13 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
 }
 
 /** The response headers of a private author page served at `requestURL`. */
-export function pageHeaders(requestURL: string): Record<string, string> {
+export function pageHeaders(requestURL: string, frameAncestors?: string): Record<string, string> {
+  const origins = serviceOrigins(new URL(requestURL).hostname);
   return {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'private, no-store',
     vary: 'cookie, accept-language',
-    'content-security-policy': pageCSP(new URL(serviceOrigins(new URL(requestURL).hostname).play).origin),
+    'content-security-policy': pageCSP(new URL(origins.play).origin, new URL(origins.dashboard).origin, frameAncestors),
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'same-origin',
   };
