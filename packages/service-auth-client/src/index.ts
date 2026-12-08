@@ -38,7 +38,11 @@ export interface LoginSession {
   expiresAt: number;
 }
 const SESSION_COOKIE = '__Host-be-music.session';
-const TRANSACTION_COOKIE = '__Host-be-music.oidc';
+/** The cookie of the sign-in that sent the bare `__Host-be-music.oidc`; each sign-in now has its own (`transactionCookie`). */
+const LEGACY_TRANSACTION_COOKIE = '__Host-be-music.oidc';
+const TRANSACTION_PREFIX = `${LEGACY_TRANSACTION_COOKIE}.`;
+/** Sign-ins a browser may have in flight at once; more than this and the stale ones are dropped. */
+const MAX_TRANSACTIONS = 4;
 const SSO_CHECK_COOKIE = '__Host-be-music.sso-check';
 const CLAIM = 'https://be-music.app/anonymous';
 const servers = new Map<string, oauth.AuthorizationServer>();
@@ -96,6 +100,21 @@ function cookieValue(request: Request, name: string): string | undefined {
 }
 function cookie(name: string, value: string, maxAge: number): string {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+}
+/**
+ * The cookie that holds one sign-in's state, nonce and verifier, named by its state. Each sign-in has its own, so two
+ * running at once (two tabs, or a page and a renewal frame) never overwrite each other's. A state that is not a
+ * random state's shape names no cookie.
+ */
+function transactionCookie(state: string): string | undefined {
+  return /^[\w-]{1,128}$/.test(state) ? TRANSACTION_PREFIX + state : undefined;
+}
+/** The names of the sign-in cookies a request carries, the bare one of earlier versions included. */
+function transactionCookies(request: Request): string[] {
+  return (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim().split('=', 1)[0]!)
+    .filter((name) => name === LEGACY_TRANSACTION_COOKIE || name.startsWith(TRANSACTION_PREFIX));
 }
 async function seal(env: OIDCEnv, payload: Record<string, unknown>, seconds: number): Promise<string> {
   return new EncryptJWT(payload)
@@ -231,7 +250,9 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
   if (url.pathname === '/api/auth/sign-out' && request.method === 'POST') {
     if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) return reply({ error: 'invalid-origin' }, 403);
     headers.append('set-cookie', cookie(SESSION_COOKIE, '', 0));
-    headers.append('set-cookie', cookie(TRANSACTION_COOKIE, '', 0));
+    headers.append('set-cookie', cookie(LEGACY_TRANSACTION_COOKIE, '', 0));
+    for (const name of transactionCookies(request))
+      if (name !== LEGACY_TRANSACTION_COOKIE) headers.append('set-cookie', cookie(name, '', 0));
     // Respect an explicit app sign-out until the user starts sign-in again.
     headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'signed-out', 86400));
     // Native forms can return to a local page without requiring browser JavaScript.
@@ -265,12 +286,18 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     }).toString();
     if (automatic) target.searchParams.set('prompt', 'none');
     else applySocialSignInMethod(target, url.searchParams.get('method'));
-    // Back off after a failed silent attempt; also prevent a navigation loop if the provider is unavailable.
-    headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'checked', 60));
+    // Starting a sign-in by hand ends the pause an explicit sign-out or a failed attempt set. A silent attempt sets
+    // no pause of its own: a navigation in another tab while it runs tries too, with its own transaction. Only an
+    // attempt that fails pauses the next ones (see the callback), which also ends a loop if the provider fails.
+    if (!automatic && cookieValue(request, SSO_CHECK_COOKIE))
+      headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, '', 0));
+    // Abandoned sign-ins expire on their own; past a few at once, drop them rather than grow every request.
+    const open = transactionCookies(request);
+    if (open.length >= MAX_TRANSACTIONS) for (const name of open) headers.append('set-cookie', cookie(name, '', 0));
     headers.append(
       'set-cookie',
       cookie(
-        TRANSACTION_COOKIE,
+        transactionCookie(state)!,
         await seal(
           env,
           { state, nonce, verifier, automatic, returnTo: returnPath(url.searchParams.get('returnTo')) },
@@ -283,9 +310,16 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     return new Response(null, { status: 302, headers });
   }
   if (url.pathname === '/api/auth/callback' && request.method === 'GET') {
-    headers.append('set-cookie', cookie(TRANSACTION_COOKIE, '', 0));
+    const name = transactionCookie(url.searchParams.get('state') ?? '');
+    if (name !== undefined) headers.append('set-cookie', cookie(name, '', 0));
+    // A sign-in started before transactions had their own cookies still finishes; its state is checked below.
+    const legacy = cookieValue(request, LEGACY_TRANSACTION_COOKIE);
+    if (legacy !== undefined) headers.append('set-cookie', cookie(LEGACY_TRANSACTION_COOKIE, '', 0));
     try {
-      const transaction = await unseal(env, cookieValue(request, TRANSACTION_COOKIE) ?? '');
+      const transaction = await unseal(
+        env,
+        (name === undefined ? undefined : cookieValue(request, name)) ?? legacy ?? '',
+      );
       if (
         typeof transaction.state !== 'string' ||
         typeof transaction.nonce !== 'string' ||
@@ -309,6 +343,8 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
             error.error,
           )
         ) {
+          // No Accounts session: pause silent attempts for a minute instead of trying on every page.
+          headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'checked', 60));
           headers.set('location', returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null));
           return new Response(null, { status: 302, headers });
         }
@@ -368,6 +404,9 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       headers.set('location', returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null));
       return new Response(null, { status: 302, headers });
     } catch {
+      // Keep an unavailable provider or a lost transaction from sending every page through another attempt.
+      if (!cookieValue(request, SSO_CHECK_COOKIE))
+        headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'checked', 60));
       return reply({ error: 'sign-in-failed', message: 'Sign-in could not be verified. Start again.' }, 400);
     }
   }
