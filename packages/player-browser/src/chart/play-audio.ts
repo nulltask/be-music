@@ -22,6 +22,7 @@ import {
   type TempoPitchMode,
   type TimeStretchAlgorithm,
 } from '../runtime/play-tempo.ts';
+import { decodeAudioBytes } from '../runtime/audio-decode.ts';
 import type { ChartSampleCache } from '../runtime/chart-sample-cache.ts';
 import { decodedSampleKey } from '../runtime/web-audio-session.ts';
 import { prepareWAVPlaybackBuffer, readNativeAudioSampleRate } from '../runtime/wav-playback.ts';
@@ -210,7 +211,7 @@ export async function loadPlaySamples(options: LoadPlaySamplesOptions): Promise<
         // Triggered only before the window: decoded when it may still ring at its start.
         if (ringsFrom !== undefined && ringsFrom + estimateMaxAudioSeconds(bytes) <= options.window!.startSeconds)
           return;
-        const decoded = await audioContext.decodeAudioData(bytes.slice().buffer);
+        const decoded = await decodeAudioBytes(audioContext, bytes);
         let nativeSampleRate: number | undefined;
         if (nativeRatePaths.has(path)) {
           // The PCM decoded; an unreadable container header only loses the EXWAV native-rate reference.

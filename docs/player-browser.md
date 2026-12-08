@@ -69,7 +69,7 @@ The engine is runtime-neutral. Hosts provide `PlayerOptions.createAudioSession`;
 
 ## CPU workers
 
-The browser host installs one shared worker pool for chart parsing/counting/packing, ZIP expansion, and WSOLA. Set **Advanced → CPU workers** in the Options dialog; the default is half the reported logical CPU count, rounded down with a minimum of one. The override is remembered. Signalsmith already uses an AudioWorklet and keeps its existing path. See [ADR 0010](./adr/0010-browser-task-pool.md) for task boundaries and failure handling.
+The browser host installs one shared worker pool for chart parsing/counting/packing, ZIP expansion, WSOLA, and the Ogg Vorbis decode Safari needs ([Browser loading model](#browser-loading-model)). Set **Advanced → CPU workers** in the Options dialog; the default is half the reported logical CPU count, rounded down with a minimum of one. The override is remembered. Signalsmith already uses an AudioWorklet and keeps its existing path. See [ADR 0010](./adr/0010-browser-task-pool.md) for task boundaries and failure handling.
 
 ## Entry points
 
@@ -289,6 +289,8 @@ flowchart TD
 - Parse errors are accumulated in the collection instead of aborting the whole drop.
 
 Gameplay and select previews try the next distinct audio asset when reading or decoding a codec candidate fails. The existing order stays Opus → Ogg → MP3 → WAV → M4A → the declared path; folder lookup, case-insensitive matching and `#PATH_WAV` still apply. A cancelled or superseded load stops before the next attempt. NONSTOP sources retain each stage's candidate chain in `BrowserAssetSource.audioFallbacks`, keyed by its stitched resource path, so failed codecs can still fall back across original stage folders. Decoded samples remain keyed by the chart's declared resource name.
+
+The browser decodes every sound (`decodeAudioData`), with one exception (`decodeAudioBytes` in [`runtime/audio-decode.ts`](../packages/player-browser/src/runtime/audio-decode.ts)). Safari's decoder cuts the start of Ogg Vorbis: measured on Safari 27.2 with 249 keysounds from published BMS, it dropped the first 128 frames of 247 of them, and of a sound whose audio fits one Ogg page also as many frames as the stream trims from its end (5 ms at the median, 44 ms at most). So the first Ogg Vorbis sound makes the player decode a 40 ms probe (`decodesOggVorbisFromStart`), and where its tone starts early, libvorbis (`@wasm-audio-decoders/ogg-vorbis`, loaded then) decodes Ogg Vorbis on the [CPU workers](#cpu-workers) instead. A stream at another rate than the audio context's goes back through `decodeAudioData` as a float WAV, so the browser resamples it like any other sound. With it Safari returned all 249 files sample for sample as libvorbis decodes them. A stream libvorbis refuses falls back to the browser. Chrome and Firefox keep the start and decode natively; Chrome 158 ends about half of such sounds up to 256 frames early, which the player leaves as it is.
 
 ### Be-Music Registry releases
 

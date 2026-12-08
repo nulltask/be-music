@@ -15,6 +15,7 @@ import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
+import { decodeAudioBytes } from '../runtime/audio-decode.ts';
 import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
 import type { TimeStretchAlgorithm } from '../runtime/time-stretch.ts';
 import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
@@ -585,7 +586,7 @@ export class ChartPreviewEngine {
         const bytes = await loadAssetBytes(entry);
         if (this.isStale(sequence)) return undefined;
         if (!bytes) continue;
-        const buffer = await this.audioContext.decodeAudioData(bytes.slice().buffer);
+        const buffer = await decodeAudioBytes(this.audioContext, bytes);
         return this.isStale(sequence) ? undefined : buffer;
       } catch {
         // A missing or unsupported candidate may still have a playable alternate codec.
@@ -741,7 +742,7 @@ export class ChartPreviewEngine {
       try {
         const bytes = await loadAssetBytes(entry);
         if (!bytes) continue;
-        return await this.audioContext.decodeAudioData(bytes.slice().buffer);
+        return await decodeAudioBytes(this.audioContext, bytes);
       } catch {
         // A missing or unsupported candidate may still have a playable alternate codec.
       }
