@@ -31,15 +31,8 @@ textarea {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 0;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  text-align: start;
-  text-wrap: wrap;
 }
 
 /*
@@ -817,7 +810,7 @@ textarea {
 }
 .quick-options-dock[hidden],
 /* The start screen, before any chart is loaded, keeps the page footer there instead. */
-.shell.empty .quick-options-dock {
+.shell.no-chart .quick-options-dock {
   display: none;
 }
 .auxiliary-panel-content,
@@ -912,7 +905,7 @@ textarea {
    * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
    * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
    */
-  .shell:not(.empty) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
+  .shell:not(.no-chart) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
     .stage {
       bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     }
@@ -1862,11 +1855,6 @@ textarea {
   overflow-y: auto;
   padding-right: 8px;
 }
-/* The shell's `.empty` is also Basecoat's empty state, which centers text; Help reads from the start. */
-.help-dialog {
-  text-align: start;
-  text-wrap: wrap;
-}
 
 .help-section-title {
   margin: 0 0 8px;
@@ -1958,29 +1946,6 @@ textarea {
 .help-list em {
   font-style: normal;
   color: var(--primary);
-}
-
-/*
- * Keyboard-key pill. Mimics the on-the-key look readers
- * expect from documentation surfaces (Notion, GitHub docs,
- * MDN). Drop shadow gives the 3-D affordance without an
- * inset border that would clash with the modal's flat tone.
- */
-.help-list kbd,
-.help-keymap kbd {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 5px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(20 24 34 / 0.9);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.05) inset,
-    0 1px 0 rgb(0 0 0 / 0.4);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  color: #f8fafc;
-  line-height: 1;
 }
 
 .help-keymap {
@@ -2134,17 +2099,7 @@ textarea {
   justify-content: flex-end;
   gap: 3px;
 }
-.help-keyboard-keys kbd {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 5px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(20 24 34 / 0.9);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  color: #f8fafc;
-  line-height: 1.2;
+.help-keyboard-keys .kbd {
   white-space: nowrap;
 }
 
@@ -3002,6 +2957,16 @@ html.touch-first .search-input.search-inline:focus {
 .shell:not(.drop-prompt-open) .start-load-actions {
   display: none;
 }
+/*
+ * Basecoat's separator label masks the rule with the page background; the account form sits on the Options dialog. The
+ * rule drops the margin Basecoat gives every `hr`, which would push it below the label's middle.
+ */
+.scoreboard-account-form .field-separator > span {
+  background: var(--popover);
+}
+.scoreboard-account-form .field-separator > hr {
+  margin-block: 0;
+}
 .start-scoreboard {
   border-top: 1px solid var(--border);
   padding-top: 16px;
@@ -3159,14 +3124,10 @@ html.touch-first .search-input.search-inline:focus {
   left: 0;
   background: color-mix(in oklch, var(--background) 92%, transparent);
 }
-/* Basecoat's `.empty` caps a direct footer at the small container; this one spans the page. */
-.shell > .service-page-footer {
-  max-width: none;
-}
-.shell:not(.empty) .service-page-footer {
+.shell:not(.no-chart) .service-page-footer {
   display: none;
 }
-.shell.empty .drop {
+.shell.no-chart .drop {
   padding-bottom: 3rem;
 }
 

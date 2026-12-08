@@ -230,7 +230,7 @@ export class SelectRoute {
     if (courseReturn !== undefined) this.lastSelectNavigation = courseReturn;
     this.elements.shell.classList.remove('playing');
     this.unlockReplayOptions();
-    this.elements.shell.classList.toggle('empty', this.library.collection.charts.length === 0);
+    this.elements.shell.classList.toggle('no-chart', this.library.collection.charts.length === 0);
     // Family dispatch. The Options dialog's "Skin family" pick overrides the auto chain (beatoraja → LR2 → default). The
     // beatoraja family draws the theme's select entry when the library has charts (an empty library shows the built-in
     // screen's drop hint); the LR2 family draws the loaded LR2 select skin when it has a bar list; otherwise the built-in

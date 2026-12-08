@@ -187,7 +187,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
   const t = TEXT[playerLang() === 'ja' ? 'ja' : 'en'];
   const subscription = isSubscriptionRequest(request);
   const dialog = document.createElement('dialog');
-  dialog.className = 'card library-add-dialog';
+  dialog.className = 'dialog library-add-dialog';
   dialog.setAttribute('aria-labelledby', 'library-add-heading');
   document.body.append(dialog);
   let state: DialogState = { kind: 'loading' };
@@ -239,33 +239,40 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
     if (state.kind === 'loading') return html`<p role="status">${t.loading}</p>`;
     if (state.kind === 'failed') {
       return html`${state.name === undefined ? nothing : html`<p class="font-semibold">${state.name}</p>`}
-        <p role="alert">${t.failures[state.failure]}</p>
-        <p class="flex flex-wrap gap-2">
-          ${
-            state.failure === 'sign-in-required'
-              ? html`<a class="btn no-underline" href=${accountSignInPath(libraryAddPath(request))}>${t.signIn}</a>`
-              : nothing
-          }
-          <button class="btn" data-variant="outline" type="button" @click=${close}>${t.cancel}</button>
-        </p>`;
+        <p role="alert">${t.failures[state.failure]}</p>`;
     }
-    const { name, detail, done, busy } = state;
+    const { name, detail, done } = state;
     return html`<p class="font-semibold">${name}</p>
       <p class="text-sm break-all">${detail}</p>
-      <p class="text-muted-foreground text-sm">${done ? (subscription ? t.following : t.added) : lead}</p>
-      <p class="flex flex-wrap gap-2">
-        ${actionButtons(done, busy)}
-        <button class="btn" data-variant="outline" type="button" @click=${close}>${t.cancel}</button>
-      </p>`;
+      <p class="text-muted-foreground text-sm">${done ? (subscription ? t.following : t.added) : lead}</p>`;
+  }
+
+  function footer() {
+    const cancel = html`<button class="btn" data-variant="outline" type="button" @click=${close}>${t.cancel}</button>`;
+    if (state.kind === 'loading') return nothing;
+    if (state.kind === 'failed') {
+      return html`<footer>
+        ${cancel}
+        ${
+          state.failure === 'sign-in-required'
+            ? html`<a class="btn no-underline" href=${accountSignInPath(libraryAddPath(request))}>${t.signIn}</a>`
+            : nothing
+        }
+      </footer>`;
+    }
+    return html`<footer>${cancel} ${actionButtons(state.done, state.busy)}</footer>`;
   }
 
   function draw() {
     render(
-      html`<header>
+      html`<div>
+        <header>
           <p class="text-muted-foreground text-sm">${t.kinds[request.type]}</p>
           <h2 id="library-add-heading">${t.heading}</h2>
         </header>
-        <section class="grid gap-3">${body()}</section>`,
+        <section class="grid gap-3">${body()}</section>
+        ${footer()}
+      </div>`,
       dialog,
     );
   }
