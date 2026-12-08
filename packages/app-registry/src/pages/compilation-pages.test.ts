@@ -149,4 +149,33 @@ describe('Compilation pages', () => {
     ).json()) as { items: unknown[] };
     expect(after.items).toEqual([]);
   });
+
+  test('start a registration from a Compilation, listed there and linked back', async () => {
+    const ownerPublisherId = await registry.artistOf('cpage-reg');
+    const created = await post('/compilations', 'cpage-reg', {
+      ownerPublisherId,
+      slug: 'reg-page-pack',
+      title: 'Reg Page Pack',
+      visibility: 'public',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/compilations\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    expect(await (await registry.request(edit, { as: 'cpage-reg' })).text()).toContain(
+      `action="/compilations/${id}/drafts"`,
+    );
+
+    const started = await post(`/compilations/${id}/drafts`, 'cpage-reg', { title: 'Guest Song' });
+    expect(started.status).toBe(303);
+    const draftURL = started.headers.get('location')!;
+    expect(draftURL).toMatch(/^\/drafts\/[0-9a-f-]+$/);
+    const draftPage = await (await registry.request(draftURL, { as: 'cpage-reg' })).text();
+    expect(draftPage).toContain(`href="/compilations/${id}/edit"`);
+    expect(draftPage).toContain('Reg Page Pack');
+    const editPage = await (await registry.request(edit, { as: 'cpage-reg' })).text();
+    expect(editPage).toContain(`href="${draftURL}"`);
+    expect(editPage).toContain('Guest Song');
+
+    // Someone who cannot author the owner's drafts cannot start one.
+    expect((await post(`/compilations/${id}/drafts`, 'cpage-other', { title: 'X' })).status).toBe(404);
+  });
 });

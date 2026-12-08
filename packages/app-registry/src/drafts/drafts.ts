@@ -42,6 +42,8 @@ export const draftCreateSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
   /** The Distribution a new Release of which the draft becomes; it must belong to the Publisher. */
   distributionId: v.optional(v.pipe(v.string(), v.uuid())),
+  /** The Compilation of the same Publisher that the Release joins once the draft is published. */
+  compilationId: v.optional(v.pipe(v.string(), v.uuid())),
   config: v.optional(draftConfigSchema),
 });
 
@@ -53,6 +55,8 @@ export interface DraftView {
   publisher: PublisherView;
   /** The Distribution the draft publishes to: set for an update, and once a new registration is published. */
   distributionId: string | null;
+  /** The Compilation the published Release joins, for a draft started from one. */
+  compilation: DraftCompilation | null;
   state: DraftState;
   generation: number;
   config: DraftConfig;
@@ -68,6 +72,18 @@ export interface DraftView {
 }
 
 export type DraftRow = typeof drafts.$inferSelect;
+
+export interface DraftCompilation {
+  id: string;
+  slug: string;
+  title: string;
+}
+
+async function draftCompilation(c: AppContext, compilationId: string) {
+  return c.env.DB.prepare('select id, slug, title, owner_publisher_id, state from compilations where id = ?')
+    .bind(compilationId)
+    .first<DraftCompilation & { owner_publisher_id: string; state: string }>();
+}
 
 /**
  * The draft and its Publisher, if the actor may do `action` for that Publisher. Anyone else gets 404, so a draft's
@@ -94,11 +110,15 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     .orderBy(desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
   const config = JSON.parse(draft.configJSON) as DraftConfig;
-  const declaration = await latestRightsDeclaration(c, draft.id);
+  const [declaration, compilation] = await Promise.all([
+    latestRightsDeclaration(c, draft.id),
+    draft.compilationId === null ? null : draftCompilation(c, draft.compilationId),
+  ]);
   return {
     id: draft.id,
     publisher,
     distributionId: draft.distributionId,
+    compilation: compilation === null ? null : { id: compilation.id, slug: compilation.slug, title: compilation.title },
     state: draft.state,
     generation: draft.generation,
     config,
@@ -148,6 +168,13 @@ export async function createDraft(
     });
     if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
   }
+  if (input.compilationId !== undefined) {
+    const compilation = await draftCompilation(c, input.compilationId);
+    if (compilation?.owner_publisher_id !== publisher.id) throw notFound('The Compilation');
+    if (compilation.state === 'yanked') {
+      throw new Problem(409, 'invalid-state', 'The Compilation is taken down; nothing can join it.');
+    }
+  }
   const now = c.get('deps').now();
   await assertDraftQuota(c, actor, now);
   const id = newId(c);
@@ -155,6 +182,7 @@ export async function createDraft(
     id,
     publisherId: publisher.id,
     distributionId: input.distributionId ?? null,
+    compilationId: input.compilationId ?? null,
     createdByAccountSub: actor.sub,
     generation: 1,
     state: 'DRAFT',

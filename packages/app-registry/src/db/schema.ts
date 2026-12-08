@@ -148,7 +148,8 @@ export type DraftState = (typeof DRAFT_STATES)[number];
 /**
  * A registration in progress under one Publisher, fixed when it is created. `generation` advances with every edit, so
  * a stale job or upload never moves a newer draft on. `distribution_id` stays empty for a new registration until it is
- * first published.
+ * first published. `compilation_id` names the Compilation of the same Publisher that a draft started from it joins
+ * once published (section 3.4).
  */
 export const drafts = sqliteTable(
   'drafts',
@@ -158,6 +159,7 @@ export const drafts = sqliteTable(
       .notNull()
       .references(() => publishers.id),
     distributionId: text('distribution_id'),
+    compilationId: text('compilation_id').references(() => compilations.id),
     createdByAccountSub: text('created_by_account_sub').notNull(),
     generation: integer('generation').notNull().default(1),
     state: text('state', { enum: DRAFT_STATES }).notNull().default('DRAFT'),
@@ -168,6 +170,7 @@ export const drafts = sqliteTable(
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
     index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
+    index('drafts_compilation_idx').on(table.compilationId),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],

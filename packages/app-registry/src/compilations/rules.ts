@@ -1,5 +1,8 @@
 import { computeManifestDigest } from '@be-music/registry-schema';
 
+/** The most entries a Compilation holds: one catalog's worth (registry-schema `REGISTRY_LIMITS.catalogEntries`). */
+export const MAX_COMPILATION_ENTRIES = 1000;
+
 /** Where the SQL of `entryAllowed` finds the Release and the Compilation: aliases, columns or parameters. */
 export interface EntryScope {
   /** The alias of the `releases` row. */
