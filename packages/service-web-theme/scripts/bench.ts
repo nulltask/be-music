@@ -100,6 +100,17 @@ for (const [name, run] of [
   console.log(JSON.stringify({ name, iterations: 10000, durationMs: performance.now() - started }));
 }
 
+const { resolveProgress } = await import('../src/progress-model.ts');
+const { progressTemplate } = await import('../src/progress-template.ts');
+for (const [name, run] of [
+  ['resolveProgress', () => resolveProgress({ value: 3, max: 8 })],
+  ['progressTemplate', () => progressTemplate({ value: 3, max: 8, label: 'Upload' })],
+] as const) {
+  const started = performance.now();
+  for (let index = 0; index < 10000; index++) run();
+  console.log(JSON.stringify({ name, iterations: 10000, durationMs: performance.now() - started }));
+}
+
 const { resolveSkeleton, skeletonLabel, skeletonLength } = await import('../src/skeleton-model.ts');
 const { skeletonGroupTemplate, skeletonTemplate } = await import('../src/skeleton-template.ts');
 for (const [name, run] of [
