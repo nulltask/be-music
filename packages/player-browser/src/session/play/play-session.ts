@@ -85,10 +85,16 @@ import {
   disposePlayAudio,
   hasLoadedBGA,
   openPlayAudio,
+  playRemoteBytes,
   prepareBGA,
 } from './play-media.ts';
 import { applyPlayLoudnessGain, startPlayLoudnessAnalysis } from './play-loudness.ts';
-import { resolveTaskLoadProgress } from './play-load-progress.ts';
+import {
+  BEFORE_SAMPLES_LOAD_PROGRESS,
+  REMOTE_BGA_TASK_WEIGHT,
+  resolveAfterSamplesLoadProgress,
+  resolveTaskLoadProgress,
+} from './play-load-progress.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
@@ -217,15 +223,23 @@ export class PlaySession extends PlaySessionState {
     await this.theme.prepareView?.();
     if (this.disposed) return;
     // The graph opens now, so the play has its AudioContext when load returns (a recording starts on it).
-    this.loadProgress = 0.1;
+    this.loadProgress = BEFORE_SAMPLES_LOAD_PROGRESS;
+    // A play that downloads its BGA shares the progress by what each side downloads (a release's video).
+    const remote = playRemoteBytes(this);
+    this.remoteBGA = remote.bga > 0;
+    this.afterSamplesProgress = resolveAfterSamplesLoadProgress(remote.samples, remote.bga);
+    // The samples decode over two thirds of their stretch and are stretched to the tempo over the rest.
+    const samplesSpan = this.afterSamplesProgress - 0.01 - BEFORE_SAMPLES_LOAD_PROGRESS;
+    const decodedProgress = BEFORE_SAMPLES_LOAD_PROGRESS + (samplesSpan * 2) / 3;
     const samplesDecoded = openPlayAudio(this)
       ? decodePlayAudio(
           this,
           (fraction) => {
-            this.loadProgress = 0.1 + 0.4 * fraction;
+            this.loadProgress =
+              BEFORE_SAMPLES_LOAD_PROGRESS + (decodedProgress - BEFORE_SAMPLES_LOAD_PROGRESS) * fraction;
           },
           (fraction) => {
-            this.loadProgress = 0.5 + 0.19 * fraction;
+            this.loadProgress = decodedProgress + (samplesSpan / 3) * fraction;
           },
         )
       : Promise.resolve();
@@ -260,7 +274,11 @@ export class PlaySession extends PlaySessionState {
     let analyzing = false;
     const updateProgress = (): void => {
       if (this.loadProgress >= 1) return;
-      this.loadProgress = resolveTaskLoadProgress(analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga]);
+      this.loadProgress = resolveTaskLoadProgress(
+        analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga],
+        this.afterSamplesProgress,
+        [this.remoteBGA ? REMOTE_BGA_TASK_WEIGHT : 1, 1],
+      );
     };
     updateProgress();
     this.bgaReadyPromise = prepareBGA(this, (fraction) => {

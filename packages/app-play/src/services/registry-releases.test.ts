@@ -129,6 +129,8 @@ async function bytesOf(file: { arrayBuffer(): Promise<ArrayBuffer> }): Promise<U
   return new Uint8Array(await file.arrayBuffer());
 }
 
+const localStorageStub = (globalThis as { localStorage?: Storage }).localStorage;
+
 describe('BundleReader', () => {
   test('drops a bundle after it was last read, and a failed fetch at once', async () => {
     vi.useFakeTimers();
@@ -185,6 +187,13 @@ describe('readRegistryReleaseFiles', () => {
     const before = remoteDownloads.loadedBytes;
     await Promise.all([bytesOf(release.files[1]!), bytesOf(release.files[2]!)]);
     expect(remoteDownloads.loadedBytes - before).toBe(BUNDLE.length);
+  });
+
+  test('asks the Registry first even when its origin was learned to need the proxy', async () => {
+    const registry = fakeRegistry(manifest());
+    localStorageStub?.setItem('be-music.bemuse-proxied-origins', JSON.stringify(['https://registry.example']));
+    await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, pageHref: 'https://play.example/' });
+    expect(registry.requested[0]).toBe(MANIFEST_URL);
   });
 
   test('falls back to the original profile for a player without the optimized one’s capabilities', async () => {
