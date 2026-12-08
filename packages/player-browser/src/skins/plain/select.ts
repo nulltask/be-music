@@ -468,8 +468,9 @@ function entryLamp(frame: BeMusicSelectFrame, entry: LibraryEntry): BestRecordSu
   return undefined;
 }
 
-/** A folder bar's size: its charts, or its courses for a course folder. */
+/** A folder bar's size: its charts, its courses for a course folder, or its folders for a folder of folders. */
 function describeFolderSize(folder: LibraryFolder): string {
+  if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;
 }
 

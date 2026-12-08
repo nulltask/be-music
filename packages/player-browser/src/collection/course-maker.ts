@@ -469,9 +469,16 @@ export function createRandomMixEntry(kind: 'expert' | 'nonstop'): LibraryCourse 
 }
 
 /**
- * The course folders of the player's own courses, one per course kind (EXPERT, NONSTOP, GRADE): each lists its saved
- * courses, newest first and matched to local charts, then a NEW COURSE bar, then (EXPERT and NONSTOP only) a RANDOM
- * MIX bar, as LR2's course folders do. A drawn RANDOM MIX is one of the saved courses.
+ * Whether a saved course was kept from elsewhere (`CourseMaker.addCourse`, a Be-Music Registry Course) rather than made
+ * here: such a course is kept as beatoraja JSON, the courses made here as LR2 `.lr2crs`.
+ */
+export const isAddedCourse = (course: CourseDefinition): boolean => course.source.format === 'beatoraja-json';
+
+/**
+ * The course folders of the player's own courses, one per course kind (EXPERT, NONSTOP, GRADE): each lists the saved
+ * courses made here ({@link isAddedCourse} lists the others apart), newest first and matched to local charts, then a NEW
+ * COURSE bar, then (EXPERT and NONSTOP only) a RANDOM MIX bar, as LR2's course folders do. A drawn RANDOM MIX is one of
+ * the saved courses.
  */
 export function resolveCourseMakerFolders(
   courses: readonly CourseDefinition[],
@@ -482,7 +489,7 @@ export function resolveCourseMakerFolders(
     charts: [],
     courses: [
       ...courses
-        .filter((course) => course.kind === kind)
+        .filter((course) => course.kind === kind && !isAddedCourse(course))
         .map((course, index) => ({
           ...resolveCourseEntry(`maker:${kind}#${index}`, course, lookup),
           editable: true as const,
@@ -491,6 +498,32 @@ export function resolveCourseMakerFolders(
       ...(kind === 'grade' ? [] : [createRandomMixEntry(kind)]),
     ],
   }));
+}
+
+/**
+ * The course folders of the saved courses kept from elsewhere ({@link isAddedCourse}), one per course kind in `labels`'
+ * order, each labelled by it and listing its courses newest first, matched to local charts. A course can be deleted, not
+ * edited (it keeps the definition it was added with). A kind with no course gives no folder.
+ */
+export function resolveAddedCourseFolders(
+  courses: readonly CourseDefinition[],
+  lookup: CourseChartLookup<LibraryChart>,
+  labels: Readonly<Partial<Record<CourseKind, string>>>,
+): LibraryFolder[] {
+  return (Object.entries(labels) as [CourseKind, string][]).flatMap(([kind, label]) => {
+    const added = courses.filter((course) => course.kind === kind && isAddedCourse(course));
+    if (added.length === 0) return [];
+    return [
+      {
+        label,
+        charts: [],
+        courses: added.map((course, index) => ({
+          ...resolveCourseEntry(`added:${kind}#${index}`, course, lookup),
+          editable: true as const,
+        })),
+      },
+    ];
+  });
 }
 
 /**
