@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { notFound } from '../http/problem.ts';
 import { frameFor } from '../pages/page-kit.ts';
-import { pageCSP, renderPage } from '../pages/layout.ts';
+import { pageHeaders, renderPage } from '../pages/layout.ts';
 import { tablePublicBody } from '../pages/table-pages.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import { servedEntries, type StoredTableEntry, type TableMetadata } from './format.ts';
@@ -66,7 +66,7 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
       ...PUBLIC_HEADERS,
       'content-type': 'text/html; charset=utf-8',
       vary: 'accept-language',
-      'content-security-policy': pageCSP(new URL(serviceOrigins(new URL(c.req.url).hostname).play).origin),
+      'content-security-policy': pageHeaders(c.req.url)['content-security-policy']!,
     });
   });
 

@@ -1,6 +1,7 @@
 import { unzipSync } from 'fflate';
 import { html, nothing, render } from 'lit';
 import { messages } from './messages.ts';
+import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
   packagePathOf,
@@ -37,6 +38,8 @@ interface UploadState {
   running: boolean;
   notice?: string;
   error?: string;
+  /** The session ended and could not be renewed: the upload waits for the author to sign in again. */
+  signedOut?: boolean;
   committing: boolean;
 }
 
@@ -48,8 +51,10 @@ class RequestError extends Error {
   }
 }
 
+const renewSession = sharedRenewal(renewInFrame);
+
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(path, { credentials: 'same-origin', ...init });
+  const response = await sendWithRenewal(() => fetch(path, { credentials: 'same-origin', ...init }), renewSession);
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as { detail?: string };
     throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
@@ -168,6 +173,7 @@ export function mountUpload(root: HTMLElement): void {
     controller = new AbortController();
     state.running = true;
     state.error = undefined;
+    state.signedOut = false;
     update();
     try {
       const existing = (await (await call(`/v1/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
@@ -184,6 +190,12 @@ export function mountUpload(root: HTMLElement): void {
             await sendFile(job.step, job.entry, job.progress);
           } catch (error) {
             if (controller?.signal.aborted) return;
+            if (error instanceof RequestError && error.status === 401) {
+              // Every other request would be refused too: stop, and resume from the parts sent once signed in again.
+              state.signedOut = true;
+              controller?.abort();
+              return;
+            }
             job.progress.state = 'failed';
             job.progress.error = error instanceof Error ? error.message : String(error);
           }
@@ -192,7 +204,8 @@ export function mountUpload(root: HTMLElement): void {
       };
       await Promise.all(Array.from({ length: CONCURRENT_FILES }, worker));
     } catch (error) {
-      if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
+      if (error instanceof RequestError && error.status === 401) state.signedOut = true;
+      else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
     } finally {
       state.running = false;
       for (const file of state.files) if (file.state === 'sending') file.state = 'waiting';
@@ -273,6 +286,14 @@ function statusView(state: UploadState, actions: StatusActions) {
   const done = state.files.length > 0 && state.files.every((file) => file.state === 'done');
   return html`
     ${state.error === undefined ? nothing : html`<p class="text-destructive text-sm" role="alert">${state.error}</p>`}
+    ${
+      state.signedOut
+        ? html`<p class="text-destructive text-sm" role="alert">
+            ${t.signedOut}
+            <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>
+          </p>`
+        : nothing
+    }
     ${
       state.files.length === 0
         ? nothing
