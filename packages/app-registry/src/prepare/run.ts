@@ -11,6 +11,7 @@ import {
   type JobOutcome,
   type JobRunner,
 } from '../jobs/runner.ts';
+import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -82,7 +83,12 @@ async function sizedBody(object: R2ObjectBody): Promise<ReadableStream<Uint8Arra
  * scan's generation, which settings edits since then kept. R2 checks the
  * SHA-256 on the way in, so a blob never holds other bytes than its name says; one already stored is kept.
  */
-async function storeBlobs(runner: JobRunner, job: ClaimedJob, report: ScanReport): Promise<void> {
+async function storeBlobs(
+  runner: JobRunner,
+  job: ClaimedJob,
+  report: ScanReport,
+  progress: ProgressReporter,
+): Promise<void> {
   const { STAGING, ARTIFACTS, DB } = runner.env;
   if (STAGING === undefined || ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const rows = await DB.prepare(
@@ -93,8 +99,9 @@ async function storeBlobs(runner: JobRunner, job: ClaimedJob, report: ScanReport
     .all<{ path: string; r2_key: string }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
   const keepLease = leaseKeeper(runner, job);
-  for (const file of report.files) {
+  for (const [index, file] of report.files.entries()) {
     await keepLease();
+    await progress('store', index, report.files.length);
     if ((await ARTIFACTS.head(blobKey(file.sha256))) !== null) continue;
     const key = keys.get(file.path);
     const object = key === undefined ? null : await STAGING.get(key);
@@ -109,17 +116,20 @@ async function storeBlobs(runner: JobRunner, job: ClaimedJob, report: ScanReport
 /**
  * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
  * after another, under its own SHA-256 like any blob, so a preparation that makes the same bundle again keeps it.
+ * `onBundle` is called before each bundle is made.
  */
 async function storeBundles(
   runner: JobRunner,
   job: ClaimedJob,
   assets: readonly { sha256: string; size: number }[],
+  onBundle: () => Promise<void>,
 ): Promise<PreparedBundle[]> {
   const { ARTIFACTS } = runner.env;
   if (ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const keepLease = leaseKeeper(runner, job);
   const bundles: PreparedBundle[] = [];
   for (const files of planBundles(assets)) {
+    await onBundle();
     const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
     const offsets = new Map<string, number>();
     let offset = 0;
@@ -234,17 +244,24 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     };
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
-    await storeBlobs(runner, job, report);
+    const progress = progressReporter(runner, job);
+    await storeBlobs(runner, job, report, progress);
     const assetPaths = prepared.manifest.profiles.flatMap((profile) => profile.assets.map((a) => a.sourcePath));
-    const web = await convertWebAssets(runner, job, { report, assetPaths, rights, blobKey });
-    const webVideos = await convertWebVideos(runner, job, { report, assetPaths, rights, blobKey });
+    const web = await convertWebAssets(runner, job, { report, assetPaths, rights, blobKey, progress });
+    const webVideos = await convertWebVideos(runner, job, { report, assetPaths, rights, blobKey, progress });
     const plans = planWebProfiles(rights, web, webVideos?.videos);
     prepared = buildManifest({ ...manifestInput, profiles: plans });
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
+    const standalone = prepared.manifest.profiles.map((profile) => profile.assets.flatMap((a) => a.blob ?? []));
+    const bundleTotal = standalone.reduce((total, assets) => total + planBundles(assets).length, 0);
+    let bundlesMade = 0;
+    const onBundle = async () => {
+      await progress('bundle', bundlesMade, bundleTotal);
+      bundlesMade += 1;
+    };
     const bundledPlans: ProfilePlan[] = [];
     for (const [index, plan] of plans.entries()) {
-      const standalone = prepared.manifest.profiles[index]!.assets.flatMap((a) => a.blob ?? []);
-      bundledPlans.push({ ...plan, bundles: await storeBundles(runner, job, standalone) });
+      bundledPlans.push({ ...plan, bundles: await storeBundles(runner, job, standalone[index]!, onBundle) });
     }
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
     const bundled = { ...manifestInput, profiles: bundledPlans };
@@ -255,6 +272,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       rights,
       track: trackNames,
       blobKey,
+      progress,
     });
     if (bemuse !== undefined && bemuse.chartIds.length > 0) {
       prepared = buildManifest({
@@ -262,6 +280,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds },
       });
     }
+    await progress('manifest', 0, 1);
     key = preparedManifestKey(job.draft_id, job.generation, job.id);
     await runner.env.ARTIFACTS!.put(key, JSON.stringify(prepared.manifest), {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },

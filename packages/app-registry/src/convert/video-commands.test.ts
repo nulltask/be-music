@@ -22,6 +22,8 @@ describe('videoWorkPaths', () => {
       started: `/tmp/video-web-vp9-1-${sha}/started`,
       exit: `/tmp/video-web-vp9-1-${sha}/exit`,
       log: `/tmp/video-web-vp9-1-${sha}/log`,
+      progress: `/tmp/video-web-vp9-1-${sha}/progress`,
+      duration: `/tmp/video-web-vp9-1-${sha}/duration`,
     });
     expect(videoWorkPaths(WEB_VP9_RECIPE, sha, 'wmv')).toMatchObject({ directory: paths.directory });
   });
@@ -49,7 +51,14 @@ describe('the video commands', () => {
       expect(command[2]).not.toContain(sha);
     }
     expect(videoReceiveCommand(paths).slice(3)).toEqual(['sh', paths.directory, paths.input]);
-    expect(videoStatusCommand(paths).slice(3)).toEqual(['sh', paths.started, paths.exit, paths.output]);
+    expect(videoStatusCommand(paths).slice(3)).toEqual([
+      'sh',
+      paths.started,
+      paths.exit,
+      paths.output,
+      paths.progress,
+      paths.duration,
+    ]);
   });
 
   test('start FFmpeg with the recipe arguments under a time limit, in the background', () => {
@@ -59,12 +68,20 @@ describe('the video commands', () => {
       paths.exit,
       paths.log,
       paths.started,
+      paths.duration,
+      paths.input,
       'timeout',
       '2700',
       'ffmpeg',
+      '-progress',
+      paths.progress,
+      '-stats_period',
+      '2',
       ...conversionArgs(WEB_VP9_RECIPE, paths.input, paths.output),
     ]);
     expect(command[2]).toMatch(/&$/);
+    // The source's duration is read before the conversion, for the progress of a running one.
+    expect(command[2]).toContain('Duration: ');
   });
 
   test('read the log and remove the directory without a shell', () => {
@@ -80,6 +97,27 @@ describe('parseVideoStatus', () => {
     expect(parseVideoStatus(`done 1234 ${sha}\n`)).toEqual({ state: 'done', size: 1234, sha256: sha });
     expect(parseVideoStatus('failed 124\n')).toEqual({ state: 'failed', exitCode: 124 });
     expect(parseVideoStatus('failed \n')).toEqual({ state: 'failed', exitCode: -1 });
+  });
+
+  test('reads how far a running conversion is, when FFmpeg knows the time written and the duration', () => {
+    expect(parseVideoStatus('running out=30000000 duration=00:01:00.00\n')).toEqual({
+      state: 'running',
+      fraction: 0.5,
+    });
+    expect(parseVideoStatus('running out=5400000000 duration=01:30:00.00\n')).toEqual({
+      state: 'running',
+      fraction: 1,
+    });
+    // Past the duration the header gave: never more than the whole.
+    expect(parseVideoStatus('running out=90000000 duration=00:01:00.00\n')).toEqual({ state: 'running', fraction: 1 });
+  });
+
+  test('leaves the fraction out when either is unknown', () => {
+    expect(parseVideoStatus('running out= duration=\n')).toEqual({ state: 'running' });
+    expect(parseVideoStatus('running out=1000000 duration=\n')).toEqual({ state: 'running' });
+    expect(parseVideoStatus('running out= duration=00:01:00.00\n')).toEqual({ state: 'running' });
+    expect(parseVideoStatus('running out=1000000 duration=00:00:00.00\n')).toEqual({ state: 'running' });
+    expect(parseVideoStatus('running out=1000000 duration=N/A\n')).toEqual({ state: 'running' });
   });
 
   test('refuses what the status command does not print', () => {

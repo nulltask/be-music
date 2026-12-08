@@ -6,6 +6,7 @@ import {
   type BemuseAssetMetadata,
 } from '@be-music/chart-writer';
 import { BEMUSE_OGG_RECIPE, inputExtensionOf, MAX_CONVERSION_INPUT_BYTES } from '../convert/recipes.ts';
+import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import { extendLease, leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { planBemuseExport, type BemuseExclusion } from './bemuse-export.ts';
@@ -62,6 +63,7 @@ export async function exportBemuse(
     rights: Rights;
     track: { title: string; artist: string; genre?: string };
     blobKey: (sha256: string) => string;
+    progress?: ProgressReporter;
   },
 ): Promise<BemuseExportResult | undefined> {
   if (!input.rights.bemuseDistribution) return undefined;
@@ -101,7 +103,11 @@ export async function exportBemuse(
   // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion.
   const keys = new Map<string, { key: string; size: number }>();
   let conversions = 0;
-  for (const sound of plan.sounds) {
+  // One stage counts every sound twice: once when its Ogg bytes are found or converted, once when it is packed.
+  const progress = input.progress ?? noProgress;
+  const steps = plan.sounds.length * 2;
+  for (const [index, sound] of plan.sounds.entries()) {
+    await progress('bemuse', index, steps);
     const source = files.get(sound.sourcePath)!;
     if (inputExtensionOf(sound.sourcePath) === 'ogg') {
       keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size });
@@ -129,8 +135,11 @@ export async function exportBemuse(
   const metadata: BemuseAssetMetadata = { files: [], refs: [] };
   let bytes = 0;
   const keepLease = leaseKeeper(runner, job);
+  let packed = 0;
   for (const [index, names] of groups.entries()) {
     await keepLease();
+    await progress('bemuse', plan.sounds.length + packed, steps);
+    packed += names.length;
     const members = [];
     for (const name of names) members.push({ name, bytes: await readBytes(artifacts, keys.get(name)!.key) });
     const { chunk, files: entries } = writeBemuseChunkGroup(index, members);

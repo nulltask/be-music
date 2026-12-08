@@ -10,6 +10,9 @@ import { conversionArgs, type ConversionRecipe } from './recipes.ts';
 const SHA256 = /^[0-9a-f]{64}$/;
 const SAFE_EXTENSION = /^[a-z0-9]{1,8}$/;
 
+/** How often FFmpeg writes its progress, so the file stays small over a long conversion. */
+const VIDEO_PROGRESS_PERIOD_SECONDS = 2;
+
 export interface VideoWorkPaths {
   directory: string;
   input: string;
@@ -20,6 +23,10 @@ export interface VideoWorkPaths {
   exit: string;
   /** FFmpeg's standard error. */
   log: string;
+  /** What FFmpeg reports as it goes (`-progress`): the time it has written so far, among others. */
+  progress: string;
+  /** The source's duration as FFmpeg printed it (`HH:MM:SS.ss`); empty when it could not tell. */
+  duration: string;
 }
 
 /** The files of one conversion. Refuses a hash or an extension that is not one, as they become path segments. */
@@ -34,6 +41,8 @@ export function videoWorkPaths(recipe: ConversionRecipe, sourceSha256: string, i
     started: `${directory}/started`,
     exit: `${directory}/exit`,
     log: `${directory}/log`,
+    progress: `${directory}/progress`,
+    duration: `${directory}/duration`,
   };
 }
 
@@ -46,11 +55,17 @@ export function videoReceiveCommand(paths: VideoWorkPaths): string[] {
  * Starts FFmpeg in the background and returns at once. FFmpeg is stopped after `timeoutSeconds` (`timeout` then exits
  * with 124). The exit code goes to a temporary file first, so the exit file is never read half written. The paths
  * reach the shell as arguments, never as script text.
+ *
+ * So that a running conversion can say how far it is, the source's duration is read first (FFmpeg prints it when it
+ * opens a file, and the image has no `ffprobe`), and the conversion writes its progress to a file every few seconds.
+ * Neither changes what is converted: a source without a duration is converted all the same.
  */
 export function videoStartCommand(recipe: ConversionRecipe, paths: VideoWorkPaths, timeoutSeconds: number): string[] {
   const script =
-    'exit_file="$1"; log_file="$2"; : > "$3"; shift 3; ' +
-    '( "$@" > /dev/null 2> "$log_file"; echo $? > "$exit_file.tmp"; mv "$exit_file.tmp" "$exit_file" ) ' +
+    'exit_file="$1"; log_file="$2"; duration_file="$4"; input="$5"; : > "$3"; shift 5; ' +
+    '( timeout 30 ffmpeg -hide_banner -nostdin -protocol_whitelist file -i "$input" 2>&1 ' +
+    '| sed -n "s/.*Duration: \\([0-9:.]*\\),.*/\\1/p" | head -n 1 > "$duration_file"; ' +
+    '"$@" > /dev/null 2> "$log_file"; echo $? > "$exit_file.tmp"; mv "$exit_file.tmp" "$exit_file" ) ' +
     '< /dev/null > /dev/null 2>&1 &';
   return [
     'sh',
@@ -60,9 +75,15 @@ export function videoStartCommand(recipe: ConversionRecipe, paths: VideoWorkPath
     paths.exit,
     paths.log,
     paths.started,
+    paths.duration,
+    paths.input,
     'timeout',
     String(timeoutSeconds),
     'ffmpeg',
+    '-progress',
+    paths.progress,
+    '-stats_period',
+    String(VIDEO_PROGRESS_PERIOD_SECONDS),
     ...conversionArgs(recipe, paths.input, paths.output),
   ];
 }
@@ -71,29 +92,46 @@ export function videoStartCommand(recipe: ConversionRecipe, paths: VideoWorkPath
  * Prints where a conversion stands, one word and its values on a line:
  *
  * - `absent`: FFmpeg was not started (or the container restarted since); the input has to be sent again.
- * - `running`: FFmpeg has not ended.
+ * - `running out=<microseconds> duration=<HH:MM:SS.ss>`: FFmpeg has not ended; the time it has written so far and
+ *   the source's duration, either empty when it is not known.
  * - `done <size> <sha256>`: it ended well; the output's size in bytes and its SHA-256.
  * - `failed <exit code>`: it ended with an error, or wrote nothing.
  */
 export function videoStatusCommand(paths: VideoWorkPaths): string[] {
   const script =
     'if [ ! -f "$1" ]; then echo absent; ' +
-    'elif [ ! -f "$2" ]; then echo running; ' +
+    'elif [ ! -f "$2" ]; then echo "running' +
+    ' out=$(tail -n 24 "$4" 2>/dev/null | sed -n "s/^out_time_us=\\([0-9][0-9]*\\)$/\\1/p" | tail -n 1)' +
+    ' duration=$(cat "$5" 2>/dev/null)"; ' +
     'elif [ "$(cat "$2")" = 0 ] && [ -s "$3" ]; then echo "done $(stat -c %s "$3") $(sha256sum "$3" | cut -d" " -f1)"; ' +
     'else echo "failed $(cat "$2")"; fi';
-  return ['sh', '-c', script, 'sh', paths.started, paths.exit, paths.output];
+  return ['sh', '-c', script, 'sh', paths.started, paths.exit, paths.output, paths.progress, paths.duration];
 }
 
 export type VideoStatus =
   | { state: 'absent' }
-  | { state: 'running' }
+  /** `fraction` is how much of the source's duration is converted, from 0 to 1; absent when it is not known. */
+  | { state: 'running'; fraction?: number }
   | { state: 'done'; size: number; sha256: string }
   | { state: 'failed'; exitCode: number };
+
+/** Seconds of a duration as FFmpeg prints it (`HH:MM:SS.ss`); undefined for anything else. */
+function durationSeconds(text: string): number | undefined {
+  const match = /^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(text);
+  if (match === null) return undefined;
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
 
 /** Reads what `videoStatusCommand` printed. */
 export function parseVideoStatus(text: string): VideoStatus {
   const [word, first, second] = text.trim().split(/\s+/);
-  if (word === 'absent' || word === 'running') return { state: word };
+  if (word === 'absent') return { state: 'absent' };
+  if (word === 'running') {
+    const out = /\bout=(\d+)/.exec(text)?.[1];
+    const duration = durationSeconds(/\bduration=(\S+)/.exec(text)?.[1] ?? '');
+    if (out === undefined || duration === undefined || duration <= 0) return { state: 'running' };
+    return { state: 'running', fraction: Math.min(Number(out) / 1e6 / duration, 1) };
+  }
   if (word === 'done' && /^[1-9][0-9]*$/.test(first ?? '') && SHA256.test(second ?? '')) {
     return { state: 'done', size: Number(first), sha256: second! };
   }

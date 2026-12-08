@@ -9,6 +9,7 @@ import {
   planSends,
   planUploads,
   UNSUPPORTED_ARCHIVES,
+  uploadProgress,
   type ExistingUpload,
   type UploadStep,
 } from './upload-plan.ts';
@@ -26,12 +27,14 @@ interface PackageFile {
   file: Blob;
 }
 
-type FileState = 'waiting' | 'sending' | 'done' | 'failed';
+type FileState = 'waiting' | 'packing' | 'sending' | 'done' | 'failed';
 
 interface FileProgress {
   path: string;
   size: number;
   sent: number;
+  /** The bytes read into the file's bundle; undefined for a file that is sent on its own. */
+  packed?: number;
   state: FileState;
   error?: string;
 }
@@ -58,6 +61,57 @@ const renewSession = sharedRenewal(renewInFrame);
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await sendWithRenewal(() => fetch(path, { credentials: 'same-origin', ...init }), renewSession);
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => ({}))) as { detail?: string };
+    throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
+  }
+  return response;
+}
+
+/**
+ * `fetch` for a request with a body, reporting how much of the body has gone out: the bytes `fetch` sends cannot be
+ * watched, so the request is an `XMLHttpRequest` whose answer is handed back as a `Response`.
+ */
+function fetchWithProgress(path: string, init: RequestInit, onSent: (fraction: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open(init.method ?? 'POST', path);
+    request.responseType = 'arraybuffer';
+    request.withCredentials = true;
+    for (const [name, value] of Object.entries((init.headers ?? {}) as Record<string, string>)) {
+      request.setRequestHeader(name, value);
+    }
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable && event.total > 0) onSent(event.loaded / event.total);
+    });
+    request.addEventListener('load', () => {
+      const headers = new Headers();
+      for (const line of request
+        .getAllResponseHeaders()
+        .trim()
+        .split(/[\r\n]+/)) {
+        const at = line.indexOf(':');
+        if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim());
+      }
+      // A status that carries no body refuses one, even an empty one.
+      const bodiless = request.status === 204 || request.status === 205 || request.status === 304;
+      resolve(new Response(bodiless ? null : (request.response as ArrayBuffer), { status: request.status, headers }));
+    });
+    request.addEventListener('error', () => reject(new TypeError('The request could not be sent.')));
+    request.addEventListener('abort', () => reject(new DOMException('The request was stopped.', 'AbortError')));
+    const signal = init.signal ?? undefined;
+    if (signal?.aborted) {
+      reject(new DOMException('The request was stopped.', 'AbortError'));
+      return;
+    }
+    signal?.addEventListener('abort', () => request.abort(), { once: true });
+    request.send(init.body as XMLHttpRequestBodyInit);
+  });
+}
+
+/** `call` for an upload's body: `onSent` hears the fraction of the body that has gone out, as it goes. */
+async function callSending(path: string, init: RequestInit, onSent: (fraction: number) => void): Promise<Response> {
+  const response = await sendWithRenewal(() => fetchWithProgress(path, init, onSent), renewSession);
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as { detail?: string };
     throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
@@ -111,7 +165,17 @@ export function mountUpload(root: HTMLElement): void {
   let controller: AbortController | undefined;
   const state: UploadState = { files: [], running: false, committing: false };
 
-  const update = () =>
+  /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
+  let scheduled = false;
+  const update = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      renderNow();
+    });
+  };
+  const renderNow = () =>
     render(
       statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
       status,
@@ -136,33 +200,70 @@ export function mountUpload(root: HTMLElement): void {
 
   async function sendPart(sessionId: string, file: Blob, partSize: number, number: number, progress: FileProgress) {
     const { start, end } = partRange(file.size, partSize, number);
-    await retrying(() =>
-      call(`/v1/uploads/${sessionId}/parts/${number}`, {
-        method: 'PUT',
-        body: file.slice(start, end),
-        signal: controller?.signal,
-      }),
-    );
-    progress.sent += end - start;
+    const before = progress.sent;
+    try {
+      await retrying(() =>
+        callSending(
+          `/v1/uploads/${sessionId}/parts/${number}`,
+          { method: 'PUT', body: file.slice(start, end), signal: controller?.signal },
+          (fraction) => {
+            progress.sent = before + (end - start) * fraction;
+            update();
+          },
+        ),
+      );
+    } catch (error) {
+      // What went out of a part that did not arrive is sent again.
+      progress.sent = before;
+      throw error;
+    }
+    progress.sent = before + end - start;
     update();
   }
 
   /** Small files in one request: a ZIP of stored entries, which the Registry completes file by file. */
   async function sendBundle(indices: readonly number[]) {
     const files = indices.map((index) => ({ entry: picked[index]!, progress: state.files[index]! }));
-    for (const { progress } of files) progress.state = 'sending';
+    for (const { progress } of files) {
+      progress.state = 'packing';
+      progress.packed = 0;
+      progress.sent = 0;
+    }
     update();
-    const zip: Zippable = {};
-    for (const { entry } of files) zip[entry.path] = [new Uint8Array(await entry.file.arrayBuffer()), { level: 0 }];
-    const body = zipSync(zip);
-    await retrying(() =>
-      call(`/v1/drafts/${draftId}/upload-bundles`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/zip' },
-        body,
-        signal: controller?.signal,
-      }),
-    );
+    try {
+      const zip: Zippable = {};
+      for (const { entry, progress } of files) {
+        zip[entry.path] = [new Uint8Array(await entry.file.arrayBuffer()), { level: 0 }];
+        progress.packed = progress.size;
+        update();
+      }
+      const body = zipSync(zip);
+      for (const { progress } of files) progress.state = 'sending';
+      update();
+      await retrying(() =>
+        callSending(
+          `/v1/drafts/${draftId}/upload-bundles`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/zip' },
+            body,
+            signal: controller?.signal,
+          },
+          (fraction) => {
+            // The bundle goes out as one body, so its files advance together.
+            for (const { progress } of files) progress.sent = progress.size * fraction;
+            update();
+          },
+        ),
+      );
+    } catch (error) {
+      // A bundle arrives whole or not at all: nothing of it counts until it is sent again.
+      for (const { progress } of files) {
+        progress.packed = 0;
+        progress.sent = 0;
+      }
+      throw error;
+    }
     for (const { progress } of files) {
       progress.sent = progress.size;
       progress.state = 'done';
@@ -259,7 +360,9 @@ export function mountUpload(root: HTMLElement): void {
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
     } finally {
       state.running = false;
-      for (const file of state.files) if (file.state === 'sending') file.state = 'waiting';
+      for (const file of state.files) {
+        if (file.state === 'sending' || file.state === 'packing') file.state = 'waiting';
+      }
       update();
     }
   }
@@ -285,12 +388,18 @@ export function mountUpload(root: HTMLElement): void {
     // The page's own next step (finish, or pick again) gives way to the upload's progress and controls.
     for (const element of root.closest('section')?.querySelectorAll('[data-upload-next]') ?? []) element.remove();
     try {
+      // Opening a large ZIP holds the page for a while: say so, and let the page draw it first.
+      state.notice = messages().readingFiles;
+      renderNow();
+      await new Promise((resolve) => setTimeout(resolve));
       picked = await packageFiles(files);
+      state.notice = undefined;
       state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
       state.error = undefined;
       update();
       await start();
     } catch (error) {
+      state.notice = undefined;
       state.error = error instanceof Error ? error.message : String(error);
       update();
     }
@@ -334,7 +443,8 @@ interface StatusActions {
 function statusView(state: UploadState, actions: StatusActions) {
   const t = messages();
   const total = state.files.reduce((sum, file) => sum + file.size, 0);
-  const sent = state.files.reduce((sum, file) => sum + file.sent, 0);
+  const sent = Math.round(state.files.reduce((sum, file) => sum + file.sent, 0));
+  const bar = uploadProgress(state.files);
   const failed = state.files.filter((file) => file.state === 'failed').length;
   const done = state.files.length > 0 && state.files.every((file) => file.state === 'done');
   return html`
@@ -348,10 +458,15 @@ function statusView(state: UploadState, actions: StatusActions) {
         : nothing
     }
     ${
+      state.notice === undefined
+        ? nothing
+        : html`<p class="text-muted-foreground text-sm" aria-live="polite">${state.notice}</p>`
+    }
+    ${
       state.files.length === 0
         ? nothing
         : html`<div class="grid gap-2">
-            <progress class="w-full" max=${Math.max(total, 1)} value=${sent}></progress>
+            <progress class="w-full" max=${Math.max(bar.max, 1)} value=${bar.value}></progress>
             <p class="text-muted-foreground text-sm" aria-live="polite">
               ${t.progress(state.files.filter((file) => file.state === 'done').length, state.files.length, sent, total)}
             </p>

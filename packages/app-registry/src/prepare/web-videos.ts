@@ -2,6 +2,7 @@ import type { Rights } from '@be-music/registry-schema';
 import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS } from '../convert/converter.ts';
 import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
+import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { derivedKey } from './bemuse-run.ts';
 import type { DeliveredFile } from './manifest.ts';
@@ -45,6 +46,7 @@ export async function convertWebVideos(
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
+    progress?: ProgressReporter;
   },
 ): Promise<WebVideoConversions | undefined> {
   const converter = runner.videoConverter;
@@ -64,6 +66,14 @@ export async function convertWebVideos(
     else queue.push({ path, sha256: file.sha256, size: file.size });
   }
   const recipe = WEB_VP9_RECIPE;
+  // The videos that ended, and how far each running one is: a job with one video still shows it moving.
+  let converted = 0;
+  const running = new Map<string, number>();
+  const progress = input.progress ?? noProgress;
+  const report = () => {
+    const partial = [...running.values()].reduce((sum, fraction) => sum + fraction, 0);
+    return progress('video', Math.round((converted + partial) * 100) / 100, queue.length);
+  };
   const keepLease = leaseKeeper(runner, job);
   const convertOne = async (item: (typeof queue)[number]): Promise<DerivedPointer> => {
     const key = derivedKey(recipe.recipeId, item.sha256);
@@ -91,8 +101,11 @@ export async function convertWebVideos(
         pointer = { kept: 'conversion-failed' };
         break;
       }
+      running.set(item.sha256, conversion.fraction ?? 0);
+      await report();
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
+    running.delete(item.sha256);
     await artifacts.put(key, JSON.stringify(pointer), {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
       customMetadata: { recipeId: recipe.recipeId, toolchain: recipe.toolchain },
@@ -105,7 +118,9 @@ export async function convertWebVideos(
     while (next < queue.length) {
       const item = queue[next]!;
       next += 1;
+      await report();
       const pointer = await convertOne(item);
+      converted += 1;
       if ('kept' in pointer) {
         result.kept += 1;
         continue;

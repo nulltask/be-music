@@ -4,6 +4,7 @@ import type { DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
+import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 import { RIGHTS_USES } from '../drafts/rights-model.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
@@ -188,6 +189,28 @@ const currentJob = (input: DraftPageInput, kind: 'scan' | 'prepare') =>
     ? input.job
     : null;
 
+/**
+ * How far a running job is: its stage among the stages of its kind, and a bar of the stage's items. Nothing until the
+ * job has reported, and no bar for a stage of one item (the analysis, the manifest).
+ */
+function jobProgressView(t: PageText, job: JobView) {
+  const progress = jobProgressOf(job.progress);
+  const stages: readonly JobStage[] = JOB_STAGES[job.kind === 'scan' ? 'scan' : 'prepare'];
+  const step = progress === undefined ? -1 : stages.indexOf(progress.stage);
+  if (progress === undefined || step < 0) return nothing;
+  const counted = progress.total > 1;
+  return html`<div class="grid gap-1" data-job-progress=${progress.stage}>
+    <p class="text-sm">
+      ${t.jobStep(step + 1, stages.length, t.jobStage[progress.stage])}${
+        counted
+          ? html` <span class="text-muted-foreground">${t.jobCount(Math.floor(progress.done), progress.total)}</span>`
+          : nothing
+      }
+    </p>
+    ${counted ? html`<progress class="w-full" max=${progress.total} value=${progress.done}></progress>` : nothing}
+  </div>`;
+}
+
 function scanStatus(t: PageText, input: DraftPageInput) {
   if (input.job?.kind === 'prepare') return nothing;
   const job = currentJob(input, 'scan');
@@ -205,7 +228,7 @@ function scanStatus(t: PageText, input: DraftPageInput) {
         ${cancel}`;
     case 'running':
       return html`<p class="text-sm" aria-live="polite">${t.scanning}</p>
-        ${cancel}`;
+        ${jobProgressView(t, job)} ${cancel}`;
     case 'failed':
       return html`<p class="text-destructive text-sm">${t.scanFailed(lastError)}</p>
         ${retry}`;
@@ -384,7 +407,7 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
       return html`<p class="text-sm" aria-live="polite">
           ${job.state === 'queued' ? t.prepare.queued : t.prepare.running}
         </p>
-        ${form('cancel')}`;
+        ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
     case 'failed':
       return html`<p class="text-destructive text-sm">${t.prepare.failed(lastError)}</p>
         ${form('retry')}`;
