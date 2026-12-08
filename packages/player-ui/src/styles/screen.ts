@@ -170,8 +170,13 @@ export const screenStyles: CSSResultGroup = [
       font-weight: 700;
       line-height: 1.1;
     }
-    .center progress {
+    .center .progress {
+      display: flex;
       height: 8px;
+      overflow: hidden;
+    }
+    .center .progress > span {
+      height: 100%;
     }
     /* 40rem matches the previous 650px window breakpoint, measured on the screen itself. */
     @container be-music-screen (max-width: 40rem) {

@@ -199,6 +199,8 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
     const value = Number(input.value);
     const progress = duration > 0 && Number.isFinite(value) ? Math.min(100, Math.max(0, (value / duration) * 100)) : 0;
     input.style.setProperty('--seek', `${progress}%`);
+    // Basecoat's range track (the `.input` class) fills to `--slider-value`.
+    input.style.setProperty('--slider-value', `${progress}%`);
   }
 
   /** The second the bar and the time show: the held thumb, or the play clock. */
@@ -242,7 +244,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
     const fullscreen = data?.fullscreen === true;
     return html`<div class="bar" part="bar">
       <input
-        class="seek"
+        class="input seek"
         part="seek"
         type="range"
         aria-label="Seek"
@@ -282,13 +284,14 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
             ${icon(muted || volume === 0 ? 'muted' : 'volume')}
           </button>
           <input
-            class="volume"
+            class="input volume"
             part="volume"
             type="range"
             aria-label="Volume"
             min="0"
             max="1"
             step="0.01"
+            style=${`--slider-value: ${(muted ? 0 : Math.min(1, Math.max(0, volume))) * 100}%`}
             .value=${String(muted ? 0 : volume)}
             @input=${(event: Event) => {
               const value = Number((event.currentTarget as HTMLInputElement).value);
