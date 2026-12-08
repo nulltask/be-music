@@ -5,6 +5,7 @@ import {
   MAX_CONVERSION_INPUT_BYTES,
   WEB_OPUS_RECIPE,
   WEB_PNG_RECIPE,
+  WEB_VP9_RECIPE,
   type ConversionRecipe,
 } from '../convert/recipes.ts';
 import { bmpBitsPerPixel, soundDurationMs } from '../convert/source-probe.ts';
@@ -48,7 +49,7 @@ export function webRecipeFor(path: string, bytes: Uint8Array): ConversionRecipe 
 export type KeptReason = 'not-convertible' | 'conversion-failed' | 'not-smaller';
 
 /** What `derived/<recipe>/<source SHA-256>` holds for a web recipe: where the result is, or why there is none. */
-type DerivedPointer = { sha256: string; size: number } | { kept: KeptReason };
+export type DerivedPointer = { sha256: string; size: number } | { kept: KeptReason };
 
 /** The converted files of a draft, by the source's SHA-256. */
 export interface WebConversions {
@@ -68,7 +69,6 @@ export interface WebConversions {
  * is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. No sound
  * is converted when a chart plays one at an `#EXWAV` frequency: the player pitches it against the file's sample rate,
  * which Opus does not keep. Returns undefined when the rights do not allow derivatives or no Container is configured.
-
  */
 export async function convertWebAssets(
   runner: JobRunner,
@@ -166,21 +166,28 @@ export async function convertWebAssets(
 /**
  * The profiles of a prepared draft, in the order a player tries them (section 4.5):
  *
- * - `native-web-opus`, when a sound was converted: the sounds as Ogg Opus and the images as PNG. It needs `audio-opus`.
- * - `native-web`, when the originals may not be downloaded, or when only images were converted: the original sounds,
- *   which every browser plays, and the images as PNG, which lose nothing.
+ * - `native-web-opus`, when a sound was converted: the sounds as Ogg Opus, the images as PNG and the videos as WebM.
+ *   It needs `audio-opus`.
+ * - `native-web`, when the originals may not be downloaded, or when no sound was converted: the original sounds,
+ *   which every browser plays, the images as PNG, which lose nothing, and the videos as WebM.
  * - `native-original`, when the originals may be downloaded: every file as it was uploaded.
  *
- * So a profile without loss always follows the Opus one, for a browser that does not decode Ogg Opus.
+ * So a profile with the original sounds always follows the Opus one, for a browser that does not decode Ogg Opus. A
+ * converted video needs no capability: a browser that does not play WebM transcodes it as it would the original.
  */
 export function planWebProfiles(
   rights: Pick<Rights, 'originalDownload'>,
   converted: Pick<WebConversions, 'sounds' | 'images'> | undefined,
+  convertedVideos?: ReadonlyMap<string, DeliveredFile>,
 ): ProfilePlan[] {
   const sounds = converted?.sounds ?? new Map<string, DeliveredFile>();
   const images = converted?.images ?? new Map<string, DeliveredFile>();
-  if (sounds.size === 0 && images.size === 0) return [defaultProfilePlan(rights)];
+  const videos = convertedVideos ?? new Map<string, DeliveredFile>();
+  if (sounds.size === 0 && images.size === 0 && videos.size === 0) return [defaultProfilePlan(rights)];
   const png = { recipeId: WEB_PNG_RECIPE.recipeId, toolchain: WEB_PNG_RECIPE.toolchain };
+  const vp9 = { recipeId: WEB_VP9_RECIPE.recipeId, toolchain: WEB_VP9_RECIPE.toolchain };
+  // The recipes a profile uses beside the one its `conversion` names.
+  const videoRecipe: Record<string, string> = videos.size === 0 ? {} : { videoRecipe: vp9.recipeId };
   const plans: ProfilePlan[] = [];
   if (sounds.size > 0) {
     plans.push({
@@ -190,9 +197,13 @@ export function planWebProfiles(
       conversion: {
         recipeId: WEB_OPUS_RECIPE.recipeId,
         toolchain: WEB_OPUS_RECIPE.toolchain,
-        parameters: { ...WEB_OPUS_RECIPE.parameters, ...(images.size === 0 ? {} : { imageRecipe: png.recipeId }) },
+        parameters: {
+          ...WEB_OPUS_RECIPE.parameters,
+          ...(images.size === 0 ? {} : { imageRecipe: png.recipeId }),
+          ...videoRecipe,
+        },
       },
-      converted: new Map([...sounds, ...images]),
+      converted: new Map([...sounds, ...images, ...videos]),
     });
   }
   if (!rights.originalDownload || sounds.size === 0) {
@@ -200,10 +211,12 @@ export function planWebProfiles(
       id: 'native-web',
       kind: 'optimized',
       conversion:
-        images.size === 0
-          ? { ...PASSTHROUGH_RECIPE, parameters: {} }
-          : { ...png, parameters: { ...WEB_PNG_RECIPE.parameters } },
-      converted: images,
+        images.size > 0
+          ? { ...png, parameters: { ...WEB_PNG_RECIPE.parameters, ...videoRecipe } }
+          : videos.size > 0
+            ? { ...vp9, parameters: { ...WEB_VP9_RECIPE.parameters } }
+            : { ...PASSTHROUGH_RECIPE, parameters: {} },
+      converted: new Map([...images, ...videos]),
     });
   }
   if (rights.originalDownload) plans.push({ id: 'native-original', kind: 'original' });

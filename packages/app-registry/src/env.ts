@@ -20,6 +20,8 @@ export interface Env {
   SESSION_SECRET?: string;
   /** The conversion Container's Durable Objects (`src/convert/container.ts`); without it nothing is converted. */
   CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
+  /** The video Container's Durable Objects (`src/convert/video-container.ts`); without it no video is converted. */
+  VIDEO_CONVERTER?: import('./convert/converter.ts').VideoConverterNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<{ jobId: string }>;
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */

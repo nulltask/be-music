@@ -344,6 +344,103 @@ describe('the web profiles', () => {
   });
 });
 
+describe('the web videos', () => {
+  const web = { ...uses, derivatives: true };
+  const chart =
+    '#TITLE Song\n#ARTIST Ann\n#WAV01 hat.ogg\n#BMP01 bga.mpg\n#BMP02 Layer.WMV\n#BMP03 clip.mp4\n#00111:01\n#00104:010203';
+  const files = {
+    'song/a.bms': chart,
+    'song/hat.ogg': 'OggS:hat',
+    'song/bga.mpg': 'mpeg video '.repeat(40),
+    'song/Layer.WMV': 'wmv video '.repeat(40),
+    'song/clip.mp4': 'mp4 video '.repeat(40),
+  };
+  const tag = (input: string) => `web-vp9-1:${sha256Hex(input).slice(0, 8)}`;
+
+  async function prepared(as: string, rights: typeof web, draftFiles: Record<string, string>) {
+    const { id, generation } = await scannedDraft(as, rights, draftFiles);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
+  }
+  const callsSince = (before: number) =>
+    registry.state.videoCalls.slice(before).map((call) => `${call.inputExtension} ${call.state}`);
+  // A small file is delivered as a slice of a bundle, which names the same hash and type as a blob does.
+  const blobOf = (profile: any, path: string) => {
+    const asset = profile.assets.find((a: any) => a.sourcePath === path);
+    return asset.blob ?? asset.bundleSlice;
+  };
+
+  test('converts the videos no browser plays to WebM, and asks until each has ended', async () => {
+    const before = registry.state.videoCalls.length;
+    const { id, generation, manifest, summary } = await prepared('video-ann', web, files);
+    expect(callsSince(before).sort()).toEqual(['mpg done', 'mpg running', 'wmv done', 'wmv running']);
+    expect(summary).toMatchObject({
+      profiles: ['native-web'],
+      converted: {
+        sounds: 0,
+        images: 0,
+        videos: 2,
+        kept: 0,
+        sourceBytes: files['song/bga.mpg'].length + files['song/Layer.WMV'].length,
+        convertedBytes: tag(files['song/bga.mpg']).length * 2,
+      },
+    });
+    const [profile] = manifest.profiles;
+    expect(profile.conversion).toMatchObject({ recipeId: 'web-vp9-1', parameters: { codec: 'libvpx-vp9' } });
+    expect(profile.requiredCapabilities).not.toContain('audio-opus');
+    // The converted video keeps the path the chart names, with the type of what it now is.
+    const mpg = tag(files['song/bga.mpg']);
+    expect(blobOf(profile, 'song/bga.mpg')).toMatchObject({ sha256: sha256Hex(mpg), mediaType: 'video/webm' });
+    expect(blobOf(profile, 'song/Layer.WMV')).toMatchObject({ mediaType: 'video/webm' });
+    expect(blobOf(profile, 'song/clip.mp4')).toMatchObject({
+      sha256: sha256Hex(files['song/clip.mp4']),
+      mediaType: 'video/mp4',
+    });
+    expect(await (await env.ARTIFACTS!.get(blobKey(sha256Hex(mpg))))!.text()).toBe(mpg);
+
+    // Prepared again, nothing is converted again.
+    const again = registry.state.videoCalls.length;
+    await prepare('video-ann', id, generation);
+    await registry.runBackground();
+    expect(registry.state.videoCalls.length).toBe(again);
+  });
+
+  test('delivers the converted videos in the Opus profile and in the one after it, and the originals as they are', async () => {
+    const rights = { ...web, originalDownload: true };
+    const draft = { ...files, 'song/a.bms': chart.replace('hat.ogg', 'kick.wav'), 'song/kick.wav': wavText(202, 'v') };
+    const { manifest } = await prepared('video-bob', rights, draft);
+    expect(manifest.profiles.map((profile: any) => profile.id)).toEqual(['native-web-opus', 'native-original']);
+    const [opus, original] = manifest.profiles;
+    expect(opus.conversion.parameters).toMatchObject({ codec: 'libopus', videoRecipe: 'web-vp9-1' });
+    expect(blobOf(opus, 'song/bga.mpg')).toMatchObject({ mediaType: 'video/webm' });
+    expect(blobOf(original, 'song/bga.mpg')).toMatchObject({
+      sha256: sha256Hex(files['song/bga.mpg']),
+      mediaType: 'video/mpeg',
+    });
+  });
+
+  test('keeps a video FFmpeg cannot convert, and converts none without the derivatives right', async () => {
+    const corrupt = { ...files, 'song/bga.mpg': 'corrupt mpeg '.repeat(40) };
+    const kept = await prepared('video-cat', web, corrupt);
+    expect(kept.summary.converted).toMatchObject({ videos: 1, kept: 1 });
+    expect(blobOf(kept.manifest.profiles[0], 'song/bga.mpg')).toMatchObject({
+      sha256: sha256Hex(corrupt['song/bga.mpg']),
+      mediaType: 'video/mpeg',
+    });
+    const before = registry.state.videoCalls.length;
+    const none = await prepared(
+      'video-dan',
+      { ...web, derivatives: false },
+      { ...files, 'song/bga.mpg': 'other '.repeat(80) },
+    );
+    expect(registry.state.videoCalls.length).toBe(before);
+    expect(none.summary.converted).toBeUndefined();
+  });
+});
+
 describe('the Bemuse export', () => {
   const bemuse = { ...uses, derivatives: true, bemuseDistribution: true };
   const files = {

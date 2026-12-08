@@ -24,6 +24,8 @@ export interface RegistryDependencies {
   fetchProfile: (env: Env, sub: string) => Promise<AccountProfile>;
   /** Converts media; omitted, the bound Container (`CONVERTER`) does, if any. */
   converter?: import('./convert/converter.ts').Converter;
+  /** Converts videos; omitted, the bound video Container (`VIDEO_CONVERTER`) does, if any. */
+  videoConverter?: import('./convert/converter.ts').VideoConverter;
   /** Runs work after the response, as `waitUntil` does; a failure is only logged. */
   runInBackground: (c: AppContext, task: () => Promise<unknown>) => void;
 }
