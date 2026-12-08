@@ -14,6 +14,7 @@ import {
 import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
+import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import {
   resolveSampleStretchRates,
@@ -236,11 +237,20 @@ export async function loadPlaySamples(options: LoadPlaySamplesOptions): Promise<
       }
     }
   };
+  // A sound read from a server downloads before it decodes: the progress follows the bytes as well as the files.
+  const progress = followRemoteLoad(
+    remoteBytesOf(decodePaths.map((path) => resolveChartAudioAsset(source, chartPath, path, { pathPrefix }))),
+    (fraction) => options.onDecodeProgress?.(fraction),
+  );
   let processed = 0;
-  await runWithConcurrency(decodePaths, concurrency, async (path) => {
-    await decodePath(path);
-    if (!isCancelled()) options.onDecodeProgress?.(++processed / decodePaths.length);
-  });
+  try {
+    await runWithConcurrency(decodePaths, concurrency, async (path) => {
+      await decodePath(path);
+      if (!isCancelled()) progress.items(++processed / decodePaths.length);
+    });
+  } finally {
+    progress.close();
+  }
   const stretchResources: Record<string, string> = {};
   for (const [key, path] of Object.entries(wavResources)) {
     const modifiers = playbackModifiers.get(key);

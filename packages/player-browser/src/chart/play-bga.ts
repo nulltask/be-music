@@ -19,6 +19,7 @@ import {
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { loadAssetBytes, loadAssetFile, resolveChartBGAAsset } from '../collection/collection.ts';
+import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import { loadTextureFromBytes, loadVideoTexture, type VideoTranscodeOptions } from '../media/textures.ts';
 import { collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
@@ -308,18 +309,27 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
       log.debug('bga decode skipped', { key, path, error });
     }
   };
+  // An image or a video read from a server downloads first: the progress follows the bytes as well as the files.
+  const progress = followRemoteLoad(
+    remoteBytesOf([...paths.values()].map((path) => resolveChartBGAAsset(source, chartPath, path)?.entry)),
+    (fraction) => options.onProgress?.(fraction),
+  );
   let processed = 0;
-  await runWithConcurrency([...paths], BGA_DECODE_CONCURRENCY, async (resource) => {
-    let resourceProgress = 0;
-    const report = (fraction: number): void => {
-      if (isCancelled() || fraction <= resourceProgress) return;
-      processed += fraction - resourceProgress;
-      resourceProgress = fraction;
-      options.onProgress?.(Math.min(1, processed / paths.size));
-    };
-    await loadResource(resource, report);
-    report(1);
-  });
+  try {
+    await runWithConcurrency([...paths], BGA_DECODE_CONCURRENCY, async (resource) => {
+      let resourceProgress = 0;
+      const report = (fraction: number): void => {
+        if (isCancelled() || fraction <= resourceProgress) return;
+        processed += fraction - resourceProgress;
+        resourceProgress = fraction;
+        progress.items(Math.min(1, processed / paths.size));
+      };
+      await loadResource(resource, report);
+      report(1);
+    });
+  } finally {
+    progress.close();
+  }
   if (!isCancelled()) {
     registerSubRegionBGATextures(chart, into);
     if (paths.size === 0) options.onProgress?.(1);
