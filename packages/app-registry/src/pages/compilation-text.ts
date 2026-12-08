@@ -36,6 +36,13 @@ const TEXT = {
     addOwn: 'Your release',
     addById: 'or a release ID',
     unavailable: 'Unavailable',
+    uploads: 'Register BMS',
+    uploadsLead:
+      'Register a BMS for this Compilation when its author does not use the Registry: upload its files, declare the rights you were given, and publish it as usual. The release joins the end of the entries when it is published, unless it is private, or unlisted while the Compilation is public.',
+    noUploads: 'No registrations in progress.',
+    untitled: 'Untitled',
+    trackTitle: 'Track title',
+    startUpload: 'Start a registration',
     publish: 'Publish',
     publishLead: (revision: number) => `Publishing makes these entries edition ${revision}. Editions never change.`,
     published: (revision: number) => `Edition ${revision} is published.`,
@@ -99,6 +106,13 @@ const TEXT = {
     addOwn: '自分の release',
     addById: 'または release ID',
     unavailable: '利用不可',
+    uploads: 'BMS の登録',
+    uploadsLead:
+      '作品の作者が Registry を使っていないときは、この Compilation のために BMS を登録できます。ファイルをアップロードし、許諾を受けた権利を宣言して、ふだんどおり公開します。公開した release はエントリーの最後に加わります。ただし非公開の release と、Compilation が公開のときの限定公開の release は加わりません。',
+    noUploads: '進行中の登録はありません。',
+    untitled: '無題',
+    trackTitle: '曲名',
+    startUpload: '登録を始める',
     publish: '公開',
     publishLead: (revision: number) =>
       `公開すると、このエントリーが Edition ${revision} になります。Edition は変わりません。`,
