@@ -28,7 +28,7 @@ export class BeMusicJudgmentTableElement extends DataElement<BeMusicJudgmentData
     if (!d) return nothing;
     return html`<section class="panel" part="panel">
       <h3>Judgments</h3>
-      <table part="table">
+      <table class="table" part="table">
         <thead>
           <tr>
             <th scope="col">Judge</th>
