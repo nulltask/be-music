@@ -1,6 +1,7 @@
 import {
   computeChartFingerprint,
   getPlayModeLayouts,
+  resolveBmsWAVResources,
   resolveChartAssetKey,
   resolveChartAudioKey,
   resolveChartBGAKey,
@@ -175,16 +176,27 @@ interface ChartAssets {
   missingImages: string[];
 }
 
-/** Resolves a chart's sounds, BGA and header images with the player's rules (`@be-music/chart-model`). */
+/**
+ * Resolves a chart's sounds, preview, BGA and header images with the player's rules (`@be-music/chart-model`). The
+ * sounds are the ones the player loads: a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`. The preview
+ * is the `#PREVIEW` file (bmson `preview_music`); one that resolves to no file is left out, as the player then plays
+ * the chart itself.
+ */
 export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: ChartAssetLookup): ChartAssets {
   const assetRefs = new Set<string>();
   const missingAudio = new Set<string>();
   const missingImages = new Set<string>();
   const pathPrefix = chart.bms.pathWAV;
-  for (const sample of Object.values(chart.resources.wav)) {
-    const key = resolveChartAudioKey(path, sample, lookup, pathPrefix === undefined ? {} : { pathPrefix });
+  const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
+  for (const sample of Object.values(resolveBmsWAVResources(chart))) {
+    const key = resolveChartAudioKey(path, sample, lookup, audioOptions);
     if (key === undefined) missingAudio.add(sample);
     else assetRefs.add(key);
+  }
+  const preview = chart.bms.preview || chart.bmson?.info?.previewMusic;
+  if (preview !== undefined && preview !== '') {
+    const key = resolveChartAudioKey(path, preview, lookup, audioOptions);
+    if (key !== undefined) assetRefs.add(key);
   }
   for (const image of Object.values(chart.resources.bmp)) {
     const resolved = resolveChartBGAKey(path, image, lookup);
