@@ -2,6 +2,7 @@ import type { Rights } from '@be-music/registry-schema';
 import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS } from '../convert/converter.ts';
 import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
+import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { derivedKey } from './bemuse-run.ts';
 import type { DeliveredFile } from './manifest.ts';
@@ -45,6 +46,7 @@ export async function convertWebVideos(
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
+    progress?: ProgressReporter;
   },
 ): Promise<WebVideoConversions | undefined> {
   const converter = runner.videoConverter;
@@ -101,11 +103,15 @@ export async function convertWebVideos(
   };
   // One worker per Container instance; a video always goes to the instance its hash picks.
   let next = 0;
+  let converted = 0;
+  const progress = input.progress ?? noProgress;
   const worker = async () => {
     while (next < queue.length) {
       const item = queue[next]!;
       next += 1;
+      await progress('video', converted, queue.length);
       const pointer = await convertOne(item);
+      converted += 1;
       if ('kept' in pointer) {
         result.kept += 1;
         continue;

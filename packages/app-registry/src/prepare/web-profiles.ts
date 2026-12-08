@@ -9,6 +9,7 @@ import {
   type ConversionRecipe,
 } from '../convert/recipes.ts';
 import { bmpBitsPerPixel, soundDurationMs } from '../convert/source-probe.ts';
+import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { EXWAV_FREQUENCY_FEATURE, type ScanReport } from '../scan/analyze.ts';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -78,6 +79,7 @@ export async function convertWebAssets(
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
+    progress?: ProgressReporter;
   },
 ): Promise<WebConversions | undefined> {
   const converter = runner.converter;
@@ -143,12 +145,16 @@ export async function convertWebAssets(
   };
   // One worker per Container instance: the converter hands the calls to the instances in turn.
   let next = 0;
+  let converted = 0;
+  const progress = input.progress ?? noProgress;
   const worker = async () => {
     while (next < queue.length) {
       const item = queue[next]!;
       next += 1;
       await keepLease();
+      await progress('convert', converted, queue.length);
       const pointer = await convertOne(item);
+      converted += 1;
       if ('kept' in pointer) {
         result.kept += 1;
         continue;
