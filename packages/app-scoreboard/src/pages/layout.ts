@@ -86,13 +86,13 @@ const TOOLTIP_SCRIPT = `(() => {
     keep(card);
     timers.set(card, setTimeout(() => hide(card), 250));
   };
-  const cardHolding = (element) => (element instanceof Element ? element.closest('[data-tooltip]') : null);
+  const cardHolding = (element) => (element instanceof Element ? element.closest('[data-tip-card]') : null);
   const triggerOf = (card) => document.querySelector('[data-tooltip-for="' + card.id + '"]');
   const within = (card, element) =>
     element instanceof Node && (card.contains(element) || (triggerOf(card)?.contains(element) ?? false));
   document.addEventListener('toggle', (event) => {
     const card = event.target;
-    if (!(card instanceof HTMLElement) || !card.hasAttribute('data-tooltip')) return;
+    if (!(card instanceof HTMLElement) || !card.hasAttribute('data-tip-card')) return;
     if (event.newState === 'open') place(card);
     else delete card.dataset.hovered;
   }, true);
@@ -213,19 +213,18 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
   });
 }
 
-/** The frame of the account dialogs: a centred card over a dimmed page. */
-const DIALOG_CLASS =
-  'bg-background text-foreground m-auto w-[min(24rem,calc(100vw-2rem))] rounded-xl border p-6 shadow-lg backdrop:bg-black/50';
-
-/** The same auth panel used by Play; this application's client handles its action intents. */
+/**
+ * The same auth panel used by Play, in a Basecoat dialog (`dialog.dialog > div` with its header, section and footer);
+ * this application's client handles its action intents.
+ */
 function SignInDialog(messages: Messages) {
-  return html`<dialog id="sign-in" aria-labelledby="sign-in-title" class=${DIALOG_CLASS}>
+  return html`<dialog class="dialog" id="sign-in" aria-labelledby="sign-in-title">
     ${authPanelTemplate({ id: 'sign-in', locale: messages.locale === 'ja' ? 'ja' : 'en', mode: 'sign-in' })}
   </dialog>`;
 }
 
 function SignUpDialog(messages: Messages) {
-  return html`<dialog id="sign-up" aria-labelledby="sign-up-title" class=${DIALOG_CLASS}>
+  return html`<dialog class="dialog" id="sign-up" aria-labelledby="sign-up-title">
     ${authPanelTemplate({ id: 'sign-up', locale: messages.locale === 'ja' ? 'ja' : 'en', mode: 'sign-up' })}
   </dialog>`;
 }
