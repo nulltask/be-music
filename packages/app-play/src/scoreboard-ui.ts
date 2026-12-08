@@ -365,8 +365,9 @@ export class ScoreboardPanel {
             label: copy.signInPasskey,
             ...(view.state === 'anonymous' ? { variant: 'outline' as const } : {}),
           })}
-          <div class="text-muted-foreground flex items-center gap-3 text-xs" role="separator">
-            <span class="bg-border h-px flex-1"></span>${copy.or}<span class="bg-border h-px flex-1"></span>
+          <div class="field-separator">
+            <hr role="separator" />
+            <span>${copy.or}</span>
           </div>
           <div class="grid gap-2 sm:grid-cols-2">
             ${authButtonTemplate({ action: 'sign-in-google', method: 'google', variant: 'outline', label: copy.signInGoogle })}

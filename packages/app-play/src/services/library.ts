@@ -429,7 +429,7 @@ export class LibraryService {
       return;
     }
     view.setLibrary(this.collection);
-    this.elements.shell.classList.toggle('empty', this.collection.charts.length === 0);
+    this.elements.shell.classList.toggle('no-chart', this.collection.charts.length === 0);
   }
 
   /**
@@ -1289,7 +1289,7 @@ export class LibraryService {
       const navigation = view.snapshot();
       view.setLibrary(this.collection);
       view.restore(navigation);
-      this.elements.shell.classList.toggle('empty', this.collection.charts.length === 0);
+      this.elements.shell.classList.toggle('no-chart', this.collection.charts.length === 0);
       this.setStatus(describeChartCollection(this.collection));
     });
     this.refreshing = refresh.catch(() => undefined);

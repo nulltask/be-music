@@ -387,6 +387,7 @@ export class PracticeBarsDialog {
         ${number('practiceRestAfter', 'REST AFTER (bars)', 0, 8)}
         <label class="practice-bars-check">
           <input
+            class="input"
             type="checkbox"
             .checked=${options.practiceCarriedLongNotes}
             @change=${(event: Event) =>

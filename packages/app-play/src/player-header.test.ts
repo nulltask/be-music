@@ -82,9 +82,8 @@ test('renders the shared header with Settings where Play would be', () => {
   expect(signedIn).toContain(
     'data-service-header="account" href="https://scoreboard.be-music.app/players/alice" target="_blank" rel="noopener"',
   );
-  expect(signedIn).toContain(
-    'rounded-full object-cover ring-1" src="https://scoreboard.be-music.app/players/alice/avatar?v=g"',
-  );
+  expect(signedIn).toContain('<span class="avatar bg-muted"');
+  expect(signedIn).toContain('<img src="https://scoreboard.be-music.app/players/alice/avatar?v=g"');
   expect(signedIn).toContain('width="24" height="24"');
   const noAvatar = playerServiceHeaderHTML({
     locale: 'en',
