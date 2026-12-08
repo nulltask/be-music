@@ -70,3 +70,41 @@ export function bytesInParts(size: number, partSize: number, parts: readonly num
     return sum + end - start;
   }, 0);
 }
+
+/** A file at most this long goes in a bundle; a longer one is sent on its own, in parts. */
+export const BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
+/** The files' bytes and count in one bundle (the Registry's `UPLOAD_BUNDLE_LIMITS`). */
+export const BUNDLE_BYTES = 16 * 1024 * 1024;
+export const BUNDLE_FILES = 500;
+
+/**
+ * How to send the files that need sending, by their index in `steps`: small files to upload anew in bundles of at most
+ * `BUNDLE_BYTES` and `BUNDLE_FILES` (one request each), everything else on its own. A file that is already there is in
+ * neither; a partly sent file resumes on its own.
+ */
+export function planSends(
+  steps: readonly UploadStep[],
+  sizes: readonly number[],
+): { bundles: number[][]; singles: number[] } {
+  const bundles: number[][] = [];
+  const singles: number[] = [];
+  let bundle: number[] = [];
+  let bytes = 0;
+  steps.forEach((step, index) => {
+    if (step.kind === 'skip') return;
+    const size = sizes[index]!;
+    if (step.kind === 'resume' || size > BUNDLE_FILE_BYTES) {
+      singles.push(index);
+      return;
+    }
+    if (bundle.length === BUNDLE_FILES || bytes + size > BUNDLE_BYTES) {
+      bundles.push(bundle);
+      bundle = [];
+      bytes = 0;
+    }
+    bundle.push(index);
+    bytes += size;
+  });
+  if (bundle.length > 0) bundles.push(bundle);
+  return { bundles, singles };
+}

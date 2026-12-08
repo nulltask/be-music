@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { bytesInParts, packagePathOf, partRange, planUploads, type ExistingUpload } from './upload-plan.ts';
+import {
+  BUNDLE_BYTES,
+  BUNDLE_FILE_BYTES,
+  BUNDLE_FILES,
+  bytesInParts,
+  packagePathOf,
+  partRange,
+  planSends,
+  planUploads,
+  type ExistingUpload,
+  type UploadStep,
+} from './upload-plan.ts';
 
 const NOW = Date.UTC(2026, 11, 7);
 const later = new Date(NOW + 60_000).toISOString();
@@ -72,5 +83,32 @@ describe('bytesInParts', () => {
   test('adds the parts up, the last one short', () => {
     expect(bytesInParts(25, 10, [1, 3])).toBe(15);
     expect(bytesInParts(25, 10, [])).toBe(0);
+  });
+});
+
+describe('planSends', () => {
+  const fresh = (count: number): UploadStep[] =>
+    Array.from({ length: count }, (_, index) => ({ kind: 'new', path: `k${index}.ogg` }));
+
+  test('bundles small new files and sends large and partly sent files alone', () => {
+    const steps: UploadStep[] = [
+      { kind: 'new', path: 'a.ogg' },
+      { kind: 'skip', path: 'b.ogg', sessionId: 'b' },
+      { kind: 'new', path: 'movie.mpg' },
+      { kind: 'resume', path: 'c.ogg', sessionId: 'c', parts: [1] },
+      { kind: 'new', path: 'd.ogg' },
+    ];
+    expect(planSends(steps, [10, 10, BUNDLE_FILE_BYTES + 1, 10, BUNDLE_FILE_BYTES])).toEqual({
+      bundles: [[0, 4]],
+      singles: [2, 3],
+    });
+  });
+
+  test('starts a new bundle at the byte and file limits', () => {
+    const quarter = BUNDLE_BYTES / 4;
+    expect(planSends(fresh(5), [quarter, quarter, quarter, quarter, 1]).bundles).toEqual([[0, 1, 2, 3], [4]]);
+    const many = planSends(fresh(BUNDLE_FILES + 1), Array(BUNDLE_FILES + 1).fill(1)).bundles;
+    expect(many.map((bundle) => bundle.length)).toEqual([BUNDLE_FILES, 1]);
+    expect(planSends([], [])).toEqual({ bundles: [], singles: [] });
   });
 });
