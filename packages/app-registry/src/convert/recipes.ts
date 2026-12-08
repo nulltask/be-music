@@ -1,7 +1,7 @@
 /**
  * The conversions the Registry runs in its Container (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
- * FFmpeg argument array over two local paths: no shell, no network protocol, one audio stream in and one out. Its ID
- * changes whenever its output would, so a stored result is reused only for the same recipe and source.
+ * FFmpeg argument array over two local paths: no shell, no network protocol, one audio or image stream in and one out.
+ * Its ID changes whenever its output would, so a stored result is reused only for the same recipe and source.
  */
 
 /**
@@ -33,8 +33,37 @@ export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
   parameters: { codec: 'libvorbis', quality: 3 },
 };
 
+/**
+ * Web keysounds as Ogg Opus (section 5.3). Opus is the lossy codec whose decoded length and sample positions matched
+ * the source in every browser measured; Ogg Vorbis lost samples in two of three, so the web profile has no Vorbis
+ * variant. FFmpeg resamples to the Opus rate nearest the source (48 kHz for 44.1 kHz) and writes the pre-skip and the
+ * final granule position, from which a decoder restores the source's length. Nothing is normalized or trimmed.
+ */
+export const WEB_OPUS_RECIPE: ConversionRecipe = {
+  recipeId: 'web-opus-1',
+  toolchain: FFMPEG_TOOLCHAIN,
+  outputExtension: 'opus',
+  mediaType: 'audio/ogg',
+  parameters: { codec: 'libopus', bitrate: 128000 },
+};
+
+/**
+ * Web images as PNG (section 5.3): a BMP's pixels unchanged, so the colour a BGA keys out stays that colour. Lossless
+ * WebP is smaller but changed the colour under transparent pixels in the measurement, and the player reads PNG pixels
+ * with its own decoder.
+ */
+export const WEB_PNG_RECIPE: ConversionRecipe = {
+  recipeId: 'web-png-1',
+  toolchain: FFMPEG_TOOLCHAIN,
+  outputExtension: 'png',
+  mediaType: 'image/png',
+  parameters: { codec: 'png', prediction: 'mixed' },
+};
+
 export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
   [BEMUSE_OGG_RECIPE.recipeId]: BEMUSE_OGG_RECIPE,
+  [WEB_OPUS_RECIPE.recipeId]: WEB_OPUS_RECIPE,
+  [WEB_PNG_RECIPE.recipeId]: WEB_PNG_RECIPE,
 };
 
 /** The largest input the Container converts in one call: keysounds, not videos. */
@@ -52,8 +81,8 @@ export function inputExtensionOf(path: string): string {
 
 /**
  * The FFmpeg arguments of `recipe` reading `input` and writing `output`. Only local files may be opened
- * (`-protocol_whitelist file`), metadata and every stream but the first audio one are dropped, and one thread keeps a
- * small instance responsive.
+ * (`-protocol_whitelist file`), metadata and every stream but the first audio one (the first image for an image
+ * recipe) are dropped, and one thread keeps a small instance responsive.
  */
 export function conversionArgs(recipe: ConversionRecipe, input: string, output: string): string[] {
   const common = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-threads', '1'];
@@ -73,6 +102,46 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         String(recipe.parameters['quality']),
         '-f',
         'ogg',
+        '-y',
+        output,
+      ];
+    case WEB_OPUS_RECIPE.recipeId:
+      return [
+        ...common,
+        '-i',
+        input,
+        '-map',
+        '0:a:0',
+        '-map_metadata',
+        '-1',
+        '-c:a',
+        'libopus',
+        '-b:a',
+        String(recipe.parameters['bitrate']),
+        '-f',
+        'ogg',
+        '-y',
+        output,
+      ];
+    case WEB_PNG_RECIPE.recipeId:
+      return [
+        ...common,
+        '-i',
+        input,
+        '-map',
+        '0:v:0',
+        '-map_metadata',
+        '-1',
+        '-frames:v',
+        '1',
+        '-c:v',
+        'png',
+        '-pred',
+        String(recipe.parameters['prediction']),
+        '-f',
+        'image2',
+        '-update',
+        '1',
         '-y',
         output,
       ];
