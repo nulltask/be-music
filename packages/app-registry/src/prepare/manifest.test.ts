@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { ScanReport } from '../scan/analyze.ts';
-import { buildManifest, ManifestProblem, mediaTypeOf, PASSTHROUGH_RECIPE, type ManifestInput } from './manifest.ts';
+import {
+  buildManifest,
+  bundleId,
+  ManifestProblem,
+  mediaTypeOf,
+  PASSTHROUGH_RECIPE,
+  planBundles,
+  type ManifestInput,
+} from './manifest.ts';
 
 const sha = (n: number) => n.toString(16).padStart(64, '0');
 const id = (n: number) => `0190a000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -102,10 +110,47 @@ describe('buildManifest', () => {
     expect(linked).toEqual(['song/a.bms', 'song/b.bms']);
   });
 
+  test('maps an asset held by a bundle to its slice, and lists the bundle', () => {
+    const bundles = [{ id: bundleId(0), sha256: sha(7), size: 9, offsets: new Map([[sha(3), 5]]) }];
+    const { manifest } = buildManifest({ ...input({}), bundles });
+    expect(manifest.profiles[0]).toMatchObject({
+      assets: [
+        {
+          sourcePath: 'song/kick.wav',
+          bundleSlice: { bundleId: 'bundle-0001', offset: 5, length: 4, sha256: sha(3), mediaType: 'audio/wav' },
+        },
+      ],
+      bundles: [
+        {
+          id: 'bundle-0001',
+          blob: { sha256: sha(7), size: 9, mediaType: 'application/octet-stream', url: `files/${sha(7)}` },
+        },
+      ],
+    });
+  });
+
   test('refuses a release that cannot be played', () => {
     expect(() => buildManifest(input({ webPlayback: false }))).toThrow(ManifestProblem);
     const unresolved = { ...report, charts: [report.charts[1]!] };
     expect(() => buildManifest({ ...input({}), report: unresolved })).toThrow(/No chart has all of its sounds/);
+  });
+});
+
+describe('planBundles', () => {
+  const limits = { fileMaxBytes: 10, bundleMaxBytes: 16 };
+  const file = (n: number, size: number) => ({ sha256: sha(n), size });
+
+  test('fills bundles in order, holding a repeated file once', () => {
+    const groups = planBundles([file(1, 8), file(2, 8), file(1, 8), file(3, 6), file(4, 4)], limits);
+    expect(groups).toEqual([
+      [file(1, 8), file(2, 8)],
+      [file(3, 6), file(4, 4)],
+    ]);
+  });
+
+  test('leaves out large and empty files, and a group of one', () => {
+    expect(planBundles([file(1, 11), file(2, 0), file(3, 5)], limits)).toEqual([]);
+    expect(planBundles([file(1, 10), file(2, 10), file(3, 10)], limits)).toEqual([]);
   });
 });
 

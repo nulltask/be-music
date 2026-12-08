@@ -115,6 +115,27 @@ describe('prepare', () => {
     expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
   });
 
+  test('gathers small sounds into a bundle the preview serves', async () => {
+    const chart = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#WAV02 snare.wav\n#00111:01\n#00118:02';
+    const files = { 'song/a.bms': chart, 'song/kick.wav': 'RIFFkick', 'song/snare.wav': 'RIFFsnare' };
+    const { id, generation } = await scannedDraft('prep-kai', uses, files);
+    await declare('prep-kai', id);
+    await prepare('prep-kai', id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'prep-kai' }));
+    expect(summary).toMatchObject({ bundles: 1 });
+    const [profile] = manifest.profiles;
+    const bundle = profile.bundles[0].blob;
+    expect(bundle).toMatchObject({ sha256: sha256Hex('RIFFkickRIFFsnare'), size: 17 });
+    expect(profile.assets).toMatchObject([
+      { sourcePath: 'song/kick.wav', bundleSlice: { offset: 0, length: 8, sha256: sha256Hex('RIFFkick') } },
+      { sourcePath: 'song/snare.wav', bundleSlice: { offset: 8, length: 9, sha256: sha256Hex('RIFFsnare') } },
+    ]);
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-kai' }));
+    const served = await registry.request(new URL(bundle.url, preview.manifestURL).pathname);
+    expect(await served.text()).toBe('RIFFkickRIFFsnare');
+  });
+
   test('holds the settings while it runs, and a settings edit after a cancelled one returns to SCANNED', async () => {
     const draft = await scannedDraft('prep-eve');
     await declare('prep-eve', draft.id);
