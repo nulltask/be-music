@@ -8,6 +8,7 @@ import {
   type JobOutcome,
   type JobRunner,
 } from '../jobs/runner.ts';
+import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
 
 /** The R2 key of a scan job's report. */
@@ -31,7 +32,7 @@ async function sha256OfObject(object: R2ObjectBody): Promise<string> {
  * Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1), and the bytes of the charts the
  * analysis reads, bounded so they fit in the Worker's memory together.
  */
-async function readInventory(runner: JobRunner, job: ClaimedJob) {
+async function readInventory(runner: JobRunner, job: ClaimedJob, report: ProgressReporter) {
   const { draft_id: draftId, generation } = job;
   const staging = runner.env.STAGING;
   if (staging === undefined) throw new Error('Upload storage is not configured.');
@@ -46,8 +47,9 @@ async function readInventory(runner: JobRunner, job: ClaimedJob) {
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
   const keepLease = leaseKeeper(runner, job);
-  for (const row of rows.results) {
+  for (const [index, row] of rows.results.entries()) {
     await keepLease();
+    await report('read', index, rows.results.length);
     const object = await staging.get(row.r2_key);
     if (object === null) throw new Error(`The uploaded file ${row.path} is missing from staging.`);
     if (object.size !== row.size)
@@ -72,7 +74,9 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   if (!(await startJobOnDraft(runner, job, ['UPLOADED', 'SCANNING', 'FAILED', 'CANCELLED']))) return 'superseded';
   let report: ScanReport;
   try {
-    const { files, chartBytes } = await readInventory(runner, job);
+    const progress = progressReporter(runner, job);
+    const { files, chartBytes } = await readInventory(runner, job, progress);
+    await progress('analyze', 0, 1);
     report = analyzeDraftFiles({ generation: job.generation, files, chartBytes });
   } catch (error) {
     return failJobAttempt(runner, job, error);

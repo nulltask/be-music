@@ -4,12 +4,14 @@ import {
   BUNDLE_FILE_BYTES,
   BUNDLE_FILES,
   bytesInParts,
+  PACK_SHARE,
   packagePathOf,
   partRange,
   planSends,
   planUploads,
   type ExistingUpload,
   type UploadStep,
+  uploadProgress,
 } from './upload-plan.ts';
 
 const NOW = Date.UTC(2026, 11, 7);
@@ -110,5 +112,26 @@ describe('planSends', () => {
     const many = planSends(fresh(BUNDLE_FILES + 1), Array(BUNDLE_FILES + 1).fill(1)).bundles;
     expect(many.map((bundle) => bundle.length)).toEqual([BUNDLE_FILES, 1]);
     expect(planSends([], [])).toEqual({ bundles: [], singles: [] });
+  });
+});
+
+describe('uploadProgress', () => {
+  test('counts a file sent on its own by the bytes sent', () => {
+    expect(
+      uploadProgress([
+        { size: 100, sent: 40 },
+        { size: 50, sent: 50 },
+      ]),
+    ).toEqual({ value: 90, max: 150 });
+  });
+
+  test('moves for a bundled file while it is read into its bundle, before anything is sent', () => {
+    expect(uploadProgress([{ size: 100, sent: 0, packed: 50 }])).toEqual({ value: 50 * PACK_SHARE, max: 100 });
+    expect(uploadProgress([{ size: 100, sent: 0, packed: 100 }])).toEqual({ value: 100 * PACK_SHARE, max: 100 });
+  });
+
+  test('is full once a bundled file is sent, and empty for no files', () => {
+    expect(uploadProgress([{ size: 100, sent: 100, packed: 100 }])).toEqual({ value: 100, max: 100 });
+    expect(uploadProgress([])).toEqual({ value: 0, max: 0 });
   });
 });
