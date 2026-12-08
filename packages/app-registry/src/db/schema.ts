@@ -373,6 +373,25 @@ export const chartRevisions = sqliteTable(
   ],
 );
 
+/**
+ * A chart file the Registry does not host, identified from its bytes for Courses and difficulty tables (section 3.7):
+ * the hashes it is looked up by and the chart fingerprint the server computed. The file itself is not kept.
+ */
+export const chartIdentities = sqliteTable(
+  'chart_identities',
+  {
+    sha256: text('sha256').primaryKey(),
+    md5: text('md5').notNull(),
+    chartFingerprint: text('chart_fingerprint').notNull(),
+    format: text('format').notNull(),
+    title: text('title').notNull(),
+    artist: text('artist'),
+    identifiedByAccountSub: text('identified_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('chart_identities_md5_idx').on(table.md5)],
+);
+
 export const RELEASE_STATES = ['published', 'yanked'] as const;
 export type ReleaseState = (typeof RELEASE_STATES)[number];
 

@@ -181,6 +181,24 @@ ${tableTSV(draft.entries)}</textarea>
         </form>`,
     )}
     ${card(
+      'add-files',
+      t.addFiles,
+      html`<p class="text-muted-foreground text-sm">${t.addFilesLead}</p>
+        <form
+          class="flex flex-wrap items-end gap-2"
+          method="post"
+          enctype="multipart/form-data"
+          action=${`/tables/${table.id}/chart-files`}
+        >
+          ${generation}
+          <input class="input" type="file" name="files" multiple required accept=".bms,.bme,.bml,.pms,.bmson" />
+          <label class="grid gap-1 text-sm"
+            >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
+          /></label>
+          <button class="btn" type="submit">${shared.add}</button>
+        </form>`,
+    )}
+    ${card(
       'publish',
       shared.publish,
       html`<p class="text-sm" role="status">

@@ -129,7 +129,8 @@ export function caseInsensitiveLookup(paths: Iterable<string>): ChartAssetLookup
   return (candidate) => byKey.get(candidate.replaceAll('\\', '/').toLowerCase());
 }
 
-function parseChartBytes(format: ChartFormat, bytes: Uint8Array): { chart: BeMusicJSON; encoding: string } {
+/** Parses a chart file's bytes in its format, with the encoding a BMS was read in. */
+export function parseChartBytes(format: ChartFormat, bytes: Uint8Array): { chart: BeMusicJSON; encoding: string } {
   if (format === 'bmson') return { chart: parseBmson(decodeUTF8Text(bytes)), encoding: 'utf-8' };
   if (format === 'n2s') return { chart: parseN2SBytes(bytes), encoding: 'n2s' };
   return { chart: parseBMSBytes(bytes), encoding: decodeBMSText(bytes).encoding };

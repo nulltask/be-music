@@ -44,6 +44,24 @@ async function registryFingerprints(env: Env, hashes: readonly ChartHash[]): Pro
   return found;
 }
 
+/** The chart fingerprints chart files identified for Courses and tables know each hash by (`chart_identities`). */
+async function identifiedFingerprints(env: Env, hashes: readonly ChartHash[], found: Map<string, Set<string>>) {
+  for (const kind of ['sha256', 'md5'] as const) {
+    const values = [...new Set(hashes.filter((hash) => hash.kind === kind).map((hash) => hash.hash))];
+    if (values.length === 0) continue;
+    const rows = await env.DB.prepare(
+      `select distinct ${kind} as hash, chart_fingerprint from chart_identities
+       where ${kind} in (select value from json_each(?))`,
+    )
+      .bind(JSON.stringify(values))
+      .all<{ hash: string; chart_fingerprint: string }>();
+    for (const row of rows.results) {
+      const key = chartHashKey({ kind, hash: row.hash });
+      found.set(key, (found.get(key) ?? new Set()).add(row.chart_fingerprint));
+    }
+  }
+}
+
 /** The hashes of one stage, the stronger first: a SHA-256 names one file, an MD5 may in rare cases name several. */
 function stageHashes(stage: CourseDraftStage): ChartHash[] {
   return [
@@ -53,11 +71,13 @@ function stageHashes(stage: CourseDraftStage): ChartHash[] {
 }
 
 /**
- * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's listed charts know, then,
- * for the rest, those the Scoreboard's file-hash aliases know. A hash neither knows is absent.
+ * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's listed charts and the
+ * chart files identified for Courses and tables know, then, for the rest, those the Scoreboard's file-hash aliases
+ * know. A hash none knows is absent.
  */
 export async function resolveChartHashes(env: Env, hashes: readonly ChartHash[]): Promise<Map<string, Set<string>>> {
   const known = await registryFingerprints(env, hashes);
+  await identifiedFingerprints(env, hashes, known);
   const missing = [...new Map(hashes.map((hash) => [chartHashKey(hash), hash])).values()].filter(
     (hash) => !known.has(chartHashKey(hash)),
   );
@@ -81,8 +101,8 @@ export interface StageResolution {
 }
 
 /**
- * Each stage's chart fingerprint (docs/registry-spec.md section 3.7): looked up in the Registry's chart revisions,
- * then in the Scoreboard's file-hash aliases. A stage is resolved by its strongest hash that names exactly one chart;
+ * Each stage's chart fingerprint (docs/registry-spec.md section 3.7): looked up in the Registry's chart revisions and
+ * identified chart files, then in the Scoreboard's file-hash aliases. A stage is resolved by its strongest hash that names exactly one chart;
  * when its hashes name different charts, or none, it stays unresolved and the Course stays a draft.
  */
 export async function resolveStageFingerprints(
