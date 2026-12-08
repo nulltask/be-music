@@ -18,6 +18,8 @@ const MESSAGES = {
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
     signedOut: 'Your sign-in has ended, so the upload is paused. Sign in again in another tab, then resume here.',
     signInAgain: 'Sign in again',
+    formSignedOut:
+      'Your sign-in has ended, so this was not saved yet. Sign in again in another tab, then send it again.',
   },
   ja: {
     progress: (done: number, files: number, sent: number, total: number) =>
@@ -33,6 +35,8 @@ const MESSAGES = {
     signedOut:
       'ログインが切れたため、アップロードを一時停止しました。別のタブでログインし直してから、ここで再開してください。',
     signInAgain: 'ログインし直す',
+    formSignedOut:
+      'ログインが切れたため、まだ保存していません。別のタブでログインし直してから、もう一度送信してください。',
   },
 } as const;
 
