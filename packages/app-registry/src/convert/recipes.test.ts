@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { BEMUSE_OGG_RECIPE, conversionArgs, CONVERSION_RECIPES, inputExtensionOf } from './recipes.ts';
+import {
+  BEMUSE_OGG_RECIPE,
+  conversionArgs,
+  CONVERSION_RECIPES,
+  inputExtensionOf,
+  WEB_OPUS_RECIPE,
+  WEB_PNG_RECIPE,
+} from './recipes.ts';
 
 describe('conversionArgs', () => {
   test('converts the first audio stream of a local file to Ogg Vorbis, and nothing else', () => {
@@ -30,6 +37,56 @@ describe('conversionArgs', () => {
     ]);
     // No filter touches the samples: no resampling, no gain, no trimming.
     expect(args.some((arg) => /^-(af|ar|ac|filter)/.test(arg))).toBe(false);
+  });
+
+  test('converts a web keysound to Ogg Opus at the recipe bitrate, with no filter of its own', () => {
+    const args = conversionArgs(WEB_OPUS_RECIPE, '/tmp/a/in.wav', '/tmp/a/out.opus');
+    expect(args.slice(8)).toEqual([
+      '-i',
+      '/tmp/a/in.wav',
+      '-map',
+      '0:a:0',
+      '-map_metadata',
+      '-1',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      '128000',
+      '-f',
+      'ogg',
+      '-y',
+      '/tmp/a/out.opus',
+    ]);
+    expect(args.slice(0, 8)).toEqual(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b').slice(0, 8));
+    expect(args.some((arg) => /^-(af|ar|ac|filter)/.test(arg))).toBe(false);
+    expect(CONVERSION_RECIPES['web-opus-1']).toBe(WEB_OPUS_RECIPE);
+    expect(WEB_OPUS_RECIPE).toMatchObject({ outputExtension: 'opus', mediaType: 'audio/ogg' });
+  });
+
+  test('converts the first image of a web image to one PNG, without scaling it', () => {
+    const args = conversionArgs(WEB_PNG_RECIPE, '/tmp/a/in.bmp', '/tmp/a/out.png');
+    expect(args.slice(8)).toEqual([
+      '-i',
+      '/tmp/a/in.bmp',
+      '-map',
+      '0:v:0',
+      '-map_metadata',
+      '-1',
+      '-frames:v',
+      '1',
+      '-c:v',
+      'png',
+      '-pred',
+      'mixed',
+      '-f',
+      'image2',
+      '-update',
+      '1',
+      '-y',
+      '/tmp/a/out.png',
+    ]);
+    expect(args.some((arg) => /^-(vf|s|pix_fmt|filter)/.test(arg))).toBe(false);
+    expect(CONVERSION_RECIPES['web-png-1']).toBe(WEB_PNG_RECIPE);
   });
 
   test('refuses a recipe it does not know', () => {

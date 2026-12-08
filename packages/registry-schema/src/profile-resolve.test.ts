@@ -20,6 +20,17 @@ describe('selectManifestProfile', () => {
     expect(selection.unsupported).toEqual([{ profileId: 'native-web', missingCapabilities: ['audio-opus'] }]);
   });
 
+  it('takes the first optimized profile it supports, in the manifest’s order', () => {
+    const manifest = sampleManifest();
+    const [original, web] = manifest.profiles;
+    const lossless = { ...web!, id: 'native-web-lossless', requiredCapabilities: [] };
+    manifest.profiles = [web!, lossless, original!];
+    expect(selectManifestProfile(manifest, ALL).profile?.id).toBe('native-web');
+    const withoutOpus = selectManifestProfile(manifest, new Set(['bms']));
+    expect(withoutOpus.profile?.id).toBe('native-web-lossless');
+    expect(withoutOpus.unsupported).toEqual([{ profileId: 'native-web', missingCapabilities: ['audio-opus'] }]);
+  });
+
   it('counts the capabilities the charts require', () => {
     const manifest = sampleManifest();
     manifest.charts[0]!.requiredCapabilities.push('random');

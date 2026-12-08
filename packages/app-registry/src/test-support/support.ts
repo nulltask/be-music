@@ -5,6 +5,7 @@ import { createApp } from '../app.ts';
 import type { AccountProfile, Actor } from '../context.ts';
 import type { Env } from '../env.ts';
 import { Problem } from '../http/problem.ts';
+import { sha256Hex } from '@be-music/shared-utils/hash';
 
 const MIGRATIONS_DIR = join(import.meta.dirname, '../..', 'migrations');
 export const ORIGIN = 'http://localhost';
@@ -59,12 +60,15 @@ export function createTestRegistry(env: Env) {
       const sub = request.headers.get('x-test-sub');
       return sub === null ? null : { sub, anonymous: request.headers.get('x-test-guest') === '1' };
     },
-    // A Container that "converts" by tagging the input, so a test can tell converted bytes from the source.
+    // A Container that "converts" by tagging the input, so a test can tell converted bytes from the source. A web
+    // recipe's output is short, as a real one's is; an input that says `corrupt` fails as FFmpeg does on a bad file.
     converter: {
       convert: async (recipeId, inputExtension, bytes) => {
         const input = new TextDecoder().decode(bytes);
         state.conversions.push({ recipeId, inputExtension, input });
-        return new TextEncoder().encode(`OggS:${input}`);
+        if (input.includes('corrupt')) throw new Error('ffmpeg exited with 183: Invalid data found');
+        const output = recipeId.startsWith('web-') ? `${recipeId}:${sha256Hex(input).slice(0, 8)}` : `OggS:${input}`;
+        return new TextEncoder().encode(output);
       },
     },
     // Work after the response waits for `runBackground`, so a test sees the state before it and then after it.
@@ -106,4 +110,24 @@ export function createTestRegistry(env: Env) {
     randomBytes: (length: number) => crypto.getRandomValues(new Uint8Array(length)),
   };
   return { app, profiles, state, request, artistOf, runBackground, scanRunner };
+}
+
+/**
+ * A RIFF/WAVE file as text, for the drafts a test uploads as strings: 8 kHz mono 8-bit, so every header byte is ASCII,
+ * with `ms` milliseconds of `fill`. A length whose sizes have a byte over 0x7f does not survive an upload as UTF-8.
+ */
+export function wavText(ms: number, fill = 'a'): string {
+  const le = (value: number, bytes: number) =>
+    String.fromCharCode(...Array.from({ length: bytes }, (_, index) => (value >> (8 * index)) & 0xff));
+  const data = fill.repeat(Math.ceil((ms * 8) / fill.length)).slice(0, ms * 8);
+  const fmt = `${le(1, 2)}${le(1, 2)}${le(8000, 4)}${le(8000, 4)}${le(1, 2)}${le(8, 2)}`;
+  return `RIFF${le(36 + data.length, 4)}WAVEfmt ${le(16, 4)}${fmt}data${le(data.length, 4)}${data}`;
+}
+
+/** A BMP header as text, with `bitsPerPixel` and `pixels` after it. */
+export function bmpText(bitsPerPixel: number, pixels = 'p'.repeat(64)): string {
+  const le = (value: number, bytes: number) =>
+    String.fromCharCode(...Array.from({ length: bytes }, (_, index) => (value >> (8 * index)) & 0xff));
+  const info = `${le(40, 4)}${le(4, 4)}${le(4, 4)}${le(1, 2)}${le(bitsPerPixel, 2)}${le(0, 24)}`;
+  return `BM${le(54 + pixels.length, 4)}${le(0, 4)}${le(54, 4)}${info}${pixels}`;
 }

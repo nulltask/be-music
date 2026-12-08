@@ -23,7 +23,9 @@ import {
   trackDefaults,
   type ManifestInput,
   type PreparedBundle,
+  type ProfilePlan,
 } from './manifest.ts';
+import { convertWebAssets, planWebProfiles } from './web-profiles.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -40,6 +42,8 @@ export interface PrepareSummary {
   bytes: number;
   /** The bundles the profile's small assets were gathered into (section 4.5); absent from an older preparation. */
   bundles?: number;
+  /** The assets converted for the web (section 5.3); absent when nothing may be, or could be, converted. */
+  converted?: { sounds: number; images: number; kept: number; sourceBytes: number; convertedBytes: number };
   excludedCharts: { path: string; reason: string }[];
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
@@ -222,10 +226,19 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     await storeBlobs(runner, job, report);
-    const standalone = prepared.manifest.profiles.flatMap((profile) => profile.assets.flatMap((a) => a.blob ?? []));
-    const bundles = await storeBundles(runner, job, standalone);
-    const bundled = { ...manifestInput, bundles };
-    if (bundles.length > 0) prepared = buildManifest(bundled);
+    const assetPaths = prepared.manifest.profiles.flatMap((profile) => profile.assets.map((a) => a.sourcePath));
+    const web = await convertWebAssets(runner, job, { report, assetPaths, rights, blobKey });
+    const plans = planWebProfiles(rights, web);
+    prepared = buildManifest({ ...manifestInput, profiles: plans });
+    // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
+    const bundledPlans: ProfilePlan[] = [];
+    for (const [index, plan] of plans.entries()) {
+      const standalone = prepared.manifest.profiles[index]!.assets.flatMap((a) => a.blob ?? []);
+      bundledPlans.push({ ...plan, bundles: await storeBundles(runner, job, standalone) });
+    }
+    const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
+    const bundled = { ...manifestInput, profiles: bundledPlans };
+    prepared = buildManifest(bundled);
     const bemuse: BemuseExportResult | undefined = await exportBemuse(runner, job, {
       report,
       chartIds: manifestInput.chartIds,
@@ -248,7 +261,18 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       charts: prepared.manifest.charts.length,
       blobs: report.files.length,
       bytes: report.summary.bytes,
-      bundles: bundles.length,
+      bundles,
+      ...(web === undefined
+        ? {}
+        : {
+            converted: {
+              sounds: web.sounds.size,
+              images: web.images.size,
+              kept: web.kept,
+              sourceBytes: web.sourceBytes,
+              convertedBytes: web.convertedBytes,
+            },
+          }),
       excludedCharts: prepared.excludedCharts,
       ...(bemuse === undefined
         ? {}

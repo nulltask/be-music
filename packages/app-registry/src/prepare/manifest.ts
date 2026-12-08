@@ -2,7 +2,6 @@ import {
   validateBMSPackageManifest,
   type AssetMapping,
   type BMSPackageManifestV1,
-  type BlobDescriptor,
   type Chart,
   type FileRole,
   type Profile,
@@ -15,9 +14,9 @@ import type { ScanReport } from '../scan/analyze.ts';
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
 
 /**
- * The profile of original assets delivered as they are, when the draft does not allow downloading the originals: its
- * assets are the original files, under a recipe that converts nothing. The conversion Container replaces it with an
- * optimized recipe (docs/registry-spec.md sections 4.5 and 5.3).
+ * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
+ * originals: it converts nothing. It is the profile every browser plays, beside the converted ones
+ * (docs/registry-spec.md sections 4.5 and 5.3).
  */
 export const PASSTHROUGH_RECIPE = { recipeId: 'passthrough-1', toolchain: 'none', parameters: {} } as const;
 
@@ -80,11 +79,41 @@ export interface ManifestInput {
   chartIds: ReadonlyMap<string, string>;
   /** The Bemuse export, when one was made: its song manifest, relative to this one, and the charts it holds. */
   bemuse?: { manifestURL: string; chartIds: string[] };
-  /** The bundles stored for the profile's small assets (section 4.5); an asset in none is a blob of its own. */
+  /** The profiles to write, in the order a player tries them; without any, the one `defaultProfilePlan` gives. */
+  profiles?: readonly ProfilePlan[];
+}
+
+/** A file a profile delivers in place of a source file. */
+export interface DeliveredFile {
+  sha256: string;
+  size: number;
+  mediaType: string;
+}
+
+/** A delivery profile before its assets are laid out (section 4.5). */
+export interface ProfilePlan {
+  id: string;
+  kind: Profile['kind'];
+  /** The capabilities its converted files need, beside those of its charts. */
+  capabilities?: readonly string[];
+  conversion?: NonNullable<Profile['conversion']>;
+  /** The file delivered in place of a source file, by the source's SHA-256; any other source is delivered as it is. */
+  converted?: ReadonlyMap<string, DeliveredFile>;
+  /** The bundles stored for the profile's small assets; an asset in none is a blob of its own. */
   bundles?: readonly PreparedBundle[];
 }
 
-/** A stored bundle: the blob that holds it, and where each file it holds starts, by the file's SHA-256. */
+/**
+ * The profile of a draft nothing was converted for: `native-original` when the originals may be downloaded, otherwise
+ * `native-web` passing the original assets through.
+ */
+export function defaultProfilePlan(rights: Pick<Rights, 'originalDownload'>): ProfilePlan {
+  return rights.originalDownload
+    ? { id: 'native-original', kind: 'original' }
+    : { id: 'native-web', kind: 'optimized', conversion: { ...PASSTHROUGH_RECIPE, parameters: {} } };
+}
+
+/** A stored bundle: the blob that holds it, and where each file it holds starts, by the delivered file's SHA-256. */
 export interface PreparedBundle {
   id: string;
   sha256: string;
@@ -149,9 +178,8 @@ export class ManifestProblem extends Error {
 
 /**
  * The manifest of a prepared draft (docs/registry-spec.md section 4). Every file of the scan is a source file. The
- * charts are delivered by `native-original` when the originals may be downloaded, otherwise by `native-web`, which
- * passes the original assets through until the conversion Container exists. A chart whose sounds did not all
- * resolve is described but delivered by no profile. Throws `ManifestProblem` when there is nothing to publish or the
+ * charts are delivered by each of `input.profiles`, which map a source file to its converted file or to itself. A chart
+ * whose sounds did not all resolve is described but delivered by no profile. Throws `ManifestProblem` when there is nothing to publish or the
  * result does not validate: neither gets better by trying again.
  */
 export function buildManifest(input: ManifestInput): PreparedManifest {
@@ -160,10 +188,6 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     throw new ManifestProblem('Allow playing in the browser: a release without it can be played nowhere.');
   }
   const byPath = new Map(report.files.map((file) => [file.path, file]));
-  const descriptor = (path: string): BlobDescriptor => {
-    const file = byPath.get(path)!;
-    return { sha256: file.sha256, size: file.size, mediaType: mediaTypeOf(path), url: blobURL(file.sha256) };
-  };
   const charts: Chart[] = [];
   const excludedCharts: PreparedManifest['excludedCharts'] = [];
   for (const chart of report.charts) {
@@ -199,38 +223,44 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     return { path: file.path, role, sha256: file.sha256, size: file.size, mediaType: mediaTypeOf(file.path), ...url };
   });
   const assetPaths = [...new Set(delivered.flatMap((chart) => chart.assetRefs))].sort();
-  const bundles = input.bundles ?? [];
-  const asset = (sourcePath: string): AssetMapping => {
-    const file = byPath.get(sourcePath)!;
-    const bundle = bundles.find((candidate) => candidate.offsets.has(file.sha256));
-    if (bundle === undefined) return { sourcePath, blob: descriptor(sourcePath) };
+  const chartCapabilities = delivered.flatMap((chart) => chart.requiredCapabilities);
+  const profileOf = (plan: ProfilePlan): Profile => {
+    const bundles = plan.bundles ?? [];
+    const asset = (sourcePath: string): AssetMapping => {
+      const source = byPath.get(sourcePath)!;
+      const converted = plan.converted?.get(source.sha256);
+      const file = converted ?? { sha256: source.sha256, size: source.size, mediaType: mediaTypeOf(sourcePath) };
+      const bundle = bundles.find((candidate) => candidate.offsets.has(file.sha256));
+      if (bundle === undefined) return { sourcePath, blob: { ...file, url: blobURL(file.sha256) } };
+      return {
+        sourcePath,
+        bundleSlice: {
+          bundleId: bundle.id,
+          offset: bundle.offsets.get(file.sha256)!,
+          length: file.size,
+          sha256: file.sha256,
+          mediaType: file.mediaType,
+        },
+      };
+    };
     return {
-      sourcePath,
-      bundleSlice: {
-        bundleId: bundle.id,
-        offset: bundle.offsets.get(file.sha256)!,
-        length: file.size,
-        sha256: file.sha256,
-        mediaType: mediaTypeOf(sourcePath),
-      },
+      id: plan.id,
+      kind: plan.kind,
+      chartIds: delivered.map((chart) => chart.chartId),
+      requiredCapabilities: [...new Set([...chartCapabilities, ...(plan.capabilities ?? [])])].sort(),
+      assets: assetPaths.map(asset),
+      ...(bundles.length === 0
+        ? {}
+        : {
+            bundles: bundles.map(({ id, sha256, size }) => ({
+              id,
+              blob: { sha256, size, mediaType: BUNDLE_MEDIA_TYPE, url: blobURL(sha256) },
+            })),
+          }),
+      ...(plan.conversion === undefined ? {} : { conversion: plan.conversion }),
     };
   };
-  const profile: Profile = {
-    id: rights.originalDownload ? 'native-original' : 'native-web',
-    kind: rights.originalDownload ? 'original' : 'optimized',
-    chartIds: delivered.map((chart) => chart.chartId),
-    requiredCapabilities: [...new Set(delivered.flatMap((chart) => chart.requiredCapabilities))].sort(),
-    assets: assetPaths.map(asset),
-    ...(bundles.length === 0
-      ? {}
-      : {
-          bundles: bundles.map(({ id, sha256, size }) => ({
-            id,
-            blob: { sha256, size, mediaType: BUNDLE_MEDIA_TYPE, url: blobURL(sha256) },
-          })),
-        }),
-    ...(rights.originalDownload ? {} : { conversion: { ...PASSTHROUGH_RECIPE, parameters: {} } }),
-  };
+  const profiles = (input.profiles ?? [defaultProfilePlan(rights)]).map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
   const manifest: BMSPackageManifestV1 = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -250,7 +280,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     rights,
     sourceFiles,
     charts,
-    profiles: [profile],
+    profiles,
     ...(input.bemuse === undefined || input.bemuse.chartIds.length === 0
       ? {}
       : { distributions: { bemuse: { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds } } }),

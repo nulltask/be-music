@@ -474,7 +474,15 @@ interface BMSPackageManifestV1 {
 
 ### 4.5 Delivery profiles and bundles
 
-`native-original` is offered only when allowed. `native-web` is the profile optimized for browser playback. Audio is delivered as individual blobs or, optionally, as bundles. In v1 a native delivery bundle is plain concatenation (no header; offsets are absolute from the start of the file). It supports range or whole fetches, checked by the slice SHA-256. The Bemuse-compatible bundle is a different format (`.bemuse`, §6.3).
+`native-original` is offered only when allowed. The `native-web` profiles are optimized for browser playback. The Registry writes them in the order a player should try them, the smallest first and a profile without loss after it:
+
+- `native-web-opus`, when a sound was converted: the lossless sounds as Ogg Opus and the BMP images as PNG (§5.3.1). It requires `audio-opus`.
+- `native-web`, when the originals may not be downloaded, or when only images were converted: the original sounds, which every supported browser plays, and the images as PNG, which lose nothing. Without the `derivatives` right it passes every asset through (`passthrough-1`).
+- `native-original`, when the originals may be downloaded: every file as it was uploaded.
+
+A player takes the first optimized profile whose capabilities it has, else the first original one (`selectManifestProfile`). Be-Music Play decodes a short Ogg Opus sound with `decodeAudioData` to learn whether the browser has `audio-opus`; one that does not plays the next profile. Each profile bundles the files it delivers, converted or not.
+
+Audio is delivered as individual blobs or, optionally, as bundles. In v1 a native delivery bundle is plain concatenation (no header; offsets are absolute from the start of the file). It supports range or whole fetches, checked by the slice SHA-256. The Bemuse-compatible bundle is a different format (`.bemuse`, §6.3).
 
 The Registry bundles a profile's small assets when it prepares a draft, because a release of a thousand keysounds otherwise costs a thousand requests, and the requests, not the bytes, are what a play waits for:
 
@@ -551,16 +559,59 @@ Folder input is a file inventory with relative paths plus per-file uploads (smal
 
 ### 5.3 Media conversion
 
-| Target           | Initial policy (adjust after measuring)                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Native keysounds | The originals when allowed; Opus or a widely compatible audio profile when optimized, with a fallback for browsers that lack it |
-| Bemuse keysounds | Ogg Vorbis. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                      |
-| Images           | WebP or PNG (keeping transparency); check support on the real Bemuse                                                            |
-| Video            | H.264 / MP4 or VP8 / VP9 WebM. BGA is video only by default, keeping its timing                                                 |
-| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed |
-| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                       |
+| Target           | Initial policy (adjust after measuring)                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native keysounds | The originals when allowed. When optimized, Ogg Opus (`web-opus-1`), followed by a profile of the original sounds for browsers that lack it (§5.3.1) |
+| Bemuse keysounds | Ogg Vorbis. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                                           |
+| Images           | PNG from a BMP without alpha (`web-png-1`), keeping every pixel; other images as they are. Check support on the real Bemuse                          |
+| Video            | H.264 / MP4 or VP8 / VP9 WebM. BGA is video only by default, keeping its timing. Not converted yet (§5.3.2)                                          |
+| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                      |
+| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                            |
 
 Never normalize audio files individually. Keep the keysounds' balance, leading silence, length, sample positions, bmson audio slicing, loops and so on. Measure with fixtures the drift codec delay / padding and resampling cause. When optimizing assets would lose fidelity, provide the original profile or a lossless fallback rather than forcing a conversion.
+
+#### 5.3.1 Web recipes and what was measured
+
+With the `derivatives` right, the prepare job converts the assets its charts use in the Container. A recipe's ID names its FFmpeg arguments and toolchain (`src/convert/recipes.ts`).
+
+| Recipe       | Input                                  | Output   | Parameters                                                                    |
+| ------------ | -------------------------------------- | -------- | ----------------------------------------------------------------------------- |
+| `web-opus-1` | WAV or FLAC, 50 ms or longer, ≤ 32 MiB | Ogg Opus | libopus, 128 kbit/s VBR, no filter; FFmpeg resamples to the nearest Opus rate |
+| `web-png-1`  | BMP of 1, 4, 8 or 24 bits per pixel    | PNG      | lossless, `-pred mixed`, no scaling                                           |
+
+- A sound that is already lossy (Ogg, MP3, AAC, …) stays as it is: converting it again only loses more.
+- A file stays as it is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. So a profile maps each path to its converted file or to the original.
+- No sound of a draft is converted when one of its charts plays a sound at an `#EXWAV` frequency (`f`): the player pitches such a sound against its file's sample rate, which Opus does not keep.
+- A converted file is a blob under its own SHA-256. `derived/<recipeId>/<source SHA-256>` records where it is, or why the file was kept, so a rerun converts only what is left.
+
+**Measured on 2026-12-08.** Synthetic keysound fixtures (a click on the first sample, 50 ms of leading silence, 8-bit 11 and 22 kHz, 48 kHz, 96 kHz 24-bit, sounds of 64 to 4,000 samples, a 30-second sound with a click every second, unequal channels, a full-scale square wave) were encoded with the pinned FFmpeg and decoded with `decodeAudioData` at 44.1 and 48 kHz in Chrome 158, Firefox 161 and Safari 27.2 on macOS. Each result is compared with the WAV decoded the same way.
+
+| Codec             | Browser | Length against the WAV                                                  | Start of the sound                             |
+| ----------------- | ------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| Opus, 128 kbit/s  | Chrome  | −1 to +2 frames                                                         | unchanged                                      |
+| Opus, 128 kbit/s  | Firefox | 0 to +1 frames; +196 to +312 for a sound of 400 samples or fewer        | unchanged                                      |
+| Opus, 128 kbit/s  | Safari  | 0 to +2 frames                                                          | unchanged                                      |
+| Vorbis, quality 5 | Chrome  | the last 128 to 256 source samples are missing; a 64-sample sound fails | unchanged                                      |
+| Vorbis, quality 5 | Firefox | unchanged                                                               | unchanged                                      |
+| Vorbis, quality 5 | Safari  | 59 to 557 frames shorter; a 64-sample sound is empty                    | up to the first 819 frames (17 ms) are missing |
+
+- Opus keeps the length despite its pre-skip and its 48 kHz rate, because the decoder drops the pre-skip and trims the end to the granule position. The clicks of the 30-second sound stay on the same frame at 0, 9, 19 and 29 seconds.
+- The level stays within 0.1 dB and the two channels keep their balance, for both codecs. A full-scale square wave decodes to peaks of 1.3 in floating point, unclipped.
+- Firefox pads an Opus stream of a single packet by the pre-skip. That is why `web-opus-1` leaves a sound under 50 ms alone; such a sound saves little anyway.
+- Safari drops the start of an Ogg Vorbis sound: the click on the first sample came back 7 dB quieter. Chrome drops the end. This also holds for Ogg Vorbis sounds an author uploads, which the Registry does not change.
+- Size: a 0.5-second 44.1 kHz stereo WAV of 88,244 bytes becomes 8,716 bytes of Opus; the 30-second one goes from 5,292,044 to 406,129 bytes.
+- Images: the PNG has the same pixels as the BMP in every fixture (24-bit, and 32-bit with and without an alpha mask). Lossless WebP is about 40% smaller than PNG but changed the colour under transparent pixels, so it is not used. A 256×256 24-bit BGA frame goes from 196,662 to 2,005 bytes.
+
+So the web profile is Opus only. A Vorbis profile would serve no browser: each one measured decodes Ogg Opus, and where Ogg does not decode at all (Safari before 18.4, by WebKit's release notes; not measured) neither codec plays, and the profile of original sounds does. The Bemuse export still uses Ogg Vorbis (`bemuse-ogg-1`), which Bemuse requires.
+
+#### 5.3.2 Video (not built yet)
+
+A BGA video is not converted yet: every profile delivers it as it was uploaded. The proposed recipe is VP9 in WebM (`libvpx-vp9`, constant quality, no audio, `-fps_mode passthrough` so every frame keeps its timestamp), requiring `video-webm`, with the original as the fallback. H.264 would need libopenh264, the only H.264 encoder in the pinned LGPL build. Building it needs the following first:
+
+- **Transport.** The Worker passes a file to the Container over RPC, which carries at most 32 MiB (`MAX_CONVERSION_INPUT_BYTES`), and holds it in memory. A video has to stream from R2 into the Container and back.
+- **Instance size.** The converter runs on `basic` (1/4 vCPU, 1 GiB, 4 GB disk). Video needs a Container of its own on `standard-2` (1 vCPU, 6 GiB, 12 GB disk) or larger, and a longer limit than the 2 minutes of one FFmpeg run today.
+- **Time.** One thread of an Apple M5 converts 60 seconds of 640×480 30 fps MPEG-1 to VP9 in 21 seconds (`-cpu-used 4`) and to VP8 in 3 seconds. Assuming a Cloudflare vCPU is 3 to 5 times slower (not measured), a 2-minute BGA takes 2 to 4 minutes on one vCPU and 8 to 15 on `basic`.
+- **Cost.** At $0.000020 per vCPU-second, $0.0000025 per GiB-second of memory and $0.00000007 per GB-second of disk, a 4-minute run on `standard-2` costs about $0.009, before the amounts the Workers Paid plan includes.
 
 The player owns loudness measurement. Before playing, it renders the AUTO play mix in an OfflineAudioContext, measures integrated loudness and true peak with its own BS.1770 meter (`runtime/loudness-meter.ts`, [ADR 0045](./adr/0045-own-loudness-meter.md)), and decides the gain from the −18 LUFS target, the true peak ceiling and the maximum boost ([Loudness normalization](./loudness-normalization.md)). The meter runs only in browsers, and FFmpeg's `ebur128` in the Container would not give the same values.
 
