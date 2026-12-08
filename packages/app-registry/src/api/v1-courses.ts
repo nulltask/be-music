@@ -13,6 +13,7 @@ import {
   updateCourseDraft,
   yankCourse,
 } from '../courses/courses.ts';
+import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { COURSE_EXPORT_FORMATS, CourseExportError, exportCourse } from '../courses/definition.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
@@ -38,6 +39,15 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
         ...(fingerprint === undefined ? {} : { fingerprint }),
       }),
     );
+  });
+
+  // Chart files the Registry does not host, identified for Course stages and table entries (section 3.7).
+  v1.post('/chart-identities', async (c) => {
+    const actor = await requireAccount(c);
+    const form = await c.req.formData().catch(() => {
+      throw new Problem(415, 'unsupported-media-type', 'Send the chart files as multipart/form-data.');
+    });
+    return c.json({ identities: await identifyChartFiles(c, actor, formFiles(form)) });
   });
 
   v1.post('/courses', async (c) => {

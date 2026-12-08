@@ -5,6 +5,7 @@ import type { ChartHash } from './courses/resolve.ts';
 import type { Env } from './env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { md5HexOfBytes } from '@be-music/shared-utils/hash';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -207,6 +208,35 @@ describe('Courses', () => {
     expect(published.status).toBe(201);
     expect((await json(published)).currentRevision.definition.stages[0].chartFingerprint).toBe(
       `bmfp0:${'1'.repeat(64)}`,
+    );
+  });
+
+  test('finds a stage by a chart file identified for it, and records nothing from a file that is not a chart', async () => {
+    const chart = `${TEST_CHART}\n#00511:01`;
+    const identify = (files: Record<string, string>) => {
+      const form = new FormData();
+      for (const [name, text] of Object.entries(files)) form.append('files', new File([text], name));
+      return registry.request('/v1/chart-identities', { method: 'POST', as: 'course-files', body: form });
+    };
+    const refused = await identify({ 'elsewhere.bms': chart, 'kick.wav': 'RIFF' });
+    expect(refused.status).toBe(422);
+    expect((await json(refused)).issues).toEqual([{ path: '/files/1', message: expect.stringContaining('kick.wav') }]);
+    const md5 = md5HexOfBytes(new TextEncoder().encode(chart));
+    expect(await env.DB.prepare('select count(*) as n from chart_identities where md5 = ?').bind(md5).first('n')).toBe(
+      0,
+    );
+
+    const identified = await identify({ 'elsewhere.bms': chart });
+    expect(identified.status).toBe(200);
+    const [identity] = (await json(identified)).identities;
+    expect(identity).toMatchObject({ md5, format: 'bms', title: 'Song', artist: 'Ann' });
+
+    const course = await createCourse('course-files', 'identified', 'expert');
+    await editDraft('course-files', course.id, { stages: [{ md5 }] });
+    const published = await publish('course-files', course.id);
+    expect(published.status).toBe(201);
+    expect((await json(published)).currentRevision.definition.stages[0].chartFingerprint).toBe(
+      identity.chartFingerprint,
     );
   });
 });

@@ -12,6 +12,7 @@ import {
   updateCourseDraft,
   yankCourse,
 } from '../courses/courses.ts';
+import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
@@ -103,6 +104,33 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     const patch = draftPatch(form);
     return courseForm(c, id, () => updateCourseDraft(c, author.actor, id, generationOf(form), patch));
+  });
+
+  // Stages from chart files the Registry does not host: each file is identified and becomes a stage.
+  pages.post('/courses/:id/stage-files', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    try {
+      const draft = await loadCourseDraft(c, author.actor, id);
+      const identities = await identifyChartFiles(c, author.actor, formFiles(form));
+      const stages = [
+        ...draft.definition.stages,
+        ...identities.map(({ md5, sha256, title, artist }) => ({
+          md5,
+          sha256,
+          title,
+          ...(artist === undefined ? {} : { artist }),
+        })),
+      ];
+      const patch = parse(courseDraftPatchSchema, { stages });
+      return await courseForm(c, id, () => updateCourseDraft(c, author.actor, id, generationOf(form), patch));
+    } catch (error) {
+      if (!(error instanceof Problem) || error.code !== 'invalid-body') throw error;
+      const issues = error.issues?.map((issue) => issue.message) ?? [error.message];
+      return editPage(c, author.actor, id, { issues }, error.status);
+    }
   });
 
   pages.post('/courses/:id/publish', async (c) => {

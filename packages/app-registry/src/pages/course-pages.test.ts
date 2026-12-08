@@ -127,4 +127,43 @@ describe('Course pages', () => {
     await post(`/courses/${id}/draft`, 'course-kind', form);
     expect(await constraintsOf()).toEqual(['grade']);
   });
+
+  test('add stages from chart files the Registry does not host', async () => {
+    const ownerPublisherId = await registry.artistOf('course-files-page');
+    const created = await post('/courses', 'course-files-page', {
+      ownerPublisherId,
+      slug: 'files-dan',
+      name: 'Files Dan',
+      kind: 'expert',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    let page = await (await registry.request(edit, { as: 'course-files-page' })).text();
+    expect(page).toContain(`action="/courses/${id}/stage-files"`);
+
+    const form = new FormData();
+    form.set('generation', generationOn(page));
+    form.append('files', new File(['#TITLE Outside\n#ARTIST Bea\n#00111:01'], 'outside.bms'));
+    const added = await registry.request(`/courses/${id}/stage-files`, {
+      method: 'POST',
+      as: 'course-files-page',
+      body: form,
+      redirect: 'manual',
+    });
+    expect(added.headers.get('location')).toBe(`/courses/${id}/edit?notice=saved`);
+    page = await (await registry.request(edit, { as: 'course-files-page' })).text();
+    expect(page).toMatch(/[0-9a-f]{32} [0-9a-f]{64} Outside/);
+
+    const wrong = new FormData();
+    wrong.set('generation', generationOn(page));
+    wrong.append('files', new File(['RIFF'], 'kick.wav'));
+    const refused = await registry.request(`/courses/${id}/stage-files`, {
+      method: 'POST',
+      as: 'course-files-page',
+      body: wrong,
+      redirect: 'manual',
+    });
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain('kick.wav');
+  });
 });

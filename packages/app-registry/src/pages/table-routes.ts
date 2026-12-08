@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
@@ -120,6 +121,30 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
         ...draft.entries.map(({ chartFingerprint: _chartFingerprint, ...entry }) => entry),
         ...added.filter((entry) => !draft.entries.some((known) => known.md5 === entry.md5)),
       ];
+      await updateTableDraft(c, author.actor, id, generationOf(form), parse(tableDraftPatchSchema, { entries }));
+    });
+  });
+
+  // Entries from chart files the Registry does not host, at one level.
+  pages.post('/tables/:id/chart-files', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const form = await c.req.formData();
+    return tableForm(c, author.actor, id, async () => {
+      const draft = await loadTableDraft(c, author.actor, id);
+      const level = text(form, 'level') ?? '';
+      const identities = await identifyChartFiles(c, author.actor, formFiles(form));
+      const added = identities
+        .filter((identity) => !draft.entries.some((known) => known.md5 === identity.md5))
+        .map(({ md5, sha256, title, artist }) => ({
+          md5,
+          sha256,
+          level,
+          title,
+          ...(artist === undefined ? {} : { artist }),
+        }));
+      const entries = [...draft.entries.map(({ chartFingerprint: _chartFingerprint, ...entry }) => entry), ...added];
       await updateTableDraft(c, author.actor, id, generationOf(form), parse(tableDraftPatchSchema, { entries }));
     });
   });

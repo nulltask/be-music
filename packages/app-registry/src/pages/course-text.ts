@@ -18,6 +18,9 @@ const TEXT = {
     stages: 'Stages',
     stagesLead:
       'One stage per line: its MD5 or SHA-256 (or both), then its title. LR2 reads MD5 only; a chart is found by hash in the Registry or the Scoreboard when the Course is published.',
+    stageFiles: 'Add stages from chart files',
+    stageFilesLead:
+      'For charts the Registry does not host: pick their chart files and each becomes a stage, named by its MD5 and SHA-256. Only the hashes and the chart fingerprint are kept; the files are not stored or shared.',
     constraints: 'Constraints',
     constraintsLead:
       'A dan certification needs a lane option (grade, grade_mirror or grade_random); only one per group counts. Saving with another kind drops the lane options, and saving a dan certification without one adds grade.',
@@ -52,6 +55,9 @@ const TEXT = {
     stages: 'ステージ',
     stagesLead:
       '1 行に 1 ステージずつ、MD5 か SHA-256（両方でも可）、続けてタイトルを書きます。LR2 は MD5 しか読みません。譜面は公開するときに、Registry か Scoreboard からハッシュで探します。',
+    stageFiles: '譜面ファイルからステージを追加',
+    stageFilesLead:
+      'Registry にない譜面のためのものです。譜面ファイルを選ぶと、それぞれ MD5 と SHA-256 を書いたステージになります。記録するのはハッシュと譜面 fingerprint だけで、ファイルは保存も配布もしません。',
     constraints: '制約',
     constraintsLead:
       '段位認定にはレーンオプション（grade、grade_mirror、grade_random）が必要です。同じグループの制約は 1 つしか効きません。段位認定以外の種類で保存するとレーンオプションは外れ、段位認定にレーンオプションがなければ grade を付けて保存します。',
