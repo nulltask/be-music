@@ -36,7 +36,12 @@ const TEXT = {
     finishUpload: 'Finish and scan',
     unfinishedUploads: (count: number) =>
       `${count} ${count === 1 ? 'file is' : 'files are'} partly sent. Choose the same files again to send the rest.`,
-    uploadLocked: 'Files cannot change while the scan runs.',
+    uploadLocked: {
+      scanning: 'Files cannot change while the scan runs.',
+      prepared:
+        'Files cannot change while the draft is prepared. Saving its information or rights lets you change them again.',
+      published: 'A published release keeps its files.',
+    },
     commit: 'Finish and scan',
     scan: 'Scan',
     scanning: 'Scanning… This page refreshes on its own.',
@@ -125,7 +130,22 @@ const TEXT = {
       held: 'A report holds this release for review: nothing serves it until a moderator decides.',
       yanked: (date: string) => `Taken down${date ? ` on ${date}` : ''}.`,
       manifest: 'Manifest',
-      takeDown: 'Take down',
+      share: 'Share',
+      shareLead: {
+        public: 'Anyone can find this release in the Registry and play it in Be-Music Play.',
+        unlisted: 'Not listed or searchable. Anyone with this link can play it.',
+        private: 'Not published to anyone else.',
+      } as Record<'public' | 'unlisted' | 'private', string>,
+      playLink: 'Be-Music Play link',
+      openTrack: 'Open the public page',
+      openPlay: 'Play in Be-Music Play',
+      takeDown: {
+        open: 'Take down…',
+        warning:
+          'Taking down stops delivering this release, so Be-Music Play and other players can no longer load it. A release taken down cannot come back.',
+        confirm: 'I understand this cannot be undone.',
+        submit: 'Take down this release',
+      },
     },
     admin: {
       heading: 'Reports',
@@ -205,7 +225,11 @@ const TEXT = {
     finishUpload: 'アップロードを終えて scan する',
     unfinishedUploads: (count: number) =>
       `${count} ファイルが送信の途中です。同じファイルを選び直すと、続きから送ります。`,
-    uploadLocked: 'scan の実行中はファイルを変更できません。',
+    uploadLocked: {
+      scanning: 'scan の実行中はファイルを変更できません。',
+      prepared: '準備しているあいだはファイルを変更できません。情報か権利を保存すると、また変更できます。',
+      published: '公開した release のファイルは変わりません。',
+    },
     commit: 'アップロードを終えて scan する',
     scan: 'scan',
     scanning: 'scan しています。このページは自動で更新されます。',
@@ -291,7 +315,22 @@ const TEXT = {
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
       manifest: 'manifest',
-      takeDown: '取り下げる',
+      share: '共有',
+      shareLead: {
+        public: 'Registry で誰でも見つけられ、Be-Music Play で遊べます。',
+        unlisted: '一覧や検索には出ません。このリンクを知っている人は誰でも遊べます。',
+        private: 'ほかの人には公開していません。',
+      },
+      playLink: 'Be-Music Play のリンク',
+      openTrack: '公開ページを開く',
+      openPlay: 'Be-Music Play で遊ぶ',
+      takeDown: {
+        open: '取り下げる…',
+        warning:
+          '取り下げると、この release の配信を止め、Be-Music Play などのプレイヤーから読み込めなくなります。取り下げた release は元に戻せません。',
+        confirm: '元に戻せないことを理解しました',
+        submit: 'この release を取り下げる',
+      },
     },
     admin: {
       heading: '通報',

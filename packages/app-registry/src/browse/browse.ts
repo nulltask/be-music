@@ -5,7 +5,7 @@ import type { Actor, AppContext } from '../context.ts';
 import type { PublisherKind, SubscriptionKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
-import { releaseManifestURL } from '../releases/publish.ts';
+import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 
 /**
@@ -35,6 +35,34 @@ export function playReleaseURL(c: AppContext, manifestURL: string): string {
   // A catalog built without a public origin names its manifests by path; the player needs the whole URL.
   const manifest = new URL(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin).href;
   return `${play}?release=${encodeURIComponent(manifest)}`;
+}
+
+/** Where others reach a published Release, as its draft page offers them. */
+export interface ReleaseShareLinks {
+  /** The public track page: only a public Release is listed there. */
+  trackURL: string | null;
+  /** Be-Music Play opened on the Release: a public or unlisted one. */
+  playURL: string | null;
+}
+
+/**
+ * The links an author shares once a Release is out (docs/registry-spec.md section 3.1). A held or taken-down Release
+ * and a private one are served to nobody, so they have none.
+ */
+export async function releaseShareLinks(
+  c: AppContext,
+  release: Pick<ReleaseView, 'distributionId' | 'manifestURL' | 'state' | 'held' | 'visibility'>,
+  publisher: Pick<PublisherLink, 'kind' | 'slug'>,
+): Promise<ReleaseShareLinks> {
+  if (release.state !== 'published' || release.held || release.visibility === 'private') {
+    return { trackURL: null, playURL: null };
+  }
+  const playURL = playReleaseURL(c, release.manifestURL);
+  if (release.visibility !== 'public') return { trackURL: null, playURL };
+  const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
+    .bind(release.distributionId)
+    .first<{ track_id: string }>();
+  return { trackURL: row === null ? null : trackPath(publisher, row.track_id), playURL };
 }
 
 const text = v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64)));
