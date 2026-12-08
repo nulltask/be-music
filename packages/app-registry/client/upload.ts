@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { html, nothing, render } from 'lit';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
@@ -6,6 +6,7 @@ import {
   bytesInParts,
   packagePathOf,
   partRange,
+  planSends,
   planUploads,
   UNSUPPORTED_ARCHIVES,
   type ExistingUpload,
@@ -14,9 +15,11 @@ import {
 
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 const MAX_ZIP_BYTES = 512 * 1024 * 1024;
-const PART_ATTEMPTS = 3;
-/** Files sent at once; each sends its parts one after another. */
-const CONCURRENT_FILES = 2;
+const SEND_ATTEMPTS = 4;
+/** Requests in flight at once: bundles of small files, and large files that each send their parts in turn. */
+const CONCURRENT_SENDS = 4;
+/** How long to wait after the Registry's rate limit (a minute's window) refused a request. */
+const RATE_LIMITED_WAIT_MS = 15_000;
 
 interface PackageFile {
   path: string;
@@ -114,24 +117,55 @@ export function mountUpload(root: HTMLElement): void {
       status,
     );
 
-  async function sendPart(sessionId: string, file: Blob, partSize: number, number: number, progress: FileProgress) {
-    const { start, end } = partRange(file.size, partSize, number);
+  /**
+   * `send` until it succeeds: a refused request (4xx) will be refused again, but a lost connection, a 5xx or the rate
+   * limit (429) is worth another try.
+   */
+  async function retrying<T>(send: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        await call(`/v1/uploads/${sessionId}/parts/${number}`, {
-          method: 'PUT',
-          body: file.slice(start, end),
-          signal: controller?.signal,
-        });
-        progress.sent += end - start;
-        update();
-        return;
+        return await send();
       } catch (error) {
-        // A refused part (4xx) will be refused again; a lost connection or a 5xx is worth another try.
-        const retryable = !(error instanceof RequestError) || error.status >= 500;
-        if (controller?.signal.aborted || !retryable || attempt >= PART_ATTEMPTS) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+        const status = error instanceof RequestError ? error.status : undefined;
+        const retryable = status === undefined || status >= 500 || status === 429;
+        if (controller?.signal.aborted || !retryable || attempt >= SEND_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, status === 429 ? RATE_LIMITED_WAIT_MS : 500 * 2 ** attempt));
       }
+    }
+  }
+
+  async function sendPart(sessionId: string, file: Blob, partSize: number, number: number, progress: FileProgress) {
+    const { start, end } = partRange(file.size, partSize, number);
+    await retrying(() =>
+      call(`/v1/uploads/${sessionId}/parts/${number}`, {
+        method: 'PUT',
+        body: file.slice(start, end),
+        signal: controller?.signal,
+      }),
+    );
+    progress.sent += end - start;
+    update();
+  }
+
+  /** Small files in one request: a ZIP of stored entries, which the Registry completes file by file. */
+  async function sendBundle(indices: readonly number[]) {
+    const files = indices.map((index) => ({ entry: picked[index]!, progress: state.files[index]! }));
+    for (const { progress } of files) progress.state = 'sending';
+    update();
+    const zip: Zippable = {};
+    for (const { entry } of files) zip[entry.path] = [new Uint8Array(await entry.file.arrayBuffer()), { level: 0 }];
+    const body = zipSync(zip);
+    await retrying(() =>
+      call(`/v1/drafts/${draftId}/upload-bundles`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/zip' },
+        body,
+        signal: controller?.signal,
+      }),
+    );
+    for (const { progress } of files) {
+      progress.sent = progress.size;
+      progress.state = 'done';
     }
   }
 
@@ -182,27 +216,44 @@ export function mountUpload(root: HTMLElement): void {
         existing.items,
         Date.now(),
       );
-      const queue = steps.map((step, index) => ({ step, entry: picked[index]!, progress: state.files[index]! }));
+      steps.forEach((step, index) => {
+        if (step.kind !== 'skip') return;
+        state.files[index]!.sent = state.files[index]!.size;
+        state.files[index]!.state = 'done';
+      });
+      const { bundles, singles } = planSends(
+        steps,
+        picked.map((entry) => entry.file.size),
+      );
+      // Large files first, so their parts go out while the bundles of small files fill the other requests.
+      const queue = [
+        ...singles.map((index) => ({
+          indices: [index],
+          send: () => sendFile(steps[index]!, picked[index]!, state.files[index]!),
+        })),
+        ...bundles.map((indices) => ({ indices, send: () => sendBundle(indices) })),
+      ];
       const worker = async () => {
         for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
-          if (job.progress.state === 'done') continue;
           try {
-            await sendFile(job.step, job.entry, job.progress);
+            await job.send();
           } catch (error) {
             if (controller?.signal.aborted) return;
             if (error instanceof RequestError && error.status === 401) {
-              // Every other request would be refused too: stop, and resume from the parts sent once signed in again.
+              // Every other request would be refused too: stop, and resume from what was sent once signed in again.
               state.signedOut = true;
               controller?.abort();
               return;
             }
-            job.progress.state = 'failed';
-            job.progress.error = error instanceof Error ? error.message : String(error);
+            for (const index of job.indices) {
+              state.files[index]!.state = 'failed';
+              state.files[index]!.error = error instanceof Error ? error.message : String(error);
+            }
           }
           update();
         }
       };
-      await Promise.all(Array.from({ length: CONCURRENT_FILES }, worker));
+      await Promise.all(Array.from({ length: CONCURRENT_SENDS }, worker));
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);

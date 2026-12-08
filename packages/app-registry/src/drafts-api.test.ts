@@ -1,4 +1,6 @@
+import { zipSync, type Zippable } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { UPLOAD_BUNDLE_LIMITS } from './drafts/upload-bundles.ts';
 import { UPLOAD_LIMITS, UPLOAD_PART_BYTES } from './drafts/uploads.ts';
 import type { Env } from './env.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
@@ -192,6 +194,79 @@ describe('uploads', () => {
     const late = await putPart('hal', session.id, 1, new Uint8Array(1));
     expect(late.status).toBe(409);
     expect((await json(late)).code).toBe('upload-expired');
+  });
+});
+
+function sendBundle(as: string, draftId: string, files: Zippable) {
+  const body = zipSync(files);
+  return registry.request(`/v1/drafts/${draftId}/upload-bundles`, {
+    method: 'POST',
+    as,
+    headers: { 'content-type': 'application/zip', 'content-length': String(body.length) },
+    body,
+  });
+}
+
+const stored = (bytes: number[]): Zippable[string] => [new Uint8Array(bytes), { level: 0 }];
+
+describe('upload bundles', () => {
+  test('complete each small file of a bundle at once and replace a file of the same path', async () => {
+    const draft = await newDraft('kit');
+    const earlier = await uploadFile('kit', draft.id, 'song/kick.ogg', new Uint8Array([9]));
+    const response = await sendBundle('kit', draft.id, {
+      'song/kick.ogg': stored([1, 2]),
+      'song/曲.bms': stored([3]),
+      'song/empty.ogg': stored([]),
+    });
+    expect(response.status).toBe(201);
+    const { items } = await json(response);
+    expect(items.map((item: { path: string; size: number }) => [item.path, item.size])).toEqual([
+      ['song/kick.ogg', 2],
+      ['song/曲.bms', 1],
+      ['song/empty.ogg', 0],
+    ]);
+    const listed = await json(await registry.request(`/v1/drafts/${draft.id}/uploads`, { as: 'kit' }));
+    expect(
+      listed.items.map((item: { path: string; state: string; expectedSize: number }) => [item.path, item.state]),
+    ).toEqual([
+      ['song/empty.ogg', 'completed'],
+      ['song/kick.ogg', 'completed'],
+      ['song/曲.bms', 'completed'],
+    ]);
+    const kick = items.find((item: { path: string }) => item.path === 'song/kick.ogg');
+    const object = await env.STAGING!.get(`drafts/${draft.id}/uploads/${kick.id}`);
+    expect(new Uint8Array(await object!.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    expect(await env.STAGING!.head(`drafts/${draft.id}/uploads/${earlier}`)).toBeNull();
+    const draftNow = await readDraft('kit', draft.id);
+    expect(draftNow.state).toBe('UPLOADING');
+    expect((await commit('kit', draft.id, draftNow.generation)).status).toBe(202);
+  });
+
+  test('refuse compressed entries, unsafe or colliding paths, and an oversized body', async () => {
+    const draft = await newDraft('lou');
+    const compressed = await sendBundle('lou', draft.id, { 'a.ogg': [new Uint8Array(100), { level: 6 }] });
+    expect(compressed.status).toBe(422);
+    expect((await sendBundle('lou', draft.id, { '../evil.bms': stored([1]) })).status).toBe(422);
+    expect((await sendBundle('lou', draft.id, { 'a.ogg': stored([1]), 'A.OGG': stored([2]) })).status).toBe(422);
+    await uploadFile('lou', draft.id, 'song/a.bms', new Uint8Array([1]));
+    expect((await sendBundle('lou', draft.id, { 'Song/A.BMS': stored([1]) })).status).toBe(409);
+    const notZip = await registry.request(`/v1/drafts/${draft.id}/upload-bundles`, {
+      method: 'POST',
+      as: 'lou',
+      headers: { 'content-length': '3' },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect(notZip.status).toBe(422);
+    const tooLong = await registry.request(`/v1/drafts/${draft.id}/upload-bundles`, {
+      method: 'POST',
+      as: 'lou',
+      headers: { 'content-length': String(UPLOAD_BUNDLE_LIMITS.bodyBytes + 1) },
+      body: new Uint8Array(1),
+    });
+    expect(tooLong.status).toBe(413);
+    const listed = await json(await registry.request(`/v1/drafts/${draft.id}/uploads`, { as: 'lou' }));
+    expect(listed.items.map((item: { path: string }) => item.path)).toEqual(['song/a.bms']);
+    expect((await sendBundle('ben', draft.id, { 'b.ogg': stored([1]) })).status).toBe(404);
   });
 });
 
