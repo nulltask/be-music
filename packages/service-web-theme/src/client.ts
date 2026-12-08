@@ -35,6 +35,8 @@ export { avatarTemplate, accountIdentityTemplate } from './account-identity-temp
 export type { ServiceAccountIdentity } from './account-model.ts';
 export { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
 export type { SkeletonInput, SkeletonLength, SkeletonShape } from './skeleton-model.ts';
+export { progressTemplate } from './progress-template.ts';
+export type { ProgressInput } from './progress-model.ts';
 export {
   popoverTemplate,
   languageMenuTemplate,
