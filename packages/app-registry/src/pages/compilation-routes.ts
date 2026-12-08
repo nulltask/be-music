@@ -22,12 +22,15 @@ import {
 } from '../compilations/listing.ts';
 import { grantCompilation, revokeCompilationGrant } from '../compilations/grants.ts';
 import type { CompilationEntryInput } from '../compilations/rules.ts';
+import { createDraft, draftConfigSchema } from '../drafts/drafts.ts';
+import { listCompilationDrafts } from '../drafts/list.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
 import { compilationEditBody, compilationsBody, publicBody, type PublicPageInput } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
+import { pageText } from './text.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
 
 /**
@@ -152,12 +155,13 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const draft = await loadCompilationDraft(c, actor, id);
     const compilation = await loadCompilation(c, actor, id);
-    const [releases, candidates] = await Promise.all([
+    const [releases, candidates, uploads] = await Promise.all([
       releaseSummaries(
         c,
         draft.entries.map((entry) => entry.releaseId),
       ),
       ownReleaseCandidates(c, compilation.owner.id),
+      listCompilationDrafts(c, id),
     ]);
     const notice = c.req.query('notice');
     const frame = await frameFor(c, actor);
@@ -170,9 +174,24 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
         draft,
         releases,
         candidates,
+        uploads,
+        draftStates: pageText(frame.locale).states,
         ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
       }),
     );
+  });
+
+  // A registration under the Compilation's owner that joins the Compilation once published.
+  pages.post('/compilations/:id/drafts', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const compilation = await loadCompilation(c, author.actor, id);
+    const form = await c.req.formData();
+    const title = text(form, 'title');
+    const config = parse(draftConfigSchema, title === undefined ? {} : { track: { title } });
+    const draft = await createDraft(c, author.actor, { publisherId: compilation.owner.id, compilationId: id, config });
+    return seeOther(c, `/drafts/${draft.id}`);
   });
 
   pages.post('/compilations/:id/draft', async (c) => {

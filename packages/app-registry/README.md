@@ -84,7 +84,7 @@ Compilations and subscriptions (specification sections 3.4, 3.5 and 7):
 
 Pages (specification sections 3.4 and 3.5):
 
-- `/compilations` lists the Account's Compilations and creates one. `/compilations/:id/edit` edits the details, adds the Publisher's own releases or any release by ID, orders and removes entries, publishes an Edition and takes the Compilation down.
+- `/compilations` lists the Account's Compilations and creates one. `/compilations/:id/edit` edits the details, adds the Publisher's own releases or any release by ID, orders and removes entries, publishes an Edition and takes the Compilation down. It also starts a registration for the Compilation (`POST /compilations/:id/drafts`, or `compilationId` in `POST /v1/drafts`) under the Compilation's owner, for a work whose author does not use the Registry, and lists those in progress. The draft page links back to the Compilation, and publishing adds the release to the end of the Compilation's draft entries when the Compilation may list it.
 - `/compilations/:slug`, `/artists/:slug`, `/organizations/:slug` and `/tracks/:id` are public pages: what the subject publishes now, its catalog URLs, and an "Add to Be-Music Play" link to `https://play…/library/add?type=…&id=…`. The link only opens the player's confirmation.
 - A published release's draft page lets its owners allow or stop every public Compilation listing it.
 
