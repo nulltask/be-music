@@ -66,25 +66,27 @@ export function tablesBody(locale: Locale, input: { publishers: MyPublishers; ta
     ${
       input.tables.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.name}</th>
-                <th>${shared.owner}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.tables.map(
-                (table) =>
-                  html`<tr>
-                    <td><a href=${`/tables/${table.id}/edit`}>${table.symbol} ${table.name}</a></td>
-                    <td>${table.owner.name}</td>
-                    <td><span class="badge" data-variant="secondary">${shared.states[table.state]}</span></td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.name}</th>
+                  <th>${shared.owner}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.tables.map(
+                  (table) =>
+                    html`<tr>
+                      <td><a href=${`/tables/${table.id}/edit`}>${table.symbol} ${table.name}</a></td>
+                      <td>${table.owner.name}</td>
+                      <td><span class="badge" data-variant="secondary">${shared.states[table.state]}</span></td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }`;
 }
 
@@ -121,11 +123,13 @@ export function tableEditBody(locale: Locale, input: TableEditInput): TemplateRe
       ${
         input.issues === undefined || input.issues.length === 0
           ? nothing
-          : html`<div class="text-destructive text-sm" role="alert">
-              <p>${t.issues}</p>
-              <ul class="list-disc pl-5">
-                ${input.issues.map((issue) => html`<li>${issue}</li>`)}
-              </ul>
+          : html`<div class="alert" data-variant="destructive" role="alert">
+              <h2>${t.issues}</h2>
+              <section>
+                <ul>
+                  ${input.issues.map((issue) => html`<li>${issue}</li>`)}
+                </ul>
+              </section>
             </div>`
       }
     </div>
@@ -222,29 +226,31 @@ ${tableTSV(draft.entries)}</textarea>
         ${
           input.revisions.length === 0
             ? nothing
-            : html`<table class="table">
-                <thead>
-                  <tr>
-                    <th>${t.revisions}</th>
-                    <th>${t.entries}</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${input.revisions.map(
-                    (item) =>
-                      html`<tr>
-                        <td>
-                          <a href=${`/v1/tables/${table.id}/revisions/${item.revision}/data.json`}
-                            >${t.revision(item.revision)}</a
-                          >
-                        </td>
-                        <td>${t.charts(item.entries)}</td>
-                        <td class="text-sm">${item.publishedAt.slice(0, 10)}</td>
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>`
+            : html`<div class="table-container">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>${t.revisions}</th>
+                      <th>${t.entries}</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${input.revisions.map(
+                      (item) =>
+                        html`<tr>
+                          <td>
+                            <a href=${`/v1/tables/${table.id}/revisions/${item.revision}/data.json`}
+                              >${t.revision(item.revision)}</a
+                            >
+                          </td>
+                          <td>${t.charts(item.entries)}</td>
+                          <td class="text-sm">${item.publishedAt.slice(0, 10)}</td>
+                        </tr>`,
+                    )}
+                  </tbody>
+                </table>
+              </div>`
         }`,
     )}`;
 }
@@ -278,31 +284,33 @@ export function tablePublicBody(
       const charts = input.entries.filter((entry) => entry.level === level);
       return html`<section class="grid gap-2" aria-label=${`${table.symbol}${level}`}>
         <h2 class="text-lg font-semibold">${table.symbol}${level}</h2>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>${t.title}</th>
-              <th>${t.artist}</th>
-              <th>${t.links}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${charts.map(
-              (entry) =>
-                html`<tr>
-                  <td>
-                    ${entry.title ?? entry.md5}
-                    ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
-                  </td>
-                  <td>${entry.artist ?? ''}</td>
-                  <td class="flex flex-wrap gap-2 text-sm">
-                    ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
-                    ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                  </td>
-                </tr>`,
-            )}
-          </tbody>
-        </table>
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>${t.title}</th>
+                <th>${t.artist}</th>
+                <th>${t.links}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${charts.map(
+                (entry) =>
+                  html`<tr>
+                    <td>
+                      ${entry.title ?? entry.md5}
+                      ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
+                    </td>
+                    <td>${entry.artist ?? ''}</td>
+                    <td class="flex flex-wrap gap-2 text-sm">
+                      ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
+                      ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
+                    </td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>`;
     })}`;
 }

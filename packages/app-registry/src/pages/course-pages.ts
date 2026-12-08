@@ -78,27 +78,29 @@ export function coursesBody(
     ${
       input.courses.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.name}</th>
-                <th>${t.kind}</th>
-                <th>${shared.owner}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.courses.map(
-                (course) =>
-                  html`<tr>
-                    <td><a href=${`/courses/${course.id}/edit`}>${course.name}</a></td>
-                    <td>${t.kinds[course.kind]}</td>
-                    <td>${course.owner.name}</td>
-                    <td><span class="badge" data-variant="secondary">${shared.states[course.state]}</span></td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.name}</th>
+                  <th>${t.kind}</th>
+                  <th>${shared.owner}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.courses.map(
+                  (course) =>
+                    html`<tr>
+                      <td><a href=${`/courses/${course.id}/edit`}>${course.name}</a></td>
+                      <td>${t.kinds[course.kind]}</td>
+                      <td>${course.owner.name}</td>
+                      <td><span class="badge" data-variant="secondary">${shared.states[course.state]}</span></td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }`;
 }
 
@@ -136,11 +138,13 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
       ${
         input.issues === undefined || input.issues.length === 0
           ? nothing
-          : html`<div class="text-destructive text-sm" role="alert">
-              <p>${t.issues}</p>
-              <ul class="list-disc pl-5">
-                ${input.issues.map((issue) => html`<li>${issue}</li>`)}
-              </ul>
+          : html`<div class="alert" data-variant="destructive" role="alert">
+              <h2>${t.issues}</h2>
+              <section>
+                <ul>
+                  ${input.issues.map((issue) => html`<li>${issue}</li>`)}
+                </ul>
+              </section>
             </div>`
       }
     </div>
@@ -188,6 +192,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
               (constraint) =>
                 html`<label class="flex items-center gap-1"
                   ><input
+                    class="input"
                     type="checkbox"
                     name="constraints"
                     value=${constraint}
@@ -273,27 +278,29 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
             </p>`
       }
     </div>
-    <table class="table">
-      <thead>
-        <tr>
-          <th>${t.stage}</th>
-          <th>${t.title}</th>
-          <th>${t.hashes}</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${revision.definition.stages.map(
-          (stage, index) =>
-            html`<tr>
-              <td>${index + 1}</td>
-              <td>${stage.title ?? ''}${stage.artist === undefined ? nothing : html` — ${stage.artist}`}</td>
-              <td class="text-xs">
-                ${stage.md5 === undefined ? nothing : html`<div><code>md5 ${stage.md5}</code></div>`}
-                ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
-                <div><code class="break-all">${stage.chartFingerprint}</code></div>
-              </td>
-            </tr>`,
-        )}
-      </tbody>
-    </table>`;
+    <div class="table-container">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>${t.stage}</th>
+            <th>${t.title}</th>
+            <th>${t.hashes}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${revision.definition.stages.map(
+            (stage, index) =>
+              html`<tr>
+                <td>${index + 1}</td>
+                <td>${stage.title ?? ''}${stage.artist === undefined ? nothing : html` — ${stage.artist}`}</td>
+                <td class="text-xs">
+                  ${stage.md5 === undefined ? nothing : html`<div><code>md5 ${stage.md5}</code></div>`}
+                  ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
+                  <div><code class="break-all">${stage.chartFingerprint}</code></div>
+                </td>
+              </tr>`,
+          )}
+        </tbody>
+      </table>
+    </div>`;
 }

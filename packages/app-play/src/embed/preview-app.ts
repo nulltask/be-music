@@ -1,5 +1,4 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
-import { ifDefined } from 'lit/directives/if-defined.js';
 // The embed's preview player: loads the `?track=` archive, lists its charts when it has several, and plays the one
 // picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared. `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart
@@ -35,6 +34,7 @@ import {
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
+import { progressTemplate } from '@be-music/service-web-theme/client';
 import { previewArtworkPath } from './artwork.ts';
 import { findEmbedChart } from './chart-match.ts';
 import { createPreviewSkin, type PreviewChrome, type PreviewChromeState } from './preview-skin.ts';
@@ -528,16 +528,21 @@ class LoadingProgress {
     this.show(playerText().embed.reading(current, total), current, total);
   }
 
-  /** An indeterminate bar while the total is unknown. */
+  /**
+   * Basecoat's progress bar. While the total is unknown the bar is indeterminate: a `progressbar` with no value whose
+   * span sweeps across the track (`.preview-loading-indeterminate`), as a native `<progress>` without a value does.
+   */
   private show(text: string, value: number, max: number): void {
+    const label = playerText().embed.loadingTrack;
     render(
       html`<p class="text-muted-foreground text-sm">${text}</p>
-        <progress
-          class="progress"
-          aria-label=${playerText().embed.loadingTrack}
-          max=${max > 0 ? max : 1}
-          value=${ifDefined(max > 0 ? Math.min(value, max) : undefined)}
-        ></progress>`,
+        ${
+          max > 0
+            ? progressTemplate({ value, max, label })
+            : html`<div class="progress" role="progressbar" aria-label=${label}>
+                <span class="preview-loading-indeterminate"></span>
+              </div>`
+        }`,
       this.element,
     );
   }

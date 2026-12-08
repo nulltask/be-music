@@ -1,5 +1,5 @@
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { JobView } from '../drafts/inventory.ts';
@@ -95,27 +95,29 @@ export function draftsBody(
     ${
       input.drafts.length === 0
         ? html`<p class="text-muted-foreground">${t.noDrafts}</p>`
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.title}</th>
-                <th>${t.publisher}</th>
-                <th>${t.state}</th>
-                <th>${t.updated}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.drafts.map(
-                (draft) =>
-                  html`<tr>
-                    <td><a href=${`/drafts/${draft.id}`}>${draft.title ?? t.untitled}</a></td>
-                    <td>${draft.publisher.displayName}</td>
-                    <td>${stateBadge(t, draft.state)}</td>
-                    <td>${formatDate(draft.updatedAt, locale)}</td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.title}</th>
+                  <th>${t.publisher}</th>
+                  <th>${t.state}</th>
+                  <th>${t.updated}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.drafts.map(
+                  (draft) =>
+                    html`<tr>
+                      <td><a href=${`/drafts/${draft.id}`}>${draft.title ?? t.untitled}</a></td>
+                      <td>${draft.publisher.displayName}</td>
+                      <td>${stateBadge(t, draft.state)}</td>
+                      <td>${formatDate(draft.updatedAt, locale)}</td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }`;
 }
 
@@ -207,7 +209,7 @@ function jobProgressView(t: PageText, job: JobView) {
           : nothing
       }
     </p>
-    ${counted ? html`<progress class="w-full" max=${progress.total} value=${progress.done}></progress>` : nothing}
+    ${counted ? progressTemplate({ value: progress.done, max: progress.total, label: t.jobStage[progress.stage] }) : nothing}
   </div>`;
 }
 
@@ -230,7 +232,9 @@ function scanStatus(t: PageText, input: DraftPageInput) {
       return html`<p class="text-sm" aria-live="polite">${t.scanning}</p>
         ${jobProgressView(t, job)} ${cancel}`;
     case 'failed':
-      return html`<p class="text-destructive text-sm">${t.scanFailed(lastError)}</p>
+      return html`<div class="alert" data-variant="destructive" role="alert">
+          <section>${t.scanFailed(lastError)}</section>
+        </div>
         ${retry}`;
     case 'cancelled':
       return html`<p class="text-sm">${t.scanCancelled}</p>
@@ -247,7 +251,7 @@ function reportBody(t: PageText, report: ScanReport) {
       report.charts.length === 0
         ? nothing
         : html`<h3 class="font-medium">${t.charts}</h3>
-            <div class="overflow-x-auto">
+            <div class="table-container">
               <table class="table">
                 <thead>
                   <tr>
@@ -339,9 +343,9 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView) {
       ${
         draft.rights.missingUses.length === 0
           ? nothing
-          : html`<p class="text-destructive text-sm">
-              ${t.missingUses} ${draft.rights.missingUses.map((use) => t.uses[use]).join(', ')}
-            </p>`
+          : html`<div class="alert" data-variant="destructive" role="alert">
+              <section>${t.missingUses} ${draft.rights.missingUses.map((use) => t.uses[use]).join(', ')}</section>
+            </div>`
       }
       <form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/rights`}>
         <input type="hidden" name="generation" value=${String(draft.generation)} />
@@ -397,7 +401,7 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
   const lastError = (job.progress as { lastError?: string }).lastError;
   const form = (action: 'cancel' | 'retry') =>
     html`<form method="post" action=${`/jobs/${job.id}/${action}`}>
-      <button class="btn" data-variant=${action === 'cancel' ? 'outline' : 'default'} data-size="sm" type="submit">
+      <button class="btn" data-variant=${action === 'cancel' ? 'outline' : nothing} data-size="sm" type="submit">
         ${action === 'cancel' ? t.prepare.cancel : t.prepare.retry}
       </button>
     </form>`;
@@ -409,7 +413,9 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
         </p>
         ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
     case 'failed':
-      return html`<p class="text-destructive text-sm">${t.prepare.failed(lastError)}</p>
+      return html`<div class="alert" data-variant="destructive" role="alert">
+          <section>${t.prepare.failed(lastError)}</section>
+        </div>
         ${form('retry')}`;
     case 'cancelled':
       return html`<p class="text-sm">${t.prepare.cancelled}</p>
@@ -430,7 +436,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
       ? html`<p class="text-muted-foreground text-sm">${scanned ? t.prepare.needsRights : t.prepare.needsScan}</p>`
       : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
           <input type="hidden" name="generation" value=${String(draft.generation)} />
-          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : 'default'} type="submit">
+          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
             ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
           </button>
         </form>`;

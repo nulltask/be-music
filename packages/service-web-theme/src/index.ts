@@ -37,3 +37,4 @@ export {
   type SkeletonLength,
   type SkeletonShape,
 } from './skeleton-model.ts';
+export { resolveProgress, type ProgressInput } from './progress-model.ts';

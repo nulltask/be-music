@@ -2,12 +2,11 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { resolveAccountIdentity, type ServiceAccountIdentity } from './account-model.ts';
 import type { Locale } from './locale.ts';
 
-/** The shared avatar style: square, cropped to cover, round, with a hairline ring that follows the circle. */
-const AVATAR_CLASS = 'bg-muted ring-foreground/10 inline-block aspect-square shrink-0 rounded-full object-cover ring-1';
-
 /**
- * A user's avatar, always a circle: the one avatar style every service and the player share. A non-square image is
- * cropped to the square (`object-cover`), never stretched. Upload and image fallback URLs belong to the application.
+ * A user's avatar, always a circle: Basecoat's `.avatar`, the one avatar style every service and the player share, with
+ * a hairline border that follows the circle. A non-square image is cropped to the square (`object-cover`), never
+ * stretched. `size` sets the box; a `className` size utility on the wrapper still wins. Upload and image fallback URLs
+ * belong to the application.
  */
 export function avatarTemplate(input: {
   src?: string;
@@ -17,15 +16,17 @@ export function avatarTemplate(input: {
 }): TemplateResult {
   return input.src === undefined
     ? html``
-    : html`<img
-        class=${`${AVATAR_CLASS}${input.className ? ` ${input.className}` : ''}`}
-        src=${input.src}
-        width=${input.size}
-        height=${input.size}
-        alt=${input.alt ?? ''}
-        loading="lazy"
-        decoding="async"
-      />`;
+    : html`<span
+        class=${`avatar bg-muted${input.className ? ` ${input.className}` : ''}`}
+        style=${`inline-size:${input.size}px;block-size:${input.size}px`}
+        ><img
+          src=${input.src}
+          width=${input.size}
+          height=${input.size}
+          alt=${input.alt ?? ''}
+          loading="lazy"
+          decoding="async"
+      /></span>`;
 }
 
 /** Compact header identity or an expanded account summary, sharing naming and anonymous-state presentation. */

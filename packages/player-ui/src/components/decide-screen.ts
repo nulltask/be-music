@@ -25,6 +25,7 @@ export class BeMusicDecideScreenElement extends FrameElement<BeMusicDOMDecideFra
   protected override render(): TemplateResult | typeof nothing {
     const f = this.frame;
     if (!f) return nothing;
+    const percent = Math.round(Math.min(1, Math.max(0, f.progress ?? 0)) * 1000) / 10;
     return html`<section class="screen" part="screen">
       <div class="center">
         <div class="heading" part="header">
@@ -34,7 +35,17 @@ export class BeMusicDecideScreenElement extends FrameElement<BeMusicDOMDecideFra
           </h1>
           <p class="muted">${f.chart.artist ?? ''}</p>
         </div>
-        <progress part="progress" max="1" .value=${f.progress ?? 0} aria-label="Chart loading"></progress>
+        <div
+          class="progress"
+          part="progress"
+          role="progressbar"
+          aria-label="Chart loading"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow=${percent}
+        >
+          <span style=${`width: ${percent}%`}></span>
+        </div>
         <div class="actions" part="actions">
           <button class="btn" ?disabled=${!f.inputReady} @click=${() => this.emit('continue-request', undefined)}>
             Start</button

@@ -77,12 +77,10 @@ test('avatars are always round, cropped squares with lazy decorative defaults an
   expect(decorative).toContain('src="/avatar?a=1&amp;b=2"');
   expect(decorative).toContain('width="24" height="24"');
   expect(decorative).toContain('alt="" loading="lazy" decoding="async"');
-  expect(decorative).toContain(
-    'class="bg-muted ring-foreground/10 inline-block aspect-square shrink-0 rounded-full object-cover ring-1"',
-  );
+  expect(decorative).toContain('<span class="avatar bg-muted" style="inline-size:24px;block-size:24px"><img');
   const preview = compact(avatarTemplate({ src: '/avatar', size: 96, className: 'size-24', alt: '"Your avatar"' }));
   expect(preview).toContain('alt="&quot;Your avatar&quot;"');
-  expect(preview).toContain('rounded-full object-cover ring-1 size-24"');
+  expect(preview).toContain('class="avatar bg-muted size-24"');
   expect(preview).not.toContain('rounded-lg');
 });
 

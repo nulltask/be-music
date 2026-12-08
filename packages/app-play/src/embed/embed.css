@@ -56,9 +56,27 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.preview-loading progress {
-  width: 100%;
-  accent-color: var(--primary);
+/* The bar sweeps while the download's total is unknown. */
+.preview-loading-indeterminate {
+  width: 40%;
+  animation: preview-loading-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes preview-loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-loading-indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
 }
 
 /* The pointer hides with the video controls while a play runs untouched. */
