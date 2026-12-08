@@ -169,8 +169,12 @@ describe('Accounts OIDC across unrelated domains', () => {
     expect(fallback.status).toBe(302);
     expect(fallback.headers.get('location')).toBe('/scores?mode=lr2');
     expect(fallback.headers.get('set-cookie')).not.toContain('__Host-be-music.session=');
+    // A navigation while the attempt runs tries too; only the failed attempt pauses the next ones.
     expect(
-      await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(start) } }), app),
+      (await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(start) } }), app))?.status,
+    ).toBe(302);
+    expect(
+      await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(fallback) } }), app),
     ).toBeNull();
     rejectedURL.searchParams.set('state', 'wrong-state');
     expect((await handleAuth(new Request(rejectedURL, { headers: { cookie: cookies(start) } }), app))?.status).toBe(
