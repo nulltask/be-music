@@ -40,9 +40,18 @@ export default defineConfig(({ mode }) => {
     instanceType: 'basic',
     maxInstances: 4,
   });
+  // The same image on a larger instance for BGA videos (section 5.3), which take minutes of a whole core and a disk
+  // that holds the source and the result. It reads and writes R2 through its Durable Object
+  // (src/convert/video-container.ts), so it has no network either.
+  const videoConverter = defineContainer({
+    name: `registry-video-converter${suffix}`,
+    image: { dockerfile: './container/Dockerfile' },
+    instanceType: 'standard-2',
+    maxInstances: 2,
+  });
   return {
     accountId: cloudflareAccountId(),
-    containers: [converter],
+    containers: [converter, videoConverter],
     worker: {
       name: workerName,
       compatibilityDate: '2026-10-01',
@@ -57,6 +66,7 @@ export default defineConfig(({ mode }) => {
       ...(placement ? { placement } : {}),
       exports: {
         ConverterContainer: exports.durableObject({ storage: 'sqlite', container: converter }),
+        VideoConverterContainer: exports.durableObject({ storage: 'sqlite', container: videoConverter }),
         // One instance per job run (src/jobs/workflow.ts); the job keeps its attempts in D1.
         JobWorkflow: exports.workflow({ name: `registry-jobs${suffix}` }),
         // Subscriptions for the Scoreboard, which signs players in on the player's origin (src/library/entrypoint.ts).
@@ -105,6 +115,7 @@ export default defineConfig(({ mode }) => {
         // The moderators' Account IDs (comma-separated), a secret like the session secret (README, "Setup").
         MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
+        VIDEO_CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'VideoConverterContainer' }),
         JOB_WORKFLOW: bindings.workflow({
           name: `registry-jobs${suffix}`,
           worker: workerName,

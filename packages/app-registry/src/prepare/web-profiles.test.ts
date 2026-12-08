@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { WEB_OPUS_RECIPE, WEB_PNG_RECIPE } from '../convert/recipes.ts';
+import { WEB_OPUS_RECIPE, WEB_PNG_RECIPE, WEB_VP9_RECIPE } from '../convert/recipes.ts';
 import { bmpText, wavText } from '../test-support/support.ts';
 import { PASSTHROUGH_RECIPE } from './manifest.ts';
 import { planWebProfiles, webRecipeFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
@@ -79,5 +79,33 @@ describe('planWebProfiles', () => {
     });
     const passthrough = planWebProfiles({ originalDownload: false }, { sounds, images: none });
     expect(passthrough[1]).toMatchObject({ id: 'native-web', conversion: PASSTHROUGH_RECIPE });
+  });
+
+  test('delivers the converted videos wherever a converted file is, with no capability of their own', () => {
+    const videos = new Map([[sha(3), file(13, 'video/webm')]]);
+    const all = planWebProfiles({ originalDownload: false }, { sounds, images }, videos);
+    expect(all.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
+    expect(all[0]!.capabilities).toEqual(['audio-opus']);
+    expect(all[0]!.conversion!.parameters).toMatchObject({ imageRecipe: 'web-png-1', videoRecipe: 'web-vp9-1' });
+    expect([...all[0]!.converted!.keys()]).toEqual([sha(1), sha(2), sha(3)]);
+    expect(all[1]!.conversion).toMatchObject({ recipeId: 'web-png-1', parameters: { videoRecipe: 'web-vp9-1' } });
+    expect([...all[1]!.converted!.keys()]).toEqual([sha(2), sha(3)]);
+
+    // Only videos converted: one profile names the video recipe, and the originals follow where they may be downloaded.
+    const only = planWebProfiles({ originalDownload: true }, undefined, videos);
+    expect(only.map((plan) => plan.id)).toEqual(['native-web', 'native-original']);
+    expect(only[0]!.conversion).toEqual({
+      recipeId: 'web-vp9-1',
+      toolchain: WEB_VP9_RECIPE.toolchain,
+      parameters: { codec: 'libvpx-vp9', crf: 32, speed: 5 },
+    });
+    expect(only[0]!.capabilities).toBeUndefined();
+    const withSounds = planWebProfiles({ originalDownload: true }, { sounds, images: none }, videos);
+    expect(withSounds.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-original']);
+    expect(withSounds[0]!.conversion!.parameters).toEqual({
+      codec: 'libopus',
+      bitrate: 128000,
+      videoRecipe: 'web-vp9-1',
+    });
   });
 });

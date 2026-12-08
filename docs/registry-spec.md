@@ -476,8 +476,8 @@ interface BMSPackageManifestV1 {
 
 `native-original` is offered only when allowed. The `native-web` profiles are optimized for browser playback. The Registry writes them in the order a player should try them, the smallest first and a profile without loss after it:
 
-- `native-web-opus`, when a sound was converted: the lossless sounds as Ogg Opus and the BMP images as PNG (§5.3.1). It requires `audio-opus`.
-- `native-web`, when the originals may not be downloaded, or when only images were converted: the original sounds, which every supported browser plays, and the images as PNG, which lose nothing. Without the `derivatives` right it passes every asset through (`passthrough-1`).
+- `native-web-opus`, when a sound was converted: the lossless sounds as Ogg Opus, the BMP images as PNG (§5.3.1) and the videos no browser plays as WebM (§5.3.2). It requires `audio-opus`.
+- `native-web`, when the originals may not be downloaded, or when no sound was converted: the original sounds, which every supported browser plays, the images as PNG, which lose nothing, and the videos as WebM. Without the `derivatives` right it passes every asset through (`passthrough-1`).
 - `native-original`, when the originals may be downloaded: every file as it was uploaded.
 
 A player takes the first optimized profile whose capabilities it has, else the first original one (`selectManifestProfile`). Be-Music Play decodes a short Ogg Opus sound with `decodeAudioData` to learn whether the browser has `audio-opus`; one that does not plays the next profile. Each profile bundles the files it delivers, converted or not.
@@ -559,14 +559,14 @@ Folder input is a file inventory with relative paths plus per-file uploads (smal
 
 ### 5.3 Media conversion
 
-| Target           | Initial policy (adjust after measuring)                                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native keysounds | The originals when allowed. When optimized, Ogg Opus (`web-opus-1`), followed by a profile of the original sounds for browsers that lack it (§5.3.1) |
-| Bemuse keysounds | Ogg Vorbis. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                                           |
-| Images           | PNG from a BMP without alpha (`web-png-1`), keeping every pixel; other images as they are. Check support on the real Bemuse                          |
-| Video            | H.264 / MP4 or VP8 / VP9 WebM. BGA is video only by default, keeping its timing. Not converted yet (§5.3.2)                                          |
-| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                      |
-| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                            |
+| Target           | Initial policy (adjust after measuring)                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native keysounds | The originals when allowed. When optimized, Ogg Opus (`web-opus-1`), followed by a profile of the original sounds for browsers that lack it (§5.3.1)          |
+| Bemuse keysounds | Ogg Vorbis. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                                                    |
+| Images           | PNG from a BMP without alpha (`web-png-1`), keeping every pixel; other images as they are. Check support on the real Bemuse                                   |
+| Video            | VP9 in WebM (`web-vp9-1`) from the formats no browser plays (MPEG-1/2, AVI, WMV), video only, every frame on its timestamp; MP4 and WebM as they are (§5.3.2) |
+| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                               |
+| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                                     |
 
 Never normalize audio files individually. Keep the keysounds' balance, leading silence, length, sample positions, bmson audio slicing, loops and so on. Measure with fixtures the drift codec delay / padding and resampling cause. When optimizing assets would lose fidelity, provide the original profile or a lossless fallback rather than forcing a conversion.
 
@@ -604,14 +604,64 @@ With the `derivatives` right, the prepare job converts the assets its charts use
 
 So the web profile is Opus only. A Vorbis profile would serve no browser: each one measured decodes Ogg Opus, and where Ogg does not decode at all (Safari before 18.4, by WebKit's release notes; not measured) neither codec plays, and the profile of original sounds does. The Bemuse export still uses Ogg Vorbis (`bemuse-ogg-1`), which Bemuse requires.
 
-#### 5.3.2 Video (not built yet)
+#### 5.3.2 Video
 
-A BGA video is not converted yet: every profile delivers it as it was uploaded. The proposed recipe is VP9 in WebM (`libvpx-vp9`, constant quality, no audio, `-fps_mode passthrough` so every frame keeps its timestamp), requiring `video-webm`, with the original as the fallback. H.264 would need libopenh264, the only H.264 encoder in the pinned LGPL build. Building it needs the following first:
+With the `derivatives` right, the prepare job also converts the BGA videos its charts use that no browser plays as they are.
 
-- **Transport.** The Worker passes a file to the Container over RPC, which carries at most 32 MiB (`MAX_CONVERSION_INPUT_BYTES`), and holds it in memory. A video has to stream from R2 into the Container and back.
-- **Instance size.** The converter runs on `basic` (1/4 vCPU, 1 GiB, 4 GB disk). Video needs a Container of its own on `standard-2` (1 vCPU, 6 GiB, 12 GB disk) or larger, and a longer limit than the 2 minutes of one FFmpeg run today.
-- **Time.** One thread of an Apple M5 converts 60 seconds of 640×480 30 fps MPEG-1 to VP9 in 21 seconds (`-cpu-used 4`) and to VP8 in 3 seconds. Assuming a Cloudflare vCPU is 3 to 5 times slower (not measured), a 2-minute BGA takes 2 to 4 minutes on one vCPU and 8 to 15 on `basic`.
-- **Cost.** At $0.000020 per vCPU-second, $0.0000025 per GiB-second of memory and $0.00000007 per GB-second of disk, a 4-minute run on `standard-2` costs about $0.009, before the amounts the Workers Paid plan includes.
+| Recipe      | Input                                                                  | Output      | Parameters                                                                                                 |
+| ----------- | ---------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `web-vp9-1` | MPEG-1/2 (`.mpg`, `.mpeg`, `.m1v`, `.m2v`), AVI and WMV; 1 GiB or less | VP9 in WebM | libvpx-vp9, `-crf 32 -b:v 0`, `-deadline good -cpu-used 5`, 4:2:0, the first video stream only, no scaling |
+
+- Every frame keeps its timestamp (`-fps_mode passthrough`), so a variable frame rate stays one and the BGA keeps its timing. No frame is added, dropped or resized, and the audio is left out.
+- An MP4, WebM, QuickTime or Matroska video stays as it is: a browser that plays its codec plays the file, and Be-Music Play transcodes the rest itself, as it does for a folder on disk.
+- `native-web-opus` and `native-web` deliver the converted video under the path the chart names (`bga.mpg`), with the media type `video/webm`. `native-original` delivers the upload.
+- The profiles require no capability for it. Be-Music Play reads a video's container from its first bytes, not from its path, and a browser that does not play WebM gets the file transcoded by the player's own FFmpeg, as it would the original (inferred; no such browser was measured).
+- A converted video is delivered even when it is larger than its source, since it is converted to be played. A video FFmpeg cannot convert, or does not finish in 45 minutes, stays as it is.
+- H.264 would play in the same browsers but needs libopenh264, the only H.264 encoder in the pinned LGPL build.
+
+A video is too large for RPC (32 MiB, `MAX_CONVERSION_INPUT_BYTES`) and takes longer than one call may wait, so it runs in a Container of its own, `registry-video-converter` on `standard-2` (1 vCPU, 6 GiB, 12 GB disk), driven by short calls that each move the conversion on (§5.4):
+
+```mermaid
+sequenceDiagram
+  participant J as Prepare job
+  participant D as Video Durable Object
+  participant C as Container
+  participant R as R2
+  J->>D: advance(source)
+  D->>R: read source
+  D->>C: write input, start FFmpeg detached
+  D-->>J: running
+  loop every 5 s
+    J->>D: advance(source)
+    D->>C: status
+    D-->>J: running
+  end
+  J->>D: advance(source)
+  D->>C: status, read output
+  D->>R: store blobs/<SHA-256>
+  D-->>J: done (SHA-256, size)
+  J->>R: store derived/web-vp9-1/<source SHA-256>
+```
+
+- The Durable Object streams the source from R2 into the Container and the result back, so a video never sits in a Worker's memory and the Container needs neither network nor credentials.
+- The conversion lives in a directory named by the recipe and the source's SHA-256, and a source always goes to the same instance. A prepare job that stopped and was claimed again therefore finds its conversion still running, and two drafts with the same video share one.
+- A Container that restarted has lost the conversion; the next call sends the source again. The job renews its lease while it waits.
+
+**Measured on 2026-12-08.** 17 BGA videos of BMS packages (6 MPEG-1 `.mpg`, 2 `.mpeg`, 1 `.m1v`, 5 WMV with MS-MPEG-4 v3, WMV2, WMV3 and VC-1, 3 AVI with MPEG-4 and raw video; 256×256 to 1280×720, 24 to 59.94 fps, 465 MiB in all) were converted whole with the recipe's arguments by FFmpeg 9.1 on one thread of an Apple M5. The pinned FFmpeg converted the first 10 seconds of each under emulation, without an error, and ran the detached start, status and read-back commands as the Container's user.
+
+| Measure                            | Result                                                                                                          |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Converted                          | 17 of 17; each output has as many frames as its source (1 to 9,973)                                             |
+| Timestamps                         | within 1 ms of the source's, the resolution of WebM (checked on 3 files, one of 29.97 fps)                      |
+| Size                               | 465 MiB to 185 MiB (40%); one 640×480 MPEG-1 grew from 24.1 to 26.2 MiB                                         |
+| Time, one thread of an Apple M5    | 0.1 to 1.6 times the video's length, 0.5 on average; 261 s for 166 s of 512×512 at 59.94 fps                    |
+| `-deadline realtime -cpu-used 8`   | 4 to 13 times faster, 28% larger in all; not used, since a video is converted once and downloaded by every play |
+| Playback from a blob (256×256 VP9) | Chrome 158, Firefox 161 and Safari 27.2 on macOS play it                                                        |
+| The same blob typed `video/mpeg`   | Chrome and Firefox play it; Safari reports a duration of 0 and shows no frame                                   |
+
+The last row is why the player reads the container from the bytes: a converted video keeps its `.mpg` path.
+
+**Not measured.** The speed of a Cloudflare vCPU: if it is 3 times slower than the M5 core, the 59.94 fps video takes 13 minutes and a typical 2-minute BGA 3. At $0.000020 per vCPU-second, $0.0000025 per GiB-second of memory and $0.00000007 per GB-second of disk, 3 minutes on `standard-2` cost about $0.006, before the amounts the Workers Paid plan includes. The Container's `exec` with a stream on standard input and the Durable Object's stream into R2 run only on Cloudflare; the tests cover the job and the commands, not that path. Safari on iOS was not measured either.
 
 The player owns loudness measurement. Before playing, it renders the AUTO play mix in an OfflineAudioContext, measures integrated loudness and true peak with its own BS.1770 meter (`runtime/loudness-meter.ts`, [ADR 0045](./adr/0045-own-loudness-meter.md)), and decides the gain from the −18 LUFS target, the true peak ceiling and the maximum boost ([Loudness normalization](./loudness-normalization.md)). The meter runs only in browsers, and FFmpeg's `ebur128` in the Container would not give the same values.
 
@@ -894,7 +944,7 @@ Edits advance the generation, so a stale job can never move a draft to READY or 
 - Follow the existing services: define each package's configuration in `cloudflare.config.ts` (`cf/config`) and deploy with `cf deploy` / `cf deploy --mode preview`. Derive hosts from `serviceHosts` (`scripts/cloudflare/env.ts`) and add `registry` to `SERVICE_NAMES`. Pin the account ID with `cloudflareAccountId()`.
 - Registry Worker (`registry` / `registry-preview`): D1 `DB`, R2 `STAGING` / `ARTIFACTS`, a Workflow binding, a Service Binding `ACCOUNTS` to Accounts (as the Scoreboard has, so the issuer is reached through the binding rather than the public network), `AUTH_ISSUER`, `PUBLIC_ORIGIN`, `OIDC_CLIENT_ID`, `API_AUDIENCE`, `USER_CONTENT_ORIGIN`, `SESSION_SECRET`. Compatibility flags are `nodejs_compat` and `global_fetch_strictly_public`, like the others. Place the Worker near D1 (`WORKER_PLACEMENT_REGION`).
 - Delivery Worker (the `USER_CONTENT_ORIGIN` host): D1 (to check publication state and release / blob relations), R2 `ARTIFACTS`, the Cache API. Disable the bucket's r2.dev and any direct public custom domain so nothing bypasses access control. It has neither Accounts cookies nor a Service Binding to Accounts; try sessions are checked with short-lived tokens the Registry issues.
-- Container: Linux amd64, an image pinned by digest, non-root, network and resource limits. It reads and writes R2 through an internal Worker with per-job scoped permissions. No public HTTP entry.
+- Containers: Linux amd64, an image pinned by digest, non-root, no network, no public HTTP entry. `registry-converter` (`basic`, up to 4 instances) converts sounds and images, whose bytes its Durable Object passes over RPC. `registry-video-converter` (`standard-2`, up to 2 instances) converts videos: its Durable Object (`VIDEO_CONVERTER`) streams the source from R2 into the Container and the result back, so the Container itself holds no credentials (§5.3.2).
 - The same two environments as the rest: production (from `main`) and preview (from `devel`), sharing no data. CI pins dependencies, compatibility dates, the Container image and the FFmpeg version. Provide D1 migrations, binding checks, smoke tests, staged deployment and rollback procedures.
 - Preview hosts sit behind Cloudflare Access ([Services and environments](./services.md) §2.1). The real Bemuse (`bemuse.ninja`) and beatoraja cannot get through Access for the tests on them (AC-09, AC-27, AC-35), so exempt only the paths below from Access. Only public data read by anonymous GET / HEAD is exempted; the author pages, updating APIs and try sessions stay behind Access. Preview holds only licensed test fixtures and sends `X-Robots-Tag: noindex`. Add this exception to [Services and environments](./services.md) §2.1.
   - the whole preview `USER_CONTENT_ORIGIN` host (files of published releases; the Delivery Worker checks their publication state)

@@ -12,6 +12,7 @@ import {
 import { attachBGAVideoStream } from './bga-stream/media-source.ts';
 import { canStreamBGAVideo, openBGAVideoStream, pickInputExtension } from './bga-stream/stream.ts';
 import { loadFFmpeg, withExclusiveFFmpeg } from './ffmpeg-instance.ts';
+import { videoMIMETypeOf } from './video-type.ts';
 
 const log = logger('bga-video');
 
@@ -159,7 +160,7 @@ export async function loadVideoTexture(
   }
   if (!transcoded) return undefined;
   // The transcoded payload is always MP4 / H.264 (whether it came out of libx264 or the WebCodecs encoder); pass an
-  // explicit name so `guessVideoMIMEType` picks `video/mp4` and the browser's H.264 decoder takes the fast path.
+  // explicit name so a payload without an `ftyp` box is still told as `video/mp4` and the browser's H.264 decoder takes the fast path.
   return tryLoadVideoTextureFromBlob(`${stripVideoExtension(path)}.transcoded.mp4`, videoBlobOf(transcoded));
 }
 
@@ -194,8 +195,8 @@ function isWebCodecsEncodeSupported(): boolean {
 }
 
 async function tryLoadVideoTextureFromBlob(path: string, file: Blob): Promise<VideoTextureHandle | undefined> {
-  // A slice of the whole blob shares its data (a `File` stays on disk) and carries the MIME type guessed from the path.
-  const blob = file.slice(0, file.size, guessVideoMIMEType(path));
+  // A slice of the whole blob shares its data (a `File` stays on disk) and carries the type of what the file holds.
+  const blob = file.slice(0, file.size, await videoMIMETypeOf(path, file));
   const objectURL = URL.createObjectURL(blob);
   const video = createBGAVideoElement();
   video.src = objectURL;
@@ -870,19 +871,6 @@ function waitForVideoFrameData(video: HTMLVideoElement, timeoutMs: number): Prom
     video.addEventListener('loadeddata', onLoaded);
     video.addEventListener('error', onError);
   });
-}
-
-function guessVideoMIMEType(path: string): string {
-  const lower = path.toLowerCase();
-  if (lower.endsWith('.mp4') || lower.endsWith('.m4v')) return 'video/mp4';
-  if (lower.endsWith('.webm')) return 'video/webm';
-  if (lower.endsWith('.ogv') || lower.endsWith('.ogg')) return 'video/ogg';
-  if (lower.endsWith('.mov')) return 'video/quicktime';
-  // Older BMS archives sometimes ship `.mpg` / `.mpeg` / `.avi` / `.wmv` — modern browsers won't decode those so the
-  // video element will fire `error` and `loadVideoTexture` returns `undefined`. We still tag a sensible MIME
-  // type so the rare browser-supported codec works.
-  if (lower.endsWith('.mpg') || lower.endsWith('.mpeg')) return 'video/mpeg';
-  return 'video/mp4';
 }
 
 /** RGBA8 pixels produced by a registered {@link ImageDecoder}. */

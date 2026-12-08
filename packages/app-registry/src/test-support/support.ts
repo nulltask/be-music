@@ -47,6 +47,8 @@ export function createTestRegistry(env: Env) {
     background: [] as (() => Promise<unknown>)[],
     /** Every conversion the fake Container ran: recipe, input extension and input text. */
     conversions: [] as { recipeId: string; inputExtension: string; input: string }[],
+    /** Every call to the fake video Container: recipe, input extension, source and what it answered. */
+    videoCalls: [] as { recipeId: string; inputExtension: string; sourceSha256: string; state: string }[],
   };
   const app = createApp({
     now: () => (state.clock += 1000),
@@ -69,6 +71,30 @@ export function createTestRegistry(env: Env) {
         if (input.includes('corrupt')) throw new Error('ffmpeg exited with 183: Invalid data found');
         const output = recipeId.startsWith('web-') ? `${recipeId}:${sha256Hex(input).slice(0, 8)}` : `OggS:${input}`;
         return new TextEncoder().encode(output);
+      },
+    },
+    // A video Container that needs two calls a video, as a real one needs many: the first starts the conversion, the
+    // second stores the result under the given prefix. A source that says `corrupt` fails as FFmpeg does.
+    videoConverter: {
+      pollMs: 0,
+      advance: async ({ recipeId, inputExtension, sourceSha256, sourceKey, outputKeyPrefix }) => {
+        const record = (answer: { state: string }) =>
+          state.videoCalls.push({ recipeId, inputExtension, sourceSha256, state: answer.state });
+        const started = state.videoCalls.some(
+          (call) => call.recipeId === recipeId && call.sourceSha256 === sourceSha256,
+        );
+        const running = { state: 'running' as const };
+        if (!started) return (record(running), running);
+        const input = await (await env.ARTIFACTS!.get(sourceKey))!.text();
+        if (input.includes('corrupt')) {
+          const failed = { state: 'failed' as const, reason: 'ffmpeg exited with 183: Invalid data found' };
+          return (record(failed), failed);
+        }
+        const output = `${recipeId}:${sha256Hex(input).slice(0, 8)}`;
+        const sha256 = sha256Hex(output);
+        await env.ARTIFACTS!.put(`${outputKeyPrefix}${sha256}`, output);
+        const done = { state: 'done' as const, sha256, size: output.length };
+        return (record(done), done);
       },
     },
     // Work after the response waits for `runBackground`, so a test sees the state before it and then after it.
