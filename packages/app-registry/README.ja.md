@@ -22,6 +22,7 @@ draft とアップロードです（仕様の §5.1 と §8）。
 - `POST /v1/drafts`、`GET` / `PATCH /v1/drafts/:id`: そのアカウントが作者として使える Publisher（自分の Artist、または任意のロールで所属する Organization）の下の draft。曲の名前と権利を設定します。`PATCH` には draft の ETag（generation）を `If-Match` で送る必要があり、generation を 1 つ進めます。
 - `POST /v1/drafts/:id/uploads`、`GET /v1/drafts/:id/uploads`、`GET /v1/uploads/:id`: ファイルのパスごとに 1 つの R2 multipart upload。R2 のキーはサーバーが決めます。同じパスで送り直したファイルは前のファイルを置き換えます。大文字小文字や正規化だけが違うパスは拒否します。draft に入るのは最大 10,000 ファイル、合計 2 GiB で、1 ファイルは最大 512 MiB です。
 - `PUT /v1/uploads/:id/parts/:number`、`POST /v1/uploads/:id/complete`、`DELETE /v1/uploads/:id`: part はちょうど 16 MiB（最後だけ短い）で、順不同で送れ、失われたら送り直せます。アップロードは受け取った part の一覧を返すので、中断したアップロードは残りだけを送ります。期限は 24 時間です。完了時には、すべての part と保存されたサイズを確かめます。
+- `POST /v1/drafts/:id/upload-bundles`: 小さいファイルを 1 回のリクエストでまとめて送ります。本文は無圧縮で格納したエントリの ZIP で、ファイルの合計は 16 MiB まで、エントリは 500 個までです。各ファイルはそれぞれ完了したアップロードになり、同じパスの以前のファイルを置き換えます。下書きの容量制限には、バンドル全体が収まるときだけ受け入れます。
 - `POST /v1/drafts/:id/inventory/commit`（`If-Match` 付き）は、その generation のファイルを確定して scan ジョブを登録します。`GET /v1/jobs/:id` でジョブを確認できます。
 
 - `POST` / `GET /v1/drafts/:id/rights-declarations`: アップロードした人の権利宣言（仕様の §10.1）。立場（作者、権利者から許諾を得た配布者、差分譜面の作者）と、許可する用途それぞれ、差分なら本体パッケージの URL を受け取ります。Registry は規約のバージョン、アカウント、Publisher、日時を記録します。今の規約（`TERMS_VERSION`）と違うバージョンでの宣言は拒否します。draft は最新の宣言と、権利設定で有効にしたのに宣言されていない用途を返します。
