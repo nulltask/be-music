@@ -88,4 +88,43 @@ describe('Course pages', () => {
     expect(publicPage).toContain(`/v1/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
   });
+
+  test('saving another kind drops the lane options a dan certification started with', async () => {
+    const draft = await steps.readyDraft('course-kind', { rights: WEB_ONLY, config: { track: { title: 'K' } } });
+    const created = await post('/courses', 'course-kind', {
+      ownerPublisherId: draft.publisherId,
+      slug: 'kind-switch',
+      name: 'Kind Switch',
+      kind: 'grade',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const constraintsOf = async () =>
+      (
+        (await (await registry.request(`/v1/courses/${id}/draft`, { as: 'course-kind' })).json()) as {
+          definition: { constraints: string[] };
+        }
+      ).definition.constraints;
+    expect(await constraintsOf()).toEqual(['grade', 'gauge_lr2']);
+
+    const page = await (await registry.request(edit, { as: 'course-kind' })).text();
+    const form = new URLSearchParams({
+      generation: generationOn(page),
+      name: 'Kind Switch',
+      kind: 'expert',
+      visibility: 'public',
+      stages: '',
+      trophies: '',
+    });
+    form.append('constraints', 'grade');
+    form.append('constraints', 'gauge_lr2');
+    await post(`/courses/${id}/draft`, 'course-kind', form);
+    expect(await constraintsOf()).toEqual(['gauge_lr2']);
+
+    form.set('generation', String(Number(form.get('generation')) + 1));
+    form.set('kind', 'grade');
+    form.delete('constraints');
+    await post(`/courses/${id}/draft`, 'course-kind', form);
+    expect(await constraintsOf()).toEqual(['grade']);
+  });
 });

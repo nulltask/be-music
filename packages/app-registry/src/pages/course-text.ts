@@ -20,7 +20,7 @@ const TEXT = {
       'One stage per line: its MD5 or SHA-256 (or both), then its title. LR2 reads MD5 only; a chart is found by hash in the Registry or the Scoreboard when the Course is published.',
     constraints: 'Constraints',
     constraintsLead:
-      'A dan certification needs a lane option (grade, grade_mirror or grade_random); only one per group counts.',
+      'A dan certification needs a lane option (grade, grade_mirror or grade_random); only one per group counts. Saving with another kind drops the lane options, and saving a dan certification without one adds grade.',
     trophies: 'Trophies',
     trophiesLead: 'One per line: name, then the highest miss rate and the lowest score rate in percent (Gold 5 80).',
     keyMode: 'Keys',
@@ -54,7 +54,7 @@ const TEXT = {
       '1 行に 1 ステージずつ、MD5 か SHA-256（両方でも可）、続けてタイトルを書きます。LR2 は MD5 しか読みません。譜面は公開するときに、Registry か Scoreboard からハッシュで探します。',
     constraints: '制約',
     constraintsLead:
-      '段位認定にはレーンオプション（grade、grade_mirror、grade_random）が必要です。同じグループの制約は 1 つしか効きません。',
+      '段位認定にはレーンオプション（grade、grade_mirror、grade_random）が必要です。同じグループの制約は 1 つしか効きません。段位認定以外の種類で保存するとレーンオプションは外れ、段位認定にレーンオプションがなければ grade を付けて保存します。',
     trophies: 'トロフィー',
     trophiesLead: '1 行に 1 つずつ、名前、最大ミス率、最低スコア率（%）の順に書きます（例: Gold 5 80）。',
     keyMode: 'キー数',

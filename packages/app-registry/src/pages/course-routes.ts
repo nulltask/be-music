@@ -12,6 +12,7 @@ import {
   updateCourseDraft,
   yankCourse,
 } from '../courses/courses.ts';
+import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
@@ -35,7 +36,7 @@ async function editPage(
 /** The draft fields of the edit form, as the API's draft patch. */
 function draftPatch(form: FormData) {
   const keyMode = text(form, 'keyMode');
-  return parse(courseDraftPatchSchema, {
+  const patch = parse(courseDraftPatchSchema, {
     name: text(form, 'name') ?? '',
     kind: text(form, 'kind') ?? '',
     visibility: text(form, 'visibility') ?? '',
@@ -44,6 +45,10 @@ function draftPatch(form: FormData) {
     trophies: parseTrophyLines(text(form, 'trophies') ?? ''),
     ...(keyMode === undefined ? {} : { keyMode: Number(keyMode) }),
   });
+  if (patch.kind !== undefined && patch.constraints !== undefined) {
+    patch.constraints = constraintsForKind(patch.kind, patch.constraints);
+  }
+  return patch;
 }
 
 /** Runs a form's change and returns to the Course; one that changed meanwhile says so instead of failing. */
