@@ -5,6 +5,8 @@ import {
   createDrawnRandomMixEntry,
   createRandomMixCandidate,
   createRandomMixChart,
+  isAddedCourse,
+  resolveAddedCourseFolders,
   resolveCourseMakerFolders,
   type CourseMakerChange,
 } from './course-maker.ts';
@@ -202,6 +204,39 @@ describe('resolveCourseMakerFolders', () => {
       [false],
     ]);
     expect(folders[1]!.courses![1]).toMatchObject({ definition: { kind: 'nonstop', name: 'RANDOM MIX' } });
+  });
+});
+
+describe('resolveAddedCourseFolders', () => {
+  test('lists added courses by kind apart from the courses made here', async () => {
+    const courses = maker();
+    courses.start('expert');
+    await courses.append(SEVEN[0]!);
+    courses.finish();
+    const added = {
+      name: 'Registry Dan',
+      kind: 'grade' as const,
+      stages: [{ md5: MD5.get(SEVEN[0]!.id)!, title: 'A' }],
+      constraints: [],
+      trophies: [],
+      release: true,
+      source: { format: 'beatoraja-json' as const },
+    };
+    expect(courses.addCourse(added)).toBe(added);
+    expect(isAddedCourse(added)).toBe(true);
+    expect(courses.courses.filter(isAddedCourse)).toEqual([added]);
+    const lookup = createChartHashLookup(SEVEN.map((entry) => ({ chart: entry, md5: MD5.get(entry.id)! })));
+    const mine = resolveCourseMakerFolders(courses.courses, lookup);
+    expect(
+      mine.map((folder) => folder.courses!.filter((entry) => !entry.newCourse && !entry.randomMix).length),
+    ).toEqual([1, 0, 0]);
+    const folders = resolveAddedCourseFolders(courses.courses, lookup, {
+      expert: 'Course',
+      grade: 'Dan',
+      nonstop: 'Non Stop',
+    });
+    expect(folders.map((folder) => folder.label)).toEqual(['Dan']);
+    expect(folders[0]!.courses).toMatchObject([{ id: 'added:grade#0', editable: true, playable: true }]);
   });
 });
 

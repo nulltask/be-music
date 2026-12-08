@@ -688,6 +688,16 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.resolveCourseMakerFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP);
     },
   });
+  define('player-browser.resolveAddedCourseFolders', {
+    run: () => {
+      playerBrowserAPI.resolveAddedCourseFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP, { grade: 'Dan' });
+    },
+  });
+  define('player-browser.isAddedCourse', {
+    run: () => {
+      playerBrowserAPI.isAddedCourse(BENCH_COURSE_DEFINITION);
+    },
+  });
   define('player-browser.findBeatorajaThemeBGM', {
     run: async () => {
       await playerBrowserAPI.findBeatorajaThemeBGM(BENCH_BEATORAJA_THEME_BUNDLE);
