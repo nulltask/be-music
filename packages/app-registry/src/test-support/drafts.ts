@@ -15,7 +15,13 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
   /** A scanned draft of `as` under its Artist, uploaded from `files`; optionally an update of `distributionId`. */
   async function scannedDraft(
     as: string,
-    options: { rights?: TestUses; files?: Record<string, string>; distributionId?: string; config?: object } = {},
+    options: {
+      rights?: TestUses;
+      files?: Record<string, string>;
+      distributionId?: string;
+      compilationId?: string;
+      config?: object;
+    } = {},
   ) {
     const publisherId = await registry.artistOf(as);
     const files = options.files ?? { 'song/a.bms': TEST_CHART, 'song/kick.wav': 'RIFF' };
@@ -26,6 +32,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       json: {
         publisherId,
         ...(options.distributionId === undefined ? {} : { distributionId: options.distributionId }),
+        ...(options.compilationId === undefined ? {} : { compilationId: options.compilationId }),
         config: { rights: options.rights ?? WEB_ONLY, ...options.config },
       },
     });

@@ -6,6 +6,7 @@ import {
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -296,6 +297,7 @@ export async function publishDraft(
     DB.prepare(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
+    ...joinCompilationStatements(c, actor, draftId, releaseId),
     outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
@@ -314,6 +316,43 @@ export async function publishDraft(
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (row === undefined) throw generationMismatch();
   return releaseView(c, row);
+}
+
+/**
+ * The statements that add a new Release to the end of the draft of the Compilation its draft was started from (section
+ * 3.4), for the batch that publishes it. The entry is added only if the Release exists, the Compilation is not taken
+ * down and has room, and its draft may list the Release as the edit page would: a private Release, or an unlisted one
+ * in a public Compilation, stays out. The Compilation's draft generation advances only when the entry was added.
+ */
+function joinCompilationStatements(c: AppContext, actor: Actor, draftId: string, releaseId: string) {
+  const DB = c.env.DB;
+  const now = c.get('deps').now();
+  const allowed = entryAllowed({
+    release: 'r',
+    compilationId: 'cd.compilation_id',
+    visibility: `json_extract(cd.metadata_json, '$.visibility')`,
+    ownerPublisherId: 'co.owner_publisher_id',
+  });
+  return [
+    DB.prepare(
+      `insert or ignore into compilation_draft_entries (compilation_id, position, release_id, selected_chart_ids_json)
+       select cd.compilation_id, coalesce((select max(position) + 1 from compilation_draft_entries e
+           where e.compilation_id = cd.compilation_id), 0), r.id, null
+       from drafts d join compilations co on co.id = d.compilation_id
+         join compilation_drafts cd on cd.compilation_id = co.id join releases r on r.id = ?2
+       where d.id = ?1 and co.state <> 'yanked' and ${allowed}
+         and (select count(*) from compilation_draft_entries e where e.compilation_id = cd.compilation_id) < ?3`,
+    ).bind(draftId, releaseId, MAX_COMPILATION_ENTRIES),
+    DB.prepare(
+      `update compilation_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
+       where compilation_id = (select compilation_id from drafts where id = ?1) and changes() > 0`,
+    ).bind(draftId, actor.sub, now),
+    DB.prepare(
+      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+       select ?2, ?3, co.owner_publisher_id, 'compilation.draft.update', co.id, ?4, ?5, ?6
+       from drafts d join compilations co on co.id = d.compilation_id where d.id = ?1 and changes() > 0`,
+    ).bind(draftId, newId(c), actor.sub, c.get('requestId'), now, JSON.stringify({ addedReleaseId: releaseId })),
+  ];
 }
 
 /** An outbox event, written only if the Release exists (the guard of the batch it runs in). */

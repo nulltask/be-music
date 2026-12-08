@@ -502,6 +502,14 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
       </p>
       ${
+        draft.compilation === null
+          ? nothing
+          : html`<p class="text-sm" data-compilation>
+              ${t.forCompilation}
+              <a href=${`/compilations/${draft.compilation.id}/edit`}>${draft.compilation.title}</a>
+            </p>`
+      }
+      ${
         input.notice === undefined
           ? nothing
           : html`<p class=${input.notice === 'stale' ? 'text-destructive text-sm' : 'text-sm'} role="status">

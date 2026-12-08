@@ -6,10 +6,15 @@ import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
 import { organizationSlugSchema } from '../publishers/organizations.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import { releaseManifestURL } from '../releases/publish.ts';
-import { compilationSearchText, editionDigest, entryAllowed, type CompilationEntryInput } from './rules.ts';
+import {
+  compilationSearchText,
+  editionDigest,
+  entryAllowed,
+  MAX_COMPILATION_ENTRIES,
+  type CompilationEntryInput,
+} from './rules.ts';
 
-/** The most entries a Compilation holds: one catalog's worth (registry-schema `REGISTRY_LIMITS.catalogEntries`). */
-export const MAX_COMPILATION_ENTRIES = 1000;
+export { MAX_COMPILATION_ENTRIES } from './rules.ts';
 
 const titleSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200));
 const descriptionSchema = v.pipe(v.string(), v.trim(), v.maxLength(2000));

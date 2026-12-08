@@ -3,6 +3,7 @@ import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
 import type { ReleaseSummary } from '../compilations/listing.ts';
+import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 
@@ -104,6 +105,10 @@ export interface CompilationEditInput {
   draft: CompilationDraftView;
   releases: Map<string, ReleaseSummary>;
   candidates: ReleaseSummary[];
+  /** Registrations started from the Compilation and not yet published. */
+  uploads: CompilationDraftSummary[];
+  /** The draft states, in the page's language. */
+  draftStates: Record<CompilationDraftSummary['state'], string>;
   notice?: 'saved' | 'stale';
 }
 
@@ -183,6 +188,43 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
   );
 }
 
+/** Registering a BMS for the Compilation, and the registrations started from it (section 3.4). */
+function uploadsSection(t: CompilationText, input: CompilationEditInput) {
+  const { compilation } = input;
+  return card(
+    'uploads',
+    t.uploads,
+    html`<p class="text-muted-foreground text-sm">${t.uploadsLead}</p>
+      ${
+        input.uploads.length === 0
+          ? html`<p class="text-sm">${t.noUploads}</p>`
+          : html`<ul class="grid gap-1 text-sm">
+              ${input.uploads.map(
+                (upload) =>
+                  html`<li class="flex flex-wrap items-center gap-2">
+                    <a href=${`/drafts/${upload.id}`}>${upload.title ?? t.untitled}</a>
+                    <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
+                  </li>`,
+              )}
+            </ul>`
+      }
+      ${
+        compilation.state === 'yanked'
+          ? nothing
+          : html`<form
+              class="flex flex-wrap items-end gap-2"
+              method="post"
+              action=${`/compilations/${compilation.id}/drafts`}
+            >
+              <label class="grid gap-1 text-sm"
+                >${t.trackTitle} <input class="input" name="title" maxlength="200" autocomplete="off"
+              /></label>
+              <button class="btn" type="submit">${t.startUpload}</button>
+            </form>`
+      }`,
+  );
+}
+
 /** Editing a Compilation: its details, ordered entries, and publishing or taking it down (section 3.4). */
 export function compilationEditBody(locale: Locale, input: CompilationEditInput): TemplateResult {
   const t = compilationText(locale);
@@ -224,7 +266,7 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
         <p><button class="btn" type="submit">${t.save}</button></p>
       </form>`,
     )}
-    ${entriesSection(t, input)}
+    ${entriesSection(t, input)} ${uploadsSection(t, input)}
     ${card(
       'publish',
       t.publish,

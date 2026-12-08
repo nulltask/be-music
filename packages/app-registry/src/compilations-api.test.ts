@@ -35,9 +35,11 @@ async function published(
     rights?: typeof WEB_ONLY;
     files?: Record<string, string>;
     distributionId?: string;
+    compilationId?: string;
   } = {},
 ) {
   const draft = await steps.readyDraft(as, {
+    ...(options.compilationId === undefined ? {} : { compilationId: options.compilationId }),
     rights: options.rights ?? WEB_ONLY,
     config: { track: { title, artist: as } },
     ...(options.files === undefined ? {} : { files: options.files }),
@@ -252,6 +254,39 @@ describe('Compilations', () => {
     const bemuse = await json(await registry.request(`/bemuse/compilations/${compilation.id}/index.json`));
     expect(bemuse.songs).toHaveLength(1);
     expect(bemuse.songs[0].charts.map((entry: { md5: string }) => entry.md5)).toEqual([chart.md5]);
+  });
+});
+
+describe('registering for a Compilation', () => {
+  test('a draft started from a Compilation joins its draft once published', async () => {
+    const compilation = await createCompilation('reg-org', 'reg-pack', { visibility: 'public' });
+    const read = async () =>
+      json(await registry.request(`/v1/compilations/${compilation.id}/draft`, { as: 'reg-org' }));
+    const before = await read();
+
+    const first = await published('reg-org', 'Joined One', { compilationId: compilation.id });
+    const second = await published('reg-org', 'Joined Two', { compilationId: compilation.id });
+    // A private Release is in no Compilation, and an unlisted one stays out of a public Compilation.
+    await published('reg-org', 'Private', { compilationId: compilation.id, visibility: 'private' });
+    await published('reg-org', 'Unlisted', { compilationId: compilation.id, visibility: 'unlisted' });
+    const after = await read();
+    expect(after.entries.map((entry: { releaseId: string }) => entry.releaseId)).toEqual([first.id, second.id]);
+    expect(after.generation).toBe(before.generation + 2);
+
+    const started = await steps.scannedDraft('reg-org', { compilationId: compilation.id });
+    const draft = await json(await registry.request(`/v1/drafts/${started.id}`, { as: 'reg-org' }));
+    expect(draft.compilation).toEqual({ id: compilation.id, slug: 'reg-pack', title: 'reg-pack title' });
+  });
+
+  test("a draft cannot join another Publisher's Compilation", async () => {
+    const compilation = await createCompilation('reg-owner', 'reg-other');
+    const response = await registry.request('/v1/drafts', {
+      method: 'POST',
+      as: 'reg-stranger',
+      key: key(),
+      json: { publisherId: await registry.artistOf('reg-stranger'), compilationId: compilation.id },
+    });
+    expect(response.status).toBe(404);
   });
 });
 

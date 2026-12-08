@@ -134,6 +134,7 @@ const TEXT = {
       pause: 'Pause intake',
       resume: 'Resume intake',
     },
+    forCompilation: 'Joins this Compilation once published:',
     saved: 'Saved.',
     stale: 'The registration changed since you opened it. Check it and try again.',
     states: {
@@ -287,6 +288,7 @@ const TEXT = {
       pause: '受け付けを止める',
       resume: '受け付けを再開する',
     },
+    forCompilation: '公開すると次の Compilation に加わります：',
     saved: '保存しました。',
     stale: 'ページを開いたあとに登録が変わりました。内容を確かめて、もう一度試してください。',
     states: {

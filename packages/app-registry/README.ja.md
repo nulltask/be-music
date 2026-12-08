@@ -84,7 +84,7 @@ Compilation と購読です（仕様の §3.4、§3.5、§7）。
 
 ページです（仕様の §3.4、§3.5）。
 
-- `/compilations` は、アカウントの Compilation の一覧と作成です。`/compilations/:id/edit` では、基本情報の編集、Publisher 自身の release や ID を指定した release の追加、エントリーの並べ替えと削除、Edition の公開、Compilation の取り下げができます。
+- `/compilations` は、アカウントの Compilation の一覧と作成です。`/compilations/:id/edit` では、基本情報の編集、Publisher 自身の release や ID を指定した release の追加、エントリーの並べ替えと削除、Edition の公開、Compilation の取り下げができます。作品の作者が Registry を使っていないときのために、Compilation の所有者の名義でその Compilation 向けの登録を始められます（`POST /compilations/:id/drafts`、または `POST /v1/drafts` の `compilationId`）。進行中の登録はこのページに並びます。登録の下書きのページからは Compilation に戻れ、公開した release は、Compilation が収録できるものならエントリーの末尾に加わります。
 - `/compilations/:slug`、`/artists/:slug`、`/organizations/:slug`、`/tracks/:id` は公開ページです。いま公開しているもの、カタログの URL、`https://play…/library/add?type=…&id=…` への「Be-Music Play に追加」リンクを表示します。リンクはプレイヤーの確認画面を開くだけです。
 - 公開済みの release の draft ページでは、所有者がすべての公開 Compilation への掲載を許可したり、やめたりできます。
 
