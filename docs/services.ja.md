@@ -117,6 +117,9 @@ flowchart LR
   オリジンから読みますが、クロスオリジンの `fetch` は Access のセッションを運ばないためです。Registry のページと
   Accounts へのサインインは Access の下に残ります。API は本番と同じようにリクエストごとに認可し、プレビューリンクは
   期限つきの署名トークンです。
+- **Scoreboard の要約も公開のまま**: `scoreboard.preview.be-music.app/api/v0/me/summary` には、同じ Bypass の
+  ポリシーを持つ Access アプリケーションを置きます。ダッシュボードのページが自分のオリジンからこれを読むためです。
+  要約は Scoreboard のセッションにだけ応答し、Scoreboard のページと Accounts へのサインインは Access の下に残ります。
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
