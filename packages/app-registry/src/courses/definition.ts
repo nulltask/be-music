@@ -103,6 +103,19 @@ export function emptyCourseDraft(
   };
 }
 
+const GRADE_CONSTRAINTS: readonly CourseConstraint[] = ['grade', 'grade_mirror', 'grade_random'];
+
+/**
+ * Constraints that agree with the kind, as the edit form saves them: a course other than a dan certification drops
+ * its lane options, and a dan certification without one takes `grade`. The kind is the form's own choice; the lane
+ * options only follow it, so switching a dan certification to EXPERT does not leave a constraint that blocks publishing.
+ */
+export function constraintsForKind(kind: CourseKindName, constraints: readonly CourseConstraint[]): CourseConstraint[] {
+  if (kind !== 'grade') return constraints.filter((constraint) => !GRADE_CONSTRAINTS.includes(constraint));
+  if (isClassCourseConstraints(constraints)) return [...constraints];
+  return ['grade', ...constraints];
+}
+
 /**
  * The draft as it is kept: constraints normalised as beatoraja keeps them (one per group, first wins), and
  * connections only for a NONSTOP course, at most one per seam.
