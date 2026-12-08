@@ -282,6 +282,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | ---------------- | -------------------------------------------- |
 | `GET` / `PATCH`  | `/me`                                        |
 | `PUT` / `DELETE` | `/me/avatar`                                 |
+| `GET`            | `/me/summary`                                |
 | `POST`           | `/scores`                                    |
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
@@ -296,7 +297,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
 
-`v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. `cloudflare.config.ts` defines the configured limit.
+`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. `cloudflare.config.ts` defines the configured limit.
 
 ## 9. Rivals, targets and ghosts
 

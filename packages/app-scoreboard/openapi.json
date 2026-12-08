@@ -283,6 +283,130 @@
         }
       }
     },
+    "/me/summary": {
+      "get": {
+        "operationId": "getMeSummary",
+        "tags": [
+          "Account"
+        ],
+        "summary": "My totals",
+        "description": "Totals for the signed-in Accounts account, for the Dashboard. Answers the Accounts issuer’s origin with CORS and credentials.",
+        "responses": {
+          "200": {
+            "description": "My totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accountId": {
+                      "type": "string",
+                      "description": "The Accounts `sub` the summary belongs to."
+                    },
+                    "handle": {
+                      "type": "string"
+                    },
+                    "plays": {
+                      "type": "integer",
+                      "description": "Plays, hidden and unranked ones left out."
+                    },
+                    "charts": {
+                      "type": "integer",
+                      "description": "Charts played."
+                    },
+                    "playsThisWeek": {
+                      "type": "integer",
+                      "description": "Plays in the last seven days."
+                    },
+                    "playTimeMs": {
+                      "type": "integer",
+                      "description": "Time spent playing, in milliseconds."
+                    },
+                    "courseRuns": {
+                      "type": "integer",
+                      "description": "Course runs, hidden and unranked ones left out."
+                    },
+                    "lastPlayedAt": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "description": "The newest play (epoch ms)."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "accountId",
+                    "handle",
+                    "plays",
+                    "charts",
+                    "playsThisWeek",
+                    "playTimeMs",
+                    "courseRuns",
+                    "lastPlayedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/avatar": {
       "put": {
         "operationId": "putMeAvatar",
