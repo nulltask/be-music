@@ -1,4 +1,5 @@
 import {
+  collectBmsWAVPlaybackModifiers,
   computeChartFingerprint,
   getPlayModeLayouts,
   resolveChartAssetKey,
@@ -143,6 +144,9 @@ export function chartModeOf(chart: BeMusicJSON, path: string): string {
   return getPlayModeLayouts(variant)[0]?.id ?? variant;
 }
 
+/** The feature of a chart with an `#EXWAV` frequency (`f`). */
+export const EXWAV_FREQUENCY_FEATURE = 'exwav-frequency';
+
 const LONG_NOTE_CHANNEL = /^[56][1-9]$/i;
 
 function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; capabilities: string[] } {
@@ -165,6 +169,10 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
   if (mode === '10' || mode === '14' || mode === '48') {
     features.push('double-play');
     capabilities.push('dp');
+  }
+  // A sound played at a frequency of its own is pitched against its file's sample rate, which a conversion may change.
+  if ([...collectBmsWAVPlaybackModifiers(chart).values()].some((modifiers) => modifiers.frequencyHz !== undefined)) {
+    features.push(EXWAV_FREQUENCY_FEATURE);
   }
   return { features, capabilities };
 }
