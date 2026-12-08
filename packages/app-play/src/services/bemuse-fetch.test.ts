@@ -4,6 +4,7 @@ import {
   bemuseProxyURL,
   createBemuseFetcher,
   createStoredBemuseProxiedOrigins,
+  readResponseBytes,
 } from './bemuse-fetch.ts';
 
 const PAGE = 'https://play.example/';
@@ -124,5 +125,22 @@ describe('createStoredBemuseProxiedOrigins', () => {
       origins.add('https://a.example');
       expect(origins.has('https://a.example')).toBe(true);
     }
+  });
+});
+
+describe('readResponseBytes', () => {
+  test('tells what each part of the body brought', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+        controller.enqueue(new Uint8Array([4, 5]));
+        controller.close();
+      },
+    });
+    const counts: number[] = [];
+    expect(await readResponseBytes(new Response(body), (count) => counts.push(count))).toEqual(
+      new Uint8Array([1, 2, 3, 4, 5]),
+    );
+    expect(counts).toEqual([3, 2]);
   });
 });
