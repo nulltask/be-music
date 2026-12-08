@@ -26,6 +26,7 @@ import { decideReport, decisionSchema, isModerator, listReports, requireModerato
 import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';
 import { adminBody } from './admin-pages.ts';
+import { mountBrowsePages } from './browse-routes.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountTablePages } from './table-routes.ts';
@@ -79,7 +80,14 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
 }
 
 /** The page groups that live in modules or functions of their own, mounted after the drafts' pages. */
-const PAGE_GROUPS = [mountCompilationPages, mountCoursePages, mountTablePages, mountSessionRenewed, mountUploadPages];
+const PAGE_GROUPS = [
+  mountCompilationPages,
+  mountCoursePages,
+  mountTablePages,
+  mountBrowsePages,
+  mountSessionRenewed,
+  mountUploadPages,
+];
 
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms

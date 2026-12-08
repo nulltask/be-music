@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { CourseDraftView, CourseView } from '../courses/courses.ts';
 import { stageLines, trophyLines } from '../courses/form.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
+import { browseText } from './browse-text.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
 
@@ -37,8 +38,8 @@ export function coursesBody(
     ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
     ...input.publishers.organizations,
   ];
-  return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.courses}</h1>
+  return html`<div class="grid gap-2" id="yours">
+      <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.courses}</h2>
       <p class="text-muted-foreground text-sm">${t.coursesLead}</p>
     </div>
     ${card(

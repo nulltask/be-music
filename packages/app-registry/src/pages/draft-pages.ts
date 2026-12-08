@@ -72,7 +72,7 @@ export function draftsBody(
       <p class="flex gap-4 text-sm">
         <a href="/compilations">${compilationText(locale).compilations} →</a>
         <a href="/courses">${courseText(locale).courses} →</a>
-        <a href="/tables">${tableText(locale).tables} →</a>
+        <a href="/difficulty-tables">${tableText(locale).tables} →</a>
       </p>
     </div>
     ${section(

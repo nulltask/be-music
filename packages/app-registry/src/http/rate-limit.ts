@@ -16,11 +16,14 @@ const BINDINGS = {
 } as const satisfies Record<LimitClass, keyof Env>;
 
 const SEARCHED = /^\/v1\/(?:artists|organizations|compilations|courses|tables|tracks|charts\/resolve)$/;
+/** The public lists of the pages, which run the same searches. */
+const SEARCHED_PAGES = /^\/(?:artists|tracks|compilations|courses|difficulty-tables)$/;
 const PUBLISHED = /^(?:\/v1)?\/(?:drafts|compilations|courses|tables)\/[^/]+\/(?:publish|editions)$/;
 
 /** Which limit a request counts against, if any. */
 export function limitClassOf(method: string, path: string): LimitClass | undefined {
-  if (method === 'GET' || method === 'HEAD') return SEARCHED.test(path) ? 'search' : undefined;
+  if (method === 'GET' || method === 'HEAD')
+    return SEARCHED.test(path) || SEARCHED_PAGES.test(path) ? 'search' : undefined;
   if (method !== 'POST') return undefined;
   if (/^\/v1\/drafts\/[^/]+\/(?:uploads|upload-bundles)$/.test(path)) return 'upload';
   if (PUBLISHED.test(path)) return 'publish';

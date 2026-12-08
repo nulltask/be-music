@@ -15,6 +15,7 @@ import {
   unsafeHTML,
   type TemplateResult,
 } from '@be-music/service-web-theme/server';
+import { browseText } from './browse-text.ts';
 import { pageText } from './text.ts';
 
 export interface PageFrame {
@@ -39,11 +40,36 @@ export interface PageFrame {
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
   `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' ${accountsOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
+/** The sections of the Registry's navigation, in order, with the path each one starts at. */
+export const SECTIONS = [
+  ['artists', '/artists'],
+  ['tracks', '/tracks'],
+  ['compilations', '/compilations'],
+  ['courses', '/courses'],
+  ['tables', '/difficulty-tables'],
+  ['register', '/'],
+] as const;
+
+export type Section = (typeof SECTIONS)[number][0];
+
+/**
+ * The section a path belongs to. A track's page lives under its Publisher but belongs to the tracks; a table is served
+ * under `/tables/`; drafts are the author's registrations.
+ */
+export function sectionOf(path: string): Section | undefined {
+  if (path === '/' || path.startsWith('/drafts/')) return 'register';
+  if (/^\/(?:artists|organizations)\/[^/]+\/tracks\//.test(path)) return 'tracks';
+  if (path === '/tables' || path.startsWith('/tables/')) return 'tables';
+  return SECTIONS.find(([, start]) => start !== '/' && (path === start || path.startsWith(`${start}/`)))?.[0];
+}
+
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
 export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
   const t = pageText(frame.locale);
   const hostname = new URL(frame.requestURL).hostname;
   const origins = serviceOrigins(hostname);
+  const nav = browseText(frame.locale).nav;
+  const section = sectionOf(new URL(frame.requestURL).pathname);
   return renderHTML(
     html`<!doctype html>
       <html lang=${frame.locale}>
@@ -72,7 +98,15 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
             account: frame.account,
             requestURL: frame.requestURL,
           })}
-          <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">${body}</main>
+          <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
+            <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
+              ${SECTIONS.map(
+                ([name, href]) =>
+                  html`<a href=${href} aria-current=${name === section ? 'page' : nothing}>${nav[name]}</a>`,
+              )}
+            </nav>
+            ${body}
+          </main>
           ${serviceFooterTemplate({
             // The footer lists the services players use; the Registry joins it when it opens to the public.
             hostname,

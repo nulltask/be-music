@@ -1,10 +1,10 @@
-import type { CatalogEntry } from '@be-music/registry-schema';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
 import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
+import { browseText } from './browse-text.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -36,8 +36,8 @@ export function compilationsBody(
     ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
     ...input.publishers.organizations,
   ];
-  return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.compilations}</h1>
+  return html`<div class="grid gap-2" id="yours">
+      <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h2>
       <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>
     </div>
     ${card(
@@ -288,68 +288,6 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
           }
         </div>`,
     )}`;
-}
-
-/** The subject of a public page: what it is, its name, and where players follow it. */
-export interface PublicPageInput {
-  kind: 'artist' | 'organization' | 'compilation' | 'track';
-  id: string;
-  name: string;
-  description?: string;
-  /** The Compilation's latest Edition, shown beside its name. */
-  edition?: number;
-  /** `https://play…/library/add?type=…&id=…` (section 3.5). */
-  followURL: string;
-  catalogURL: string;
-  bemuseURL?: string;
-  entries: CatalogEntry[];
-}
-
-/**
- * A public page of an Artist, Organization, Compilation or Track (section 3.5): what it publishes now, and a link
- * that adds it to Be-Music Play. The link only opens the player's confirmation; it subscribes nothing by itself.
- */
-export function publicBody(locale: Locale, input: PublicPageInput): TemplateResult {
-  const t = compilationText(locale);
-  const compilation = input.kind === 'compilation';
-  return html`<div class="grid gap-2">
-      <p class="text-muted-foreground text-sm">
-        ${t[input.kind]} ${input.edition === undefined ? nothing : html`· ${t.edition(input.edition)}`}
-      </p>
-      <h1 class="text-2xl font-semibold tracking-tight">${input.name}</h1>
-      ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
-      <p class="flex flex-wrap items-center gap-3">
-        <a class="btn no-underline" href=${input.followURL}>${t.follow}</a>
-        <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
-        ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
-      </p>
-      <p class="text-muted-foreground text-sm">${t.followLead}</p>
-    </div>
-    ${
-      input.entries.length === 0
-        ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
-        : html`<table class="table">
-            <thead>
-              <tr>
-                ${compilation ? html`<th>${t.position}</th>` : nothing}
-                <th>${t.title}</th>
-                <th>${t.trackArtist}</th>
-                <th>${t.publisher}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.entries.map(
-                (entry) =>
-                  html`<tr>
-                    ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
-                    <td><a href=${`/tracks/${entry.trackId}`}>${entry.title}</a></td>
-                    <td>${entry.artist}</td>
-                    <td>${entry.publisher.name}</td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
-    }`;
 }
 
 /** The draft page's control over which other Compilations may list a published Release (section 3.4). */
