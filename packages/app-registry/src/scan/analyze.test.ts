@@ -77,6 +77,72 @@ describe('analyzeDraftFiles', () => {
     expect(report.generation).toBe(3);
   });
 
+  test('delivers the sound an #EXWAV names and the #PREVIEW file', () => {
+    const chart = chartFile(
+      'song/a.bms',
+      [
+        '#TITLE Example',
+        '#BPM 150',
+        '#PATH_WAV sounds',
+        '#PREVIEW preview.wav',
+        '#WAV01 kick.wav',
+        // A valid #EXWAV owns its slot: the player loads its file, not the slot's #WAV.
+        '#WAV02 unused.wav',
+        '#EXWAV02 pv 0 9000 Pitched.wav',
+        '#EXWAV03 p 1000 gone.wav',
+        // An #EXWAV without parameters is not one: the slot keeps its #WAV.
+        '#WAV04 snare.wav',
+        '#EXWAV04 broken',
+        '#00111:01020304',
+      ].join('\n'),
+    );
+    const files = [
+      chart.file,
+      // The preview is found the way the player finds a sound: under #PATH_WAV, in another codec.
+      ...['song/sounds/kick.wav', 'song/sounds/pitched.ogg', 'song/sounds/snare.wav', 'song/sounds/unused.wav'].map(
+        asset,
+      ),
+      asset('song/sounds/preview.ogg'),
+    ];
+    const report = analyzeDraftFiles({ generation: 1, files, chartBytes: new Map([[chart.file.path, chart.bytes]]) });
+    expect(report.charts[0]!.assetRefs).toEqual([
+      'song/sounds/kick.wav',
+      'song/sounds/pitched.ogg',
+      'song/sounds/snare.wav',
+      'song/sounds/preview.ogg',
+    ]);
+    expect(report.charts[0]!.missingAudio).toEqual(['gone.wav']);
+  });
+
+  test('delivers the preview a bmson names, and leaves out a preview that resolves to no file', () => {
+    const bmson = chartFile(
+      'song/a.bmson',
+      JSON.stringify({
+        version: '1.0.0',
+        info: { title: 'Example', init_bpm: 150, mode_hint: 'beat-7k', resolution: 240, preview_music: 'pv.ogg' },
+        sound_channels: [{ name: 'kick.wav', notes: [{ x: 1, y: 0, l: 0, c: false }] }],
+      }),
+    );
+    const bms = chartFile(
+      'song/b.bms',
+      ['#TITLE B', '#BPM 150', '#PREVIEW nowhere.wav', '#WAV01 kick.wav', '#00111:01'].join('\n'),
+    );
+    const files = [bmson.file, bms.file, asset('song/kick.wav'), asset('song/pv.ogg')];
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files,
+      chartBytes: new Map([
+        [bmson.file.path, bmson.bytes],
+        [bms.file.path, bms.bytes],
+      ]),
+    });
+    expect(report.charts.map((chart) => [chart.path, chart.assetRefs, chart.missingAudio])).toEqual([
+      ['song/a.bmson', ['song/kick.wav', 'song/pv.ogg'], []],
+      ['song/b.bms', ['song/kick.wav'], []],
+    ]);
+    expect(report.issues).toEqual([]);
+  });
+
   test('reports a draft without charts, unreadable or oversized charts and LRX as such', () => {
     expect(analyzeDraftFiles({ generation: 1, files: [asset('a.wav')], chartBytes: new Map() }).issues).toEqual([
       expect.objectContaining({ severity: 'error', code: 'no-charts' }),
