@@ -80,7 +80,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         'cache-control': 'private, no-store',
         vary: 'cookie, accept-language',
         ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
-        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin}; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin} ${new URL(env.SCOREBOARD_ORIGIN).origin}; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
       },
     },
   );
