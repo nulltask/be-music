@@ -73,9 +73,12 @@ export function bytesInParts(size: number, partSize: number, parts: readonly num
 
 /** A file at most this long goes in a bundle; a longer one is sent on its own, in parts. */
 export const BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
-/** The files' bytes and count in one bundle (the Registry's `UPLOAD_BUNDLE_LIMITS`). */
+/**
+ * The files' bytes and count in one bundle. The Registry takes up to 500 files (`UPLOAD_BUNDLE_LIMITS`), but a Worker
+ * writes only six of them to R2 at a time, so smaller bundles sent side by side finish sooner.
+ */
 export const BUNDLE_BYTES = 16 * 1024 * 1024;
-export const BUNDLE_FILES = 500;
+export const BUNDLE_FILES = 64;
 
 /**
  * How to send the files that need sending, by their index in `steps`: small files to upload anew in bundles of at most
