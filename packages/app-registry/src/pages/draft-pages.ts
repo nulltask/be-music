@@ -1,5 +1,5 @@
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { JobView } from '../drafts/inventory.ts';
@@ -207,7 +207,7 @@ function jobProgressView(t: PageText, job: JobView) {
           : nothing
       }
     </p>
-    ${counted ? html`<progress class="w-full" max=${progress.total} value=${progress.done}></progress>` : nothing}
+    ${counted ? progressTemplate({ value: progress.done, max: progress.total, label: t.jobStage[progress.stage] }) : nothing}
   </div>`;
 }
 
