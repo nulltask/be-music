@@ -1,4 +1,5 @@
 import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { progressTemplate } from '@be-music/service-web-theme/client';
 import { html, nothing, render } from 'lit';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
@@ -445,6 +446,12 @@ function statusView(state: UploadState, actions: StatusActions) {
   const total = state.files.reduce((sum, file) => sum + file.size, 0);
   const sent = Math.round(state.files.reduce((sum, file) => sum + file.sent, 0));
   const bar = uploadProgress(state.files);
+  const summary = t.progress(
+    state.files.filter((file) => file.state === 'done').length,
+    state.files.length,
+    sent,
+    total,
+  );
   const failed = state.files.filter((file) => file.state === 'failed').length;
   const done = state.files.length > 0 && state.files.every((file) => file.state === 'done');
   return html`
@@ -466,10 +473,8 @@ function statusView(state: UploadState, actions: StatusActions) {
       state.files.length === 0
         ? nothing
         : html`<div class="grid gap-2">
-            <progress class="w-full" max=${Math.max(bar.max, 1)} value=${bar.value}></progress>
-            <p class="text-muted-foreground text-sm" aria-live="polite">
-              ${t.progress(state.files.filter((file) => file.state === 'done').length, state.files.length, sent, total)}
-            </p>
+            ${progressTemplate({ value: bar.value, max: bar.max, label: summary })}
+            <p class="text-muted-foreground text-sm" aria-live="polite">${summary}</p>
             <div class="flex flex-wrap gap-2">
               ${
                 state.running
