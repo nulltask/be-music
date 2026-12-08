@@ -3,6 +3,7 @@ import type { ScanReport } from '../scan/analyze.ts';
 import {
   buildManifest,
   bundleId,
+  defaultProfilePlan,
   ManifestProblem,
   mediaTypeOf,
   PASSTHROUGH_RECIPE,
@@ -112,7 +113,10 @@ describe('buildManifest', () => {
 
   test('maps an asset held by a bundle to its slice, and lists the bundle', () => {
     const bundles = [{ id: bundleId(0), sha256: sha(7), size: 9, offsets: new Map([[sha(3), 5]]) }];
-    const { manifest } = buildManifest({ ...input({}), bundles });
+    const { manifest } = buildManifest({
+      ...input({}),
+      profiles: [{ ...defaultProfilePlan(input({}).rights), bundles }],
+    });
     expect(manifest.profiles[0]).toMatchObject({
       assets: [
         {
@@ -127,6 +131,44 @@ describe('buildManifest', () => {
         },
       ],
     });
+  });
+
+  test('writes each planned profile in order, mapping a converted source to its file', () => {
+    const converted = new Map([[sha(3), { sha256: sha(5), size: 2, mediaType: 'audio/ogg' }]]);
+    const bundles = [{ id: bundleId(0), sha256: sha(7), size: 9, offsets: new Map([[sha(5), 3]]) }];
+    const conversion = { recipeId: 'web-opus-1', toolchain: 'ffmpeg', parameters: { bitrate: 128000 } };
+    const { manifest } = buildManifest({
+      ...input({ derivatives: true }),
+      profiles: [
+        { id: 'native-web-opus', kind: 'optimized', capabilities: ['audio-opus'], conversion, converted },
+        { id: 'native-web-opus-bundled', kind: 'optimized', capabilities: ['audio-opus'], converted, bundles },
+        defaultProfilePlan({ originalDownload: false }),
+      ],
+    });
+    expect(manifest.profiles.map((profile) => profile.id)).toEqual([
+      'native-web-opus',
+      'native-web-opus-bundled',
+      'native-web',
+    ]);
+    const [opus, bundled, fallback] = manifest.profiles;
+    expect(opus).toMatchObject({ requiredCapabilities: ['audio-opus', 'bms'], conversion });
+    // The logical path stays the chart's; the blob is the converted file.
+    expect(opus!.assets).toEqual([
+      {
+        sourcePath: 'song/kick.wav',
+        blob: { sha256: sha(5), size: 2, mediaType: 'audio/ogg', url: `files/${sha(5)}` },
+      },
+    ]);
+    expect(bundled!.assets).toEqual([
+      {
+        sourcePath: 'song/kick.wav',
+        bundleSlice: { bundleId: 'bundle-0001', offset: 3, length: 2, sha256: sha(5), mediaType: 'audio/ogg' },
+      },
+    ]);
+    expect(fallback).toMatchObject({ requiredCapabilities: ['bms'], conversion: PASSTHROUGH_RECIPE });
+    expect(fallback!.assets[0]).toMatchObject({ blob: { sha256: sha(3), mediaType: 'audio/wav' } });
+    // The source file stays the original either way.
+    expect(manifest.sourceFiles.find((file) => file.path === 'song/kick.wav')).toMatchObject({ sha256: sha(3) });
   });
 
   test('refuses a release that cannot be played', () => {

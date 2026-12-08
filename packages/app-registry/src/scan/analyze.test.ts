@@ -199,6 +199,22 @@ describe('analyzeDraftFiles', () => {
       requiredCapabilities: ['bms', 'dp'],
     });
   });
+
+  test('marks a chart that plays a sound at a frequency of its own', () => {
+    const pitched = chartFile('f.bms', '#TITLE F\n#EXWAV01 f 22050 kick.wav\n#00111:01');
+    const panned = chartFile('p.bms', '#TITLE P\n#EXWAV01 p 5000 kick.wav\n#00111:01');
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [pitched.file, panned.file],
+      chartBytes: new Map([
+        [pitched.file.path, pitched.bytes],
+        [panned.file.path, panned.bytes],
+      ]),
+    });
+    const byPath = new Map(report.charts.map((chart) => [chart.path, chart]));
+    expect(byPath.get('f.bms')?.features).toEqual(['exwav-frequency']);
+    expect(byPath.get('p.bms')?.features).toEqual([]);
+  });
 });
 
 describe('file helpers', () => {

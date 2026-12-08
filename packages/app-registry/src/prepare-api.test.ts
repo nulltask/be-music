@@ -3,7 +3,7 @@ import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
-import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 
 let env: Env;
@@ -41,6 +41,8 @@ async function scannedDraft(
     }),
   );
   for (const [path, text] of Object.entries(files)) {
+    // The files are uploaded as UTF-8: a binary header must be ASCII to arrive as it was written.
+    if (/[^\x00-\x7f]/.test(text)) throw new Error(`${path} is not ASCII.`);
     const bytes = new TextEncoder().encode(text);
     const session = await json(
       await registry.request(`/v1/drafts/${draft.id}/uploads`, {
@@ -205,6 +207,140 @@ describe('prepare', () => {
     const expired = await registry.request(new URL(preview.manifestURL).pathname);
     expect(expired.status).toBe(410);
     expect(expired.headers.get('content-type')).toBe('application/problem+json');
+  });
+});
+
+describe('the web profiles', () => {
+  const web = { ...uses, derivatives: true };
+  const chart =
+    '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#WAV02 snare.wav\n#WAV03 hat.ogg\n#WAV04 tick.wav\n#BMP01 bg.bmp\n#00111:01020304\n#00104:01';
+  const files = {
+    'song/a.bms': chart,
+    'song/kick.wav': wavText(200, 'k'),
+    'song/snare.wav': wavText(100, 's'),
+    'song/hat.ogg': 'OggS:hat',
+    // Shorter than the Opus recipe converts.
+    'song/tick.wav': wavText(10, 't'),
+    'song/bg.bmp': bmpText(24),
+  };
+  const tag = (recipeId: string, input: string) => `${recipeId}:${sha256Hex(input).slice(0, 8)}`;
+
+  async function prepared(as: string, rights = web, draftFiles: Record<string, string> = files) {
+    const { id, generation } = await scannedDraft(as, rights, draftFiles);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
+  }
+
+  test('converts lossless sounds to Opus and BMP images to PNG, keeping a profile without loss', async () => {
+    const before = registry.state.conversions.length;
+    const { id, manifest, summary } = await prepared('web-ann');
+    const ran = registry.state.conversions.slice(before).map(({ recipeId, input }) => `${recipeId} ${input.length}`);
+    expect(ran.sort()).toEqual(
+      [
+        `web-opus-1 ${files['song/kick.wav'].length}`,
+        `web-opus-1 ${files['song/snare.wav'].length}`,
+        `web-png-1 ${files['song/bg.bmp'].length}`,
+      ].sort(),
+    );
+    expect(summary).toMatchObject({
+      profiles: ['native-web-opus', 'native-web'],
+      converted: { sounds: 2, images: 1, kept: 1 },
+    });
+    const [opus, fallback] = manifest.profiles;
+    expect(opus).toMatchObject({
+      kind: 'optimized',
+      requiredCapabilities: ['audio-opus', 'bms', 'event-bga'],
+      conversion: {
+        recipeId: 'web-opus-1',
+        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-png-1' },
+      },
+    });
+    expect(fallback).toMatchObject({
+      kind: 'optimized',
+      requiredCapabilities: ['bms', 'event-bga'],
+      conversion: { recipeId: 'web-png-1' },
+    });
+
+    // Each profile bundles the files it delivers: the converted ones in the Opus profile, the original sounds in the other.
+    const kick = tag('web-opus-1', files['song/kick.wav']);
+    const snare = tag('web-opus-1', files['song/snare.wav']);
+    const png = tag('web-png-1', files['song/bg.bmp']);
+    const sliceOf = (profile: any, path: string) =>
+      profile.assets.find((asset: any) => asset.sourcePath === path).bundleSlice;
+    expect(sliceOf(opus, 'song/kick.wav')).toMatchObject({
+      sha256: sha256Hex(kick),
+      length: kick.length,
+      mediaType: 'audio/ogg',
+    });
+    expect(sliceOf(opus, 'song/snare.wav')).toMatchObject({ sha256: sha256Hex(snare), mediaType: 'audio/ogg' });
+    expect(sliceOf(opus, 'song/bg.bmp')).toMatchObject({ sha256: sha256Hex(png), mediaType: 'image/png' });
+    expect(sliceOf(opus, 'song/hat.ogg')).toMatchObject({ sha256: sha256Hex('OggS:hat'), mediaType: 'audio/ogg' });
+    expect(sliceOf(opus, 'song/tick.wav')).toMatchObject({
+      sha256: sha256Hex(files['song/tick.wav']),
+      mediaType: 'audio/wav',
+    });
+    expect(sliceOf(fallback, 'song/kick.wav')).toMatchObject({
+      sha256: sha256Hex(files['song/kick.wav']),
+      mediaType: 'audio/wav',
+    });
+    expect(sliceOf(fallback, 'song/bg.bmp')).toMatchObject({ sha256: sha256Hex(png), mediaType: 'image/png' });
+    expect(opus.bundles).toHaveLength(1);
+    expect(fallback.bundles).toHaveLength(1);
+    expect(opus.bundles[0].blob.sha256).not.toBe(fallback.bundles[0].blob.sha256);
+    expect(summary.bundles).toBe(2);
+    // The source files stay the originals, and the converted file is a blob of its own.
+    expect(manifest.sourceFiles.find((file: any) => file.path === 'song/kick.wav').sha256).toBe(
+      sha256Hex(files['song/kick.wav']),
+    );
+    expect(await (await env.ARTIFACTS!.get(blobKey(sha256Hex(kick))))!.text()).toBe(kick);
+
+    // The preview serves the Opus profile's bundle, with the converted bytes where the manifest says.
+    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'web-ann' }));
+    const served = await registry.request(new URL(opus.bundles[0].blob.url, preview.manifestURL).pathname);
+    const slice = sliceOf(opus, 'song/kick.wav');
+    expect((await served.text()).slice(slice.offset, slice.offset + slice.length)).toBe(kick);
+  });
+
+  test('converts nothing again when the draft is prepared again', async () => {
+    const { id, generation, manifest } = await prepared('web-bob');
+    const before = registry.state.conversions.length;
+    await prepare('web-bob', id, generation);
+    await registry.runBackground();
+    expect(registry.state.conversions.length).toBe(before);
+    const again = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'web-bob' }));
+    expect(again.manifest.profiles.map((profile: any) => profile.assets)).toEqual(
+      manifest.profiles.map((profile: any) => profile.assets),
+    );
+  });
+
+  test('falls back to the originals when they may be downloaded', async () => {
+    const rights = { ...web, originalDownload: true };
+    const { manifest } = await prepared('web-cat', rights, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'c') });
+    expect(manifest.profiles.map((profile: any) => [profile.id, profile.kind])).toEqual([
+      ['native-web-opus', 'optimized'],
+      ['native-original', 'original'],
+    ]);
+    expect(manifest.profiles[1].assets[0].blob.sha256).toBe(sha256Hex(wavText(202, 'c')));
+  });
+
+  test('keeps a file FFmpeg cannot read and the sounds of an EXWAV frequency, and converts nothing without the derivatives right', async () => {
+    const broken = { 'song/a.bms': CHART, 'song/kick.wav': wavText(200, 'corrupt') };
+    const kept = await prepared('web-dan', web, broken);
+    expect(kept.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 0, images: 0, kept: 1 } });
+    expect(kept.manifest.profiles[0]).toMatchObject({ conversion: { recipeId: 'passthrough-1' } });
+
+    const pitched = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#EXWAV01 f 22050 kick.wav\n#00111:01';
+    const exwav = await prepared('web-fay', web, { 'song/a.bms': pitched, 'song/kick.wav': wavText(200, 'f') });
+    expect(exwav.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 0, kept: 1 } });
+
+    const before = registry.state.conversions.length;
+    const plain = await prepared('web-eve', uses, { 'song/a.bms': CHART, 'song/kick.wav': wavText(200, 'e') });
+    expect(registry.state.conversions.length).toBe(before);
+    expect(plain.summary.profiles).toEqual(['native-web']);
+    expect(plain.summary.converted).toBeUndefined();
   });
 });
 
