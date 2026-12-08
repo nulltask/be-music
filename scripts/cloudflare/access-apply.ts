@@ -12,12 +12,14 @@ import {
   previewContentAccessPolicy,
   PREVIEW_REGISTRY_ACCESS_APP_NAME,
   previewRegistryAccessApplication,
+  PREVIEW_SCOREBOARD_ACCESS_APP_NAME,
+  previewScoreboardAccessApplication,
 } from './access.ts';
 
 /**
  * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts), and
- * opens to anyone the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site) and the
- * paths of the preview Registry the player reads.
+ * opens to anyone the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site), the
+ * paths of the preview Registry the player reads and the Scoreboard summary the Dashboard reads.
  * Without `--apply` it only prints what it would send. Running it again updates the same policy and application.
  *
  * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
@@ -86,8 +88,9 @@ await upsert(
   previewAccessApplication(previewSite, policyId, github.id),
 );
 
-// Two parts of the preview stay public, each a more specific application with the same bypass policy: the user content
-// host, and the paths of the Registry the player reads from its own origin.
+// Three parts of the preview stay public, each a more specific application with the same bypass policy: the user
+// content host, the paths of the Registry the player reads from its own origin, and the Scoreboard summary the
+// Dashboard reads from its own.
 const contentHost = previewContentAccessHost(previewSite, userContentHost(true));
 const bypassPolicyId = await upsert(
   '/policies',
@@ -105,5 +108,10 @@ await upsert(
   '/apps',
   apps.find((app) => app.name === PREVIEW_REGISTRY_ACCESS_APP_NAME),
   previewRegistryAccessApplication(hosts.registry, bypassPolicyId),
+);
+await upsert(
+  '/apps',
+  apps.find((app) => app.name === PREVIEW_SCOREBOARD_ACCESS_APP_NAME),
+  previewScoreboardAccessApplication(hosts.scoreboard, bypassPolicyId),
 );
 if (!apply) console.log('Nothing was changed. Run again with --apply to send it.');

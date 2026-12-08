@@ -115,6 +115,9 @@ flowchart LR
   application with the same Bypass policy. The Player reads the Registry's API and a draft's preview link from its own
   origin, and a cross-origin `fetch` carries no Access session. The Registry's pages and signing in to Accounts stay
   behind Access, the API authorizes each request as in production, and a preview link is a signed token that expires.
+- **The Scoreboard summary stays public**: `scoreboard.preview.be-music.app/api/v0/me/summary` has an Access
+  application with the same Bypass policy, because the Dashboard's page reads it from its own origin. The summary
+  answers only a Scoreboard session, and the Scoreboard's pages and signing in to Accounts stay behind Access.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
