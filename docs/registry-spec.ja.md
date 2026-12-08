@@ -661,7 +661,9 @@ sequenceDiagram
 
 最後の行が、プレイヤーがコンテナーをバイト列から判定する理由である。変換した動画のパスは `.mpg` のままだからである。
 
-**未測定。** CloudflareのvCPUの速さ。M5の1コアより3倍遅いとすると、59.94 fpsの動画は13分、一般的な2分のBGAは3分かかる。vCPU秒あたり$0.000020、メモリのGiB秒あたり$0.0000025、ディスクのGB秒あたり$0.00000007なので、`standard-2` での3分は約$0.006になる。Workers Paidプランに含まれる分を引く前の額である。標準入力にストリームを渡すContainerの `exec` と、Durable ObjectからR2へのストリームは、Cloudflare上でしか動かない。テストが確かめているのはジョブとコマンドで、この経路ではない。iOSのSafariも測定していない。
+**preview環境で確認（2026-12-08）。** キー音1つと動画2本（AVIに入った1280×720のMPEG-4の30秒、8.1 MiBと、256×256のMPEG-1の先頭8秒）を持つドラフトの準備は、リクエストから115秒で終わった。2つのContainerはどちらも停止した状態からの起動である。これで、テストが確かめていない経路、つまり標準入力にストリームを渡すContainerの `exec`、切り離して動かすFFmpeg、Durable ObjectからR2へのストリームが動くことを確認した。AVIは5,871,129バイトになり、M5での結果より15バイト小さい。M5ではFFmpegだけで40秒かかった。保存されたblobのSHA-256はmanifestの値と一致し、Chrome 158のBe-Music Playは `native-web-opus` profileの動画をトランスコードせずに表示した。
+
+**未測定。** Containerの起動を除いた、CloudflareのvCPUでの変換1回の時間。上の結果から、M5の3倍以内とわかる。3倍とすると、59.94 fpsの動画は13分、一般的な2分のBGAは3分かかる。vCPU秒あたり$0.000020、メモリのGiB秒あたり$0.0000025、ディスクのGB秒あたり$0.00000007なので、`standard-2` での3分は約$0.006になる。Workers Paidプランに含まれる分を引く前の額である。10 MBを超える動画、変換の途中で止まるprepareジョブ、iOSのSafariは試していない。
 
 ラウドネスの測定は Player が担う。Player は再生前に AUTO play のミックスを OfflineAudioContext で描画し、自前の BS.1770 メーター（`runtime/loudness-meter.ts`、[ADR 0045](./adr/0045-own-loudness-meter.ja.md)）で integrated loudness と true peak を測り、目標 −18 LUFS・true peak 上限・最大ブーストからゲインを決める（[音量の正規化](./loudness-normalization.ja.md)）。この測定器はブラウザ専用であり、Container の FFmpeg `ebur128` で測った値とは一致しない。
 
