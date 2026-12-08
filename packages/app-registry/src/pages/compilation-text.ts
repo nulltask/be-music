@@ -48,6 +48,16 @@ const TEXT = {
     published: (revision: number) => `Edition ${revision} is published.`,
     publishedNever: 'Not published yet.',
     takeDown: 'Take down',
+    takeDownDialog: {
+      open: 'Take down…',
+      warning: {
+        compilation: 'Taking down stops publishing this Compilation. The releases in it stay published.',
+        course: 'Taking down stops publishing this course.',
+        table: 'Taking down stops publishing this difficulty table.',
+      } as Record<'compilation' | 'course' | 'table', string>,
+      confirm: 'I want to take it down.',
+      submit: 'Take it down',
+    },
     publicPage: 'Public page',
     saved: 'Saved.',
     stale: 'The Compilation changed since you opened it. Check it and try again.',
@@ -119,6 +129,16 @@ const TEXT = {
     published: (revision: number) => `Edition ${revision} を公開中です。`,
     publishedNever: 'まだ公開していません。',
     takeDown: '取り下げ',
+    takeDownDialog: {
+      open: '取り下げる…',
+      warning: {
+        compilation: '取り下げると、この Compilation の公開をやめます。収録している release の公開はそのままです。',
+        course: '取り下げると、このコースの公開をやめます。',
+        table: '取り下げると、この難易度表の公開をやめます。',
+      },
+      confirm: '取り下げることを確認しました',
+      submit: '取り下げる',
+    },
     publicPage: '公開ページ',
     saved: '保存しました。',
     stale: '開いたあとで Compilation が変わりました。確かめてから、もう一度試してください。',
