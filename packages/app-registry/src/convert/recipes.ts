@@ -1,6 +1,7 @@
 /**
- * The conversions the Registry runs in its Container (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
- * FFmpeg argument array over two local paths: no shell, no network protocol, one audio or image stream in and one out.
+ * The conversions the Registry runs in its Containers (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
+ * FFmpeg argument array over two local paths: no shell, no network protocol, one audio, image or video stream in and
+ * one out.
  * Its ID changes whenever its output would, so a stored result is reused only for the same recipe and source.
  */
 
@@ -60,14 +61,32 @@ export const WEB_PNG_RECIPE: ConversionRecipe = {
   parameters: { codec: 'png', prediction: 'mixed' },
 };
 
+/**
+ * Web BGA video as VP9 in WebM (section 5.3), for the videos no browser plays as they are (MPEG-1/2, WMV, AVI): a
+ * browser that plays WebM shows it without the player's own transcode. Constant quality, every frame on its own
+ * timestamp (`-fps_mode passthrough`, so a variable frame rate stays one), the frame size unchanged, no audio. H.264
+ * would play in more browsers, but the pinned LGPL build has no encoder for it but libopenh264.
+ */
+export const WEB_VP9_RECIPE: ConversionRecipe = {
+  recipeId: 'web-vp9-1',
+  toolchain: FFMPEG_TOOLCHAIN,
+  outputExtension: 'webm',
+  mediaType: 'video/webm',
+  parameters: { codec: 'libvpx-vp9', crf: 32, speed: 5 },
+};
+
 export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
   [BEMUSE_OGG_RECIPE.recipeId]: BEMUSE_OGG_RECIPE,
   [WEB_OPUS_RECIPE.recipeId]: WEB_OPUS_RECIPE,
   [WEB_PNG_RECIPE.recipeId]: WEB_PNG_RECIPE,
+  [WEB_VP9_RECIPE.recipeId]: WEB_VP9_RECIPE,
 };
 
-/** The largest input the Container converts in one call: keysounds, not videos. */
+/** The largest input the Container converts in one call: keysounds and images, whose bytes travel over RPC. */
 export const MAX_CONVERSION_INPUT_BYTES = 32 * 1024 * 1024;
+
+/** The largest video converted. It streams from storage into the video Container, whose disk holds it and its result. */
+export const MAX_VIDEO_INPUT_BYTES = 1024 * 1024 * 1024;
 
 const SAFE_EXTENSION = /^[a-z0-9]{1,8}$/;
 
@@ -81,8 +100,8 @@ export function inputExtensionOf(path: string): string {
 
 /**
  * The FFmpeg arguments of `recipe` reading `input` and writing `output`. Only local files may be opened
- * (`-protocol_whitelist file`), metadata and every stream but the first audio one (the first image for an image
- * recipe) are dropped, and one thread keeps a small instance responsive.
+ * (`-protocol_whitelist file`), metadata and every stream but the first audio one (the first image or video one for
+ * an image or video recipe) are dropped, and one thread keeps a small instance responsive.
  */
 export function conversionArgs(recipe: ConversionRecipe, input: string, output: string): string[] {
   const common = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-threads', '1'];
@@ -142,6 +161,40 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         'image2',
         '-update',
         '1',
+        '-y',
+        output,
+      ];
+    case WEB_VP9_RECIPE.recipeId:
+      return [
+        ...common,
+        '-i',
+        input,
+        '-map',
+        '0:v:0',
+        '-an',
+        '-sn',
+        '-dn',
+        '-map_metadata',
+        '-1',
+        '-c:v',
+        'libvpx-vp9',
+        '-crf',
+        String(recipe.parameters['crf']),
+        // Constant quality: no bitrate target.
+        '-b:v',
+        '0',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        String(recipe.parameters['speed']),
+        '-row-mt',
+        '0',
+        '-pix_fmt',
+        'yuv420p',
+        '-fps_mode',
+        'passthrough',
+        '-f',
+        'webm',
         '-y',
         output,
       ];

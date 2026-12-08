@@ -1,5 +1,5 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
-import type { Converter } from '../convert/converter.ts';
+import type { Converter, VideoConverter } from '../convert/converter.ts';
 import type { Env } from '../env.ts';
 
 /** A job that has not finished this long after it was claimed is claimed again. */
@@ -19,6 +19,8 @@ export interface JobRunner {
   randomBytes: (length: number) => Uint8Array;
   /** The conversion Container, where one is bound; a job that needs it and has none skips what needs converting. */
   converter?: Converter;
+  /** The video Container, where one is bound; without it videos are delivered as they are. */
+  videoConverter?: VideoConverter;
 }
 
 export interface ClaimedJob {

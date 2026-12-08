@@ -6,7 +6,49 @@ import {
   inputExtensionOf,
   WEB_OPUS_RECIPE,
   WEB_PNG_RECIPE,
+  WEB_VP9_RECIPE,
 } from './recipes.ts';
+
+describe('conversionArgs for a video', () => {
+  test('converts the first video stream to VP9 in WebM at constant quality, frame for frame', () => {
+    const args = conversionArgs(WEB_VP9_RECIPE, '/tmp/a/in.mpg', '/tmp/a/out.webm');
+    expect(args.slice(0, 8)).toEqual(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b').slice(0, 8));
+    expect(args.slice(8)).toEqual([
+      '-i',
+      '/tmp/a/in.mpg',
+      '-map',
+      '0:v:0',
+      '-an',
+      '-sn',
+      '-dn',
+      '-map_metadata',
+      '-1',
+      '-c:v',
+      'libvpx-vp9',
+      '-crf',
+      '32',
+      '-b:v',
+      '0',
+      '-deadline',
+      'good',
+      '-cpu-used',
+      '5',
+      '-row-mt',
+      '0',
+      '-pix_fmt',
+      'yuv420p',
+      '-fps_mode',
+      'passthrough',
+      '-f',
+      'webm',
+      '-y',
+      '/tmp/a/out.webm',
+    ]);
+    // No filter scales the frame or changes its rate.
+    expect(args.some((arg) => /^-(vf|r|s|filter.*)$/.test(arg))).toBe(false);
+    expect(CONVERSION_RECIPES['web-vp9-1']).toBe(WEB_VP9_RECIPE);
+  });
+});
 
 describe('conversionArgs', () => {
   test('converts the first audio stream of a local file to Ogg Vorbis, and nothing else', () => {
