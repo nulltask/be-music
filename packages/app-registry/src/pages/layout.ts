@@ -23,7 +23,7 @@ export interface PageFrame {
   requestURL: string;
   account?: ServiceHeaderAccount;
   buildInfo?: BuildInfo;
-  /** The client script's URL, on pages that upload. */
+  /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
   /** Seconds until the page reloads itself, while a job runs (polling, section 3.2). */
   refreshSeconds?: number;

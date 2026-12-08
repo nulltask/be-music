@@ -24,14 +24,44 @@ export async function sendWithRenewal(send: () => Promise<Response>, renew: () =
   return send();
 }
 
-/** Whether the Registry has a session now. */
-async function signedIn(): Promise<boolean> {
+/** How long a session must still last for a form to post on it: the post itself has to arrive in time. */
+export const SESSION_MARGIN_MS = 60_000;
+
+/**
+ * When the Registry's session ends, in epoch milliseconds: `null` without a session, `undefined` when the Registry
+ * could not say.
+ */
+export async function sessionExpiry(): Promise<number | null | undefined> {
   try {
     const response = await fetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
-    return response.ok && (await response.json()) !== null;
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as { session?: { expiresAt?: unknown } } | null;
+    if (body === null) return null;
+    const expiresAt = typeof body.session?.expiresAt === 'string' ? Date.parse(body.session.expiresAt) : Number.NaN;
+    return Number.isNaN(expiresAt) ? undefined : expiresAt;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * Whether a form may post now: the session lasts past `margin`, or it was renewed. A session the Registry could not
+ * report lets the post through, so the Registry itself answers it.
+ */
+export async function ensureSession(
+  expiry: () => Promise<number | null | undefined>,
+  renew: () => Promise<boolean>,
+  now: number,
+  margin = SESSION_MARGIN_MS,
+): Promise<boolean> {
+  const ends = await expiry();
+  if (ends === undefined || (ends !== null && ends - now > margin)) return true;
+  return renew().catch(() => false);
+}
+
+/** Whether the Registry has a session now. */
+async function signedIn(): Promise<boolean> {
+  return typeof (await sessionExpiry()) === 'number';
 }
 
 /** Renews the session in a hidden frame; true when the Registry has a session afterwards. */

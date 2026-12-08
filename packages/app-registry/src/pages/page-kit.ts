@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { ensureArtist } from '../publishers/artists.ts';
+import { CLIENT_JS_HASH } from './client.generated.ts';
 import { signInBody } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
 import { pageText } from './text.ts';
@@ -25,7 +26,13 @@ export function idParam(c: AppContext): string {
   return id;
 }
 
-/** The frame of a page for the signed-in Account: its Artist names it in the header. */
+/** The client script (client/main.ts), versioned by its content so it can be cached for good. */
+export const CLIENT_SCRIPT = `/assets/client.js?v=${CLIENT_JS_HASH}`;
+
+/**
+ * The frame of a page for the signed-in Account: its Artist names it in the header, and the client script keeps its
+ * forms from posting on an ended session.
+ */
 export async function frameFor(c: AppContext, actor: Actor | null, extra: Partial<PageFrame> = {}): Promise<PageFrame> {
   let account: PageFrame['account'];
   if (actor !== null) {
@@ -48,6 +55,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
       c.env.BUILD_REVISION === undefined
         ? undefined
         : { revision: c.env.BUILD_REVISION, builtAt: c.env.BUILD_TIMESTAMP ?? '' },
+    ...(actor === null ? {} : { clientScript: CLIENT_SCRIPT }),
     ...extra,
   };
 }
