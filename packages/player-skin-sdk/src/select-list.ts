@@ -48,7 +48,8 @@ export function browseEntryTitle(entry: LibraryEntry): string {
 }
 
 /**
- * The count a row shows in place of a chart's facts: a folder's charts (or courses, for a course folder), or a course's
+ * The count a row shows in place of a chart's facts: a folder's charts (or courses, for a course folder, or folders, for a
+ * folder of folders), or a course's
  * stages with how many are missing from the collection (`random` for a random course, whose stages are drawn on start).
  * `undefined` for a chart row.
  */
@@ -62,6 +63,8 @@ export function browseEntryCount(entry: LibraryEntry): string | undefined {
     const missing = entry.course.stages.filter((stage) => stage.chart === undefined).length;
     return `${stages} stage${stages === 1 ? '' : 's'}${missing > 0 ? ` · ${missing} missing` : ''}`;
   }
+  const folders = entry.folder.folders?.length;
+  if (folders !== undefined) return `${folders} folder${folders === 1 ? '' : 's'}`;
   // Neither a NEW COURSE nor a RANDOM MIX bar is a course.
   const courses = entry.folder.courses?.filter((course) => course.newCourse !== true && course.randomMix !== true);
   if (courses !== undefined) return `${courses.length} course${courses.length === 1 ? '' : 's'}`;
