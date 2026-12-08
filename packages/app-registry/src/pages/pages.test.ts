@@ -41,13 +41,27 @@ describe('author pages', () => {
   test('ask a visitor to sign in and a guest to keep their account', async () => {
     const signedOut = await registry.request('/', { headers: { 'accept-language': 'ja' } });
     expect(signedOut.status).toBe(200);
-    expect(signedOut.headers.get('content-security-policy')).toBe(pageCSP('https://play.be-music.app'));
+    expect(signedOut.headers.get('content-security-policy')).toBe(
+      pageCSP('https://play.be-music.app', 'https://be-music.app'),
+    );
     expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
     const page = await signedOut.text();
     expect(page).toContain('<html lang="ja"');
     expect(page).toContain('/api/auth/sign-in');
     const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
     expect(await guest.text()).toContain('A guest account cannot register');
+  });
+
+  test('frame the page a renewed session lands on only in the Registry, and no other page', async () => {
+    const renewed = await registry.request('/session-renewed', { headers: { 'accept-language': 'ja' } });
+    expect(renewed.status).toBe(200);
+    expect(renewed.headers.get('content-security-policy')).toBe(
+      pageCSP('https://play.be-music.app', 'https://be-music.app', "'self'"),
+    );
+    expect(await renewed.text()).toContain('ログインし直しました');
+    const list = await registry.request('/', { as: 'page-frame' });
+    expect(list.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(list.headers.get('content-security-policy')).toContain("frame-src 'self' https://be-music.app;");
   });
 
   test('list the drafts the Account may author and start one from the form', async () => {
