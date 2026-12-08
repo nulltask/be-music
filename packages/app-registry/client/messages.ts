@@ -16,6 +16,8 @@ const MESSAGES = {
     fileState: { waiting: 'waiting', sending: 'sending', done: 'done', failed: 'failed' },
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
+    signedOut: 'Your sign-in has ended, so the upload is paused. Sign in again in another tab, then resume here.',
+    signInAgain: 'Sign in again',
   },
   ja: {
     progress: (done: number, files: number, sent: number, total: number) =>
@@ -28,6 +30,9 @@ const MESSAGES = {
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>
       `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,
+    signedOut:
+      'ログインが切れたため、アップロードを一時停止しました。別のタブでログインし直してから、ここで再開してください。',
+    signInAgain: 'ログインし直す',
   },
 } as const;
 

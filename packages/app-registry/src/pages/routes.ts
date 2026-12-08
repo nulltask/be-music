@@ -32,6 +32,7 @@ import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import { draftBody, draftPageRefreshes, draftsBody, type DraftPageInput } from './draft-pages.ts';
 import { pageText } from './text.ts';
+import { pageHeaders, renderPage } from './layout.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
 
 /** Runs a form's change and returns to the draft; a draft that changed meanwhile says so instead of failing. */
@@ -45,6 +46,22 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
     throw error;
   }
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
+}
+
+/**
+ * Where a sign-in for an ended session lands (client/session.ts): the upload's hidden frame, or the tab the author
+ * signed in again from. Only this page may sit in a frame, and only in the Registry's own pages.
+ */
+function mountSessionRenewed(pages: Hono<AppEnv>) {
+  pages.get('/session-renewed', async (c) => {
+    const frame = await frameFor(c, await currentActor(c));
+    const t = pageText(frame.locale);
+    const body = html`<div class="grid gap-4">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.sessionRenewed}</h1>
+      <p class="text-muted-foreground">${t.sessionRenewedLead}</p>
+    </div>`;
+    return c.body(renderPage(frame, t.sessionRenewed, body), 200, pageHeaders(c.req.url, "'self'"));
+  });
 }
 
 /**
@@ -275,6 +292,7 @@ export function createPages() {
   mountCompilationPages(pages);
   mountCoursePages(pages);
   mountTablePages(pages);
+  mountSessionRenewed(pages);
   return pages;
 }
 
