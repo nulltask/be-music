@@ -1,21 +1,36 @@
-import { containerConverter, type Converter } from '../convert/converter.ts';
+import {
+  containerConverter,
+  containerVideoConverter,
+  type Converter,
+  type VideoConverter,
+} from '../convert/converter.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { readIntake } from '../operations/intake.ts';
 import { runPendingJobs, runQueuedJob } from './handlers.ts';
 import { JOBS_PER_RUN, sweepJobs, type JobRunner } from './runner.ts';
 
-/** The clock, randomness and converter a job runs with. */
+/** The clock, randomness and converters a job runs with. */
 export interface RunnerDependencies {
   now: () => number;
   randomBytes: (length: number) => Uint8Array;
   converter?: Converter;
+  videoConverter?: VideoConverter;
 }
 
-/** A job runner over `env`: the given converter, else the bound Container's, else none. */
+/** A job runner over `env`: the given converters, else the bound Containers', else none. */
 export function runnerOf(env: Env, deps: RunnerDependencies): JobRunner {
   const converter = deps.converter ?? (env.CONVERTER === undefined ? undefined : containerConverter(env.CONVERTER));
-  return { env, now: deps.now, randomBytes: deps.randomBytes, ...(converter === undefined ? {} : { converter }) };
+  const videoConverter =
+    deps.videoConverter ??
+    (env.VIDEO_CONVERTER === undefined ? undefined : containerVideoConverter(env.VIDEO_CONVERTER));
+  return {
+    env,
+    now: deps.now,
+    randomBytes: deps.randomBytes,
+    ...(converter === undefined ? {} : { converter }),
+    ...(videoConverter === undefined ? {} : { videoConverter }),
+  };
 }
 
 /**

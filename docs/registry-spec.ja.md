@@ -476,8 +476,8 @@ interface BMSPackageManifestV1 {
 
 `native-original` は許諾時のみ提供。`native-web` 系はブラウザ再生向けの最適化profile。Registryは、プレイヤーに試してほしい順でprofileを並べる。最も小さいものを先頭に、劣化のないものをその後ろに置く。
 
-- `native-web-opus`: 変換した音声が1つでもあるときに作る。losslessの音声をOgg Opusに、BMP画像をPNGにしたもの（§5.3.1）。`audio-opus` を要求する。
-- `native-web`: 原本をダウンロードさせないとき、または画像だけを変換したときに作る。音声は原本のままなので対応ブラウザのどれでも再生でき、画像は劣化のないPNGにする。`derivatives` の許諾がなければ、すべての素材をそのまま渡す（`passthrough-1`）。
+- `native-web-opus`: 変換した音声が1つでもあるときに作る。losslessの音声をOgg Opusに、BMP画像をPNGに（§5.3.1）、ブラウザが再生できない動画をWebMにしたもの（§5.3.2）。`audio-opus` を要求する。
+- `native-web`: 原本をダウンロードさせないとき、または変換した音声が1つもないときに作る。音声は原本のままなので対応ブラウザのどれでも再生でき、画像は劣化のないPNGに、動画はWebMにする。`derivatives` の許諾がなければ、すべての素材をそのまま渡す（`passthrough-1`）。
 - `native-original`: 原本をダウンロードさせてよいときに作る。すべてのファイルをアップロードされたまま渡す。
 
 プレイヤーは、必要なcapabilityをすべて持つ最初の最適化profileを選び、なければ最初の原本profileを選ぶ（`selectManifestProfile`）。Be-Music Playは短いOgg Opusを `decodeAudioData` でデコードして、ブラウザが `audio-opus` を持つかを確かめる。持たないブラウザは次のprofileを再生する。各profileは、変換の有無にかかわらず、自分が配信するファイルをバンドルにまとめる。
@@ -559,14 +559,14 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 
 ### 5.3 メディア変換
 
-| 対象         | 初期方針（測定後に調整可）                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Nativeキー音 | 原本許諾時は原本。最適化時はOgg Opus（`web-opus-1`）。非対応ブラウザ用に、原本の音声のprofileを後ろに置く（§5.3.1） |
-| Bemuseキー音 | Ogg Vorbis。オリジナル参照名と`.ogg`代替解決の挙動をBemuseで確認                                                    |
-| 画像         | アルファのないBMPをPNGにする（`web-png-1`）。画素は変えない。ほかの画像はそのまま。Bemuse向けは実機で対応を確認     |
-| 動画         | H.264/MP4またはVP8/VP9 WebM。BGAは映像のみを原則とし、同期情報を保持。変換は未実装（§5.3.2）                        |
-| Preview      | 30秒を初期値とし、開始位置調整・試聴可能。既存プレビューを優先し、なければ許諾のもと生成                            |
-| ラウドネス   | 任意。Player と同じ測定器・ミックスで測れる場合だけ `presentation.loudness` に載せる（下記）                        |
+| 対象         | 初期方針（測定後に調整可）                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nativeキー音 | 原本許諾時は原本。最適化時はOgg Opus（`web-opus-1`）。非対応ブラウザ用に、原本の音声のprofileを後ろに置く（§5.3.1）                                           |
+| Bemuseキー音 | Ogg Vorbis。オリジナル参照名と`.ogg`代替解決の挙動をBemuseで確認                                                                                              |
+| 画像         | アルファのないBMPをPNGにする（`web-png-1`）。画素は変えない。ほかの画像はそのまま。Bemuse向けは実機で対応を確認                                               |
+| 動画         | ブラウザが再生できない形式（MPEG-1/2、AVI、WMV）をWebMのVP9にする（`web-vp9-1`）。映像のみで、各フレームのタイムスタンプを保つ。MP4とWebMはそのまま（§5.3.2） |
+| Preview      | 30秒を初期値とし、開始位置調整・試聴可能。既存プレビューを優先し、なければ許諾のもと生成                                                                      |
+| ラウドネス   | 任意。Player と同じ測定器・ミックスで測れる場合だけ `presentation.loudness` に載せる（下記）                                                                  |
 
 音声素材を個別に正規化しない。キー音の音量バランス、先頭無音、長さ、サンプル位置、BMSONの音声切り出し、ループ等を維持する。codec delay/paddingやサンプルレート変換によるズレをfixtureで測定する。素材の最適化で再現性が失われる場合は原本profileまたはlossless fallbackを用意し、無理に変換しない。
 
@@ -604,14 +604,64 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 
 以上から、Web向けprofileはOpusだけにする。Vorbisのprofileを作っても、それを必要とするブラウザがない。測定したブラウザはどれもOgg Opusをデコードでき、Oggをまったくデコードできない環境（WebKitのリリースノートによれば18.4より前のSafari。未測定）ではどちらのコーデックも再生できず、原本の音声のprofileを再生する。Bemuse向けの書き出しは、Bemuseが要求するOgg Vorbis（`bemuse-ogg-1`）のままとする。
 
-#### 5.3.2 動画（未実装）
+#### 5.3.2 動画
 
-BGAの動画はまだ変換しない。どのprofileも、アップロードされたまま配信する。レシピの案はWebMのVP9（`libvpx-vp9`、固定品質、音声なし、`-fps_mode passthrough` で各フレームのタイムスタンプを保つ）で、`video-webm` を要求し、原本をfallbackにする。H.264にはlibopenh264が必要になる。固定しているLGPLビルドが持つH.264エンコーダーはこれだけである。実装の前に、次のものが要る。
+`derivatives` の許諾があれば、prepareジョブは、譜面が使うBGA動画のうちブラウザがそのままでは再生できないものも変換する。
 
-- **受け渡し。** WorkerはファイルをRPCでContainerに渡しており、RPCで運べるのは32 MiBまで（`MAX_CONVERSION_INPUT_BYTES`）で、Workerはファイルをメモリに持つ。動画は、R2からContainerへ、ContainerからR2へとストリームで流す必要がある。
-- **インスタンスの大きさ。** 変換は `basic`（1/4 vCPU、1 GiB、ディスク4 GB）で動いている。動画には、`standard-2`（1 vCPU、6 GiB、ディスク12 GB）以上の専用Containerと、いまの「FFmpeg 1回につき2分」より長い制限時間が要る。
-- **時間。** Apple M5の1スレッドでは、640×480・30 fpsのMPEG-1の60秒を、VP9に21秒（`-cpu-used 4`）、VP8に3秒で変換できた。CloudflareのvCPUが3〜5倍遅いと仮定すると（未測定）、2分のBGAは1 vCPUで2〜4分、`basic` で8〜15分かかる。
-- **費用。** vCPU秒あたり$0.000020、メモリのGiB秒あたり$0.0000025、ディスクのGB秒あたり$0.00000007なので、`standard-2` で4分動かすと約$0.009になる。Workers Paidプランに含まれる分を引く前の額である。
+| レシピ      | 入力                                                             | 出力      | パラメーター                                                                                              |
+| ----------- | ---------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
+| `web-vp9-1` | MPEG-1/2（`.mpg`、`.mpeg`、`.m1v`、`.m2v`）、AVI、WMV。1 GiB以下 | WebMのVP9 | libvpx-vp9、`-crf 32 -b:v 0`、`-deadline good -cpu-used 5`、4:2:0、最初の映像ストリームのみ、拡大縮小なし |
+
+- 各フレームのタイムスタンプを保つ（`-fps_mode passthrough`）。可変フレームレートは可変のまま残り、BGAの同期は変わらない。フレームの追加・間引き・リサイズはせず、音声は含めない。
+- MP4、WebM、QuickTime、Matroskaの動画はそのまま渡す。そのコーデックを再生できるブラウザならファイルごと再生でき、それ以外はBe-Music Playがディスク上のフォルダーのときと同じく自分でトランスコードする。
+- `native-web-opus` と `native-web` は、変換した動画を譜面が指すパス（`bga.mpg`）のまま、メディアタイプ `video/webm` で配信する。`native-original` はアップロードされたファイルを配信する。
+- この変換のためにprofileがcapabilityを要求することはない。Be-Music Playは動画のコンテナーをパスではなく先頭のバイト列から判定する。WebMを再生できないブラウザでは、原本のときと同じくプレイヤー自身のFFmpegがトランスコードする（推定。該当するブラウザでは測定していない）。
+- 変換後のほうが大きくなっても、変換した動画を配信する。再生できるようにするための変換だからである。FFmpegが変換できない動画と、45分で終わらない動画は、そのまま渡す。
+- H.264でも同じブラウザで再生できるが、libopenh264が必要になる。固定しているLGPLビルドが持つH.264エンコーダーはこれだけである。
+
+動画はRPCで渡すには大きく（32 MiBまで。`MAX_CONVERSION_INPUT_BYTES`）、1回の呼び出しで待てる時間より長くかかる。そこで専用のContainer、`standard-2`（1 vCPU、6 GiB、ディスク12 GB）の `registry-video-converter` で動かし、変換を一歩ずつ進める短い呼び出しで操作する（§5.4）。
+
+```mermaid
+sequenceDiagram
+  participant J as prepareジョブ
+  participant D as 動画用Durable Object
+  participant C as Container
+  participant R as R2
+  J->>D: advance(原本)
+  D->>R: 原本を読む
+  D->>C: 入力を書き、FFmpegを切り離して起動
+  D-->>J: running
+  loop 5秒ごと
+    J->>D: advance(原本)
+    D->>C: 状態を確認
+    D-->>J: running
+  end
+  J->>D: advance(原本)
+  D->>C: 状態を確認し、出力を読む
+  D->>R: blobs/<SHA-256> に保存
+  D-->>J: done（SHA-256、サイズ）
+  J->>R: derived/web-vp9-1/<原本のSHA-256> に保存
+```
+
+- Durable Objectが、原本をR2からContainerへ、結果をContainerからR2へストリームで流す。動画がWorkerのメモリに載ることはなく、Containerにはネットワークも認証情報も要らない。
+- 変換は、レシピと原本のSHA-256を名前にしたディレクトリーの中で進み、同じ原本は常に同じインスタンスに送る。そのため、止まって再びclaimされたprepareジョブは動いている変換をそのまま引き継ぎ、同じ動画を持つ2つのドラフトは1つの変換を共有する。
+- Containerが再起動すると変換は失われ、次の呼び出しが原本を送り直す。ジョブは待つあいだleaseを延長する。
+
+**2026-12-08に測定。** BMSパッケージのBGA動画17本（MPEG-1の `.mpg` 6本、`.mpeg` 2本、`.m1v` 1本、MS-MPEG-4 v3・WMV2・WMV3・VC-1のWMV 5本、MPEG-4と無圧縮のAVI 3本。256×256〜1280×720、24〜59.94 fps、合計465 MiB）を、レシピの引数のまま、Apple M5の1スレッドでFFmpeg 9.1により全編変換した。固定しているFFmpegでは、各動画の先頭10秒をエミュレーション上でエラーなく変換し、切り離した起動・状態確認・読み戻しのコマンドをContainerのユーザーで実行した。
+
+| 項目                                   | 結果                                                                                          |
+| -------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 変換できた数                           | 17本中17本。どの出力もフレーム数が原本と同じ（1〜9,973）                                      |
+| タイムスタンプ                         | 原本との差は1 ms以内（WebMの分解能）。29.97 fpsの1本を含む3本で確認                           |
+| サイズ                                 | 465 MiBが185 MiB（40%）に。640×480のMPEG-1の1本は24.1 MiBから26.2 MiBに増えた                 |
+| 時間（Apple M5の1スレッド）            | 動画の長さの0.1〜1.6倍、平均0.5倍。512×512・59.94 fpsの166秒に261秒                           |
+| `-deadline realtime -cpu-used 8`       | 4〜13倍速いが、合計で28%大きい。変換は1回で、ダウンロードはプレイのたびに起きるので採用しない |
+| blobからの再生（256×256のVP9）         | macOSのChrome 158、Firefox 161、Safari 27.2で再生できた                                       |
+| 同じblobの型を `video/mpeg` にした場合 | ChromeとFirefoxは再生する。Safariは長さを0と報告し、フレームを表示しない                      |
+
+最後の行が、プレイヤーがコンテナーをバイト列から判定する理由である。変換した動画のパスは `.mpg` のままだからである。
+
+**未測定。** CloudflareのvCPUの速さ。M5の1コアより3倍遅いとすると、59.94 fpsの動画は13分、一般的な2分のBGAは3分かかる。vCPU秒あたり$0.000020、メモリのGiB秒あたり$0.0000025、ディスクのGB秒あたり$0.00000007なので、`standard-2` での3分は約$0.006になる。Workers Paidプランに含まれる分を引く前の額である。標準入力にストリームを渡すContainerの `exec` と、Durable ObjectからR2へのストリームは、Cloudflare上でしか動かない。テストが確かめているのはジョブとコマンドで、この経路ではない。iOSのSafariも測定していない。
 
 ラウドネスの測定は Player が担う。Player は再生前に AUTO play のミックスを OfflineAudioContext で描画し、自前の BS.1770 メーター（`runtime/loudness-meter.ts`、[ADR 0045](./adr/0045-own-loudness-meter.ja.md)）で integrated loudness と true peak を測り、目標 −18 LUFS・true peak 上限・最大ブーストからゲインを決める（[音量の正規化](./loudness-normalization.ja.md)）。この測定器はブラウザ専用であり、Container の FFmpeg `ebur128` で測った値とは一致しない。
 
@@ -894,7 +944,7 @@ stateDiagram-v2
 - 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
 - Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
 - Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。試遊セッションは Registry が発行した短命トークンで検査する。
-- Container: Linux amd64、固定digestのimage、非root、ネットワークと資源制限。ジョブ単位の限定権限で内部WorkerからR2を読み書きする。公開HTTP入口なし。
+- Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大4インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
 - preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・試遊セッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開 release のファイル。Delivery Worker が公開状態を検査する）

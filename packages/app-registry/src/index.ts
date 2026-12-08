@@ -8,6 +8,7 @@ import { sweepAndDispatch } from './jobs/dispatch.ts';
 
 export type { AppType } from './app.ts';
 export { ConverterContainer } from './convert/container.ts';
+export { VideoConverterContainer } from './convert/video-container.ts';
 export { JobWorkflow } from './jobs/workflow.ts';
 export { RegistryLibrary } from './library/entrypoint.ts';
 

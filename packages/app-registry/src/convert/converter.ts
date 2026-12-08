@@ -31,3 +31,57 @@ export function containerConverter(namespace: ConverterNamespace): Converter {
     },
   };
 }
+
+/** Where the conversion of one video stands. */
+export type VideoConversion =
+  | { state: 'running' }
+  /** Converted and stored as the blob `outputKeyPrefix` + its SHA-256. */
+  | { state: 'done'; sha256: string; size: number }
+  /** FFmpeg refused the file or ran out of time; `reason` is the end of its output. */
+  | { state: 'failed'; reason: string };
+
+export interface VideoConversionRequest {
+  recipeId: string;
+  inputExtension: string;
+  /** The source blob: its SHA-256 names the conversion, its key is where the Container reads it from. */
+  sourceSha256: string;
+  sourceKey: string;
+  /** A finished video is stored under this prefix followed by its own SHA-256. */
+  outputKeyPrefix: string;
+}
+
+/**
+ * Converts a video in the video Container. A conversion takes minutes, so a call only moves it on: the first one
+ * sends the source and starts FFmpeg, the later ones look whether it ended, and the one that finds it ended stores
+ * the result. Calling again with the same request is always safe.
+ */
+export interface VideoConverter {
+  advance(request: VideoConversionRequest): Promise<VideoConversion>;
+  /** The pause between two calls about a running conversion, where it is not `VIDEO_POLL_MS`. */
+  pollMs?: number;
+}
+
+/** The pause between two looks at a conversion that is still running. */
+export const VIDEO_POLL_MS = 5000;
+
+/** Videos convert on at most this many instances at once, one video each. */
+export const VIDEO_CONVERTER_INSTANCES = 2;
+
+/** The Durable Object namespace that holds the video Container (`VideoConverterContainer`). */
+export interface VideoConverterNamespace {
+  idFromName(name: string): DurableObjectId;
+  get(id: DurableObjectId): VideoConverter;
+}
+
+/**
+ * The video converter backed by its Container. A source always goes to the same instance (picked by its hash), so
+ * every call about it finds the conversion the first one started.
+ */
+export function containerVideoConverter(namespace: VideoConverterNamespace): VideoConverter {
+  return {
+    advance(request) {
+      const slot = Number.parseInt(request.sourceSha256.slice(0, 8), 16) % VIDEO_CONVERTER_INSTANCES;
+      return namespace.get(namespace.idFromName(`video-converter-${slot}`)).advance(request);
+    },
+  };
+}

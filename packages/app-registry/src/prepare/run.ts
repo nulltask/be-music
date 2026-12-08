@@ -26,6 +26,7 @@ import {
   type ProfilePlan,
 } from './manifest.ts';
 import { convertWebAssets, planWebProfiles } from './web-profiles.ts';
+import { convertWebVideos } from './web-videos.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -43,7 +44,15 @@ export interface PrepareSummary {
   /** The bundles the profile's small assets were gathered into (section 4.5); absent from an older preparation. */
   bundles?: number;
   /** The assets converted for the web (section 5.3); absent when nothing may be, or could be, converted. */
-  converted?: { sounds: number; images: number; kept: number; sourceBytes: number; convertedBytes: number };
+  converted?: {
+    sounds: number;
+    images: number;
+    /** Absent from a preparation made before videos were converted. */
+    videos?: number;
+    kept: number;
+    sourceBytes: number;
+    convertedBytes: number;
+  };
   excludedCharts: { path: string; reason: string }[];
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
@@ -228,7 +237,8 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     await storeBlobs(runner, job, report);
     const assetPaths = prepared.manifest.profiles.flatMap((profile) => profile.assets.map((a) => a.sourcePath));
     const web = await convertWebAssets(runner, job, { report, assetPaths, rights, blobKey });
-    const plans = planWebProfiles(rights, web);
+    const webVideos = await convertWebVideos(runner, job, { report, assetPaths, rights, blobKey });
+    const plans = planWebProfiles(rights, web, webVideos?.videos);
     prepared = buildManifest({ ...manifestInput, profiles: plans });
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
     const bundledPlans: ProfilePlan[] = [];
@@ -262,15 +272,16 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       blobs: report.files.length,
       bytes: report.summary.bytes,
       bundles,
-      ...(web === undefined
+      ...(web === undefined && webVideos === undefined
         ? {}
         : {
             converted: {
-              sounds: web.sounds.size,
-              images: web.images.size,
-              kept: web.kept,
-              sourceBytes: web.sourceBytes,
-              convertedBytes: web.convertedBytes,
+              sounds: web?.sounds.size ?? 0,
+              images: web?.images.size ?? 0,
+              videos: webVideos?.videos.size ?? 0,
+              kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0),
+              sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0),
+              convertedBytes: (web?.convertedBytes ?? 0) + (webVideos?.convertedBytes ?? 0),
             },
           }),
       excludedCharts: prepared.excludedCharts,
