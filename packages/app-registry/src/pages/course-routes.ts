@@ -22,7 +22,17 @@ import { courseListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
 import { courseText } from './course-text.ts';
-import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+import {
+  authorOrSignIn,
+  confirmTakeDown,
+  frameFor,
+  generationOf,
+  idParam,
+  page,
+  parse,
+  seeOther,
+  text,
+} from './page-kit.ts';
 
 async function editPage(
   c: AppContext,
@@ -169,6 +179,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
+    confirmTakeDown(await c.req.formData());
     return courseForm(c, id, () => yankCourse(c, author.actor, id));
   });
 
