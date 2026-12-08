@@ -22,7 +22,7 @@ const PUBLISHED = /^(?:\/v1)?\/(?:drafts|compilations|courses|tables)\/[^/]+\/(?
 export function limitClassOf(method: string, path: string): LimitClass | undefined {
   if (method === 'GET' || method === 'HEAD') return SEARCHED.test(path) ? 'search' : undefined;
   if (method !== 'POST') return undefined;
-  if (/^\/v1\/drafts\/[^/]+\/uploads$/.test(path)) return 'upload';
+  if (/^\/v1\/drafts\/[^/]+\/(?:uploads|upload-bundles)$/.test(path)) return 'upload';
   if (PUBLISHED.test(path)) return 'publish';
   if (path === '/v1/reports') return 'report';
   if (/^(?:\/v1)?\/drafts$/.test(path)) return 'draft';

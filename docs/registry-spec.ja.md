@@ -528,7 +528,7 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 
 初期は認証済みUpload Worker経由を採用する。直接R2へのpresigned PUT/UploadPartは負荷計測後に採用可。署名URLを使うなら短命、固定key/part、CORSの正確なorigin、完了後の検証・quotaを必須とし、長期R2 credentialをブラウザへ渡さない。
 
-フォルダ入力の標準は相対パス付きファイルinventoryとファイル単位のアップロード（小ファイルはstream PUT、大ファイルはmultipart）。各ファイルのsessionをdraftに紐付け、全件完了後にinventoryを確定してscanを開始する。オプションとしてWeb Worker/OPFSによるストリーミングZIP生成を認めるが必須としない。巨大なBlobを丸ごとメモリに保持しない。元ファイルのバイト列は保持し、生成ZIPは「作者提供の原本ZIP」と区別する。
+フォルダ入力の標準は相対パス付きファイルinventoryとファイル単位のアップロード（小ファイルはstream PUT、大ファイルはmultipart）。小さいファイルはまとめて送ってよい。`POST /v1/drafts/:id/upload-bundles` は、無圧縮で格納したエントリの ZIP（ファイルの合計 16 MiB まで、500 エントリまで）を受け取り、各ファイルをそれぞれ完了したアップロードとして記録する。数千個のキー音があるフォルダでも、ファイルごとに 3 回ではなく数回のリクエストで済む。圧縮したエントリは拒否するので、本文より大きく展開されるエントリはない。レート制限ではバンドル 1 つを 1 回のアップロードとして数える。各ファイルのsessionをdraftに紐付け、全件完了後にinventoryを確定してscanを開始する。オプションとしてWeb Worker/OPFSによるストリーミングZIP生成を認めるが必須としない。巨大なBlobを丸ごとメモリに保持しない。元ファイルのバイト列は保持し、生成ZIPは「作者提供の原本ZIP」と区別する。
 
 ### 5.2 検証・解析
 

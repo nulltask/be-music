@@ -69,6 +69,7 @@ async function declareAndPrepare(as: string, draft: { id: string; generation: nu
 describe('limitClassOf', () => {
   test('counts uploads, publications, reports, searches, new drafts and retries', () => {
     expect(limitClassOf('POST', '/v1/drafts/x/uploads')).toBe('upload');
+    expect(limitClassOf('POST', '/v1/drafts/x/upload-bundles')).toBe('upload');
     expect(limitClassOf('POST', '/v1/drafts')).toBe('draft');
     expect(limitClassOf('POST', '/drafts')).toBe('draft');
     expect(limitClassOf('POST', '/v1/jobs/x/retry')).toBe('retry');

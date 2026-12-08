@@ -11,6 +11,7 @@ import {
   updateDraftConfig,
   type DraftView,
 } from '../drafts/drafts.ts';
+import { createUploadBundle } from '../drafts/upload-bundles.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
@@ -82,6 +83,12 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
       status: 201,
       body: await createUploadSession(c, actor, draftId, input),
     }));
+  });
+
+  // Many small files in one request: a ZIP of stored entries, each file completed at once (section 5.1).
+  v1.post('/drafts/:id/upload-bundles', async (c) => {
+    const actor = await requireAccount(c);
+    return privateJSON(c, await createUploadBundle(c, actor, uuidParam(c, 'id'), c.req.raw), 201);
   });
 
   v1.post('/drafts/:id/inventory/commit', async (c) => {

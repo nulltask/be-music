@@ -49,16 +49,16 @@ export interface UploadSessionView {
   parts: { partNumber: number; size: number }[];
 }
 
-type SessionRow = typeof uploadSessions.$inferSelect;
+export type SessionRow = typeof uploadSessions.$inferSelect;
 
-function staging(c: AppContext): R2Bucket {
+export function staging(c: AppContext): R2Bucket {
   if (c.env.STAGING === undefined) {
     throw new Problem(503, 'storage-unavailable', 'Upload storage is not configured.');
   }
   return c.env.STAGING;
 }
 
-async function sessionView(c: AppContext, session: SessionRow): Promise<UploadSessionView> {
+export async function sessionView(c: AppContext, session: SessionRow): Promise<UploadSessionView> {
   const parts = await c
     .get('db')
     .select({ partNumber: uploadParts.partNumber, size: uploadParts.size })
@@ -90,7 +90,7 @@ async function loadSessionFor(c: AppContext, actor: Actor, sessionId: string) {
   }
 }
 
-function requireEditable(draft: DraftRow): void {
+export function requireEditable(draft: DraftRow): void {
   if (FINAL_DRAFT_STATES.has(draft.state)) {
     throw new Problem(409, 'invalid-state', `A ${draft.state} draft cannot change; start a new draft.`);
   }
@@ -210,7 +210,7 @@ export async function createUploadSession(
 }
 
 /** Best effort: the replaced uploads' bytes. What is left behind is collected with the rest of staging. */
-async function discardStoredFiles(bucket: R2Bucket, sessions: readonly SessionRow[]): Promise<void> {
+export async function discardStoredFiles(bucket: R2Bucket, sessions: readonly SessionRow[]): Promise<void> {
   await Promise.allSettled(
     sessions.map((session) =>
       session.state === 'open'
