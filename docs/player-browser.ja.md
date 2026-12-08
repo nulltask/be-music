@@ -49,7 +49,7 @@ Be-Music Play は BMS・BME・BML・PMS・bmson・LRX・n2s の譜面をブラ�
 
 ## CPU Worker
 
-ブラウザのホストは、譜面のパース・集計・圧縮、ZIP 展開、WSOLAで共通の Worker プールを使います。Options ダイアログ の **Advanced → CPU workers** から並列数を指定でき、既定値は取得した論理 CPU 数の半分を切り捨てた数（最小1）です。変更値は保存します。Signalsmith は既存の AudioWorklet の経路を維持します。処理の境界と障害時の動作は [ADR 0010](./adr/0010-browser-task-pool.ja.md) を参照してください。
+ブラウザのホストは、譜面のパース・集計・圧縮、ZIP 展開、WSOLA、Safari で必要になる Ogg Vorbis のデコード（[Browser loading model](#browser-loading-model)）で共通の Worker プールを使います。Options ダイアログ の **Advanced → CPU workers** から並列数を指定でき、既定値は取得した論理 CPU 数の半分を切り捨てた数（最小1）です。変更値は保存します。Signalsmith は既存の AudioWorklet の経路を維持します。処理の境界と障害時の動作は [ADR 0010](./adr/0010-browser-task-pool.ja.md) を参照してください。
 
 ## 共通 runtime 連携
 
@@ -287,6 +287,8 @@ flowchart TD
 - parse error は drop 全体を abort せず、collection に蓄積します。
 
 演奏と選曲プレビューは、候補音声の読み込みやデコードに失敗すると、次の異なる素材を試します。探索順は既存の Opus → Ogg → MP3 → WAV → M4A → 宣言されたパスを維持し、フォルダー探索・大文字小文字を区別しない照合・`#PATH_WAV` も適用します。読み込みが中断されたり選曲が変わったりした場合は、次の候補を試しません。NONSTOP の音声は、連結後のリソースパスをキーとする `BrowserAssetSource.audioFallbacks` に各ステージの候補列を保持し、元のステージの別フォルダーにある形式にも切り替えます。デコード結果は引き続き譜面で宣言されたリソース名をキーに保持します。
+
+音声はすべてブラウザがデコードします（`decodeAudioData`）。例外は 1 つです（[`runtime/audio-decode.ts`](../packages/player-browser/src/runtime/audio-decode.ts) の `decodeAudioBytes`）。Safari のデコーダは Ogg Vorbis の先頭を切り落とします。公開されている BMS のキー音 249 件を Safari 27.2 で測ると、247 件で先頭の 128 フレームが欠け、音声が Ogg の 1 ページに収まる音では、ストリームが末尾で切るはずのフレーム数も先頭から欠けました（中央値 5 ms、最大 44 ms）。そこで、最初の Ogg Vorbis を読むときに 40 ms のプローブ音をデコードし（`decodesOggVorbisFromStart`）、音の立ち上がりが早く出るブラウザでは、Ogg Vorbis を libvorbis（`@wasm-audio-decoders/ogg-vorbis`。このとき初めて読み込みます）で [CPU Worker](#cpu-worker) 上でデコードします。サンプルレートがオーディオコンテキストと違うストリームは、float の WAV にして `decodeAudioData` に戻し、ほかの音と同じようにブラウザにリサンプリングさせます。この経路で、Safari は 249 件すべてを libvorbis のデコード結果と 1 サンプルも違わずに返しました。libvorbis が読めないストリームはブラウザのデコードに戻ります。Chrome と Firefox は先頭を保つので、ネイティブのままデコードします。Chrome 158 はこうした音の約半数で末尾が最大 256 フレーム短くなりますが、プレイヤーはそのままにしています。
 
 ### Be-Music Registry の release
 
