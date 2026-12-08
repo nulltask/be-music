@@ -134,14 +134,16 @@ export async function servePreviewManifest(c: AppContext, token: string): Promis
   return new Response(JSON.stringify(manifest), { headers: previewHeaders('application/json; charset=utf-8') });
 }
 
-/** A blob the preview's manifest delivers: a source file with a URL, or an asset of a profile. */
+/** A blob the preview's manifest delivers: a source file with a URL, or an asset or a bundle of a profile. */
 export async function servePreviewFile(c: AppContext, token: string, sha256: string): Promise<Response> {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
   const manifest = await previewManifest(c, token);
   const listed =
     manifest.sourceFiles.find((file) => file.sha256 === sha256 && file.url !== undefined)?.mediaType ??
     manifest.profiles.flatMap((profile) => profile.assets).find((asset) => asset.blob?.sha256 === sha256)?.blob
-      ?.mediaType;
+      ?.mediaType ??
+    manifest.profiles.flatMap((profile) => profile.bundles ?? []).find((bundle) => bundle.blob.sha256 === sha256)?.blob
+      .mediaType;
   if (listed === undefined) throw new Problem(404, 'not-found', 'No such file.');
   const object = await c.env.ARTIFACTS?.get(blobKey(sha256));
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such file.');

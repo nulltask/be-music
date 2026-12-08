@@ -13,7 +13,17 @@ import {
 } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
-import { buildManifest, ManifestProblem, trackDefaults, type ManifestInput } from './manifest.ts';
+import { sha256HexAsync } from '@be-music/shared-utils/hash';
+import {
+  buildManifest,
+  BUNDLE_MEDIA_TYPE,
+  bundleId,
+  ManifestProblem,
+  planBundles,
+  trackDefaults,
+  type ManifestInput,
+  type PreparedBundle,
+} from './manifest.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -28,6 +38,8 @@ export interface PrepareSummary {
   charts: number;
   blobs: number;
   bytes: number;
+  /** The bundles the profile's small assets were gathered into (section 4.5); absent from an older preparation. */
+  bundles?: number;
   excludedCharts: { path: string; reason: string }[];
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
@@ -79,6 +91,41 @@ async function storeBlobs(runner: JobRunner, job: ClaimedJob, report: ScanReport
       httpMetadata: { contentType: 'application/octet-stream' },
     });
   }
+}
+
+/**
+ * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
+ * after another, under its own SHA-256 like any blob, so a preparation that makes the same bundle again keeps it.
+ */
+async function storeBundles(
+  runner: JobRunner,
+  job: ClaimedJob,
+  assets: readonly { sha256: string; size: number }[],
+): Promise<PreparedBundle[]> {
+  const { ARTIFACTS } = runner.env;
+  if (ARTIFACTS === undefined) throw new Error('Storage is not configured.');
+  const keepLease = leaseKeeper(runner, job);
+  const bundles: PreparedBundle[] = [];
+  for (const files of planBundles(assets)) {
+    const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
+    const offsets = new Map<string, number>();
+    let offset = 0;
+    for (const file of files) {
+      await keepLease();
+      const object = await ARTIFACTS.get(blobKey(file.sha256));
+      const body = object === null ? undefined : new Uint8Array(await object.arrayBuffer());
+      if (body?.length !== file.size) throw new Error(`The blob ${file.sha256} is missing or has another size.`);
+      bytes.set(body, offset);
+      offsets.set(file.sha256, offset);
+      offset += file.size;
+    }
+    const sha256 = await sha256HexAsync(bytes);
+    if ((await ARTIFACTS.head(blobKey(sha256))) === null) {
+      await ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } });
+    }
+    bundles.push({ id: bundleId(bundles.length), sha256, size: bytes.length, offsets });
+  }
+  return bundles;
 }
 
 interface DraftContext {
@@ -175,6 +222,10 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     await storeBlobs(runner, job, report);
+    const standalone = prepared.manifest.profiles.flatMap((profile) => profile.assets.flatMap((a) => a.blob ?? []));
+    const bundles = await storeBundles(runner, job, standalone);
+    const bundled = { ...manifestInput, bundles };
+    if (bundles.length > 0) prepared = buildManifest(bundled);
     const bemuse: BemuseExportResult | undefined = await exportBemuse(runner, job, {
       report,
       chartIds: manifestInput.chartIds,
@@ -184,7 +235,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     });
     if (bemuse !== undefined && bemuse.chartIds.length > 0) {
       prepared = buildManifest({
-        ...manifestInput,
+        ...bundled,
         bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds },
       });
     }
@@ -197,6 +248,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       charts: prepared.manifest.charts.length,
       blobs: report.files.length,
       bytes: report.summary.bytes,
+      bundles: bundles.length,
       excludedCharts: prepared.excludedCharts,
       ...(bemuse === undefined
         ? {}

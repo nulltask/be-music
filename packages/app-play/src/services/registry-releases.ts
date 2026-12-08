@@ -12,7 +12,7 @@ import {
   type ResolvedReleaseFile,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
-import { createBemuseFetcher, type BemuseFetcher, type Fetch } from './bemuse-fetch.ts';
+import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
 
 /** The capabilities this player supports (`REQUIRED_CAPABILITIES` of the registry spec, §4.4). */
 export const PLAYER_RELEASE_CAPABILITIES: ReadonlySet<string> = new Set([
@@ -98,28 +98,45 @@ export async function verifyReleaseFileBytes(file: ResolvedReleaseFile, bytes: U
   }
 }
 
-/**
- * Reads bundle slices. A server that honours `Range` sends the slice; one that does not sends the whole bundle, which
- * is then kept for the release's other slices.
- */
-class BundleReader {
-  private readonly whole = new Map<string, Promise<Uint8Array>>();
-  private readonly fetcher: BemuseFetcher;
+/** How long a fetched bundle is kept after its last slice was read: a play opens its files in one burst. */
+export const BUNDLE_KEEP_MS = 30_000;
 
-  constructor(fetcher: BemuseFetcher) {
-    this.fetcher = fetcher;
+/**
+ * Reads bundle slices. The first slice of a bundle fetches the bundle whole, and the slices asked for meanwhile and
+ * soon after are cut from those bytes: a release of a thousand keysounds costs a request per bundle instead of one per
+ * sound (docs/registry-spec.md §4.5). A bundle is dropped once no slice was read for `BUNDLE_KEEP_MS`, and a failed
+ * fetch at once, so the next slice tries again.
+ */
+export class BundleReader {
+  private readonly whole = new Map<string, { bytes: Promise<Uint8Array>; drop?: ReturnType<typeof setTimeout> }>();
+  private readonly fetchBytes: (url: string) => Promise<Uint8Array>;
+  private readonly keepMs: number;
+
+  constructor(fetchBytes: (url: string) => Promise<Uint8Array>, keepMs = BUNDLE_KEEP_MS) {
+    this.fetchBytes = fetchBytes;
+    this.keepMs = keepMs;
   }
 
   async slice(url: string, offset: number, length: number): Promise<Uint8Array> {
-    const kept = this.whole.get(url);
-    if (kept !== undefined) return (await kept).subarray(offset, offset + length);
-    const bytes = await this.fetcher.bytes(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
-    if (bytes.length === length) return bytes;
-    if (bytes.length >= offset + length) {
-      this.whole.set(url, Promise.resolve(bytes));
-      return bytes.subarray(offset, offset + length);
+    let kept = this.whole.get(url);
+    if (kept === undefined) {
+      const fetched = { bytes: this.fetchBytes(url) };
+      kept = fetched;
+      this.whole.set(url, kept);
+      fetched.bytes.catch(() => {
+        if (this.whole.get(url) === fetched) this.whole.delete(url);
+      });
     }
-    throw new Error(`${url}: the server sent ${bytes.length} bytes for a ${length}-byte slice`);
+    const entry = kept;
+    const bytes = await entry.bytes;
+    clearTimeout(entry.drop);
+    entry.drop = setTimeout(() => {
+      if (this.whole.get(url) === entry) this.whole.delete(url);
+    }, this.keepMs);
+    if (bytes.length < offset + length) {
+      throw new Error(`${url}: the bundle has ${bytes.length} bytes, too few for a slice ending at ${offset + length}`);
+    }
+    return bytes.subarray(offset, offset + length);
   }
 }
 
@@ -154,7 +171,7 @@ export async function readRegistryReleaseFiles(
   const profile = selection.profile;
   const folder = registryReleaseFolder(manifest);
   const resolved = resolveProfileFiles(manifest, profile, manifestURL);
-  const bundles = new BundleReader(fetcher);
+  const bundles = new BundleReader((url) => fetcher.bytes(url));
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
     const bytes =
       file.range === undefined

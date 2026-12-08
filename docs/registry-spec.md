@@ -474,7 +474,16 @@ interface BMSPackageManifestV1 {
 
 ### 4.5 Delivery profiles and bundles
 
-`native-original` is offered only when allowed. `native-web` is the profile optimized for browser playback. Audio is delivered as individual blobs or, optionally, as bundles. In v1 a native delivery bundle is plain concatenation (no header; offsets are absolute from the start of the file). It supports range or whole fetches, checked by the slice SHA-256. An MVP may use individual blobs, but measure with many small files and generate bundles first if needed. The Bemuse-compatible bundle is a different format (`.bemuse`, §6.3).
+`native-original` is offered only when allowed. `native-web` is the profile optimized for browser playback. Audio is delivered as individual blobs or, optionally, as bundles. In v1 a native delivery bundle is plain concatenation (no header; offsets are absolute from the start of the file). It supports range or whole fetches, checked by the slice SHA-256. The Bemuse-compatible bundle is a different format (`.bemuse`, §6.3).
+
+The Registry bundles a profile's small assets when it prepares a draft, because a release of a thousand keysounds otherwise costs a thousand requests, and the requests, not the bytes, are what a play waits for:
+
+- A file of 1 MiB or less goes into a bundle; a larger one (a video, a long sound) and an empty one stay blobs of their own.
+- A bundle holds at most 8 MiB. Files are added in path order, so those of one directory share a bundle.
+- A file listed under several paths is held once, and a bundle that would hold one file is not made.
+- A bundle is a content-addressed blob like any other (`files/{sha256}`), with the media type `application/octet-stream`.
+
+Be-Music Play fetches a bundle whole when a play first reads one of its slices, cuts the other slices from the same bytes, and drops them 30 seconds after the last read.
 
 Never rewrite an original BMS to replace file names. The player's resolver maps logical paths to converted assets. Only when a converted BMS is needed for compatibility is it a derived chart with its own hash.
 

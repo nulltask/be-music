@@ -1,8 +1,9 @@
 import { md5HexOfBytes } from '@be-music/player-browser/collection';
 import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import {
+  BundleReader,
   readRegistryReleaseFiles,
   registryReleaseFolder,
   releaseFingerprintMismatches,
@@ -100,10 +101,7 @@ function manifest(): BMSPackageManifestV1 {
   };
 }
 
-function fakeRegistry(
-  document: unknown,
-  options: { honourRange?: boolean; overrides?: Record<string, Uint8Array> } = {},
-) {
+function fakeRegistry(document: unknown, options: { overrides?: Record<string, Uint8Array> } = {}) {
   const routes: Record<string, Uint8Array> = {
     [MANIFEST_URL]: encode(JSON.stringify(document)),
     'https://registry.example/v1/releases/r/files/chart': CHART,
@@ -119,7 +117,7 @@ function fakeRegistry(
     const body = routes[url];
     if (body === undefined) return new Response('missing', { status: 404 });
     const match = range === null ? null : /^bytes=(\d+)-(\d+)$/.exec(range);
-    if (match !== null && options.honourRange !== false) {
+    if (match !== null) {
       return new Response(body.slice(Number(match[1]), Number(match[2]) + 1), { status: 206 });
     }
     return new Response(new Uint8Array(body));
@@ -131,8 +129,35 @@ async function bytesOf(file: { arrayBuffer(): Promise<ArrayBuffer> }): Promise<U
   return new Uint8Array(await file.arrayBuffer());
 }
 
+describe('BundleReader', () => {
+  test('drops a bundle after it was last read, and a failed fetch at once', async () => {
+    vi.useFakeTimers();
+    try {
+      let fetches = 0;
+      let fail = true;
+      const reader = new BundleReader(async () => {
+        fetches += 1;
+        if (fail) throw new Error('offline');
+        return BUNDLE;
+      }, 1000);
+      await expect(reader.slice('b', 0, 9)).rejects.toThrow('offline');
+      fail = false;
+      expect(await reader.slice('b', 0, 9)).toEqual(KICK);
+      vi.advanceTimersByTime(999);
+      expect(await reader.slice('b', 9, 10)).toEqual(SNARE);
+      expect(fetches).toBe(2);
+      await expect(reader.slice('b', 9, 11)).rejects.toThrow('too few');
+      vi.advanceTimersByTime(1000);
+      await reader.slice('b', 0, 9);
+      expect(fetches).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('readRegistryReleaseFiles', () => {
-  test('lists the optimized profile and reads bundle slices by range', async () => {
+  test('lists the optimized profile and fetches a bundle whole, once for all of its slices', async () => {
     const registry = fakeRegistry(manifest());
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
     expect(release.profileId).toBe('native-web');
@@ -146,16 +171,10 @@ describe('readRegistryReleaseFiles', () => {
     expect(release.skipped).toEqual([]);
     // Assets are fetched only as the library opens them.
     expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example/v1/releases/r/files/chart']);
-    expect(await bytesOf(release.files[2]!)).toEqual(SNARE);
-    expect(registry.requested.at(-1)).toBe(`https://registry.example/v1/releases/r/bundles/audio bytes=9-18`);
-  });
-
-  test('slices the whole bundle when the server ignores the range, and fetches it once', async () => {
-    const registry = fakeRegistry(manifest(), { honourRange: false });
-    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
-    expect(await bytesOf(release.files[1]!)).toEqual(KICK);
-    expect(await bytesOf(release.files[2]!)).toEqual(SNARE);
-    expect(registry.requested.filter((url) => url.includes('/bundles/'))).toHaveLength(1);
+    const [kick, snare] = await Promise.all([bytesOf(release.files[1]!), bytesOf(release.files[2]!)]);
+    expect(kick).toEqual(KICK);
+    expect(snare).toEqual(SNARE);
+    expect(registry.requested.slice(2)).toEqual(['https://registry.example/v1/releases/r/bundles/audio']);
   });
 
   test('falls back to the original profile for a player without the optimized one’s capabilities', async () => {
