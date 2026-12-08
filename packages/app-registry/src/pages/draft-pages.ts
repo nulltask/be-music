@@ -203,7 +203,7 @@ function jobProgressView(t: PageText, job: JobView) {
     <p class="text-sm">
       ${t.jobStep(step + 1, stages.length, t.jobStage[progress.stage])}${
         counted
-          ? html` <span class="text-muted-foreground">${t.jobCount(progress.done, progress.total)}</span>`
+          ? html` <span class="text-muted-foreground">${t.jobCount(Math.floor(progress.done), progress.total)}</span>`
           : nothing
       }
     </p>
