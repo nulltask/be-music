@@ -35,7 +35,9 @@ export interface ResolvedReleaseFile {
 
 /**
  * The profile a reader with `capabilities` plays: the first optimized profile it supports, else the first original
- * one. A profile is supported when the reader has every capability the profile and its charts require.
+ * one. A profile is supported when the reader has every capability the profile and its charts require. Profiles are
+ * tried in the manifest's order, which is the publisher's preference: the Registry lists the smallest first and a
+ * profile without loss after it, so a reader that lacks a codec lands on the next one it can decode (spec §4.5).
  */
 export function selectManifestProfile(
   manifest: BMSPackageManifestV1,

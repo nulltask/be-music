@@ -3,6 +3,7 @@
 // profile's files become a dropped folder of deferred files: the charts are fetched as the release lists, the assets as
 // a play opens them. Every file's bytes are checked against the manifest's SHA-256 (and a chart's against its MD5)
 // before the player uses them, so a release never plays bytes other than the ones it published.
+import { canDecodeOggOpus, type AudioProbeDecoder } from '@be-music/player-browser/audio';
 import {
   DeferredDroppedFile,
   md5HexOfBytes,
@@ -19,7 +20,10 @@ import {
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
 
-/** The capabilities this player supports (`REQUIRED_CAPABILITIES` of the registry spec, §4.4). */
+/**
+ * The capabilities this player supports (`REQUIRED_CAPABILITIES` of the registry spec, §4.4) in a browser that decodes
+ * everything; `playerReleaseCapabilities` takes out what this browser does not.
+ */
 export const PLAYER_RELEASE_CAPABILITIES: ReadonlySet<string> = new Set([
   'bms',
   'bmson',
@@ -32,6 +36,26 @@ export const PLAYER_RELEASE_CAPABILITIES: ReadonlySet<string> = new Set([
   'dp',
   'random',
 ]);
+
+let detectedCapabilities: Promise<ReadonlySet<string>> | undefined;
+
+/**
+ * The capabilities of this player in this browser: `PLAYER_RELEASE_CAPABILITIES` without `audio-opus` where Ogg Opus
+ * does not decode, so such a browser plays a release's profile of original sounds instead (registry spec §4.5). Found
+ * once per page.
+ */
+export function playerReleaseCapabilities(decode?: AudioProbeDecoder): Promise<ReadonlySet<string>> {
+  const detect = async (): Promise<ReadonlySet<string>> => {
+    const capabilities = new Set(PLAYER_RELEASE_CAPABILITIES);
+    if (!(await (decode === undefined ? canDecodeOggOpus() : canDecodeOggOpus(decode)))) {
+      capabilities.delete('audio-opus');
+    }
+    return capabilities;
+  };
+  if (decode !== undefined) return detect();
+  detectedCapabilities ??= detect();
+  return detectedCapabilities;
+}
 
 /** The folder Registry releases sit in, as the select screen names it. */
 export const REGISTRY_RELEASES_FOLDER = 'Be-Music Registry';
@@ -55,6 +79,7 @@ export interface RegistryReleaseFiles {
 export interface RegistryReleaseReadOptions {
   fetch?: Fetch;
   pageHref?: string;
+  /** The capabilities to pick a profile with; by default what this browser decodes (`playerReleaseCapabilities`). */
   capabilities?: ReadonlySet<string>;
   signal?: AbortSignal;
 }
@@ -166,7 +191,7 @@ export async function readRegistryReleaseFiles(
     throw new Error(`the release manifest is not valid: ${issues.join(', ')}`);
   }
   const { manifest, manifestDigest } = parsed;
-  const selection = selectManifestProfile(manifest, options.capabilities ?? PLAYER_RELEASE_CAPABILITIES);
+  const selection = selectManifestProfile(manifest, options.capabilities ?? (await playerReleaseCapabilities()));
   if (selection.profile === undefined) {
     const reasons = selection.unsupported.map(
       ({ profileId, missingCapabilities }) => `${profileId} needs ${missingCapabilities.join(', ')}`,
