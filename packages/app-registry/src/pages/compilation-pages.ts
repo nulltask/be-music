@@ -6,6 +6,7 @@ import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
+import { takeDownControl } from './take-down.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
@@ -283,14 +284,15 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
             <input type="hidden" name="generation" value=${String(draft.generation)} />
             <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${t.publish}</button>
           </form>
-          ${
-            compilation.state === 'published'
-              ? html`<form method="post" action=${`/compilations/${compilation.id}/take-down`}>
-                  <button class="btn" data-variant="destructive" type="submit">${t.takeDown}</button>
-                </form>`
-              : nothing
-          }
-        </div>`,
+        </div>
+        ${
+          compilation.state === 'published'
+            ? takeDownControl(`/compilations/${compilation.id}/take-down`, {
+                ...t.takeDownDialog,
+                warning: t.takeDownDialog.warning.compilation,
+              })
+            : nothing
+        }`,
     )}`;
 }
 

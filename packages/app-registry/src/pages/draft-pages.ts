@@ -16,6 +16,7 @@ import { grantControl } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
+import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -121,6 +122,13 @@ export function draftsBody(
     }`;
 }
 
+export interface DraftShareLinks {
+  /** The public track page; only a public Release is listed. */
+  trackURL: string | null;
+  /** Be-Music Play opened on the Release; a private one has none. */
+  playURL: string | null;
+}
+
 export interface DraftPageInput {
   draft: DraftView;
   uploads: UploadSessionView[];
@@ -132,8 +140,17 @@ export interface DraftPageInput {
   release?: ReleaseView | null;
   /** Whether every public Compilation may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
+  /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
+  share?: DraftShareLinks;
   /** A message after a form was sent: saved, or the draft changed meanwhile. */
   notice?: 'saved' | 'stale';
+}
+
+/** Why a draft's files cannot change from the page, for a state outside {@link UPLOADABLE_STATES}. */
+export function uploadLockReason(state: DraftState): 'scanning' | 'prepared' | 'published' {
+  if (state === 'PUBLISHED' || state === 'YANKED') return 'published';
+  if (state === 'PREPARING' || state === 'READY') return 'prepared';
+  return 'scanning';
 }
 
 function uploadSection(t: PageText, input: DraftPageInput) {
@@ -154,13 +171,13 @@ function uploadSection(t: PageText, input: DraftPageInput) {
           </div>
           <div data-upload-status></div>
         </div>`
-    : html`<p class="text-muted-foreground text-sm">${t.uploadLocked}</p>`;
+    : html`<p class="text-muted-foreground text-sm">${t.uploadLocked[uploadLockReason(input.draft.state)]}</p>`;
+  const published = input.draft.state === 'PUBLISHED' || input.draft.state === 'YANKED';
   return section(
     'files',
     t.upload,
-    html`${body}
-      <p class="text-sm">${t.uploadedFiles(completed)}</p>
-      ${uploadNext(t, input)}`,
+    html`${body} ${published ? nothing : html`<p class="text-sm">${t.uploadedFiles(completed)}</p>`}
+    ${uploadNext(t, input)}`,
   );
 }
 
@@ -426,6 +443,8 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
 /** Preparing the release and trying it in the player (docs/registry-spec.md sections 3.3 and 5). */
 function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
+  // A published draft is done with preparing; the Publish section tells what became of it.
+  if (draft.state === 'PUBLISHED' || draft.state === 'YANKED') return nothing;
   const scanned = draft.state === 'SCANNED' || draft.state === 'READY';
   const declared =
     draft.rights.declaration !== null &&
@@ -462,6 +481,37 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   );
 }
 
+/** How others reach a published Release: what its visibility means, a Be-Music Play link to copy, and both pages. */
+function shareView(t: PageText, visibility: ReleaseView['visibility'], share: DraftShareLinks | undefined) {
+  const trackURL = share?.trackURL ?? null;
+  const playURL = share?.playURL ?? null;
+  return html`<div class="grid gap-2" data-share>
+    <h3 class="text-sm font-medium">${t.publish.share}</h3>
+    <p class="text-muted-foreground text-sm">${t.publish.shareLead[visibility]}</p>
+    ${
+      playURL === null
+        ? nothing
+        : html`<label class="grid gap-1 text-sm"
+            >${t.publish.playLink} <input class="input font-mono text-xs" readonly value=${playURL}
+          /></label>`
+    }
+    ${
+      trackURL === null && playURL === null
+        ? nothing
+        : html`<div class="flex flex-wrap gap-2">
+            ${trackURL === null ? nothing : html`<a class="btn no-underline" href=${trackURL}>${t.publish.openTrack}</a>`}
+            ${
+              playURL === null
+                ? nothing
+                : html`<a class="btn no-underline" data-variant="outline" href=${playURL} target="_blank" rel="noopener"
+                    >${t.publish.openPlay}</a
+                  >`
+            }
+          </div>`
+    }
+  </div>`;
+}
+
 /**
  * Publishing a prepared draft, and the Release it became (docs/registry-spec.md section 3.1): the visibility to publish
  * with, then the Release's revision, its manifest and a way to take it down.
@@ -482,7 +532,8 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
         ${
           release.state === 'yanked'
             ? nothing
-            : html`<p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
+            : html`${release.held ? nothing : shareView(t, release.visibility, input.share)}
+                <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
                 ${
                   input.publicGranted === undefined
                     ? nothing
@@ -492,10 +543,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
                         publicGranted: input.publicGranted,
                       })
                 }
-                <form method="post" action=${`/drafts/${draft.id}/take-down`}>
-                  <input type="hidden" name="releaseId" value=${release.id} />
-                  <button class="btn" data-variant="destructive" type="submit">${t.publish.takeDown}</button>
-                </form>`
+                ${takeDownControl(`/drafts/${draft.id}/take-down`, t.publish.takeDown, { releaseId: release.id })}`
         }`,
     );
   }

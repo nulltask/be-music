@@ -240,6 +240,13 @@ describe('author pages', () => {
     const releaseId = /name="releaseId" value="([0-9a-f-]{36})"/.exec(text)?.[1];
     const takeDown = new FormData();
     takeDown.set('releaseId', releaseId ?? '');
+    const unconfirmed = await registry.request(`/drafts/${draft.id}/take-down`, {
+      method: 'POST',
+      as: 'page-ann',
+      body: takeDown,
+    });
+    expect(unconfirmed.status).toBe(400);
+    takeDown.set('confirm', 'yes');
     await registry.request(`/drafts/${draft.id}/take-down`, { method: 'POST', as: 'page-ann', body: takeDown });
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain('Taken down');
   });

@@ -132,7 +132,9 @@ describe('Compilation pages', () => {
     };
     expect(manifest.entries).toHaveLength(2);
 
-    const takeDown = await post(`/compilations/${id}/take-down`, 'cpage-ann', {});
+    expect((await post(`/compilations/${id}/take-down`, 'cpage-ann', {})).status).toBe(400);
+    expect((await registry.request('/compilations/page-pack')).status).toBe(200);
+    const takeDown = await post(`/compilations/${id}/take-down`, 'cpage-ann', { confirm: 'yes' });
     expect(takeDown.status).toBe(303);
     await registry.runBackground();
     expect((await registry.request('/compilations/page-pack')).status).toBe(404);

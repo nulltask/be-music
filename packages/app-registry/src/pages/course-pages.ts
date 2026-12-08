@@ -5,6 +5,7 @@ import { stageLines, trophyLines } from '../courses/form.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText } from './compilation-text.ts';
+import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -239,14 +240,15 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
             ${generation}
             <button class="btn" type="submit" ?disabled=${definition.stages.length === 0}>${shared.publish}</button>
           </form>
-          ${
-            course.state === 'published'
-              ? html`<form method="post" action=${`/courses/${course.id}/take-down`}>
-                  <button class="btn" data-variant="destructive" type="submit">${shared.takeDown}</button>
-                </form>`
-              : nothing
-          }
-        </div>`,
+        </div>
+        ${
+          course.state === 'published'
+            ? takeDownControl(`/courses/${course.id}/take-down`, {
+                ...shared.takeDownDialog,
+                warning: shared.takeDownDialog.warning.course,
+              })
+            : nothing
+        }`,
     )}`;
 }
 

@@ -26,7 +26,17 @@ import { listState, parseList, visitor } from './browse-routes.ts';
 import { compilationEditBody, compilationsBody } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { pageText } from './text.ts';
-import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
+import {
+  authorOrSignIn,
+  confirmTakeDown,
+  frameFor,
+  generationOf,
+  idParam,
+  page,
+  parse,
+  seeOther,
+  text,
+} from './page-kit.ts';
 
 /** Runs a form's change and returns to the Compilation; one that changed meanwhile says so instead of failing. */
 async function compilationForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
@@ -212,6 +222,7 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
+    confirmTakeDown(await c.req.formData());
     return compilationForm(c, id, async () => {
       await yankCompilation(c, author.actor, id);
       deliverOutbox(c);
