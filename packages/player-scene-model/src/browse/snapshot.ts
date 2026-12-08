@@ -55,7 +55,7 @@ export interface BrowseRestore {
 /**
  * Takes a snapshot back over `library`, which may have been rebuilt since (another drop, a NONSTOP run's stitched
  * chart): the search, list options and favourites as saved, then the folder path walked by label as far as it matches
- * (chart folders, then course folders, at the root; a folder lists no folder of its own). Each parent cursor is put on
+ * (chart folders, then course folders, at the root; then the folders of a folder of folders). Each parent cursor is put on
  * the bar of the folder opened from it, so backing out lands there. The cursor in the list shown goes to the saved bar
  * ({@link BrowseSnapshot.focusKey}) when it is still listed, else to the saved index clamped to the list. When the walk
  * stops early, the cursor is the one saved for the depth it stopped at, clamped: near where the player was.
@@ -76,8 +76,8 @@ export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): Brows
     const cursors = [...state.cursors];
     cursors[cursors.length - 1] = Math.max(0, index);
     state = { ...state, path: [...state.path, folder], cursors: [...cursors, 0] };
-    // Inside a folder the bars are charts or courses: no folder to walk into.
-    folders = [];
+    // Inside a chart or course folder there is no folder to walk into.
+    folders = folder.folders ?? [];
   }
   const restoredDepth = state.path.length;
   const entries = browseEntries(library, state);

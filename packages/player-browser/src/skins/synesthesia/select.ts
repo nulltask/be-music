@@ -79,6 +79,7 @@ import { addSynesthesiaText } from './figures.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
 import { drawSelectEntryArrow, drawSelectEntryIcon, drawSelectEntryMark } from './select-entry-mark.ts';
 import { drawBarLamp, drawBestRecordPanel, LampLights } from './select-record.ts';
+import { listScope } from './select-scope.ts';
 import {
   recordLaunchHandoff,
   resolveDecideLayout,
@@ -699,7 +700,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       maxWidth: designWidth - 300,
     });
 
-    const scope = frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS';
+    const scope = listScope(frame.searchQuery, frame.folderLabel, entries);
     addText(`${scope} · ${entries.length} shown / ${frame.totalCharts} charts`, designWidth - 18, 22, {
       ...labelStyle(),
       anchorX: 1,
@@ -1054,7 +1055,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       fontFamily: SYN_DISPLAY_FONT,
       anchorY: 0.5,
     });
-    addText(frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS', designWidth - 16, footY, {
+    addText(listScope(frame.searchQuery, frame.folderLabel, entries), designWidth - 16, footY, {
       ...label(),
       anchorX: 1,
       anchorY: 0.5,

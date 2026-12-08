@@ -2,7 +2,7 @@ import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import { strToU8, zipSync } from 'fflate';
 import { readDropEntries, type BrowserChartCollection } from '@be-music/player-browser/collection';
 import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
-import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import { LibraryService, type LibraryServiceOptions } from './library.ts';
@@ -104,6 +104,22 @@ function proxiedURL(url: string): string {
   return parsed.pathname === '/__url-load-proxy' ? (parsed.searchParams.get('url') ?? url) : url;
 }
 
+/**
+ * The course folders as the select screen reaches them: the root's, with the Be-Music Registry folder's difficulty
+ * tables and course kinds in its place.
+ */
+function listedCourseFolders(collection: BrowserChartCollection): LibraryFolder[] {
+  return (collection.courseFolders ?? []).flatMap((folder) =>
+    folder.label === 'Be-Music Registry'
+      ? (folder.folders ?? []).flatMap((group) => group.folders ?? [group])
+      : [folder],
+  );
+}
+
+/** The course folder labelled `label`, wherever the select screen lists it. */
+const courseFolderOf = (collection: BrowserChartCollection, label: string): LibraryFolder | undefined =>
+  listedCourseFolders(collection).find((folder) => folder.label === label);
+
 function harness(overrides: Partial<LibraryServiceOptions> = {}) {
   const statuses: string[] = [];
   const shown: BrowserChartCollection[] = [];
@@ -141,7 +157,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     ...overrides,
   };
   const library = new LibraryService(options);
-  const folders = (): string[] => (library.collection.courseFolders ?? []).map((folder) => folder.label);
+  const folders = (): string[] => listedCourseFolders(library.collection).map((folder) => folder.label);
   return { library, options, statuses, shown, showing, elements, folders };
 }
 
@@ -181,6 +197,12 @@ describe('LibraryService difficulty tables', () => {
     await library.importCourseTables([TABLE_PAGE], true);
     expect(statuses).toEqual(['Fetching course table…', 'Course table: Insane (1 courses)']);
     expect(folders()).toContain('Insane');
+    // The table is listed in the Be-Music Registry folder's Difficulty Table folder, not at the root.
+    const registry = library.collection.courseFolders![0]!;
+    expect(registry.label).toBe('Be-Music Registry');
+    expect(
+      registry.folders!.find((folder) => folder.label === 'Difficulty Table')!.folders!.map(({ label }) => label),
+    ).toEqual(['Insane']);
     // A new library, so the select screen takes it as one rather than redrawing the old one.
     expect(library.collection).not.toBe(before);
     expect(shown).toEqual([library.collection]);
@@ -276,7 +298,7 @@ describe('LibraryService missing course stages', () => {
   });
   const songs = JSON.stringify([{ md5: MD5[0], title: 'Song A', url: 'https://venue.example/a' }]);
   const courseOf = (library: LibraryService): LibraryCourse =>
-    library.collection.courseFolders!.find((folder) => folder.label === 'Insane')!.courses![0]!;
+    courseFolderOf(library.collection, 'Insane')!.courses![0]!;
 
   test("looks a missing stage's pages up in its table's song list, fetched once", async () => {
     stubStorage();
@@ -436,9 +458,7 @@ describe('LibraryService drops', () => {
     const { library, statuses, shown, folders } = harness();
     await library.processIncomingFiles([dropped('seven-stages.lr2crs', lr2CourseList('SEVEN', 7))]);
     expect(folders()).toContain('seven-stages');
-    expect(
-      library.collection.courseFolders?.find((folder) => folder.label === 'seven-stages')?.courses?.[0]?.stages,
-    ).toHaveLength(5);
+    expect(courseFolderOf(library.collection, 'seven-stages')?.courses?.[0]?.stages).toHaveLength(5);
     expect(statuses).toEqual([
       'seven-stages.lr2crs: 1 course(s) list more than 5 stages; LR2 plays only the first 5, so the rest were left out',
     ]);
@@ -490,7 +510,7 @@ describe('LibraryService made courses', () => {
 });
 
 describe('LibraryService chart hashing for courses', () => {
-  const chart = { id: 'a', chartPath: 'a.bms' } as unknown as LibraryChart;
+  const chart = { id: 'a', chartPath: 'a.bms', directoryLabel: '' } as unknown as LibraryChart;
 
   test('hashes no chart while no course has fixed stages', async () => {
     const resolveChartHashes = vi.fn(async () => undefined);

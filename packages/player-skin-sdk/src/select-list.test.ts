@@ -83,6 +83,9 @@ describe('browse entry row text', () => {
     const folder = { label: 'pack', charts: [chart] };
     expect(browseEntryTitle({ kind: 'folder', folder })).toBe('pack');
     expect(browseEntryCount({ kind: 'folder', folder })).toBe('1 chart');
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'R', charts: [], folders: [folder, folder] } })).toBe(
+      '2 folders',
+    );
     expect(browseEntryBadge({ kind: 'folder', folder })).toBe('DIR');
     expect(browseEntryCount({ kind: 'folder', folder: { label: 'dan', charts: [], courses: [course, course] } })).toBe(
       '2 courses',

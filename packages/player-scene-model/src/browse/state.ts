@@ -121,7 +121,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
  *
  * - At the root, the folder bars (chart folders, then course folders); while searching, every chart of the library
  *   instead, so typing a title rewrites the list at once.
- * - Inside a chart folder its charts, inside a course folder its courses.
+ * - Inside a chart folder its charts, inside a course folder its courses, inside a folder of folders its folder bars.
  * - Then the filters ({@link entryMatchesListFilters}), the search at every depth, and the sort
  *   ({@link sortLibraryEntries}). A text search keeps the bars that match it ({@link matchesSearchQuery}); a chart
  *   filter expression (`?…`, {@link parseBrowseSearch}) the charts it selects, read through
@@ -138,9 +138,11 @@ export function listEntriesAt(
   const searching = search.kind === 'text' || search.kind === 'filter';
   const top = path[path.length - 1];
   const base: LibraryEntry[] = top
-    ? top.courses !== undefined
-      ? top.courses.map((course): LibraryEntry => ({ kind: 'course', course }))
-      : top.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
+    ? top.folders !== undefined
+      ? top.folders.map((folder): LibraryEntry => ({ kind: 'folder', folder }))
+      : top.courses !== undefined
+        ? top.courses.map((course): LibraryEntry => ({ kind: 'course', course }))
+        : top.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
     : searching
       ? library.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
       : libraryRootFolders(library).map((folder): LibraryEntry => ({ kind: 'folder', folder }));
