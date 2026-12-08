@@ -191,6 +191,22 @@ export async function loadPlayBGA(options: LoadPlayBGAOptions): Promise<void> {
   }
 }
 
+/** The bytes the play's BGA downloads before it decodes (`remoteBytesOf`): 0 for files on this device. */
+export function playBGARemoteBytes(
+  options: Pick<LoadPlayBGAOptions, 'chart' | 'source' | 'chartPath' | 'timeline' | 'poorFallbackKey' | 'bmsonBGACues'>,
+): number {
+  const { paths } = collectPlayBGAResources(
+    options.chart,
+    options.timeline,
+    options.poorFallbackKey,
+    true,
+    options.bmsonBGACues,
+  );
+  return remoteBytesOf(
+    [...paths.values()].map((path) => resolveChartBGAAsset(options.source, options.chartPath, path)?.entry),
+  );
+}
+
 async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: BmsARGB): Promise<void> {
   const { chart, source, chartPath, into } = options;
   const isCancelled = options.isCancelled ?? (() => false);

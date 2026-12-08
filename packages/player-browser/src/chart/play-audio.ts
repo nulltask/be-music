@@ -138,6 +138,16 @@ export function estimateMaxAudioSeconds(bytes: Uint8Array): number {
   return compressed;
 }
 
+/** The bytes the chart's samples download before they decode (`remoteBytesOf`): 0 for files on this device. */
+export function playSampleRemoteBytes(options: Pick<LoadPlaySamplesOptions, 'chart' | 'source' | 'chartPath'>): number {
+  const { chart, source, chartPath } = options;
+  const pathPrefix = typeof chart.bms.pathWAV === 'string' ? chart.bms.pathWAV : undefined;
+  const paths = Object.values(resolveReferencedBmsWAVResources(chart)).filter(
+    (path): path is string => typeof path === 'string',
+  );
+  return remoteBytesOf(paths.map((path) => resolveChartAudioAsset(source, chartPath, path, { pathPrefix })));
+}
+
 /**
  * Decodes every `#WAVxx` sample the chart plays into `samples` (codec fallbacks via `resolveChartAudioAsset`, honouring
  * `#PATH_WAV`) and, for keep pitch, stretches them to the play tempo once so they then play at their own pitch.
