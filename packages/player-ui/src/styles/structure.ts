@@ -69,6 +69,7 @@ export const structureStyles: CSSResult = css`
   }
   th,
   td {
+    height: auto;
     padding: 2px 0 2px var(--be-music-gap, 8px);
     text-align: right;
   }

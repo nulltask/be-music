@@ -31,7 +31,7 @@ function playHostname(): string {
  *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayAppElements`
  */
 export const PLAYER_APP_TEMPLATE = html`
-  <div class="shell empty drop-prompt-open">
+  <div class="shell no-chart drop-prompt-open">
     <div id="player-service-header" class="player-service-header"></div>
     <main id="main" class="player-main">
       <!--

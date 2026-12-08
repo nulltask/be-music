@@ -268,7 +268,7 @@ describe('SelectRoute: the first select screen', () => {
     await h.route.showSelect();
     expect(h.deps.beatoraja.loadBeatorajaSelectKit).not.toHaveBeenCalled();
     expect(lastMade(h).kit).toBe(BUILT_IN_KIT);
-    expect(h.classes.has('empty')).toBe(true);
+    expect(h.classes.has('no-chart')).toBe(true);
   });
 
   test('an LR2 theme’s select skin draws it, with the LR2 theme’s sounds', async () => {
@@ -599,7 +599,7 @@ describe('SelectRoute: what the screen tells the app', () => {
     scene.options.on.exitMenu!();
     expect(h.deps.showExitMenu).toHaveBeenCalledOnce();
     vi.mocked(h.deps.showExitMenu).mock.calls[0]![0]('cancel');
-    expect(h.classes.has('empty')).toBe(false);
+    expect(h.classes.has('no-chart')).toBe(false);
     expect(h.router.select).toBe(scene);
   });
 
@@ -612,7 +612,7 @@ describe('SelectRoute: what the screen tells the app', () => {
     scene.options.on.exitMenu!();
     vi.mocked(h.deps.showExitMenu).mock.calls[0]![0]('leave');
     expect(h.deps.closeWindow).toHaveBeenCalledOnce();
-    expect(h.classes.has('empty')).toBe(false);
+    expect(h.classes.has('no-chart')).toBe(false);
     expect(h.route.lastSelectNavigation).toBe(AT_FOLDER);
     expect(h.deps.beatorajaSkinOptions.clear).not.toHaveBeenCalled();
     expect(scene.dispose).not.toHaveBeenCalled();

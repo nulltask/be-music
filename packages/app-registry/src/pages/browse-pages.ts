@@ -92,25 +92,27 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
     results:
       input.items.length === 0
         ? undefined
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.name}</th>
-                <th></th>
-                <th>${t.trackCount}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.items.map(
-                (artist) =>
-                  html`<tr>
-                    <td>${publisherAnchor(artist)}</td>
-                    <td class="text-muted-foreground text-sm">@${artist.slug}</td>
-                    <td>${artist.tracks}</td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`,
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.name}</th>
+                  <th></th>
+                  <th>${t.trackCount}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.items.map(
+                  (artist) =>
+                    html`<tr>
+                      <td>${publisherAnchor(artist)}</td>
+                      <td class="text-muted-foreground text-sm">@${artist.slug}</td>
+                      <td>${artist.tracks}</td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
   });
 }
 
@@ -129,29 +131,31 @@ export function tracksBody(
     results:
       input.items.length === 0
         ? undefined
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.title}</th>
-                <th>${t.artist}</th>
-                <th>${t.genre}</th>
-                <th>${t.publisher}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.items.map(
-                (track) =>
-                  html`<tr>
-                    <td><a href=${trackPath(track.publisher, track.id)}>${track.title}</a></td>
-                    <td>${track.artist}</td>
-                    <td>${track.genre ?? ''}</td>
-                    <td>${publisherAnchor(track.publisher)}</td>
-                    <td><a class="text-sm" href=${track.tryURL}>${t.try}</a></td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`,
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.title}</th>
+                  <th>${t.artist}</th>
+                  <th>${t.genre}</th>
+                  <th>${t.publisher}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.items.map(
+                  (track) =>
+                    html`<tr>
+                      <td><a href=${trackPath(track.publisher, track.id)}>${track.title}</a></td>
+                      <td>${track.artist}</td>
+                      <td>${track.genre ?? ''}</td>
+                      <td>${publisherAnchor(track.publisher)}</td>
+                      <td><a class="text-sm" href=${track.tryURL}>${t.try}</a></td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
   });
 }
 
@@ -168,27 +172,29 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
     results:
       input.items.length === 0
         ? undefined
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.title}</th>
-                <th>${t.owner}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.items.map(
-                (compilation) =>
-                  html`<tr>
-                    <td><a href=${`/compilations/${compilation.slug}`}>${compilation.title}</a></td>
-                    <td>${publisherAnchor(compilation.owner)}</td>
-                    <td class="text-muted-foreground text-sm">
-                      ${compilation.currentEdition === null ? '' : shared.edition(compilation.currentEdition.revision)}
-                    </td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`,
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.title}</th>
+                  <th>${t.owner}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.items.map(
+                  (compilation) =>
+                    html`<tr>
+                      <td><a href=${`/compilations/${compilation.slug}`}>${compilation.title}</a></td>
+                      <td>${publisherAnchor(compilation.owner)}</td>
+                      <td class="text-muted-foreground text-sm">
+                        ${compilation.currentEdition === null ? '' : shared.edition(compilation.currentEdition.revision)}
+                      </td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
   });
 }
 
@@ -205,27 +211,29 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
     results:
       input.items.length === 0
         ? undefined
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.name}</th>
-                <th>${t.kind}</th>
-                <th>${t.owner}</th>
-                <th>${t.stages}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.items.map(
-                (course) =>
-                  html`<tr>
-                    <td><a href=${`/courses/${course.slug}`}>${course.name}</a></td>
-                    <td>${text.kinds[course.kind]}</td>
-                    <td>${publisherAnchor(course.owner)}</td>
-                    <td>${course.currentRevision?.definition.stages.length ?? ''}</td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`,
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.name}</th>
+                  <th>${t.kind}</th>
+                  <th>${t.owner}</th>
+                  <th>${t.stages}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.items.map(
+                  (course) =>
+                    html`<tr>
+                      <td><a href=${`/courses/${course.slug}`}>${course.name}</a></td>
+                      <td>${text.kinds[course.kind]}</td>
+                      <td>${publisherAnchor(course.owner)}</td>
+                      <td>${course.currentRevision?.definition.stages.length ?? ''}</td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
   });
 }
 
@@ -242,27 +250,29 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
     results:
       input.items.length === 0
         ? undefined
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.symbol}</th>
-                <th>${t.name}</th>
-                <th>${t.owner}</th>
-                <th>${t.charts}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.items.map(
-                (table) =>
-                  html`<tr>
-                    <td>${table.symbol}</td>
-                    <td><a href=${`/tables/${table.slug}/`}>${table.name}</a></td>
-                    <td>${publisherAnchor(table.owner)}</td>
-                    <td>${table.currentRevision?.entries ?? ''}</td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`,
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.symbol}</th>
+                  <th>${t.name}</th>
+                  <th>${t.owner}</th>
+                  <th>${t.charts}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.items.map(
+                  (table) =>
+                    html`<tr>
+                      <td>${table.symbol}</td>
+                      <td><a href=${`/tables/${table.slug}/`}>${table.name}</a></td>
+                      <td>${publisherAnchor(table.owner)}</td>
+                      <td>${table.currentRevision?.entries ?? ''}</td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
   });
 }
 
@@ -341,29 +351,31 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
     ${
       input.entries.length === 0
         ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
-        : html`<table class="table" id="tracks">
-            <thead>
-              <tr>
-                ${compilation ? html`<th>${t.position}</th>` : nothing}
-                <th>${t.title}</th>
-                <th>${t.trackArtist}</th>
-                <th>${t.publisher}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.entries.map(
-                (entry) =>
-                  html`<tr>
-                    ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
-                    <td><a href=${entry.href}>${entry.title}</a></td>
-                    <td>${entry.artist}</td>
-                    <td>${entry.publisherName}</td>
-                    <td><a class="text-sm" href=${entry.tryURL}>${browse.try}</a></td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<div class="table-container">
+            <table class="table" id="tracks">
+              <thead>
+                <tr>
+                  ${compilation ? html`<th>${t.position}</th>` : nothing}
+                  <th>${t.title}</th>
+                  <th>${t.trackArtist}</th>
+                  <th>${t.publisher}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.entries.map(
+                  (entry) =>
+                    html`<tr>
+                      ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
+                      <td><a href=${entry.href}>${entry.title}</a></td>
+                      <td>${entry.artist}</td>
+                      <td>${entry.publisherName}</td>
+                      <td><a class="text-sm" href=${entry.tryURL}>${browse.try}</a></td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }`;
 }
 
@@ -418,35 +430,37 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
                 : html`<a class="text-sm font-normal" href=${input.tryURLs.get(release.id) ?? ''}>${t.try}</a>`
             }
           </h2>
-          <table class="table">
-            <thead>
-              <tr>
-                <th>${t.chart}</th>
-                <th>${t.mode}</th>
-                <th>${t.level}</th>
-                <th>${t.bpm}</th>
-                <th>${t.file}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${release.charts.map(
-                (chart) =>
-                  html`<tr>
-                    <td>
-                      ${chart.title ?? track.title}
-                      ${chart.subtitle === null ? nothing : html`<span class="text-muted-foreground">${chart.subtitle}</span>`}
-                    </td>
-                    <td>${chart.mode ?? ''}</td>
-                    <td>${chart.level ?? ''}</td>
-                    <td>${chart.bpm ?? ''}</td>
-                    <td class="text-xs">
-                      <code class="break-all">${chart.sourcePath}</code>
-                      <div class="text-muted-foreground"><code>${t.md5} ${chart.md5}</code></div>
-                    </td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>
+          <div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.chart}</th>
+                  <th>${t.mode}</th>
+                  <th>${t.level}</th>
+                  <th>${t.bpm}</th>
+                  <th>${t.file}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${release.charts.map(
+                  (chart) =>
+                    html`<tr>
+                      <td>
+                        ${chart.title ?? track.title}
+                        ${chart.subtitle === null ? nothing : html`<span class="text-muted-foreground">${chart.subtitle}</span>`}
+                      </td>
+                      <td>${chart.mode ?? ''}</td>
+                      <td>${chart.level ?? ''}</td>
+                      <td>${chart.bpm ?? ''}</td>
+                      <td class="text-xs">
+                        <code class="break-all">${chart.sourcePath}</code>
+                        <div class="text-muted-foreground"><code>${t.md5} ${chart.md5}</code></div>
+                      </td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>
         </section>`,
     )}`;
 }

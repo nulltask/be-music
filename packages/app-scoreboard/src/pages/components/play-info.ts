@@ -116,7 +116,7 @@ export function InfoButton(props: { info: PlayInfo | undefined }, messages: Mess
     <div
       id=${id ?? nothing}
       popover="auto"
-      data-tooltip
+      data-tip-card
       role="tooltip"
       class="bg-popover text-popover-foreground w-80 max-w-[calc(100vw-2rem)] rounded-lg border p-4 text-sm shadow-md"
       style=${`position-anchor:${anchor};inset:auto;margin:6px 0;position-area:block-end span-inline-start;position-try-fallbacks:flip-block,flip-inline`}

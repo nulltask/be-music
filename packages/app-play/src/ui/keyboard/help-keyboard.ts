@@ -173,7 +173,7 @@ export class HelpKeyboard {
                   >
                     <span class="help-keyboard-name">${row.name}</span>
                     <span class="help-keyboard-keys"
-                      >${row.keys.length === 0 ? '—' : nothing}${row.keys.map((key) => html`<kbd>${key}</kbd>`)}</span
+                      >${row.keys.length === 0 ? '—' : nothing}${row.keys.map((key) => html`<kbd class="kbd">${key}</kbd>`)}</span
                     >
                   </li>`,
               )}

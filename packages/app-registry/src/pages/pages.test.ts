@@ -236,7 +236,9 @@ describe('author pages', () => {
     const running = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
     expect(running).toContain('Step 1 of 2: Reading the files');
     expect(running).toContain('3 of 8');
-    expect(running).toMatch(/<progress[^>]* max="8"[^>]* value="3"/);
+    expect(running).toMatch(/class="progress"[^>]* role="progressbar"[^>]* aria-valuemax="8"[^>]* aria-valuenow="3"/);
+    expect(running).toContain('<span style="width:37.5%"></span>');
+    expect(running).not.toContain('<progress');
     await env.DB.prepare(`update jobs set state = 'queued', progress_json = '{}' where draft_id = ?`)
       .bind(draft.id)
       .run();
