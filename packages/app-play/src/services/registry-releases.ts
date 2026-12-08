@@ -182,6 +182,9 @@ export async function readRegistryReleaseFiles(
   const fetcher = createBemuseFetcher({
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
+    // A Registry lets other sites read it, so every read goes to it first: one failed request must not send a
+    // release's megabytes through the player's proxy from then on, as it does for a server without CORS headers.
+    proxiedOrigins: { has: () => false, add: () => undefined },
   });
   const parsed = parseBMSPackageManifest(
     await fetcher.bytes(manifestURL, { cache: 'no-cache', ...(signal === undefined ? {} : { signal }) }),
