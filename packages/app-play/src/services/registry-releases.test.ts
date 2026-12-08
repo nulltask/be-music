@@ -4,6 +4,8 @@ import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
   BundleReader,
+  PLAYER_RELEASE_CAPABILITIES,
+  playerReleaseCapabilities,
   readRegistryReleaseFiles,
   registryReleaseFolder,
   releaseFingerprintMismatches,
@@ -16,6 +18,8 @@ const CHART = encode('#TITLE Example\n#WAV01 kick.wav\n');
 const KICK = encode('RIFF-kick');
 const SNARE = encode('RIFF-snare');
 const BUNDLE = new Uint8Array([...KICK, ...SNARE]);
+// Node has no audio context to probe Ogg Opus with, so the tests name the capabilities of a browser that has it.
+const ALL = PLAYER_RELEASE_CAPABILITIES;
 const FINGERPRINT = `bmfp0:${'d'.repeat(64)}`;
 
 function descriptor(bytes: Uint8Array, url: string, mediaType = 'audio/wav') {
@@ -159,7 +163,7 @@ describe('BundleReader', () => {
 describe('readRegistryReleaseFiles', () => {
   test('lists the optimized profile and fetches a bundle whole, once for all of its slices', async () => {
     const registry = fakeRegistry(manifest());
-    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
     expect(release.profileId).toBe('native-web');
     expect(release.folder).toBe('Be-Music Registry/Artist - Song Title [000000aa]');
     expect(release.files.map((file) => file.webkitRelativePath)).toEqual([
@@ -204,7 +208,7 @@ describe('readRegistryReleaseFiles', () => {
         'https://registry.example/v1/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
       },
     });
-    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
     expect(release.skipped).toEqual([
       { path: 'song/7key.bms', reason: expect.stringContaining('expected 31 bytes, got 29') },
     ]);
@@ -260,5 +264,27 @@ describe('releaseFingerprintMismatches', () => {
         { chartPath: 'other/7key.bms', fingerprint: 'bmfp0:z' },
       ]),
     ).toEqual([{ chartPath: 'song/14key.bms', expected: 'bmfp0:b', actual: undefined }]);
+  });
+});
+
+describe('playerReleaseCapabilities', () => {
+  test('drops audio-opus, and nothing else, where Ogg Opus does not decode', async () => {
+    expect(await playerReleaseCapabilities(async () => 1920)).toEqual(PLAYER_RELEASE_CAPABILITIES);
+    const without = await playerReleaseCapabilities(async () => Promise.reject(new Error('no')));
+    expect(without.has('audio-opus')).toBe(false);
+    expect([...without].sort()).toEqual([...PLAYER_RELEASE_CAPABILITIES].filter((c) => c !== 'audio-opus').sort());
+  });
+
+  test('a browser without Ogg Opus plays the profile after the Opus one', async () => {
+    const withOpus = manifest();
+    const [first] = withOpus.profiles;
+    withOpus.profiles = [
+      { ...first!, id: 'native-web-opus', kind: 'optimized', requiredCapabilities: ['audio-opus'] },
+      { ...first!, id: 'native-web', kind: 'optimized', requiredCapabilities: [] },
+    ];
+    const read = async (capabilities: ReadonlySet<string>) =>
+      (await readRegistryReleaseFiles(MANIFEST_URL, { fetch: fakeRegistry(withOpus).fetch, capabilities })).profileId;
+    expect(await read(await playerReleaseCapabilities(async () => 1920))).toBe('native-web-opus');
+    expect(await read(await playerReleaseCapabilities(async () => 0))).toBe('native-web');
   });
 });
