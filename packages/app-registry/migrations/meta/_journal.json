@@ -15,6 +15,13 @@
       "when": 1796704948310,
       "tag": "0001_draft_compilation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796705210007,
+      "tag": "0002_chart_identities",
+      "breakpoints": true
     }
   ]
 }
