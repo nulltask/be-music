@@ -11,7 +11,7 @@ import {
   updateDraftConfig,
   type DraftConfig,
 } from '../drafts/drafts.ts';
-import { loadJob } from '../drafts/inventory.ts';
+import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES } from '../drafts/rights.ts';
@@ -48,6 +48,20 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
 }
 
+/** Finishing the upload from the draft page, for an author who comes back after the files were sent. */
+function mountUploadPages(pages: Hono<AppEnv>) {
+  pages.post('/drafts/:id/commit', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    return draftForm(c, draftId, async () => {
+      const committed = await commitInventory(c, author.actor, draftId, generationOf(form));
+      dispatchJob(c, committed.job.id);
+    });
+  });
+}
+
 /**
  * Where a sign-in for an ended session lands (client/session.ts): the upload's hidden frame, or the tab the author
  * signed in again from. Only this page may sit in a frame, and only in the Registry's own pages.
@@ -63,6 +77,9 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
     return c.body(renderPage(frame, t.sessionRenewed, body), 200, pageHeaders(c.req.url, "'self'"));
   });
 }
+
+/** The page groups that live in modules or functions of their own, mounted after the drafts' pages. */
+const PAGE_GROUPS = [mountCompilationPages, mountCoursePages, mountTablePages, mountSessionRenewed, mountUploadPages];
 
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
@@ -289,10 +306,7 @@ export function createPages() {
     return seeOther(c, `/drafts/${job.draftId}`);
   });
 
-  mountCompilationPages(pages);
-  mountCoursePages(pages);
-  mountTablePages(pages);
-  mountSessionRenewed(pages);
+  for (const mount of PAGE_GROUPS) mount(pages);
   return pages;
 }
 
