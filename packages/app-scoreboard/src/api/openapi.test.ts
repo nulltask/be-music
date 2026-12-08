@@ -20,6 +20,7 @@ describe('OpenAPI document', () => {
       '/courses/{courseFingerprint}/scoreboard/me',
       '/me',
       '/me/avatar',
+      '/me/summary',
       '/scores',
       '/scores/{id}',
       '/scores/{id}/card',

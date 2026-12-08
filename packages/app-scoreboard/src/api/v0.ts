@@ -19,11 +19,13 @@ import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
+import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
   accountResponse,
   errorResponse,
   myRankQuery,
   myRankResponse,
+  playerSummaryResponse,
   profileUpdateBody,
   rankingQuery,
   rankingResponse,
@@ -98,6 +100,35 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
       return c.json(account);
+    },
+  );
+
+  // Read by the Dashboard's page from the browser, as the Registry's summary is (ADR 0047): a 401 carries the CORS
+  // headers too, so the page can tell a signed-out Scoreboard from one that does not answer.
+  v0.get(
+    '/me/summary',
+    describeRoute({
+      tags: ['Account'],
+      summary: 'My totals',
+      description:
+        'Totals for the signed-in Accounts account, for the Dashboard. Answers the Accounts issuer’s origin with CORS and credentials.',
+      responses: {
+        200: json('My totals.', playerSummaryResponse),
+        401: signInRequired,
+        404: notFound('The account'),
+      },
+    }),
+    async (c) => {
+      const headers = {
+        ...dashboardCORS(c.req.header('origin'), c.env.AUTH_ISSUER),
+        'cache-control': 'private, no-store',
+      };
+      const userId = c.get('userId');
+      const account = c.get('account');
+      if (userId === undefined || account === undefined) return c.json({ error: 'sign-in-required' }, 401, headers);
+      const summary = await loadPlayerSummary(c.get('db'), { userId, accountId: account.sub, now: now() });
+      if (summary === undefined) return c.json({ error: 'not-found' }, 404, headers);
+      return c.json(summary, 200, headers);
     },
   );
 
