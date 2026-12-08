@@ -34,7 +34,8 @@ export function containerConverter(namespace: ConverterNamespace): Converter {
 
 /** Where the conversion of one video stands. */
 export type VideoConversion =
-  | { state: 'running' }
+  /** `fraction` is how much of the video is converted, from 0 to 1; absent when the Container cannot tell. */
+  | { state: 'running'; fraction?: number }
   /** Converted and stored as the blob `outputKeyPrefix` + its SHA-256. */
   | { state: 'done'; sha256: string; size: number }
   /** FFmpeg refused the file or ran out of time; `reason` is the end of its output. */
