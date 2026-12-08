@@ -282,6 +282,8 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   async function choose(files: readonly PackageFile[]) {
+    // The page's own next step (finish, or pick again) gives way to the upload's progress and controls.
+    for (const element of root.closest('section')?.querySelectorAll('[data-upload-next]') ?? []) element.remove();
     try {
       picked = await packageFiles(files);
       state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
