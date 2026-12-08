@@ -879,6 +879,27 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       ]);
     },
   });
+  define('player-browser.createRemoteDownloads', {
+    run: () => {
+      playerBrowserAPI.createRemoteDownloads().add(1024);
+    },
+  });
+  define('player-browser.remoteBytesOf', {
+    run: () => {
+      playerBrowserAPI.remoteBytesOf([
+        new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav', 1024),
+      ]);
+    },
+  });
+  define('player-browser.followRemoteLoad', {
+    run: () => {
+      const downloads = playerBrowserAPI.createRemoteDownloads();
+      const progress = playerBrowserAPI.followRemoteLoad(2048, () => undefined, downloads);
+      downloads.add(1024);
+      progress.items(1);
+      progress.close();
+    },
+  });
   define('player-browser.parseCompressorMode', {
     run: () => {
       playerBrowserAPI.parseCompressorMode('split');

@@ -1,4 +1,4 @@
-import { md5HexOfBytes } from '@be-music/player-browser/collection';
+import { md5HexOfBytes, remoteBytesOf, remoteDownloads } from '@be-music/player-browser/collection';
 import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -175,6 +175,16 @@ describe('readRegistryReleaseFiles', () => {
     expect(kick).toEqual(KICK);
     expect(snare).toEqual(SNARE);
     expect(registry.requested.slice(2)).toEqual(['https://registry.example/v1/releases/r/bundles/audio']);
+  });
+
+  test('says what its assets download, and counts the bytes as they arrive', async () => {
+    const registry = fakeRegistry(manifest());
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });
+    // The chart is already in memory; the two sounds are still to download.
+    expect(remoteBytesOf(release.files)).toBe(KICK.length + SNARE.length);
+    const before = remoteDownloads.loadedBytes;
+    await Promise.all([bytesOf(release.files[1]!), bytesOf(release.files[2]!)]);
+    expect(remoteDownloads.loadedBytes - before).toBe(BUNDLE.length);
   });
 
   test('falls back to the original profile for a player without the optimized one’s capabilities', async () => {

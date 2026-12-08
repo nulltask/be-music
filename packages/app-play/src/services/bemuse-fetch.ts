@@ -10,8 +10,11 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The reads `readBemuseServerFiles` makes. */
 export interface BemuseFetcher {
-  /** A file's bytes. `init.cache` picks how the browser's HTTP cache answers (`no-cache` to ask the server again). */
-  bytes(url: string, init?: RequestInit): Promise<Uint8Array>;
+  /**
+   * A file's bytes. `init.cache` picks how the browser's HTTP cache answers (`no-cache` to ask the server again).
+   * `onBytes` is told how many bytes each part of the body brought as it arrives.
+   */
+  bytes(url: string, init?: RequestInit, onBytes?: (count: number) => void): Promise<Uint8Array>;
   json(url: string, init?: RequestInit): Promise<unknown>;
   /** Whether `url` answers a HEAD request with a success; false on any failure. */
   exists(url: string, signal?: AbortSignal): Promise<boolean>;
@@ -114,6 +117,32 @@ export function bemuseProxyURL(url: string, pageHref: string | undefined): strin
   return proxy.href;
 }
 
+/** A response's body, telling `onBytes` what each part brought; read in one piece when nobody follows it. */
+export async function readResponseBytes(response: Response, onBytes?: (count: number) => void): Promise<Uint8Array> {
+  if (onBytes === undefined || response.body === null) {
+    const whole = new Uint8Array(await response.arrayBuffer());
+    onBytes?.(whole.length);
+    return whole;
+  }
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    length += value.length;
+    onBytes(value.length);
+  }
+  const whole = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    whole.set(part, offset);
+    offset += part.length;
+  }
+  return whole;
+}
+
 export function createBemuseFetcher(
   options: {
     fetch?: Fetch;
@@ -157,7 +186,8 @@ export function createBemuseFetcher(
     return response;
   }
 
-  const bytes = async (url: string, init?: RequestInit) => new Uint8Array(await (await ok(url, init)).arrayBuffer());
+  const bytes = async (url: string, init?: RequestInit, onBytes?: (count: number) => void) =>
+    readResponseBytes(await ok(url, init), onBytes);
 
   return {
     bytes,

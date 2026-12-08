@@ -19,11 +19,14 @@ export interface DroppedFileEntryLike {
 export class DeferredDroppedFile {
   readonly name: string;
   readonly webkitRelativePath: string;
+  /** The bytes opening the file downloads from a server; `undefined` for a file already on this device. */
+  readonly remoteSize: number | undefined;
   private readonly entry: DroppedFileEntryLike;
   private pending: Promise<File> | undefined;
 
-  constructor(entry: DroppedFileEntryLike, relativePath: string) {
+  constructor(entry: DroppedFileEntryLike, relativePath: string, remoteSize?: number) {
     this.entry = entry;
+    this.remoteSize = remoteSize;
     this.name = entry.name;
     this.webkitRelativePath = relativePath;
   }
