@@ -229,6 +229,17 @@ describe('author pages', () => {
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
       'http-equiv="refresh"',
     );
+    // A running scan shows the stage it reported and how far it is.
+    await env.DB.prepare(`update jobs set state = 'running', progress_json = ? where draft_id = ?`)
+      .bind(JSON.stringify({ stage: 'read', done: 3, total: 8 }), draft.id)
+      .run();
+    const running = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(running).toContain('Step 1 of 2: Reading the files');
+    expect(running).toContain('3 of 8');
+    expect(running).toMatch(/<progress[^>]* max="8"[^>]* value="3"/);
+    await env.DB.prepare(`update jobs set state = 'queued', progress_json = '{}' where draft_id = ?`)
+      .bind(draft.id)
+      .run();
     await registry.runBackground();
     const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
     expect(page).not.toContain('http-equiv="refresh"');

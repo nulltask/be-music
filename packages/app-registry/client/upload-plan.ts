@@ -71,6 +71,31 @@ export function bytesInParts(size: number, partSize: number, parts: readonly num
   }, 0);
 }
 
+/** How far one file is: the bytes sent, and for a file that goes in a bundle the bytes read into it. */
+export interface FileBytes {
+  size: number;
+  sent: number;
+  /** Only for a file that is sent in a bundle: the bytes read into the bundle so far. */
+  packed?: number;
+}
+
+/** The share of a bundled file's progress that reading it into the bundle makes up; sending it is the rest. */
+export const PACK_SHARE = 0.2;
+
+/**
+ * The upload's progress bar: the files' bytes, each counted by how much of it was sent. A bundled file is read into
+ * its bundle before anything of it is sent, so reading it already moves the bar by `PACK_SHARE` of its bytes.
+ */
+export function uploadProgress(files: readonly FileBytes[]): { value: number; max: number } {
+  let value = 0;
+  let max = 0;
+  for (const file of files) {
+    max += file.size;
+    value += file.packed === undefined ? file.sent : PACK_SHARE * file.packed + (1 - PACK_SHARE) * file.sent;
+  }
+  return { value: Math.min(value, max), max };
+}
+
 /** A file at most this long goes in a bundle; a longer one is sent on its own, in parts. */
 export const BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
 /**
