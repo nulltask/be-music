@@ -68,6 +68,7 @@ import type { RuntimeMineNote, RuntimeNote } from '../../view/shared/playfield/c
 import type { GhostPresentation } from './ghost/ghost.ts';
 import type { PlayLoudnessAnalysis } from './play-loudness.ts';
 import { createAudioClockSmoother } from './play-clock.ts';
+import { AFTER_SAMPLES_LOAD_PROGRESS } from './play-load-progress.ts';
 import type { PlayfieldLaneRect } from '../../view/types.ts';
 
 export class PlaySessionState extends PlayPresentation {
@@ -172,6 +173,10 @@ export class PlaySessionState extends PlayPresentation {
   assetsLoading = false;
   /** Estimated preparation progress, from 0 to 1, while assets load. */
   loadProgress = 0;
+  /** Where `loadProgress` stands once the samples have decoded (`resolveAfterSamplesLoadProgress`). */
+  afterSamplesProgress = AFTER_SAMPLES_LOAD_PROGRESS;
+  /** Whether the play downloads its BGA, which then counts for more of the progress after the samples. */
+  remoteBGA = false;
   /**
    * Between {@link enter} and {@link exit}: the input listeners are attached, and a {@link prepare} running meanwhile
    * shows the playfield (in its loading state) instead of loading off stage.
