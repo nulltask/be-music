@@ -111,10 +111,10 @@ export function authPanelTemplate(input: {
       }),
     )}
   </div>`;
-  const divider = html`<div class="text-muted-foreground flex items-center gap-3 text-xs" role="separator">
-    <span class="bg-border h-px flex-1"></span>${signingIn ? t.or : t.orPasskey}<span
-      class="bg-border h-px flex-1"
-    ></span>
+  // Basecoat's separator; its label masks the rule with the dialog's popover colour rather than the page's.
+  const divider = html`<div class="field-separator">
+    <hr class="my-0" role="separator" />
+    <span class="bg-popover">${signingIn ? t.or : t.orPasskey}</span>
   </div>`;
   const status = html`<be-music-status
     class="text-destructive text-sm"
