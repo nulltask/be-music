@@ -60,7 +60,8 @@ test('starts the default Bemuse library when the saved server list is malformed'
       : route.fulfill({ headers, body: '#TITLE Restored chart\n#BPM 120\n#WAV01 key.wav\n#00111:01\n' });
   });
   await player.open({ 'be-music.bemuse-server-urls': '{' }, {}, { keepDropCard: true });
-  await expect.poll(async () => (await player.state()).library.charts, { timeout: 5_000 }).toBe(1);
+  // The sources load once the select screen is up, which takes seconds on a runner without a GPU: the default timeout.
+  await expect.poll(async () => (await player.state()).library.charts).toBe(1);
   const dropCard = page.locator('.drop-card');
   await expect(dropCard).toBeVisible();
   await dropCard.getByRole('button', { name: 'Close drop card' }).press('Enter');
@@ -153,19 +154,17 @@ for (const slowSource of ['Bemuse server', 'saved folder', 'difficulty table'] a
     try {
       await page.goto('/?e2e=1');
       if (slowSource === 'difficulty table') {
-        await expect.poll(async () => (await library())?.charts, { timeout: 8_000 }).toBe(2);
+        await expect.poll(async () => (await library())?.charts).toBe(2);
         expect((await library())?.courseFolders).not.toContain('Startup Table');
       } else {
-        await expect
-          .poll(library, { timeout: 8_000 })
-          .toEqual({ charts: 1, courseFolders: expect.arrayContaining(['Startup Table']) });
+        await expect.poll(library).toEqual({ charts: 1, courseFolders: expect.arrayContaining(['Startup Table']) });
       }
       await expect.poll(() => page.evaluate(() => window.__beMusicTest?.state().scene.kind)).toBe('select');
       if (slowSource === 'saved folder') {
         await page.locator('[data-service-header="settings"]').click();
         const dialog = page.locator('#options-modal');
         await dialog.getByRole('tab', { name: 'Library', exact: true }).click();
-        await expect(dialog.getByText('Saved charts', { exact: true })).toBeVisible({ timeout: 5_000 });
+        await expect(dialog.getByText('Saved charts', { exact: true })).toBeVisible();
       }
     } finally {
       release();

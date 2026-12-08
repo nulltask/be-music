@@ -8,9 +8,15 @@ import {
   WEBM,
   WebMOutputFormat,
 } from 'mediabunny';
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { makeWebMSeekable, pickRecorderMIMEType, resolveCaptureSize, shouldCaptureFrame } from './gameplay-recorder.ts';
+import {
+  GameplayRecorder,
+  makeWebMSeekable,
+  pickRecorderMIMEType,
+  resolveCaptureSize,
+  shouldCaptureFrame,
+} from './gameplay-recorder.ts';
 
 describe('pickRecorderMIMEType', () => {
   // The picker accepts an injected `isSupported` so the test can exercise every branch without relying on the host
@@ -181,5 +187,100 @@ describe('makeWebMSeekable', () => {
   it('returns an empty blob unchanged', async () => {
     const empty = new Blob([], { type: 'video/webm' });
     expect(await makeWebMSeekable(empty)).toBe(empty);
+  });
+});
+
+describe('GameplayRecorder.fadeOut', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A recorder on stubbed `MediaRecorder` capture whose scene never renders, as on a stalled frame loop. */
+  function startStalledRecorder() {
+    vi.useFakeTimers();
+    const requestFrame = vi.fn();
+    const track = { requestFrame, stop: vi.fn() };
+    vi.stubGlobal(
+      'MediaStream',
+      class {
+        private readonly tracks: unknown[];
+        public constructor(tracks: unknown[]) {
+          this.tracks = tracks;
+        }
+        public getVideoTracks = () => this.tracks;
+        public getTracks = () => this.tracks;
+      },
+    );
+    vi.stubGlobal(
+      'MediaRecorder',
+      class {
+        public static isTypeSupported = () => true;
+        public state = 'inactive';
+        public mimeType = 'video/webm';
+        public ondataavailable: unknown;
+        private readonly listeners: (() => void)[] = [];
+        public start = () => (this.state = 'recording');
+        public stop = () => {
+          this.state = 'inactive';
+          for (const listener of this.listeners) listener();
+        };
+        public addEventListener = (_type: string, listener: () => void) => this.listeners.push(listener);
+      },
+    );
+    const canvas = {
+      width: 320,
+      height: 180,
+      captureStream: () => ({ getVideoTracks: () => [track], getTracks: () => [track] }),
+    } as unknown as HTMLCanvasElement;
+    const audioContext = {
+      createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [] } }),
+    } as unknown as AudioContext;
+    const audioOutput = { connect: vi.fn(), disconnect: vi.fn() } as unknown as AudioNode;
+    const recorder = new GameplayRecorder({
+      canvas,
+      audioContext,
+      audioOutput,
+      backend: 'media-recorder',
+      mimeType: 'video/webm',
+      subscribeFrame: () => () => {},
+    });
+    recorder.start();
+    return { recorder, requestFrame };
+  }
+
+  it('records the fully faded frame when the fade ends, without a render', async () => {
+    const { recorder, requestFrame } = startStalledRecorder();
+    let faded = false;
+    void recorder.fadeOut(350).then(() => (faded = true));
+    await vi.advanceTimersByTimeAsync(349);
+    expect(requestFrame).not.toHaveBeenCalled();
+    expect(faded).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    expect(faded).toBe(true);
+    await recorder.stop();
+    expect(requestFrame).toHaveBeenCalledTimes(2);
+  });
+
+  it('settles a fade the recording stops before', async () => {
+    const { recorder, requestFrame } = startStalledRecorder();
+    let faded = false;
+    void recorder.fadeOut(350).then(() => (faded = true));
+    await recorder.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(faded).toBe(true);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves at once when nothing records', async () => {
+    const recorder = new GameplayRecorder({
+      canvas: {} as HTMLCanvasElement,
+      audioContext: {} as AudioContext,
+      audioOutput: {} as AudioNode,
+    });
+    await expect(recorder.fadeOut(350)).resolves.toBeUndefined();
   });
 });

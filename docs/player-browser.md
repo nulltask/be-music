@@ -522,7 +522,7 @@ PixiJS scene wiring can remain in `player-browser` when the behavior depends on 
 
 `pnpm run test:e2e` runs `packages/app-play/e2e/*.spec.ts` in Playwright Chromium, configured by `packages/app-play/e2e/playwright.config.ts`. It builds the player, serves it on a dedicated free port, and drives drops and input with temporary chart, course and skin fixtures. Run it separately from `pnpm test`.
 
-Install the browser once with `pnpm exec playwright install chromium`. `E2E_WORKERS` sets concurrency (default 4); `E2E_PORT` sets the port. Use `pnpm run test:e2e --list` for the current test inventory. Failed tests retain traces in `packages/app-play/e2e-results/`.
+Install the browser once with `pnpm exec playwright install chromium`. `E2E_WORKERS` sets concurrency (default 1; off CI it is capped by memory: 1 worker up to 8 GiB, 2 up to 16 GiB, 4 up to 32 GiB, 8 beyond); `E2E_PORT` sets the port. Use `pnpm run test:e2e --list` for the current test inventory. Failed tests retain traces in `packages/app-play/e2e-results/`. On CI, which has no GPU, the specs that time key presses run Chromium's GPU work on ANGLE's SwiftShader (`PRESS_TIMING_LAUNCH_OPTIONS` in `support.ts`), so the page keeps compositing on the GPU path instead of reading every frame back on its main thread.
 
 Expected course behavior is defined in this document’s “Courses and dan certification” section and the [course specification](./course.md). Fixture skins live in `scripts/course-checklist/skins/`; `node scripts/course-checklist/fixtures.ts <dir>` generates data for manual checks. Check rendering and audio with the actual skin loaded.
 

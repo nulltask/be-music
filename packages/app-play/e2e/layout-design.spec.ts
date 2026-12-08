@@ -16,10 +16,14 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
           path: captureDirectory ? join(captureDirectory, file) : info.outputPath(file),
         });
       };
-      await player.open({
-        'be-music.built-in-skin': skin,
-        'be-music.skin-effects': skin === 'synesthesia' ? 'full' : 'off',
-      });
+      await player.open(
+        {
+          'be-music.built-in-skin': skin,
+          'be-music.skin-effects': skin === 'synesthesia' ? 'full' : 'off',
+        },
+        {},
+        { keepDropCard: true },
+      );
       await expect(
         player.page.locator('.start-load-actions').getByRole('button', { name: 'Open folder', exact: true }),
       ).toBeVisible();

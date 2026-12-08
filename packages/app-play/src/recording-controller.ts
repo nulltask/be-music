@@ -19,7 +19,7 @@ export interface GameplayRecorder {
   startRecording(options?: { format?: RecordingFormat; quality?: RecordingQuality }): void;
   stopRecording(): Promise<{ blob: Blob; mimeType: string; durationMs: number; seekable: boolean } | undefined>;
   isRecording(): boolean;
-  fadeOutRecording?(durationMs: number): void;
+  fadeOutRecording?(durationMs: number): Promise<void> | void;
 }
 
 /**
