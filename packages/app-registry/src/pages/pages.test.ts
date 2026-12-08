@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+import { uploadLockReason } from './draft-pages.ts';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -36,6 +37,16 @@ async function draftThroughPage(as: string, title?: string) {
   expect(response.status).toBe(303);
   return /\/drafts\/([0-9a-f-]+)$/.exec(response.headers.get('location')!)![1]!;
 }
+
+describe('uploadLockReason', () => {
+  test('names why the files are fixed: a scan, a preparation or the published release', () => {
+    expect(uploadLockReason('SCANNING')).toBe('scanning');
+    expect(uploadLockReason('PREPARING')).toBe('prepared');
+    expect(uploadLockReason('READY')).toBe('prepared');
+    expect(uploadLockReason('PUBLISHED')).toBe('published');
+    expect(uploadLockReason('YANKED')).toBe('published');
+  });
+});
 
 describe('author pages', () => {
   test('ask a visitor to sign in and a guest to keep their account', async () => {
