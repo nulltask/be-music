@@ -142,6 +142,30 @@ describe('folders', () => {
     expect(browseCursor(run(library, inDan, { type: 'close' }))).toBe(2);
   });
 
+  test('opens a folder of folders, then a folder in it, and backs out one level at a time', () => {
+    const nested: Library = {
+      charts: [makeChart('a1', 'Alpha/x')],
+      courseFolders: [
+        {
+          label: 'Registry',
+          charts: [],
+          folders: [
+            makeCourseFolder('Course', [makeCourse('c1')]),
+            { label: 'Artist', charts: [], folders: [{ label: 'Someone', charts: [makeChart('r1', 'Registry/x')] }] },
+          ],
+        },
+      ],
+    };
+    const inRegistry = run(nested, createBrowseState(), { type: 'jump', index: 1 }, { type: 'open' });
+    expect(labels(browseEntries(nested, inRegistry))).toEqual(['Course', 'Artist']);
+    const inArtist = run(nested, inRegistry, { type: 'move', delta: 1 }, { type: 'open' }, { type: 'open' });
+    expect(inArtist.path.map((folder) => folder.label)).toEqual(['Registry', 'Artist', 'Someone']);
+    expect(labels(browseEntries(nested, inArtist))).toEqual(['r1']);
+    const back = run(nested, inArtist, { type: 'close' }, { type: 'close' });
+    expect(browseFolder(back)?.label).toBe('Registry');
+    expect(browseCursor(back)).toBe(1);
+  });
+
   test('opens nothing from a chart or course bar', () => {
     const inAlpha = run(library, createBrowseState(), { type: 'open' });
     const transition = reduceBrowse(library, inAlpha, { type: 'open' });
