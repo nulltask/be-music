@@ -180,6 +180,10 @@ export class GameplayRecorder {
   private readonly format: RecordingFormat;
   private readonly captureFade: boolean;
   private fade: { startMs: number; durationMs: number } | undefined;
+  /** Ends a pending {@link fadeOut}: captures its fully faded frame (when `capture` is set) and settles its promise. */
+  private endFade: ((capture: boolean) => void) | undefined;
+  /** Captures the capture canvas now, outside the frame loop; set while a backend records. */
+  private captureNow: (() => void) | undefined;
   /** The canvas frames are encoded from, and the copy that refreshes it (when the scene canvas is scaled down). */
   private source: { canvas: HTMLCanvasElement; copy?: () => void } | undefined;
   /** Active WebCodecs session, when that backend is in use. */
@@ -219,8 +223,25 @@ export class GameplayRecorder {
     return this.recording;
   }
 
-  public fadeOut(durationMs: number): void {
-    this.fade = { startMs: performance.now(), durationMs: Math.max(1, durationMs) };
+  /**
+   * Fades the recording (not the live stage) to black over `durationMs`. Resolves once a fully faded frame is recorded:
+   * that frame is captured when the fade ends, whatever the render rate, so a slow scene still ends on black. Resolves at
+   * once when nothing is recording, and early when the recording stops.
+   */
+  public fadeOut(durationMs: number): Promise<void> {
+    this.endFade?.(false);
+    const duration = Math.max(1, durationMs);
+    this.fade = { startMs: performance.now(), durationMs: duration };
+    if (!this.recording) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => this.endFade?.(true), duration);
+      this.endFade = (capture) => {
+        clearTimeout(timer);
+        this.endFade = undefined;
+        if (capture) this.captureNow?.();
+        resolve();
+      };
+    });
   }
 
   /**
@@ -264,6 +285,9 @@ export class GameplayRecorder {
       this.release();
       return undefined;
     }
+    // A faded recording ends on the frame as the fade stands now, rather than on the last render.
+    this.endFade?.(false);
+    if (this.fade !== undefined) this.captureNow?.();
     this.recording = false;
     this.stopFrameLoop();
     const durationMs = performance.now() - this.startedAtMs;
@@ -329,6 +353,10 @@ export class GameplayRecorder {
       source.copy?.();
       capture.captureFrame();
     });
+    this.captureNow = () => {
+      source.copy?.();
+      capture.captureFrame({ queue: true });
+    };
     capture.prepare().catch((error: unknown) => {
       if (this.capture !== capture) return;
       // eslint-disable-next-line no-console
@@ -336,6 +364,7 @@ export class GameplayRecorder {
       this.stopFrameLoop();
       capture.dispose();
       this.capture = undefined;
+      this.captureNow = undefined;
       if (!this.recording) return;
       try {
         this.startMediaRecorder(source);
@@ -373,10 +402,15 @@ export class GameplayRecorder {
         source.copy?.();
         track.requestFrame();
       });
+      this.captureNow = () => {
+        source.copy?.();
+        track.requestFrame();
+      };
     } else {
       for (const unused of videoStream.getTracks()) unused.stop();
       this.videoStream = source.canvas.captureStream(this.fps);
       if (source.copy) this.startFrameLoop(source.copy);
+      this.captureNow = source.copy;
     }
     // Combine canvas video + bus audio into a single stream so the recorder treats them as one timeline.
     const combined = new MediaStream([
@@ -460,6 +494,8 @@ export class GameplayRecorder {
 
   /** Releases every capture resource: frame loop, video tracks, audio tap and buffered chunks. Idempotent. */
   private release(): void {
+    this.endFade?.(false);
+    this.captureNow = undefined;
     this.stopFrameLoop();
     this.mediaRecorder = undefined;
     this.chunks = [];
