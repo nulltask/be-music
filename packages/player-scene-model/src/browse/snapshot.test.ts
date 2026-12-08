@@ -30,6 +30,33 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
 }
 
 describe('captureBrowse / restoreBrowse', () => {
+  test('walks back into a folder inside a folder of folders', () => {
+    const library: Library = {
+      charts: [makeChart('a', 'Alpha/x')],
+      courseFolders: [
+        {
+          label: 'Registry',
+          charts: [],
+          folders: [makeCourseFolder('Dan', [makeCourse('first'), makeCourse('second')])],
+        },
+      ],
+    };
+    const state = run(
+      library,
+      createBrowseState(),
+      { type: 'move', delta: 1 },
+      { type: 'open' },
+      { type: 'open' },
+      { type: 'move', delta: 1 },
+    );
+    const snapshot = captureBrowse(library, state);
+    expect(snapshot.folderPath).toEqual(['Registry', 'Dan']);
+    const { state: restored, restoredDepth } = restoreBrowse(library, snapshot);
+    expect(restoredDepth).toBe(2);
+    expect(focusedCourse(library, restored)?.id).toBe('second');
+    expect(browseCursor(run(library, restored, { type: 'close' }, { type: 'close' }))).toBe(1);
+  });
+
   test('stays at the root when the saved server folder is unavailable', () => {
     const library = { charts: [], bemuseServerFolders: ['Bemuse Alpha'] };
     const restored = restoreBrowse(library, { folderPath: ['Bemuse Alpha'], cursors: [0, 0] });

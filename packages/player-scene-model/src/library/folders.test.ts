@@ -49,6 +49,20 @@ describe('libraryRootFolders', () => {
     expect(libraryRootFolders(library).map((folder) => folder.label)).toEqual(['Pack', 'MY COURSES']);
   });
 
+  test('puts a folder of folders in the place of the chart folder of its label', () => {
+    const registry = { label: 'Registry', charts: [], folders: [makeCourseFolder('Course', [makeCourse('c')])] };
+    const table = makeCourseFolder('Pack', [makeCourse('t')]);
+    const library = {
+      charts: [makeChart('a', 'Pack/x'), makeChart('r', 'Registry/x'), makeChart('z', 'Zeta/x')],
+      courseFolders: [registry, table],
+    };
+    const folders = libraryRootFolders(library);
+    expect(folders.map((folder) => folder.label)).toEqual(['Pack', 'Registry', 'Zeta', 'Pack']);
+    expect(folders[1]).toBe(registry);
+    expect(folders[3]).toBe(table);
+    expect(libraryRootFolders({ charts: [], courseFolders: [registry] })).toEqual([registry]);
+  });
+
   test('groups a chart list once, and again when its course folders change', () => {
     const charts = [makeChart('a', 'Pack/x')];
     const first = libraryRootFolders({ charts });

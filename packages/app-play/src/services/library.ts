@@ -14,6 +14,7 @@ import {
   readCourseFile,
   resolveCourseFolders,
   readDropEntries,
+  resolveAddedCourseFolders,
   resolveCourseMakerFolders,
   splitDroppedChartAndThemeFiles,
   type BrowserDroppedFile,
@@ -38,7 +39,7 @@ import { summarizeLR2PlaySkins, type LR2PlaySkinMap, type LR2Skin } from '@be-mu
 import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
 import { countLR2UnplayedStages, LR2_MAX_PLAYED_STAGES } from '@be-music/player-engine/course';
 import { COURSE_REPLAY_FILE_SUFFIX, REPLAY_FILE_SUFFIX } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
 import {
   createCachedCourseTableFetchText,
   describeCourseTableImportError,
@@ -78,8 +79,19 @@ import {
   type BemuseServerFiles,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
-import { readRegistryReleaseFiles, releaseFingerprintMismatches } from './registry-releases.ts';
+import {
+  readRegistryReleaseFiles,
+  releaseFingerprintMismatches,
+  type RegistryReleaseFiles,
+} from './registry-releases.ts';
 import { fetchSubscriptions, libraryReleases, readCatalog } from './registry-library.ts';
+import {
+  REGISTRY_FOLDER_LABELS,
+  registryFolder,
+  routeOf,
+  type RegistryRoute,
+  type RouteSource,
+} from './registry-folders.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -185,6 +197,14 @@ export class LibraryService {
   private readonly displayedBemuseIndexes = new Map<string, BemuseLibraryIndex>();
   /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
   private readonly registryLibraryReleases = new Set<string>();
+  /** The library folder (`registryReleaseFolder`, without its prefix) of each Registry release loaded, by release ID. */
+  private readonly registryReleaseFolders = new Map<string, string>();
+  /** The route of each release loaded by its own link (`?release=`, an external manifest), by release ID. */
+  private readonly linkedReleaseRoutes = new Map<string, RegistryRoute>();
+  /** Where the Registry folder lists each loaded release, by its library folder: what the last Library read gave. */
+  private registryRoutes: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+  /** Where the Account's subscriptions and the external catalogs list each release, by release ID. */
+  private subscribedRoutes: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -295,16 +315,22 @@ export class LibraryService {
   private appendKeptRandomCourses(
     replacedIds: ReadonlySet<string> = new Set(this.keptRandomCourses.map((entry) => entry.course.id)),
   ): void {
-    this.collection = {
-      ...this.collection,
-      courseFolders: this.collection.courseFolders?.map((folder) => ({
-        ...folder,
-        courses: [
-          ...(folder.courses ?? []).filter((course) => !replacedIds.has(course.id)),
-          ...this.keptRandomCourses.filter((entry) => entry.folderLabel === folder.label).map((entry) => entry.course),
-        ],
-      })),
-    };
+    // A table's folder may sit in the Registry folder: its courses are found wherever it is.
+    const withKept = (folder: LibraryFolder): LibraryFolder =>
+      folder.folders !== undefined
+        ? { ...folder, folders: folder.folders.map(withKept) }
+        : folder.courses === undefined
+          ? folder
+          : {
+              ...folder,
+              courses: [
+                ...folder.courses.filter((course) => !replacedIds.has(course.id)),
+                ...this.keptRandomCourses
+                  .filter((entry) => entry.folderLabel === folder.label)
+                  .map((entry) => entry.course),
+              ],
+            };
+    this.collection = { ...this.collection, courseFolders: this.collection.courseFolders?.map(withKept) };
   }
 
   /**
@@ -858,17 +884,30 @@ export class LibraryService {
         )
       : [];
     signal?.throwIfAborted();
+    const lookup = createChartHashLookup(hashed);
+    // An `.n2x` list names its charts by path: they take the hashes of the charts at those paths first.
+    const listed = resolveCourseFolders(bindCourseStagePaths(this.courseGroups, hashed), lookup).map((folder) =>
+      folder.courses === undefined
+        ? folder
+        : { ...folder, courses: folder.courses.map((course) => this.withSongTitles(course)) },
+    );
+    const registry = registryFolder({
+      charts: this.collection.charts,
+      routes: this.registryRoutes,
+      tables: listed.filter((folder) => folder.kind === 'difficulty-table'),
+      courses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, {
+        expert: REGISTRY_FOLDER_LABELS.expert,
+        grade: REGISTRY_FOLDER_LABELS.grade,
+        nonstop: REGISTRY_FOLDER_LABELS.nonstop,
+      }),
+    });
     this.collection = {
       ...this.collection,
       courseFolders: [
-        // An `.n2x` list names its charts by path: they take the hashes of the charts at those paths first.
-        ...resolveCourseFolders(bindCourseStagePaths(this.courseGroups, hashed), createChartHashLookup(hashed)).map(
-          (folder) =>
-            folder.courses === undefined
-              ? folder
-              : { ...folder, courses: folder.courses.map((course) => this.withSongTitles(course)) },
-        ),
-        ...resolveCourseMakerFolders(this.courseMaker.courses, createChartHashLookup(hashed)),
+        // The Registry folder lists the difficulty tables and the courses added from the Registry.
+        ...(registry === undefined ? [] : [registry]),
+        ...listed.filter((folder) => folder.kind !== 'difficulty-table'),
+        ...resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       ],
     };
     this.appendKeptRandomCourses();
@@ -955,6 +994,7 @@ export class LibraryService {
         return;
       }
       dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
+      this.rememberLinkedRelease(release);
       await this.loadCharts(release.files);
       const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
       const loaded = this.collection.charts
@@ -990,12 +1030,17 @@ export class LibraryService {
    * added.
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
-    const catalogs: { name: string; entries: Awaited<ReturnType<typeof readCatalog>>['entries'] }[] = [];
+    const catalogs: {
+      name: string;
+      source: RouteSource;
+      entries: Awaited<ReturnType<typeof readCatalog>>['entries'];
+    }[] = [];
     const subscriptions = await fetchSubscriptions();
     for (const subscription of subscriptions.ok ? subscriptions.value : []) {
       try {
         const catalog = await readCatalog(subscription.catalogURL, fetch, signal);
-        catalogs.push({ name: subscription.name ?? catalog.target.name, entries: catalog.entries });
+        const name = subscription.name ?? catalog.target.name;
+        catalogs.push({ name, source: { type: subscription.type, name }, entries: catalog.entries });
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: ${subscription.type} ${subscription.id} could not be read`, error);
@@ -1006,12 +1051,19 @@ export class LibraryService {
     for (const source of external.filter((item) => item.kind === 'catalog')) {
       try {
         const catalog = await readCatalog(source.url, externalFetch, signal);
-        catalogs.push({ name: catalog.target.name, entries: catalog.entries });
+        catalogs.push({ name: catalog.target.name, source: catalog.target, entries: catalog.entries });
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
+    const routes = new Map<string, RegistryRoute[]>();
+    for (const catalog of catalogs) {
+      for (const entry of catalog.entries) {
+        routes.set(entry.releaseId, [...(routes.get(entry.releaseId) ?? []), routeOf(catalog.source, entry)]);
+      }
+    }
+    this.subscribedRoutes = routes;
     const files: BrowserDroppedFile[] = [];
     for (const { entry, via } of libraryReleases(catalogs)) {
       if (this.registryLibraryReleases.has(entry.releaseId)) continue;
@@ -1019,6 +1071,7 @@ export class LibraryService {
         const release = await readRegistryReleaseFiles(entry.manifestURL, { signal });
         files.push(...release.files);
         this.registryLibraryReleases.add(entry.releaseId);
+        this.registryReleaseFolders.set(entry.releaseId, release.folder.slice(release.folder.indexOf('/') + 1));
         dropLog.info(`Library: ${entry.title} (${via.join(', ')})`);
       } catch (error) {
         signal.throwIfAborted();
@@ -1032,14 +1085,49 @@ export class LibraryService {
         const release = await readRegistryReleaseFiles(source.url, { signal });
         files.push(...release.files);
         this.registryLibraryReleases.add(source.url);
+        this.rememberLinkedRelease(release);
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
-    if (files.length === 0) return false;
+    const relisted = this.composeRegistryRoutes();
+    if (files.length === 0) {
+      // A subscription added or removed moves releases already loaded between the Registry's folders.
+      if (!relisted) return false;
+      await this.changeCollection(() => this.refreshCourseFolders(signal));
+      return true;
+    }
     await this.loadCharts(files, {}, signal);
     return true;
+  }
+
+  /** Lists a release loaded by its own link (`?release=`, an external manifest) under its artist in the Registry folder. */
+  private rememberLinkedRelease(release: RegistryReleaseFiles): void {
+    const { releaseId } = release.manifest;
+    this.registryReleaseFolders.set(releaseId, release.folder.slice(release.folder.indexOf('/') + 1));
+    this.linkedReleaseRoutes.set(releaseId, { group: 'artist', name: release.manifest.track.artist });
+    this.composeRegistryRoutes();
+  }
+
+  /**
+   * Gathers where the Registry folder lists each loaded release, by its library folder: the subscriptions' routes and the
+   * linked releases' own. Returns whether that changed.
+   */
+  private composeRegistryRoutes(): boolean {
+    const byFolder = new Map<string, RegistryRoute[]>();
+    const add = (releaseId: string, route: RegistryRoute) => {
+      const folder = this.registryReleaseFolders.get(releaseId);
+      if (folder === undefined) return;
+      const listed = byFolder.get(folder) ?? [];
+      if (!listed.some(({ group, name }) => group === route.group && name === route.name)) listed.push(route);
+      byFolder.set(folder, listed);
+    };
+    for (const [releaseId, routes] of this.subscribedRoutes) for (const route of routes) add(releaseId, route);
+    for (const [releaseId, route] of this.linkedReleaseRoutes) add(releaseId, route);
+    const changed = JSON.stringify([...byFolder]) !== JSON.stringify([...this.registryRoutes]);
+    this.registryRoutes = byFolder;
+    return changed;
   }
 
   /**

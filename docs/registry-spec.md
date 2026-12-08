@@ -204,6 +204,8 @@ A Compilation Edition fixes, at publication, an ordered list of Release referenc
 
 Implement a Library (Following / Discover / External) in Be-Music Play (`play.be-music.app`). Integrate it into the existing library (folders, Bemuse servers, library charts) on the same select screen rather than adding another. Put an "Add to Be-Music Play / Follow" button on the Registry's public pages (`/artists/{slug}`, `/organizations/{slug}`, `/compilations/{slug}`, `/tracks/{id}`) and in the player's search. Ordinary HTTPS links work from other sites and social media. No native app, extension or custom URI scheme is needed.
 
+The select screen lists what the player added in one root folder, **Be-Music Registry**, never the whole Registry. It holds a folder per kind, each shown only when it has something: **Artist** (one folder per followed Artist or Organization, and a followed Track under its publisher; a release opened by its own link sits under its artist), **Compilation** (one folder per followed Compilation or external catalog), **Difficulty Table** (every difficulty table, from the Registry or Options), and **Course**, **Dan** and **Non Stop** (the Registry Courses by kind, apart from the player's own MY COURSES, MY DAN and MY NONSTOP). A release no longer followed leaves these folders.
+
 ```text
 https://play.be-music.app/library/add?type=artist&id={uuid}
 https://play.be-music.app/library/add?type=organization&id={uuid}
@@ -292,7 +294,7 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 - **Table contents:** each entry has `md5` (required, for compatibility with existing tools), `sha256`, `level`, `title`, `artist`, `url` / `url_diff` (the source and add-on URLs, HTTPS only) and `comment`. An entry referring to a published Registry Release puts its public page in `url`. Private, unlisted and taken-down Releases are never listed; a takedown applies when the table is regenerated.
 - **Rights:** courses and tables only refer to charts and grant no delivery permission. External URLs are user input; the Registry never fetches them (v1 does not detect broken links either).
 - **Delivery:** a table is served anonymously with CORS as `registry.be-music.app/tables/{slug}/` (the HTML, `header.json`, `data.json`). Courses are served through the API and exports (`.lr2crs`, beatoraja JSON).
-- **Player:** a table URL is added the same way as the existing difficulty table list in Options (the settings document). A Course goes into the player's existing course list. The player reads only the courses of `header.json` today, not the chart list behind `data_url`. Showing a table as folders per level is a separate player change and not part of the Registry's acceptance criteria.
+- **Player:** a table URL is added the same way as the existing difficulty table list in Options (the settings document). A Course goes into the player's course list, in the Be-Music Registry folder by its kind (§3.5). The player reads only the courses of `header.json` today, not the chart list behind `data_url`. Showing a table as folders per level is a separate player change and not part of the Registry's acceptance criteria.
 
 ## 4. BMS Package Manifest Specification v1.0.0
 

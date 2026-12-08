@@ -34,7 +34,7 @@ export interface LibraryChart {
 /**
  * One folder bar of the library. A chart folder (`groupChartsByFolder`) is labelled with the top-level directory of its
  * charts inside their source (falling back to the source label) and lists them in `charts`; a course folder (a course
- * file, or one group of a difficulty table's courses) lists courses instead.
+ * file, or one group of a difficulty table's courses) lists courses instead; a folder of folders lists `folders`.
  */
 export interface LibraryFolder {
   label: string;
@@ -43,6 +43,8 @@ export interface LibraryFolder {
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */
   courses?: readonly LibraryCourse[];
+  /** A folder of folders lists these folder bars instead of charts or courses, each opened as a root folder is. */
+  folders?: readonly LibraryFolder[];
 }
 
 /** One stage of a course in the library: the local chart it resolved to, if any. */
@@ -85,8 +87,8 @@ export interface LibraryCourse {
 }
 
 /**
- * One bar of the list a select screen shows: folder bars at the root, chart bars inside a chart folder (and at the root
- * while searching), course bars inside a course folder.
+ * One bar of the list a select screen shows: folder bars at the root and inside a folder of folders, chart bars inside a
+ * chart folder (and at the root while searching), course bars inside a course folder.
  */
 export type LibraryEntry =
   | { kind: 'folder'; folder: LibraryFolder }
@@ -95,7 +97,7 @@ export type LibraryEntry =
 
 /**
  * What a select screen browses: the library's charts, grouped into chart folders at the root, and its course folders,
- * listed after them. The browser player's chart collection is one.
+ * listed after them. A folder of folders among them labelled as a chart folder takes that folder's place. The browser player's chart collection is one.
  */
 export interface Library {
   readonly charts: readonly LibraryChart[];
