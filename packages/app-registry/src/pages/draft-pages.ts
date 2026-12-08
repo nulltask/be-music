@@ -156,8 +156,27 @@ function uploadSection(t: PageText, input: DraftPageInput) {
     'files',
     t.upload,
     html`${body}
-      <p class="text-sm">${t.uploadedFiles(completed)}</p>`,
+      <p class="text-sm">${t.uploadedFiles(completed)}</p>
+      ${uploadNext(t, input)}`,
   );
+}
+
+/**
+ * What to do with files already sent, for an author who comes back to the draft: finish the upload when every file
+ * arrived, or pick the same files again when some are partly sent. The upload script hides it once it starts sending.
+ */
+function uploadNext(t: PageText, input: DraftPageInput) {
+  const { draft, uploads } = input;
+  if (draft.state !== 'UPLOADING' || uploads.length === 0) return nothing;
+  const open = uploads.filter((upload) => upload.state === 'open').length;
+  if (open > 0) {
+    return html`<p class="text-muted-foreground text-sm" data-upload-next>${t.unfinishedUploads(open)}</p>`;
+  }
+  return html`<form class="grid gap-2" method="post" action=${`/drafts/${draft.id}/commit`} data-upload-next>
+    <p class="text-muted-foreground text-sm">${t.finishLead}</p>
+    <input type="hidden" name="generation" value=${String(draft.generation)} />
+    <div><button class="btn" type="submit">${t.finishUpload}</button></div>
+  </form>`;
 }
 
 /**

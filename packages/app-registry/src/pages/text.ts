@@ -32,6 +32,10 @@ const TEXT = {
     chooseFolder: 'Choose a folder',
     dropHere: 'Drop files or a folder here',
     uploadedFiles: (count: number) => `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
+    finishLead: 'When no files are left to send, finish the upload to scan them.',
+    finishUpload: 'Finish and scan',
+    unfinishedUploads: (count: number) =>
+      `${count} ${count === 1 ? 'file is' : 'files are'} partly sent. Choose the same files again to send the rest.`,
     uploadLocked: 'Files cannot change while the scan runs.',
     commit: 'Finish and scan',
     scan: 'Scan',
@@ -184,6 +188,10 @@ const TEXT = {
     chooseFolder: 'フォルダーを選ぶ',
     dropHere: 'ファイルやフォルダーをここにドロップ',
     uploadedFiles: (count: number) => `${count} ファイルをアップロード済みです。`,
+    finishLead: 'ほかに送るファイルがなければ、アップロードを終えて scan してください。',
+    finishUpload: 'アップロードを終えて scan する',
+    unfinishedUploads: (count: number) =>
+      `${count} ファイルが送信の途中です。同じファイルを選び直すと、続きから送ります。`,
     uploadLocked: 'scan の実行中はファイルを変更できません。',
     commit: 'アップロードを終えて scan する',
     scan: 'scan',

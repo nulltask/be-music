@@ -154,6 +154,43 @@ describe('author pages', () => {
     expect(response.status).toBe(403);
   });
 
+  test('offer to finish an upload whose files all arrived, and to pick partly sent files again', async () => {
+    const publisherId = await registry.artistOf('page-jay');
+    const draft = (await (
+      await registry.request('/v1/drafts', { method: 'POST', as: 'page-jay', key: key(), json: { publisherId } })
+    ).json()) as { id: string };
+    const bytes = new TextEncoder().encode('#TITLE Back later\n#00111:01');
+    const session = (await (
+      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as: 'page-jay',
+        key: key(),
+        json: { path: 'song.bms', size: bytes.length },
+      })
+    ).json()) as { id: string };
+    const partly = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
+    expect(partly).toContain('1 file is partly sent.');
+    expect(partly).not.toContain(`action="/drafts/${draft.id}/commit"`);
+    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as: 'page-jay',
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-jay', key: key() });
+    const arrived = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
+    expect(arrived).toContain(`action="/drafts/${draft.id}/commit"`);
+    expect(arrived).toContain('Finish and scan');
+    const stale = await post(`/drafts/${draft.id}/commit`, 'page-jay', { generation: '9' });
+    expect(stale.headers.get('location')).toBe(`/drafts/${draft.id}?notice=stale`);
+    const finished = await post(`/drafts/${draft.id}/commit`, 'page-jay', { generation: '1' });
+    expect(finished.status).toBe(303);
+    expect(finished.headers.get('location')).toBe(`/drafts/${draft.id}?notice=saved`);
+    const scanning = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
+    expect(scanning).not.toContain(`action="/drafts/${draft.id}/commit"`);
+    expect(scanning).toContain('http-equiv="refresh"');
+  });
+
   test('show the scan results and refresh while the scan runs', async () => {
     const publisherId = await registry.artistOf('page-gus');
     const draft = (await (
