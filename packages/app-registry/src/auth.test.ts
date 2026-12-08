@@ -70,9 +70,12 @@ describe('silent sign-in', () => {
     const location = new URL(response.headers.get('location')!);
     expect(location.origin + location.pathname).toBe(`${issuer}/oauth2/authorize`);
     expect(location.searchParams.get('prompt')).toBe('none');
-    expect(response.headers.getSetCookie()).toContainEqual(
-      expect.stringContaining('__Host-be-music.sso-check=checked'),
+    // The attempt keeps its own transaction and sets no pause: only a failed attempt pauses the next ones.
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toContainEqual(
+      expect.stringContaining(`__Host-be-music.oidc.${location.searchParams.get('state')}=`),
     );
+    expect(cookies.some((value) => value.startsWith('__Host-be-music.sso-check='))).toBe(false);
   });
 
   it('never redirects a fetch, the API, a preview, or a browser that just tried', async () => {

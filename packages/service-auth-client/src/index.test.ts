@@ -135,3 +135,106 @@ test('reaches the issuer through its Service Binding when one is bound', async (
     vi.unstubAllGlobals();
   }
 });
+
+describe('sign-ins at once', () => {
+  const issuer = 'https://bound-accounts.example/api/auth';
+  const bound: OIDCEnv = {
+    ...env,
+    AUTH_ISSUER: issuer,
+    ACCOUNTS: {
+      fetch: async () =>
+        Response.json({
+          issuer,
+          authorization_endpoint: `${issuer}/oauth2/authorize`,
+          token_endpoint: `${issuer}/oauth2/token`,
+          jwks_uri: `${issuer}/jwks`,
+        }),
+    },
+  };
+  const navigation = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html' };
+  const pairs = (response: Response) => response.headers.getSetCookie().map((value) => value.split(';')[0]!);
+  /** Starts a sign-in and returns its state and the cookie pair that holds it. */
+  async function start(query: string, cookie = '') {
+    const response = (await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-in?${query}`, { headers: { cookie } }),
+      bound,
+    ))!;
+    const state = new URL(response.headers.get('location')!).searchParams.get('state')!;
+    const transaction = pairs(response).find((pair) => pair.startsWith(`__Host-be-music.oidc.${state}=`))!;
+    return { response, state, transaction };
+  }
+
+  test('gives each sign-in its own transaction cookie and no pause while it runs', async () => {
+    const first = await start('automatic=1&returnTo=/a');
+    const second = await start('automatic=1&returnTo=/b', first.transaction);
+    expect(first.state).not.toBe(second.state);
+    expect(first.transaction).toBeDefined();
+    expect(second.transaction).toBeDefined();
+    for (const { response } of [first, second])
+      expect(pairs(response).some((pair) => pair.startsWith('__Host-be-music.sso-check='))).toBe(false);
+    // A navigation while both run starts a third silent sign-in instead of showing the page signed out.
+    const page = await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/drafts`, {
+        headers: { ...navigation, cookie: `${first.transaction}; ${second.transaction}` },
+      }),
+      bound,
+    );
+    expect(page?.status).toBe(302);
+    expect(new URL(page!.headers.get('location')!).searchParams.get('prompt')).toBe('none');
+  });
+
+  test('finishes a silent sign-in with its own transaction when another one started later', async () => {
+    const first = await start('automatic=1&returnTo=/drafts?page=2');
+    const second = await start('automatic=1&returnTo=/courses', first.transaction);
+    const callback = new URL('/api/auth/callback', env.PUBLIC_ORIGIN);
+    callback.searchParams.set('error', 'login_required');
+    callback.searchParams.set('state', first.state);
+    const response = (await handleAuth(
+      new Request(callback, { headers: { cookie: `${first.transaction}; ${second.transaction}` } }),
+      bound,
+    ))!;
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/drafts?page=2');
+    expect(pairs(response)).toEqual([`__Host-be-music.oidc.${first.state}=`, '__Host-be-music.sso-check=checked']);
+  });
+
+  test('pauses silent sign-ins after a callback it cannot verify', async () => {
+    const response = (await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/api/auth/callback?code=x&state=unknown`),
+      bound,
+    ))!;
+    expect(response.status).toBe(400);
+    expect(pairs(response)).toContain('__Host-be-music.sso-check=checked');
+  });
+
+  test('ends the pause when the user signs in by hand, but not when a silent attempt starts', async () => {
+    for (const value of ['checked', 'signed-out']) {
+      const manual = await start('returnTo=/', `__Host-be-music.sso-check=${value}`);
+      expect(pairs(manual.response)).toContain('__Host-be-music.sso-check=');
+      const silent = await start('automatic=1&returnTo=/', `__Host-be-music.sso-check=${value}`);
+      expect(pairs(silent.response).some((pair) => pair.startsWith('__Host-be-music.sso-check='))).toBe(false);
+    }
+  });
+
+  test('drops abandoned transactions past a few at once', async () => {
+    const open = ['a', 'b', 'c', 'd'].map((state) => `__Host-be-music.oidc.${state}=sealed`);
+    const { response, transaction } = await start('returnTo=/', open.join('; '));
+    expect(pairs(response)).toEqual(
+      expect.arrayContaining(['a', 'b', 'c', 'd'].map((s) => `__Host-be-music.oidc.${s}=`)),
+    );
+    expect(transaction).toBeDefined();
+  });
+
+  test('clears every transaction on sign-out', async () => {
+    const response = (await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { origin: env.PUBLIC_ORIGIN, cookie: '__Host-be-music.oidc.a=x; __Host-be-music.oidc.b=y' },
+      }),
+      bound,
+    ))!;
+    expect(pairs(response)).toEqual(
+      expect.arrayContaining(['__Host-be-music.oidc=', '__Host-be-music.oidc.a=', '__Host-be-music.oidc.b=']),
+    );
+  });
+});
