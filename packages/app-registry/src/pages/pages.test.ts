@@ -64,6 +64,14 @@ describe('author pages', () => {
     expect(list.headers.get('content-security-policy')).toContain("frame-src 'self' https://be-music.app;");
   });
 
+  test('give every signed-in page the client script that keeps its forms signed in, and none to a visitor', async () => {
+    const script = /<script src="\/assets\/client\.js\?v=[0-9a-f]{12}" defer><\/script>/;
+    for (const path of ['/', '/courses', '/compilations', '/difficulty-tables']) {
+      expect(await (await registry.request(path, { as: 'page-script' })).text()).toMatch(script);
+      expect(await (await registry.request(path)).text()).not.toMatch(script);
+    }
+  });
+
   test('list the drafts the Account may author and start one from the form', async () => {
     const id = await draftThroughPage('page-ann', 'First song');
     const list = await (await registry.request('/', { as: 'page-ann' })).text();
