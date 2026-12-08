@@ -1,5 +1,6 @@
 import {
   validateBMSPackageManifest,
+  type AssetMapping,
   type BMSPackageManifestV1,
   type BlobDescriptor,
   type Chart,
@@ -79,7 +80,58 @@ export interface ManifestInput {
   chartIds: ReadonlyMap<string, string>;
   /** The Bemuse export, when one was made: its song manifest, relative to this one, and the charts it holds. */
   bemuse?: { manifestURL: string; chartIds: string[] };
+  /** The bundles stored for the profile's small assets (section 4.5); an asset in none is a blob of its own. */
+  bundles?: readonly PreparedBundle[];
 }
+
+/** A stored bundle: the blob that holds it, and where each file it holds starts, by the file's SHA-256. */
+export interface PreparedBundle {
+  id: string;
+  sha256: string;
+  size: number;
+  offsets: ReadonlyMap<string, number>;
+}
+
+/** The media type of a bundle blob: plain concatenated bytes. */
+export const BUNDLE_MEDIA_TYPE = 'application/octet-stream';
+/** The largest file a bundle holds: a larger one costs more to fetch than its own request does. */
+export const BUNDLE_FILE_MAX_BYTES = 1024 * 1024;
+/** The most bytes of one bundle: a player fetches it whole, and the prepare job builds it in memory. */
+export const BUNDLE_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Groups a profile's small assets into bundles (section 4.5): a release of a thousand keysounds otherwise costs a
+ * thousand requests, and the requests, not the bytes, are what a play waits for. Files keep the order given, so those
+ * of one directory share a bundle; a file listed twice is held once; a group of one stays a blob of its own.
+ */
+export function planBundles(
+  files: readonly { sha256: string; size: number }[],
+  limits: { fileMaxBytes: number; bundleMaxBytes: number } = {
+    fileMaxBytes: BUNDLE_FILE_MAX_BYTES,
+    bundleMaxBytes: BUNDLE_MAX_BYTES,
+  },
+): { sha256: string; size: number }[][] {
+  const groups: { sha256: string; size: number }[][] = [];
+  const seen = new Set<string>();
+  let group: { sha256: string; size: number }[] = [];
+  let bytes = 0;
+  for (const { sha256, size } of files) {
+    if (size === 0 || size > limits.fileMaxBytes || seen.has(sha256)) continue;
+    seen.add(sha256);
+    if (bytes + size > limits.bundleMaxBytes) {
+      groups.push(group);
+      group = [];
+      bytes = 0;
+    }
+    group.push({ sha256, size });
+    bytes += size;
+  }
+  groups.push(group);
+  return groups.filter((files) => files.length > 1);
+}
+
+/** The ID of the `index`th bundle of a profile. */
+export const bundleId = (index: number) => `bundle-${String(index + 1).padStart(4, '0')}`;
 
 export interface PreparedManifest {
   manifest: BMSPackageManifestV1;
@@ -147,12 +199,36 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     return { path: file.path, role, sha256: file.sha256, size: file.size, mediaType: mediaTypeOf(file.path), ...url };
   });
   const assetPaths = [...new Set(delivered.flatMap((chart) => chart.assetRefs))].sort();
+  const bundles = input.bundles ?? [];
+  const asset = (sourcePath: string): AssetMapping => {
+    const file = byPath.get(sourcePath)!;
+    const bundle = bundles.find((candidate) => candidate.offsets.has(file.sha256));
+    if (bundle === undefined) return { sourcePath, blob: descriptor(sourcePath) };
+    return {
+      sourcePath,
+      bundleSlice: {
+        bundleId: bundle.id,
+        offset: bundle.offsets.get(file.sha256)!,
+        length: file.size,
+        sha256: file.sha256,
+        mediaType: mediaTypeOf(sourcePath),
+      },
+    };
+  };
   const profile: Profile = {
     id: rights.originalDownload ? 'native-original' : 'native-web',
     kind: rights.originalDownload ? 'original' : 'optimized',
     chartIds: delivered.map((chart) => chart.chartId),
     requiredCapabilities: [...new Set(delivered.flatMap((chart) => chart.requiredCapabilities))].sort(),
-    assets: assetPaths.map((sourcePath) => ({ sourcePath, blob: descriptor(sourcePath) })),
+    assets: assetPaths.map(asset),
+    ...(bundles.length === 0
+      ? {}
+      : {
+          bundles: bundles.map(({ id, sha256, size }) => ({
+            id,
+            blob: { sha256, size, mediaType: BUNDLE_MEDIA_TYPE, url: blobURL(sha256) },
+          })),
+        }),
     ...(rights.originalDownload ? {} : { conversion: { ...PASSTHROUGH_RECIPE, parameters: {} } }),
   };
   const readme = sourceFiles.find((file) => file.role === 'readme');
