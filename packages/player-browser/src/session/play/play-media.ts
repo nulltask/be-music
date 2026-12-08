@@ -13,9 +13,9 @@ import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
 import type { Texture } from 'pixi.js';
-import { loadPlaySamples, type PlaySampleWindow } from '../../chart/play-audio.ts';
+import { loadPlaySamples, playSampleRemoteBytes, type PlaySampleWindow } from '../../chart/play-audio.ts';
 import type { PreparedPlaybackChartData } from '@be-music/player-engine';
-import { loadPlayBGA, releaseVideo } from '../../chart/play-bga.ts';
+import { loadPlayBGA, playBGARemoteBytes, releaseVideo } from '../../chart/play-bga.ts';
 import { LRX_POOR_SECONDS, LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -292,6 +292,28 @@ export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'temp
 /** Whether any BGA image or video loaded into the play's texture and video maps. */
 export function hasLoadedBGA(ctx: Pick<PlayMediaContext, 'bgaTextures' | 'bgaLayerTextures' | 'bgaVideos'>): boolean {
   return ctx.bgaTextures.size > 0 || ctx.bgaLayerTextures.size > 0 || ctx.bgaVideos.size > 0;
+}
+
+/** What the play downloads before it can start: its samples' bytes and its BGA's, 0 for files on this device. */
+export function playRemoteBytes(ctx: PlayMediaContext): { samples: number; bga: number } {
+  const chartEntry = ctx.chart;
+  const source = ctx.source;
+  if (!chartEntry || !source) return { samples: 0, bga: 0 };
+  const chart = ctx.resolvedChart ?? chartEntry.chart;
+  const chartPath = chartEntry.chartPath;
+  return {
+    samples: isSilentJudgeTimingPlay(ctx.options) ? 0 : playSampleRemoteBytes({ chart, source, chartPath }),
+    bga: ctx.hasBGA
+      ? playBGARemoteBytes({
+          chart,
+          source,
+          chartPath,
+          timeline: practiceBGATimeline(ctx),
+          poorFallbackKey: ctx.poorBGAFallbackKey,
+          bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
+        })
+      : 0,
+  };
 }
 
 /**
