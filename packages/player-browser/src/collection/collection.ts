@@ -42,6 +42,14 @@ import type { ParseChartTaskResult } from '../compute/tasks.ts';
 
 export { loadAssetBytes, loadAssetFile, asLoadedBytes } from './file-lookup.ts';
 export { type BrowserDroppedFile, DeferredDroppedFile, materializeDroppedFiles } from './dropped-file.ts';
+export {
+  createRemoteDownloads,
+  followRemoteLoad,
+  remoteBytesOf,
+  remoteDownloads,
+  REMOTE_LOAD_DOWNLOAD_SHARE,
+  type RemoteDownloads,
+} from './remote-downloads.ts';
 
 const log = logger('drop');
 const MAX_ZIP_ARCHIVE_BYTES = 512 * 1024 * 1024;

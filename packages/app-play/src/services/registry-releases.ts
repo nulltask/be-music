@@ -3,7 +3,12 @@
 // profile's files become a dropped folder of deferred files: the charts are fetched as the release lists, the assets as
 // a play opens them. Every file's bytes are checked against the manifest's SHA-256 (and a chart's against its MD5)
 // before the player uses them, so a release never plays bytes other than the ones it published.
-import { DeferredDroppedFile, md5HexOfBytes, type BrowserDroppedFile } from '@be-music/player-browser/collection';
+import {
+  DeferredDroppedFile,
+  md5HexOfBytes,
+  remoteDownloads,
+  type BrowserDroppedFile,
+} from '@be-music/player-browser/collection';
 import {
   parseBMSPackageManifest,
   resolveProfileFiles,
@@ -58,9 +63,9 @@ export interface RegistryReleaseReadOptions {
 class ReleaseFile extends DeferredDroppedFile {
   private readonly read: () => Promise<Uint8Array>;
 
-  constructor(relativePath: string, read: () => Promise<Uint8Array>) {
+  constructor(relativePath: string, read: () => Promise<Uint8Array>, remoteSize?: number) {
     const name = relativePath.split('/').at(-1) ?? relativePath;
-    super({ name, file: () => undefined }, relativePath);
+    super({ name, file: () => undefined }, relativePath, remoteSize);
     this.read = read;
   }
 
@@ -171,11 +176,13 @@ export async function readRegistryReleaseFiles(
   const profile = selection.profile;
   const folder = registryReleaseFolder(manifest);
   const resolved = resolveProfileFiles(manifest, profile, manifestURL);
-  const bundles = new BundleReader((url) => fetcher.bytes(url));
+  // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
+  const downloaded = (count: number): void => remoteDownloads.add(count);
+  const bundles = new BundleReader((url) => fetcher.bytes(url, undefined, downloaded));
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
     const bytes =
       file.range === undefined
-        ? await fetcher.bytes(file.url)
+        ? await fetcher.bytes(file.url, undefined, file.role === 'asset' ? downloaded : undefined)
         : await bundles.slice(file.url, file.range.offset, file.range.length);
     await verifyReleaseFileBytes(file, bytes);
     return bytes;
@@ -210,7 +217,7 @@ export async function readRegistryReleaseFiles(
   for (const file of resolved) {
     if (file.role !== 'asset' || added.has(file.path)) continue;
     added.add(file.path);
-    files.push(new ReleaseFile(`${folder}/${file.path}`, () => readVerified(file)));
+    files.push(new ReleaseFile(`${folder}/${file.path}`, () => readVerified(file), file.size));
   }
   return {
     manifest,
