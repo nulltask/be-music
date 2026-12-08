@@ -455,13 +455,17 @@ function statusView(state: UploadState, actions: StatusActions) {
   const failed = state.files.filter((file) => file.state === 'failed').length;
   const done = state.files.length > 0 && state.files.every((file) => file.state === 'done');
   return html`
-    ${state.error === undefined ? nothing : html`<p class="text-destructive text-sm" role="alert">${state.error}</p>`}
+    ${state.error === undefined ? nothing : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`}
     ${
       state.signedOut
-        ? html`<p class="text-destructive text-sm" role="alert">
-            ${t.signedOut}
-            <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>
-          </p>`
+        ? html`<div class="alert" data-variant="destructive" role="alert">
+            <section>
+              <p>
+                ${t.signedOut}
+                <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>
+              </p>
+            </section>
+          </div>`
         : nothing
     }
     ${
