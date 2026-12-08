@@ -100,9 +100,26 @@ function registryCard(locale: Locale, links: { registry: string; play: string },
   </section>`;
 }
 
+/** The Scoreboard card: a link, and an empty root the page's script fills with the summary of `accountId`. */
+function scoreboardCard(locale: Locale, scoreboard: string, accountId: string | undefined, open: string) {
+  const ja = locale === 'ja';
+  return html`<section class="card gap-3 px-4" data-size="sm" aria-labelledby="scoreboard-heading">
+    <h3 id="scoreboard-heading" class="font-medium">Scoreboard</h3>
+    <p class="text-muted-foreground">
+      ${ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.'}
+    </p>
+    ${
+      accountId === undefined
+        ? nothing
+        : html`<div data-scoreboard-summary data-scoreboard-origin=${scoreboard} data-account-id=${accountId}></div>`
+    }
+    <a class="mt-auto font-medium" href=${scoreboard}>${open} <span aria-hidden="true">→</span></a>
+  </section>`;
+}
+
 export function renderDashboard(input: {
   account: DashboardAccount | undefined;
-  /** The Accounts `sub` of the signed-in account; the Registry card shows the summary of this account only. */
+  /** The Accounts `sub` of the signed-in account; the Registry and Scoreboard cards show this account's summary only. */
   accountId?: string;
   hostname: string;
   locale: Locale;
@@ -204,7 +221,7 @@ export function renderDashboard(input: {
               </h2>
               <nav class="grid gap-4 sm:grid-cols-2" aria-label=${input.locale === 'ja' ? 'サービス' : 'Services'}>
                 ${serviceCard(links.play, 'Play', input.locale === 'ja' ? 'BMS・bmson の譜面をブラウザでプレイ。' : 'Play BMS and bmson charts in your browser.', t.play)}
-                ${serviceCard(links.scoreboard, 'Scoreboard', input.locale === 'ja' ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.', t.scoreboard)}
+                ${scoreboardCard(input.locale, links.scoreboard, input.accountId, t.scoreboard)}
               </nav>
               <div class="mt-4">${registryCard(input.locale, { registry, play: links.play }, input.accountId)}</div>
             </section>

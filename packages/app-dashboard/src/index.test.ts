@@ -73,6 +73,7 @@ describe('Dashboard host', () => {
     expect(response.headers.get('content-security-policy')).toContain("img-src 'self'");
     // Nobody is signed in, so there is no summary to read.
     expect(html).not.toContain('data-registry-summary');
+    expect(html).not.toContain('data-scoreboard-summary');
     expect(html).not.toContain('/assets/dashboard.js');
   });
 
@@ -99,11 +100,13 @@ describe('Dashboard host', () => {
     expect(html).toContain('href="/account"');
     expect(html).toContain('<form method="post" action="/sign-out">');
     expect(html).toMatch(/src="https:\/\/dashboard\.example\/profiles\/[a-z0-9_]+\/avatar\?v=g"/);
-    // The Registry card reads the summary of this account from the Registry, the only origin the page may call.
+    // The Registry card reads the summary of this account from the Registry.
     expect(html).toMatch(/data-account-id="[^"]+"/);
     expect(html).toContain('<script type="module" src="/assets/dashboard.js"></script>');
-    expect(response.headers.get('content-security-policy')).toContain(
-      "script-src 'self'; connect-src https://registry.",
+    // So does the Scoreboard card from the Scoreboard; the page may call those two origins only.
+    expect(html).toContain('data-scoreboard-origin="https://scoreboard.example/"');
+    expect(response.headers.get('content-security-policy')).toMatch(
+      /script-src 'self'; connect-src https:\/\/registry\.[^ ;]+ https:\/\/scoreboard\.example;/,
     );
     const script = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/dashboard.js`), env);
     expect(script.headers.get('content-type')).toBe('text/javascript');

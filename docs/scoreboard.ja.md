@@ -277,6 +277,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | ---------------- | -------------------------------------------- |
 | `GET` / `PATCH`  | `/me`                                        |
 | `PUT` / `DELETE` | `/me/avatar`                                 |
+| `GET`            | `/me/summary`                                |
 | `POST`           | `/scores`                                    |
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
@@ -291,7 +292,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
 
-`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
+`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
 
 ## 9. ライバル、ターゲット、ゴースト
 

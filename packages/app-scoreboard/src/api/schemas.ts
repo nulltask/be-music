@@ -113,6 +113,17 @@ export const accountResponse = v.object({
   avatarUrl: described(v.string(), 'The player icon: the uploaded one, or one generated from the account.'),
 });
 
+export const playerSummaryResponse = v.object({
+  accountId: described(v.string(), 'The Accounts `sub` the summary belongs to.'),
+  handle: v.string(),
+  plays: described(v.pipe(v.number(), v.integer()), 'Plays, hidden and unranked ones left out.'),
+  charts: described(v.pipe(v.number(), v.integer()), 'Charts played.'),
+  playsThisWeek: described(v.pipe(v.number(), v.integer()), 'Plays in the last seven days.'),
+  playTimeMs: described(v.pipe(v.number(), v.integer()), 'Time spent playing, in milliseconds.'),
+  courseRuns: described(v.pipe(v.number(), v.integer()), 'Course runs, hidden and unranked ones left out.'),
+  lastPlayedAt: v.nullable(epochMs('The newest play')),
+});
+
 export const profileUpdateBody = v.object({
   handle: v.optional(
     described(
