@@ -164,10 +164,7 @@ export function createPages() {
       ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_compilations') }),
       ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
     };
-    const frame = await frameFor(c, actor, {
-      clientScript: `/assets/client.js?v=${CLIENT_JS_HASH}`,
-      ...(draftPageRefreshes(input) ? { refreshSeconds: 5 } : {}),
-    });
+    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: 5 } : {});
     const t = pageText(frame.locale);
     return page(c, frame, view.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
   });
