@@ -70,6 +70,7 @@
     "@ffmpeg/core": "^0.12.10",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
+    "@wasm-audio-decoders/ogg-vorbis": "^0.1.20",
     "fflate": "^0.8.3",
     "mediabunny": "^1.66.1",
     "pixi.js": "^8.23.0",
