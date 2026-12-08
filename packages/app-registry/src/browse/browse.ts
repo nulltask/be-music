@@ -1,0 +1,299 @@
+import { serviceOrigins } from '@be-music/service-web-theme';
+import * as v from 'valibot';
+import { LISTED_RELEASE } from '../catalogs/build.ts';
+import type { Actor, AppContext } from '../context.ts';
+import type { PublisherKind, SubscriptionKind } from '../db/schema.ts';
+import { notFound, Problem } from '../http/problem.ts';
+import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
+import { releaseManifestURL } from '../releases/publish.ts';
+import { trackSearchText } from '../releases/stamp.ts';
+
+/**
+ * What the public pages list (docs/registry-spec.md section 3.5): Artists that publish something, public tracks, and
+ * one track with its charts. Everything here shows only Releases that are published, public and not held, of an
+ * active Publisher.
+ */
+
+/** The Publisher a public page links: `/artists/{slug}` or `/organizations/{slug}`. */
+export interface PublisherLink {
+  id: string;
+  kind: PublisherKind;
+  slug: string;
+  name: string;
+}
+
+export const publisherPath = (publisher: Pick<PublisherLink, 'kind' | 'slug'>) =>
+  `/${publisher.kind}s/${encodeURIComponent(publisher.slug)}`;
+
+/** A track's page, under the Publisher that owns it. */
+export const trackPath = (publisher: Pick<PublisherLink, 'kind' | 'slug'>, trackId: string) =>
+  `${publisherPath(publisher)}/tracks/${trackId}`;
+
+/** Be-Music Play opened on a Release's manifest, to try it without following anything (section 3.5). */
+export function playReleaseURL(c: AppContext, manifestURL: string): string {
+  const play = serviceOrigins(new URL(c.req.url).hostname).play;
+  // A catalog built without a public origin names its manifests by path; the player needs the whole URL.
+  const manifest = new URL(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin).href;
+  return `${play}?release=${encodeURIComponent(manifest)}`;
+}
+
+const text = v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64)));
+
+const artistQuerySchema = v.object({ q: text, cursor: v.optional(v.pipe(v.string(), v.uuid())) });
+const trackQuerySchema = v.object({
+  q: text,
+  cursor: v.optional(v.pipe(v.string(), v.regex(/^\d{1,16}\.[0-9a-f-]{36}$/))),
+});
+
+function parseQuery<const Schema extends v.GenericSchema>(schema: Schema, query: Record<string, string>) {
+  const parsed = v.safeParse(schema, query);
+  if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
+  return parsed.output;
+}
+
+export interface ArtistListing extends PublisherLink {
+  kind: 'artist';
+  /** How many of its tracks anyone can find now. */
+  tracks: number;
+}
+
+/**
+ * Artists with at least one listed track, oldest Artist first. `q` matches part of the handle or the display name.
+ * An Account gets its Artist the first time it opens the Registry, so one that has published nothing is not listed.
+ */
+export async function browseArtists(
+  c: AppContext,
+  query: Record<string, string>,
+  limit = DEFAULT_PAGE_SIZE,
+): Promise<{ items: ArtistListing[]; nextCursor: string | null }> {
+  const { q, cursor } = parseQuery(artistQuerySchema, query);
+  const conditions = [`p.kind = 'artist'`, `p.status = 'active'`, LISTED_RELEASE];
+  const params: string[] = [];
+  if (q) {
+    conditions.push(`(p.slug like ? escape '\\' or p.display_name like ? escape '\\')`);
+    params.push(containsPattern(q), containsPattern(q));
+  }
+  if (cursor !== undefined) {
+    conditions.push('p.id > ?');
+    params.push(cursor);
+  }
+  const rows = await c.env.DB.prepare(
+    `select p.id, p.slug, p.display_name as name, count(distinct d.track_id) as tracks
+     from publishers p join distributions d on d.publisher_id = p.id join releases r on r.id = d.current_release_id
+     where ${conditions.join(' and ')} group by p.id order by p.id limit ${limit + 1}`,
+  )
+    .bind(...params)
+    .all<{ id: string; slug: string; name: string; tracks: number }>();
+  const items = rows.results.slice(0, limit);
+  return {
+    items: items.map((row) => ({ ...row, kind: 'artist' })),
+    nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
+  };
+}
+
+export interface TrackListing {
+  id: string;
+  title: string;
+  artist: string;
+  genre: string | null;
+  publisher: PublisherLink;
+  manifestURL: string;
+  publishedAt: string;
+}
+
+interface TrackRow {
+  id: string;
+  title: string;
+  artist: string;
+  genre: string | null;
+  publisher_id: string;
+  publisher_kind: PublisherKind;
+  publisher_slug: string;
+  publisher_name: string;
+  distribution_id: string;
+  release_id: string;
+  revision: number;
+  published_at: number;
+}
+
+const TRACK_SELECT = `select t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
+    p.slug as publisher_slug, p.display_name as publisher_name, d.id as distribution_id, r.id as release_id,
+    r.revision, r.published_at
+  from tracks t join publishers p on p.id = t.publisher_id join distributions d on d.track_id = t.id
+    join releases r on r.id = d.current_release_id`;
+
+const publisherOf = (row: TrackRow): PublisherLink => ({
+  id: row.publisher_id,
+  kind: row.publisher_kind,
+  slug: row.publisher_slug,
+  name: row.publisher_name,
+});
+
+/**
+ * Public tracks, newest publication first, as `GET /v1/tracks` finds them: `q` matches part of the title, artist or
+ * genre after the stored normalization, and the cursor is the last item's publication time and Release ID.
+ */
+export async function browseTracks(
+  c: AppContext,
+  query: Record<string, string>,
+  limit = DEFAULT_PAGE_SIZE,
+): Promise<{ items: TrackListing[]; nextCursor: string | null }> {
+  const { q, cursor } = parseQuery(trackQuerySchema, query);
+  const conditions = [LISTED_RELEASE, `p.status = 'active'`];
+  const params: (string | number)[] = [];
+  const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
+  if (normalized !== '') {
+    conditions.push(`t.search_text like ? escape '\\'`);
+    params.push(containsPattern(normalized));
+  }
+  if (cursor !== undefined) {
+    const [time, id] = cursor.split('.') as [string, string];
+    conditions.push('(r.published_at < ? or (r.published_at = ? and r.id < ?))');
+    params.push(Number(time), Number(time), id);
+  }
+  const rows = await c.env.DB.prepare(
+    `${TRACK_SELECT} where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
+  )
+    .bind(...params)
+    .all<TrackRow>();
+  const items = rows.results.slice(0, limit);
+  const last = items.at(-1);
+  return {
+    items: items.map((row) => ({
+      id: row.id,
+      title: row.title,
+      artist: row.artist,
+      genre: row.genre,
+      publisher: publisherOf(row),
+      manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
+      publishedAt: new Date(row.published_at).toISOString(),
+    })),
+    nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
+  };
+}
+
+/** A chart of a track's page, with what the Release's manifest says of it. */
+export interface TrackChart {
+  chartId: string;
+  md5: string;
+  sourcePath: string;
+  title: string | null;
+  subtitle: string | null;
+  mode: string | null;
+  difficulty: string | null;
+  level: string | null;
+  bpm: string | null;
+}
+
+export interface TrackRelease {
+  id: string;
+  distributionId: string;
+  revision: number;
+  manifestURL: string;
+  publishedAt: string;
+  charts: TrackChart[];
+}
+
+export interface PublicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  genre: string | null;
+  publisher: PublisherLink;
+  /** The latest Release of each of its Distributions anyone can find, oldest first; never empty. */
+  releases: TrackRelease[];
+}
+
+/** A manifest value as the page shows it: a number or a text, or a range such as a BPM's `{ min, max }`. */
+export function metadataLabel(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'string') return value.trim() === '' ? null : value;
+  if (typeof value === 'object' && value !== null) {
+    const { min, max } = value as { min?: unknown; max?: unknown };
+    const low = metadataLabel(min);
+    const high = metadataLabel(max);
+    if (low !== null && high !== null) return low === high ? low : `${low}–${high}`;
+    return low ?? high;
+  }
+  return null;
+}
+
+/** A public track with its charts (section 3.5); 404 when nothing of it is listed or its Publisher is suspended. */
+export async function loadPublicTrack(c: AppContext, trackId: string): Promise<PublicTrack> {
+  const rows = await c.env.DB.prepare(
+    `${TRACK_SELECT} where t.id = ? and p.status = 'active' and ${LISTED_RELEASE} order by r.published_at, r.id`,
+  )
+    .bind(trackId)
+    .all<TrackRow>();
+  const [first] = rows.results;
+  if (first === undefined) throw notFound('The track');
+  const charts = await c.env.DB.prepare(
+    `select rc.release_id, cr.chart_id, cr.md5, cr.metadata_json, rc.source_path
+     from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+     where rc.release_id in (select value from json_each(?)) order by rc.source_path`,
+  )
+    .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
+    .all<{ release_id: string; chart_id: string; md5: string; metadata_json: string; source_path: string }>();
+  const chartsOf = (releaseId: string): TrackChart[] =>
+    charts.results
+      .filter((chart) => chart.release_id === releaseId)
+      .map((chart) => {
+        const metadata = JSON.parse(chart.metadata_json) as Record<string, unknown>;
+        return {
+          chartId: chart.chart_id,
+          md5: chart.md5,
+          sourcePath: chart.source_path,
+          title: metadataLabel(metadata.title),
+          subtitle: metadataLabel(metadata.subtitle),
+          mode: metadataLabel(metadata.mode),
+          difficulty: metadataLabel(metadata.difficulty),
+          level: metadataLabel(metadata.level),
+          bpm: metadataLabel(metadata.bpm),
+        };
+      });
+  return {
+    id: first.id,
+    title: first.title,
+    artist: first.artist,
+    genre: first.genre,
+    publisher: publisherOf(first),
+    releases: rows.results.map((row) => ({
+      id: row.release_id,
+      distributionId: row.distribution_id,
+      revision: row.revision,
+      manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
+      publishedAt: new Date(row.published_at).toISOString(),
+      charts: chartsOf(row.release_id),
+    })),
+  };
+}
+
+/** An active Publisher of `kind` by ID, for a link that names it by ID rather than by slug. */
+export async function loadPublisherLink(
+  c: AppContext,
+  kind: PublisherKind,
+  id: string,
+): Promise<PublisherLink | undefined> {
+  const row = await c.env.DB.prepare(
+    `select id, kind, slug, display_name as name from publishers where id = ? and kind = ? and status = 'active'`,
+  )
+    .bind(id, kind)
+    .first<PublisherLink>();
+  return row ?? undefined;
+}
+
+/** Whether the signed-in Account follows the target already; a guest or a visitor follows nothing. */
+export async function isSubscribed(
+  c: AppContext,
+  actor: Actor | null,
+  kind: SubscriptionKind,
+  id: string,
+): Promise<boolean> {
+  if (actor === null || actor.anonymous) return false;
+  const row = await c.env.DB.prepare(
+    'select 1 from subscriptions where account_sub = ? and target_kind = ? and target_id = ?',
+  )
+    .bind(actor.sub, kind, id)
+    .first();
+  return row !== null;
+}

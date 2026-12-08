@@ -1,0 +1,452 @@
+import type { Locale } from '@be-music/service-web-theme';
+import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import {
+  publisherPath,
+  trackPath,
+  type ArtistListing,
+  type PublicTrack,
+  type PublisherLink,
+  type TrackListing,
+} from '../browse/browse.ts';
+import type { CompilationView } from '../compilations/compilations.ts';
+import type { CourseView } from '../courses/courses.ts';
+import type { TableView } from '../tables/tables.ts';
+import { browseText, type BrowseText } from './browse-text.ts';
+import { compilationText } from './compilation-text.ts';
+import { courseText } from './course-text.ts';
+import { tableText } from './table-text.ts';
+
+/** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
+export function listHref(path: string, q: string | undefined, cursor?: string | null): string {
+  const params = new URLSearchParams();
+  if (q !== undefined && q.trim() !== '') params.set('q', q.trim());
+  if (cursor) params.set('cursor', cursor);
+  const query = params.toString();
+  return query === '' ? path : `${path}?${query}`;
+}
+
+/** What every public list shares: the search as it was asked and where its next page is. */
+export interface ListState {
+  q?: string;
+  /** Whether this is a page after the first. */
+  paged: boolean;
+  nextCursor: string | null;
+  /** The author's own section, for a signed-in Account that may publish. */
+  manage?: TemplateResult;
+}
+
+interface ListPage extends ListState {
+  path: string;
+  heading: string;
+  lead: string;
+  searchLabel: string;
+  /** The table of results, or `undefined` when there are none. */
+  results: TemplateResult | undefined;
+}
+
+function listBody(t: BrowseText, input: ListPage): TemplateResult {
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${input.heading}</h1>
+      <p class="text-muted-foreground text-sm">${input.lead}</p>
+      <form class="flex flex-wrap items-center gap-2" method="get" action=${input.path} role="search">
+        <input
+          class="input max-w-sm"
+          type="search"
+          name="q"
+          maxlength="64"
+          value=${input.q ?? ''}
+          aria-label=${input.searchLabel}
+          placeholder=${input.searchLabel}
+        />
+        <button class="btn" type="submit">${t.search}</button>
+      </form>
+    </div>
+    ${input.results ?? html`<p class="text-muted-foreground" role="status">${t.noResults}</p>`}
+    ${
+      input.paged || input.nextCursor !== null
+        ? html`<p class="flex flex-wrap gap-4 text-sm">
+            ${input.paged ? html`<a href=${listHref(input.path, input.q)}>${t.first}</a>` : nothing}
+            ${
+              input.nextCursor === null
+                ? nothing
+                : html`<a href=${listHref(input.path, input.q, input.nextCursor)} rel="next">${t.next}</a>`
+            }
+          </p>`
+        : nothing
+    }
+    ${input.manage ?? html`<p class="text-sm"><a href="/">${t.publishYours} →</a></p>`}`;
+}
+
+const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' | 'name'>) =>
+  html`<a href=${publisherPath(publisher)}>${publisher.name}</a>`;
+
+/** `/artists`: the Artists that publish something, with a search (section 3.5). */
+export function artistsBody(locale: Locale, input: ListState & { items: ArtistListing[] }): TemplateResult {
+  const t = browseText(locale);
+  return listBody(t, {
+    ...input,
+    path: '/artists',
+    heading: t.artists,
+    lead: t.artistsLead,
+    searchLabel: t.searchLabel.artists,
+    results:
+      input.items.length === 0
+        ? undefined
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.name}</th>
+                <th></th>
+                <th>${t.trackCount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.items.map(
+                (artist) =>
+                  html`<tr>
+                    <td>${publisherAnchor(artist)}</td>
+                    <td class="text-muted-foreground text-sm">@${artist.slug}</td>
+                    <td>${artist.tracks}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`,
+  });
+}
+
+/** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
+export function tracksBody(
+  locale: Locale,
+  input: ListState & { items: (TrackListing & { tryURL: string })[] },
+): TemplateResult {
+  const t = browseText(locale);
+  return listBody(t, {
+    ...input,
+    path: '/tracks',
+    heading: t.tracks,
+    lead: t.tracksLead,
+    searchLabel: t.searchLabel.tracks,
+    results:
+      input.items.length === 0
+        ? undefined
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.title}</th>
+                <th>${t.artist}</th>
+                <th>${t.genre}</th>
+                <th>${t.publisher}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.items.map(
+                (track) =>
+                  html`<tr>
+                    <td><a href=${trackPath(track.publisher, track.id)}>${track.title}</a></td>
+                    <td>${track.artist}</td>
+                    <td>${track.genre ?? ''}</td>
+                    <td>${publisherAnchor(track.publisher)}</td>
+                    <td><a class="text-sm" href=${track.tryURL}>${t.try}</a></td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`,
+  });
+}
+
+/** `/compilations`: the public Compilations, with a search; an author's own follow below. */
+export function compilationListBody(locale: Locale, input: ListState & { items: CompilationView[] }): TemplateResult {
+  const t = browseText(locale);
+  const shared = compilationText(locale);
+  return listBody(t, {
+    ...input,
+    path: '/compilations',
+    heading: shared.compilations,
+    lead: t.compilationsLead,
+    searchLabel: t.searchLabel.compilations,
+    results:
+      input.items.length === 0
+        ? undefined
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.title}</th>
+                <th>${t.owner}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.items.map(
+                (compilation) =>
+                  html`<tr>
+                    <td><a href=${`/compilations/${compilation.slug}`}>${compilation.title}</a></td>
+                    <td>${publisherAnchor(compilation.owner)}</td>
+                    <td class="text-muted-foreground text-sm">
+                      ${compilation.currentEdition === null ? '' : shared.edition(compilation.currentEdition.revision)}
+                    </td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`,
+  });
+}
+
+/** `/courses`: the public Courses and dan certifications, with a search; an author's own follow below. */
+export function courseListBody(locale: Locale, input: ListState & { items: CourseView[] }): TemplateResult {
+  const t = browseText(locale);
+  const text = courseText(locale);
+  return listBody(t, {
+    ...input,
+    path: '/courses',
+    heading: text.courses,
+    lead: t.coursesLead,
+    searchLabel: t.searchLabel.courses,
+    results:
+      input.items.length === 0
+        ? undefined
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.name}</th>
+                <th>${t.kind}</th>
+                <th>${t.owner}</th>
+                <th>${t.stages}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.items.map(
+                (course) =>
+                  html`<tr>
+                    <td><a href=${`/courses/${course.slug}`}>${course.name}</a></td>
+                    <td>${text.kinds[course.kind]}</td>
+                    <td>${publisherAnchor(course.owner)}</td>
+                    <td>${course.currentRevision?.definition.stages.length ?? ''}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`,
+  });
+}
+
+/** `/difficulty-tables`: the public difficulty tables, each linking the URL players add (`/tables/{slug}/`). */
+export function tableListBody(locale: Locale, input: ListState & { items: TableView[] }): TemplateResult {
+  const t = browseText(locale);
+  const text = tableText(locale);
+  return listBody(t, {
+    ...input,
+    path: '/difficulty-tables',
+    heading: text.tables,
+    lead: t.tablesLead,
+    searchLabel: t.searchLabel.tables,
+    results:
+      input.items.length === 0
+        ? undefined
+        : html`<table class="table">
+            <thead>
+              <tr>
+                <th>${t.symbol}</th>
+                <th>${t.name}</th>
+                <th>${t.owner}</th>
+                <th>${t.charts}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.items.map(
+                (table) =>
+                  html`<tr>
+                    <td>${table.symbol}</td>
+                    <td><a href=${`/tables/${table.slug}/`}>${table.name}</a></td>
+                    <td>${publisherAnchor(table.owner)}</td>
+                    <td>${table.currentRevision?.entries ?? ''}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`,
+  });
+}
+
+/** The link that adds a subject to Be-Music Play, and whether the signed-in Account follows it already. */
+const followControl = (locale: Locale, followURL: string, following: boolean) =>
+  html`<a class="btn no-underline" data-variant=${following ? 'outline' : nothing} href=${followURL}
+      >${compilationText(locale).follow}</a
+    >
+    ${following ? html`<span class="badge" data-variant="secondary">${browseText(locale).following}</span>` : nothing}`;
+
+/** A track as a public page lists it: where its page is and the link that tries it. */
+export interface PublicEntry {
+  trackId: string;
+  title: string;
+  artist: string;
+  publisherName: string;
+  position?: number;
+  href: string;
+  tryURL: string;
+}
+
+/** The subject of a public page: what it is, its name, and where players follow it. */
+export interface PublicPageInput {
+  kind: 'artist' | 'organization' | 'compilation';
+  id: string;
+  name: string;
+  description?: string;
+  /** An Artist's links, as it gave them. */
+  links?: readonly string[];
+  /** The Compilation's owner. */
+  owner?: PublisherLink;
+  /** The Compilation's latest Edition, shown beside its name. */
+  edition?: number;
+  /** `https://play…/library/add?type=…&id=…` (section 3.5). */
+  followURL: string;
+  /** Whether the signed-in Account follows it already. */
+  following: boolean;
+  catalogURL: string;
+  bemuseURL?: string;
+  entries: PublicEntry[];
+}
+
+/**
+ * A public page of an Artist, Organization or Compilation (section 3.5): what it publishes now, a link that tries
+ * each track, and a link that adds the subject to Be-Music Play. That link only opens the player's confirmation, which
+ * asks a visitor to sign in; it subscribes nothing by itself.
+ */
+export function publicBody(locale: Locale, input: PublicPageInput): TemplateResult {
+  const t = compilationText(locale);
+  const browse = browseText(locale);
+  const compilation = input.kind === 'compilation';
+  return html`<div class="grid gap-2">
+      <p class="text-muted-foreground text-sm">
+        ${input.kind === 'organization' ? t[input.kind] : html`<a href=${`/${input.kind}s`}>${t[input.kind]}</a>`}
+        ${input.edition === undefined ? nothing : html`· ${t.edition(input.edition)}`}
+        ${input.owner === undefined ? nothing : html`· ${publisherAnchor(input.owner)}`}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">${input.name}</h1>
+      ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
+      ${
+        input.links === undefined || input.links.length === 0
+          ? nothing
+          : html`<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${browse.links}>
+              ${input.links.map(
+                (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
+              )}
+            </ul>`
+      }
+      <p class="flex flex-wrap items-center gap-3">
+        ${followControl(locale, input.followURL, input.following)}
+        <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
+        ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
+      </p>
+      <p class="text-muted-foreground text-sm">${t.followLead} ${browse.tryLead}</p>
+    </div>
+    ${
+      input.entries.length === 0
+        ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
+        : html`<table class="table" id="tracks">
+            <thead>
+              <tr>
+                ${compilation ? html`<th>${t.position}</th>` : nothing}
+                <th>${t.title}</th>
+                <th>${t.trackArtist}</th>
+                <th>${t.publisher}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${input.entries.map(
+                (entry) =>
+                  html`<tr>
+                    ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
+                    <td><a href=${entry.href}>${entry.title}</a></td>
+                    <td>${entry.artist}</td>
+                    <td>${entry.publisherName}</td>
+                    <td><a class="text-sm" href=${entry.tryURL}>${browse.try}</a></td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>`
+    }`;
+}
+
+export interface TrackPageInput {
+  track: PublicTrack;
+  /** `https://play…/library/add?type=track&id=…`. */
+  followURL: string;
+  following: boolean;
+  catalogURL: string;
+  /** The link that tries each Release, by its ID. */
+  tryURLs: ReadonlyMap<string, string>;
+}
+
+/**
+ * A track's page under its Publisher (section 3.5): its charts, a link that tries it in Be-Music Play and one that
+ * adds it to the library. A track other Publishers deliver too lists each Release apart.
+ */
+export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult {
+  const t = browseText(locale);
+  const shared = compilationText(locale);
+  const { track } = input;
+  const [main] = track.releases;
+  return html`<div class="grid gap-2">
+      <p class="text-muted-foreground text-sm">
+        <a href="/tracks">${t.track}</a> · ${publisherAnchor(track.publisher)}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">${track.title}</h1>
+      <p>
+        ${track.artist}${track.genre ? html` <span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
+      </p>
+      <p class="flex flex-wrap items-center gap-3">
+        ${
+          main === undefined
+            ? nothing
+            : html`<a class="btn no-underline" href=${input.tryURLs.get(main.id) ?? ''}>${t.tryInPlay}</a>`
+        }
+        <a class="btn no-underline" data-variant="outline" href=${input.followURL}>${shared.follow}</a>
+        ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
+        <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
+      </p>
+      <p class="text-muted-foreground text-sm">${t.tryLead} ${shared.followLead}</p>
+    </div>
+    ${track.releases.map(
+      (release, index) =>
+        html`<section class="grid gap-2" aria-labelledby=${`release-${index}-heading`}>
+          <h2 class="flex flex-wrap items-center gap-3 text-lg font-semibold" id=${`release-${index}-heading`}>
+            ${t.charts}
+            <span class="text-muted-foreground text-sm font-normal">${t.revision(release.revision)}</span>
+            ${
+              index === 0
+                ? nothing
+                : html`<a class="text-sm font-normal" href=${input.tryURLs.get(release.id) ?? ''}>${t.try}</a>`
+            }
+          </h2>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>${t.chart}</th>
+                <th>${t.mode}</th>
+                <th>${t.level}</th>
+                <th>${t.bpm}</th>
+                <th>${t.file}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${release.charts.map(
+                (chart) =>
+                  html`<tr>
+                    <td>
+                      ${chart.title ?? track.title}
+                      ${chart.subtitle === null ? nothing : html`<span class="text-muted-foreground">${chart.subtitle}</span>`}
+                    </td>
+                    <td>${chart.mode ?? ''}</td>
+                    <td>${chart.level ?? ''}</td>
+                    <td>${chart.bpm ?? ''}</td>
+                    <td class="text-xs">
+                      <code class="break-all">${chart.sourcePath}</code>
+                      <div class="text-muted-foreground"><code>${t.md5} ${chart.md5}</code></div>
+                    </td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </section>`,
+    )}`;
+}
