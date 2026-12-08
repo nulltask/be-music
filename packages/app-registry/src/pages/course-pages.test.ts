@@ -87,6 +87,12 @@ describe('Course pages', () => {
     expect(publicPage).toContain('bmcourse0:');
     expect(publicPage).toContain(`/v1/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
+
+    // Anyone finds the published Course in the list; only its author sees the link that edits it.
+    const listed = await (await registry.request('/courses?q=page')).text();
+    expect(listed).toContain('href="/courses/page-dan"');
+    expect(listed).not.toContain(`href="/courses/${id}/edit"`);
+    expect(await (await registry.request('/courses?q=nothing-like-it')).text()).not.toContain('page-dan');
   });
 
   test('saving another kind drops the lane options a dan certification started with', async () => {

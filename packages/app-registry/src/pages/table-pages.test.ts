@@ -46,7 +46,11 @@ describe('Difficulty table pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    expect(await (await registry.request('/tables', { as })).text()).toContain(`href="/tables/${id}/edit"`);
+    // The author pages' earlier list leads to the list anyone reads, which holds the Account's own tables too.
+    const moved = await registry.request('/tables', { as, redirect: 'manual' });
+    expect([moved.status, moved.headers.get('location')]).toEqual([303, '/difficulty-tables']);
+    expect(await (await registry.request('/difficulty-tables', { as })).text()).toContain(`href="/tables/${id}/edit"`);
+    expect(await (await registry.request('/difficulty-tables')).text()).not.toContain('page-table');
 
     let page = await (await registry.request(edit, { as })).text();
     const added = await post(`/tables/${id}/release`, as, {
@@ -88,6 +92,14 @@ describe('Difficulty table pages', () => {
     expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));
     expect(table).toContain('Outside');
     expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
+
+    // Published, anyone finds it in the list, by part of its name; its slug under the list leads to the table's URL.
+    const listed = await (await registry.request('/difficulty-tables?q=page%20tab')).text();
+    expect(listed).toContain('href="/tables/page-table/"');
+    expect(listed).not.toContain(`href="/tables/${id}/edit"`);
+    expect(await (await registry.request('/difficulty-tables?q=nothing-like-it')).text()).not.toContain('page-table');
+    const bySlug = await registry.request('/difficulty-tables/page-table', { redirect: 'manual' });
+    expect([bySlug.status, bySlug.headers.get('location')]).toEqual([301, '/tables/page-table/']);
   });
 
   test('add entries from chart files the Registry does not host, at one level', async () => {

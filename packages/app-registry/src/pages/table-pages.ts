@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { MyPublishers } from '../publishers/organizations.ts';
 import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
+import { browseText } from './browse-text.ts';
 import { compilationText } from './compilation-text.ts';
 import { tableText } from './table-text.ts';
 
@@ -28,8 +29,8 @@ export function tablesBody(locale: Locale, input: { publishers: MyPublishers; ta
     ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
     ...input.publishers.organizations,
   ];
-  return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.tables}</h1>
+  return html`<div class="grid gap-2" id="yours">
+      <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h2>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
     </div>
     ${card(
@@ -103,7 +104,7 @@ export function tableEditBody(locale: Locale, input: TableEditInput): TemplateRe
   const revision = table.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/tables">← ${t.back}</a></p>
+      <p class="text-sm"><a href="/difficulty-tables">← ${t.back}</a></p>
       <h1 class="text-2xl font-semibold tracking-tight">${draft.symbol} ${draft.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${table.owner.name}

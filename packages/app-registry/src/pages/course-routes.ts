@@ -9,6 +9,7 @@ import {
   loadCourseBySlug,
   loadCourseDraft,
   publishCourse,
+  searchCourses,
   updateCourseDraft,
   yankCourse,
 } from '../courses/courses.ts';
@@ -17,7 +18,8 @@ import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
-import { followURL, slugParam } from './compilation-routes.ts';
+import { courseListBody } from './browse-pages.ts';
+import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
 import { courseText } from './course-text.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, parse, seeOther, text } from './page-kit.ts';
@@ -65,15 +67,28 @@ async function courseForm(c: AppContext, id: string, change: () => Promise<unkno
   return seeOther(c, `/courses/${id}/edit?notice=saved`);
 }
 
-/** The Course author pages and public pages (docs/registry-spec.md section 3.7), on the same operations as the API. */
+/**
+ * The Course pages (docs/registry-spec.md section 3.7), on the same operations as the API: the public list, which also
+ * holds a signed-in Account's own Courses, the author pages and a Course's public page.
+ */
 export function mountCoursePages(pages: Hono<AppEnv>): void {
   pages.get('/courses', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const { actor } = author;
+    const actor = await visitor(c);
     const frame = await frameFor(c, actor);
-    const [publishers, courses] = await Promise.all([listMyPublishers(c, actor), listMyCourses(c, actor)]);
-    return page(c, frame, courseText(frame.locale).courses, coursesBody(frame.locale, { publishers, courses }));
+    const result = await searchCourses(c, parseList(c));
+    const manage =
+      actor === null || actor.anonymous
+        ? undefined
+        : coursesBody(frame.locale, {
+            publishers: await listMyPublishers(c, actor),
+            courses: await listMyCourses(c, actor),
+          });
+    return page(
+      c,
+      frame,
+      courseText(frame.locale).courses,
+      courseListBody(frame.locale, { ...listState(c, result.nextCursor, manage), items: result.items }),
+    );
   });
 
   pages.post('/courses', async (c) => {
@@ -158,7 +173,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
   });
 
   pages.get('/courses/:slug', async (c) => {
-    const actor = await currentActor(c).catch(() => null);
+    const actor = await visitor(c);
     const { course } = await loadCourseBySlug(c, actor, slugParam(c));
     if (course.state !== 'published' || course.currentRevision === null) {
       // An editor reaches an unpublished Course's page; send them to where it can be published.
