@@ -79,6 +79,17 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     return response;
   });
 
+  // A session lasts at most ten minutes and has no refresh token (docs/services.md section 3): opening an author page
+  // after it ends signs the author in again without a prompt, as the Scoreboard and the Play do. `handleAuth` starts
+  // that only for a top-level document navigation, never for a fetch.
+  app.use('*', async (c, next) => {
+    if (isPagePath(c.req.path) && c.req.method === 'GET') {
+      const response = await oidcRoutes(c.req.raw, c.env);
+      if (response !== null) return response;
+    }
+    await next();
+  });
+
   // A cookie-authenticated update must come from the Registry's own pages (an exact Origin match); a bearer token is
   // not sent by the browser on its own, so it needs no such check.
   app.use('*', async (c, next) => {
