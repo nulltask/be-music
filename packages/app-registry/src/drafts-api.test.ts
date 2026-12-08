@@ -154,6 +154,12 @@ describe('uploads', () => {
     expect((await json(early)).code).toBe('upload-incomplete');
     const resumed = await json(await registry.request(`/v1/uploads/${session.id}`, { as: 'eve' }));
     expect(resumed.parts).toEqual([{ partNumber: 2, size: 3 }]);
+    await uploadFile('eve', draft.id, 'song/snare.wav', new Uint8Array([1, 2]));
+    const listed = await json(await registry.request(`/v1/drafts/${draft.id}/uploads`, { as: 'eve' }));
+    expect(listed.items.map((item: { path: string; parts: unknown[] }) => [item.path, item.parts])).toEqual([
+      ['song/kick.wav', [{ partNumber: 2, size: 3 }]],
+      ['song/snare.wav', [{ partNumber: 1, size: 2 }]],
+    ]);
     expect((await putPart('eve', session.id, 1, bytes.subarray(0, UPLOAD_PART_BYTES))).status).toBe(200);
     const completed = await complete('eve', session.id);
     expect(await json(completed)).toMatchObject({ state: 'completed' });

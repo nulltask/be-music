@@ -65,6 +65,10 @@ export async function sessionView(c: AppContext, session: SessionRow): Promise<U
     .from(uploadParts)
     .where(eq(uploadParts.sessionId, session.id))
     .orderBy(asc(uploadParts.partNumber));
+  return viewOf(session, parts);
+}
+
+function viewOf(session: SessionRow, parts: UploadSessionView['parts']): UploadSessionView {
   return {
     id: session.id,
     draftId: session.draftId,
@@ -233,7 +237,21 @@ export async function listDraftUploads(c: AppContext, actor: Actor, draftId: str
     .from(uploadSessions)
     .where(and(eq(uploadSessions.draftId, draftId), ne(uploadSessions.state, 'aborted')))
     .orderBy(asc(uploadSessions.path));
-  return Promise.all(sessions.map((session) => sessionView(c, session)));
+  // Every session's parts in one query: a folder of thousands of files would otherwise take a query each.
+  const parts = await c
+    .get('db')
+    .select({ sessionId: uploadParts.sessionId, partNumber: uploadParts.partNumber, size: uploadParts.size })
+    .from(uploadParts)
+    .innerJoin(uploadSessions, eq(uploadSessions.id, uploadParts.sessionId))
+    .where(and(eq(uploadSessions.draftId, draftId), ne(uploadSessions.state, 'aborted')))
+    .orderBy(asc(uploadParts.sessionId), asc(uploadParts.partNumber));
+  const bySession = new Map<string, UploadSessionView['parts']>();
+  for (const { sessionId, partNumber, size } of parts) {
+    const list = bySession.get(sessionId) ?? [];
+    list.push({ partNumber, size });
+    bySession.set(sessionId, list);
+  }
+  return sessions.map((session) => viewOf(session, bySession.get(session.id) ?? []));
 }
 
 function requireOpen(c: AppContext, session: SessionRow): void {

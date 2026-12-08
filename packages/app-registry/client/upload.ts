@@ -17,7 +17,7 @@ import {
 const MAX_ZIP_BYTES = 512 * 1024 * 1024;
 const SEND_ATTEMPTS = 4;
 /** Requests in flight at once: bundles of small files, and large files that each send their parts in turn. */
-const CONCURRENT_SENDS = 4;
+const CONCURRENT_SENDS = 8;
 /** How long to wait after the Registry's rate limit (a minute's window) refused a request. */
 const RATE_LIMITED_WAIT_MS = 15_000;
 
