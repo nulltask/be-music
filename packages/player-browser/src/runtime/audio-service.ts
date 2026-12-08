@@ -47,6 +47,7 @@ import { logger } from '../logger.ts';
 import type { BeatorajaSkinAudio } from '../skin/beatoraja/audio.ts';
 import { AudioAnalyzer, SILENT_AUDIO, type AudioFeatures } from './audio-analysis.ts';
 import type { BuildAudioBusOptions, CompressorMode } from './audio-bus.ts';
+import { decodeAudioBytes } from './audio-decode.ts';
 import { createChartSampleCache, type ChartSampleCache } from './chart-sample-cache.ts';
 import { masterOutput } from './master-volume.ts';
 import { createPlayAudioGraph, type PlayAudioGraph, type PlayAudioGraphOptions } from './play-audio-graph.ts';
@@ -366,8 +367,7 @@ export function createAudioService(options: AudioServiceOptions = {}): AudioServ
       const bytes = await load();
       if (bytes === undefined) return undefined;
       try {
-        // `decodeAudioData` detaches the buffer it is given in some browsers: decode a copy so the bytes stay usable.
-        return await context.decodeAudioData(bytes.slice().buffer);
+        return await decodeAudioBytes(context, bytes);
       } catch (error) {
         log.debug('decode failed', error);
         return undefined;

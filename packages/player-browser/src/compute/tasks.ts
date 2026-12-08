@@ -9,6 +9,7 @@ import { normalizePath } from '@be-music/shared-utils/core';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
 import { meterLoudnessPart, type LoudnessMeterInput } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
+import { decodeVorbisTask, type DecodeVorbisTaskInput } from '../runtime/vorbis-decode.ts';
 
 export interface ParseChartTaskInput {
   path: string;
@@ -95,6 +96,9 @@ export function executeBrowserTask(name: string, input: unknown): unknown {
       return unzipTask(input as ZipTaskInput);
     case 'stretch':
       return stretchTask(input as StretchTaskInput);
+    case 'decode-vorbis':
+      // Resolves later: the worker entry and `runBrowserTask` both wait for it.
+      return decodeVorbisTask(input as DecodeVorbisTaskInput);
     case 'loudness-meter':
       return meterLoudnessPart(input as LoudnessMeterInput);
     default:
