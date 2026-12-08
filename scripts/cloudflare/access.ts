@@ -133,3 +133,32 @@ export function previewRegistryAccessApplication(registryHost: string, policyId:
     policies: [{ id: policyId, precedence: 1 }],
   };
 }
+
+export const PREVIEW_SCOREBOARD_ACCESS_APP_NAME = 'Be-Music preview: Scoreboard summary for the Dashboard';
+
+/**
+ * The path of the preview Scoreboard the Dashboard's page reads from its own origin: the signed-in account's summary
+ * (`/api/v0/me/summary`). A cross-origin `fetch` carries no Access session, so Access would answer it with its sign-in
+ * page and the Dashboard's Scoreboard card would say the Scoreboard did not answer.
+ */
+export function previewScoreboardAccessPath(scoreboardHost: string): string {
+  return `${scoreboardHost}/api/v0/me/summary`;
+}
+
+/**
+ * The Access application that opens that path to anyone, with the bypass policy of the user content host. The summary
+ * answers only a Scoreboard session, which only the allowed people can get: the Scoreboard's pages and signing in to
+ * Accounts stay behind the preview application.
+ */
+export function previewScoreboardAccessApplication(scoreboardHost: string, policyId: string) {
+  const path = previewScoreboardAccessPath(scoreboardHost);
+  return {
+    type: 'self_hosted',
+    name: PREVIEW_SCOREBOARD_ACCESS_APP_NAME,
+    domain: path,
+    destinations: [{ type: 'public', uri: path }],
+    app_launcher_visible: false,
+    session_duration: '24h',
+    policies: [{ id: policyId, precedence: 1 }],
+  };
+}

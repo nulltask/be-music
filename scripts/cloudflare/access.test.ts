@@ -9,6 +9,8 @@ import {
   previewContentAccessPolicy,
   previewRegistryAccessApplication,
   previewRegistryAccessPaths,
+  previewScoreboardAccessApplication,
+  previewScoreboardAccessPath,
 } from './access.ts';
 
 describe('parseAllowedEmails', () => {
@@ -73,6 +75,15 @@ describe('preview user content Access configuration', () => {
       { type: 'public', uri: `${host}/preview/*` },
     ]);
     expect(app.destinations.some((destination) => destination.uri === host)).toBe(false);
+    expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
+  });
+
+  it('opens only the Scoreboard summary the Dashboard reads across origins', () => {
+    const host = 'scoreboard.preview.example.com';
+    expect(previewScoreboardAccessPath(host)).toBe(`${host}/api/v0/me/summary`);
+    const app = previewScoreboardAccessApplication(host, 'policy');
+    expect(app.domain).toBe(`${host}/api/v0/me/summary`);
+    expect(app.destinations).toEqual([{ type: 'public', uri: `${host}/api/v0/me/summary` }]);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });
