@@ -36,15 +36,18 @@ function showSignedOut(form: HTMLFormElement, signedOut: boolean) {
     return;
   }
   if (alert === null) {
-    alert = document.createElement('p');
+    alert = document.createElement('div');
     alert.dataset.sessionAlert = '';
     alert.setAttribute('role', 'alert');
-    alert.className = 'text-destructive text-sm';
+    alert.className = 'alert';
+    alert.dataset.variant = 'destructive';
     form.prepend(alert);
   }
   const t = messages();
   render(
-    html`${t.formSignedOut} <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>`,
+    html`<section>
+      <p>${t.formSignedOut} <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a></p>
+    </section>`,
     alert,
   );
 }

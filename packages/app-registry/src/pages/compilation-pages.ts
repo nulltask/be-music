@@ -76,27 +76,29 @@ export function compilationsBody(
     ${
       input.compilations.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<table class="table">
-            <thead>
-              <tr>
-                <th>${t.title}</th>
-                <th>${t.owner}</th>
-                <th>${t.visibility}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.compilations.map(
-                (compilation) =>
-                  html`<tr>
-                    <td><a href=${`/compilations/${compilation.id}/edit`}>${compilation.title}</a></td>
-                    <td>${compilation.owner.name}</td>
-                    <td>${t.visibilities[compilation.visibility]}</td>
-                    <td><span class="badge" data-variant="secondary">${t.states[compilation.state]}</span></td>
-                  </tr>`,
-              )}
-            </tbody>
-          </table>`
+        : html`<div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>${t.title}</th>
+                  <th>${t.owner}</th>
+                  <th>${t.visibility}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${input.compilations.map(
+                  (compilation) =>
+                    html`<tr>
+                      <td><a href=${`/compilations/${compilation.id}/edit`}>${compilation.title}</a></td>
+                      <td>${compilation.owner.name}</td>
+                      <td>${t.visibilities[compilation.visibility]}</td>
+                      <td><span class="badge" data-variant="secondary">${t.states[compilation.state]}</span></td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }`;
 }
 
@@ -135,35 +137,37 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
       ${
         draft.entries.length === 0
           ? html`<p class="text-sm">${t.noEntries}</p>`
-          : html`<table class="table">
-              <thead>
-                <tr>
-                  <th>${t.position}</th>
-                  <th>${t.release}</th>
-                  <th></th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${draft.entries.map((entry, index) => {
-                  const release = input.releases.get(entry.releaseId);
-                  const available = release !== undefined && release.state === 'published' && !release.held;
-                  return html`<tr>
-                    <td>${index + 1}</td>
-                    <td>
-                      ${releaseLabel(release, entry.releaseId)}
-                      ${available ? nothing : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`}
-                    </td>
-                    <td class="text-sm">${t.charts(entry.chartIds === null ? null : entry.chartIds.length)}</td>
-                    <td class="flex flex-wrap gap-1">
-                      ${entryButton('up', entry.releaseId, t.up, index === 0)}
-                      ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
-                      ${entryButton('remove', entry.releaseId, t.remove)}
-                    </td>
-                  </tr>`;
-                })}
-              </tbody>
-            </table>`
+          : html`<div class="table-container">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>${t.position}</th>
+                    <th>${t.release}</th>
+                    <th></th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${draft.entries.map((entry, index) => {
+                    const release = input.releases.get(entry.releaseId);
+                    const available = release !== undefined && release.state === 'published' && !release.held;
+                    return html`<tr>
+                      <td>${index + 1}</td>
+                      <td>
+                        ${releaseLabel(release, entry.releaseId)}
+                        ${available ? nothing : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`}
+                      </td>
+                      <td class="text-sm">${t.charts(entry.chartIds === null ? null : entry.chartIds.length)}</td>
+                      <td class="flex flex-wrap gap-1">
+                        ${entryButton('up', entry.releaseId, t.up, index === 0)}
+                        ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
+                        ${entryButton('remove', entry.releaseId, t.remove)}
+                      </td>
+                    </tr>`;
+                  })}
+                </tbody>
+              </table>
+            </div>`
       }
       <form class="flex flex-wrap items-end gap-2" method="post" action=${action}>
         ${generation}<input type="hidden" name="op" value="add" />

@@ -26,7 +26,7 @@ export function adminBody(locale: Locale, reports: ReportListing[], intake: Inta
                   >${t.admin.intakeReason} <input class="input" name="reason" maxlength="500" autocomplete="off"
                 /></label>`
           }
-          <button class="btn" data-variant=${intake.paused ? 'default' : 'destructive'} type="submit">
+          <button class="btn" data-variant=${intake.paused ? nothing : 'destructive'} type="submit">
             ${intake.paused ? t.admin.resume : t.admin.pause}
           </button>
         </form>
