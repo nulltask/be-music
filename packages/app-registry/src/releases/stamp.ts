@@ -41,7 +41,18 @@ export function stampReleaseManifest(prepared: BMSPackageManifestV0, stamp: Rele
     revision: stamp.revision,
     publishedAt: stamp.publishedAt,
     sourceFiles: prepared.sourceFiles.map((file) => (file.url === undefined ? file : { ...file, url: url(file.url) })),
-    charts: prepared.charts.map((chart) => ({ ...chart, chartId: chartId(chart.chartId) })),
+    charts: prepared.charts.map((chart) => ({
+      ...chart,
+      chartId: chartId(chart.chartId),
+      ...(chart.presentation === undefined
+        ? {}
+        : {
+            presentation: {
+              ...(chart.presentation.preview === undefined ? {} : { preview: blob(chart.presentation.preview) }),
+              ...(chart.presentation.banner === undefined ? {} : { banner: blob(chart.presentation.banner) }),
+            },
+          }),
+    })),
     profiles: prepared.profiles.map((profile) => ({
       ...profile,
       chartIds: profile.chartIds.map(chartId),
@@ -122,6 +133,10 @@ export function releaseBlobsOf(manifest: BMSPackageManifestV0): ReleaseBlob[] {
   for (const profile of manifest.profiles) {
     for (const asset of profile.assets) if (asset.blob !== undefined) add('asset', asset.blob);
     for (const bundle of profile.bundles ?? []) add('bundle', bundle.blob);
+  }
+  for (const { presentation } of manifest.charts) {
+    if (presentation?.preview !== undefined) add('preview', presentation.preview);
+    if (presentation?.banner !== undefined) add('banner', presentation.banner);
   }
   const { presentation, distributions } = manifest;
   if (presentation?.preview !== undefined) add('preview', presentation.preview);

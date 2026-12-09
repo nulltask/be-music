@@ -89,6 +89,7 @@ describe('buildManifest', () => {
         id: 'native-original',
         kind: 'original',
         chartIds: [id(5)],
+        chartCapabilities: { [id(5)]: [] },
         requiredCapabilities: ['bms'],
         assets: [
           {

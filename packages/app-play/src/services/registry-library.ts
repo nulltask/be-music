@@ -4,7 +4,12 @@
 // public catalog (BMS Library Catalog v0) the player pages through; each entry is a release manifest the library loads
 // as it loads `?release=` (`registry-releases.ts`): the charts now, every other file when a play opens it.
 import type { CourseDefinition, CourseKind } from '@be-music/player-engine/course';
-import { validateBMSLibraryCatalog, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
+import {
+  validateBMSLibraryCatalog,
+  type BlobDescriptor,
+  type BMSLibraryCatalogV0,
+  type CatalogEntry,
+} from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'compilation', 'track'] as const;
@@ -118,6 +123,10 @@ export const catalogURLOf = (registryOrigin: string, request: SubscriptionReques
 /** Pages fetched at most per catalog: 200 entries a page, so up to 10,000 entries. */
 const MAX_CATALOG_PAGES = 50;
 
+function catalogMedia(blob: BlobDescriptor | undefined, pageURL: string): BlobDescriptor | undefined {
+  return blob === undefined ? undefined : { ...blob, url: new URL(blob.url, pageURL).href };
+}
+
 async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal): Promise<BMSLibraryCatalogV0 | 409> {
   const response = await doFetch(url, { credentials: 'omit', ...(signal === undefined ? {} : { signal }) });
   if (response.status === 409) return 409;
@@ -159,10 +168,22 @@ export async function readCatalog(
       )
         throw new Error(`catalog ${catalogURL}: inconsistent snapshot pages`);
       first ??= result;
+      const pageURL = url;
       entries.push(
         ...result.entries.map((entry) => ({
           ...entry,
-          manifestURL: new URL(entry.manifestURL, url).href,
+          manifestURL: new URL(entry.manifestURL, pageURL).href,
+          charts: entry.charts?.map((chart) =>
+            chart.presentation === undefined
+              ? chart
+              : {
+                  ...chart,
+                  presentation: {
+                    preview: catalogMedia(chart.presentation.preview, pageURL),
+                    banner: catalogMedia(chart.presentation.banner, pageURL),
+                  },
+                },
+          ),
         })),
       );
       const next: URL = new URL(catalogURL);

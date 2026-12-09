@@ -48,6 +48,7 @@ const catalogChartSchema = v.pick(chartSchema, [
   'durationMs',
   'noteCount',
   'requiredCapabilities',
+  'presentation',
 ]);
 
 export type CatalogChart = v.InferOutput<typeof catalogChartSchema>;

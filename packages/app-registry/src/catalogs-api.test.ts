@@ -5,7 +5,7 @@ import { catalogSnapshotKey } from './catalogs/build.ts';
 import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
-import { draftSteps, WEB_ONLY } from './test-support/drafts.ts';
+import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -89,6 +89,24 @@ describe('native catalogs', () => {
     expect(
       (await registry.request(`/v0/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
     ).toBe(404);
+  });
+
+  test('publishes directly readable authored selection media when original downloads are disabled', async () => {
+    const { release } = await published('cat-media', {
+      files: {
+        'song/a.bms': `${TEST_CHART}\n#PREVIEW demo.wav\n#BANNER banner.png`,
+        'song/kick.wav': 'RIFFkick',
+        'song/demo.wav': 'RIFFpreview',
+        'song/banner.png': 'PNGbanner',
+      },
+    });
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    const media = catalog.entries[0].charts[0].presentation;
+    expect(media).toEqual(manifest.charts[0].presentation);
+    expect(media.preview).toMatchObject({ mediaType: 'audio/wav', sha256: sha256Hex('RIFFpreview') });
+    expect(await (await registry.request(media.preview.url)).text()).toBe('RIFFpreview');
+    expect(await (await registry.request(media.banner.url)).text()).toBe('PNGbanner');
   });
 
   test("list a Track's Releases", async () => {

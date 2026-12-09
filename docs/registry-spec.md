@@ -289,7 +289,7 @@ interface BMSLibraryCatalogV0 {
 }
 ```
 
-`charts` lists the playable charts for this entry in manifest order. Each summary carries the chart identifiers and display metadata from §4.3, along with its format, source path, and capability requirements. A release without stored summaries omits this field. The `be-music-unconditional-v0` note count uses the unconditional chart and excludes FREE ZONE tails. `durationMs` measures the end of the last note.
+`charts` lists the playable charts for this entry in manifest order. Each summary carries the chart identifiers and display metadata from §4.3, along with its format, source path, and capability requirements. A release without stored summaries omits this field. The `be-music-unconditional-v0` note count uses the unconditional chart and excludes FREE ZONE tails. `durationMs` measures the end of the last note. A chart summary can also carry a directly playable audio preview and a banner. The chart’s authored media takes precedence over release-level presentation media.
 
 Catalog pages are bound to one snapshot / ETag; if it changes midway, start again from the first page. A snapshot is generated per generation whenever visibility changes and stored in R2, and the cursor carries the generation. Snapshots of old generations are deleted after a grace period, and their cursors get 409 / `CATALOG_CHANGED`. Deletions are applied only after a full sync completes; an error midway never removes existing library entries. UUIDs are qualified by their issuer. A Compilation keeps its entry order; other catalogs sort stably by publication time and ID. Takedowns and permission revocations apply both to the latest catalog and to authorization at delivery. A catalog itself grants no delivery permission.
 
@@ -389,6 +389,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
   name: string;

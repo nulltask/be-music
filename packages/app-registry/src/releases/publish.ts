@@ -230,7 +230,7 @@ export async function publishDraft(
   const catalogCharts = manifest.charts
     .filter(({ chartId }) => deliverable.has(chartId))
     .map(
-      ({ chartId, format, sourcePath, sha256, md5, chartFingerprint, requiredCapabilities, noteCount, ...chart }) => ({
+      ({
         chartId,
         format,
         sourcePath,
@@ -239,8 +239,24 @@ export async function publishDraft(
         chartFingerprint,
         requiredCapabilities,
         noteCount,
-        ...chartMetadata(chart),
-      }),
+        presentation,
+        ...chart
+      }) => {
+        const preview = presentation?.preview ?? manifest.presentation?.preview;
+        const banner = presentation?.banner ?? manifest.presentation?.banner;
+        return {
+          chartId,
+          format,
+          sourcePath,
+          sha256,
+          md5,
+          chartFingerprint,
+          requiredCapabilities,
+          noteCount,
+          ...(preview === undefined && banner === undefined ? {} : { presentation: { preview, banner } }),
+          ...chartMetadata(chart),
+        };
+      },
     );
   const blobRows = releaseBlobsOf(manifest).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
