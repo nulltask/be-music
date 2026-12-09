@@ -4,10 +4,11 @@ import type { CompilationDraftView, CompilationView } from '../compilations/comp
 import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { entityLink } from './entity-icon.ts';
-import { contextPublisherField } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -272,7 +273,15 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
   const revision = compilation.currentEdition?.revision;
   const nextRevision = (revision ?? 0) + 1;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/compilations">← ${t.back}</a></p>
+      ${breadcrumbs(locale, [
+        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+        {
+          label: browseText(locale).mine.compilations,
+          href: `${REGISTRATIONS_PATH}/compilations`,
+          kind: 'compilation',
+        },
+        { label: draft.title, kind: 'compilation' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${draft.title}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${compilation.owner.name}

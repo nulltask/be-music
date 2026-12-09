@@ -11,6 +11,7 @@ import {
 import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
@@ -342,11 +343,24 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
   const browse = browseText(locale);
   const compilation = input.kind === 'compilation';
   return html`<div class="grid gap-2">
-      <p class="text-muted-foreground text-sm">
-        ${input.kind === 'team' ? t[input.kind] : html`<a href=${`/${input.kind}s`}>${t[input.kind]}</a>`}
-        ${input.edition === undefined ? nothing : html`· ${t.edition(input.edition)}`}
-        ${input.owner === undefined ? nothing : html`· ${publisherAnchor(input.owner)}`}
-      </p>
+      ${breadcrumbs(locale, [
+        input.kind === 'team'
+          ? { label: t.team }
+          : {
+              label: compilation ? browse.nav.compilations : browse.nav.artists,
+              href: `/${input.kind}s`,
+              kind: input.kind,
+            },
+        ...(input.owner === undefined
+          ? []
+          : [{ label: input.owner.name, href: publisherPath(input.owner), kind: input.owner.kind }]),
+        { label: input.name, kind: input.kind },
+      ])}
+      ${
+        input.edition === undefined
+          ? nothing
+          : html`<p class="text-muted-foreground text-sm">${t.edition(input.edition)}</p>`
+      }
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>
       ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
       ${
@@ -440,9 +454,11 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
   const { track } = input;
   const [main] = track.releases;
   return html`<div class="grid gap-2">
-      <p class="text-muted-foreground text-sm">
-        <a href="/tracks">${t.track}</a> · ${publisherAnchor(track.publisher)}
-      </p>
+      ${breadcrumbs(locale, [
+        { label: t.nav.tracks, href: '/tracks', kind: 'track' },
+        { label: track.publisher.name, href: publisherPath(track.publisher), kind: track.publisher.kind },
+        { label: track.title, kind: 'track' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('track', track.title)}</h1>
       <p>
         ${track.artist}${track.genre ? html` <span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
