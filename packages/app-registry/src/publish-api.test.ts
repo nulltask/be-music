@@ -24,7 +24,7 @@ const json = async (response: Response) => (await response.json()) as Record<str
 const KICK = sha256Hex('RIFF');
 
 const publish = (as: string, id: string, generation: number, visibility = 'public', key = steps.key()) =>
-  registry.request(`/v1/drafts/${id}/publish`, {
+  registry.request(`/v0/drafts/${id}/publish`, {
     method: 'POST',
     as,
     key,
@@ -45,14 +45,14 @@ const pathOf = (url: string) => new URL(url, 'http://localhost').pathname;
 describe('publish', () => {
   test('makes a READY draft revision 1 of a new Distribution, with a manifest whose digest is its ETag', async () => {
     const draft = await steps.readyDraft('pub-ann');
-    expect((await registry.request(`/v1/drafts/${draft.id}/publish`, { method: 'POST', as: 'pub-ann' })).status).toBe(
+    expect((await registry.request(`/v0/drafts/${draft.id}/publish`, { method: 'POST', as: 'pub-ann' })).status).toBe(
       428,
     );
     const response = await publish('pub-ann', draft.id, draft.generation);
     expect(response.status).toBe(201);
     const release = await json(response);
     expect(release).toMatchObject({ revision: 1, state: 'published', visibility: 'public', yankedAt: null });
-    const after = await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'pub-ann' }));
+    const after = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'pub-ann' }));
     expect(after).toMatchObject({ state: 'PUBLISHED', distributionId: release.distributionId });
 
     const served = await registry.request(pathOf(release.manifestURL));
@@ -70,13 +70,13 @@ describe('publish', () => {
     expect(revalidated.status).toBe(304);
 
     // The same manifest by the Release's ID alone, as Be-Music Play's embed reads it (`?release=<id>`).
-    const byId = await registry.request(`/v1/releases/${release.id}/manifest`);
+    const byId = await registry.request(`/v0/releases/${release.id}/manifest`);
     expect(byId.status).toBe(200);
     expect(byId.headers.get('etag')).toBe(`"${release.manifestDigest}"`);
     expect(byId.headers.get('access-control-allow-origin')).toBe('*');
     expect(computeManifestDigest(await json(byId))).toBe(release.manifestDigest);
     expect(
-      (await registry.request(`/v1/releases/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}/manifest`)).status,
+      (await registry.request(`/v0/releases/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}/manifest`)).status,
     ).toBe(404);
   });
 
@@ -122,14 +122,14 @@ describe('publish', () => {
   test('keeps a private Release to its authors', async () => {
     const { release } = await published('pub-dee', {}, 'private');
     expect((await registry.request(pathOf(release.manifestURL))).status).toBe(404);
-    expect((await registry.request(`/v1/releases/${release.id}/manifest`)).status).toBe(404);
+    expect((await registry.request(`/v0/releases/${release.id}/manifest`)).status).toBe(404);
     const own = await registry.request(pathOf(release.manifestURL), { as: 'pub-dee' });
     expect(own.status).toBe(200);
     expect(own.headers.get('cache-control')).toBe('private, no-store');
-    expect((await registry.request(`/v1/distributions/${release.distributionId}`)).status).toBe(404);
+    expect((await registry.request(`/v0/distributions/${release.distributionId}`)).status).toBe(404);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
     expect(
-      (await json(await registry.request(`/v1/charts/resolve?sha256=${sha256Hex(TEST_CHART)}`))).items,
+      (await json(await registry.request(`/v0/charts/resolve?sha256=${sha256Hex(TEST_CHART)}`))).items,
     ).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ release: expect.objectContaining({ id: release.id }) })]),
     );
@@ -148,12 +148,12 @@ describe('updates and takedowns', () => {
     const v2 = await json(await registry.request(pathOf(second.release.manifestURL)));
     expect(v2.charts[0].chartId).toBe(v1.charts[0].chartId);
     expect(v2.trackId).toBe(v1.trackId);
-    const distribution = await json(await registry.request(`/v1/distributions/${first.release.distributionId}`));
+    const distribution = await json(await registry.request(`/v0/distributions/${first.release.distributionId}`));
     expect(distribution.latest).toMatchObject({ id: second.release.id, revision: 2 });
     expect(distribution.releases.map((release: { revision: number }) => release.revision)).toEqual([2, 1]);
     // Another Publisher cannot draft an update of it.
     const publisherId = await registry.artistOf('upd-other');
-    const refused = await registry.request('/v1/drafts', {
+    const refused = await registry.request('/v0/drafts', {
       method: 'POST',
       as: 'upd-other',
       key: steps.key(),
@@ -165,9 +165,9 @@ describe('updates and takedowns', () => {
   test('takes a Release down: its manifest and files are gone and the Distribution has no latest', async () => {
     const { draft, release } = await published('yank-ann');
     expect(
-      (await registry.request(`/v1/releases/${release.id}/yank`, { method: 'POST', as: 'yank-bob', json: {} })).status,
+      (await registry.request(`/v0/releases/${release.id}/yank`, { method: 'POST', as: 'yank-bob', json: {} })).status,
     ).toBe(404);
-    const yank = await registry.request(`/v1/releases/${release.id}/yank`, {
+    const yank = await registry.request(`/v0/releases/${release.id}/yank`, {
       method: 'POST',
       as: 'yank-ann',
       json: { reason: 'wrong files' },
@@ -176,14 +176,14 @@ describe('updates and takedowns', () => {
     const yanked = await json(yank);
     expect(yanked).toMatchObject({ state: 'yanked' });
     expect((await registry.request(pathOf(release.manifestURL))).status).toBe(410);
-    expect((await registry.request(`/v1/releases/${release.id}/manifest`)).status).toBe(410);
+    expect((await registry.request(`/v0/releases/${release.id}/manifest`)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
-    const distribution = await json(await registry.request(`/v1/distributions/${release.distributionId}`));
+    const distribution = await json(await registry.request(`/v0/distributions/${release.distributionId}`));
     expect(distribution.latest).toBeNull();
     expect(distribution.releases[0]).toMatchObject({ state: 'yanked', manifestURL: null });
-    expect((await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'yank-ann' }))).state).toBe('YANKED');
+    expect((await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'yank-ann' }))).state).toBe('YANKED');
     // Again, it changes nothing.
-    const twice = await registry.request(`/v1/releases/${release.id}/yank`, {
+    const twice = await registry.request(`/v0/releases/${release.id}/yank`, {
       method: 'POST',
       as: 'yank-ann',
       json: {},
@@ -198,15 +198,15 @@ describe('search, resolution and reports', () => {
     const a = await published('find-ann', titled('Ｆｕｌｌｗｉｄｔｈ Alpha'));
     const b = await published('find-ann', titled('fullwidth beta'));
     await published('find-ann', titled('fullwidth hidden'), 'unlisted');
-    const first = await json(await registry.request('/v1/tracks?q=FULLWIDTH&limit=1'));
+    const first = await json(await registry.request('/v0/tracks?q=FULLWIDTH&limit=1'));
     expect(first.items).toHaveLength(1);
     expect(first.items[0]).toMatchObject({ title: 'fullwidth beta', distributionId: b.release.distributionId });
-    const next = await json(await registry.request(`/v1/tracks?q=FULLWIDTH&limit=1&cursor=${first.nextCursor}`));
+    const next = await json(await registry.request(`/v0/tracks?q=FULLWIDTH&limit=1&cursor=${first.nextCursor}`));
     expect(next.items[0]).toMatchObject({ distributionId: a.release.distributionId });
     expect(next.nextCursor).toBeNull();
-    const track = await json(await registry.request(`/v1/tracks/${first.items[0].id}`));
+    const track = await json(await registry.request(`/v0/tracks/${first.items[0].id}`));
     expect(track.distributions[0].charts[0]).toMatchObject({ sourcePath: 'song/a.bms', title: 'Song' });
-    expect((await registry.request('/v1/tracks?cursor=nope')).status).toBe(400);
+    expect((await registry.request('/v0/tracks?cursor=nope')).status).toBe(400);
   });
 
   test('resolves a chart by SHA-256, MD5 or fingerprint to every public Release delivering it', async () => {
@@ -219,7 +219,7 @@ describe('search, resolution and reports', () => {
       `md5=${md5}`,
       `fingerprint=${encodeURIComponent(chartFingerprint)}`,
     ]) {
-      const found = await json(await registry.request(`/v1/charts/resolve?${query}`));
+      const found = await json(await registry.request(`/v0/charts/resolve?${query}`));
       expect(found.items).toEqual([
         expect.objectContaining({
           chartId: manifest.charts[0].chartId,
@@ -227,12 +227,12 @@ describe('search, resolution and reports', () => {
         }),
       ]);
     }
-    expect((await registry.request(`/v1/charts/resolve?sha256=${sha256Hex(chart)}&md5=${md5}`)).status).toBe(400);
+    expect((await registry.request(`/v0/charts/resolve?sha256=${sha256Hex(chart)}&md5=${md5}`)).status).toBe(400);
   });
 
   test('takes reports about Releases the reporter can see', async () => {
     const { release } = await published('rep-ann');
-    const filed = await registry.request('/v1/reports', {
+    const filed = await registry.request('/v0/reports', {
       method: 'POST',
       as: 'rep-bob',
       key: steps.key(),
@@ -246,7 +246,7 @@ describe('search, resolution and reports', () => {
       reporterSub: 'rep-bob',
     });
     const hidden = await published('rep-cid', {}, 'private');
-    const refused = await registry.request('/v1/reports', {
+    const refused = await registry.request('/v0/reports', {
       method: 'POST',
       as: 'rep-bob',
       key: steps.key(),
@@ -267,7 +267,7 @@ describe('the content host', () => {
       rights: { ...WEB_ONLY, derivatives: true, bemuseDistribution: true },
     });
     const release = await json(
-      await hosted.request(`/v1/drafts/${draft.id}/publish`, {
+      await hosted.request(`/v0/drafts/${draft.id}/publish`, {
         method: 'POST',
         as: 'host-ann',
         key: hostedSteps.key(),
@@ -285,7 +285,7 @@ describe('the content host', () => {
     expect(song.status).toBe(200);
     expect(song.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect((await hosted.app.request(`${base}bemuse/../manifest.json`, {}, contentEnv)).status).toBe(404);
-    expect((await hosted.app.request('https://files.example/v1/tracks', {}, contentEnv)).status).toBe(404);
+    expect((await hosted.app.request('https://files.example/v0/tracks', {}, contentEnv)).status).toBe(404);
     expect((await hosted.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
     await bindings.dispose();
   }, 60_000);

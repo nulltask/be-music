@@ -3,7 +3,7 @@ import type { AppEnv } from './app.ts';
 
 /** A subscription as the Registry keeps it (app-registry `SubscriptionView`). */
 export interface LibrarySubscription {
-  type: 'artist' | 'organization' | 'compilation' | 'track';
+  type: 'artist' | 'team' | 'compilation' | 'track';
   id: string;
   name: string | null;
   catalogURL: string;

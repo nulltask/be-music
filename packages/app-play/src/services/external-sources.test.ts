@@ -72,13 +72,13 @@ describe('isPrivateHost', () => {
 describe('registryRequestOf', () => {
   test('reads the target of a Registry URL from its path', () => {
     expect(registryRequestOf(`${REGISTRY}tracks/${ID}`, REGISTRY)).toEqual({ type: 'track', id: ID });
-    expect(registryRequestOf(`${REGISTRY}v1/catalogs/compilation/${ID}`, REGISTRY)).toEqual({
+    expect(registryRequestOf(`${REGISTRY}v0/catalogs/compilation/${ID}`, REGISTRY)).toEqual({
       type: 'compilation',
       id: ID,
     });
-    expect(registryRequestOf(`${REGISTRY}v1/courses/${ID}`, REGISTRY)).toEqual({ type: 'course', id: ID });
-    expect(registryRequestOf(`${REGISTRY}v1/tables/${ID}`, REGISTRY)).toEqual({ type: 'table', id: ID });
-    expect(registryRequestOf(`${REGISTRY}v1/catalogs/bemuse/${ID}`, REGISTRY)).toBeUndefined();
+    expect(registryRequestOf(`${REGISTRY}v0/courses/${ID}`, REGISTRY)).toEqual({ type: 'course', id: ID });
+    expect(registryRequestOf(`${REGISTRY}v0/tables/${ID}`, REGISTRY)).toEqual({ type: 'table', id: ID });
+    expect(registryRequestOf(`${REGISTRY}v0/catalogs/bemuse/${ID}`, REGISTRY)).toBeUndefined();
     expect(registryRequestOf(`${REGISTRY}artists/ann`, REGISTRY)).toBeUndefined();
     expect(registryRequestOf(`https://elsewhere.example.com/tracks/${ID}`, REGISTRY)).toBeUndefined();
   });
@@ -138,7 +138,7 @@ describe('detectExternalSource', () => {
 
   test('tells a catalog, a Bemuse server and an unknown document apart', async () => {
     const catalog = {
-      schemaVersion: '1.0.0',
+      schemaVersion: '0.0.0',
       issuer: 'https://songs.example.com',
       target: { type: 'artist', id: ID, name: 'Ann' },
       revision: 1,

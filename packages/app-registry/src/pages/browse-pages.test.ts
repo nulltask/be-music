@@ -28,7 +28,7 @@ async function published(as: string, title: string, visibility = 'public') {
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
   });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: `browse-publish-${(keys += 1)}`,
@@ -38,7 +38,7 @@ async function published(as: string, title: string, visibility = 'public') {
   await registry.runBackground();
   const release = (await response.json()) as { id: string; distributionId: string; manifestURL: string };
   const distribution = (await (
-    await registry.request(`/v1/distributions/${release.distributionId}`, { as })
+    await registry.request(`/v0/distributions/${release.distributionId}`, { as })
   ).json()) as { track: { id: string } };
   return { draftId: draft.id, publisherId: draft.publisherId, release, trackId: distribution.track.id };
 }
@@ -76,17 +76,17 @@ describe('sectionOf', () => {
     expect(sectionOf('/')).toBe('register');
     expect(sectionOf('/drafts/x')).toBe('register');
     expect(sectionOf('/settings')).toBe('register');
-    expect(sectionOf('/organizations/x/manage')).toBe('register');
+    expect(sectionOf('/teams/x/manage')).toBe('register');
     expect(sectionOf('/artists')).toBe('artists');
     expect(sectionOf('/artists/ann')).toBe('artists');
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
-    expect(sectionOf('/organizations/team/tracks/x')).toBe('tracks');
+    expect(sectionOf('/teams/team/tracks/x')).toBe('tracks');
     expect(sectionOf('/tracks')).toBe('tracks');
     expect(sectionOf('/compilations/pack')).toBe('compilations');
     expect(sectionOf('/courses/x/edit')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
-    expect(sectionOf('/organizations/team')).toBeUndefined();
+    expect(sectionOf('/teams/team')).toBeUndefined();
     expect(sectionOf('/admin')).toBeUndefined();
     expect(sectionOf('/artistsx')).toBeUndefined();
   });
@@ -95,7 +95,7 @@ describe('sectionOf', () => {
 describe('paths and labels', () => {
   test('a track lives under its Publisher, whose slug is encoded', () => {
     expect(publisherPath({ kind: 'artist', slug: 'ann' })).toBe('/artists/ann');
-    expect(trackPath({ kind: 'organization', slug: 'a?b' }, 'id')).toBe('/organizations/a%3Fb/tracks/id');
+    expect(trackPath({ kind: 'team', slug: 'a?b' }, 'id')).toBe('/teams/a%3Fb/tracks/id');
   });
 
   test('a manifest value reads as a text, a number or a range', () => {
@@ -157,7 +157,7 @@ describe('public pages', () => {
     // One page per track, under its Publisher.
     expect(await redirect(`/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
     expect(await redirect(`/artists/browse-ben/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
-    expect(await redirect(`/organizations/browse-ann/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
+    expect(await redirect(`/teams/browse-ann/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
     const track = await text(alphaPath);
     expect(track).toContain('Browse Alpha');
     expect(track).toContain('href="/artists/browse-ann"');
@@ -178,7 +178,7 @@ describe('public pages', () => {
       ['artist', alpha.publisherId],
       ['track', alpha.trackId],
     ]) {
-      const followed = await registry.request(`/v1/me/subscriptions/${type}/${id}`, {
+      const followed = await registry.request(`/v0/me/subscriptions/${type}/${id}`, {
         method: 'PUT',
         as: 'browse-fan',
       });
@@ -199,7 +199,7 @@ describe('public pages', () => {
     expect(await text('/artists/browse-cat')).not.toContain('Hidden Delta');
     expect(await text('/artists?q=browse-cat')).toContain('href="/artists/browse-cat"');
 
-    const yanked = await registry.request(`/v1/releases/${shown.release.id}/yank`, {
+    const yanked = await registry.request(`/v0/releases/${shown.release.id}/yank`, {
       method: 'POST',
       as: 'browse-cat',
       json: {},
@@ -277,7 +277,7 @@ describe('the draft page of a published release', () => {
     });
     expect(started.status).toBe(303);
     const next = /\/drafts\/([0-9a-f-]+)$/.exec(started.headers.get('location')!)![1]!;
-    const draft = (await (await registry.request(`/v1/drafts/${next}`, { as: 'share-cid' })).json()) as {
+    const draft = (await (await registry.request(`/v0/drafts/${next}`, { as: 'share-cid' })).json()) as {
       distributionId: string;
       config: { track?: { title?: string }; rights?: Record<string, unknown> };
       rights: { declaration: unknown };

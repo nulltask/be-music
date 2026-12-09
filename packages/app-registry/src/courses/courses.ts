@@ -3,7 +3,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { organizationSlugSchema } from '../publishers/organizations.ts';
+import { teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   courseDraftSchema,
@@ -20,7 +20,7 @@ import { resolveStageFingerprints } from './resolve.ts';
 
 export const courseCreateSchema = v.strictObject({
   ownerPublisherId: v.pipe(v.string(), v.uuid()),
-  slug: organizationSlugSchema,
+  slug: teamSlugSchema,
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
   kind: v.picklist(COURSE_KINDS),
   visibility: v.optional(v.picklist(COURSE_VISIBILITIES)),
@@ -38,7 +38,7 @@ interface CourseRow {
   next_revision: number;
   created_at: number;
   updated_at: number;
-  owner_kind: 'artist' | 'organization';
+  owner_kind: 'artist' | 'team';
   owner_slug: string;
   owner_name: string;
   owner_status: string;
@@ -65,7 +65,7 @@ export interface CourseView {
   kind: CourseKindName;
   visibility: CourseDraftDefinition['visibility'];
   state: CourseState;
-  owner: { id: string; kind: 'artist' | 'organization'; slug: string; name: string };
+  owner: { id: string; kind: 'artist' | 'team'; slug: string; name: string };
   currentRevision: CourseRevisionView | null;
   createdAt: string;
   updatedAt: string;
@@ -407,7 +407,7 @@ export async function listMyCourses(c: AppContext, actor: Actor): Promise<Course
   const rows = await c.env.DB.prepare(
     `${COURSE_SELECT} where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from organization_members m where m.organization_id = c.owner_publisher_id
+       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
      order by c.updated_at desc limit 200`,
   )

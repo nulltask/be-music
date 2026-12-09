@@ -121,7 +121,7 @@ export function createTestRegistry(env: Env) {
   /** Signs `sub` in with an Accounts profile and opens its Artist; returns the Artist's ID. */
   const artistOf = async (sub: string, handle = sub, displayName = sub.toUpperCase()): Promise<string> => {
     profiles.set(sub, { handle, displayName });
-    const response = await request('/v1/me/artist', { as: sub });
+    const response = await request('/v0/me/artist', { as: sub });
     if (response.status !== 200) throw new Error(`artist of ${sub}: ${response.status} ${await response.text()}`);
     return ((await response.json()) as { id: string }).id;
   };

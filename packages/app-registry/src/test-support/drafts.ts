@@ -25,7 +25,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
   ) {
     const publisherId = await registry.artistOf(as);
     const files = options.files ?? { 'song/a.bms': TEST_CHART, 'song/kick.wav': 'RIFF' };
-    const created = await registry.request('/v1/drafts', {
+    const created = await registry.request('/v0/drafts', {
       method: 'POST',
       as,
       key: key(),
@@ -41,29 +41,29 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
     for (const [path, text] of Object.entries(files)) {
       const bytes = new TextEncoder().encode(text);
       const session = await json(
-        await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        await registry.request(`/v0/drafts/${draft.id}/uploads`, {
           method: 'POST',
           as,
           key: key(),
           json: { path, size: bytes.length },
         }),
       );
-      await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      await registry.request(`/v0/uploads/${session.id}/parts/1`, {
         method: 'PUT',
         as,
         headers: { 'content-length': String(bytes.length) },
         body: bytes,
       });
-      await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+      await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     }
-    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
       method: 'POST',
       as,
       key: key(),
       headers: { 'if-match': '"1"' },
     });
     await registry.runBackground();
-    const scanned = await json(await registry.request(`/v1/drafts/${draft.id}`, { as }));
+    const scanned = await json(await registry.request(`/v0/drafts/${draft.id}`, { as }));
     if (scanned.state !== 'SCANNED') throw new Error(`scan: ${scanned.state}`);
     return { id: draft.id as string, generation: scanned.generation as number, publisherId };
   }
@@ -71,13 +71,13 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
   /** A READY draft: scanned, its rights declared as its settings ask, and prepared. */
   async function readyDraft(as: string, options: Parameters<typeof scannedDraft>[1] = {}) {
     const draft = await scannedDraft(as, options);
-    await registry.request(`/v1/drafts/${draft.id}/rights-declarations`, {
+    await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
       method: 'POST',
       as,
       key: key(),
       json: { role: 'author', uses: options.rights ?? WEB_ONLY, termsVersion: DEFAULT_TERMS_VERSION },
     });
-    const started = await registry.request(`/v1/drafts/${draft.id}/prepare`, {
+    const started = await registry.request(`/v0/drafts/${draft.id}/prepare`, {
       method: 'POST',
       as,
       key: key(),
@@ -85,7 +85,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
     });
     if (started.status !== 202) throw new Error(`prepare: ${started.status} ${await started.text()}`);
     await registry.runBackground();
-    const ready = await json(await registry.request(`/v1/drafts/${draft.id}`, { as }));
+    const ready = await json(await registry.request(`/v0/drafts/${draft.id}`, { as }));
     if (ready.state !== 'READY') throw new Error(`prepare: ${ready.state}`);
     return draft;
   }

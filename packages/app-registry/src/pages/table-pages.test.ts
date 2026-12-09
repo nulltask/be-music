@@ -28,7 +28,7 @@ describe('Difficulty table pages', () => {
     const as = 'table-page';
     const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title: 'Page Song' } } });
     const release = (await (
-      await registry.request(`/v1/drafts/${draft.id}/publish`, {
+      await registry.request(`/v0/drafts/${draft.id}/publish`, {
         method: 'POST',
         as,
         key: 'table-page-publish',
@@ -126,7 +126,7 @@ describe('Difficulty table pages', () => {
     expect(added.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
     page = await (await registry.request(edit, { as })).text();
     expect(page).toMatch(/12\t[0-9a-f]{32}\t[0-9a-f]{64}\tFar\tCy/);
-    const draft = (await (await registry.request(`/v1/tables/${id}/draft`, { as })).json()) as {
+    const draft = (await (await registry.request(`/v0/tables/${id}/draft`, { as })).json()) as {
       entries: { chartFingerprint?: string }[];
     };
     expect(draft.entries[0]?.chartFingerprint).toMatch(/^bmfp0:/);

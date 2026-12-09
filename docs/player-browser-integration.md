@@ -41,7 +41,7 @@ Viewers can switch modes with the **AUTO** checkbox in the chart list header or 
 
 ### Preview a Registry release
 
-`/embed/?release=<manifest URL>` previews a Be-Music Registry release instead of an archive. The embed reads the release's manifest from the Registry directly, picks the profile the browser supports, checks each file against the manifest, and downloads an asset only when a play needs it. A release ID is a shortcut for the Registry of the player's environment: on `play.be-music.app`, `/embed/?release=<release ID>` reads `https://registry.be-music.app/v1/releases/<release ID>/manifest`. A manifest URL must be HTTPS or on the player's origin. When the page gives both, `track` wins. `mode`, `chart`, `course` and `courseName` work as they do for an archive, and the Load button shows the release's track title.
+`/embed/?release=<manifest URL>` previews a Be-Music Registry release instead of an archive. The embed reads the release's manifest from the Registry directly, picks the profile the browser supports, checks each file against the manifest, and downloads an asset only when a play needs it. A release ID is a shortcut for the Registry of the player's environment: on `play.be-music.app`, `/embed/?release=<release ID>` reads `https://registry.be-music.app/v0/releases/<release ID>/manifest`. A manifest URL must be HTTPS or on the player's origin. When the page gives both, `track` wins. `mode`, `chart`, `course` and `courseName` work as they do for an archive, and the Load button shows the release's track title.
 
 ```html
 <iframe
@@ -54,7 +54,7 @@ Viewers can switch modes with the **AUTO** checkbox in the chart list header or 
 
 A Registry track page embeds its newest release this way and offers the iframe code to copy.
 
-`/embed/?catalog=<catalog URL>` lists the releases of a Be-Music Registry catalog together (BMS Library Catalog v1, such as a Compilation's). The embed reads the catalog page by page, reads up to 100 releases as `release` reads one, each into its own folder, and lists their charts in the catalog's order under the catalog's name. A release that cannot be read is left out, and the embed fails only when none can be read. `/embed/?compilation=<Compilation ID>` is the shortcut for a Compilation on the Registry of the player's environment, and a catalog URL must be HTTPS or on the player's origin. `track` and then `release` win over a catalog. A Registry Compilation page embeds its catalog this way, and the Compilation's edit page plays its unpublished entries through a short-lived catalog of the draft.
+`/embed/?catalog=<catalog URL>` lists the releases of a Be-Music Registry catalog together (BMS Library Catalog v0, such as a Compilation's). The embed reads the catalog page by page, reads up to 100 releases as `release` reads one, each into its own folder, and lists their charts in the catalog's order under the catalog's name. A release that cannot be read is left out, and the embed fails only when none can be read. `/embed/?compilation=<Compilation ID>` is the shortcut for a Compilation on the Registry of the player's environment, and a catalog URL must be HTTPS or on the player's origin. `track` and then `release` win over a catalog. A Registry Compilation page embeds its catalog this way, and the Compilation's edit page plays its unpublished entries through a short-lived catalog of the draft.
 
 ### Select a chart or course
 

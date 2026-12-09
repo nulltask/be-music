@@ -78,13 +78,13 @@ describe('parseEmbedTrack', () => {
     const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
     expect(parseEmbedTrack(`${PAGE}?release=${id}&mode=play`, 'https://registry.preview.be-music.app')).toEqual({
       kind: 'release',
-      manifestURL: `https://registry.preview.be-music.app/v1/releases/${id}/manifest`,
+      manifestURL: `https://registry.preview.be-music.app/v0/releases/${id}/manifest`,
       mode: 'play',
     });
     expect(parseEmbedTrack(`${PAGE}?release=${id.toUpperCase()}`)).toMatchObject({
-      manifestURL: `https://registry.be-music.app/v1/releases/${id}/manifest`,
+      manifestURL: `https://registry.be-music.app/v0/releases/${id}/manifest`,
     });
-    const manifest = 'https://registry.be-music.app/v1/distributions/d/releases/2/manifest';
+    const manifest = 'https://registry.be-music.app/v0/distributions/d/releases/2/manifest';
     expect(parseEmbedTrack(`${PAGE}?release=${encodeURIComponent(manifest)}&chart=a.bms`)).toMatchObject({
       kind: 'release',
       manifestURL: manifest,
@@ -107,7 +107,7 @@ describe('parseEmbedTrack', () => {
     expect(parseEmbedTrack(`${PAGE}?compilation=${id.toUpperCase()}`, 'https://registry.preview.be-music.app')).toEqual(
       {
         kind: 'catalog',
-        catalogURL: `https://registry.preview.be-music.app/v1/catalogs/compilation/${id}`,
+        catalogURL: `https://registry.preview.be-music.app/v0/catalogs/compilation/${id}`,
         mode: 'preview',
       },
     );

@@ -33,7 +33,7 @@ async function scannedDraft(
 ) {
   const publisherId = await registry.artistOf(as);
   const draft = await json(
-    await registry.request('/v1/drafts', {
+    await registry.request('/v0/drafts', {
       method: 'POST',
       as,
       key: key(),
@@ -45,35 +45,35 @@ async function scannedDraft(
     if (/[^\x00-\x7f]/.test(text)) throw new Error(`${path} is not ASCII.`);
     const bytes = new TextEncoder().encode(text);
     const session = await json(
-      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
         as,
         key: key(),
         json: { path, size: bytes.length },
       }),
     );
-    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
       headers: { 'content-length': String(bytes.length) },
       body: bytes,
     });
-    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
   }
-  await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+  await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
     method: 'POST',
     as,
     key: key(),
     headers: { 'if-match': '"1"' },
   });
   await registry.runBackground();
-  const scanned = await json(await registry.request(`/v1/drafts/${draft.id}`, { as }));
+  const scanned = await json(await registry.request(`/v0/drafts/${draft.id}`, { as }));
   expect(scanned.state).toBe('SCANNED');
   return { id: draft.id as string, generation: scanned.generation as number };
 }
 
 const declare = (as: string, id: string, declared: typeof uses = uses) =>
-  registry.request(`/v1/drafts/${id}/rights-declarations`, {
+  registry.request(`/v0/drafts/${id}/rights-declarations`, {
     method: 'POST',
     as,
     key: key(),
@@ -81,7 +81,7 @@ const declare = (as: string, id: string, declared: typeof uses = uses) =>
   });
 
 const prepare = (as: string, id: string, generation: number) =>
-  registry.request(`/v1/drafts/${id}/prepare`, {
+  registry.request(`/v0/drafts/${id}/prepare`, {
     method: 'POST',
     as,
     key: key(),
@@ -102,12 +102,12 @@ describe('prepare', () => {
     const started = await prepare('prep-ben', id, generation);
     expect(started.status).toBe(202);
     expect(await json(started)).toMatchObject({ kind: 'prepare', state: 'queued' });
-    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('PREPARING');
+    expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('PREPARING');
     await registry.runBackground();
-    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('READY');
-    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'prep-ben' }));
+    expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('READY');
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'prep-ben' }));
     expect(manifest).toMatchObject({
-      schemaVersion: '1.0.0',
+      schemaVersion: '0.0.0',
       issuer: 'https://registry.localhost',
       publisher: { name: 'PREP-BEN' },
       track: { title: 'Song', artist: 'Ann' },
@@ -124,7 +124,7 @@ describe('prepare', () => {
     await declare('prep-kai', id);
     await prepare('prep-kai', id, generation);
     await registry.runBackground();
-    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'prep-kai' }));
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'prep-kai' }));
     expect(summary).toMatchObject({ bundles: 1 });
     const [profile] = manifest.profiles;
     const bundle = profile.bundles[0].blob;
@@ -133,7 +133,7 @@ describe('prepare', () => {
       { sourcePath: 'song/kick.wav', bundleSlice: { offset: 0, length: 8, sha256: sha256Hex('RIFFkick') } },
       { sourcePath: 'song/snare.wav', bundleSlice: { offset: 8, length: 9, sha256: sha256Hex('RIFFsnare') } },
     ]);
-    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-kai' }));
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'prep-kai' }));
     const served = await registry.request(new URL(bundle.url, preview.manifestURL).pathname);
     expect(await served.text()).toBe('RIFFkickRIFFsnare');
   });
@@ -143,7 +143,7 @@ describe('prepare', () => {
     await declare('prep-eve', draft.id);
     const job = await json(await prepare('prep-eve', draft.id, draft.generation));
     const edit = (generation: number) =>
-      registry.request(`/v1/drafts/${draft.id}`, {
+      registry.request(`/v0/drafts/${draft.id}`, {
         method: 'PATCH',
         as: 'prep-eve',
         headers: { 'if-match': `"${generation}"` },
@@ -152,7 +152,7 @@ describe('prepare', () => {
     const held = await edit(draft.generation);
     expect(held.status).toBe(409);
     expect(await json(held)).toMatchObject({ code: 'invalid-state' });
-    await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'prep-eve' });
+    await registry.request(`/v0/jobs/${job.id}/cancel`, { method: 'POST', as: 'prep-eve' });
     await registry.runBackground();
     expect(await json(await edit(draft.generation))).toMatchObject({
       state: 'SCANNED',
@@ -160,7 +160,7 @@ describe('prepare', () => {
     });
     expect((await prepare('prep-eve', draft.id, draft.generation + 1)).status).toBe(202);
     await registry.runBackground();
-    const ready = await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'prep-eve' }));
+    const ready = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'prep-eve' }));
     expect(ready).toMatchObject({ state: 'READY', config: { track: { title: 'Renamed' } } });
   });
 
@@ -169,7 +169,7 @@ describe('prepare', () => {
     await declare('prep-cid', id);
     await prepare('prep-cid', id, generation);
     await registry.runBackground();
-    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-cid' }));
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'prep-cid' }));
     expect(preview.playURL).toMatch(/^https:\/\/play\./);
     expect(new URL(preview.playURL).searchParams.get('release')).toBe(preview.manifestURL);
     const path = new URL(preview.manifestURL).pathname;
@@ -188,7 +188,7 @@ describe('prepare', () => {
       404,
     );
 
-    await registry.request(`/v1/drafts/${id}`, {
+    await registry.request(`/v0/drafts/${id}`, {
       method: 'PATCH',
       as: 'prep-cid',
       headers: { 'if-match': `"${generation}"` },
@@ -202,7 +202,7 @@ describe('prepare', () => {
     await declare('prep-dee', id);
     await prepare('prep-dee', id, generation);
     await registry.runBackground();
-    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'prep-dee' }));
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'prep-dee' }));
     registry.state.clock += PREVIEW_TTL_MS + 1;
     const expired = await registry.request(new URL(preview.manifestURL).pathname);
     expect(expired.status).toBe(410);
@@ -230,7 +230,7 @@ describe('the web profiles', () => {
     await declare(as, id, rights);
     await prepare(as, id, generation);
     await registry.runBackground();
-    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
     return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
   }
 
@@ -298,7 +298,7 @@ describe('the web profiles', () => {
     expect(await (await env.ARTIFACTS!.get(blobKey(sha256Hex(kick))))!.text()).toBe(kick);
 
     // The preview serves the Opus profile's bundle, with the converted bytes where the manifest says.
-    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'web-ann' }));
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'web-ann' }));
     const served = await registry.request(new URL(opus.bundles[0].blob.url, preview.manifestURL).pathname);
     const slice = sliceOf(opus, 'song/kick.wav');
     expect((await served.text()).slice(slice.offset, slice.offset + slice.length)).toBe(kick);
@@ -310,7 +310,7 @@ describe('the web profiles', () => {
     await prepare('web-bob', id, generation);
     await registry.runBackground();
     expect(registry.state.conversions.length).toBe(before);
-    const again = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'web-bob' }));
+    const again = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'web-bob' }));
     expect(again.manifest.profiles.map((profile: any) => profile.assets)).toEqual(
       manifest.profiles.map((profile: any) => profile.assets),
     );
@@ -362,7 +362,7 @@ describe('the web videos', () => {
     await declare(as, id, rights);
     await prepare(as, id, generation);
     await registry.runBackground();
-    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
     return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
   }
   const callsSince = (before: number) =>
@@ -456,7 +456,7 @@ describe('the Bemuse export', () => {
     await declare(as, id, rights);
     await prepare(as, id, generation);
     await registry.runBackground();
-    const { manifest, summary } = await json(await registry.request(`/v1/drafts/${id}/prepared`, { as }));
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
     return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
   }
 
@@ -478,7 +478,7 @@ describe('the Bemuse export', () => {
       .map((chart: { chartId: string }) => chart.chartId);
     expect(manifest.distributions).toEqual({ bemuse: { manifestURL: 'bemuse/bemuse-song.json', chartIds } });
 
-    const preview = await json(await registry.request(`/v1/drafts/${id}/previews`, { method: 'POST', as: 'bem-ann' }));
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'bem-ann' }));
     expect(preview.bemuseURL).toBe(`https://bemuse.ninja/?server=${encodeURIComponent(preview.bemuseSongURL)}`);
     const base = new URL(preview.bemuseSongURL).pathname.replace('bemuse-song.json', '');
     const song = await json(await registry.request(`${base}bemuse-song.json`));
@@ -507,7 +507,7 @@ describe('the Bemuse export', () => {
     // The same WAV, already converted for another draft, is not converted again.
     expect(registry.state.conversions.length).toBe(before);
     expect(
-      (await json(await registry.request(`/v1/drafts/${id}/prepared`, { as: 'bem-cid' }))).summary.bemuse.charts,
+      (await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'bem-cid' }))).summary.bemuse.charts,
     ).toBe(2);
   });
 

@@ -1,5 +1,5 @@
 // The Be-Music Registry folder of the select screen: what the player added from the Registry's links, by kind. It lists
-// the releases of the Artists, Organizations, Tracks and Compilations the Account follows, the difficulty tables, and
+// the releases of the Artists, Teams, Tracks and Compilations the Account follows, the difficulty tables, and
 // the Registry Courses, dan certifications and NONSTOP courses, each in a folder of its own.
 import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import type { CatalogEntry } from '@be-music/registry-schema';
@@ -23,12 +23,12 @@ export interface RegistryRoute {
 
 /** The catalog a route comes from: a followed target, or an external catalog of the same shape. */
 export interface RouteSource {
-  type: 'artist' | 'organization' | 'compilation' | 'track';
+  type: 'artist' | 'team' | 'compilation' | 'track';
   name: string;
 }
 
 /**
- * The route a catalog entry is listed by: an Artist or Organization under its name, a Compilation under its name, and a
+ * The route a catalog entry is listed by: an Artist or Team under its name, a Compilation under its name, and a
  * followed Track under the publisher that distributes it (so it sits with that publisher's other releases).
  */
 export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publisher'>): RegistryRoute {

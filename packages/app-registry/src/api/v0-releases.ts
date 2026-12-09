@@ -8,7 +8,7 @@ import { Problem } from '../http/problem.ts';
 import { publishDraft, publishSchema, yankRelease, yankSchema } from '../releases/publish.ts';
 import { distributionView, resolveCharts, searchTracks, serveReleaseManifest, trackView } from '../releases/read.ts';
 import { fileReport, reportSchema } from '../releases/reports.ts';
-import { privateJSON, uuidParam } from './v1.ts';
+import { privateJSON, uuidParam } from './v0.ts';
 
 /** Delivers the outbox after the response, so catalogs follow a publication change at once; the Cron retries. */
 export function deliverOutbox(c: AppContext): void {
@@ -23,8 +23,8 @@ const SHORT_PUBLIC_CACHE = 'public, max-age=60';
  * Publishing, taking down, and the public reads of Releases (docs/registry-spec.md sections 7 and 8): Distributions,
  * manifests, chart resolution, track search and reports.
  */
-export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
-  v1.post('/drafts/:id/publish', async (c) => {
+export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
+  v0.post('/drafts/:id/publish', async (c) => {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
@@ -36,7 +36,7 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
     });
   });
 
-  v1.post('/releases/:id/yank', async (c) => {
+  v0.post('/releases/:id/yank', async (c) => {
     const actor = await requireAccount(c);
     const { reason } = await readJSONBody(c.req.raw, yankSchema);
     const release = await yankRelease(c, actor, uuidParam(c, 'id'), reason);
@@ -44,12 +44,12 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
     return privateJSON(c, release);
   });
 
-  v1.get('/distributions/:id', async (c) => {
+  v0.get('/distributions/:id', async (c) => {
     // The answer depends on who asks (private Releases), so no shared cache keeps it.
     return privateJSON(c, await distributionView(c, uuidParam(c, 'id')));
   });
 
-  v1.get('/distributions/:id/releases/:revision/manifest', async (c) => {
+  v0.get('/distributions/:id/releases/:revision/manifest', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such release.');
     return serveReleaseManifest(c, uuidParam(c, 'id'), Number(revision));
@@ -57,7 +57,7 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
 
   // A Release by its ID alone, so a link or an embed (`/embed/?release=<id>` on Be-Music Play) needs no Distribution.
   // The manifest's URLs are absolute (section 4.4), so serving it here reads the same as from its canonical URL.
-  v1.get('/releases/:id/manifest', async (c) => {
+  v0.get('/releases/:id/manifest', async (c) => {
     const row = await c.env.DB.prepare('select distribution_id, revision from releases where id = ?')
       .bind(uuidParam(c, 'id'))
       .first<{ distribution_id: string; revision: number }>();
@@ -65,25 +65,25 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
     return serveReleaseManifest(c, row.distribution_id, row.revision);
   });
 
-  v1.get('/charts/resolve', async (c) => {
+  v0.get('/charts/resolve', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');
     return c.json(await resolveCharts(c, c.req.query()));
   });
 
-  v1.get('/tracks', async (c) => {
+  v0.get('/tracks', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');
     return c.json(await searchTracks(c, c.req.query()));
   });
 
-  v1.get('/tracks/:id', async (c) => {
+  v0.get('/tracks/:id', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');
     return c.json(await trackView(c, uuidParam(c, 'id')));
   });
 
-  v1.post('/reports', async (c) => {
+  v0.post('/reports', async (c) => {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, reportSchema);
     return runIdempotent(c, actor, 'report.file', input, async () => {

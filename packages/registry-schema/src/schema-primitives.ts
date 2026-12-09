@@ -74,6 +74,6 @@ export const nonnegativeFiniteSchema = v.pipe(v.number(), v.finite(), v.minValue
 
 export const publisherSchema = v.object({
   id: uuidSchema,
-  kind: v.picklist(['artist', 'organization']),
+  kind: v.picklist(['artist', 'team']),
   name: textSchema,
 });

@@ -26,7 +26,7 @@ const TEXT = {
     heading: 'Add to Be-Music Play',
     kinds: {
       artist: 'Artist',
-      organization: 'Organization',
+      team: 'Team',
       compilation: 'Compilation',
       track: 'Track',
       course: 'Course',
@@ -60,7 +60,7 @@ const TEXT = {
     heading: 'Be-Music Play に追加',
     kinds: {
       artist: 'Artist',
-      organization: 'Organization',
+      team: 'Team',
       compilation: 'Compilation',
       track: '曲',
       course: 'コース',
@@ -179,7 +179,7 @@ async function listTarget(
 
 /**
  * The confirmation an add link opens (`/library/add?type=…&id=…`, docs/registry-spec.md §3.5 and §3.7): it shows the
- * target, and only its button changes anything. An Artist, Organization, Compilation or Track is followed through the
+ * target, and only its button changes anything. An Artist, Team, Compilation or Track is followed through the
  * Account (signed out, the dialog sends the player through sign-in and back); a Course joins My courses, and a
  * difficulty table the tables in Options.
  */

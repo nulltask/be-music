@@ -49,7 +49,7 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | Check                                                  | Expect                                                                 |
 | ------------------------------------------------------ | ---------------------------------------------------------------------- |
 | `curl -sI $REGISTRY/`                                  | 200, `content-security-policy` present                                 |
-| `curl -s $REGISTRY/v1/tracks?q=test`                   | 200 JSON                                                               |
+| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 JSON                                                               |
 | `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
 | Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
@@ -84,7 +84,7 @@ Roll back the Worker, not the data.
 Pausing refuses new uploads, scans, preparations and job retries and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
 
 - **Admin page**: `/admin` → Intake → give a reason (authors see it) → "Pause intake". "Resume intake" opens it again.
-- **API**: `PUT /v1/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
+- **API**: `PUT /v0/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
 
 Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect at once, with no deploy.
 
@@ -121,7 +121,7 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v1/admin/releases/:id/takedown` with a reason. The release stops being served at once, even from caches, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The release stops being served at once, even from caches, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 

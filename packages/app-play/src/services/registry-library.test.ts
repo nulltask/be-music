@@ -1,4 +1,4 @@
-import type { BMSLibraryCatalogV1, CatalogEntry } from '@be-music/registry-schema';
+import type { BMSLibraryCatalogV0, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   catalogURLOf,
@@ -22,7 +22,7 @@ function entry(n: number): CatalogEntry {
     trackId: uuid(100 + n),
     distributionId: uuid(200 + n),
     releaseId: uuid(300 + n),
-    manifestURL: `https://registry.example/v1/distributions/${uuid(200 + n)}/releases/1/manifest`,
+    manifestURL: `https://registry.example/v0/distributions/${uuid(200 + n)}/releases/1/manifest`,
     manifestDigest: 'a'.repeat(64),
     title: `Song ${n}`,
     artist: 'Ann',
@@ -30,9 +30,9 @@ function entry(n: number): CatalogEntry {
   };
 }
 
-function page(entries: CatalogEntry[], revision: number, nextCursor?: string): BMSLibraryCatalogV1 {
+function page(entries: CatalogEntry[], revision: number, nextCursor?: string): BMSLibraryCatalogV0 {
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '0.0.0',
     issuer: 'https://registry.example',
     target: { type: 'artist', id: uuid(1), name: 'Ann' },
     revision,
@@ -64,7 +64,7 @@ describe('parseLibraryAddURL', () => {
     expect(parseLibraryAddURL(`https://play.example/?type=artist&id=${ID}`)).toBeUndefined();
     expect(libraryAddPath({ type: 'artist', id: ID })).toBe(`/library/add?type=artist&id=${ID}`);
     expect(catalogURLOf('https://registry.example/', { type: 'track', id: ID })).toBe(
-      `https://registry.example/v1/catalogs/track/${ID}`,
+      `https://registry.example/v0/catalogs/track/${ID}`,
     );
   });
 });
@@ -109,7 +109,7 @@ describe('subscription calls', () => {
 });
 
 describe('readCatalog', () => {
-  const url = `https://registry.example/v1/catalogs/artist/${uuid(1)}`;
+  const url = `https://registry.example/v0/catalogs/artist/${uuid(1)}`;
 
   test('pages through one snapshot', async () => {
     const requested: string[] = [];
@@ -133,7 +133,7 @@ describe('readCatalog', () => {
     await expect(
       readCatalog(url, async (requestURL) => (requestURL === url ? json(page([entry(1)], 5, '5.200')) : json({}, 409))),
     ).rejects.toThrow('changed');
-    await expect(readCatalog(url, async () => json({ schemaVersion: '1.0.0' }))).rejects.toThrow();
+    await expect(readCatalog(url, async () => json({ schemaVersion: '0.0.0' }))).rejects.toThrow();
   });
 });
 
@@ -230,11 +230,11 @@ describe('Registry Courses and tables', () => {
       }),
     ).toEqual({ ok: false, failure: 'unavailable' });
     expect(calls).toEqual([
-      `omit https://registry.example/v1/courses/${ID}`,
-      `omit https://registry.example/v1/courses/${ID}`,
-      `omit https://registry.example/v1/courses/${ID}`,
-      `omit https://registry.example/v1/tables/${ID}`,
-      `omit https://registry.example/v1/tables/${ID}`,
+      `omit https://registry.example/v0/courses/${ID}`,
+      `omit https://registry.example/v0/courses/${ID}`,
+      `omit https://registry.example/v0/courses/${ID}`,
+      `omit https://registry.example/v0/tables/${ID}`,
+      `omit https://registry.example/v0/tables/${ID}`,
     ]);
   });
 });

@@ -107,12 +107,12 @@ export function previewContentAccessApplication(contentHost: string, policyId: s
 export const PREVIEW_REGISTRY_ACCESS_APP_NAME = 'Be-Music preview: Registry for the player';
 
 /**
- * The paths of the preview Registry the player reads from its own origin: the public API (`/v1/`) and the files of a
+ * The paths of the preview Registry the player reads from its own origin: the public API (`/v0/`) and the files of a
  * draft's preview link (`/preview/`). A cross-origin `fetch` carries no Access session, so Access would answer it with
  * its sign-in page.
  */
 export function previewRegistryAccessPaths(registryHost: string): [string, string] {
-  return [`${registryHost}/v1/*`, `${registryHost}/preview/*`];
+  return [`${registryHost}/v0/*`, `${registryHost}/preview/*`];
 }
 
 /**

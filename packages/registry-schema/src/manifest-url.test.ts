@@ -34,7 +34,7 @@ describe('isHTTPSOrigin', () => {
     expect(isHTTPSOrigin('https://registry.be-music.app')).toBe(true);
     expect(isHTTPSOrigin('https://localhost:8787')).toBe(true);
     expect(isHTTPSOrigin('https://registry.be-music.app/')).toBe(false);
-    expect(isHTTPSOrigin('https://registry.be-music.app/v1')).toBe(false);
+    expect(isHTTPSOrigin('https://registry.be-music.app/v0')).toBe(false);
     expect(isHTTPSOrigin('https://Registry.be-music.app')).toBe(false);
     expect(isHTTPSOrigin('http://registry.be-music.app')).toBe(false);
     expect(isHTTPSOrigin('registry.be-music.app')).toBe(false);

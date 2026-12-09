@@ -32,7 +32,7 @@ const linkSchema = v.pipe(
   v.check((value) => value.startsWith('https://'), 'A link is an https: URL.'),
 );
 
-/** `PATCH /v1/me/artist`: only the Registry's own fields; the name and handle belong to Accounts. */
+/** `PATCH /v0/me/artist`: only the Registry's own fields; the name and handle belong to Accounts. */
 export const artistPatchSchema = v.strictObject({
   bio: v.optional(
     v.pipe(

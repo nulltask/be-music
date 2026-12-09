@@ -14,7 +14,7 @@ import {
   parseBMSPackageManifest,
   resolveProfileFiles,
   selectManifestProfile,
-  type BMSPackageManifestV1,
+  type BMSPackageManifestV0,
   type ResolvedReleaseFile,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -61,7 +61,7 @@ export function playerReleaseCapabilities(decode?: AudioProbeDecoder): Promise<R
 export const REGISTRY_RELEASES_FOLDER = 'Be-Music Registry';
 
 export interface RegistryReleaseFiles {
-  manifest: BMSPackageManifestV1;
+  manifest: BMSPackageManifestV0;
   manifestDigest: string;
   /** The profile the player plays. */
   profileId: string;
@@ -109,7 +109,7 @@ function pathSegment(name: string): string {
 }
 
 /** The library folder of a release: one per release, named after its track. */
-export function registryReleaseFolder(manifest: BMSPackageManifestV1): string {
+export function registryReleaseFolder(manifest: BMSPackageManifestV0): string {
   const name = `${manifest.track.artist} - ${manifest.track.title}`;
   return `${REGISTRY_RELEASES_FOLDER}/${pathSegment(name)} [${manifest.releaseId.slice(-8)}]`;
 }

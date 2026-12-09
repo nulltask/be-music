@@ -14,7 +14,7 @@ export interface JobView {
   generation: number;
   attempts: number;
   progress: unknown;
-  /** Whether `POST /v1/jobs/:id/retry` can run it again. */
+  /** Whether `POST /v0/jobs/:id/retry` can run it again. */
   retryable: boolean;
   createdAt: string;
   updatedAt: string;

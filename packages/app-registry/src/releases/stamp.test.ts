@@ -1,4 +1,4 @@
-import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
+import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { describe, expect, test } from 'vite-plus/test';
 import { bemuseFileMediaType, etagMatches, parseByteRange } from './delivery.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
@@ -7,7 +7,7 @@ const SHA = 'a'.repeat(64);
 const OTHER = 'b'.repeat(64);
 
 const prepared = {
-  schemaVersion: '1.0.0',
+  schemaVersion: '0.0.0',
   issuer: 'https://registry.example',
   distributionId: 'd0',
   trackId: 't0',
@@ -34,7 +34,7 @@ const prepared = {
     },
   ],
   distributions: { bemuse: { manifestURL: 'bemuse/bemuse-song.json', chartIds: ['c-new'] } },
-} as unknown as BMSPackageManifestV1;
+} as unknown as BMSPackageManifestV0;
 
 const stamp = {
   distributionId: 'd1',

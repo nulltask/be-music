@@ -8,7 +8,7 @@ const publisher = { id: '00000000-0000-4000-8000-000000000001', kind: 'artist' a
 describe('routeOf', () => {
   test('lists a followed target by its kind, and a Track under its publisher', () => {
     expect(routeOf({ type: 'artist', name: 'A' }, { publisher })).toEqual({ group: 'artist', name: 'A' });
-    expect(routeOf({ type: 'organization', name: 'O' }, { publisher })).toEqual({ group: 'artist', name: 'O' });
+    expect(routeOf({ type: 'team', name: 'O' }, { publisher })).toEqual({ group: 'artist', name: 'O' });
     expect(routeOf({ type: 'compilation', name: 'C' }, { publisher })).toEqual({ group: 'compilation', name: 'C' });
     expect(routeOf({ type: 'track', name: 'T' }, { publisher })).toEqual({ group: 'artist', name: 'Label' });
   });

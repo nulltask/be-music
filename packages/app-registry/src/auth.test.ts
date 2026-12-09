@@ -7,7 +7,7 @@ describe('localDeveloper', () => {
   const env = { DEV_ACCOUNT_SUB: 'local-dev' };
 
   it('signs in the developer on a loopback host', () => {
-    for (const url of ['http://localhost:8788/', 'http://127.0.0.1:8788/v1/drafts', 'http://[::1]:8788/admin']) {
+    for (const url of ['http://localhost:8788/', 'http://127.0.0.1:8788/v0/drafts', 'http://[::1]:8788/admin']) {
       expect(localDeveloper(new Request(url), env)).toEqual({ sub: 'local-dev', anonymous: false });
     }
   });
@@ -49,7 +49,7 @@ describe('silent sign-in', () => {
     PUBLIC_ORIGIN: origin,
     OIDC_CLIENT_ID: 'registry',
     SESSION_SECRET: 'test-secret-with-more-than-32-characters',
-    API_AUDIENCE: `${origin}/v1`,
+    API_AUDIENCE: `${origin}/v0`,
     ACCOUNTS: {
       fetch: async () =>
         Response.json({
@@ -81,7 +81,7 @@ describe('silent sign-in', () => {
   it('never redirects a fetch, the API, a preview, or a browser that just tried', async () => {
     for (const [path, headers] of [
       ['/drafts', { ...navigation, 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }],
-      ['/v1/me/artist', navigation],
+      ['/v0/me/artist', navigation],
       ['/preview/token/manifest.json', navigation],
       ['/drafts', { ...navigation, cookie: '__Host-be-music.sso-check=checked' }],
     ] as [string, Record<string, string>][]) {
