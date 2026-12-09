@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { type BMSLibraryCatalogV1, parseBMSLibraryCatalog, validateBMSLibraryCatalog } from './catalog.ts';
+import { type BMSLibraryCatalogV0, parseBMSLibraryCatalog, validateBMSLibraryCatalog } from './catalog.ts';
 
-function sampleCatalog(): BMSLibraryCatalogV1 {
+function sampleCatalog(): BMSLibraryCatalogV0 {
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '0.0.0',
     issuer: 'https://registry.be-music.app',
     target: { type: 'compilation', id: '018bcfe5-6800-7000-8000-000000000010', name: 'Example Compilation' },
     revision: 3,
@@ -14,7 +14,7 @@ function sampleCatalog(): BMSLibraryCatalogV1 {
         trackId: '018bcfe5-6800-7000-8000-000000000003',
         distributionId: '018bcfe5-6800-7000-8000-000000000002',
         releaseId: '018bcfe5-6800-7000-8000-000000000004',
-        manifestURL: 'https://registry.be-music.app/v1/releases/018bcfe5-6800-7000-8000-000000000004/manifest',
+        manifestURL: 'https://registry.be-music.app/v0/releases/018bcfe5-6800-7000-8000-000000000004/manifest',
         manifestDigest: 'a'.repeat(64),
         title: 'Example',
         artist: 'Example Artist',

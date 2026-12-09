@@ -49,7 +49,7 @@ flowchart LR
 | 確認                                                   | 期待する結果                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------ |
 | `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                    |
-| `curl -s $REGISTRY/v1/tracks?q=test`                   | 200 の JSON                                                              |
+| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                              |
 | `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                  |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし |
 | `$REGISTRY` にサインインし、ドラフトのページを開く     | Artist とドラフトの一覧                                                  |
@@ -84,7 +84,7 @@ flowchart LR
 停止すると、新しいアップロード、スキャン、準備、ジョブの再試行を断り、待機中のジョブも始めません。動いているジョブは最後まで進み、閲覧、公開、取り下げはそのまま使えます。コストや変換 Container の様子がおかしいときは、まず停止してから調べます。
 
 - **管理ページ**: `/admin` → 受け付け → 理由を入力（作者に表示されます）→「受け付けを停止」。「受け付けを再開」で戻します。
-- **API**: モデレーターとして `PUT /v1/admin/intake` に `{"paused": true, "reason": "…"}` を送ります。
+- **API**: モデレーターとして `PUT /v0/admin/intake` に `{"paused": true, "reason": "…"}` を送ります。
 
 どちらも監査ログに残り（`intake.pause`、`intake.resume`）、デプロイなしですぐに効きます。
 
@@ -121,7 +121,7 @@ Cloudflare はレート制限を拠点ごとに数えるので、制限はおお
 
 ### 6.2 リリースをすぐに取り下げる
 
-権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v1/admin/releases/:id/takedown` を呼びます。リリースはキャッシュからも含めてすぐに配信されなくなり、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
+権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v0/admin/releases/:id/takedown` を呼びます。リリースはキャッシュからも含めてすぐに配信されなくなり、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
 
 数分たってもカタログに残っているときは、アウトボックスを確認します: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`。8 回試して `failed` になったイベントはオペレーターを待っています。原因を直してから、`attempts = 0` で `pending` に戻してください。
 

@@ -26,7 +26,7 @@ const post = (path: string, as: string, fields: Record<string, string>) =>
 
 async function published(as: string, title: string) {
   const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } } });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: `page-publish-${(keys += 1)}`,
@@ -146,13 +146,13 @@ describe('Compilation pages', () => {
     });
     expect((await registry.request(previewCatalog)).status).toBe(410);
     expect(publicPage).toContain(
-      `src="https://play.be-music.app/embed/?catalog=http%3A%2F%2Flocalhost%2Fv1%2Fcatalogs%2Fcompilation%2F${id}"`,
+      `src="https://play.be-music.app/embed/?catalog=http%3A%2F%2Flocalhost%2Fv0%2Fcatalogs%2Fcompilation%2F${id}"`,
     );
     expect(publicPage).toContain(`https://play.be-music.app/library/add?type=compilation&amp;id=${id}`);
     // Each entry links its track and tries its release in the player.
     expect(publicPage).toMatch(/href="\/tracks\/[0-9a-f-]{36}"/);
     expect(publicPage).toContain(
-      'href="https://play.be-music.app/?release=http%3A%2F%2Flocalhost%2Fv1%2Fdistributions%2F',
+      'href="https://play.be-music.app/?release=http%3A%2F%2Flocalhost%2Fv0%2Fdistributions%2F',
     );
     // Anyone finds the published Compilation in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/compilations?q=page')).text();
@@ -164,7 +164,7 @@ describe('Compilation pages', () => {
     expect(artist).toContain(`library/add?type=artist&amp;id=${ownerPublisherId}`);
     expect(artist).toContain('Page One');
     expect((await registry.request('/artists/nobody-here')).status).toBe(404);
-    const manifest = (await (await registry.request(`/v1/compilations/${id}/editions/1`)).json()) as {
+    const manifest = (await (await registry.request(`/v0/compilations/${id}/editions/1`)).json()) as {
       entries: { distributionId: string }[];
     };
     expect(manifest.entries).toHaveLength(2);
@@ -188,14 +188,14 @@ describe('Compilation pages', () => {
     });
     expect(allowed.status).toBe(303);
     const grants = (await (
-      await registry.request(`/v1/releases/${release.id}/compilation-grants`, { as: 'cpage-ben' })
+      await registry.request(`/v0/releases/${release.id}/compilation-grants`, { as: 'cpage-ben' })
     ).json()) as { items: { scope: string }[] };
     expect(grants.items).toEqual([expect.objectContaining({ scope: 'public_compilations' })]);
     page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();
     expect(page).toContain('value="0"');
     await post(`/drafts/${draft.id}/compilation-grant`, 'cpage-ben', { releaseId: release.id, allow: '0' });
     const after = (await (
-      await registry.request(`/v1/releases/${release.id}/compilation-grants`, { as: 'cpage-ben' })
+      await registry.request(`/v0/releases/${release.id}/compilation-grants`, { as: 'cpage-ben' })
     ).json()) as { items: unknown[] };
     expect(after.items).toEqual([]);
   });

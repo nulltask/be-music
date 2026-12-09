@@ -1,6 +1,6 @@
 import type { Hono } from 'hono';
 import * as v from 'valibot';
-import { deliverOutbox } from '../api/v1-releases.ts';
+import { deliverOutbox } from '../api/v0-releases.ts';
 import {
   compilationCreateSchema,
   compilationDraftPatchSchema,

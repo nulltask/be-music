@@ -32,7 +32,7 @@ import {
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
-import { privateJSON, uuidParam } from './v1.ts';
+import { privateJSON, uuidParam } from './v0.ts';
 
 function draftResponse(c: AppContext, draft: DraftView, status: 200 | 201 = 200): Response {
   c.header('etag', draftETag(draft.generation));
@@ -43,8 +43,8 @@ function draftResponse(c: AppContext, draft: DraftView, status: 200 | 201 = 200)
  * Drafts, uploads, the inventory commit and jobs (docs/registry-spec.md sections 5.1, 7 and 8). Everything here is
  * private to those who may author under the draft's Publisher; anyone else gets 404.
  */
-export function mountDraftRoutes(v1: Hono<AppEnv>): void {
-  v1.post('/drafts', async (c) => {
+export function mountDraftRoutes(v0: Hono<AppEnv>): void {
+  v0.post('/drafts', async (c) => {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, draftCreateSchema);
     return runIdempotent(c, actor, 'draft.create', input, async () => ({
@@ -53,36 +53,36 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.get('/drafts', async (c) => {
+  v0.get('/drafts', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listMyDrafts(c, actor) });
   });
 
-  v1.get('/drafts/:id', async (c) => {
+  v0.get('/drafts/:id', async (c) => {
     const actor = await requireAccount(c);
     const { draft, publisher } = await loadDraftFor(c, actor, uuidParam(c, 'id'));
     return draftResponse(c, await draftView(c, draft, publisher));
   });
 
-  v1.patch('/drafts/:id', async (c) => {
+  v0.patch('/drafts/:id', async (c) => {
     const actor = await requireAccount(c);
     const generation = requireIfMatch(c.req.header('if-match'));
     const patch = await readJSONBody(c.req.raw, draftConfigSchema);
     return draftResponse(c, await updateDraftConfig(c, actor, uuidParam(c, 'id'), generation, patch));
   });
 
-  v1.delete('/drafts/:id', async (c) => {
+  v0.delete('/drafts/:id', async (c) => {
     const actor = await requireAccount(c);
     await deleteDraft(c, actor, uuidParam(c, 'id'));
     return c.body(null, 204);
   });
 
-  v1.get('/drafts/:id/uploads', async (c) => {
+  v0.get('/drafts/:id/uploads', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listDraftUploads(c, actor, uuidParam(c, 'id')) });
   });
 
-  v1.post('/drafts/:id/uploads', async (c) => {
+  v0.post('/drafts/:id/uploads', async (c) => {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const input = await readJSONBody(c.req.raw, uploadCreateSchema);
@@ -93,12 +93,12 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
   });
 
   // Many small files in one request: a ZIP of stored entries, each file completed at once (section 5.1).
-  v1.post('/drafts/:id/upload-bundles', async (c) => {
+  v0.post('/drafts/:id/upload-bundles', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await createUploadBundle(c, actor, uuidParam(c, 'id'), c.req.raw), 201);
   });
 
-  v1.post('/drafts/:id/inventory/commit', async (c) => {
+  v0.post('/drafts/:id/inventory/commit', async (c) => {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
@@ -111,12 +111,12 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     return response;
   });
 
-  v1.get('/drafts/:id/rights-declarations', async (c) => {
+  v0.get('/drafts/:id/rights-declarations', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listRightsDeclarations(c, actor, uuidParam(c, 'id')) });
   });
 
-  v1.post('/drafts/:id/rights-declarations', async (c) => {
+  v0.post('/drafts/:id/rights-declarations', async (c) => {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const input = await readJSONBody(c.req.raw, rightsDeclarationSchema);
@@ -126,7 +126,7 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.post('/drafts/:id/prepare', async (c) => {
+  v0.post('/drafts/:id/prepare', async (c) => {
     const actor = await requireAccount(c);
     const draftId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
@@ -137,34 +137,34 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     });
   });
 
-  v1.get('/drafts/:id/prepared', async (c) => {
+  v0.get('/drafts/:id/prepared', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await loadPrepared(c, actor, uuidParam(c, 'id')));
   });
 
-  v1.post('/drafts/:id/previews', async (c) => {
+  v0.post('/drafts/:id/previews', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await createPreview(c, actor, uuidParam(c, 'id')), 201);
   });
 
-  v1.get('/drafts/:id/scan-report', async (c) => {
+  v0.get('/drafts/:id/scan-report', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await loadScanReport(c, actor, uuidParam(c, 'id')));
   });
 
-  v1.get('/uploads/:id', async (c) => {
+  v0.get('/uploads/:id', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await loadUploadSession(c, actor, uuidParam(c, 'id')));
   });
 
-  v1.put('/uploads/:id/parts/:number', async (c) => {
+  v0.put('/uploads/:id/parts/:number', async (c) => {
     const actor = await requireAccount(c);
     const number = c.req.param('number');
     if (!/^\d{1,5}$/.test(number)) throw new Problem(404, 'not-found', 'No such part.');
     return privateJSON(c, await putUploadPart(c, actor, uuidParam(c, 'id'), Number(number)));
   });
 
-  v1.post('/uploads/:id/complete', async (c) => {
+  v0.post('/uploads/:id/complete', async (c) => {
     const actor = await requireAccount(c);
     const sessionId = uuidParam(c, 'id');
     return runIdempotent(c, actor, 'upload.complete', { sessionId }, async () => ({
@@ -173,23 +173,23 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.delete('/uploads/:id', async (c) => {
+  v0.delete('/uploads/:id', async (c) => {
     const actor = await requireAccount(c);
     await abortUploadSession(c, actor, uuidParam(c, 'id'));
     return c.body(null, 204);
   });
 
-  v1.get('/jobs/:id', async (c) => {
+  v0.get('/jobs/:id', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await loadJob(c, actor, uuidParam(c, 'id')));
   });
 
-  v1.post('/jobs/:id/cancel', async (c) => {
+  v0.post('/jobs/:id/cancel', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await cancelJob(c, actor, uuidParam(c, 'id')));
   });
 
-  v1.post('/jobs/:id/retry', async (c) => {
+  v0.post('/jobs/:id/retry', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await retryJob(c, actor, uuidParam(c, 'id')));
   });

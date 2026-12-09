@@ -50,7 +50,7 @@ async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise
 
 /**
  * The Account's profile and its Teams (docs/registry-spec.md section 3.4): the pages over the same operations
- * as `/v1/me/artist` and `/v1/teams`, with their checks.
+ * as `/v0/me/artist` and `/v0/teams`, with their checks.
  */
 export function mountPublisherPages(pages: Hono<AppEnv>): void {
   pages.get('/me', (c) => seeOther(c, '/settings'));

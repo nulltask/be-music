@@ -23,7 +23,7 @@ import { listMyPublishers } from '../publishers/teams.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
-import { deliverOutbox } from '../api/v1-releases.ts';
+import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';

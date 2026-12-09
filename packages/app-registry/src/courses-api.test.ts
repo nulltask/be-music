@@ -35,7 +35,7 @@ async function publishedChart(as: string, chart: string, visibility = 'public') 
     config: { track: { title: `${as} ${keys}`, artist: as } },
     files: { 'song/a.bms': chart, 'song/kick.wav': 'RIFF' },
   });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -54,7 +54,7 @@ async function publishedChart(as: string, chart: string, visibility = 'public') 
 }
 
 async function createCourse(as: string, slug: string, kind = 'grade') {
-  const response = await registry.request('/v1/courses', {
+  const response = await registry.request('/v0/courses', {
     method: 'POST',
     as,
     key: key(),
@@ -65,8 +65,8 @@ async function createCourse(as: string, slug: string, kind = 'grade') {
 }
 
 async function editDraft(as: string, id: string, patch: object, client = registry) {
-  const draft = await json(await client.request(`/v1/courses/${id}/draft`, { as }));
-  return client.request(`/v1/courses/${id}/draft`, {
+  const draft = await json(await client.request(`/v0/courses/${id}/draft`, { as }));
+  return client.request(`/v0/courses/${id}/draft`, {
     method: 'PATCH',
     as,
     headers: { 'if-match': `"${draft.generation}"` },
@@ -75,8 +75,8 @@ async function editDraft(as: string, id: string, patch: object, client = registr
 }
 
 async function publish(as: string, id: string, client = registry) {
-  const draft = await json(await client.request(`/v1/courses/${id}/draft`, { as }));
-  return client.request(`/v1/courses/${id}/publish`, {
+  const draft = await json(await client.request(`/v0/courses/${id}/draft`, { as }));
+  return client.request(`/v0/courses/${id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -90,12 +90,12 @@ describe('Courses', () => {
     const second = await publishedChart('course-author', `${TEST_CHART}\n#00211:01`);
     const course = await createCourse('course-author', 'dan-1');
     expect(course).toMatchObject({ kind: 'grade', state: 'draft', currentRevision: null });
-    const draft = await json(await registry.request(`/v1/courses/${course.id}/draft`, { as: 'course-author' }));
+    const draft = await json(await registry.request(`/v0/courses/${course.id}/draft`, { as: 'course-author' }));
     expect(draft.definition.constraints).toEqual(['grade', 'gauge_lr2']);
 
     // Nothing to publish yet, and nobody else sees the draft.
     expect((await publish('course-author', course.id)).status).toBe(409);
-    expect((await registry.request(`/v1/courses/${course.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/courses/${course.id}`)).status).toBe(404);
 
     const stages = [
       { md5: first.md5, title: 'First' },
@@ -127,13 +127,13 @@ describe('Courses', () => {
       second.chart_fingerprint,
     ]);
 
-    const search = await json(await registry.request(`/v1/courses?fingerprint=${encodeURIComponent(expected)}`));
+    const search = await json(await registry.request(`/v0/courses?fingerprint=${encodeURIComponent(expected)}`));
     expect(search.items.map((item: any) => item.id)).toEqual([course.id]);
-    expect((await json(await registry.request('/v1/courses?q=DAN-1'))).items.map((item: any) => item.id)).toContain(
+    expect((await json(await registry.request('/v0/courses?q=DAN-1'))).items.map((item: any) => item.id)).toContain(
       course.id,
     );
 
-    const lr2 = await registry.request(`/v1/courses/${course.id}/export?format=lr2crs`);
+    const lr2 = await registry.request(`/v0/courses/${course.id}/export?format=lr2crs`);
     expect(lr2.headers.get('content-disposition')).toBe('attachment; filename="dan-1.lr2crs"');
     const [fromLR2] = parseLR2CourseFile(await lr2.text());
     expect(fromLR2).toMatchObject({
@@ -142,7 +142,7 @@ describe('Courses', () => {
       constraints: ['grade', 'gauge_lr2'],
       stages: [{ md5: first.md5 }, { md5: second.md5 }],
     });
-    const beatoraja = await registry.request(`/v1/courses/${course.id}/export?format=beatoraja`);
+    const beatoraja = await registry.request(`/v0/courses/${course.id}/export?format=beatoraja`);
     const [fromBeatoraja] = parseBeatorajaCourseFile(await beatoraja.text());
     expect(fromBeatoraja).toMatchObject({
       name: 'dan-1 name',
@@ -157,11 +157,11 @@ describe('Courses', () => {
 
     // Taken down, it is no longer read or exported; a new revision brings it back.
     expect(
-      (await registry.request(`/v1/courses/${course.id}/yank`, { method: 'POST', as: 'course-author' })).status,
+      (await registry.request(`/v0/courses/${course.id}/yank`, { method: 'POST', as: 'course-author' })).status,
     ).toBe(200);
-    expect((await registry.request(`/v1/courses/${course.id}/export?format=lr2crs`)).status).toBe(404);
+    expect((await registry.request(`/v0/courses/${course.id}/export?format=lr2crs`)).status).toBe(404);
     expect((await publish('course-author', course.id)).status).toBe(201);
-    const read = await registry.request(`/v1/courses/${course.id}`);
+    const read = await registry.request(`/v0/courses/${course.id}`);
     expect(read.headers.get('access-control-allow-origin')).toBe('*');
     expect((await json(read)).currentRevision.revision).toBe(2);
   });
@@ -169,7 +169,7 @@ describe('Courses', () => {
   test('refuses an edit against a stale generation and a dan certification without a grade constraint', async () => {
     const chart = await publishedChart('course-checker', `${TEST_CHART}\n#00311:01`);
     const course = await createCourse('course-checker', 'checks');
-    const stale = await registry.request(`/v1/courses/${course.id}/draft`, {
+    const stale = await registry.request(`/v0/courses/${course.id}/draft`, {
       method: 'PATCH',
       as: 'course-checker',
       headers: { 'if-match': '"9"' },
@@ -182,7 +182,7 @@ describe('Courses', () => {
     const invalid = await publish('course-checker', course.id);
     expect(await json(invalid)).toMatchObject({ code: 'invalid-course' });
     // Someone else cannot read or edit the draft.
-    expect((await registry.request(`/v1/courses/${course.id}/draft`, { as: 'course-stranger' })).status).toBe(404);
+    expect((await registry.request(`/v0/courses/${course.id}/draft`, { as: 'course-stranger' })).status).toBe(404);
   });
 
   test("finds a stage's chart in the Scoreboard, but never in a private Release", async () => {
@@ -216,7 +216,7 @@ describe('Courses', () => {
     const identify = (files: Record<string, string>) => {
       const form = new FormData();
       for (const [name, text] of Object.entries(files)) form.append('files', new File([text], name));
-      return registry.request('/v1/chart-identities', { method: 'POST', as: 'course-files', body: form });
+      return registry.request('/v0/chart-identities', { method: 'POST', as: 'course-files', body: form });
     };
     const refused = await identify({ 'elsewhere.bms': chart, 'kick.wav': 'RIFF' });
     expect(refused.status).toBe(422);

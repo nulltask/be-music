@@ -112,7 +112,7 @@ flowchart LR
   ブラウザー以外のプレイヤーは公開されたファイルを匿名で読み、Access にサインインできないためです。このホストが
   配信するのは、公開済みの release のファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
   `USER_CONTENT_DOMAIN` がサイトのサブドメインのとき、`access-apply.ts` がこれを作ります。
-- **Registry の 2 つのパスも公開のまま**: `registry.preview.be-music.app/v1/*` と `/preview/*` には、同じ Bypass の
+- **Registry の 2 つのパスも公開のまま**: `registry.preview.be-music.app/v0/*` と `/preview/*` には、同じ Bypass の
   ポリシーを持つ Access アプリケーションを置きます。プレイヤーは Registry の API と下書きのプレビューリンクを自分の
   オリジンから読みますが、クロスオリジンの `fetch` は Access のセッションを運ばないためです。Registry のページと
   Accounts へのサインインは Access の下に残ります。API は本番と同じようにリクエストごとに認可し、プレビューリンクは

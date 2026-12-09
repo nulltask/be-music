@@ -6,7 +6,7 @@ The Dashboard lists a summary (glance) of each service. For the Registry it show
 
 The Dashboard page reads the summary from the browser:
 
-- **The Registry's own session**: the page's script calls `GET /v1/me/summary` on the Registry with `credentials: 'include'`. The Registry's session cookie is host-only and `SameSite=Lax`, and `be-music.app` and `registry.be-music.app` are the same site, so the browser sends it. The Registry answers the Accounts issuer's origin, and only that origin, with `Access-Control-Allow-Origin` and `Access-Control-Allow-Credentials`; a 401 carries the same headers, so the page can tell a signed-out Registry from one that does not answer.
+- **The Registry's own session**: the page's script calls `GET /v0/me/summary` on the Registry with `credentials: 'include'`. The Registry's session cookie is host-only and `SameSite=Lax`, and `be-music.app` and `registry.be-music.app` are the same site, so the browser sends it. The Registry answers the Accounts issuer's origin, and only that origin, with `Access-Control-Allow-Origin` and `Access-Control-Allow-Credentials`; a 401 carries the same headers, so the page can tell a signed-out Registry from one that does not answer.
 - **Only the same account**: the summary names its account (`accountId`, the OIDC `sub`). The page shows it only when it matches the account signed in to the Dashboard, and otherwise asks to sign in to the Registry.
 - **No dependency at render time**: the Dashboard Worker renders the card with a link to the Registry and an empty root. The script fills it, waits at most five seconds, and leaves the link when the Registry does not answer. The page's CSP allows `connect-src` to the Registry only.
 
@@ -17,7 +17,7 @@ sequenceDiagram
   participant R as Registry
   B->>D: GET /
   D-->>B: page with empty Registry card
-  B->>R: GET /v1/me/summary (cookie)
+  B->>R: GET /v0/me/summary (cookie)
   R-->>B: summary or 401 (CORS)
   B->>B: render if accountId matches
 ```

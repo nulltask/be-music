@@ -1,5 +1,5 @@
 import { md5HexOfBytes, remoteBytesOf, remoteDownloads } from '@be-music/player-browser/collection';
-import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
+import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
@@ -12,7 +12,7 @@ import {
   verifyReleaseFileBytes,
 } from './registry-releases.ts';
 
-const MANIFEST_URL = 'https://registry.example/v1/releases/r/manifest.json';
+const MANIFEST_URL = 'https://registry.example/v0/releases/r/manifest.json';
 const encode = (text: string) => new TextEncoder().encode(text);
 const CHART = encode('#TITLE Example\n#WAV01 kick.wav\n');
 const KICK = encode('RIFF-kick');
@@ -26,10 +26,10 @@ function descriptor(bytes: Uint8Array, url: string, mediaType = 'audio/wav') {
   return { sha256: sha256HexOfBytes(bytes), size: bytes.length, mediaType, url };
 }
 
-function manifest(): BMSPackageManifestV1 {
+function manifest(): BMSPackageManifestV0 {
   const chartId = '018bcfe5-6800-7000-8000-000000000001';
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '0.0.0',
     issuer: 'https://registry.example',
     distributionId: '018bcfe5-6800-7000-8000-000000000002',
     trackId: '018bcfe5-6800-7000-8000-000000000003',
@@ -108,10 +108,10 @@ function manifest(): BMSPackageManifestV1 {
 function fakeRegistry(document: unknown, options: { overrides?: Record<string, Uint8Array> } = {}) {
   const routes: Record<string, Uint8Array> = {
     [MANIFEST_URL]: encode(JSON.stringify(document)),
-    'https://registry.example/v1/releases/r/files/chart': CHART,
-    'https://registry.example/v1/releases/r/files/kick': KICK,
-    'https://registry.example/v1/releases/r/files/snare': SNARE,
-    'https://registry.example/v1/releases/r/bundles/audio': BUNDLE,
+    'https://registry.example/v0/releases/r/files/chart': CHART,
+    'https://registry.example/v0/releases/r/files/kick': KICK,
+    'https://registry.example/v0/releases/r/files/snare': SNARE,
+    'https://registry.example/v0/releases/r/bundles/audio': BUNDLE,
     ...options.overrides,
   };
   const requested: string[] = [];
@@ -176,11 +176,11 @@ describe('readRegistryReleaseFiles', () => {
     expect(release.chartFingerprints).toEqual(new Map([[`${release.folder}/song/7key.bms`, FINGERPRINT]]));
     expect(release.skipped).toEqual([]);
     // Assets are fetched only as the library opens them.
-    expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example/v1/releases/r/files/chart']);
+    expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example/v0/releases/r/files/chart']);
     const [kick, snare] = await Promise.all([bytesOf(release.files[1]!), bytesOf(release.files[2]!)]);
     expect(kick).toEqual(KICK);
     expect(snare).toEqual(SNARE);
-    expect(registry.requested.slice(2)).toEqual(['https://registry.example/v1/releases/r/bundles/audio']);
+    expect(registry.requested.slice(2)).toEqual(['https://registry.example/v0/releases/r/bundles/audio']);
   });
 
   test('says what its assets download, and counts the bytes as they arrive', async () => {
@@ -213,8 +213,8 @@ describe('readRegistryReleaseFiles', () => {
   test('leaves out a chart whose bytes do not match and refuses an asset that does not', async () => {
     const registry = fakeRegistry(manifest(), {
       overrides: {
-        'https://registry.example/v1/releases/r/files/chart': encode('#TITLE Other\n#WAV01 kick.wav\n'),
-        'https://registry.example/v1/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
+        'https://registry.example/v0/releases/r/files/chart': encode('#TITLE Other\n#WAV01 kick.wav\n'),
+        'https://registry.example/v0/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
       },
     });
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });

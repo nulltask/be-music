@@ -1,5 +1,5 @@
 /**
- * The BMS Library Catalog v1 (registry spec §3.6): one page of the releases an Artist, Team, Compilation or
+ * The BMS Library Catalog v0 (registry spec §3.6): one page of the releases an Artist, Team, Compilation or
  * Track publishes. Subscribers page through it and fetch each manifest from `manifestURL`.
  */
 import * as v from 'valibot';
@@ -25,9 +25,9 @@ import {
 } from './schema-primitives.ts';
 
 /** The catalog major version this package reads. */
-export const CATALOG_MAJOR_VERSION = 1;
+export const CATALOG_MAJOR_VERSION = 0;
 /** The version this package writes and publishes the JSON Schema for. */
-export const CATALOG_SCHEMA_VERSION = '1.0.0';
+export const CATALOG_SCHEMA_VERSION = '0.0.0';
 
 export const catalogEntrySchema = v.object({
   trackId: uuidSchema,
@@ -45,7 +45,7 @@ export const catalogEntrySchema = v.object({
 export const bmsLibraryCatalogSchema = v.object({
   schemaVersion: v.pipe(
     v.string(),
-    v.regex(/^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/, `Expected version ${CATALOG_MAJOR_VERSION}.x.y`),
+    v.regex(/^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/, `Expected version ${CATALOG_MAJOR_VERSION}.x.y`),
   ),
   issuer: httpsOriginSchema,
   target: v.object({
@@ -61,10 +61,10 @@ export const bmsLibraryCatalogSchema = v.object({
 });
 
 export type CatalogEntry = v.InferOutput<typeof catalogEntrySchema>;
-export type BMSLibraryCatalogV1 = v.InferOutput<typeof bmsLibraryCatalogSchema>;
+export type BMSLibraryCatalogV0 = v.InferOutput<typeof bmsLibraryCatalogSchema>;
 
 export type CatalogValidationResult =
-  | { ok: true; catalog: BMSLibraryCatalogV1 }
+  | { ok: true; catalog: BMSLibraryCatalogV0 }
   | { ok: false; issues: RegistryIssue[] };
 
 /** Parses and validates one catalog page's bytes or text. */

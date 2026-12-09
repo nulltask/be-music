@@ -20,13 +20,13 @@ import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
-import { privateJSON, uuidParam } from './v1.ts';
+import { privateJSON, uuidParam } from './v0.ts';
 
 const COURSE_FINGERPRINT = /^bmcourse0:[0-9a-f]{64}$/;
 
 /** Courses and dan certifications (docs/registry-spec.md sections 3.7 and 7). */
-export function mountCourseRoutes(v1: Hono<AppEnv>): void {
-  v1.get('/courses', async (c) => {
+export function mountCourseRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/courses', async (c) => {
     const fingerprint = c.req.query('fingerprint');
     if (fingerprint !== undefined && !COURSE_FINGERPRINT.test(fingerprint)) {
       throw new Problem(400, 'invalid-request', 'fingerprint must be a course fingerprint (bmcourse0:…).');
@@ -42,7 +42,7 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
   });
 
   // Chart files the Registry does not host, identified for Course stages and table entries (section 3.7).
-  v1.post('/chart-identities', async (c) => {
+  v0.post('/chart-identities', async (c) => {
     const actor = await requireAccount(c);
     const form = await c.req.formData().catch(() => {
       throw new Problem(415, 'unsupported-media-type', 'Send the chart files as multipart/form-data.');
@@ -50,7 +50,7 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
     return c.json({ identities: await identifyChartFiles(c, actor, formFiles(form)) });
   });
 
-  v1.post('/courses', async (c) => {
+  v0.post('/courses', async (c) => {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, courseCreateSchema);
     return runIdempotent(c, actor, 'course.create', input, async () => ({
@@ -59,20 +59,20 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.get('/courses/:id', async (c) => {
+  v0.get('/courses/:id', async (c) => {
     // A draft is shown to its editors, so the answer depends on who asks. Another origin reads it without credentials
     // (Be-Music Play's add link), so it sees only what anyone may.
     c.header('access-control-allow-origin', '*');
     return privateJSON(c, await loadCourse(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
-  v1.get('/courses/:id/draft', async (c) => {
+  v0.get('/courses/:id/draft', async (c) => {
     const draft = await loadCourseDraft(c, await requireAccount(c), uuidParam(c, 'id'));
     c.header('etag', draftETag(draft.generation));
     return privateJSON(c, draft);
   });
 
-  v1.patch('/courses/:id/draft', async (c) => {
+  v0.patch('/courses/:id/draft', async (c) => {
     const actor = await requireAccount(c);
     const generation = requireIfMatch(c.req.header('if-match'));
     const patch = await readJSONBody(c.req.raw, courseDraftPatchSchema);
@@ -81,7 +81,7 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
     return privateJSON(c, draft);
   });
 
-  v1.post('/courses/:id/publish', async (c) => {
+  v0.post('/courses/:id/publish', async (c) => {
     const actor = await requireAccount(c);
     const courseId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
@@ -91,11 +91,11 @@ export function mountCourseRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.post('/courses/:id/yank', async (c) => {
+  v0.post('/courses/:id/yank', async (c) => {
     return privateJSON(c, await yankCourse(c, await requireAccount(c), uuidParam(c, 'id')));
   });
 
-  v1.get('/courses/:id/export', async (c) => {
+  v0.get('/courses/:id/export', async (c) => {
     const format = v.safeParse(v.picklist(COURSE_EXPORT_FORMATS), c.req.query('format'));
     if (!format.success) throw new Problem(400, 'invalid-request', 'format must be lr2crs or beatoraja.');
     const { course, revision } = await loadPublishedCourse(c, uuidParam(c, 'id'));

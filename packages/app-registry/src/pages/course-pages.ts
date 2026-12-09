@@ -256,7 +256,7 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
   const shared = compilationText(locale);
   const { course } = input;
   const revision = course.currentRevision!;
-  const exportURL = (format: string) => `/v1/courses/${course.id}/export?format=${format}`;
+  const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>

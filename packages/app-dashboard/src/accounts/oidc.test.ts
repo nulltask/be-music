@@ -312,7 +312,7 @@ describe('Accounts OIDC across unrelated domains', () => {
       registry,
     );
     const bearer = { headers: { authorization: `Bearer ${session!.accessToken}` } };
-    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v1/me`, bearer), registry))?.sub).toBeTruthy();
+    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
     // The Scoreboard's audience does not accept the Registry's token.
     expect(await verifyAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
     // A client still gets a token for the Scoreboard's audience.

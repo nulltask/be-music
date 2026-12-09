@@ -1,12 +1,12 @@
 /** A small, valid manifest for tests: one chart, its audio, an original and an optimized profile. */
-import type { BMSPackageManifestV1 } from './manifest-schema.ts';
+import type { BMSPackageManifestV0 } from './manifest-schema.ts';
 
 export const CHART_ID = '018bcfe5-6800-7000-8000-000000000001';
 const CHART_SHA256 = 'a'.repeat(64);
 
-export function sampleManifest(): BMSPackageManifestV1 {
+export function sampleManifest(): BMSPackageManifestV0 {
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '0.0.0',
     issuer: 'https://registry.be-music.app',
     distributionId: '018bcfe5-6800-7000-8000-000000000002',
     trackId: '018bcfe5-6800-7000-8000-000000000003',

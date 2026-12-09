@@ -132,7 +132,7 @@ export function compilationView(c: AppContext, row: CompilationRow): Compilation
             digest: row.edition_digest!,
             publishedAt: new Date(row.edition_published_at!).toISOString(),
           },
-    catalogURL: published ? `${origin}/v1/catalogs/compilation/${row.id}` : null,
+    catalogURL: published ? `${origin}/v0/catalogs/compilation/${row.id}` : null,
     bemuseURL: published ? `${origin}/bemuse/compilations/${row.id}/index.json` : null,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),

@@ -5,7 +5,7 @@ export {
   catalogEntrySchema,
   parseBMSLibraryCatalog,
   validateBMSLibraryCatalog,
-  type BMSLibraryCatalogV1,
+  type BMSLibraryCatalogV0,
   type CatalogEntry,
   type CatalogValidationResult,
 } from './catalog.ts';
@@ -39,7 +39,7 @@ export {
   rightsSchema,
   sourceFileSchema,
   type AssetMapping,
-  type BMSPackageManifestV1,
+  type BMSPackageManifestV0,
   type BlobDescriptor,
   type BundleSlice,
   type Chart,

@@ -28,7 +28,7 @@ export interface SubscriptionView {
 }
 
 const catalogURL = (ctx: LibraryContext, kind: SubscriptionKind, id: string) =>
-  `${ctx.origin}/v1/catalogs/${kind}/${id}`;
+  `${ctx.origin}/v0/catalogs/${kind}/${id}`;
 
 /**
  * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Team,

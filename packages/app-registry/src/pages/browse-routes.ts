@@ -179,7 +179,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
         followURL: followURL(c, kind, publisher.id),
         following,
-        catalogURL: `${origin(c)}/v1/catalogs/${kind}/${publisher.id}`,
+        catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
         bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
         entries: entries.map((entry): PublicEntry => ({
           trackId: entry.trackId,
@@ -212,7 +212,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           track,
           followURL: followURL(c, 'track', track.id),
           following: await isSubscribed(c, actor, 'track', track.id),
-          catalogURL: `${origin(c)}/v1/catalogs/track/${track.id}`,
+          catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
           tryURLs: new Map(track.releases.map((release) => [release.id, playReleaseURL(c, release.manifestURL)])),
           ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
         }),

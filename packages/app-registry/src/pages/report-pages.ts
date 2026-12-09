@@ -5,7 +5,7 @@ import type { AppContext, AppEnv } from '../context.ts';
 import { REPORT_CATEGORIES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { problemText } from '../http/problem-text.ts';
-import { deliverOutbox } from '../api/v1-releases.ts';
+import { deliverOutbox } from '../api/v0-releases.ts';
 import { fileReport, reportSchema } from '../releases/reports.ts';
 import { authorOrSignIn, frameFor, idParam, page, parse, text } from './page-kit.ts';
 
@@ -113,7 +113,7 @@ function sentBody(locale: Locale): TemplateResult {
 }
 
 /**
- * Reporting a release from its track page (docs/registry-spec.md section 10): the page over `POST /v1/reports`. A
+ * Reporting a release from its track page (docs/registry-spec.md section 10): the page over `POST /v0/reports`. A
  * report needs a signed-in Account, as the API does, so the operator can tell reporters apart.
  */
 export function mountReportPages(pages: Hono<AppEnv>): void {

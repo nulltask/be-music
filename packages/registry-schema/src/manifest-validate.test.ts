@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { computeManifestDigest } from './canonical-json.ts';
 import type { RegistryIssue } from './issues.ts';
-import type { BMSPackageManifestV1 } from './manifest-schema.ts';
+import type { BMSPackageManifestV0 } from './manifest-schema.ts';
 import { parseBMSPackageManifest, validateBMSPackageManifest } from './manifest-validate.ts';
 import { CHART_ID, sampleManifest } from './test-fixture.ts';
 
@@ -13,7 +13,7 @@ function codesOf(manifest: unknown): string[] {
   return issuesOf(manifest).map((found) => `${found.code} ${found.path}`);
 }
 
-function edit(change: (manifest: BMSPackageManifestV1) => void): BMSPackageManifestV1 {
+function edit(change: (manifest: BMSPackageManifestV0) => void): BMSPackageManifestV0 {
   const manifest = sampleManifest();
   change(manifest);
   return manifest;
@@ -25,8 +25,8 @@ describe('validateBMSPackageManifest', () => {
     expect(result).toEqual({ ok: true, manifest: sampleManifest(), issues: [] });
   });
 
-  it('ignores unknown fields of a later 1.x and leaves them out of the output', () => {
-    const value = { ...sampleManifest(), schemaVersion: '1.4.0', futureField: { x: 1 } };
+  it('ignores unknown fields of a later 0.x and leaves them out of the output', () => {
+    const value = { ...sampleManifest(), schemaVersion: '0.4.0', futureField: { x: 1 } };
     const result = validateBMSPackageManifest(value);
     expect(result.ok).toBe(true);
     expect(result.ok && 'futureField' in result.manifest).toBe(false);
@@ -187,7 +187,7 @@ describe('validateBMSPackageManifest', () => {
         loudness: {
           integratedLufs: -9.5,
           truePeakDbtp: -0.3,
-          algorithm: 'bs1770-js-v1',
+          algorithm: 'bs1770-js-v0',
           referenceChartId: '018bcfe5-6800-7000-8000-0000000000ff',
         },
       };
@@ -216,7 +216,7 @@ describe('parseBMSPackageManifest', () => {
   });
 
   it('refuses duplicate keys, broken UTF-8, a BOM and oversized documents', () => {
-    expect(parseBMSPackageManifest('{"schemaVersion":"1.0.0","schemaVersion":"1.0.0"}')).toEqual({
+    expect(parseBMSPackageManifest('{"schemaVersion":"0.0.0","schemaVersion":"0.0.0"}')).toEqual({
       ok: false,
       issues: [expect.objectContaining({ code: 'DUPLICATE_KEY' })],
     });

@@ -1,10 +1,10 @@
 // The player's Library of Be-Music Registry subscriptions (docs/registry-spec.md §3.5). Subscriptions live in the
 // Registry with the Account; the player reaches them through the Scoreboard on its own origin
 // (`/api/v0/library/subscriptions`), which forwards each call with the signed-in Account. A subscription names a
-// public catalog (BMS Library Catalog v1) the player pages through; each entry is a release manifest the library loads
+// public catalog (BMS Library Catalog v0) the player pages through; each entry is a release manifest the library loads
 // as it loads `?release=` (`registry-releases.ts`): the charts now, every other file when a play opens it.
 import type { CourseDefinition, CourseKind } from '@be-music/player-engine/course';
-import { validateBMSLibraryCatalog, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
+import { validateBMSLibraryCatalog, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'compilation', 'track'] as const;
@@ -113,12 +113,12 @@ export function deleteSubscription(request: SubscriptionRequest, doFetch: Fetch 
 
 /** The native catalog URL of a target on the Registry at `registryOrigin`. */
 export const catalogURLOf = (registryOrigin: string, request: SubscriptionRequest) =>
-  new URL(`/v1/catalogs/${request.type}/${request.id}`, registryOrigin).href;
+  new URL(`/v0/catalogs/${request.type}/${request.id}`, registryOrigin).href;
 
 /** Pages fetched at most per catalog: 200 entries a page, so up to 10,000 entries. */
 const MAX_CATALOG_PAGES = 50;
 
-async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal): Promise<BMSLibraryCatalogV1 | 409> {
+async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal): Promise<BMSLibraryCatalogV0 | 409> {
   const response = await doFetch(url, { credentials: 'omit', ...(signal === undefined ? {} : { signal }) });
   if (response.status === 409) return 409;
   if (!response.ok) throw new Error(`catalog ${url}: HTTP ${response.status}`);
@@ -136,11 +136,11 @@ export async function readCatalog(
   catalogURL: string,
   doFetch: Fetch = fetch,
   signal?: AbortSignal,
-): Promise<{ target: BMSLibraryCatalogV1['target']; revision: number; entries: CatalogEntry[] }> {
+): Promise<{ target: BMSLibraryCatalogV0['target']; revision: number; entries: CatalogEntry[] }> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const entries: CatalogEntry[] = [];
     let url: string | undefined = catalogURL;
-    let first: BMSLibraryCatalogV1 | undefined;
+    let first: BMSLibraryCatalogV0 | undefined;
     let restarted = false;
     for (let page = 0; url !== undefined; page += 1) {
       if (page >= MAX_CATALOG_PAGES) throw new Error(`catalog ${catalogURL}: too many pages`);
@@ -184,7 +184,7 @@ export function libraryReleases(
   return [...byRelease.values()];
 }
 
-/** A published Registry Course as `GET /v1/courses/:id` answers it: the parts the player keeps. */
+/** A published Registry Course as `GET /v0/courses/:id` answers it: the parts the player keeps. */
 interface RegistryCourseJSON {
   name?: unknown;
   currentRevision?: {
@@ -258,7 +258,7 @@ export async function fetchRegistryCourse(
   doFetch: Fetch = fetch,
 ): Promise<LibraryAnswer<CourseDefinition>> {
   try {
-    const response = await doFetch(new URL(`/v1/courses/${id}`, registryOrigin).href, { credentials: 'omit' });
+    const response = await doFetch(new URL(`/v0/courses/${id}`, registryOrigin).href, { credentials: 'omit' });
     if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
     const course = registryCourseDefinition(await response.json());
     return course === undefined ? { ok: false, failure: 'not-found' } : { ok: true, value: course };
@@ -274,7 +274,7 @@ export async function fetchRegistryTable(
   doFetch: Fetch = fetch,
 ): Promise<LibraryAnswer<{ name: string; tableURL: string }>> {
   try {
-    const response = await doFetch(new URL(`/v1/tables/${id}`, registryOrigin).href, { credentials: 'omit' });
+    const response = await doFetch(new URL(`/v0/tables/${id}`, registryOrigin).href, { credentials: 'omit' });
     if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
     const body = (await response.json()) as { name?: unknown; symbol?: unknown; tableURL?: unknown };
     const tableURL = stringOf(body.tableURL);

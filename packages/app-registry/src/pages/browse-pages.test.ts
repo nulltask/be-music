@@ -28,7 +28,7 @@ async function published(as: string, title: string, visibility = 'public') {
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
   });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: `browse-publish-${(keys += 1)}`,
@@ -38,7 +38,7 @@ async function published(as: string, title: string, visibility = 'public') {
   await registry.runBackground();
   const release = (await response.json()) as { id: string; distributionId: string; manifestURL: string };
   const distribution = (await (
-    await registry.request(`/v1/distributions/${release.distributionId}`, { as })
+    await registry.request(`/v0/distributions/${release.distributionId}`, { as })
   ).json()) as { track: { id: string } };
   return { draftId: draft.id, publisherId: draft.publisherId, release, trackId: distribution.track.id };
 }
@@ -178,7 +178,7 @@ describe('public pages', () => {
       ['artist', alpha.publisherId],
       ['track', alpha.trackId],
     ]) {
-      const followed = await registry.request(`/v1/me/subscriptions/${type}/${id}`, {
+      const followed = await registry.request(`/v0/me/subscriptions/${type}/${id}`, {
         method: 'PUT',
         as: 'browse-fan',
       });
@@ -199,7 +199,7 @@ describe('public pages', () => {
     expect(await text('/artists/browse-cat')).not.toContain('Hidden Delta');
     expect(await text('/artists?q=browse-cat')).toContain('href="/artists/browse-cat"');
 
-    const yanked = await registry.request(`/v1/releases/${shown.release.id}/yank`, {
+    const yanked = await registry.request(`/v0/releases/${shown.release.id}/yank`, {
       method: 'POST',
       as: 'browse-cat',
       json: {},
@@ -277,7 +277,7 @@ describe('the draft page of a published release', () => {
     });
     expect(started.status).toBe(303);
     const next = /\/drafts\/([0-9a-f-]+)$/.exec(started.headers.get('location')!)![1]!;
-    const draft = (await (await registry.request(`/v1/drafts/${next}`, { as: 'share-cid' })).json()) as {
+    const draft = (await (await registry.request(`/v0/drafts/${next}`, { as: 'share-cid' })).json()) as {
       distributionId: string;
       config: { track?: { title?: string }; rights?: Record<string, unknown> };
       rights: { declaration: unknown };
