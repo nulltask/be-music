@@ -1,4 +1,5 @@
 import type { Locale } from '@be-music/service-web-theme';
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
@@ -48,20 +49,20 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <section class="grid gap-4">${body}</section>
   </section>`;
 
-/** Sign-in prompt for a signed-out visitor or a guest. */
-export function signInBody(locale: Locale, guest: boolean): TemplateResult {
+/** Sign-in prompt for a signed-out visitor or a guest; signing in returns to `returnTo`. */
+export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): TemplateResult {
   const t = pageText(locale);
   return html`<div class="grid gap-4">
     <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
     <p class="text-muted-foreground">${guest ? t.guestLead : t.signInLead}</p>
-    ${guest ? nothing : html`<p><a class="btn no-underline" href="/api/auth/sign-in?returnTo=%2F">${t.signIn}</a></p>`}
+    ${guest ? nothing : html`<p><a class="btn no-underline" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
   </div>`;
 }
 
 /** The track list (section 3.1): every draft the Account may author, and a form to start one. */
 export function draftsBody(
   locale: Locale,
-  input: { publishers: MyPublishers; drafts: DraftSummary[] },
+  input: { publishers: MyPublishers; drafts: DraftSummary[]; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
   const options = [
@@ -71,6 +72,7 @@ export function draftsBody(
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
+      ${input.notice === 'deleted' ? html`<p class="text-sm" role="status">${t.deleted}</p>` : nothing}
       <p class="flex gap-4 text-sm">
         <a href="/compilations">${compilationText(locale).compilations} →</a>
         <a href="/courses">${courseText(locale).courses} →</a>
@@ -231,8 +233,65 @@ function uploadSection(t: PageText, input: DraftPageInput) {
     'files',
     t.upload,
     html`${body} ${published ? nothing : html`<p class="text-sm">${t.uploadedFiles(completed)}</p>`}
-    ${uploadNext(t, input)}`,
+    ${uploadNext(t, input)} ${fileList(t, input)}`,
   );
+}
+
+const formatBytes = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${(bytes / 1024).toFixed(1)} KiB`
+      : `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+
+/** The files sent so far, folded away, with a way to remove the ones sent by mistake while the files may change. */
+function fileList(t: PageText, input: DraftPageInput) {
+  const { draft, uploads } = input;
+  if (uploads.length === 0 || !UPLOADABLE_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)) {
+    return nothing;
+  }
+  return html`<details data-file-list>
+    <summary class="cursor-pointer text-sm font-medium">${t.fileList(uploads.length)}</summary>
+    <form class="mt-3 grid gap-3" method="post" action=${`/drafts/${draft.id}/files/remove`}>
+      <p class="text-muted-foreground text-sm">${t.fileListLead}</p>
+      <ul class="grid max-h-96 gap-1 overflow-y-auto text-sm">
+        ${uploads.map(
+          (upload) =>
+            html`<li>
+              <label class="flex items-center gap-2"
+                ><input class="input" type="checkbox" name="upload" value=${upload.id} />
+                <code class="break-all">${upload.path}</code>
+                <span class="text-muted-foreground shrink-0">${formatBytes(upload.expectedSize)}</span></label
+              >
+            </li>`,
+        )}
+      </ul>
+      <div><button class="btn" data-variant="outline" type="submit">${t.removeFiles}</button></div>
+    </form>
+  </details>`;
+}
+
+/** Whether the draft can be deleted: never published, and no job holds it. */
+export const draftDeletable = (state: DraftState) =>
+  !FINAL_DRAFT_STATES.has(state) && !JOB_HELD_DRAFT_STATES.has(state);
+
+/** Deleting a draft that was never published, behind the same second step as a take-down. */
+function deleteSection(t: PageText, draft: DraftView) {
+  if (!draftDeletable(draft.state)) return nothing;
+  return section(
+    'delete',
+    t.deleteHeading,
+    html`<p class="text-muted-foreground text-sm">${t.deleteLead}</p>
+      ${takeDownControl(`/drafts/${draft.id}/delete`, t.deleteDraft)}`,
+  );
+}
+
+/** Starting the next revision of a published track: a new draft for the same Distribution. */
+function updateControl(t: PageText, draft: DraftView) {
+  return html`<form class="grid gap-2" method="post" action=${`/drafts/${draft.id}/update`} data-update>
+    <p class="text-muted-foreground text-sm">${t.update.lead}</p>
+    <div><button class="btn" data-variant="outline" type="submit">${t.update.start}</button></div>
+  </form>`;
 }
 
 /**
@@ -685,6 +744,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
             ? nothing
             : html`${release.held ? nothing : shareView(t, release.visibility, input.share)}
                 <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
+                <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
                 ${
                   input.publicGranted === undefined
                     ? nothing
@@ -694,6 +754,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
                         publicGranted: input.publicGranted,
                       })
                 }
+                ${updateControl(t, draft)}
                 ${takeDownControl(`/drafts/${draft.id}/take-down`, t.publish.takeDown, { releaseId: release.id })}`
         }`,
     );
@@ -730,6 +791,11 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
       </p>
       ${
+        draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
+          ? nothing
+          : html`<p class="text-sm" data-update-of>${t.update.draftLead}</p>`
+      }
+      ${
         draft.compilation === null
           ? nothing
           : html`<p class="text-sm" data-compilation>
@@ -749,7 +815,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
     ${section('scan', t.scan, html`${scanStatus(t, input)} ${report === null ? nothing : reportBody(t, report)}`)}
     ${informationSection(t, draft, input.form?.section === 'information' ? input.form : undefined)}
     ${rightsSection(t, locale, draft, input.form?.section === 'rights' ? input.form : undefined)}
-    ${prepareSection(t, input)} ${publishSection(t, locale, input)}`;
+    ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${deleteSection(t, draft)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

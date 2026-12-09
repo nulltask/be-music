@@ -71,12 +71,35 @@ export const page = (
 
 export const seeOther = (c: AppContext, location: string) => c.redirect(location, 303);
 
-/** A signed-in Account that may author, or the sign-in page; forms come back here after signing in. */
+/**
+ * Where signing in from this request returns to: the page itself, or for a form the page it was sent from. A form's
+ * own path answers only a POST, so a sign-in would land on nothing; a page of another site is never a return path.
+ */
+export function signInReturnPath(c: AppContext): string {
+  const url = new URL(c.req.url);
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') return url.pathname + url.search;
+  const referer = c.req.header('referer');
+  if (referer !== undefined && URL.canParse(referer)) {
+    const from = new URL(referer);
+    if (from.origin === url.origin) return from.pathname + from.search;
+  }
+  return '/';
+}
+
+/** A signed-in Account that may author, or the sign-in page, which returns to the page asked for. */
 export async function authorOrSignIn(c: AppContext): Promise<{ actor: Actor } | { response: Response }> {
   const actor = await currentActor(c);
   if (actor !== null && !actor.anonymous) return { actor };
   const frame = await frameFor(c, actor);
-  return { response: page(c, frame, pageText(frame.locale).signIn, signInBody(frame.locale, actor !== null), 200) };
+  return {
+    response: page(
+      c,
+      frame,
+      pageText(frame.locale).signIn,
+      signInBody(frame.locale, actor !== null, signInReturnPath(c)),
+      200,
+    ),
+  };
 }
 
 export const text = (form: FormData, name: string): string | undefined => {

@@ -15,7 +15,8 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES } from '../drafts/rights.ts';
-import { listDraftUploads } from '../drafts/uploads.ts';
+import { deleteDraft } from '../drafts/delete.ts';
+import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
 import { problemText, problemTitle } from '../http/problem-text.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
@@ -68,8 +69,13 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
 }
 
-/** Finishing the upload from the draft page, for an author who comes back after the files were sent. */
-function mountUploadPages(pages: Hono<AppEnv>) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Changing a draft's files and the draft itself from its page: finishing the upload for an author who comes back after
+ * the files were sent, removing files sent by mistake, deleting the draft, and starting an update of a published one.
+ */
+function mountDraftChangePages(pages: Hono<AppEnv>) {
   pages.post('/drafts/:id/commit', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -79,6 +85,46 @@ function mountUploadPages(pages: Hono<AppEnv>) {
       const committed = await commitInventory(c, author.actor, draftId, generationOf(form));
       dispatchJob(c, committed.job.id);
     });
+  });
+
+  pages.post('/drafts/:id/files/remove', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const ids = form.getAll('upload').filter((id): id is string => typeof id === 'string' && UUID.test(id));
+    for (const id of ids) {
+      // Only this draft's files: an id from another draft is no such file here.
+      const upload = await loadUploadSession(c, author.actor, id);
+      if (upload.draftId !== draftId) throw new Problem(404, 'not-found', 'No such page.');
+      await abortUploadSession(c, author.actor, id);
+    }
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  pages.post('/drafts/:id/delete', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    confirmTakeDown(await c.req.formData());
+    await deleteDraft(c, author.actor, idParam(c));
+    return seeOther(c, '/?notice=deleted');
+  });
+
+  pages.post('/drafts/:id/update', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { draft, publisher } = await loadDraftFor(c, author.actor, idParam(c));
+    if (draft.state !== 'PUBLISHED' || draft.distributionId === null) {
+      throw new Problem(409, 'invalid-state', 'Only a published registration can be updated.');
+    }
+    // The information and the rights settings carry over; the rights are declared again under the current terms.
+    const { track, rights } = JSON.parse(draft.configJSON) as DraftConfig;
+    const next = await createDraft(c, author.actor, {
+      publisherId: publisher.id,
+      distributionId: draft.distributionId,
+      config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
+    });
+    return seeOther(c, `/drafts/${next.id}`);
   });
 }
 
@@ -105,7 +151,7 @@ const PAGE_GROUPS = [
   mountTablePages,
   mountBrowsePages,
   mountSessionRenewed,
-  mountUploadPages,
+  mountDraftChangePages,
 ];
 
 /** Everything one draft's page shows, loaded for the actor. */
@@ -206,7 +252,8 @@ export function createPages() {
     const { actor } = author;
     const frame = await frameFor(c, actor);
     const [publishers, drafts] = await Promise.all([listMyPublishers(c, actor), listMyDrafts(c, actor)]);
-    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts }));
+    const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
+    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts, ...notice }));
   });
 
   pages.post('/drafts', async (c) => {

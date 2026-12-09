@@ -213,6 +213,11 @@ describe('the draft page of a published release', () => {
     const page = await draftPage('share-ada', shown.draftId);
     expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
     expect(page).toContain('?release=');
+    // A Compilation or a difficulty table names a release by its ID, so the pages show it.
+    expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
+    expect(await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId))).toContain(
+      `<code data-release-id>${shown.release.id}</code>`,
+    );
     // Nothing is left to upload or prepare once the release is out.
     expect(page).not.toContain('files uploaded');
     expect(page).not.toContain(`action="/drafts/${shown.draftId}/prepare"`);
@@ -240,5 +245,43 @@ describe('the draft page of a published release', () => {
     const after = await draftPage('share-bea', shown.draftId);
     expect(after).not.toContain('data-take-down');
     expect(after).not.toContain('data-share');
+  });
+
+  test('start an update that publishes the next revision of the same track, with the settings carried over', async () => {
+    const shown = await published('share-cid', 'Updated Iota');
+    const page = await draftPage('share-cid', shown.draftId);
+    expect(page).toContain(`action="/drafts/${shown.draftId}/update"`);
+    // A published draft stays as the record of its release.
+    expect(page).not.toContain(`action="/drafts/${shown.draftId}/delete"`);
+    const started = await registry.request(`/drafts/${shown.draftId}/update`, {
+      method: 'POST',
+      as: 'share-cid',
+      redirect: 'manual',
+    });
+    expect(started.status).toBe(303);
+    const next = /\/drafts\/([0-9a-f-]+)$/.exec(started.headers.get('location')!)![1]!;
+    const draft = (await (await registry.request(`/v1/drafts/${next}`, { as: 'share-cid' })).json()) as {
+      distributionId: string;
+      config: { track?: { title?: string }; rights?: Record<string, unknown> };
+      rights: { declaration: unknown };
+    };
+    expect(draft.distributionId).toBe(shown.release.distributionId);
+    expect(draft.config.track?.title).toBe('Updated Iota');
+    expect(draft.config.rights?.['webPlayback']).toBe(true);
+    expect(draft.rights.declaration).toBeNull();
+    expect(await draftPage('share-cid', next)).toContain('data-update-of');
+    expect(
+      (
+        await registry.request(`/drafts/${shown.draftId}/update`, {
+          method: 'POST',
+          as: 'share-dee',
+          redirect: 'manual',
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await registry.request(`/drafts/${next}/update`, { method: 'POST', as: 'share-cid', redirect: 'manual' }))
+        .status,
+    ).toBe(409);
   });
 });
