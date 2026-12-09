@@ -45,6 +45,13 @@ export function stampReleaseManifest(prepared: BMSPackageManifestV0, stamp: Rele
     profiles: prepared.profiles.map((profile) => ({
       ...profile,
       chartIds: profile.chartIds.map(chartId),
+      ...(profile.chartCapabilities === undefined
+        ? {}
+        : {
+            chartCapabilities: Object.fromEntries(
+              Object.entries(profile.chartCapabilities).map(([id, capabilities]) => [chartId(id), capabilities]),
+            ),
+          }),
       assets: profile.assets.map((asset) => (asset.blob === undefined ? asset : { ...asset, blob: blob(asset.blob) })),
       ...(profile.bundles === undefined
         ? {}

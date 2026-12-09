@@ -31,6 +31,16 @@ describe('selectManifestProfile', () => {
     expect(withoutOpus.unsupported).toEqual([{ profileId: 'native-web', missingCapabilities: ['audio-opus'] }]);
   });
 
+  it('checks only the selected chart when the profile declares its delivery capabilities', () => {
+    const manifest = sampleManifest();
+    const other = { ...manifest.charts[0]!, chartId: manifest.releaseId, requiredCapabilities: ['bms', 'dp'] };
+    manifest.charts.push(other);
+    for (const profile of manifest.profiles) profile.chartIds.push(other.chartId);
+    manifest.profiles[1]!.chartCapabilities = { [CHART_ID]: [], [other.chartId]: ['audio-opus'] };
+    expect(selectManifestProfile(manifest, new Set(['bms']), CHART_ID).profile?.id).toBe('native-web');
+    expect(selectManifestProfile(manifest, new Set(['bms']), other.chartId).profile).toBeUndefined();
+  });
+
   it('counts the capabilities the charts require', () => {
     const manifest = sampleManifest();
     manifest.charts[0]!.requiredCapabilities.push('random');
@@ -78,6 +88,15 @@ describe('resolveProfileFiles', () => {
       mediaType: 'audio/ogg',
       range: { offset: 0, length: 1000 },
     });
+  });
+
+  it('returns only the selected chart and its mapped assets', () => {
+    const manifest = sampleManifest();
+    manifest.charts[0]!.assetRefs = [];
+    expect(
+      resolveProfileFiles(manifest, manifest.profiles[0]!, MANIFEST_URL, [CHART_ID]).map(({ role }) => role),
+    ).toEqual(['chart']);
+    expect(resolveProfileFiles(manifest, manifest.profiles[0]!, MANIFEST_URL, [])).toEqual([]);
   });
 
   it('throws on references a validated manifest never has', () => {

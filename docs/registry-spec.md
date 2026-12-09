@@ -2,7 +2,7 @@
 
 # Be-Music Registry implementation specification
 
-> Status: draft (0.0-draft.3, 2026-12-07). Implemented in `packages/registry-schema`, `packages/app-registry` and the player, but not deployed yet: see [Registry operations](./registry-operations.md). The BMS Package Manifest Specification 0.0.0 and the BMS Library Catalog 0.0.0 are new specifications defined here, not existing BMS standards. Version 0 is not stable: the API under `/v0`, the manifest and the catalog (`schemaVersion` 0.x) may change incompatibly until version 1.
+> Status: draft (0.0-draft.3, 2026-12-07). Implemented in `packages/registry-schema`, `packages/app-registry` and the player, but not deployed yet: see [Registry operations](./registry-operations.md). The BMS Package Manifest Specification 0.1.0 and the BMS Library Catalog 0.1.0 are new specifications defined here, not existing BMS standards. Version 0 is not stable: the API under `/v0`, the manifest and the catalog (`schemaVersion` 0.x) may change incompatibly until version 1.
 
 - Audience: coding agents and Be-Music developers
 - Requirement levels: MUST = required; SHOULD = required unless an exception is recorded with its reason; MAY = optional
@@ -312,13 +312,13 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 - **Delivery:** a table is served anonymously with CORS as `registry.be-music.app/tables/{slug}/` (the HTML, `header.json`, `data.json`). Courses are served through the API and exports (`.lr2crs`, beatoraja JSON).
 - **Player:** a table URL is added the same way as the existing difficulty table list in Options (the settings document). A Course goes into the player's course list, in the Be-Music Registry folder by its kind (§3.5). The player reads only the courses of `header.json` today, not the chart list behind `data_url`. Showing a table as folders per level is a separate player change and not part of the Registry's acceptance criteria.
 
-## 4. BMS Package Manifest Specification v0.0.0
+## 4. BMS Package Manifest Specification v0.1.0
 
 ### 4.1 Principles
 
 One manifest describes one immutable Release. A Distribution is the delivery unit of one BMS, a Track the musical work, a Chart a logical chart, a Chart Revision one version of a chart file's bytes, and a Release a published version of a Distribution. In v0 a Distribution has exactly one Track; an archive holding several tracks is split at registration. An external add-on chart is a separate Distribution that can be attached to the same Track (after the approval in §3.4). The name BMS Package Manifest Specification is kept as the name of the file format. A user-facing collection of tracks is a Compilation, which is a different thing from this format.
 
-JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/0.0.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly,, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
+JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/0.1.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly,, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
 
 The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. The package is `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
 
@@ -422,6 +422,7 @@ interface Profile {
   kind: 'original' | 'optimized';
   chartIds: UUID[];
   requiredCapabilities: string[];
+  chartCapabilities?: Record<UUID, string[]>;
   assets: AssetMapping[];
   bundles?: { id: string; blob: BlobDescriptor }[];
   conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
@@ -490,6 +491,8 @@ interface BMSPackageManifestV0 {
 - `rights` is the distributor's public summary of what they declare, not proof of rights. Never put rights evidence or personal data in a manifest. Rights are recorded per release; the current takedown state and Compilation permissions (mutable) are resolved by the Registry API. Compilation permissions stay separate from the immutable manifest's rights snapshot.
 
 ### 4.5 Delivery profiles and bundles
+
+When playing one chart, consider only profiles containing its ID. Use the chart’s `requiredCapabilities` and the chosen profile’s `chartCapabilities[chartId]` for its resources. If that entry is absent, use the profile’s aggregate `requiredCapabilities` with the chart’s requirements. After choosing a profile, load the chart file and the mappings for its `assetRefs`.
 
 `native-original` is offered only when allowed. The `native-web` profiles are optimized for browser playback. The Registry writes them in the order a player should try them, the smallest first and a profile without loss after it:
 

@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
+> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 0.1.0 と BMS Library Catalog 0.1.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
@@ -312,13 +312,13 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
 - **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player のコース一覧に取り込み、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5）。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
 
-## 4. BMS Package Manifest Specification v0.0.0
+## 4. BMS Package Manifest Specification v0.1.0
 
 ### 4.1 基本原則
 
 一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.0.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.1.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
 型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 
@@ -422,6 +422,7 @@ interface Profile {
   kind: 'original' | 'optimized';
   chartIds: UUID[];
   requiredCapabilities: string[];
+  chartCapabilities?: Record<UUID, string[]>;
   assets: AssetMapping[];
   bundles?: { id: string; blob: BlobDescriptor }[];
   conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
@@ -490,6 +491,8 @@ interface BMSPackageManifestV0 {
 - `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とCompilation収録許諾（可変）はRegistry APIで解決する。収録許諾は不変manifestの権利スナップショットと分離する。
 
 ### 4.5 配信プロファイルとバンドル
+
+譜面を指定して再生する場合は、その ID を含むプロファイルから選ぶ。譜面の `requiredCapabilities` と、プロファイルの `chartCapabilities[chartId]` に記載されたリソースの要件を使う。対応する項目がなければ、プロファイル全体の `requiredCapabilities` と譜面の要件を使う。選択したプロファイルから譜面ファイルと `assetRefs` のリソースを取得する。
 
 `native-original` は許諾時のみ提供。`native-web` 系はブラウザ再生向けの最適化profile。Registryは、プレイヤーに試してほしい順でprofileを並べる。最も小さいものを先頭に、劣化のないものをその後ろに置く。
 
