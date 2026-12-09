@@ -58,13 +58,13 @@ const TEXT = {
   },
   ja: {
     context: {
-      label: '名義',
-      switch: '名義を切り替える',
+      label: '公開元',
+      switch: '公開元を切り替える',
       kinds: { artist: 'Artist', team: 'Team' },
     },
     settings: 'プロフィールと Team',
     settingsLead:
-      'Artist は、あなた自身として公開するときの名義です。Team は、複数のメンバーで公開するときの名義です。',
+      'Artist は、あなた自身として公開するときの公開元です。Team は、複数のメンバーで公開するときの公開元です。',
     profile: 'Artist のプロフィール',
     profileLead: '名前とハンドルは Be-Music のアカウントのものを使います。',
     manageAccount: 'アカウントで変更する',
@@ -80,7 +80,7 @@ const TEXT = {
     manage: '管理',
     newTeam: 'Team を作る',
     newTeamLead:
-      'Team は、複数のメンバーで公開するときの名義です。作成するとオーナーになり、その Team の名義に切り替わります。',
+      'Team は、複数のメンバーで公開するときの公開元です。作成するとオーナーになり、公開元がその Team に切り替わります。',
     cancel: 'キャンセル',
     slug: 'ハンドル（ページの URL に入ります）',
     slugHint: '英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。',
