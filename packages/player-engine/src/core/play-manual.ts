@@ -1,6 +1,6 @@
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
-import { resolveRulesetLongNoteMode } from './judge-rules.ts';
+import { insertPendingAutoLongNote, resolveRulesetLongNoteMode } from './judge-rules.ts';
 import { formatSeconds, resolveAltModifierLabel } from '../utils.ts';
 import {
   createJudgeCoreState,
@@ -14,6 +14,7 @@ import {
 } from './judge-core.ts';
 import { resolveJudgeNowMsFromPressedAt } from './engine-clock.ts';
 import { formatJudgeWindowSet, printLaneMap, writeRuntimeEventLog } from './engine-trace.ts';
+import { createAutoJudge, type AutoPlayJudge } from './play-auto.ts';
 import { createKeyStateInference } from './play-key-inference.ts';
 import { createScratchSpinByToken, resolvePressSpin } from './scratch-spin.ts';
 import { keyboardInputSource } from './input-source.ts';
@@ -191,12 +192,48 @@ function createManualJudge(session: PlaySession): PlayJudge {
     return lastStampMs;
   };
 
+  // The AUTO judge while AUTO has the lanes (`setAutoPlay`): it judges, and the player's keys are dropped.
+  let auto: AutoPlayJudge | undefined;
+  const setAutoPlay = (enabled: boolean, nowSec: number): boolean => {
+    if (enabled === (auto !== undefined)) return false;
+    if (auto === undefined) {
+      keyState.stop();
+      auto = createAutoJudge(session, {
+        fromSeconds: nowSec,
+        combo: judgeCore.combo,
+        // The long notes the player holds and the ones AUTO SCRATCH plays: AUTO finishes them.
+        longNotes: [
+          ...[...judgeCore.activeLongNotes.values()].map(({ note, endSeconds }) => ({ note, endSeconds })),
+          ...judgeCore.pendingAutoScratchLongNotes,
+        ],
+      });
+      return true;
+    }
+    const handover = auto.handOver(nowSec);
+    auto = undefined;
+    // A fresh core: it judges the notes still unjudged, and nothing the player held before AUTO took the lanes.
+    judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo);
+    judgeCore.combo = handover.combo;
+    judgeCore.advancedThroughSeconds = handover.fromSeconds;
+    // The long notes AUTO was holding end by themselves, as AUTO SCRATCH's do.
+    for (const held of handover.longNotes) {
+      insertPendingAutoLongNote(judgeCore.pendingAutoScratchLongNotes, held.note, held.endSeconds);
+    }
+    coreJudge = judgeCoreJudge(session, judgeCore);
+    keyState = createKeyState();
+    lastStampMs = Number.NEGATIVE_INFINITY;
+    return true;
+  };
+
   return {
-    isSettled: () => coreJudge.isSettled(),
-    isClosed: () => coreJudge.isClosed(),
-    finish: () => coreJudge.finish(),
-    settledThroughSeconds: () => coreJudge.settledThroughSeconds(),
+    isSettled: () => (auto ?? coreJudge).isSettled(),
+    isClosed: () => (auto ?? coreJudge).isClosed(),
+    finish: () => (auto ?? coreJudge).finish(),
+    settledThroughSeconds: () => (auto ?? coreJudge).settledThroughSeconds(),
+    setAutoPlay,
     seek: (seconds) => {
+      // AUTO rebuilds its judgments from the start, as an AUTO play does.
+      if (auto !== undefined) return auto.seek!(seconds);
       keyState.stop();
       judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo, seconds);
       coreJudge = judgeCoreJudge(session, judgeCore);
@@ -205,6 +242,10 @@ function createManualJudge(session: PlaySession): PlayJudge {
       return { judgments: [], heldLongNotes: [] };
     },
     judge: (tick) => {
+      if (auto !== undefined) {
+        auto.judge(tick);
+        return;
+      }
       if (!inputReportsReleases) {
         keyState.releaseBefore(tick.nowSec);
       }
@@ -226,6 +267,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
           inputReportsReleases = true;
           keyState.stop();
         }
+        if (auto !== undefined) return;
         if (!uiEnabled) {
           if (command.pressTokens.length > 0) traceInput(commandSeconds(), 'press', command.pressTokens);
           if (command.repeatTokens.length > 0) traceInput(commandSeconds(), 'repeat', command.repeatTokens);
@@ -257,7 +299,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
         }
         return;
       }
-      if (clock.isPaused()) {
+      if (clock.isPaused() || auto !== undefined) {
         return;
       }
       // The runtime adapter (web / node) stamps the OS-level key event as `pressedAt`; moving the playback clock back by

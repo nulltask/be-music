@@ -20,6 +20,7 @@ import { emitPlayerLog, writeRuntimeEventLog } from './engine-trace.ts';
 import type { PlayerInterruptReason } from './engine-types.ts';
 import type { PlayControls } from './play-controls.ts';
 import { applySeek, clampSeekSeconds, isPracticeLoopDue, restartPractice } from './play-seek.ts';
+import { applyAutoPlay } from './play-takeover.ts';
 import { isSeamlessPracticeLoop } from './practice.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge, PlayTick } from './play-strategy.ts';
@@ -27,7 +28,7 @@ import type { PlayJudge, PlayTick } from './play-strategy.ts';
 /**
  * The play loop: one for every judge strategy. It opens the play (the UI or the no-TUI introduction), waits out the
  * lead-in, starts the chart's audio and the play clock, and then ticks at 60 Hz (or sooner, when input arrives): input
- * commands, a seek (the last one asked for, `play-seek.ts`), realtime audio against the audio write head, the judge, a
+ * commands, a seek (the last one asked for, `play-seek.ts`), the lanes changing hands (`play-takeover.ts`), realtime audio against the audio write head, the judge, a
  * UI frame. It ends at an interrupt, when judging
  * closes on a failed gauge, once the chart is over and judged, or at its horizon — held open past it while the host
  * holds the play (`holdAfterChart`) — and always closes the audio session, the input runtime and the UI runtime. A
@@ -184,6 +185,8 @@ async function playChart(
         if (sought < totalSeconds) settled = false;
       }
     }
+    const autoPlay = controls.takeAutoPlay();
+    if (autoPlay !== undefined) applyAutoPlay(session, judge, autoPlay, tempoClock.chartSecondsAt(nowMs));
     if (clock.isPaused()) {
       const nowSec = tempoClock.chartSecondsAt(nowMs);
       publishUIFrame(nowSec, beatAtSeconds(nowSec));

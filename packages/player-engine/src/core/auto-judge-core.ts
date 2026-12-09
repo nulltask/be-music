@@ -219,8 +219,10 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
     if (note.seconds > safeReferenceSeconds) {
       break;
     }
-    note.judged = true;
     state.judgeCursor += 1;
+    // A note the player judged before AUTO took the lanes (`PlayJudge.setAutoPlay`) stays as judged.
+    if (note.judged) continue;
+    note.judged = true;
 
     const endSeconds = resolveLongNoteEndSeconds(note);
     emit({ kind: 'ui', command: { kind: 'flash-lane', channel: note.channel } });

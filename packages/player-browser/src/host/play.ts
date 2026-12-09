@@ -128,6 +128,11 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   /** Allow manual seeking; the first seek makes the play practice and disables saved results. */
   readonly allowSeek?: 'practice';
   /**
+   * Let the play hand its lanes between the player and AUTO while it runs ({@link PlayScene.setAutoPlay}). It starts
+   * as `settings.autoPlay` says, can seek either way, and is practice from its start: no saved result, no replay.
+   */
+  readonly autoPlaySwitch?: boolean;
+  /**
    * Start the chart as soon as it is ready, without the skin's intro: for a play that goes on from another one, which
    * the viewer is already watching.
    */
@@ -204,6 +209,13 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
    * `allowSeek: 'practice'` and the first seek disables result persistence (`PlayFrame.seekable`).
    */
   seek(seconds: number): Promise<void>;
+  /**
+   * Hands the lanes to AUTO (`enabled`) or back to the player while the play runs, as often as asked: the play is not
+   * started again, and its audio, its position, its score and its gauge go on. AUTO finishes the long notes the player
+   * holds, and the player gets the notes after the hand-back. Only a play made with `autoPlaySwitch` takes it; returns
+   * whether it did. `PlayFrame.autoPlay` follows.
+   */
+  setAutoPlay(enabled: boolean): boolean;
   /** Changes the play's tempo (pitch mode, not in a replay); whether it was taken. */
   setTempo(tempo: number): boolean;
   getTempo(): number;
@@ -500,6 +512,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     return this.play.seek(seconds);
   }
 
+  public setAutoPlay(enabled: boolean): boolean {
+    return this.play.setAutoPlay(enabled);
+  }
+
   public setTempo(tempo: number): boolean {
     return this.play.setTempo(tempo);
   }
@@ -782,6 +798,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       recordingOptionState: { ...playOptions },
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
       ...(options.skipIntro === true ? { skipIntro: true } : {}),
+      ...(options.autoPlaySwitch === true ? { autoPlaySwitch: true } : {}),
       ...(kit.family === 'beatoraja' ? BEATORAJA_PLAY_SETTINGS : {}),
       ...(course !== undefined
         ? {

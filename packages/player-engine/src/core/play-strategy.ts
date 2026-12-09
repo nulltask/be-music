@@ -37,6 +37,12 @@ export interface PlayJudge {
    * the strategy cannot seek.
    */
   seek?(seconds: number): PlayJudgeSeek;
+  /**
+   * Hands the lanes to AUTO (`enabled`) or back to the player at chart second `nowSec`, in place: the score, the gauge,
+   * the combo and the marks on the notes stay, and the long notes in flight are finished by whoever has the lanes.
+   * Returns whether the lanes changed hands. Absent: the strategy plays one way only.
+   */
+  setAutoPlay?(enabled: boolean, nowSec: number): boolean;
   /** A key command from the input runtime. Absent: the strategy ignores live key input. */
   handleLaneCommand?(command: PlayLaneCommand): void;
   /** The chart second the judge has settled through on this tick. */

@@ -79,3 +79,4 @@
 - [0046: Registry の文書規則を @be-music/registry-schema で共有する](./0046-registry-schema-package.ja.md)
 - [0047: Registry の要約は Dashboard のページがブラウザーで読む](./0047-dashboard-reads-registry-summary.ja.md)
 - [0048: ユーザーのファイルをサイトのサブドメインから配信する](./0048-user-content-subdomain.ja.md)
+- [0049: AUTO は手動プレイのレーンをその場で引き受ける](./0049-auto-takeover-of-a-manual-play.ja.md)

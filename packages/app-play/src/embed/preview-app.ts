@@ -325,6 +325,8 @@ export class PreviewApp {
         chart,
         ...this.sourceOf(chart),
         ...overrides,
+        // The AUTO checkbox hands the lanes over while the play runs.
+        autoPlaySwitch: true,
         settings: { ...overrides.settings, autoPlay: this.mode === 'preview', layoutMode: 'standard' },
         audio: this.audio,
         host: this.host,
@@ -343,9 +345,11 @@ export class PreviewApp {
       start = document.createElement('be-music-preview-start');
       Object.assign(start, { mode: button, disabled: true, autoPlay: this.mode === 'preview' });
       start.addEventListener('play-request', () => this.begin());
-      // The scene was made for the other mode: make it again, behind the same button.
+      // The scene starts in the mode picked; one that cannot switch is made again, behind the same button.
       start.addEventListener('auto-play-change', (event) => {
-        this.mode = embedModeOfAutoPlay((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay);
+        const { autoPlay } = (event as BeMusicUIEvent<'auto-play-change'>).detail;
+        this.mode = embedModeOfAutoPlay(autoPlay);
+        if (this.scene === scene && scene.setAutoPlay(autoPlay)) return;
         void this.tryPlay(() => this.prepare(chart, button, overrides));
       });
       this.showOverlay(start);
@@ -356,14 +360,18 @@ export class PreviewApp {
   }
 
   /**
-   * The AUTO checkbox changed during the play: the same chart is made again in the other mode, without its intro, and
-   * goes on from the second the play had reached. Turned off, the viewer takes over there as a practice play (the
-   * engine's seek of a manual play): the notes before it are not scored.
+   * The AUTO checkbox changed during the play: the running play hands its lanes to AUTO or back to the viewer
+   * (`PlayScene.setAutoPlay`), and its sound, its position and its score go on. A play that cannot switch (a two-player
+   * chart) is made again in the other mode, without its intro, and goes on from the second it had reached.
    */
   private async switchAutoPlay(scene: PlayScene, autoPlay: boolean): Promise<void> {
     const current = this.current;
     const mode = embedModeOfAutoPlay(autoPlay);
     if (this.scene !== scene || current === undefined || mode === this.mode) return;
+    if (scene.setAutoPlay(autoPlay)) {
+      this.mode = mode;
+      return;
+    }
     const resumeSeconds = embedResumeSeconds(current.started, scene.controller.getSnapshot()?.seconds);
     this.mode = mode;
     await this.prepare(

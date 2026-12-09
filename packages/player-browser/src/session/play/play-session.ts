@@ -65,7 +65,7 @@ import { toPlayOptionMismatch } from './play-option-mismatch.ts';
 import { beginExitSequence, getResultData } from './play-ending.ts';
 import { finishPlayOnExit, interruptSharedEngine, launchSharedEngine, stopSharedEngine } from './play-engine.ts';
 import { chartSecondsFromFrame } from './play-clock.ts';
-import { seekPlay } from './play-seek.ts';
+import { seekPlay, setPlayAutoPlay } from './play-seek.ts';
 import {
   attachPlayInput,
   detachPlayInput,
@@ -140,7 +140,8 @@ export class PlaySession extends PlaySessionState {
         : undefined;
     if (recordedHSFix !== undefined) options = { ...options, hsFix: recordedHSFix };
     this.options = options;
-    this.practice = options.practice === true;
+    // A play that can hand its lanes to AUTO has no result worth keeping.
+    this.practice = options.practice === true || options.autoPlaySwitch === true;
     this.theme = theme;
     // A replay plays back at the tempo it was played at, unless its viewer keeps their own (`replayView.tempo`).
     this.replayTempo =
@@ -457,6 +458,15 @@ export class PlaySession extends PlaySessionState {
    */
   public seek(seconds: number): Promise<void> {
     return seekPlay(this, seconds);
+  }
+
+  /**
+   * Hands the lanes to AUTO (`enabled`) or back to the player while the play runs (`setPlayAutoPlay`): nothing is
+   * started again, and the audio, the position, the score and the gauge go on. Only a play that can switch
+   * (`PlaySessionOptions.autoPlaySwitch`) takes it; returns whether it did.
+   */
+  public setAutoPlay(enabled: boolean): boolean {
+    return setPlayAutoPlay(this, enabled);
   }
 
   /**
