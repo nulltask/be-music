@@ -111,10 +111,12 @@ describe('Difficulty table pages', () => {
     expect(reader).not.toContain('<meta name="bmstable"');
     expect(reader).toContain('/tables/page-table/</code>');
     expect(reader).toContain('Outside');
-    expect(reader).toMatch(/<a href="\/tracks\/[0-9a-f-]+">Song<\/a>/);
+    expect(reader).toMatch(
+      /href="\/tracks\/[0-9a-f-]+"><span[^>]*data-entity="track"[\s\S]*?<span>(<!--[^>]*-->)*Song/,
+    );
     expect(reader).toMatch(/href="https:\/\/play[^"]*release=[^"]*"\s+data-try/);
     expect(reader).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
-    expect(reader).toMatch(/<a href="\/artists\/[^"]+">/);
+    expect(reader).toMatch(/href="\/artists\/[^"]+"><span[^>]*data-entity="artist"/);
     // The table's ID leads there too; anything else is not found.
     const byId = await registry.request(`/difficulty-tables/${id}`, { redirect: 'manual' });
     expect([byId.status, byId.headers.get('location')]).toEqual([302, '/difficulty-tables/page-table']);

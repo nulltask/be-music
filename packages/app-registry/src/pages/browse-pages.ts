@@ -12,6 +12,7 @@ import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
+import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
@@ -37,6 +38,8 @@ export interface ListState {
 
 interface ListPage extends ListState {
   path: string;
+  /** What the list holds, for the icon beside its heading. */
+  kind: EntityKind;
   heading: string;
   lead: string;
   searchLabel: string;
@@ -48,7 +51,7 @@ interface ListPage extends ListState {
 
 function listBody(t: BrowseText, input: ListPage): TemplateResult {
   return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${input.heading}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.heading)}</h1>
       <p class="text-muted-foreground text-sm">${input.lead}</p>
       <form class="flex flex-wrap items-center gap-2" method="get" action=${input.path} role="search">
         <input
@@ -80,7 +83,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
 }
 
 export const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' | 'name'>) =>
-  html`<a href=${publisherPath(publisher)}>${publisher.name}</a>`;
+  entityLink(publisher.kind, publisherPath(publisher), publisher.name);
 
 /** `/artists`: the Artists that publish something, with a search (section 3.5). */
 export function artistsBody(locale: Locale, input: ListState & { items: ArtistListing[] }): TemplateResult {
@@ -88,6 +91,7 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
   return listBody(t, {
     ...input,
     path: '/artists',
+    kind: 'artist',
     registerPath: REGISTRATIONS_PATH,
     heading: t.artists,
     lead: t.artistsLead,
@@ -128,6 +132,7 @@ export function tracksBody(
   return listBody(t, {
     ...input,
     path: '/tracks',
+    kind: 'track',
     registerPath: REGISTRATIONS_PATH,
     heading: t.tracks,
     lead: t.tracksLead,
@@ -150,7 +155,7 @@ export function tracksBody(
                 ${input.items.map(
                   (track) =>
                     html`<tr>
-                      <td><a href=${trackPath(track.publisher, track.id)}>${track.title}</a></td>
+                      <td>${entityLink('track', trackPath(track.publisher, track.id), track.title)}</td>
                       <td>${track.artist}</td>
                       <td>${track.genre ?? ''}</td>
                       <td>${publisherAnchor(track.publisher)}</td>
@@ -170,6 +175,7 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
   return listBody(t, {
     ...input,
     path: '/compilations',
+    kind: 'compilation',
     registerPath: `${REGISTRATIONS_PATH}/compilations`,
     heading: shared.compilations,
     lead: t.compilationsLead,
@@ -190,7 +196,7 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
                 ${input.items.map(
                   (compilation) =>
                     html`<tr>
-                      <td><a href=${`/compilations/${compilation.slug}`}>${compilation.title}</a></td>
+                      <td>${entityLink('compilation', `/compilations/${compilation.slug}`, compilation.title)}</td>
                       <td>${publisherAnchor(compilation.owner)}</td>
                       <td class="text-muted-foreground text-sm">
                         ${compilation.currentEdition === null ? '' : shared.edition(compilation.currentEdition.revision)}
@@ -210,6 +216,7 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
   return listBody(t, {
     ...input,
     path: '/courses',
+    kind: 'course',
     registerPath: `${REGISTRATIONS_PATH}/courses`,
     heading: text.courses,
     lead: t.coursesLead,
@@ -231,7 +238,7 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
                 ${input.items.map(
                   (course) =>
                     html`<tr>
-                      <td><a href=${`/courses/${course.slug}`}>${course.name}</a></td>
+                      <td>${entityLink('course', `/courses/${course.slug}`, course.name)}</td>
                       <td>${text.kinds[course.kind]}</td>
                       <td>${publisherAnchor(course.owner)}</td>
                       <td>${course.currentRevision?.definition.stages.length ?? ''}</td>
@@ -250,6 +257,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
   return listBody(t, {
     ...input,
     path: '/difficulty-tables',
+    kind: 'table',
     registerPath: `${REGISTRATIONS_PATH}/tables`,
     heading: text.tables,
     lead: t.tablesLead,
@@ -272,7 +280,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
                   (table) =>
                     html`<tr>
                       <td>${table.symbol}</td>
-                      <td><a href=${`/difficulty-tables/${table.slug}`}>${table.name}</a></td>
+                      <td>${entityLink('table', `/difficulty-tables/${table.slug}`, table.name)}</td>
                       <td>${publisherAnchor(table.owner)}</td>
                       <td>${table.currentRevision?.entries ?? ''}</td>
                     </tr>`,
@@ -339,7 +347,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
         ${input.edition === undefined ? nothing : html`· ${t.edition(input.edition)}`}
         ${input.owner === undefined ? nothing : html`· ${publisherAnchor(input.owner)}`}
       </p>
-      <h1 class="text-2xl font-semibold tracking-tight">${input.name}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>
       ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
       ${
         input.links === undefined || input.links.length === 0
@@ -377,7 +385,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
                   (entry) =>
                     html`<tr>
                       ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
-                      <td><a href=${entry.href}>${entry.title}</a></td>
+                      <td>${entityLink('track', entry.href, entry.title)}</td>
                       <td>${entry.artist}</td>
                       <td>${entry.publisherName}</td>
                       <td><a class="text-sm" href=${entry.tryURL}>${browse.try}</a></td>
@@ -435,7 +443,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
       <p class="text-muted-foreground text-sm">
         <a href="/tracks">${t.track}</a> · ${publisherAnchor(track.publisher)}
       </p>
-      <h1 class="text-2xl font-semibold tracking-tight">${track.title}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('track', track.title)}</h1>
       <p>
         ${track.artist}${track.genre ? html` <span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
       </p>
