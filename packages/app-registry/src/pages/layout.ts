@@ -20,7 +20,7 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, type EntityKind } from './entity-icon.ts';
-import { publisherText } from './publisher-text.ts';
+import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
 /** The header's sign-in link, which returns to the page it was followed from. */
@@ -122,37 +122,98 @@ export function sectionOf(path: string): Section | undefined {
  * Nothing for an Account with one Publisher, which has nothing to switch to.
  */
 export function contextSwitcher(locale: Locale, context: PublisherContext | undefined, returnTo: string) {
-  if (context === undefined || context.options.length < 2) return nothing;
+  if (context === undefined) return nothing;
   const t = publisherText(locale);
-  return popoverTemplate({
+  const several = context.options.length > 1;
+  return html`${popoverTemplate({
     id: 'publisher-context',
     label: t.context.switch,
     width: 'w-64',
     trigger: html`<span class="text-muted-foreground">${t.context.label}</span>
       <span class="font-medium">${entityLabel(context.current.kind, context.current.displayName)}</span>
       <span aria-hidden="true">▾</span>`,
-    content: html`<form class="grid" method="post" action="/context">
-      <input type="hidden" name="returnTo" value=${returnTo} />
-      ${context.options.map((publisher) => {
-        const current = publisher.id === context.current.id;
-        return html`<button
-          class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-left"
-          type="submit"
-          name="publisherId"
-          value=${publisher.id}
-          aria-current=${current ? 'true' : nothing}
+    content: html`${
+        several
+          ? html`<form class="grid" method="post" action="/context">
+              <input type="hidden" name="returnTo" value=${returnTo} />
+              ${context.options.map((publisher) => {
+                const current = publisher.id === context.current.id;
+                return html`<button
+                  class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-left"
+                  type="submit"
+                  name="publisherId"
+                  value=${publisher.id}
+                  aria-current=${current ? 'true' : nothing}
+                >
+                  <span class=${current ? '' : 'invisible'} aria-hidden="true">✓</span>
+                  <span class="grid min-w-0">
+                    <span class="truncate">${entityLabel(publisher.kind, publisher.displayName)}</span>
+                    <span class="text-muted-foreground text-xs"
+                      >${t.context.kinds[publisher.kind]}${
+                        publisher.role === undefined ? '' : ` · ${t.roles[publisher.role]}`
+                      }</span
+                    >
+                  </span>
+                </button>`;
+              })}
+            </form>`
+          : nothing
+      }
+      <div class=${several ? 'mt-1 border-t pt-1' : ''}>
+        <button
+          class="hover:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left"
+          type="button"
+          command="show-modal"
+          commandfor=${NEW_TEAM_DIALOG}
+          data-dialog-open=${NEW_TEAM_DIALOG}
         >
-          <span class=${current ? '' : 'invisible'} aria-hidden="true">✓</span>
-          <span class="grid min-w-0">
-            <span class="truncate">${entityLabel(publisher.kind, publisher.displayName)}</span>
-            <span class="text-muted-foreground text-xs"
-              >${t.context.kinds[publisher.kind]}${publisher.role === undefined ? '' : ` · ${t.roles[publisher.role]}`}</span
-            >
-          </span>
-        </button>`;
-      })}
-    </form>`,
-  });
+          <span aria-hidden="true">＋</span> ${t.newTeam}
+        </button>
+      </div>`,
+  })}
+  ${newTeamDialog(t, returnTo)}`;
+}
+
+const NEW_TEAM_DIALOG = 'new-team-dialog';
+
+/**
+ * The form that makes a Team, in a dialog the switcher opens (client/dialog.ts, or the browser's own `command`).
+ * Making one acts as it at once and returns to the page the dialog was opened on.
+ */
+function newTeamDialog(t: PublisherText, returnTo: string) {
+  return html`<dialog class="dialog" id=${NEW_TEAM_DIALOG} aria-labelledby="new-team-title">
+    <div class="max-w-md">
+      <header>
+        <h2 id="new-team-title">${t.newTeam}</h2>
+        <p>${t.newTeamLead}</p>
+      </header>
+      <section>
+        <form class="grid gap-3" method="post" action="/teams" id="new-team-form">
+          <input type="hidden" name="returnTo" value=${returnTo} />
+          <label class="grid gap-1 text-sm"
+            >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
+          /></label>
+          <label class="grid gap-1 text-sm"
+            >${t.slug}
+            <input
+              class="input"
+              name="slug"
+              required
+              minlength="3"
+              maxlength="40"
+              pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+              autocomplete="off"
+              aria-describedby="new-team-slug-hint"
+          /></label>
+          <p class="text-muted-foreground text-xs" id="new-team-slug-hint">${t.slugHint}</p>
+        </form>
+      </section>
+      <footer>
+        <form method="dialog"><button class="btn" data-variant="outline">${t.cancel}</button></form>
+        <button class="btn" type="submit" form="new-team-form">${t.create}</button>
+      </footer>
+    </div>
+  </dialog>`;
 }
 
 /**
