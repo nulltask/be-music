@@ -478,8 +478,9 @@ const en = {
   },
   embed: {
     needTrack:
-      'Add ?track= with the URL of a chart archive (.zip), or ?release= with a Be-Music Registry release, to preview it.',
+      'Add ?track= with the URL of a chart archive (.zip), ?release= with a Be-Music Registry release, or ?compilation= with a Be-Music Registry Compilation, to preview it.',
     registryRelease: 'Be-Music Registry release',
+    registryCatalog: 'Be-Music Registry catalog',
     loadFailed: (message: string) => `Could not load the track: ${message}`,
     noChart: 'The track holds no playable chart.',
     noStage: 'The course holds no playable stage.',
@@ -487,6 +488,7 @@ const en = {
     downloading: (size: string) => `Downloading track… ${size}`,
     reading: (current: number, total: number) =>
       total > 0 ? `Reading charts… ${current} / ${total}` : 'Reading charts…',
+    readingReleases: (done: number, total: number) => `Reading releases… ${done} / ${total}`,
     badCourseFile: 'Choose an LR2 .lr2crs or beatoraja .json course file.',
   },
 };
@@ -953,14 +955,16 @@ const ja: typeof en = {
   },
   embed: {
     needTrack:
-      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、または Be-Music Registry のリリースを ?release= に指定してください。',
+      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、Be-Music Registry のリリースを ?release= に、またはコンピレーションを ?compilation= に指定してください。',
     registryRelease: 'Be-Music Registry のリリース',
+    registryCatalog: 'Be-Music Registry のカタログ',
     loadFailed: (message) => `楽曲を読み込めませんでした: ${message}`,
     noChart: 'この楽曲にプレイできる譜面がありません。',
     noStage: 'このコースにプレイできるステージがありません。',
     loadingTrack: '楽曲を読み込み中',
     downloading: (size) => `楽曲をダウンロードしています… ${size}`,
     reading: (current, total) => (total > 0 ? `譜面を読んでいます… ${current} / ${total}` : '譜面を読んでいます…'),
+    readingReleases: (done, total) => `リリースを読んでいます… ${done} / ${total}`,
     badCourseFile: 'LR2 の .lr2crs か beatoraja の .json コースファイルを選んでください。',
   },
 };

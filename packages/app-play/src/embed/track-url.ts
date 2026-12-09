@@ -56,10 +56,30 @@ export interface EmbedRelease extends EmbedOptions {
   readonly manifestURL: string;
 }
 
-/** What an embed previews: a chart archive or a Registry release. */
-export type EmbedTrack = EmbedArchive | EmbedRelease;
+/**
+ * The releases of a Be-Music Registry catalog an embed previews (`?catalog=`, or `?compilation=` for a Compilation):
+ * a BMS Library Catalog, read page by page from the Registry, whose releases it lists together.
+ */
+export interface EmbedCatalog extends EmbedOptions {
+  readonly kind: 'catalog';
+  readonly catalogURL: string;
+}
+
+/** What an embed previews: a chart archive, a Registry release, or a Registry catalog of releases. */
+export type EmbedTrack = EmbedArchive | EmbedRelease | EmbedCatalog;
 
 const RELEASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** `value` resolved against the page when it is HTTPS or on the page's own origin; `undefined` otherwise. */
+function fetchableURL(value: string, href: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(value.trim(), href);
+  } catch {
+    return undefined;
+  }
+  return url.protocol === 'https:' || url.origin === new URL(href).origin ? url.href : undefined;
+}
 
 /**
  * The manifest URL a `?release=` value names: a release ID is the shortcut for that release on `registry` (the Registry
@@ -69,18 +89,26 @@ const RELEASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export function resolveEmbedReleaseURL(value: string, href: string, registry: string): string | undefined {
   const trimmed = value.trim();
   if (RELEASE_ID.test(trimmed)) return new URL(`/v1/releases/${trimmed.toLowerCase()}/manifest`, registry).href;
-  let url: URL;
-  try {
-    url = new URL(trimmed, href);
-  } catch {
-    return undefined;
-  }
-  return url.protocol === 'https:' || url.origin === new URL(href).origin ? url.href : undefined;
+  return fetchableURL(trimmed, href);
 }
 
 /**
- * Reads `?track=` (or else `?release=`), `?mode=`, `?chart=` and the course selectors from `href`; `undefined` without
- * either, or when the URL is not one the embed can fetch. `registry` is the origin a release ID resolves against.
+ * The catalog URL an embed reads: `?catalog=` names one (HTTPS or on the page's origin), and `?compilation=` names a
+ * Compilation by its ID on `registry`. `undefined` without either, or for a value the embed cannot read.
+ */
+export function resolveEmbedCatalogURL(params: URLSearchParams, href: string, registry: string): string | undefined {
+  const catalog = params.get('catalog');
+  if (catalog) return fetchableURL(catalog, href);
+  const compilation = params.get('compilation')?.trim() ?? '';
+  return RELEASE_ID.test(compilation)
+    ? new URL(`/v1/catalogs/compilation/${compilation.toLowerCase()}`, registry).href
+    : undefined;
+}
+
+/**
+ * Reads `?track=` (or else `?release=`, or else `?catalog=` / `?compilation=`), `?mode=`, `?chart=` and the course
+ * selectors from `href`; `undefined` without any, or when the URL is not one the embed can fetch. `registry` is the
+ * origin a release or Compilation ID resolves against.
  */
 export function parseEmbedTrack(href: string, registry = 'https://registry.be-music.app'): EmbedTrack | undefined {
   const params = new URL(href).searchParams;
@@ -95,8 +123,12 @@ export function parseEmbedTrack(href: string, registry = 'https://registry.be-mu
   const raw = params.get('track');
   if (!raw) {
     const release = params.get('release');
-    const manifestURL = release ? resolveEmbedReleaseURL(release, href, registry) : undefined;
-    return manifestURL === undefined ? undefined : { kind: 'release', manifestURL, ...options };
+    if (release) {
+      const manifestURL = resolveEmbedReleaseURL(release, href, registry);
+      return manifestURL === undefined ? undefined : { kind: 'release', manifestURL, ...options };
+    }
+    const catalogURL = resolveEmbedCatalogURL(params, href, registry);
+    return catalogURL === undefined ? undefined : { kind: 'catalog', catalogURL, ...options };
   }
   let url: URL;
   try {
