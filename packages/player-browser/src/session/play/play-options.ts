@@ -82,6 +82,12 @@ export interface PlaySessionOptions {
   onChartFinished?: (result: PlayResult) => void;
   /** When true, every note is auto-judged as PERFECT at its scheduled time. */
   autoPlay?: boolean;
+  /**
+   * The play can hand its lanes between the player and AUTO while it runs (`PlaySession.setAutoPlay`): it runs as a
+   * manual play whose lanes AUTO has while {@link autoPlay} is true, it can seek either way, and it is practice from
+   * its start (no saved results, no replay).
+   */
+  autoPlaySwitch?: boolean;
   /** Opt in to manual seeking; seeking turns the play into practice. */
   allowSeek?: 'practice';
   /** Start the chart as soon as it is ready, without the theme's intro (`playIntroMs`). */
