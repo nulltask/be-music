@@ -287,3 +287,34 @@ describe('the draft page of a published release', () => {
     ).toBe(409);
   });
 });
+
+describe('the report form', () => {
+  const report = (as: string, releaseId: string, fields: Record<string, string>) =>
+    registry.request(`/report/${releaseId}`, {
+      method: 'POST',
+      as,
+      body: new URLSearchParams(fields),
+      headers: { 'accept-language': 'ja' },
+    });
+
+  test('files a report from the track page, and keeps what was typed when a rights report lacks a contact', async () => {
+    const shown = await published('report-eve', 'Reported Kappa');
+    const track = await text(trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId));
+    expect(track).toContain(`href="/report/${shown.release.id}"`);
+    expect(await text(`/report/${shown.release.id}`, 'report-fox')).toContain('name="category"');
+
+    const refused = await report('report-fox', shown.release.id, { category: 'rights', details: 'My song.' });
+    expect(refused.status).toBe(400);
+    const page = await refused.text();
+    expect(page).toContain('連絡先が必要です');
+    expect(page).toMatch(/name="details"[^>]*>\n?My song\.<\/textarea/);
+
+    const sent = await report('report-fox', shown.release.id, { category: 'broken', details: 'No sound.' });
+    expect(sent.status).toBe(200);
+    expect(await sent.text()).toContain('通報を受け付けました');
+    const filed = await env.DB.prepare('select category from reports where release_id = ?')
+      .bind(shown.release.id)
+      .all<{ category: string }>();
+    expect(filed.results).toEqual([{ category: 'broken' }]);
+  });
+});
