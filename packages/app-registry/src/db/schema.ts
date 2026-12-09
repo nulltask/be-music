@@ -193,6 +193,11 @@ export const uploadSessions = sqliteTable(
     r2Key: text('r2_key').notNull().unique(),
     uploadId: text('upload_id').notNull(),
     expectedSize: integer('expected_size').notNull(),
+    /**
+     * The file's SHA-256, computed by the server as the file arrived: set for a file of an upload bundle, whose bytes
+     * the Worker holds, so the scan need not read it again. Null for a multipart upload, which the scan hashes.
+     */
+    sha256: text('sha256'),
     state: text('state', { enum: UPLOAD_SESSION_STATES }).notNull().default('open'),
     createdByAccountSub: text('created_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
@@ -882,3 +887,22 @@ export const registrySettings = sqliteTable('registry_settings', {
   updatedAt: integer('updated_at').notNull(),
   updatedBySub: text('updated_by_sub').notNull(),
 });
+
+/**
+ * What a web recipe made of a source (docs/registry-spec.md section 5.3): the blob of the result, or why the source
+ * is delivered as it is (`kept`). A preparation looks up every source it converts in one query, so a rerun or a later
+ * draft with the same bytes converts only what is left.
+ */
+export const derivedFiles = sqliteTable(
+  'derived_files',
+  {
+    recipeId: text('recipe_id').notNull(),
+    sourceSha256: text('source_sha256').notNull(),
+    sha256: text('sha256'),
+    size: integer('size'),
+    kept: text('kept', { enum: ['not-convertible', 'conversion-failed', 'not-smaller'] }),
+    toolchain: text('toolchain').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.recipeId, table.sourceSha256] })],
+);

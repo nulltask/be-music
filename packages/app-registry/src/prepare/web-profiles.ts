@@ -1,5 +1,4 @@
 import type { Rights } from '@be-music/registry-schema';
-import { CONVERTER_INSTANCES } from '../convert/converter.ts';
 import {
   inputExtensionOf,
   MAX_CONVERSION_INPUT_BYTES,
@@ -9,11 +8,11 @@ import {
   type ConversionRecipe,
 } from '../convert/recipes.ts';
 import { bmpBitsPerPixel, soundDurationMs } from '../convert/source-probe.ts';
-import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
-import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
+import { R2_CONCURRENCY, type JobRunner } from '../jobs/runner.ts';
 import { EXWAV_FREQUENCY_FEATURE, type ScanReport } from '../scan/analyze.ts';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
-import { derivedKey } from './bemuse-run.ts';
+import { derivedPointerWriter, loadDerivedPointers, type DerivedPointer } from './derived.ts';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { defaultProfilePlan, PASSTHROUGH_RECIPE, type DeliveredFile, type ProfilePlan } from './manifest.ts';
 
 /**
@@ -46,11 +45,7 @@ export function webRecipeFor(path: string, bytes: Uint8Array): ConversionRecipe 
   return undefined;
 }
 
-/** Why a file a recipe's extension names is delivered as it is. */
-export type KeptReason = 'not-convertible' | 'conversion-failed' | 'not-smaller';
-
-/** What `derived/<recipe>/<source SHA-256>` holds for a web recipe: where the result is, or why there is none. */
-export type DerivedPointer = { sha256: string; size: number } | { kept: KeptReason };
+export type { DerivedPointer, KeptReason } from './derived.ts';
 
 /** The converted files of a draft, by the source's SHA-256. */
 export interface WebConversions {
@@ -63,110 +58,121 @@ export interface WebConversions {
   convertedBytes: number;
 }
 
+/** The web conversions of a preparation, which hands them the sources as it reads them. */
+export interface WebConversionRun {
+  /** How many sources are left to convert. */
+  readonly total: number;
+  /** Whether the source of this SHA-256 is to be converted: its bytes then go to `convert`. */
+  wants(sha256: string): boolean;
+  /** Converts a source and stores the result as a blob; returns the result when there is one. */
+  convert(sha256: string, bytes: Uint8Array): Promise<{ sha256: string; bytes: Uint8Array } | undefined>;
+  /** Records the last pointers and returns the conversions, once every source it wants was converted. */
+  finish(): Promise<WebConversions>;
+}
+
 /**
- * Converts the assets of a draft for the web (docs/registry-spec.md section 5.3): lossless sounds to Ogg Opus and BMP
- * images to PNG, in the Container. A result is stored as a blob under its own SHA-256 and remembered by recipe and
- * source (`derived/…`), as is a file that stays as it is, so a rerun converts only what is left. A file is kept as it
- * is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. No sound
- * is converted when a chart plays one at an `#EXWAV` frequency: the player pitches it against the file's sample rate,
- * which Opus does not keep. Returns undefined when the rights do not allow derivatives or no Container is configured.
+ * Starts the web conversions of a draft's assets (docs/registry-spec.md section 5.3): lossless sounds to Ogg Opus and
+ * BMP images to PNG, in the Container. A result is stored as a blob under its own SHA-256 and recorded by recipe and
+ * source in `derived_files`, as is a file that stays as it is; the records of every source are read in one query, so a
+ * rerun converts only what is left. A file is kept as it is when its header does not fit the recipe, when FFmpeg
+ * cannot read it, or when the result is no smaller. No sound is converted when a chart plays one at an `#EXWAV`
+ * frequency: the player pitches it against the file's sample rate, which Opus does not keep. Returns undefined when
+ * the rights do not allow derivatives or no Container is configured. The caller decides how many conversions run at
+ * once (`CONVERSIONS_IN_FLIGHT`); `r2` runs each R2 call.
  */
-export async function convertWebAssets(
+export async function startWebConversions(
   runner: JobRunner,
-  job: ClaimedJob,
   input: {
     report: ScanReport;
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
-    progress?: ProgressReporter;
+    r2: <T>(task: () => Promise<T>) => Promise<T>;
   },
-): Promise<WebConversions | undefined> {
+): Promise<WebConversionRun | undefined> {
   const converter = runner.converter;
   if (!input.rights.derivatives || converter === undefined) return undefined;
-  const artifacts = runner.env.ARTIFACTS;
+  const { ARTIFACTS: artifacts, DB } = runner.env;
   if (artifacts === undefined) throw new Error('Storage is not configured.');
   const files = new Map(input.report.files.map((file) => [file.path, file]));
   const result: WebConversions = { sounds: new Map(), images: new Map(), kept: 0, sourceBytes: 0, convertedBytes: 0 };
-  const queue: { path: string; sha256: string; size: number; recipe: ConversionRecipe }[] = [];
-  const queued = new Set<string>();
+  const items = new Map<string, { path: string; sha256: string; size: number; recipe: ConversionRecipe }>();
+  const seen = new Set<string>();
   const keepSounds = input.report.charts.some((chart) => chart.features.includes(EXWAV_FREQUENCY_FEATURE));
   for (const path of input.assetPaths) {
     const file = files.get(path);
     const recipe = recipeOfExtension(path);
-    if (file === undefined || recipe === undefined || queued.has(file.sha256)) continue;
-    queued.add(file.sha256);
+    if (file === undefined || recipe === undefined || seen.has(file.sha256)) continue;
+    seen.add(file.sha256);
     if (file.size > MAX_CONVERSION_INPUT_BYTES || (keepSounds && recipe === WEB_OPUS_RECIPE)) result.kept += 1;
-    else queue.push({ path, sha256: file.sha256, size: file.size, recipe });
+    else items.set(file.sha256, { path, sha256: file.sha256, size: file.size, recipe });
   }
-  const keepLease = leaseKeeper(runner, job);
-  const convertOne = async (item: (typeof queue)[number]): Promise<DerivedPointer> => {
-    const key = derivedKey(item.recipe.recipeId, item.sha256);
-    const stored = await artifacts.get(key);
-    if (stored !== null) {
-      const pointer = (await stored.json()) as DerivedPointer;
+  const record = (item: { sha256: string; size: number; recipe: ConversionRecipe }, pointer: DerivedPointer) => {
+    if ('kept' in pointer) {
+      result.kept += 1;
+      return;
+    }
+    const delivered = { sha256: pointer.sha256, size: pointer.size, mediaType: item.recipe.mediaType };
+    (item.recipe === WEB_OPUS_RECIPE ? result.sounds : result.images).set(item.sha256, delivered);
+    result.sourceBytes += item.size;
+    result.convertedBytes += pointer.size;
+  };
+  for (const recipe of [WEB_OPUS_RECIPE, WEB_PNG_RECIPE]) {
+    const sources = [...items.values()].filter((item) => item.recipe === recipe).map((item) => item.sha256);
+    const known = await loadDerivedPointers(DB, recipe.recipeId, sources);
+    await runWithConcurrency([...known], R2_CONCURRENCY, async ([sha256, pointer]) => {
       // A converted blob no release holds may have been collected since: convert it again.
-      if ('kept' in pointer || (await artifacts.head(input.blobKey(pointer.sha256))) !== null) return pointer;
-    }
-    const source = await artifacts.get(input.blobKey(item.sha256));
-    if (source === null) throw new Error(`The blob ${item.sha256} is missing from the artifacts.`);
-    const bytes = new Uint8Array(await source.arrayBuffer());
-    let pointer: DerivedPointer;
-    if (webRecipeFor(item.path, bytes) === undefined) {
-      pointer = { kept: 'not-convertible' };
-    } else {
-      let output: Uint8Array | undefined;
-      try {
-        output = await converter.convert(item.recipe.recipeId, inputExtensionOf(item.path), bytes);
-      } catch (error) {
-        // FFmpeg refusing the file is final; anything else (a Container that did not answer) is tried again.
-        if (!(error instanceof Error) || !error.message.includes('ffmpeg exited with')) throw error;
+      if (!('kept' in pointer) && (await input.r2(() => artifacts.head(input.blobKey(pointer.sha256)))) === null) {
+        return;
       }
-      if (output === undefined) {
-        pointer = { kept: 'conversion-failed' };
-      } else if (output.length === 0 || output.length >= bytes.length) {
-        pointer = { kept: 'not-smaller' };
-      } else {
-        const sha256 = await sha256HexAsync(output);
-        if ((await artifacts.head(input.blobKey(sha256))) === null) {
-          await artifacts.put(input.blobKey(sha256), output, {
-            sha256,
-            httpMetadata: { contentType: item.recipe.mediaType },
-          });
-        }
-        pointer = { sha256, size: output.length };
-      }
-    }
-    await artifacts.put(key, JSON.stringify(pointer), {
-      httpMetadata: { contentType: 'application/json; charset=utf-8' },
-      customMetadata: { recipeId: item.recipe.recipeId, toolchain: item.recipe.toolchain },
+      record(items.get(sha256)!, pointer);
+      items.delete(sha256);
     });
-    return pointer;
-  };
-  // One worker per Container instance: the converter hands the calls to the instances in turn.
-  let next = 0;
-  let converted = 0;
-  const progress = input.progress ?? noProgress;
-  const worker = async () => {
-    while (next < queue.length) {
-      const item = queue[next]!;
-      next += 1;
-      await keepLease();
-      await progress('convert', converted, queue.length);
-      const pointer = await convertOne(item);
-      converted += 1;
-      if ('kept' in pointer) {
-        result.kept += 1;
-        continue;
+  }
+  const writer = derivedPointerWriter(DB, runner.now);
+  return {
+    total: items.size,
+    wants: (sha256) => items.has(sha256),
+    async convert(sha256, bytes) {
+      const item = items.get(sha256);
+      if (item === undefined) throw new Error(`The file ${sha256} is not converted for the web.`);
+      let pointer: DerivedPointer;
+      let output: Uint8Array | undefined;
+      if (webRecipeFor(item.path, bytes) === undefined) {
+        pointer = { kept: 'not-convertible' };
+      } else {
+        try {
+          output = await converter.convert(item.recipe.recipeId, inputExtensionOf(item.path), bytes);
+        } catch (error) {
+          // FFmpeg refusing the file is final; anything else (a Container that did not answer) is tried again.
+          if (!(error instanceof Error) || !error.message.includes('ffmpeg exited with')) throw error;
+        }
+        if (output === undefined) {
+          pointer = { kept: 'conversion-failed' };
+        } else if (output.length === 0 || output.length >= bytes.length) {
+          pointer = { kept: 'not-smaller' };
+          output = undefined;
+        } else {
+          const converted = output;
+          const sha256Out = await sha256HexAsync(converted);
+          await input.r2(() =>
+            artifacts.put(input.blobKey(sha256Out), converted, {
+              sha256: sha256Out,
+              httpMetadata: { contentType: item.recipe.mediaType },
+            }),
+          );
+          pointer = { sha256: sha256Out, size: converted.length };
+        }
       }
-      const delivered = { sha256: pointer.sha256, size: pointer.size, mediaType: item.recipe.mediaType };
-      (item.recipe === WEB_OPUS_RECIPE ? result.sounds : result.images).set(item.sha256, delivered);
-      result.sourceBytes += item.size;
-      result.convertedBytes += pointer.size;
-    }
+      writer.add(item.recipe, sha256, pointer);
+      record(item, pointer);
+      return 'kept' in pointer || output === undefined ? undefined : { sha256: pointer.sha256, bytes: output };
+    },
+    async finish() {
+      await writer.flush();
+      return result;
+    },
   };
-  await Promise.all(Array.from({ length: CONVERTER_INSTANCES }, worker));
-  return result;
 }
 
 /**

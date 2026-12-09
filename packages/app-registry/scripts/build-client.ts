@@ -15,6 +15,8 @@ const result = await build({
   minify: true,
   format: 'iife',
   platform: 'browser',
+  // Workspace packages resolve to their TypeScript sources, as in the Worker's build, so `prepare` needs none built.
+  conditions: ['source'],
   target: 'es2022',
   legalComments: 'none',
   write: false,

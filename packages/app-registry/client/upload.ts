@@ -1,5 +1,6 @@
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing, render } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
 import { messages } from './messages.ts';
@@ -19,8 +20,14 @@ import {
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 const MAX_ZIP_BYTES = 512 * 1024 * 1024;
 const SEND_ATTEMPTS = 4;
-/** Requests in flight at once: bundles of small files, and large files that each send their parts in turn. */
+/** Requests in flight at once: bundles of small files, and large files. */
 const CONCURRENT_SENDS = 8;
+/**
+ * Parts of one large file in flight at once. The requests share the page's connection, so this does not add
+ * bandwidth; it fills the pause while the Registry stores each part in R2, which leaves the last large file of a
+ * package alone on the connection otherwise.
+ */
+const PARTS_IN_FLIGHT = 3;
 /** How long to wait after the Registry's rate limit (a minute's window) refused a request. */
 const RATE_LIMITED_WAIT_MS = 15_000;
 
@@ -232,27 +239,29 @@ export function mountUpload(root: HTMLElement): void {
     }
   }
 
-  async function sendPart(sessionId: string, file: Blob, partSize: number, number: number, progress: FileProgress) {
+  /** Sends one part; `onSent` hears how many of its bytes went out, and 0 again when it did not arrive. */
+  async function sendPart(
+    sessionId: string,
+    file: Blob,
+    partSize: number,
+    number: number,
+    onSent: (bytes: number) => void,
+  ) {
     const { start, end } = partRange(file.size, partSize, number);
-    const before = progress.sent;
     try {
       await retrying(() =>
         callSending(
           `/v0/uploads/${sessionId}/parts/${number}`,
           { method: 'PUT', body: file.slice(start, end), signal: controller?.signal },
-          (fraction) => {
-            progress.sent = before + (end - start) * fraction;
-            update();
-          },
+          (fraction) => onSent((end - start) * fraction),
         ),
       );
     } catch (error) {
       // What went out of a part that did not arrive is sent again.
-      progress.sent = before;
+      onSent(0);
       throw error;
     }
-    progress.sent = before + end - start;
-    update();
+    onSent(end - start);
   }
 
   /** Small files in one request: a ZIP of stored entries, which the Registry completes file by file. */
@@ -328,7 +337,16 @@ export function mountUpload(root: HTMLElement): void {
       partSize = session.partSize;
       parts = Array.from({ length: session.partCount }, (_, index) => index + 1);
     }
-    for (const number of parts) await sendPart(sessionId, entry.file, partSize, number, progress);
+    // The parts go out `PARTS_IN_FLIGHT` at a time; the file's progress is what arrived before plus each part's.
+    const before = progress.sent;
+    const sentOfPart = new Map<number, number>();
+    await runWithConcurrency(parts, PARTS_IN_FLIGHT, (number) =>
+      sendPart(sessionId, entry.file, partSize, number, (bytes) => {
+        sentOfPart.set(number, bytes);
+        progress.sent = before + [...sentOfPart.values()].reduce((total, sent) => total + sent, 0);
+        update();
+      }),
+    );
     await call(`/v0/uploads/${sessionId}/complete`, {
       method: 'POST',
       headers: { 'idempotency-key': `complete-${sessionId}` },
