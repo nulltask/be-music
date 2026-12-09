@@ -27,7 +27,7 @@ const TEXT = {
     allTracks: 'すべての楽曲',
     explore: '探す',
     publish: '自分の BMS を公開する',
-    publishLead: 'BMS パッケージを登録し、自分の名義かチームの名義で公開できます。',
+    publishLead: 'BMS パッケージを登録し、自分または Team を公開元にして公開できます。',
   },
 } as const;
 
