@@ -15,6 +15,7 @@ const MESSAGES = {
     commit: 'Finish and scan',
     fileState: { waiting: 'waiting', packing: 'bundling', sending: 'sending', done: 'done', failed: 'failed' },
     readingFiles: 'Reading the files…',
+    startingScan: 'Every file is uploaded. Starting the scan…',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
     signedOut: 'Your sign-in has ended, so the upload is paused. Sign in again in another tab, then resume here.',
@@ -31,6 +32,7 @@ const MESSAGES = {
     commit: 'アップロードを終えて scan する',
     fileState: { waiting: '待機中', packing: 'まとめ中', sending: '送信中', done: '完了', failed: '失敗' },
     readingFiles: 'ファイルを読み込んでいます…',
+    startingScan: 'すべてのファイルをアップロードしました。scan を始めます…',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>
       `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,

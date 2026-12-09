@@ -1,7 +1,7 @@
+import { serviceOrigins } from '@be-music/service-web-theme';
 import { html } from '@be-music/service-web-theme/server';
 import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
-import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
   createDraft,
@@ -14,7 +14,7 @@ import {
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
-import { declareRights, rightsDeclarationSchema, RIGHTS_USES } from '../drafts/rights.ts';
+import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { deleteDraft } from '../drafts/delete.ts';
 import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
@@ -45,7 +45,8 @@ import {
   type DraftPageInput,
 } from './draft-pages.ts';
 import { pageText } from './text.ts';
-import { pageHeaders, REGISTRATIONS_PATH, renderPage } from './layout.ts';
+import { pageHeaders, REGISTRATIONS_PATH, renderPage, TERMS_PATH } from './layout.ts';
+import { termsBody, termsTitle } from './terms-pages.ts';
 import {
   authorOrSignIn,
   confirmTakeDown,
@@ -198,6 +199,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     ...(share === undefined ? {} : { share }),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_compilations') }),
     ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
+    scoreboardOrigin: serviceOrigins(new URL(c.req.url).hostname).scoreboard,
   };
 }
 
@@ -234,7 +236,21 @@ async function draftSettingsForm(
     const t = pageText(frame.locale);
     return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input), error.status);
   }
+  // A saved edit sends a prepared draft back to SCANNED; prepare it again in the background, as after a scan.
+  await prepareAgain(c, actor, draftId);
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
+}
+
+/** Queues the preparation of a draft whose settings were just saved, where it can start; else its page offers it. */
+async function prepareAgain(c: AppContext, actor: Actor, draftId: string): Promise<void> {
+  try {
+    const { draft } = await loadDraftFor(c, actor, draftId);
+    if (draft.state !== 'SCANNED') return;
+    const job = await startPrepare(c, actor, draftId, draft.generation);
+    dispatchJob(c, job.id);
+  } catch (error) {
+    if (!(error instanceof Problem) || error.status >= 500) throw error;
+  }
 }
 
 /**
@@ -271,20 +287,14 @@ export function createPages() {
     const context = frame.context;
     const drafts = await listMyDrafts(c, author.actor, context?.current.id);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
-    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { context, drafts, ...notice }));
+    const input = { context, drafts, termsVersion: termsVersionOf(c), ...notice };
+    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, input));
   });
 
-  pages.post('/drafts', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const form = await c.req.formData();
-    const title = text(form, 'title');
-    const input = parse(v.strictObject({ publisherId: v.pipe(v.string(), v.uuid()), config: draftConfigSchema }), {
-      publisherId: text(form, 'publisherId') ?? '',
-      config: title === undefined ? {} : { track: { title } },
-    });
-    const draft = await createDraft(c, author.actor, input);
-    return seeOther(c, `/drafts/${draft.id}`);
+  // What an upload agrees to; public, so it can be read before signing in.
+  pages.get(TERMS_PATH, async (c) => {
+    const frame = await frameFor(c, await currentActor(c));
+    return page(c, frame, termsTitle(frame.locale), termsBody(frame.locale, termsVersionOf(c)));
   });
 
   pages.get('/drafts/:id', async (c) => {
@@ -321,33 +331,31 @@ export function createPages() {
     const form = await c.req.formData();
     const sent = {
       section: 'rights',
-      values: sentValues(form, ['role', 'sourceURL', 'licenseExpression', 'licenseURL', 'attribution']),
+      values: sentValues(form, ['role', 'sourceURL']),
       uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
     } as const;
     return draftSettingsForm(c, author.actor, draftId, sent, async () => {
-      if (form.get('agree') !== '1') {
-        throw new Problem(400, 'invalid-body', 'Confirm the declaration first.', [
-          { path: 'agree', message: 'Confirm the declaration first.' },
-        ]);
-      }
       const ticked = new Set(sent.uses);
       const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
         (typeof RIGHTS_USES)[number],
         boolean
       >;
+      // Saving is the declaration, under the terms the form was rendered with.
       const declaration = parse(rightsDeclarationSchema, {
         role: text(form, 'role') ?? '',
         uses,
         termsVersion: text(form, 'termsVersion') ?? '',
         ...(text(form, 'sourceURL') === undefined ? {} : { sourceURL: text(form, 'sourceURL') }),
       });
-      const optional = (name: string) => (text(form, name) === undefined ? {} : { [name]: text(form, name) });
+      // A patch replaces the rights whole, so the license details an earlier version of the form took stay.
+      const kept = (await loadDraftFor(c, author.actor, draftId)).draft;
+      const { licenseExpression, licenseURL, attribution } = (JSON.parse(kept.configJSON) as DraftConfig).rights ?? {};
       const patch: DraftConfig = parse(draftConfigSchema, {
         rights: {
           ...uses,
-          ...optional('licenseExpression'),
-          ...optional('licenseURL'),
-          ...optional('attribution'),
+          ...(licenseExpression === undefined ? {} : { licenseExpression }),
+          ...(licenseURL === undefined ? {} : { licenseURL }),
+          ...(attribution === undefined ? {} : { attribution }),
         },
       });
       // The settings ask for exactly the uses declared, so a draft never asks for more than its uploader granted.

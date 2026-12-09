@@ -24,13 +24,18 @@ export function runnerOf(env: Env, deps: RunnerDependencies): JobRunner {
   const videoConverter =
     deps.videoConverter ??
     (env.VIDEO_CONVERTER === undefined ? undefined : containerVideoConverter(env.VIDEO_CONVERTER));
-  return {
+  const workflow = env.JOB_WORKFLOW;
+  const runner: JobRunner = {
     env,
     now: deps.now,
     randomBytes: deps.randomBytes,
     ...(converter === undefined ? {} : { converter }),
     ...(videoConverter === undefined ? {} : { videoConverter }),
+    // As `dispatchJob` starts one: a Workflow instance where it is bound, otherwise in this run.
+    startJob: (jobId) =>
+      workflow === undefined ? runQueuedJob(runner, jobId) : workflow.create({ params: { jobId } }),
   };
+  return runner;
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   type DraftView,
 } from '../drafts/drafts.ts';
 import { deleteDraft } from '../drafts/delete.ts';
+import { registrationStartSchema, startRegistration } from '../drafts/start.ts';
 import { createUploadBundle } from '../drafts/upload-bundles.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
@@ -50,6 +51,16 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
     return runIdempotent(c, actor, 'draft.create', input, async () => ({
       status: 201,
       body: await createDraft(c, actor, input),
+    }));
+  });
+
+  // A registration that starts from its upload: the draft and the uploader's declaration in one call.
+  v0.post('/registrations', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, registrationStartSchema);
+    return runIdempotent(c, actor, 'draft.start', input, async () => ({
+      status: 201,
+      body: await startRegistration(c, actor, input),
     }));
   });
 
