@@ -37,6 +37,16 @@ export function playReleaseURL(c: AppContext, manifestURL: string): string {
   return `${play}?release=${encodeURIComponent(manifest)}`;
 }
 
+/**
+ * The Be-Music Play embed (`/embed/?release=`) that previews the Release whose manifest is at `manifestURL`, for an
+ * iframe. It names the manifest in full, so the embed reads this Registry whichever environment Play derives.
+ */
+export function embedReleaseURL(c: AppContext, manifestURL: string): string {
+  const play = serviceOrigins(new URL(c.req.url).hostname).play;
+  const manifest = new URL(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin).href;
+  return `${play}embed/?release=${encodeURIComponent(manifest)}`;
+}
+
 /** Where others reach a published Release, as its draft page offers them. */
 export interface ReleaseShareLinks {
   /** The public track page: only a public Release is listed there. */

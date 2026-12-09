@@ -1,5 +1,5 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
-// The embed's preview player: loads the `?track=` archive, lists its charts when it has several, and plays the one
+// The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release), lists its charts when it has several, and plays the one
 // picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared. `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart
 // (`findEmbedChart`) plays it on its own, as a track of one chart does. A play ends back on the list, or — for a chart played on its own — on a
@@ -13,6 +13,7 @@ import {
   resolveChartImageAsset,
   resolveChartSource,
   type BrowserChartCollection,
+  type BrowserDroppedFile,
 } from '@be-music/player-browser/collection';
 import {
   createPlayScene,
@@ -42,9 +43,12 @@ import {
   embedModeOfAutoPlay,
   embedStageTapPauses,
   embedWaitsToDownload,
+  type EmbedArchive,
   type EmbedMode,
+  type EmbedRelease,
   type EmbedTrack,
 } from './track-url.ts';
+import { readRegistryReleaseFiles } from '../services/registry-releases.ts';
 import { readDeviceSignals, resolveDeviceProfile } from '../device-profile.ts';
 import { describeDownload, readDownloadSize } from './download-size.ts';
 
@@ -108,7 +112,7 @@ export class PreviewApp {
       return;
     }
     this.mode = track.mode;
-    this.trackName = track.fileName.replace(/\.zip$/iu, '');
+    this.trackName = track.kind === 'archive' ? track.fileName.replace(/\.zip$/iu, '') : '';
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     if (embedWaitsToDownload(resolveDeviceProfile(readDeviceSignals()), saveData)) await this.waitForLoad(track);
     const progress = new LoadingProgress();
@@ -116,10 +120,10 @@ export class PreviewApp {
     try {
       await this.host.mount(this.elements.stage);
       window.addEventListener('keydown', this.handleKey, true);
-      const bytes = await downloadTrack(track.fetchURL, (loaded, total) => progress.downloading(loaded, total));
-      const file = new File([bytes], track.fileName);
+      const files =
+        track.kind === 'archive' ? await this.downloadArchive(track, progress) : await this.readRelease(track);
       progress.reading(0, 0);
-      this.collection = await new BrowserChartCollectionStore().loadFromFiles([file], {
+      this.collection = await new BrowserChartCollectionStore().loadFromFiles(files, {
         onProgress: ({ current, total }) => progress.reading(current, total),
       });
     } catch (error) {
@@ -151,19 +155,47 @@ export class PreviewApp {
     }
   }
 
+  /** Downloads a `?track=` archive as the one file the collection opens. */
+  private async downloadArchive(track: EmbedArchive, progress: LoadingProgress): Promise<File[]> {
+    const bytes = await downloadTrack(track.fetchURL, (loaded, total) => progress.downloading(loaded, total));
+    return [new File([bytes], track.fileName)];
+  }
+
   /**
-   * Shows the Load button with the track's file name, and its size once a HEAD request tells it, and resolves once the
-   * button is pressed.
+   * Reads a `?release=` Registry release into the folder the collection opens: its charts now, checked against the
+   * manifest, and its assets as a play opens them. The list is headed with the release's track title.
+   */
+  private async readRelease(track: EmbedRelease): Promise<BrowserDroppedFile[]> {
+    const release = await readRegistryReleaseFiles(track.manifestURL);
+    this.trackName = release.manifest.track.title;
+    for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
+    return release.files;
+  }
+
+  /**
+   * Shows the Load button with the track's name, and an archive's size once a HEAD request tells it (a release's
+   * title once its manifest does), and resolves once the button is pressed.
    */
   private waitForLoad(track: EmbedTrack): Promise<void> {
     const load = document.createElement('be-music-preview-start');
-    Object.assign(load, { mode: 'load', caption: describeDownload(track.fileName, undefined) });
+    const name = track.kind === 'archive' ? track.fileName : playerText().embed.registryRelease;
+    Object.assign(load, { mode: 'load', caption: describeDownload(name, undefined) });
     this.showOverlay(load);
-    void fetch(track.fetchURL, { method: 'HEAD', redirect: 'follow' })
-      .then((response) => {
-        if (response.ok) load.caption = describeDownload(track.fileName, readDownloadSize(response.headers));
-      })
-      .catch(() => undefined);
+    if (track.kind === 'archive') {
+      void fetch(track.fetchURL, { method: 'HEAD', redirect: 'follow' })
+        .then((response) => {
+          if (response.ok) load.caption = describeDownload(track.fileName, readDownloadSize(response.headers));
+        })
+        .catch(() => undefined);
+    } else {
+      void fetch(track.manifestURL)
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+        .then((manifest) => {
+          const title = releaseTitleOf(manifest);
+          if (title !== undefined) load.caption = title;
+        })
+        .catch(() => undefined);
+    }
     return new Promise((resolve) => load.addEventListener('play-request', () => resolve(), { once: true }));
   }
 
@@ -475,6 +507,15 @@ class PreviewChromeController implements PreviewChrome {
     this.current = { ...this.current, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** The track title a release manifest names, for the Load button before the release is read; `undefined` if none. */
+function releaseTitleOf(manifest: unknown): string | undefined {
+  if (typeof manifest !== 'object' || manifest === null) return undefined;
+  const track = (manifest as { track?: unknown }).track;
+  if (typeof track !== 'object' || track === null) return undefined;
+  const title = (track as { title?: unknown }).title;
+  return typeof title === 'string' && title.trim() !== '' ? title : undefined;
 }
 
 /**

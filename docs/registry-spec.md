@@ -502,6 +502,7 @@ Never rewrite an original BMS to replace file names. The player's resolver maps 
 
 ```text
 https://registry.be-music.app/v1/distributions/{distributionId}/releases/{revision}/manifest
+https://registry.be-music.app/v1/releases/{releaseId}/manifest
 https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/files/{sha256}
 https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
 ```
@@ -825,6 +826,7 @@ Use the existing authentication. As an OIDC client of Accounts (`@be-music/servi
 | GET            | `/v1/me/summary`                                                                                                  | Totals for the signed-in account, for the Dashboard's summary (glance)                                                                                                                                                                  |
 | GET            | `/v1/distributions/:distributionId`                                                                               | Latest published version, publication history                                                                                                                                                                                           |
 | GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                                   | The immutable native manifest                                                                                                                                                                                                           |
+| GET            | `/v1/releases/:releaseId/manifest`                                                                                | The same manifest by the Release ID alone (for links and the Be-Music Play embed)                                                                                                                                                       |
 | GET            | `/v1/charts/resolve?fingerprint=...`                                                                              | Delivery candidates by chart fingerprint (for courses and the Scoreboard)                                                                                                                                                               |
 | GET            | `/v1/charts/resolve?sha256=...`                                                                                   | Delivery candidates by the original chart's hash                                                                                                                                                                                        |
 | GET            | `/v1/charts/resolve?md5=...`                                                                                      | Compatibility lookup for LR2 and others                                                                                                                                                                                                 |
