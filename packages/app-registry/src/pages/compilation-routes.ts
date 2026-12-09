@@ -12,12 +12,17 @@ import {
   updateCompilationDraft,
   yankCompilation,
 } from '../compilations/compilations.ts';
-import { listMyCompilations, ownReleaseCandidates, releaseSummaries } from '../compilations/listing.ts';
+import {
+  listMyCompilations,
+  ownReleaseCandidates,
+  releaseSummaries,
+  suggestReleases,
+} from '../compilations/listing.ts';
 import { grantCompilation, revokeCompilationGrant } from '../compilations/grants.ts';
 import { createCompilationPreview } from '../compilations/preview.ts';
 import type { CompilationEntryInput } from '../compilations/rules.ts';
-import { createDraft, draftConfigSchema } from '../drafts/drafts.ts';
 import { listCompilationDrafts } from '../drafts/list.ts';
+import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -25,7 +30,7 @@ import { compilationListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
-import { compilationEditBody, compilationsBody } from './compilation-pages.ts';
+import { compilationEditBody, compilationsBody, releaseLabel } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { pageText } from './text.ts';
 import {
@@ -38,6 +43,7 @@ import {
   parse,
   seeOther,
   text,
+  UUID,
 } from './page-kit.ts';
 
 /** Runs a form's change and returns to the Compilation; one that changed meanwhile says so instead of failing. */
@@ -167,13 +173,14 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
         releases,
         candidates,
         uploads,
+        locale: frame.locale,
+        termsVersion: termsVersionOf(c),
         draftStates: pageText(frame.locale).states,
         ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
       }),
     );
   });
 
-  // A registration under the Compilation's owner that joins the Compilation once published.
   // The edit page's frame of Be-Music Play's embed: a fresh preview link each time the frame loads, as the draft page's
   // does. Signed out, the frame answers 404 rather than framing Accounts.
   pages.get('/compilations/:id/preview-embed', async (c) => {
@@ -184,16 +191,14 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     return c.redirect(preview.embedURL, 302);
   });
 
-  pages.post('/compilations/:id/drafts', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const id = idParam(c);
-    const compilation = await loadCompilation(c, author.actor, id);
-    const form = await c.req.formData();
-    const title = text(form, 'title');
-    const config = parse(draftConfigSchema, title === undefined ? {} : { track: { title } });
-    const draft = await createDraft(c, author.actor, { publisherId: compilation.owner.id, compilationId: id, config });
-    return seeOther(c, `/drafts/${draft.id}`);
+  // What the entries' field suggests as its author types a title or an artist (client/suggest.ts).
+  pages.get('/compilations/:id/release-suggestions', async (c) => {
+    const actor = await currentActor(c);
+    if (actor === null) throw new Problem(404, 'not-found', 'No such Compilation.');
+    await loadCompilationDraft(c, actor, idParam(c));
+    const releases = await suggestReleases(c, c.req.query('q') ?? '');
+    c.header('cache-control', 'private, no-store');
+    return c.json({ items: releases.map((release) => ({ id: release.id, label: releaseLabel(release, release.id) })) });
   });
 
   pages.post('/compilations/:id/draft', async (c) => {
@@ -215,10 +220,11 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const form = await c.req.formData();
     const op = parse(v.picklist(['add', 'remove', 'up', 'down']), text(form, 'op') ?? '');
-    const releaseId = parse(
-      v.pipe(v.string(), v.uuid()),
-      (op === 'add' ? (text(form, 'releaseId') ?? text(form, 'ownReleaseId')) : text(form, 'releaseId')) ?? '',
-    );
+    const named =
+      (op === 'add' ? (text(form, 'releaseId') ?? text(form, 'ownReleaseId')) : text(form, 'releaseId')) ?? '';
+    // Without the page's script a title may arrive in place of an ID: it stands for the one Release it finds.
+    const found = op === 'add' && !UUID.test(named) ? await suggestReleases(c, named, 2) : [];
+    const releaseId = parse(v.pipe(v.string(), v.uuid()), found.length === 1 ? found[0]!.id : named);
     const generation = generationOf(form);
     return compilationForm(c, id, async () => {
       const draft = await loadCompilationDraft(c, author.actor, id);
