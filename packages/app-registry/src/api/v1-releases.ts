@@ -55,6 +55,16 @@ export function mountReleaseRoutes(v1: Hono<AppEnv>): void {
     return serveReleaseManifest(c, uuidParam(c, 'id'), Number(revision));
   });
 
+  // A Release by its ID alone, so a link or an embed (`/embed/?release=<id>` on Be-Music Play) needs no Distribution.
+  // The manifest's URLs are absolute (section 4.4), so serving it here reads the same as from its canonical URL.
+  v1.get('/releases/:id/manifest', async (c) => {
+    const row = await c.env.DB.prepare('select distribution_id, revision from releases where id = ?')
+      .bind(uuidParam(c, 'id'))
+      .first<{ distribution_id: string; revision: number }>();
+    if (row === null) throw new Problem(404, 'not-found', 'No such release.');
+    return serveReleaseManifest(c, row.distribution_id, row.revision);
+  });
+
   v1.get('/charts/resolve', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');

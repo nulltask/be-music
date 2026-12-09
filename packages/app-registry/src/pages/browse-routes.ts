@@ -7,6 +7,7 @@ import {
   isSubscribed,
   loadPublicTrack,
   loadPublisherLink,
+  embedReleaseURL,
   playReleaseURL,
   publisherPath,
   trackPath,
@@ -211,6 +212,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           following: await isSubscribed(c, actor, 'track', track.id),
           catalogURL: `${origin(c)}/v1/catalogs/track/${track.id}`,
           tryURLs: new Map(track.releases.map((release) => [release.id, playReleaseURL(c, release.manifestURL)])),
+          ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
         }),
       );
     });
