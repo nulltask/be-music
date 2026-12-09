@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { draftFormError, uploadLockReason } from './draft-pages.ts';
+import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, uploadLockReason } from './draft-pages.ts';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -30,13 +30,61 @@ const form = (fields: Record<string, string | string[]>) => {
 const post = (path: string, as: string, fields: Record<string, string | string[]>) =>
   registry.request(path, { method: 'POST', as, body: form(fields), redirect: 'manual' });
 
-/** A draft created through the page's form; returns its ID. */
+/** A draft with nothing declared yet, as the API starts one; returns its ID. */
 async function draftThroughPage(as: string, title?: string) {
   const publisherId = await registry.artistOf(as);
-  const response = await post('/drafts', as, { publisherId, ...(title === undefined ? {} : { title }) });
-  expect(response.status).toBe(303);
-  return /\/drafts\/([0-9a-f-]+)$/.exec(response.headers.get('location')!)![1]!;
+  const response = await registry.request('/v0/drafts', {
+    method: 'POST',
+    as,
+    key: key(),
+    json: { publisherId, ...(title === undefined ? {} : { config: { track: { title } } }) },
+  });
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { id: string }).id;
 }
+
+describe('the chart list labels', () => {
+  test('show a mode as its keys, a tempo as one number or its range, and a length as minutes', () => {
+    expect([keysLabel('7'), keysLabel('14'), keysLabel('9-pms'), keysLabel('keyboard')]).toEqual([
+      '7KEY',
+      '14KEY',
+      '9KEY',
+      'keyboard',
+    ]);
+    const stats = { notes: 1, durationSeconds: 1 };
+    expect(bpmLabel({ bpm: 150 })).toBe('150');
+    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 150, bpmMax: 150 } })).toBe('150');
+    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 75, bpmMax: 300.456 } })).toBe('75–300.46');
+    expect([lengthLabel(0), lengthLabel(59.6), lengthLabel(125)]).toEqual(['0:00', '1:00', '2:05']);
+  });
+});
+
+describe('progressSteps', () => {
+  test('place a draft on its way from the upload to a release that can be tried', () => {
+    expect(progressSteps('UPLOADING')).toEqual({
+      upload: 'current',
+      scan: 'waiting',
+      prepare: 'waiting',
+      ready: 'waiting',
+    });
+    expect(progressSteps('SCANNING')).toEqual({
+      upload: 'done',
+      scan: 'current',
+      prepare: 'waiting',
+      ready: 'waiting',
+    });
+    expect(progressSteps('NEEDS_FIX').scan).toBe('failed');
+    expect(progressSteps('PREPARING')).toEqual({ upload: 'done', scan: 'done', prepare: 'current', ready: 'waiting' });
+    expect(progressSteps('READY')).toEqual({ upload: 'done', scan: 'done', prepare: 'done', ready: 'current' });
+    expect(progressSteps('PUBLISHED').ready).toBe('done');
+    expect(progressSteps('FAILED')).toEqual({
+      upload: 'waiting',
+      scan: 'waiting',
+      prepare: 'waiting',
+      ready: 'waiting',
+    });
+  });
+});
 
 describe('draftFormError', () => {
   test('tells a changed draft, changed terms and a locked state apart', () => {
@@ -147,7 +195,7 @@ describe('author pages', () => {
     expect(await sent.text()).toContain(
       `/api/auth/sign-in?returnTo=${encodeURIComponent('/drafts/00000000-0000-4000-8000-000000000000')}`,
     );
-    const elsewhere = await registry.request('/drafts', {
+    const elsewhere = await registry.request('/drafts/00000000-0000-4000-8000-000000000000/information', {
       method: 'POST',
       headers: { referer: 'https://example.com/drafts' },
       body: form({}),
@@ -177,7 +225,42 @@ describe('author pages', () => {
     }
   });
 
-  test('list the drafts the Account may author and start one from the form', async () => {
+  test('start a registration from its upload, under the terms shown beside it', async () => {
+    const publisherId = await registry.artistOf('page-up');
+    const list = await (await registry.request('/registrations', { as: 'page-up' })).text();
+    expect(list).toContain(`data-publisher-id="${publisherId}"`);
+    expect(list).toContain(`data-terms-version="${DEFAULT_TERMS_VERSION}"`);
+    expect(list).toContain('href="/terms"');
+    expect(list).not.toContain('data-draft-id');
+    const terms = await registry.request('/terms', { headers: { 'accept-language': 'ja' } });
+    expect(terms.status).toBe(200);
+    const termsPage = await terms.text();
+    expect(termsPage).toContain(DEFAULT_TERMS_VERSION);
+    expect(termsPage).toContain('解析系 BMS');
+    const start = (json: Record<string, unknown>) =>
+      registry.request('/v0/registrations', { method: 'POST', as: 'page-up', key: key(), json });
+    expect((await start({ publisherId, termsVersion: 'older' })).status).toBe(409);
+    const started = await start({ publisherId, termsVersion: DEFAULT_TERMS_VERSION });
+    expect(started.status).toBe(201);
+    const draft = (await started.json()) as Record<string, any>;
+    // Uploading is the declaration: the author, with playing in the browser and its conversions granted.
+    expect(draft.config).toEqual({
+      rights: { webPlayback: true, derivatives: true, originalDownload: false, bemuseDistribution: false },
+    });
+    expect(draft.rights).toMatchObject({
+      declaration: { role: 'author', termsVersion: DEFAULT_TERMS_VERSION },
+      missingUses: [],
+    });
+    const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-up' })).text();
+    expect(page).toContain(`data-draft-id="${draft.id}"`);
+    expect(page).toContain('data-progress-steps');
+    expect(page).toMatch(/data-step="upload"\s+data-step-state="current"/);
+    expect(page).toMatch(/value="webPlayback"[^>]*checked/);
+    expect(page).not.toContain('name="licenseExpression"');
+    expect(page).not.toContain('name="agree"');
+  });
+
+  test('list the drafts the Account may author', async () => {
     const id = await draftThroughPage('page-ann', 'First song');
     const list = await (await registry.request('/registrations', { as: 'page-ann' })).text();
     expect(list).toContain(`href="/drafts/${id}"`);
@@ -230,21 +313,11 @@ describe('author pages', () => {
 
   test('declare the rights with the uses the settings then ask for', async () => {
     const id = await draftThroughPage('page-eli');
-    const missingAgreement = await post(`/drafts/${id}/rights`, 'page-eli', {
-      generation: '1',
-      termsVersion: DEFAULT_TERMS_VERSION,
-      role: 'author',
-    });
-    expect(missingAgreement.status).toBe(400);
-    expect(await missingAgreement.text()).toContain('Check these fields: the confirmation of the terms of use.');
     const addOn = await post(`/drafts/${id}/rights`, 'page-eli', {
       generation: '1',
       termsVersion: DEFAULT_TERMS_VERSION,
       role: 'addon-author',
       uses: ['derivatives'],
-      licenseExpression: 'CC0-1.0',
-      attribution: 'Thanks to Ann',
-      agree: '1',
     });
     expect(addOn.status).toBe(400);
     const refused = await addOn.text();
@@ -253,17 +326,12 @@ describe('author pages', () => {
     expect(refused).toMatch(/value="addon-author"[^>]*checked/);
     expect(refused).toMatch(/value="derivatives"[^>]*checked/);
     expect(refused).not.toMatch(/value="webPlayback"[^>]*checked/);
-    expect(refused).toContain('value="CC0-1.0"');
-    // The parser drops a newline right after <textarea>, so the template may start the content on its own line.
-    expect(refused).toMatch(/name="attribution"[^>]*>\n?Thanks to Ann<\/textarea>/);
     const declared = await post(`/drafts/${id}/rights`, 'page-eli', {
       generation: '1',
       termsVersion: DEFAULT_TERMS_VERSION,
       role: 'addon-author',
       uses: ['webPlayback', 'derivatives'],
       sourceURL: 'https://example.com/main',
-      licenseExpression: 'CC-BY-4.0',
-      agree: '1',
     });
     expect(declared.headers.get('location')).toBe(`/drafts/${id}?notice=saved`);
     const draft = (await (await registry.request(`/v0/drafts/${id}`, { as: 'page-eli' })).json()) as Record<
@@ -275,7 +343,6 @@ describe('author pages', () => {
       derivatives: true,
       originalDownload: false,
       bemuseDistribution: false,
-      licenseExpression: 'CC-BY-4.0',
     });
     expect(draft.rights).toMatchObject({
       declaration: { role: 'addon-author', sourceURL: 'https://example.com/main' },
@@ -416,18 +483,24 @@ describe('author pages', () => {
     });
     await registry.runBackground();
     const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
-    expect(await pageOf()).toContain('Declare the rights, with playing in the browser turned on, to prepare.');
+    expect(await pageOf()).toContain('Turn on playing in the browser under Rights to prepare.');
     const generation = () =>
       registry
         .request(`/v0/drafts/${draft.id}`, { as: 'page-ivy' })
         .then(async (response) => ((await response.json()) as { generation: number }).generation);
+    // Saving the rights that allow it queues the preparation: nothing else to press.
     await post(`/drafts/${draft.id}/rights`, 'page-ivy', {
       generation: String(await generation()),
       termsVersion: DEFAULT_TERMS_VERSION,
       role: 'author',
       uses: ['webPlayback'],
-      agree: '1',
     });
+    const preparing = await pageOf();
+    expect(preparing).toContain('http-equiv="refresh"');
+    expect(preparing).toMatch(/data-step="prepare"\s+data-step-state="current"/);
+    await registry.runBackground();
+    // Ready: the publish form starts as private, and the preparation can be run again by hand.
+    expect(await pageOf()).toMatch(/<option value="private" selected/);
     expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
     const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
     expect(prepared.status).toBe(303);
@@ -452,6 +525,76 @@ describe('author pages', () => {
     expect((await registry.request(new URL(embeddedRelease).pathname)).status).toBe(200);
     expect((await registry.request(frame, { redirect: 'manual' })).status).toBe(404);
     expect((await registry.request(frame, { as: 'page-stranger', redirect: 'manual' })).status).toBe(404);
+  });
+
+  test('take an upload to a release that can be tried without another step', async () => {
+    const publisherId = await registry.artistOf('page-auto');
+    const draft = (await (
+      await registry.request('/v0/registrations', {
+        method: 'POST',
+        as: 'page-auto',
+        key: key(),
+        json: { publisherId, termsVersion: DEFAULT_TERMS_VERSION },
+      })
+    ).json()) as { id: string };
+    const files = {
+      'n.bms': '#TITLE Auto [NORMAL]\n#ARTIST Ann\n#GENRE Trance\n#BPM 150\n#WAV01 k.wav\n#00111:01',
+      'h.bms': '#TITLE Auto [HYPER]\n#ARTIST Ann / obj: Bo\n#GENRE Trance\n#BPM 150\n#WAV01 k.wav\n#00111:0101',
+      'k.wav': 'RIFF',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      const bytes = new TextEncoder().encode(text);
+      const session = (await (
+        await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+          method: 'POST',
+          as: 'page-auto',
+          key: key(),
+          json: { path, size: bytes.length },
+        })
+      ).json()) as { id: string };
+      await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+        method: 'PUT',
+        as: 'page-auto',
+        headers: { 'content-length': String(bytes.length) },
+        body: bytes,
+      });
+      await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'page-auto', key: key() });
+    }
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as: 'page-auto',
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    // The scan fills in what the charts agree on and goes on to the preparation.
+    await registry.runBackground();
+    const ready = (await (await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-auto' })).json()) as Record<
+      string,
+      any
+    >;
+    expect(ready).toMatchObject({
+      state: 'READY',
+      generation: 1,
+      config: { track: { title: 'Auto', artist: 'Ann', genre: 'Trance' } },
+    });
+    const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-auto' })).text();
+    expect(page).toMatch(/name="title"[^>]*value="Auto"/);
+    expect(page).toMatch(/data-step="ready"\s+data-step-state="current"/);
+    expect(page).toContain('2 playable charts');
+    // The chart list: keys, tempo, notes, length and the chart's Scoreboard page.
+    expect(page).toContain('data-chart-list');
+    expect(page).toMatch(/<td>\d+KEY<\/td>/);
+    expect(page).toContain('<td>150</td>');
+    expect(page).toMatch(/href="https:\/\/scoreboard\.[^"/]+\/charts\/[^"/]+"/);
+    // A name the author sets stays; saving it prepares the draft again.
+    const saved = await post(`/drafts/${draft.id}/information`, 'page-auto', { generation: '1', title: 'Mine' });
+    expect(saved.headers.get('location')).toBe(`/drafts/${draft.id}?notice=saved`);
+    await registry.runBackground();
+    const again = (await (await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-auto' })).json()) as Record<
+      string,
+      any
+    >;
+    expect(again).toMatchObject({ state: 'READY', generation: 2, config: { track: { title: 'Mine' } } });
   });
 
   test('serve the client script, cached for good under its hash', async () => {

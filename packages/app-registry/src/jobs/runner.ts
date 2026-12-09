@@ -21,6 +21,11 @@ export interface JobRunner {
   converter?: Converter;
   /** The video Container, where one is bound; without it videos are delivered as they are. */
   videoConverter?: VideoConverter;
+  /**
+   * Starts a job this run queued (the preparation after a scan) without waiting for the sweep. Without it the sweep
+   * starts the job within its interval.
+   */
+  startJob?: (jobId: string) => Promise<unknown>;
 }
 
 export interface ClaimedJob {

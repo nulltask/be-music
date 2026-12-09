@@ -56,6 +56,9 @@ export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncesto
 /** Where the author pages start: the list of the signed-in Account's own registrations. */
 export const REGISTRATIONS_PATH = '/registrations';
 
+/** The terms of use an upload is made under. */
+export const TERMS_PATH = '/terms';
+
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
   ['artists', '/artists'],

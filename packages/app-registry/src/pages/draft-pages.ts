@@ -12,9 +12,9 @@ import { RIGHTS_ROLES } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
-import type { ScanReport } from '../scan/analyze.ts';
+import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
-import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
+import { REGISTRATIONS_PATH, TERMS_PATH } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -61,25 +61,26 @@ export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): Temp
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; notice?: 'deleted' },
+  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; termsVersion: string; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
+  const { context } = input;
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
       ${input.notice === 'deleted' ? html`<p class="text-sm" role="status">${t.deleted}</p>` : nothing}
     </div>
-    ${section(
-      'new',
-      t.newDraft,
-      html`<form class="flex flex-wrap items-end gap-2" method="post" action="/drafts">
-        ${contextPublisherField(t.publisher, 'publisherId', input.context)}
-        <label class="grid gap-1 text-sm"
-          >${t.title} <input class="input" name="title" maxlength="256" autocomplete="off"
-        /></label>
-        <button class="btn" type="submit">${t.create}</button>
-      </form>`,
-    )}
+    ${
+      context === undefined
+        ? nothing
+        : section(
+            'new',
+            t.newDraft,
+            html`<p class="text-sm">${t.publisher} <span class="font-medium">${context.current.displayName}</span></p>
+              ${uploadControls(t, { publisherId: context.current.id, termsVersion: input.termsVersion })}
+              ${termsNote(t, t.termsNote)}`,
+          )
+    }
     ${
       input.drafts.length === 0
         ? html`<p class="text-muted-foreground">${t.noDrafts}</p>`
@@ -185,6 +186,8 @@ export interface DraftPageInput {
   notice?: 'saved' | 'stale';
   /** A settings form the server refused, shown again with its input and why. */
   form?: DraftFormState;
+  /** The Scoreboard's origin with its trailing slash, to link each chart's page there. */
+  scoreboardOrigin?: string;
 }
 
 /** Why a draft's files cannot change from the page, for a state outside {@link UPLOADABLE_STATES}. */
@@ -194,24 +197,49 @@ export function uploadLockReason(state: DraftState): 'scanning' | 'prepared' | '
   return 'scanning';
 }
 
+/** The link to the terms an upload or a declaration is made under. */
+function termsNote(t: PageText, lead: string) {
+  return html`<p class="text-muted-foreground text-sm" data-terms-note>
+    ${lead} <a class="underline" href=${TERMS_PATH}>${t.termsLink}</a>
+  </p>`;
+}
+
+/**
+ * The upload's buttons, drop zone and progress, which the client script drives (client/upload.ts). With a draft it
+ * uploads into that draft; with a Publisher it starts a registration with the first files chosen.
+ */
+export function uploadControls(
+  t: PageText,
+  target: { draftId: string } | { publisherId: string; termsVersion: string; compilationId?: string },
+) {
+  return html`<p class="text-muted-foreground text-sm">${t.uploadLead}</p>
+    <div
+      class="grid gap-3"
+      data-upload
+      data-draft-id=${'draftId' in target ? target.draftId : nothing}
+      data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
+      data-terms-version=${'termsVersion' in target ? target.termsVersion : nothing}
+      data-compilation-id=${'compilationId' in target && target.compilationId !== undefined ? target.compilationId : nothing}
+    >
+      <div class="flex flex-wrap gap-2">
+        <label class="btn" data-variant="outline"
+          >${t.chooseFiles} <input class="sr-only" type="file" multiple
+        /></label>
+        <label class="btn" data-variant="outline"
+          >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
+        /></label>
+      </div>
+      <div class="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm" data-drop-zone>
+        ${t.dropHere}
+      </div>
+      <div data-upload-status></div>
+    </div>`;
+}
+
 function uploadSection(t: PageText, input: DraftPageInput) {
   const completed = input.uploads.filter((upload) => upload.state === 'completed').length;
   const body = UPLOADABLE_STATES.has(input.draft.state)
-    ? html`<p class="text-muted-foreground text-sm">${t.uploadLead}</p>
-        <div class="grid gap-3" data-upload data-draft-id=${input.draft.id}>
-          <div class="flex flex-wrap gap-2">
-            <label class="btn" data-variant="outline"
-              >${t.chooseFiles} <input class="sr-only" type="file" multiple
-            /></label>
-            <label class="btn" data-variant="outline"
-              >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
-            /></label>
-          </div>
-          <div class="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm" data-drop-zone>
-            ${t.dropHere}
-          </div>
-          <div data-upload-status></div>
-        </div>`
+    ? uploadControls(t, { draftId: input.draft.id })
     : html`<p class="text-muted-foreground text-sm">${t.uploadLocked[uploadLockReason(input.draft.state)]}</p>`;
   const published = input.draft.state === 'PUBLISHED' || input.draft.state === 'YANKED';
   return section(
@@ -331,7 +359,7 @@ function jobProgressView(t: PageText, job: JobView) {
 function scanStatus(t: PageText, input: DraftPageInput) {
   if (input.job?.kind === 'prepare') return nothing;
   const job = currentJob(input, 'scan');
-  if (job === null) return html`<p class="text-sm">${t.noScan}</p>`;
+  if (job === null) return input.report === null ? html`<p class="text-sm">${t.noScan}</p>` : nothing;
   const lastError = (job.progress as { lastError?: string }).lastError;
   const cancel = html`<form method="post" action=${`/jobs/${job.id}/cancel`}>
     <button class="btn" data-variant="outline" data-size="sm" type="submit">${t.cancelScan}</button>
@@ -359,42 +387,72 @@ function scanStatus(t: PageText, input: DraftPageInput) {
   }
 }
 
-function reportBody(t: PageText, report: ScanReport) {
+/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`); a mode without one stays as it is. */
+export function keysLabel(mode: string): string {
+  const keys = /^\d+/.exec(mode)?.[0];
+  return keys === undefined ? mode : `${keys}KEY`;
+}
+
+const formatBPM = (bpm: number) => String(Math.round(bpm * 100) / 100);
+
+/** A chart's tempo: one number, or its slowest and fastest. */
+export function bpmLabel(chart: Pick<ScanChart, 'bpm' | 'stats'>): string {
+  const { stats } = chart;
+  if (stats === undefined || stats.bpmMin === stats.bpmMax) return formatBPM(stats?.bpmMin ?? chart.bpm);
+  return `${formatBPM(stats.bpmMin)}–${formatBPM(stats.bpmMax)}`;
+}
+
+/** Seconds as `m:ss`. */
+export function lengthLabel(seconds: number): string {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | undefined) {
   const { summary } = report;
   return html`<p class="text-sm">${t.summary(summary.files, summary.charts, summary.errors, summary.warnings)}</p>
     ${
       report.charts.length === 0
         ? nothing
-        : html`<h3 class="font-medium">${t.charts}</h3>
-            <div class="table-container">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>${t.chart}</th>
-                    <th>${t.title}</th>
-                    <th>${t.mode}</th>
-                    <th>${t.bpm}</th>
-                    <th>${t.encoding}</th>
-                    <th>MD5</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${report.charts.map(
-                    (chart) =>
-                      html`<tr>
-                        <td><code>${chart.path}</code></td>
-                        <td>
-                          ${chart.title}${chart.subtitle === undefined ? nothing : html` <small>${chart.subtitle}</small>`}
-                        </td>
-                        <td>${chart.mode}</td>
-                        <td>${chart.bpm}</td>
-                        <td>${chart.encoding}</td>
-                        <td><code class="text-xs">${chart.md5}</code></td>
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>
-            </div>`
+        : html`<div class="table-container">
+            <table class="table" data-chart-list>
+              <thead>
+                <tr>
+                  <th>${t.title}</th>
+                  <th>${t.keys}</th>
+                  <th>${t.bpm}</th>
+                  <th>${t.notes}</th>
+                  <th>${t.length}</th>
+                  <th>MD5</th>
+                  <th>${t.scoreboard}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${report.charts.map(
+                  (chart) =>
+                    html`<tr>
+                      <td title=${chart.path}>
+                        ${chart.title}${chart.subtitle === undefined ? nothing : html` <small>${chart.subtitle}</small>`}
+                      </td>
+                      <td>${keysLabel(chart.mode)}</td>
+                      <td>${bpmLabel(chart)}</td>
+                      <td>${chart.stats === undefined ? '—' : chart.stats.notes}</td>
+                      <td>${chart.stats === undefined ? '—' : lengthLabel(chart.stats.durationSeconds)}</td>
+                      <td><code class="text-xs">${chart.md5}</code></td>
+                      <td>
+                        ${
+                          scoreboardOrigin === undefined
+                            ? nothing
+                            : html`<a href=${`${scoreboardOrigin}charts/${chart.chartFingerprint}`}
+                                >${t.openScoreboard}</a
+                              >`
+                        }
+                      </td>
+                    </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
     }
     <h3 class="font-medium">${t.issues}</h3>
     ${
@@ -427,10 +485,6 @@ function fieldLabels(t: PageText): Record<string, string> {
     genre: t.genre,
     role: t.role,
     sourceURL: t.sourceURL,
-    licenseExpression: t.licenseExpression,
-    licenseURL: t.licenseURL,
-    attribution: t.attribution,
-    agree: t.formError.agree,
   };
 }
 
@@ -506,12 +560,7 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView, form: Draf
   const rights = draft.config.rights;
   const role = form === undefined ? (declaration?.role ?? 'author') : form.values.role;
   const used = (use: RightsUse) => (form === undefined ? (rights?.[use] ?? false) : form.uses.includes(use));
-  const saved = {
-    sourceURL: declaration?.sourceURL ?? '',
-    licenseExpression: rights?.licenseExpression ?? '',
-    licenseURL: rights?.licenseURL ?? '',
-    attribution: rights?.attribution ?? '',
-  };
+  const saved = { sourceURL: declaration?.sourceURL ?? '' };
   const value = (name: keyof typeof saved) => (form === undefined ? saved[name] : (form.values[name] ?? ''));
   const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
   return section(
@@ -572,35 +621,7 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView, form: Draf
                 value=${value('sourceURL')}
                 aria-invalid=${invalid('sourceURL')}
             /></label>
-            <label class="grid gap-1 text-sm"
-              >${t.licenseExpression}
-              <input
-                class="input"
-                name="licenseExpression"
-                maxlength="256"
-                value=${value('licenseExpression')}
-                aria-invalid=${invalid('licenseExpression')}
-            /></label>
-            <label class="grid gap-1 text-sm"
-              >${t.licenseURL}
-              <input
-                class="input"
-                type="url"
-                name="licenseURL"
-                maxlength="2048"
-                value=${value('licenseURL')}
-                aria-invalid=${invalid('licenseURL')}
-            /></label>
-            <label class="grid gap-1 text-sm"
-              >${t.attribution}
-              <textarea class="textarea" name="attribution" maxlength="16384" aria-invalid=${invalid('attribution')}>
-${value('attribution')}</textarea>
-            </label>
-            <label class="flex items-center gap-2 text-sm"
-              ><input class="input" type="checkbox" name="agree" value="1" required /> ${t.agree(
-                draft.rights.termsVersion,
-              )}</label
-            >
+            ${termsNote(t, t.termsSaveNote)}
             <div><button class="btn" type="submit">${t.declare}</button></div>`,
         )}
       </form>`,
@@ -673,7 +694,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
     'prepare',
     t.prepare.heading,
     html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
-      ${prepareStatus(t, input)} ${ready} ${draft.state === 'PREPARING' ? nothing : start}`,
+      ${ready} ${draft.state === 'PREPARING' ? nothing : start}`,
   );
 }
 
@@ -756,7 +777,10 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
           >${t.publish.visibility}
           <select class="select" name="visibility">
             ${(['public', 'unlisted', 'private'] as const).map(
-              (visibility) => html`<option value=${visibility}>${t.publish.visibilities[visibility]}</option>`,
+              (visibility) =>
+                html`<option value=${visibility} ?selected=${visibility === 'private'}>
+                  ${t.publish.visibilities[visibility]}
+                </option>`,
             )}
           </select></label
         >
@@ -765,11 +789,76 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
   );
 }
 
+type StepState = 'done' | 'current' | 'waiting' | 'failed';
+
+/** Where a draft is on its way from the upload to a release that can be tried, one state per step. */
+export function progressSteps(state: DraftState): Record<'upload' | 'scan' | 'prepare' | 'ready', StepState> {
+  const at = (
+    {
+      DRAFT: 0,
+      UPLOADING: 0,
+      UPLOADED: 1,
+      SCANNING: 1,
+      NEEDS_FIX: 1,
+      SCANNED: 2,
+      PREPARING: 2,
+      READY: 3,
+      PUBLISHED: 4,
+      YANKED: 4,
+    } as Partial<Record<DraftState, number>>
+  )[state];
+  // A failed or cancelled job leaves the draft at the step its page offers to run again; the status says which.
+  const stopped = state === 'NEEDS_FIX' || state === 'FAILED' || state === 'CANCELLED';
+  const step = (index: number): StepState =>
+    at === undefined ? 'waiting' : index < at ? 'done' : index > at ? 'waiting' : stopped ? 'failed' : 'current';
+  return { upload: step(0), scan: step(1), prepare: step(2), ready: step(3) };
+}
+
+const STEP_MARK: Record<StepState, string> = { done: '✓', current: '●', waiting: '○', failed: '!' };
+
+/**
+ * The draft's progress in one place: the steps from the upload to a release that can be tried, and the scan's or the
+ * preparation's own progress while it runs in the background.
+ */
+function progressSection(t: PageText, input: DraftPageInput) {
+  const { draft } = input;
+  const steps = progressSteps(draft.state);
+  const names = ['upload', 'scan', 'prepare', 'ready'] as const;
+  return section(
+    'progress',
+    t.progress.heading,
+    html`<ol class="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-progress-steps>
+        ${names.map(
+          (name) =>
+            html`<li
+              class=${steps[name] === 'waiting' ? 'text-muted-foreground' : steps[name] === 'failed' ? 'text-destructive' : 'font-medium'}
+              data-step=${name}
+              data-step-state=${steps[name]}
+              aria-current=${steps[name] === 'current' ? 'step' : nothing}
+            >
+              <span aria-hidden="true">${STEP_MARK[steps[name]]}</span> ${t.progress.steps[name]}
+              <span class="sr-only">(${t.progress.stepState[steps[name]]})</span>
+            </li>`,
+        )}
+      </ol>
+      ${scanStatus(t, input)} ${prepareStatus(t, input)}
+      ${
+        draft.state === 'READY'
+          ? html`<p class="text-sm" role="status">${t.progress.ready}</p>`
+          : draft.state === 'PUBLISHED'
+            ? html`<p class="text-sm" role="status">${t.progress.published}</p>`
+            : nothing
+      }`,
+  );
+}
+
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult {
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
+  // Until the files scanned clean the upload is what the author is here for; afterwards it moves below the rest.
+  const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
   return html`<div class="grid gap-2">
       <p class="text-sm"><a href=${REGISTRATIONS_PATH}>← ${t.back}</a></p>
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
@@ -797,11 +886,12 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
             </p>`
       }
     </div>
-    ${uploadSection(t, input)}
-    ${section('scan', t.scan, html`${scanStatus(t, input)} ${report === null ? nothing : reportBody(t, report)}`)}
+    ${progressSection(t, input)} ${early ? uploadSection(t, input) : nothing} ${prepareSection(t, input)}
+    ${publishSection(t, locale, input)}
     ${informationSection(t, draft, input.form?.section === 'information' ? input.form : undefined)}
+    ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
     ${rightsSection(t, locale, draft, input.form?.section === 'rights' ? input.form : undefined)}
-    ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${deleteSection(t, draft)}`;
+    ${early ? nothing : uploadSection(t, input)} ${deleteSection(t, draft)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

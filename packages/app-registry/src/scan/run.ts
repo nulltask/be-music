@@ -9,7 +9,10 @@ import {
   type JobRunner,
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
+import type { DraftConfig } from '../drafts/drafts.ts';
+import { queuePrepareAfterScan } from '../prepare/auto.ts';
 import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
+import { fillTrackInformation, inferTrackInformation } from './infer.ts';
 
 /** The R2 key of a scan job's report. */
 export const scanReportKey = (draftId: string, generation: number, jobId: string) =>
@@ -67,7 +70,9 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
 
 /**
  * Runs one claimed scan. The result lands in one batch whose draft update is guarded by the generation and the job
- * still running, so a cancelled or superseded job never moves the draft.
+ * still running, so a cancelled or superseded job never moves the draft. The same update fills in the track
+ * information the author left empty with what the charts agree on (the settings cannot change while the draft is
+ * SCANNING, so nothing of theirs is overwritten), and a draft that scanned clean goes on to its preparation.
  */
 export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<JobOutcome> {
   const { DB } = runner.env;
@@ -87,16 +92,33 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   });
   const finished = runner.now();
   const nextState = report.summary.errors > 0 ? 'NEEDS_FIX' : 'SCANNED';
+  const draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
+    .bind(job.draft_id)
+    .first<{ config_json: string; publisher_id: string }>();
+  if (draft === null) return 'superseded';
+  const saved = JSON.parse(draft.config_json) as DraftConfig;
+  const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
+  const config: DraftConfig = track === undefined ? saved : { ...saved, track };
   await DB.batch([
     DB.prepare(
       `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
        where id = ?1 and state = 'running' and attempts = ?5`,
     ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
     DB.prepare(
-      `update drafts set state = ?3, updated_at = ?4
+      `update drafts set state = ?3, config_json = ?5, updated_at = ?4
        where id = ?1 and generation = ?2 and state = 'SCANNING' and changes() > 0`,
-    ).bind(job.draft_id, job.generation, nextState, finished),
-    systemAudit(runner, job, 'draft.scan.finish', { generation: job.generation, state: nextState, ...report.summary }),
+    ).bind(job.draft_id, job.generation, nextState, finished, JSON.stringify(config)),
+    systemAudit(runner, job, 'draft.scan.finish', {
+      generation: job.generation,
+      state: nextState,
+      ...report.summary,
+      ...(track === undefined ? {} : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
+    }),
   ]);
+  if (nextState === 'SCANNED') {
+    const prepareId = await queuePrepareAfterScan(runner, job, draft.publisher_id, config);
+    // Started now where the runner can; a start that fails leaves the job queued for the sweep.
+    if (prepareId !== undefined) await runner.startJob?.(prepareId).catch(() => undefined);
+  }
   return 'succeeded';
 }
