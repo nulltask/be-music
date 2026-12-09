@@ -144,7 +144,9 @@ describe('author pages', () => {
     expect(await renewed.text()).toContain('ログインし直しました');
     const list = await registry.request('/', { as: 'page-frame' });
     expect(list.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    expect(list.headers.get('content-security-policy')).toContain("frame-src 'self' https://be-music.app;");
+    expect(list.headers.get('content-security-policy')).toContain(
+      "frame-src 'self' https://be-music.app https://play.be-music.app;",
+    );
   });
 
   test('give every signed-in page the client script that keeps its forms signed in, and none to a visitor', async () => {

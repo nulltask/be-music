@@ -3,7 +3,7 @@ import { metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { listHref } from './browse-pages.ts';
+import { embedCode, listHref } from './browse-pages.ts';
 import { sectionOf } from './layout.ts';
 
 let env: Env;
@@ -59,6 +59,15 @@ describe('listHref', () => {
     expect(listHref('/tracks', ' a b ')).toBe('/tracks?q=a+b');
     expect(listHref('/tracks', 'a&b', '12.x')).toBe('/tracks?q=a%26b&cursor=12.x');
     expect(listHref('/artists', undefined, null)).toBe('/artists');
+  });
+});
+
+describe('embedCode', () => {
+  test('escapes the source and the title into an iframe that may play sound and go full screen', () => {
+    expect(embedCode('https://play.be-music.app/embed/?release=a&mode=play', 'A "B" <C>')).toBe(
+      '<iframe src="https://play.be-music.app/embed/?release=a&amp;mode=play" title="A &quot;B&quot; &lt;C&gt;" ' +
+        'width="854" height="480" allow="autoplay; fullscreen" allowfullscreen></iframe>',
+    );
   });
 });
 
@@ -156,6 +165,12 @@ describe('public pages', () => {
     expect(track).toMatch(/MD5 [0-9a-f]{32}/);
     expect(track).toContain(`library/add?type=track&amp;id=${alpha.trackId}`);
     expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
+    // The newest Release plays in Be-Music Play's embed on the page, and the page offers the code that embeds it.
+    const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
+    expect(track).toMatch(new RegExp(`<iframe[^>]*src="${embed.replace(/[.?]/g, '\\$&')}"`));
+    expect(track).toContain(`&lt;iframe src=&quot;${embed}&quot;`);
+    const trackPage = await registry.request(alphaPath);
+    expect(trackPage.headers.get('content-security-policy')).toMatch(/frame-src [^;]*https:\/\/play\.be-music\.app/);
     expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
 
     // Once the Account follows them, the pages say so; nobody else sees that.

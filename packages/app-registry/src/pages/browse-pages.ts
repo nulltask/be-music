@@ -387,6 +387,38 @@ export interface TrackPageInput {
   catalogURL: string;
   /** The link that tries each Release, by its ID. */
   tryURLs: ReadonlyMap<string, string>;
+  /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
+  embedURL?: string;
+}
+
+/** The iframe that embeds `src`, as the track page offers it to other sites. */
+export function embedCode(src: string, title: string): string {
+  const escaped = (text: string) =>
+    text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return `<iframe src="${escaped(src)}" title="${escaped(title)}" width="854" height="480" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+}
+
+/** The embedded preview of a track's newest Release, with the code that embeds it elsewhere. */
+function embedPreview(t: BrowseText, title: string, src: string): TemplateResult {
+  return html`<section class="grid gap-2" aria-labelledby="preview-heading">
+    <h2 class="text-lg font-semibold" id="preview-heading">${t.preview}</h2>
+    <div class="aspect-video w-full overflow-hidden rounded-lg border bg-black">
+      <iframe
+        class="block size-full"
+        src=${src}
+        title=${t.previewTitle(title)}
+        allow="autoplay; fullscreen"
+        allowfullscreen
+        loading="lazy"
+      ></iframe>
+    </div>
+    <details class="text-sm">
+      <summary class="cursor-pointer">${t.embedCode}</summary>
+      <p class="text-muted-foreground my-2">${t.embedLead}</p>
+      <textarea class="textarea font-mono text-xs" readonly rows="3" aria-label=${t.embedCode}>
+${embedCode(src, t.previewTitle(title))}</textarea>
+    </details>
+  </section>`;
 }
 
 /**
@@ -418,6 +450,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
       </p>
       <p class="text-muted-foreground text-sm">${t.tryLead} ${shared.followLead}</p>
     </div>
+    ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
     ${track.releases.map(
       (release, index) =>
         html`<section class="grid gap-2" aria-labelledby=${`release-${index}-heading`}>

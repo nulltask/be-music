@@ -502,6 +502,7 @@ Be-Music Playは、プレイがバンドルのsliceを初めて読むときに�
 
 ```text
 https://registry.be-music.app/v1/distributions/{distributionId}/releases/{revision}/manifest
+https://registry.be-music.app/v1/releases/{releaseId}/manifest
 https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/files/{sha256}
 https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
 ```
@@ -825,6 +826,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v1/me/summary`                                                                                                  | Dashboard の要約（glance）向けの、サインイン中のアカウントの集計                                                                                                                 |
 | GET            | `/v1/distributions/:distributionId`                                                                               | 最新公開版・公開履歴                                                                                                                                                             |
 | GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                                   | 不変のnative manifest                                                                                                                                                            |
+| GET            | `/v1/releases/:releaseId/manifest`                                                                                | Release IDだけで同じmanifestを返す（リンクとBe-Music Playの埋め込み用）                                                                                                          |
 | GET            | `/v1/charts/resolve?fingerprint=...`                                                                              | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）                                                                                                            |
 | GET            | `/v1/charts/resolve?sha256=...`                                                                                   | 譜面原本ハッシュから配信候補を検索                                                                                                                                               |
 | GET            | `/v1/charts/resolve?md5=...`                                                                                      | LR2等との互換検索                                                                                                                                                                |
