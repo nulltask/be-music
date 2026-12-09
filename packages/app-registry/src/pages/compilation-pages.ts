@@ -6,6 +6,7 @@ import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { MyPublishers } from '../publishers/organizations.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
+import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -231,6 +232,21 @@ function uploadsSection(t: CompilationText, input: CompilationEditInput) {
 }
 
 /** Editing a Compilation: its details, ordered entries, and publishing or taking it down (section 3.4). */
+/**
+ * The draft's entries played in Be-Music Play's embed. The frame loads `/compilations/:id/preview-embed`, which hands
+ * out a fresh preview link each time, so a page left open never frames one that has expired.
+ */
+function previewSection(t: CompilationText, input: CompilationEditInput) {
+  const { compilation, draft } = input;
+  if (draft.entries.length === 0) return nothing;
+  return card(
+    'preview',
+    t.preview,
+    html`<p class="text-muted-foreground text-sm">${t.previewLead}</p>
+      ${playEmbedFrame(`/compilations/${compilation.id}/preview-embed`, t.previewTitle(draft.title))}`,
+  );
+}
+
 export function compilationEditBody(locale: Locale, input: CompilationEditInput): TemplateResult {
   const t = compilationText(locale);
   const { compilation, draft } = input;
@@ -271,7 +287,7 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
         <p><button class="btn" type="submit">${t.save}</button></p>
       </form>`,
     )}
-    ${entriesSection(t, input)} ${uploadsSection(t, input)}
+    ${entriesSection(t, input)} ${previewSection(t, input)} ${uploadsSection(t, input)}
     ${card(
       'publish',
       t.publish,

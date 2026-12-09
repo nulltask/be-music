@@ -26,6 +26,10 @@ const TEXT = {
     entriesLead:
       'Entries keep the release they name: a newer release of the same track does not replace one. Another publisher’s release needs its distributor’s permission.',
     noEntries: 'No entries yet.',
+    preview: 'Preview',
+    previewLead:
+      'Plays the entries as they are now in Be-Music Play, before you publish. Each time the page opens, it makes a link that works for an hour; anyone who has the link can open it.',
+    previewTitle: (title: string) => `${title} — Be-Music Play preview of the draft`,
     position: '#',
     release: 'Release',
     charts: (count: number | null) => (count === null ? 'All charts' : `${count} selected`),
@@ -106,6 +110,10 @@ const TEXT = {
     entriesLead:
       'エントリーは指定した release のままです。同じ曲の新しい release が出ても差し替わりません。ほかの Publisher の release には、配布者の許可が必要です。',
     noEntries: 'エントリーはまだありません。',
+    preview: 'プレビュー',
+    previewLead:
+      '公開する前に、いまのエントリーを Be-Music Play で再生します。ページを開くたびに 1 時間有効なリンクを作り、リンクを知っていれば誰でも開けます。',
+    previewTitle: (title: string) => `${title} — 下書きの Be-Music Play でのプレビュー`,
     position: '#',
     release: 'release',
     charts: (count: number | null) => (count === null ? 'すべての譜面' : `${count} 譜面を選択`),

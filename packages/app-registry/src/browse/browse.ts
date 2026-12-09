@@ -47,6 +47,13 @@ export function embedReleaseURL(c: AppContext, manifestURL: string): string {
   return `${play}embed/?release=${encodeURIComponent(manifest)}`;
 }
 
+/** Be-Music Play's embed listing every entry of the catalog at `catalogURL`, as a Compilation's page frames it. */
+export function embedCatalogURL(c: AppContext, catalogURL: string): string {
+  const play = serviceOrigins(new URL(c.req.url).hostname).play;
+  const catalog = new URL(catalogURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin).href;
+  return `${play}embed/?catalog=${encodeURIComponent(catalog)}`;
+}
+
 /** Where others reach a published Release, as its draft page offers them. */
 export interface ReleaseShareLinks {
   /** The public track page: only a public Release is listed there. */
