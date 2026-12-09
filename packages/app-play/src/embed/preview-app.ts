@@ -1,7 +1,8 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
 // The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release, or every release of a
 // `?catalog=` / `?compilation=` Registry catalog), lists its charts when it has several, and plays the one
-// picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared. `?course=` selects an LR2 / beatoraja course file;
+// picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared
+// (before or during the play). `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart
 // (`findEmbedChart`) plays it on its own, as a track of one chart does. A play ends back on the list, or — for a chart played on its own — on a
 // replay button. Nothing is recorded.
@@ -42,6 +43,7 @@ import { findEmbedChart } from './chart-match.ts';
 import { createPreviewSkin, type PreviewChrome, type PreviewChromeState } from './preview-skin.ts';
 import {
   embedModeOfAutoPlay,
+  embedResumeSeconds,
   embedStageTapPauses,
   embedWaitsToDownload,
   type EmbedArchive,
@@ -93,7 +95,10 @@ export class PreviewApp {
   private orderedCharts: readonly LibraryChart[] | undefined;
   private scene: PlayScene | undefined;
   /** The chart the scene plays, and whether it has started (its play button was pressed, or it was picked). */
-  private current: { chart: LibraryChart; started: boolean } | undefined;
+  /** The play shown, with what `prepare` made it from, so the AUTO checkbox can make it again in the other mode. */
+  private current:
+    | { chart: LibraryChart; started: boolean; button: 'play' | 'replay' | undefined; overrides: PrepareOverrides }
+    | undefined;
   /** The chart played on its own (`?chart=`, or a track of one chart): its play ends on a replay button. */
   private single: LibraryChart | undefined;
   private courses: readonly LibraryCourse[] | undefined;
@@ -304,13 +309,17 @@ export class PreviewApp {
   private async prepare(
     chart: LibraryChart,
     button: 'play' | 'replay' | undefined,
-    overrides: { source?: BrowserAssetSource; course?: PlaySceneCourse; settings?: PlaySceneSettings } = {},
+    overrides: PrepareOverrides = {},
   ): Promise<void> {
     await this.closeScene();
     const scene = createPlayScene(
       {
         family: 'built-in',
-        skin: createPreviewSkin(this.chrome, { stageTapPauses: embedStageTapPauses(this.mode) }),
+        skin: createPreviewSkin(this.chrome, {
+          stageTapPauses: embedStageTapPauses(this.mode),
+          autoPlay: this.mode === 'preview',
+          onAutoPlayChange: (autoPlay) => void this.tryPlay(() => this.switchAutoPlay(scene, autoPlay)),
+        }),
       },
       {
         chart,
@@ -327,7 +336,7 @@ export class PreviewApp {
       },
     );
     this.scene = scene;
-    this.current = { chart, started: false };
+    this.current = { chart, started: false, button, overrides };
     await this.host.setScene(scene);
     let start: HTMLElement | undefined;
     if (button !== undefined) {
@@ -344,6 +353,29 @@ export class PreviewApp {
     await scene.prepare();
     if (this.scene !== scene) return;
     if (start !== undefined) Object.assign(start, { disabled: false });
+  }
+
+  /**
+   * The AUTO checkbox changed during the play: the same chart is made again in the other mode. Turned on, AUTO goes on
+   * from the second the viewer had reached; turned off, the viewer plays from the top, so the play covers the chart.
+   */
+  private async switchAutoPlay(scene: PlayScene, autoPlay: boolean): Promise<void> {
+    const current = this.current;
+    const mode = embedModeOfAutoPlay(autoPlay);
+    if (this.scene !== scene || current === undefined || mode === this.mode) return;
+    const resumeSeconds = embedResumeSeconds(autoPlay, current.started, scene.controller.getSnapshot()?.seconds);
+    this.mode = mode;
+    await this.prepare(current.chart, current.started ? undefined : current.button, current.overrides);
+    if (!current.started) return;
+    this.begin();
+    const next = this.scene;
+    if (next === undefined || resumeSeconds === undefined) return;
+    // The play takes a seek once its intro is over.
+    const unsubscribe = next.controller.subscribe(() => {
+      if (this.scene === next && next.controller.getSnapshot()?.seekable !== true) return;
+      unsubscribe();
+      if (this.scene === next) void next.seek(resumeSeconds);
+    });
   }
 
   /** Prepares a course from its first stage; its Replay button also starts from the first stage. */
@@ -508,6 +540,8 @@ export class PreviewApp {
     return this.mode === 'play' && current?.started === true;
   }
 }
+
+type PrepareOverrides = { source?: BrowserAssetSource; course?: PlaySceneCourse; settings?: PlaySceneSettings };
 
 /** The page's volume, mute and full-screen state, shared with the preview HUD. */
 class PreviewChromeController implements PreviewChrome {
