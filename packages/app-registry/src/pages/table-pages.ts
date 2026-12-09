@@ -1,8 +1,10 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import type { ChartLinks } from '../browse/chart-links.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
+import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
@@ -264,6 +266,8 @@ export function tablePublicBody(
     entries: readonly Omit<StoredTableEntry, 'releaseId'>[];
     /** `https://play…/library/add?type=table&id=…` (section 3.7). */
     followURL: string;
+    /** The charts the Registry hosts, for the readers' page: their tracks' pages and a way to try them. */
+    chartLinks?: ChartLinks;
   },
 ): TemplateResult {
   const t = tableText(locale);
@@ -272,7 +276,10 @@ export function tablePublicBody(
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.tables} · ${t.revision(table.currentRevision!.revision)}</p>
       <h1 class="text-2xl font-semibold tracking-tight">${table.symbol} ${table.name}</h1>
-      <p class="text-muted-foreground text-sm">${table.owner.name} · ${t.charts(input.entries.length)}</p>
+      <p class="text-muted-foreground text-sm">
+        ${input.chartLinks === undefined ? table.owner.name : publisherAnchor(table.owner)} ·
+        ${t.charts(input.entries.length)}
+      </p>
       <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
       <p class="text-muted-foreground text-sm">${t.addLead}</p>
       <p><a class="btn no-underline" href=${input.followURL}>${compilationText(locale).follow}</a></p>
@@ -291,20 +298,22 @@ export function tablePublicBody(
               </tr>
             </thead>
             <tbody>
-              ${charts.map(
-                (entry) =>
-                  html`<tr>
-                    <td>
-                      ${entry.title ?? entry.md5}
-                      ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
-                    </td>
-                    <td>${entry.artist ?? ''}</td>
-                    <td class="flex flex-wrap gap-2 text-sm">
-                      ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
-                      ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                    </td>
-                  </tr>`,
-              )}
+              ${charts.map((entry) => {
+                const link = input.chartLinks?.of(entry);
+                const title = entry.title ?? link?.trackTitle ?? entry.md5;
+                return html`<tr>
+                  <td>
+                    ${link === undefined ? title : html`<a href=${link.href}>${title}</a>`}
+                    ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
+                  </td>
+                  <td>${entry.artist ?? ''}</td>
+                  <td class="flex flex-wrap gap-2 text-sm">
+                    ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
+                    ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
+                    ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
+                  </td>
+                </tr>`;
+              })}
             </tbody>
           </table>
         </div>

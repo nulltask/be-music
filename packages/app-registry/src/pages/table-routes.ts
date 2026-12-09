@@ -3,7 +3,8 @@ import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { parseTableTSV } from '../tables/format.ts';
-import { mountTableDelivery } from '../tables/serve.ts';
+import { listedChartLinks } from '../browse/chart-links.ts';
+import { mountTableDelivery, servedTablePage } from '../tables/serve.ts';
 import {
   createTable,
   listMyTables,
@@ -19,10 +20,10 @@ import {
   yankTable,
 } from '../tables/tables.ts';
 import { tableListBody } from './browse-pages.ts';
-import { listState, parseList, visitor } from './browse-routes.ts';
+import { followURL, listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
-import { tableEditBody, tablesBody, type TableEditInput } from './table-pages.ts';
+import { tableEditBody, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
 import {
   authorOrSignIn,
@@ -34,6 +35,7 @@ import {
   parse,
   seeOther,
   text,
+  UUID,
 } from './page-kit.ts';
 
 async function editPage(
@@ -81,7 +83,29 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
   // A table itself is served at `/tables/{slug}/`, the URL players and beatoraja add, so the list has a path of its
   // own; the author pages' earlier list leads there.
   pages.get('/tables', (c) => seeOther(c, `${REGISTRATIONS_PATH}/tables`));
-  pages.get('/difficulty-tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
+  // A table's page for readers: its charts by level, with the tracks the Registry hosts linked and ready to try.
+  // `/tables/{slug}/` stays the URL players add, the same for everyone.
+  pages.get('/difficulty-tables/:slug{[a-z0-9-]+}', async (c) => {
+    const actor = await visitor(c);
+    const slug = c.req.param('slug');
+    const served = await servedTablePage(c, slug).catch(async (error: unknown) => {
+      // The table's ID leads to its page too.
+      if (!UUID.test(slug)) throw error;
+      return (await loadTable(c, actor, slug)).slug;
+    });
+    if (typeof served === 'string') return c.redirect(`/difficulty-tables/${served}`, 302);
+    const frame = await frameFor(c, actor);
+    return page(
+      c,
+      frame,
+      served.table.name,
+      tablePublicBody(frame.locale, {
+        ...served,
+        followURL: followURL(c, 'table', served.table.id),
+        chartLinks: await listedChartLinks(c, served.entries),
+      }),
+    );
+  });
 
   pages.get('/difficulty-tables', async (c) => {
     const frame = await frameFor(c, await visitor(c));

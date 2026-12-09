@@ -98,13 +98,27 @@ describe('Difficulty table pages', () => {
     expect(table).toContain('Outside');
     expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
 
-    // Published, anyone finds it in the list, by part of its name; its slug under the list leads to the table's URL.
+    // Published, anyone finds it in the list, by part of its name, which leads to the table's page for readers.
     const listed = await (await registry.request('/difficulty-tables?q=page%20tab')).text();
-    expect(listed).toContain('href="/tables/page-table/"');
+    expect(listed).toContain('href="/difficulty-tables/page-table"');
     expect(listed).not.toContain(`href="/tables/${id}/edit"`);
     expect(await (await registry.request('/difficulty-tables?q=nothing-like-it')).text()).not.toContain('page-table');
-    const bySlug = await registry.request('/difficulty-tables/page-table', { redirect: 'manual' });
-    expect([bySlug.status, bySlug.headers.get('location')]).toEqual([301, '/tables/page-table/']);
+    // The readers' page: the same charts, with the track the Registry hosts linked and ready to try, and the URL
+    // players add. It is a page of the Registry, not the table itself.
+    const detail = await registry.request('/difficulty-tables/page-table');
+    expect(detail.status).toBe(200);
+    const reader = await detail.text();
+    expect(reader).not.toContain('<meta name="bmstable"');
+    expect(reader).toContain('/tables/page-table/</code>');
+    expect(reader).toContain('Outside');
+    expect(reader).toMatch(/<a href="\/tracks\/[0-9a-f-]+">Song<\/a>/);
+    expect(reader).toMatch(/href="https:\/\/play[^"]*release=[^"]*"\s+data-try/);
+    expect(reader).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
+    expect(reader).toMatch(/<a href="\/artists\/[^"]+">/);
+    // The table's ID leads there too; anything else is not found.
+    const byId = await registry.request(`/difficulty-tables/${id}`, { redirect: 'manual' });
+    expect([byId.status, byId.headers.get('location')]).toEqual([302, '/difficulty-tables/page-table']);
+    expect((await registry.request('/difficulty-tables/no-such-table')).status).toBe(404);
   });
 
   test('add entries from chart files the Registry does not host, at one level', async () => {
