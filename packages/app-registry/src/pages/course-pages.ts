@@ -6,6 +6,7 @@ import { stageLines, trophyLines } from '../courses/form.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
+import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -261,7 +262,7 @@ export function coursePublicBody(
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
-      <h1 class="text-2xl font-semibold tracking-tight">${course.name}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('course', course.name)}</h1>
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner)}</p>
       <p class="flex flex-wrap items-center gap-3">
         <a class="btn no-underline" href=${input.followURL}>${shared.follow}</a>
@@ -297,7 +298,7 @@ export function coursePublicBody(
             return html`<tr>
               <td>${index + 1}</td>
               <td>
-                ${link === undefined ? title : html`<a href=${link.href}>${title}</a>`}${
+                ${link === undefined ? title : entityLink('track', link.href, title)}${
                   stage.artist === undefined ? nothing : html` — ${stage.artist}`
                 }
               </td>

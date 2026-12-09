@@ -19,6 +19,7 @@ import {
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { entityLabel, type EntityKind } from './entity-icon.ts';
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
@@ -70,6 +71,15 @@ export const SECTIONS = [
 
 export type Section = (typeof SECTIONS)[number][0];
 
+/** What each section lists, for the icon beside its link. */
+const SECTION_KINDS: Record<Section, EntityKind> = {
+  artists: 'artist',
+  tracks: 'track',
+  compilations: 'compilation',
+  courses: 'course',
+  tables: 'table',
+};
+
 /** The sections of the author pages' navigation, in order: what an Account registers, then its settings. */
 export const AUTHOR_SECTIONS = [
   ['tracks', REGISTRATIONS_PATH],
@@ -119,7 +129,8 @@ export function contextSwitcher(locale: Locale, context: PublisherContext | unde
     label: t.context.switch,
     width: 'w-64',
     trigger: html`<span class="text-muted-foreground">${t.context.label}</span>
-      <span class="font-medium">${context.current.displayName}</span> <span aria-hidden="true">▾</span>`,
+      <span class="font-medium">${entityLabel(context.current.kind, context.current.displayName)}</span>
+      <span aria-hidden="true">▾</span>`,
     content: html`<form class="grid" method="post" action="/context">
       <input type="hidden" name="returnTo" value=${returnTo} />
       ${context.options.map((publisher) => {
@@ -133,7 +144,7 @@ export function contextSwitcher(locale: Locale, context: PublisherContext | unde
         >
           <span class=${current ? '' : 'invisible'} aria-hidden="true">✓</span>
           <span class="grid min-w-0">
-            <span class="truncate">${publisher.displayName}</span>
+            <span class="truncate">${entityLabel(publisher.kind, publisher.displayName)}</span>
             <span class="text-muted-foreground text-xs"
               >${t.context.kinds[publisher.kind]}${publisher.role === undefined ? '' : ` · ${t.roles[publisher.role]}`}</span
             >
@@ -209,7 +220,7 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
                         class=${navLinkClass(name === section)}
                         href=${href}
                         aria-current=${name === section ? 'page' : nothing}
-                        >${nav[name]}</a
+                        >${entityLabel(SECTION_KINDS[name], nav[name])}</a
                       >`,
                   )}
                 </nav>
@@ -235,7 +246,7 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
                               class=${navLinkClass(name === authorSection)}
                               href=${href}
                               aria-current=${name === authorSection ? 'page' : nothing}
-                              >${authorNav[name]}</a
+                              >${name === 'settings' ? authorNav[name] : entityLabel(SECTION_KINDS[name], authorNav[name])}</a
                             >`,
                         )}
                       </nav>
