@@ -3,6 +3,7 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath, trackPath, type TrackListing } from '../browse/browse.ts';
 import { browseText } from './browse-text.ts';
+import { entityLink } from './entity-icon.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
 import { pageText } from './text.ts';
 
@@ -48,11 +49,11 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
       <p class="text-muted-foreground max-w-prose">${t.lead}</p>
       <p class="flex flex-wrap gap-4 text-sm" aria-label=${t.explore}>
-        <a href="/artists">${b.nav.artists} →</a>
-        <a href="/tracks">${b.nav.tracks} →</a>
-        <a href="/compilations">${b.nav.compilations} →</a>
-        <a href="/courses">${b.nav.courses} →</a>
-        <a href="/difficulty-tables">${b.nav.tables} →</a>
+        ${entityLink('artist', '/artists', html`${b.nav.artists} →`)}
+        ${entityLink('track', '/tracks', html`${b.nav.tracks} →`)}
+        ${entityLink('compilation', '/compilations', html`${b.nav.compilations} →`)}
+        ${entityLink('course', '/courses', html`${b.nav.courses} →`)}
+        ${entityLink('table', '/difficulty-tables', html`${b.nav.tables} →`)}
       </p>
     </div>
     <section class="card" data-size="sm" aria-labelledby="new-tracks-heading">
@@ -65,10 +66,11 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
                 ${input.tracks.map(
                   (track) =>
                     html`<li class="flex flex-wrap items-baseline gap-x-2">
-                      <a href=${trackPath(track.publisher, track.id)}>${track.title}</a>
+                      ${entityLink('track', trackPath(track.publisher, track.id), track.title)}
                       <span class="text-muted-foreground">${track.artist}</span>
                       <span class="text-muted-foreground"
-                        >· <a href=${publisherPath(track.publisher)}>${track.publisher.name}</a></span
+                        >·
+                        ${entityLink(track.publisher.kind, publisherPath(track.publisher), track.publisher.name)}</span
                       >
                       <a class="ms-auto" href=${track.tryURL}>${b.try}</a>
                     </li>`,

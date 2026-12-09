@@ -15,6 +15,7 @@ import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH } from './layout.ts';
+import { entityLabel, entityLink } from './entity-icon.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -98,8 +99,8 @@ export function draftsBody(
                 ${input.drafts.map(
                   (draft) =>
                     html`<tr>
-                      <td><a href=${`/drafts/${draft.id}`}>${draft.title ?? t.untitled}</a></td>
-                      <td>${draft.publisher.displayName}</td>
+                      <td>${entityLink('track', `/drafts/${draft.id}`, draft.title ?? t.untitled)}</td>
+                      <td>${entityLabel(draft.publisher.kind, draft.publisher.displayName)}</td>
                       <td>${stateBadge(t, draft.state)}</td>
                       <td>${formatDate(draft.updatedAt, locale)}</td>
                     </tr>`,

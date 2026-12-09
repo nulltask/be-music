@@ -6,6 +6,7 @@ import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
+import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -275,7 +276,9 @@ export function tablePublicBody(
   const levels = orderedLevels(input.levelOrder, input.entries);
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.tables} · ${t.revision(table.currentRevision!.revision)}</p>
-      <h1 class="text-2xl font-semibold tracking-tight">${table.symbol} ${table.name}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">
+        ${entityLabel('table', html`${table.symbol} ${table.name}`)}
+      </h1>
       <p class="text-muted-foreground text-sm">
         ${input.chartLinks === undefined ? table.owner.name : publisherAnchor(table.owner)} ·
         ${t.charts(input.entries.length)}
@@ -303,7 +306,7 @@ export function tablePublicBody(
                 const title = entry.title ?? link?.trackTitle ?? entry.md5;
                 return html`<tr>
                   <td>
-                    ${link === undefined ? title : html`<a href=${link.href}>${title}</a>`}
+                    ${link === undefined ? title : entityLink('track', link.href, title)}
                     ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
                   </td>
                   <td>${entry.artist ?? ''}</td>
