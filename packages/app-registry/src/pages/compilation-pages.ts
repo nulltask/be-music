@@ -5,10 +5,13 @@ import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { termsNote, uploadControls } from './draft-pages.ts';
+import { entityLink } from './entity-icon.ts';
 import { contextPublisherField } from './layout.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
+import { pageText } from './text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
@@ -103,6 +106,9 @@ export interface CompilationEditInput {
   candidates: ReleaseSummary[];
   /** Registrations started from the Compilation and not yet published. */
   uploads: CompilationDraftSummary[];
+  locale: Locale;
+  /** The terms an upload from this page agrees to. */
+  termsVersion: string;
   /** The draft states, in the page's language. */
   draftStates: Record<CompilationDraftSummary['state'], string>;
   notice?: 'saved' | 'stale';
@@ -163,62 +169,69 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
               </table>
             </div>`
       }
-      <form class="flex flex-wrap items-end gap-2" method="post" action=${action}>
-        ${generation}<input type="hidden" name="op" value="add" />
-        ${
-          candidates.length === 0
-            ? nothing
-            : html`<label class="grid gap-1 text-sm"
-                >${t.addOwn}
-                <select class="select" name="ownReleaseId">
-                  <option value=""></option>
-                  ${candidates.map(
-                    (release) => html`<option value=${release.id}>${releaseLabel(release, release.id)}</option>`,
-                  )}
-                </select></label
-              >`
-        }
-        <label class="grid gap-1 text-sm"
-          >${t.addById} <input class="input" name="releaseId" maxlength="36" autocomplete="off"
-        /></label>
-        <button class="btn" type="submit">${t.add}</button>
-      </form>`,
+      <details class="grid gap-2 text-sm" data-add-registered>
+        <summary class="cursor-pointer underline">${t.addRegistered}</summary>
+        <p class="text-muted-foreground mt-2 text-sm">${t.addRegisteredLead}</p>
+        <form class="mt-2 flex flex-wrap items-end gap-2" method="post" action=${action}>
+          ${generation}<input type="hidden" name="op" value="add" />
+          ${
+            candidates.length === 0
+              ? nothing
+              : html`<label class="grid gap-1 text-sm"
+                  >${t.addOwn}
+                  <select class="select" name="ownReleaseId">
+                    <option value=""></option>
+                    ${candidates.map(
+                      (release) => html`<option value=${release.id}>${releaseLabel(release, release.id)}</option>`,
+                    )}
+                  </select></label
+                >`
+          }
+          <label class="grid gap-1 text-sm"
+            >${t.addById} <input class="input" name="releaseId" maxlength="36" autocomplete="off"
+          /></label>
+          <button class="btn" data-variant="outline" type="submit">${t.add}</button>
+        </form>
+      </details>`,
   );
 }
 
-/** Registering a BMS for the Compilation, and the registrations started from it (section 3.4). */
+/**
+ * The Compilation's main way to gain an entry: uploading a BMS, which starts a registration under the Compilation's
+ * owner, and the registrations started from it that are not published yet (section 3.4).
+ */
 function uploadsSection(t: CompilationText, input: CompilationEditInput) {
   const { compilation } = input;
+  const page = pageText(input.locale);
   return card(
     'uploads',
     t.uploads,
     html`<p class="text-muted-foreground text-sm">${t.uploadsLead}</p>
       ${
-        input.uploads.length === 0
-          ? html`<p class="text-sm">${t.noUploads}</p>`
-          : html`<ul class="grid gap-1 text-sm">
-              ${input.uploads.map(
-                (upload) =>
-                  html`<li class="flex flex-wrap items-center gap-2">
-                    <a href=${`/drafts/${upload.id}`}>${upload.title ?? t.untitled}</a>
-                    <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
-                  </li>`,
-              )}
-            </ul>`
-      }
-      ${
         compilation.state === 'yanked'
           ? nothing
-          : html`<form
-              class="flex flex-wrap items-end gap-2"
-              method="post"
-              action=${`/compilations/${compilation.id}/drafts`}
-            >
-              <label class="grid gap-1 text-sm"
-                >${t.trackTitle} <input class="input" name="title" maxlength="200" autocomplete="off"
-              /></label>
-              <button class="btn" type="submit">${t.startUpload}</button>
-            </form>`
+          : html`${uploadControls(page, {
+              publisherId: compilation.owner.id,
+              termsVersion: input.termsVersion,
+              compilationId: compilation.id,
+            })}
+            ${termsNote(page, page.termsNote)}`
+      }
+      ${
+        input.uploads.length === 0
+          ? nothing
+          : html`<div class="grid gap-1">
+              <h3 class="text-sm font-medium">${t.uploadsInProgress}</h3>
+              <ul class="grid gap-1 text-sm" data-compilation-uploads>
+                ${input.uploads.map(
+                  (upload) =>
+                    html`<li class="flex flex-wrap items-center gap-2">
+                      ${entityLink('track', `/drafts/${upload.id}`, upload.title ?? t.untitled)}
+                      <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
+                    </li>`,
+                )}
+              </ul>
+            </div>`
       }`,
   );
 }
@@ -258,6 +271,7 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
       </p>
       ${notice(t, input.notice)}
     </div>
+    ${uploadsSection(t, input)} ${entriesSection(t, input)} ${previewSection(t, input)}
     ${card(
       'details',
       t.details,
@@ -279,7 +293,6 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
         <p><button class="btn" type="submit">${t.save}</button></p>
       </form>`,
     )}
-    ${entriesSection(t, input)} ${previewSection(t, input)} ${uploadsSection(t, input)}
     ${card(
       'publish',
       t.publish,

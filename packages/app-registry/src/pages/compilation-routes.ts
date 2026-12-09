@@ -16,8 +16,8 @@ import { listMyCompilations, ownReleaseCandidates, releaseSummaries } from '../c
 import { grantCompilation, revokeCompilationGrant } from '../compilations/grants.ts';
 import { createCompilationPreview } from '../compilations/preview.ts';
 import type { CompilationEntryInput } from '../compilations/rules.ts';
-import { createDraft, draftConfigSchema } from '../drafts/drafts.ts';
 import { listCompilationDrafts } from '../drafts/list.ts';
+import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -167,13 +167,14 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
         releases,
         candidates,
         uploads,
+        locale: frame.locale,
+        termsVersion: termsVersionOf(c),
         draftStates: pageText(frame.locale).states,
         ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
       }),
     );
   });
 
-  // A registration under the Compilation's owner that joins the Compilation once published.
   // The edit page's frame of Be-Music Play's embed: a fresh preview link each time the frame loads, as the draft page's
   // does. Signed out, the frame answers 404 rather than framing Accounts.
   pages.get('/compilations/:id/preview-embed', async (c) => {
@@ -182,18 +183,6 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     const preview = await createCompilationPreview(c, actor, idParam(c));
     c.header('cache-control', 'private, no-store');
     return c.redirect(preview.embedURL, 302);
-  });
-
-  pages.post('/compilations/:id/drafts', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const id = idParam(c);
-    const compilation = await loadCompilation(c, author.actor, id);
-    const form = await c.req.formData();
-    const title = text(form, 'title');
-    const config = parse(draftConfigSchema, title === undefined ? {} : { track: { title } });
-    const draft = await createDraft(c, author.actor, { publisherId: compilation.owner.id, compilationId: id, config });
-    return seeOther(c, `/drafts/${draft.id}`);
   });
 
   pages.post('/compilations/:id/draft', async (c) => {
