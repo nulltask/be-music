@@ -33,7 +33,7 @@ The preview plays in AUTO by default and ignores lane input. Add `mode=play` to 
 
 During manual play, M and F act as lane keys. Before play, they mute audio and toggle fullscreen. During play, use the controls bar for those actions. To pause, use the bar or the pause key. Clicking or tapping the stage leaves the play running.
 
-Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode.
+Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode. The video controls carry the same checkbox during a play: clearing it starts the chart again from the top for the viewer to play, and checking it lets AUTO go on from the second the viewer had reached.
 
 | Parameter | Meaning                                                                       |
 | --------- | ----------------------------------------------------------------------------- |

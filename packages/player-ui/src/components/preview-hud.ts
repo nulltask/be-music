@@ -12,6 +12,7 @@ import { structureStyles } from '../styles/structure.ts';
  * them. Lay it over `be-music-playfield`; the volume, mute and full-screen state are the
  * host's, set as properties, and so is hiding the controls (`controlsHidden`) while the viewer is idle. A click on the
  * stage pauses and resumes the play unless the host turns it off (`stageTapPauses`), as it does while the viewer plays.
+ * With `autoPlay` set, the controls have an AUTO checkbox, whose change requests `auto-play-change`.
  * A paused play shows a centred play button and, under it, Back (`quit-request`), which leaves the play.
  */
 export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFrame> {
@@ -22,6 +23,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
     fullscreen: { type: Boolean },
     controlsHidden: { type: Boolean, attribute: 'controls-hidden', reflect: true },
     stageTapPauses: { type: Boolean, attribute: false },
+    autoPlay: { attribute: false },
   };
   static override styles: CSSResultGroup = [
     structureStyles,
@@ -154,6 +156,8 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
   declare controlsHidden: boolean;
   /** A click on the stage pauses and resumes the play. Off, the stage takes no clicks: only the controls pause. */
   declare stageTapPauses: boolean;
+  /** AUTO plays the chart by itself; off, the viewer plays it. No checkbox while unset. */
+  declare autoPlay: boolean | undefined;
 
   constructor() {
     super();
@@ -251,7 +255,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         }
       </section>
       <be-music-playback-controls
-        exportparts="bar:controls,seek,play,mute,volume,time,fullscreen"
+        exportparts="bar:controls,seek,play,mute,volume,time,auto-play,fullscreen"
         .data=${{
           currentSeconds: seconds,
           durationSeconds: f.state.totalSeconds,
@@ -260,6 +264,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
           volume: this.volume,
           muted: this.muted,
           fullscreen: this.fullscreen,
+          ...(this.autoPlay === undefined ? {} : { autoPlay: this.autoPlay }),
         }}
       ></be-music-playback-controls>`;
   }

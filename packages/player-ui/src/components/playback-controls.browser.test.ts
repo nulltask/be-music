@@ -105,3 +105,25 @@ test('requests mute without discarding the volume and follows the player’s res
     ['volume-change', { volume: 0.6, muted: false }],
   ]);
 });
+
+test('shows an AUTO checkbox only when the host sets the mode, and requests its change', async () => {
+  const { controls, host } = await mount();
+  const check = () => controls.shadowRoot!.querySelector<HTMLInputElement>('[part=auto-play] input');
+  expect(check()).toBeNull();
+
+  const changes: boolean[] = [];
+  host.addEventListener('auto-play-change', (event) => {
+    changes.push((event as CustomEvent<{ autoPlay: boolean }>).detail.autoPlay);
+  });
+  controls.data = { ...playing, autoPlay: true };
+  await controls.updateComplete;
+  expect(check()!.checked).toBe(true);
+  check()!.click();
+  expect(changes).toEqual([false]);
+
+  controls.data = { ...playing, autoPlay: false };
+  await controls.updateComplete;
+  expect(check()!.checked).toBe(false);
+  check()!.click();
+  expect(changes).toEqual([false, true]);
+});

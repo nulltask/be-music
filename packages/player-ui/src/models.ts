@@ -151,4 +151,6 @@ export interface BeMusicPlaybackData {
   readonly volume: number;
   readonly muted: boolean;
   readonly fullscreen: boolean;
+  /** AUTO plays the chart by itself; off, the viewer plays it. Set, the controls show an AUTO checkbox. */
+  readonly autoPlay?: boolean;
 }
