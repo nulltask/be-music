@@ -17,20 +17,21 @@
 
 ドキュメント・ソースコメント・画面の文言では、次の表記を使います。コードの識別子は[命名規則](../AGENTS.md)に従います。BMS・bmson・外部サービスが要求する名前は維持します。プロジェクト独自の名前はこの用語に揃えます。
 
-| 概念                                 | 英語                 | 日本語                | コード                                                    |
-| ------------------------------------ | -------------------- | --------------------- | --------------------------------------------------------- |
-| 時刻を持つノートなどの演奏用配置     | chart                | 譜面                  | `chart`                                                   |
-| 複数の譜面が共有する音楽作品         | track                | 楽曲                  | `track`                                                   |
-| JSON ベースの譜面形式                | bmson                | bmson                 | `bmson` / `Bmson`。既存の `BMSON_*` 定数は維持            |
-| ノートを評価した結果                 | judgment             | 判定                  | 既存 API の `judge` は維持                                |
-| 入力を記録したリプレイ               | replay               | リプレイ              | `replay` / `Replay`                                       |
-| プロフィール画像                     | avatar               | アバター              | `avatar`                                                  |
-| 一意な公開ユーザー名                 | handle               | ユーザー名            | `handle`                                                  |
-| アバターの横に表示する名前           | display name         | 表示名                | `displayName`                                             |
-| 認証済みセッションの開始・終了       | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`。認証ライブラリの契約は維持          |
-| デプロイ先の環境                     | production / preview | 本番 / プレビュー     | `production` / `preview`                                  |
-| プロダクト名                         | Be-Music             | Be-Music              | `be-music` は識別子だけ。コード名は `BeMusic` / `beMusic` |
-| コードで書く browser player のスキン | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`。family id は `built-in`                    |
+| 概念                                                | 英語                 | 日本語                | コード                                                    |
+| --------------------------------------------------- | -------------------- | --------------------- | --------------------------------------------------------- |
+| 時刻を持つノートなどの演奏用配置                    | chart                | 譜面                  | `chart`                                                   |
+| 複数の譜面が共有する音楽作品                        | track                | 楽曲                  | `track`                                                   |
+| JSON ベースの譜面形式                               | bmson                | bmson                 | `bmson` / `Bmson`。既存の `BMSON_*` 定数は維持            |
+| ノートを評価した結果                                | judgment             | 判定                  | 既存 API の `judge` は維持                                |
+| 入力を記録したリプレイ                              | replay               | リプレイ              | `replay` / `Replay`                                       |
+| プロフィール画像                                    | avatar               | アバター              | `avatar`                                                  |
+| 一意な公開ユーザー名                                | handle               | ユーザー名            | `handle`                                                  |
+| アバターの横に表示する名前                          | display name         | 表示名                | `displayName`                                             |
+| 認証済みセッションの開始・終了                      | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`。認証ライブラリの契約は維持          |
+| デプロイ先の環境                                    | production / preview | 本番 / プレビュー     | `production` / `preview`                                  |
+| プロダクト名                                        | Be-Music             | Be-Music              | `be-music` は識別子だけ。コード名は `BeMusic` / `beMusic` |
+| コードで書く browser player のスキン                | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`。family id は `built-in`                    |
+| release を追加せずに Be-Music Play で開いて遊ぶこと | try                  | テストプレイ          | `try`（`tryURL`、`tryInPlay`）                            |
 
 **プレイ履歴（play history）** はプレイの集合や一覧、**リプレイ（replay）** は 1 回分の入力リプレイを指し、区別します。英語では修飾語・名詞に **sign-in / sign-out**、動詞に **sign in / sign out** を使います。UI の操作や対象を表す記号は **アイコン（icon）**、ユーザーのプロフィール画像は **アバター（avatar）** です。
 
