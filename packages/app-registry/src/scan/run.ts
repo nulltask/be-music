@@ -35,20 +35,21 @@ async function sha256OfObject(object: R2ObjectBody): Promise<string> {
 
 /**
  * Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1), and the bytes of the charts the
- * analysis reads, bounded so they fit in the Worker's memory together. `R2_CONCURRENCY` files are read at once; the
- * result keeps the inventory's order.
+ * analysis reads, bounded so they fit in the Worker's memory together. A file of an upload bundle was hashed as it
+ * arrived and is read only when it is a chart. `R2_CONCURRENCY` files are read at once; the result keeps the
+ * inventory's order.
  */
 async function readInventory(runner: JobRunner, job: ClaimedJob, report: ProgressReporter) {
   const { draft_id: draftId, generation } = job;
   const staging = runner.env.STAGING;
   if (staging === undefined) throw new Error('Upload storage is not configured.');
   const rows = await runner.env.DB.prepare(
-    `select i.path as path, s.r2_key as r2_key, s.expected_size as size
+    `select i.path as path, s.r2_key as r2_key, s.expected_size as size, s.sha256 as sha256
      from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ? order by i.path`,
   )
     .bind(draftId, generation)
-    .all<{ path: string; r2_key: string; size: number }>();
+    .all<{ path: string; r2_key: string; size: number; sha256: string | null }>();
   const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
@@ -57,6 +58,11 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
   await runWithConcurrency(rows.results, R2_CONCURRENCY, async (row, index) => {
     await keepLease();
     await report('read', read, rows.results.length);
+    if (row.sha256 !== null && !readable.has(row.path)) {
+      files[index] = { path: row.path, size: row.size, sha256: row.sha256 };
+      read += 1;
+      return;
+    }
     const object = await staging.get(row.r2_key);
     if (object === null) throw new Error(`The uploaded file ${row.path} is missing from staging.`);
     if (object.size !== row.size) {

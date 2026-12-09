@@ -29,6 +29,13 @@
       "when": 1796803571430,
       "tag": "0003_rename_organization_to_team",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796831825396,
+      "tag": "0004_upload_session_sha256",
+      "breakpoints": true
     }
   ]
 }
