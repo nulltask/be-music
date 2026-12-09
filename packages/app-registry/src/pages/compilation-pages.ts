@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
 import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
-import type { MyPublishers } from '../publishers/organizations.ts';
+import type { MyPublishers } from '../publishers/teams.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
@@ -34,10 +34,7 @@ export function compilationsBody(
   input: { publishers: MyPublishers; compilations: CompilationView[] },
 ): TemplateResult {
   const t = compilationText(locale);
-  const owners = [
-    ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
-    ...input.publishers.organizations,
-  ];
+  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h2>
       <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>

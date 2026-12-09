@@ -76,11 +76,11 @@ async function serveBemuseCatalog(c: AppContext, target: CatalogTarget): Promise
   return new Response(object.body, { headers: catalogHeaders(etag) });
 }
 
-const NATIVE_TYPES = new Set(['artist', 'organization', 'compilation', 'track']);
+const NATIVE_TYPES = new Set(['artist', 'team', 'compilation', 'track']);
 
-/** `/v1/catalogs/:type/:id`: the native subscription catalogs. */
-export function mountCatalogRoutes(v1: Hono<AppEnv>): void {
-  v1.get('/catalogs/:type/:id', (c) => {
+/** `/v0/catalogs/:type/:id`: the native subscription catalogs. */
+export function mountCatalogRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/catalogs/:type/:id', (c) => {
     const type = c.req.param('type');
     const id = c.req.param('id');
     if (!NATIVE_TYPES.has(type) || !UUID.test(id)) throw notFound();
@@ -88,11 +88,11 @@ export function mountCatalogRoutes(v1: Hono<AppEnv>): void {
   });
 }
 
-/** `/bemuse/…`: the Bemuse catalogs of every compatible Release, and per Artist, Organization and Compilation. */
+/** `/bemuse/…`: the Bemuse catalogs of every compatible Release, and per Artist, Team and Compilation. */
 export function createBemuseCatalogRoutes() {
   const bemuse = new Hono<AppEnv>();
   bemuse.get('/bemuse/index.json', (c) => serveBemuseCatalog(c, { kind: 'bemuse', id: '' }));
-  for (const kind of ['artist', 'organization', 'compilation'] as const) {
+  for (const kind of ['artist', 'team', 'compilation'] as const) {
     bemuse.get(`/bemuse/${kind}s/:id/index.json`, (c) => {
       const id = c.req.param('id');
       if (!UUID.test(id)) throw notFound();

@@ -18,17 +18,17 @@ import {
   updateTableDraft,
   yankTable,
 } from '../tables/tables.ts';
-import { privateJSON, uuidParam } from './v1.ts';
+import { privateJSON, uuidParam } from './v0.ts';
 
 /** Difficulty tables (docs/registry-spec.md sections 3.7 and 7). */
-export function mountTableRoutes(v1: Hono<AppEnv>): void {
-  v1.get('/tables', async (c) => {
+export function mountTableRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/tables', async (c) => {
     c.header('cache-control', 'public, max-age=60');
     c.header('access-control-allow-origin', '*');
     return c.json(await searchTables(c, parseSearchQuery(c.req.query())));
   });
 
-  v1.post('/tables', async (c) => {
+  v0.post('/tables', async (c) => {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, tableCreateSchema);
     return runIdempotent(c, actor, 'table.create', input, async () => ({
@@ -37,19 +37,19 @@ export function mountTableRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.get('/tables/:id', async (c) => {
+  v0.get('/tables/:id', async (c) => {
     // Another origin reads it without credentials (Be-Music Play's add link), so it sees only what anyone may.
     c.header('access-control-allow-origin', '*');
     return privateJSON(c, await loadTable(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
-  v1.get('/tables/:id/draft', async (c) => {
+  v0.get('/tables/:id/draft', async (c) => {
     const draft = await loadTableDraft(c, await requireAccount(c), uuidParam(c, 'id'));
     c.header('etag', draftETag(draft.generation));
     return privateJSON(c, draft);
   });
 
-  v1.patch('/tables/:id/draft', async (c) => {
+  v0.patch('/tables/:id/draft', async (c) => {
     const actor = await requireAccount(c);
     const generation = requireIfMatch(c.req.header('if-match'));
     const patch = await readJSONBody(c.req.raw, tableDraftPatchSchema);
@@ -58,7 +58,7 @@ export function mountTableRoutes(v1: Hono<AppEnv>): void {
     return privateJSON(c, draft);
   });
 
-  v1.post('/tables/:id/publish', async (c) => {
+  v0.post('/tables/:id/publish', async (c) => {
     const actor = await requireAccount(c);
     const tableId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
@@ -68,15 +68,15 @@ export function mountTableRoutes(v1: Hono<AppEnv>): void {
     }));
   });
 
-  v1.post('/tables/:id/yank', async (c) => {
+  v0.post('/tables/:id/yank', async (c) => {
     return privateJSON(c, await yankTable(c, await requireAccount(c), uuidParam(c, 'id')));
   });
 
-  v1.get('/tables/:id/revisions', async (c) => {
+  v0.get('/tables/:id/revisions', async (c) => {
     return privateJSON(c, { items: await listTableRevisions(c, await currentActor(c), uuidParam(c, 'id')) });
   });
 
-  v1.get('/tables/:id/revisions/:revision/data.json', async (c) => {
+  v0.get('/tables/:id/revisions/:revision/data.json', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such revision.');
     const tableId = uuidParam(c, 'id');

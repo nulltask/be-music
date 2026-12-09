@@ -71,7 +71,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/player-browser`](./packages/player-browser/README.ja.md): browser の PixiJS ランタイム。選曲・決定・プレイ・リザルトの各画面を、built-in・LR2・beatoraja のファミリービューが描くシーンセッションとして 1 つのホスト向け API から作る。音声サービス、譜面のコレクション、スキンの読み込み、gameplay の録画も持つ
 - [`@be-music/app-play`](./packages/app-play/README.ja.md): folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤー
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.ja.md): Cloudflare Workers で動く private な Scoreboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
-- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。今は Artist、Organization とそのメンバーを扱う
+- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。今は Artist、Team とそのメンバーを扱う
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。

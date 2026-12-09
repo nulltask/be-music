@@ -4,7 +4,7 @@ import { resolveProfileFiles, selectManifestProfile } from './profile-resolve.ts
 import { CHART_ID, sampleManifest } from './test-fixture.ts';
 
 const ALL = new Set<string>(REQUIRED_CAPABILITIES);
-const MANIFEST_URL = 'https://registry.be-music.app/v1/releases/r/manifest.json';
+const MANIFEST_URL = 'https://registry.be-music.app/v0/releases/r/manifest.json';
 
 describe('selectManifestProfile', () => {
   it('prefers an optimized profile', () => {
@@ -50,7 +50,7 @@ describe('resolveProfileFiles', () => {
       {
         path: 'example/7key.bms',
         role: 'chart',
-        url: 'https://registry.be-music.app/v1/releases/r/files/example-7key.bms',
+        url: 'https://registry.be-music.app/v0/releases/r/files/example-7key.bms',
         sha256: 'a'.repeat(64),
         size: 2048,
         mediaType: 'text/plain',
@@ -59,7 +59,7 @@ describe('resolveProfileFiles', () => {
       {
         path: 'example/kick.wav',
         role: 'asset',
-        url: 'https://registry.be-music.app/v1/releases/r/files/kick.wav',
+        url: 'https://registry.be-music.app/v0/releases/r/files/kick.wav',
         sha256: 'b'.repeat(64),
         size: 4096,
         mediaType: 'audio/wav',
@@ -72,7 +72,7 @@ describe('resolveProfileFiles', () => {
     expect(resolveProfileFiles(manifest, manifest.profiles[1]!, MANIFEST_URL)[1]).toEqual({
       path: 'example/kick.wav',
       role: 'asset',
-      url: 'https://registry.be-music.app/v1/releases/r/b/1',
+      url: 'https://registry.be-music.app/v0/releases/r/b/1',
       sha256: 'f'.repeat(64),
       size: 1000,
       mediaType: 'audio/ogg',

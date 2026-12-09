@@ -28,28 +28,28 @@ const CHART = '#TITLE Song\n#WAV01 kick.wav\n#00111:01\n#00118:01';
 async function committedDraft(as: string, files: Record<string, string>) {
   const publisherId = await registry.artistOf(as);
   const draft = await json(
-    await registry.request('/v1/drafts', { method: 'POST', as, key: key(), json: { publisherId } }),
+    await registry.request('/v0/drafts', { method: 'POST', as, key: key(), json: { publisherId } }),
   );
   for (const [path, text] of Object.entries(files)) {
     const bytes = encode(text);
     const session = await json(
-      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
         as,
         key: key(),
         json: { path, size: bytes.length },
       }),
     );
-    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
       headers: { 'content-length': String(bytes.length) },
       body: bytes,
     });
-    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
   }
   const committed = await json(
-    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
       method: 'POST',
       as,
       key: key(),
@@ -59,7 +59,7 @@ async function committedDraft(as: string, files: Record<string, string>) {
   return { draftId: draft.id as string, jobId: committed.job.id as string };
 }
 
-const readDraft = async (as: string, id: string) => json(await registry.request(`/v1/drafts/${id}`, { as }));
+const readDraft = async (as: string, id: string) => json(await registry.request(`/v0/drafts/${id}`, { as }));
 
 describe('scan', () => {
   test('starts after the commit, hashes every file and reports the charts', async () => {
@@ -67,13 +67,13 @@ describe('scan', () => {
       'song/7key.bms': CHART,
       'song/kick.wav': 'RIFF',
     });
-    expect((await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'scan-ann' })).status).toBe(404);
+    expect((await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'scan-ann' })).status).toBe(404);
     await registry.runBackground();
     expect(await readDraft('scan-ann', draftId)).toMatchObject({
       state: 'SCANNED',
       latestJob: { id: jobId, state: 'succeeded' },
     });
-    const { job, report } = await json(await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'scan-ann' }));
+    const { job, report } = await json(await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'scan-ann' }));
     expect(job).toMatchObject({ id: jobId, state: 'succeeded', attempts: 1 });
     expect(report.summary).toEqual({ files: 2, bytes: CHART.length + 4, charts: 1, errors: 0, warnings: 0 });
     expect(report.files[1]).toEqual({
@@ -84,20 +84,20 @@ describe('scan', () => {
       role: 'audio',
     });
     expect(report.charts[0]).toMatchObject({ title: 'Song', assetRefs: ['song/kick.wav'], resolutionComplete: true });
-    expect((await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'someone-else' })).status).toBe(404);
+    expect((await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'someone-else' })).status).toBe(404);
   });
 
   test('sends a draft with errors to NEEDS_FIX', async () => {
     const { draftId } = await committedDraft('scan-ben', { 'notes.txt': 'no charts here' });
     await registry.runBackground();
     expect((await readDraft('scan-ben', draftId)).state).toBe('NEEDS_FIX');
-    const { report } = await json(await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'scan-ben' }));
+    const { report } = await json(await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'scan-ben' }));
     expect(report.issues).toEqual([expect.objectContaining({ code: 'no-charts', severity: 'error' })]);
   });
 
   test('is cancelled, not applied, when the files changed before it ran', async () => {
     const { draftId, jobId } = await committedDraft('scan-cid', { 'a.bms': '#TITLE A' });
-    const added = await registry.request(`/v1/drafts/${draftId}/uploads`, {
+    const added = await registry.request(`/v0/drafts/${draftId}/uploads`, {
       method: 'POST',
       as: 'scan-cid',
       key: key(),
@@ -105,7 +105,7 @@ describe('scan', () => {
     });
     expect(added.status).toBe(201);
     await registry.runBackground();
-    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-cid' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-cid' }))).toMatchObject({
       state: 'cancelled',
       progress: { reason: 'superseded' },
     });
@@ -115,7 +115,7 @@ describe('scan', () => {
   test('holds the settings while it is queued or running, so an edit cannot strand the draft', async () => {
     const { draftId } = await committedDraft('scan-gus', { 'a.bms': '#TITLE A' });
     const edit = (generation: number) =>
-      registry.request(`/v1/drafts/${draftId}`, {
+      registry.request(`/v0/drafts/${draftId}`, {
         method: 'PATCH',
         as: 'scan-gus',
         headers: { 'if-match': `"${generation}"` },
@@ -131,20 +131,20 @@ describe('scan', () => {
 
   test('stays retryable when the settings change after it was cancelled', async () => {
     const { draftId, jobId } = await committedDraft('scan-hal', { 'a.bms': '#TITLE A' });
-    await registry.request(`/v1/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-hal' });
+    await registry.request(`/v0/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-hal' });
     await registry.runBackground();
-    const edited = await registry.request(`/v1/drafts/${draftId}`, {
+    const edited = await registry.request(`/v0/drafts/${draftId}`, {
       method: 'PATCH',
       as: 'scan-hal',
       headers: { 'if-match': '"1"' },
       json: { track: { title: 'Changed' } },
     });
     expect(await json(edited)).toMatchObject({ state: 'CANCELLED', generation: 2 });
-    const retried = await registry.request(`/v1/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-hal' });
+    const retried = await registry.request(`/v0/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-hal' });
     expect(await json(retried)).toMatchObject({ state: 'queued', generation: 2 });
     expect(await runPendingJobs(registry.scanRunner, 100)).toContain(jobId);
     expect(await readDraft('scan-hal', draftId)).toMatchObject({ state: 'SCANNED', generation: 2 });
-    const { report } = await json(await registry.request(`/v1/drafts/${draftId}/scan-report`, { as: 'scan-hal' }));
+    const { report } = await json(await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'scan-hal' }));
     expect(report).toMatchObject({ generation: 2, summary: { files: 1, charts: 1 } });
   });
 
@@ -157,12 +157,12 @@ describe('scan', () => {
       .bind(registry.state.clock + SCAN_LEASE_MS, jobId)
       .run();
     await failJobAttempt(registry.scanRunner, stale, new Error('The job was cancelled or claimed again.'));
-    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
       state: 'running',
       attempts: 2,
     });
     await failJobAttempt(registry.scanRunner, { ...stale, attempts: 2 }, new Error('It failed.'));
-    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
       state: 'queued',
       progress: { lastError: 'It failed.' },
     });
@@ -170,12 +170,12 @@ describe('scan', () => {
 
   test('can be cancelled and retried', async () => {
     const { draftId, jobId } = await committedDraft('scan-dee', { 'a.bms': '#TITLE A' });
-    const cancelled = await registry.request(`/v1/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-dee' });
+    const cancelled = await registry.request(`/v0/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-dee' });
     expect(await json(cancelled)).toMatchObject({ state: 'cancelled', retryable: true });
     await registry.runBackground();
     expect((await readDraft('scan-dee', draftId)).state).toBe('CANCELLED');
-    expect((await registry.request(`/v1/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-dee' })).status).toBe(409);
-    const retried = await registry.request(`/v1/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-dee' });
+    expect((await registry.request(`/v0/jobs/${jobId}/cancel`, { method: 'POST', as: 'scan-dee' })).status).toBe(409);
+    const retried = await registry.request(`/v0/jobs/${jobId}/retry`, { method: 'POST', as: 'scan-dee' });
     expect(await json(retried)).toMatchObject({ state: 'queued', attempts: 0 });
     expect((await readDraft('scan-dee', draftId)).state).toBe('SCANNING');
     expect(await runPendingJobs(registry.scanRunner, 100)).toContain(jobId);
@@ -192,7 +192,7 @@ describe('scan', () => {
     registry.state.clock += SCAN_LEASE_MS + 1;
     await env.DB.prepare(`update drafts set state = 'SCANNING' where id = ?`).bind(draftId).run();
     await runPendingJobs(registry.scanRunner, 100);
-    expect(await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-eli' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-eli' }))).toMatchObject({
       state: 'failed',
       retryable: true,
       progress: { lastError: 'The job stopped before it finished.' },
@@ -208,7 +208,7 @@ describe('scan', () => {
     for (let attempt = 1; attempt <= MAX_SCAN_ATTEMPTS; attempt += 1) {
       await runPendingJobs(registry.scanRunner, 100);
     }
-    const job = await json(await registry.request(`/v1/jobs/${jobId}`, { as: 'scan-fox' }));
+    const job = await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-fox' }));
     expect(job).toMatchObject({ state: 'failed', attempts: MAX_SCAN_ATTEMPTS });
     expect(job.progress.lastError).toContain('missing from staging');
     expect((await readDraft('scan-fox', draftId)).state).toBe('FAILED');

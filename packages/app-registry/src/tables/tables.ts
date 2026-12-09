@@ -6,7 +6,7 @@ import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/de
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
-import { organizationSlugSchema } from '../publishers/organizations.ts';
+import { teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   MAX_TABLE_ENTRIES,
@@ -22,7 +22,7 @@ import {
 
 export const tableCreateSchema = v.strictObject({
   ownerPublisherId: v.pipe(v.string(), v.uuid()),
-  slug: organizationSlugSchema,
+  slug: teamSlugSchema,
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
   symbol: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(8)),
   visibility: v.optional(v.picklist(TABLE_VISIBILITIES)),
@@ -47,7 +47,7 @@ interface TableRow {
   next_revision: number;
   created_at: number;
   updated_at: number;
-  owner_kind: 'artist' | 'organization';
+  owner_kind: 'artist' | 'team';
   owner_slug: string;
   owner_name: string;
   owner_status: string;
@@ -66,7 +66,7 @@ export interface TableView {
   symbol: string;
   visibility: TableVisibility;
   state: TableState;
-  owner: { id: string; kind: 'artist' | 'organization'; slug: string; name: string };
+  owner: { id: string; kind: 'artist' | 'team'; slug: string; name: string };
   currentRevision: { id: string; revision: number; digest: string; entries: number; publishedAt: string } | null;
   /** The table URL players and beatoraja add, once published. */
   tableURL: string | null;
@@ -115,7 +115,7 @@ function tableView(c: AppContext, row: TableRow): TableView {
 
 /**
  * The table, if the actor may `action` it (section 3.7): tables are often kept by many people, so every member of the
- * owning Organization edits the draft, and owners, admins and the Artist publish. 404 when they cannot read it.
+ * owning Team edits the draft, and owners, admins and the Artist publish. 404 when they cannot read it.
  */
 async function tableFor(c: AppContext, actor: Actor, tableId: string, action: 'author' | 'publish') {
   const row = await loadTableRow(c, 'id', tableId);
@@ -615,7 +615,7 @@ export async function listMyTables(c: AppContext, actor: Actor): Promise<TableVi
   const rows = await c.env.DB.prepare(
     `${TABLE_SELECT} where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = t.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from organization_members m where m.organization_id = t.owner_publisher_id
+       or exists (select 1 from team_members m where m.team_id = t.owner_publisher_id
          and m.account_sub = ?1))
      order by t.updated_at desc limit 200`,
   )

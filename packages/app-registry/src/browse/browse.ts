@@ -14,7 +14,7 @@ import { trackSearchText } from '../releases/stamp.ts';
  * active Publisher.
  */
 
-/** The Publisher a public page links: `/artists/{slug}` or `/organizations/{slug}`. */
+/** The Publisher a public page links: `/artists/{slug}` or `/teams/{slug}`. */
 export interface PublisherLink {
   id: string;
   kind: PublisherKind;
@@ -175,7 +175,7 @@ const publisherOf = (row: TrackRow): PublisherLink => ({
 });
 
 /**
- * Public tracks, newest publication first, as `GET /v1/tracks` finds them: `q` matches part of the title, artist or
+ * Public tracks, newest publication first, as `GET /v0/tracks` finds them: `q` matches part of the title, artist or
  * genre after the stored normalization, and the cursor is the last item's publication time and Release ID.
  */
 export async function browseTracks(

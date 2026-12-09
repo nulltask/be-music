@@ -1,29 +1,24 @@
 import type { Hono } from 'hono';
 import * as v from 'valibot';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
-import { ORGANIZATION_ROLES } from '../db/schema.ts';
+import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { artistPatchSchema, ensureArtist, updateMyArtist } from '../publishers/artists.ts';
 import { acceptInvitation, createInvitation, listInvitations } from '../publishers/invitations.ts';
 import {
   changeMemberRole,
-  createOrganization,
+  createTeam,
   listMembers,
   listMyPublishers,
-  ORGANIZATION_PERMISSIONS,
-  organizationCreateSchema,
-  organizationPatchSchema,
+  TEAM_PERMISSIONS,
+  teamCreateSchema,
+  teamPatchSchema,
   removeMember,
-  requireOrganizationRole,
-  updateOrganization,
-} from '../publishers/organizations.ts';
+  requireTeamRole,
+  updateTeam,
+} from '../publishers/teams.ts';
 import { authorOrSignIn, frameFor, idParam, page, parse, seeOther, text } from './page-kit.ts';
-import {
-  invitationBody,
-  organizationManageBody,
-  settingsBody,
-  type OrganizationManageInput,
-} from './publisher-pages.ts';
+import { invitationBody, teamManageBody, settingsBody, type TeamManageInput } from './publisher-pages.ts';
 import { publisherText } from './publisher-text.ts';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -35,21 +30,16 @@ function accountParam(c: AppContext): string {
   return id;
 }
 
-/** The Organization management page, with an invitation link to show this once. */
-async function manageInput(c: AppContext, actor: Actor, organizationId: string): Promise<OrganizationManageInput> {
-  const { organization, role } = await requireOrganizationRole(
-    c,
-    organizationId,
-    actor,
-    ORGANIZATION_PERMISSIONS.readMembers,
-  );
-  const mayInvite = (ORGANIZATION_PERMISSIONS.inviteMembers as readonly string[]).includes(role);
+/** The Team management page, with an invitation link to show this once. */
+async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise<TeamManageInput> {
+  const { team, role } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.readMembers);
+  const mayInvite = (TEAM_PERMISSIONS.inviteMembers as readonly string[]).includes(role);
   const [members, invitations] = await Promise.all([
-    listMembers(c, actor, organizationId),
-    mayInvite ? listInvitations(c, actor, organizationId) : null,
+    listMembers(c, actor, teamId),
+    mayInvite ? listInvitations(c, actor, teamId) : null,
   ]);
   return {
-    organization,
+    team,
     role,
     actorSub: actor.sub,
     members,
@@ -59,8 +49,8 @@ async function manageInput(c: AppContext, actor: Actor, organizationId: string):
 }
 
 /**
- * The Account's profile and its Organizations (docs/registry-spec.md section 3.4): the pages over the same operations
- * as `/v1/me/artist` and `/v1/organizations`, with their checks.
+ * The Account's profile and its Teams (docs/registry-spec.md section 3.4): the pages over the same operations
+ * as `/v0/me/artist` and `/v0/teams`, with their checks.
  */
 export function mountPublisherPages(pages: Hono<AppEnv>): void {
   pages.get('/me', (c) => seeOther(c, '/settings'));
@@ -96,63 +86,60 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     return seeOther(c, '/settings?notice=saved');
   });
 
-  pages.post('/organizations', async (c) => {
+  pages.post('/teams', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const form = await c.req.formData();
-    const input = parse(organizationCreateSchema, {
+    const input = parse(teamCreateSchema, {
       slug: (text(form, 'slug') ?? '').toLowerCase(),
       displayName: text(form, 'displayName') ?? '',
     });
-    const organization = await createOrganization(c, author.actor, input);
-    return seeOther(c, `/organizations/${organization.id}/manage`);
+    const team = await createTeam(c, author.actor, input);
+    return seeOther(c, `/teams/${team.id}/manage`);
   });
 
-  pages.get('/organizations/:id/manage', async (c) => {
+  pages.get('/teams/:id/manage', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const input = await manageInput(c, author.actor, idParam(c));
     const frame = await frameFor(c, author.actor);
-    return page(c, frame, input.organization.displayName, organizationManageBody(frame.locale, input));
+    return page(c, frame, input.team.displayName, teamManageBody(frame.locale, input));
   });
 
-  pages.post('/organizations/:id/settings', async (c) => {
+  pages.post('/teams/:id/settings', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     const form = await c.req.formData();
-    const patch = parse(organizationPatchSchema, {
+    const patch = parse(teamPatchSchema, {
       slug: (text(form, 'slug') ?? '').toLowerCase(),
       displayName: text(form, 'displayName') ?? '',
     });
-    await updateOrganization(c, author.actor, id, patch);
-    return seeOther(c, `/organizations/${id}/manage?notice=saved`);
+    await updateTeam(c, author.actor, id, patch);
+    return seeOther(c, `/teams/${id}/manage?notice=saved`);
   });
 
-  pages.post('/organizations/:id/members/:account/role', async (c) => {
+  pages.post('/teams/:id/members/:account/role', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     const form = await c.req.formData();
-    const { role } = parse(v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) }), { role: text(form, 'role') });
+    const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
     await changeMemberRole(c, author.actor, id, accountParam(c), role);
-    return seeOther(c, `/organizations/${id}/manage?notice=saved`);
+    return seeOther(c, `/teams/${id}/manage?notice=saved`);
   });
 
-  pages.post('/organizations/:id/members/:account/remove', async (c) => {
+  pages.post('/teams/:id/members/:account/remove', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     const account = accountParam(c);
     await removeMember(c, author.actor, id, account);
-    return seeOther(
-      c,
-      account === author.actor.sub ? '/settings?notice=left' : `/organizations/${id}/manage?notice=saved`,
-    );
+    return seeOther(c, account === author.actor.sub ? '/settings?notice=left' : `/teams/${id}/manage?notice=saved`);
   });
 
   // The invitation's token is shown on the page that answers this form, once; it is never stored in the clear.
-  pages.post('/organizations/:id/invitations', async (c) => {
+  pages.post('/teams/:id/invitations', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
@@ -164,7 +151,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       .bind(handle)
       .first<{ id: string; name: string }>();
     if (artist === null) throw new Problem(404, 'not-found', 'No Artist has this handle.');
-    const { role } = parse(v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) }), { role: text(form, 'role') });
+    const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
     const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });
     const link = new URL(`/invitations/${invitation.id}?token=${invitation.token}`, c.req.url).href;
     const input = await manageInput(c, author.actor, id);
@@ -172,8 +159,8 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     return page(
       c,
       frame,
-      input.organization.displayName,
-      organizationManageBody(frame.locale, { ...input, invited: { name: artist.name, link } }),
+      input.team.displayName,
+      teamManageBody(frame.locale, { ...input, invited: { name: artist.name, link } }),
     );
   });
 

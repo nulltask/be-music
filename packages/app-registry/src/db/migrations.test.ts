@@ -1,0 +1,99 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+
+const MIGRATIONS_DIR = join(import.meta.dirname, '../..', 'migrations');
+
+/** A migration's statements as one batch, which is one transaction, as `cf d1 migrations apply` runs a file. */
+async function applyMigration(db: D1Database, file: string): Promise<void> {
+  const text = await readFile(join(MIGRATIONS_DIR, file), 'utf8');
+  const statements = text.split('--> statement-breakpoint').filter((statement) => statement.trim().length > 0);
+  await db.batch(statements.map((statement) => db.prepare(statement)));
+}
+
+describe('0003_rename_organization_to_team', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0003')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  test('keeps every row, with the kinds renamed and the cached catalogs dropped', async () => {
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at) values
+           ('p-artist', 'artist', 'alice', 'Alice', 1, 1), ('p-org', 'organization', 'crew', 'Crew', 2, 2)`,
+        `insert into artists (publisher_id, account_sub) values ('p-artist', 'sub-alice')`,
+        `insert into organizations (publisher_id, created_by_account_sub, created_at) values ('p-org', 'sub-alice', 2)`,
+        `insert into organization_members (organization_id, account_sub, role, joined_at)
+           values ('p-org', 'sub-alice', 'owner', 2), ('p-org', 'sub-bob', 'editor', 3)`,
+        `insert into organization_invitations
+           (id, organization_id, invitee_account_sub, role, token_hash, invited_by_account_sub, created_at, expires_at)
+           values ('i-1', 'p-org', 'sub-carol', 'admin', 'hash', 'sub-alice', 4, 5)`,
+        `insert into subscriptions (account_sub, target_kind, target_id, created_at)
+           values ('sub-bob', 'organization', 'p-org', 6), ('sub-bob', 'artist', 'p-artist', 7)`,
+        `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at) values
+           ('organization', 'p-org', 3, 'catalogs/a', 8), ('bemuse-organization', 'p-org', 1, 'catalogs/b', 8),
+           ('artist', 'p-artist', 2, null, 8)`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0003_rename_organization_to_team.sql');
+
+    const all = async (sql: string) => (await db.prepare(sql).all()).results;
+    expect(await all('select id, kind, slug from publishers order by id')).toEqual([
+      { id: 'p-artist', kind: 'artist', slug: 'alice' },
+      { id: 'p-org', kind: 'team', slug: 'crew' },
+    ]);
+    expect(await all('select * from teams')).toEqual([
+      { publisher_id: 'p-org', created_by_account_sub: 'sub-alice', created_at: 2 },
+    ]);
+    expect(await all('select team_id, account_sub, role from team_members order by account_sub')).toEqual([
+      { team_id: 'p-org', account_sub: 'sub-alice', role: 'owner' },
+      { team_id: 'p-org', account_sub: 'sub-bob', role: 'editor' },
+    ]);
+    expect(await all('select id, team_id, role, status from team_invitations')).toEqual([
+      { id: 'i-1', team_id: 'p-org', role: 'admin', status: 'pending' },
+    ]);
+    expect(await all('select target_kind, target_id from subscriptions order by target_kind')).toEqual([
+      { target_kind: 'artist', target_id: 'p-artist' },
+      { target_kind: 'team', target_id: 'p-org' },
+    ]);
+    expect(
+      await all('select target_kind, generation, snapshot_key from catalog_generations order by target_kind'),
+    ).toEqual([
+      { target_kind: 'artist', generation: 3, snapshot_key: null },
+      { target_kind: 'bemuse-team', generation: 2, snapshot_key: null },
+      { target_kind: 'team', generation: 4, snapshot_key: null },
+    ]);
+    expect(await all(`select name from sqlite_master where name like '%organization%'`)).toEqual([]);
+    expect(await all('pragma foreign_key_check')).toEqual([]);
+    await expect(
+      db
+        .prepare(`insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+                  values ('p-x', 'organization', 'x', 'X', 1, 1)`)
+        .run(),
+    ).rejects.toThrow();
+    await expect(
+      db
+        .prepare(`insert into team_members (team_id, account_sub, role, joined_at) values ('nobody', 's', 'owner', 1)`)
+        .run(),
+    ).rejects.toThrow();
+  });
+});

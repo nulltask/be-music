@@ -15,7 +15,7 @@ import {
   warning,
 } from './issues.ts';
 import {
-  type BMSPackageManifestV1,
+  type BMSPackageManifestV0,
   MANIFEST_MAJOR_VERSION,
   REQUIRED_CAPABILITIES,
   bmsPackageManifestSchema,
@@ -23,11 +23,11 @@ import {
 import { checkPackagePath, packagePathCollisionKey } from './package-path.ts';
 
 export type ManifestValidationResult =
-  | { ok: true; manifest: BMSPackageManifestV1; issues: RegistryIssue[] }
+  | { ok: true; manifest: BMSPackageManifestV0; issues: RegistryIssue[] }
   | { ok: false; issues: RegistryIssue[] };
 
 export type ManifestParseResult =
-  | { ok: true; manifest: BMSPackageManifestV1; manifestDigest: string; issues: RegistryIssue[] }
+  | { ok: true; manifest: BMSPackageManifestV0; manifestDigest: string; issues: RegistryIssue[] }
   | { ok: false; issues: RegistryIssue[] };
 
 const KNOWN_CAPABILITIES: ReadonlySet<string> = new Set(REQUIRED_CAPABILITIES);
@@ -78,10 +78,10 @@ export function validateBMSPackageManifest(value: unknown): ManifestValidationRe
 }
 
 /** The referential rules of spec §4.4 over a schema-valid manifest. */
-export function checkManifestReferences(manifest: BMSPackageManifestV1): RegistryIssue[] {
+export function checkManifestReferences(manifest: BMSPackageManifestV0): RegistryIssue[] {
   const issues: RegistryIssue[] = [];
   const sourceFiles = checkSourceFiles(manifest, issues);
-  const charts = new Map<string, BMSPackageManifestV1['charts'][number]>();
+  const charts = new Map<string, BMSPackageManifestV0['charts'][number]>();
 
   manifest.charts.forEach((chart, index) => {
     const at = ['charts', index];
@@ -213,10 +213,10 @@ export function checkManifestReferences(manifest: BMSPackageManifestV1): Registr
 }
 
 function checkSourceFiles(
-  manifest: BMSPackageManifestV1,
+  manifest: BMSPackageManifestV0,
   issues: RegistryIssue[],
-): Map<string, BMSPackageManifestV1['sourceFiles'][number]> {
-  const byPath = new Map<string, BMSPackageManifestV1['sourceFiles'][number]>();
+): Map<string, BMSPackageManifestV0['sourceFiles'][number]> {
+  const byPath = new Map<string, BMSPackageManifestV0['sourceFiles'][number]>();
   const byCollisionKey = new Map<string, string>();
   manifest.sourceFiles.forEach((file, index) => {
     const at = jsonPointer(['sourceFiles', index, 'path']);
@@ -256,7 +256,7 @@ function checkCapabilities(
 }
 
 function checkPresentation(
-  manifest: BMSPackageManifestV1,
+  manifest: BMSPackageManifestV0,
   sourceFiles: ReadonlyMap<string, unknown>,
   charts: ReadonlyMap<string, unknown>,
   issues: RegistryIssue[],
@@ -272,7 +272,7 @@ function checkPresentation(
 }
 
 function checkDistributions(
-  manifest: BMSPackageManifestV1,
+  manifest: BMSPackageManifestV0,
   charts: ReadonlyMap<string, unknown>,
   issues: RegistryIssue[],
 ): void {

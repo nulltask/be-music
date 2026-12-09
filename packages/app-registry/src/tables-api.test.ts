@@ -31,7 +31,7 @@ async function publishedRelease(as: string, chart: string, visibility = 'public'
     config: { track: { title: `Song ${keys}`, artist: as } },
     files: { 'song/a.bms': chart, 'song/kick.wav': 'RIFF' },
   });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -55,12 +55,12 @@ async function publishedRelease(as: string, chart: string, visibility = 'public'
 }
 
 async function draftOf(as: string, id: string) {
-  return json(await registry.request(`/v1/tables/${id}/draft`, { as }));
+  return json(await registry.request(`/v0/tables/${id}/draft`, { as }));
 }
 
 async function edit(as: string, id: string, patch: object) {
   const draft = await draftOf(as, id);
-  return registry.request(`/v1/tables/${id}/draft`, {
+  return registry.request(`/v0/tables/${id}/draft`, {
     method: 'PATCH',
     as,
     headers: { 'if-match': `"${draft.generation}"` },
@@ -70,7 +70,7 @@ async function edit(as: string, id: string, patch: object) {
 
 async function publish(as: string, id: string) {
   const draft = await draftOf(as, id);
-  return registry.request(`/v1/tables/${id}/publish`, {
+  return registry.request(`/v0/tables/${id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -81,22 +81,22 @@ async function publish(as: string, id: string) {
 /** A published dan certification over `md5`, by `as`. */
 async function publishedCourse(as: string, slug: string, md5: string, kind = 'grade') {
   const created = await json(
-    await registry.request('/v1/courses', {
+    await registry.request('/v0/courses', {
       method: 'POST',
       as,
       key: key(),
       json: { ownerPublisherId: await registry.artistOf(as), slug, name: `${slug} name`, kind },
     }),
   );
-  let draft = await json(await registry.request(`/v1/courses/${created.id}/draft`, { as }));
-  await registry.request(`/v1/courses/${created.id}/draft`, {
+  let draft = await json(await registry.request(`/v0/courses/${created.id}/draft`, { as }));
+  await registry.request(`/v0/courses/${created.id}/draft`, {
     method: 'PATCH',
     as,
     headers: { 'if-match': `"${draft.generation}"` },
     json: { stages: [{ md5, title: 'Stage' }], ...(kind === 'grade' ? {} : { constraints: [] }) },
   });
-  draft = await json(await registry.request(`/v1/courses/${created.id}/draft`, { as }));
-  const published = await registry.request(`/v1/courses/${created.id}/publish`, {
+  draft = await json(await registry.request(`/v0/courses/${created.id}/draft`, { as }));
+  const published = await registry.request(`/v0/courses/${created.id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -115,7 +115,7 @@ describe('Difficulty tables', () => {
     const courseId = await publishedCourse(as, 'table-dan', listed.md5);
     const nonstopId = await publishedCourse(as, 'table-nonstop', listed.md5, 'nonstop');
 
-    const created = await registry.request('/v1/tables', {
+    const created = await registry.request('/v0/tables', {
       method: 'POST',
       as,
       key: key(),
@@ -181,7 +181,7 @@ describe('Difficulty tables', () => {
 
     // A Release taken down leaves the table at once, and the next revision.
     expect(
-      (await registry.request(`/v1/releases/${later.id}/yank`, { method: 'POST', as, json: { reason: 'test' } }))
+      (await registry.request(`/v0/releases/${later.id}/yank`, { method: 'POST', as, json: { reason: 'test' } }))
         .status,
     ).toBe(200);
     data = (await (await registry.request('/tables/insane/data.json')).json()) as Record<string, unknown>[];
@@ -191,18 +191,18 @@ describe('Difficulty tables', () => {
 
     await edit(as, table.id, { entries: [external] });
     expect((await publish(as, table.id)).status).toBe(201);
-    const revisions = await json(await registry.request(`/v1/tables/${table.id}/revisions`));
+    const revisions = await json(await registry.request(`/v0/tables/${table.id}/revisions`));
     expect(revisions.items.map((item: any) => [item.revision, item.entries])).toEqual([
       [2, 1],
       [1, 3],
     ]);
-    const first = (await (await registry.request(`/v1/tables/${table.id}/revisions/1/data.json`)).json()) as unknown[];
+    const first = (await (await registry.request(`/v0/tables/${table.id}/revisions/1/data.json`)).json()) as unknown[];
     expect(first).toHaveLength(2);
-    expect((await json(await registry.request('/v1/tables?q=insane'))).items.map((item: any) => item.id)).toEqual([
+    expect((await json(await registry.request('/v0/tables?q=insane'))).items.map((item: any) => item.id)).toEqual([
       table.id,
     ]);
 
-    expect((await registry.request(`/v1/tables/${table.id}/yank`, { method: 'POST', as })).status).toBe(200);
+    expect((await registry.request(`/v0/tables/${table.id}/yank`, { method: 'POST', as })).status).toBe(200);
     expect((await registry.request('/tables/insane/data.json')).status).toBe(404);
   });
 });

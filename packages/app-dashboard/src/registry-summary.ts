@@ -1,7 +1,7 @@
 import { html, type TemplateResult } from 'lit';
 import type { Locale } from '@be-music/service-web-theme';
 
-/** What the Registry's `GET /v1/me/summary` answers (docs/registry-spec.md section 3.1). */
+/** What the Registry's `GET /v0/me/summary` answers (docs/registry-spec.md section 3.1). */
 export interface RegistrySummary {
   accountId: string;
   drafts: { inProgress: number; needsAttention: number };

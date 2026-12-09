@@ -1,4 +1,4 @@
-import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
+import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../compilations/rules.ts';
@@ -38,7 +38,7 @@ interface ListedRow {
   title: string;
   artist: string;
   publisher_id: string;
-  publisher_kind: 'artist' | 'organization';
+  publisher_kind: 'artist' | 'team';
   publisher_name: string;
   /** A Compilation entry's place and selected charts (JSON, `null`: all). */
   position?: number;
@@ -184,7 +184,7 @@ export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarg
 const registryBase = (env: Env) => (env.PUBLIC_ORIGIN?.startsWith('https://') ? new URL(env.PUBLIC_ORIGIN).origin : '');
 
 /** A native catalog snapshot: every entry, paged when served. */
-export interface NativeSnapshot extends Omit<BMSLibraryCatalogV1, 'nextCursor'> {
+export interface NativeSnapshot extends Omit<BMSLibraryCatalogV0, 'nextCursor'> {
   entries: CatalogEntry[];
 }
 
@@ -207,7 +207,7 @@ function nativeSnapshot(
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    target: { type: target.kind as 'artist' | 'organization' | 'compilation' | 'track', id: target.id, name },
+    target: { type: target.kind as 'artist' | 'team' | 'compilation' | 'track', id: target.id, name },
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
@@ -215,7 +215,7 @@ function nativeSnapshot(
       trackId: row.track_id,
       distributionId: row.distribution_id,
       releaseId: row.release_id,
-      manifestURL: `${base}/v1/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
+      manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
       manifestDigest: row.manifest_digest,
       title: row.title,
       artist: row.artist,
@@ -371,7 +371,7 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
        join publishers p on p.id = d.publisher_id where r.id = ?`,
   )
     .bind(releaseId)
-    .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'organization' }>();
+    .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
   if (row === null) return listing;
   return [
     { kind: row.kind, id: row.publisher_id },

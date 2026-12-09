@@ -7,19 +7,19 @@ import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } fro
  * (`account_sub`) with no foreign key.
  */
 
-export const PUBLISHER_KINDS = ['artist', 'organization'] as const;
+export const PUBLISHER_KINDS = ['artist', 'team'] as const;
 export type PublisherKind = (typeof PUBLISHER_KINDS)[number];
 
 export const PUBLISHER_STATUSES = ['active', 'suspended'] as const;
 
-export const ORGANIZATION_ROLES = ['owner', 'admin', 'editor'] as const;
-export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
+export const TEAM_ROLES = ['owner', 'admin', 'editor'] as const;
+export type TeamRole = (typeof TEAM_ROLES)[number];
 
 export const INVITATION_STATUSES = ['pending', 'accepted', 'revoked'] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(', '));
 
-/** The publishing identity Artists and Organizations share; its kind matches the row in the subtype table. */
+/** The publishing identity Artists and Teams share; its kind matches the row in the subtype table. */
 export const publishers = sqliteTable(
   'publishers',
   {
@@ -48,7 +48,7 @@ export const artists = sqliteTable('artists', {
   linksJSON: text('links_json').notNull().default('[]'),
 });
 
-export const organizations = sqliteTable('organizations', {
+export const teams = sqliteTable('teams', {
   publisherId: text('publisher_id')
     .primaryKey()
     .references(() => publishers.id),
@@ -56,33 +56,33 @@ export const organizations = sqliteTable('organizations', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const organizationMembers = sqliteTable(
-  'organization_members',
+export const teamMembers = sqliteTable(
+  'team_members',
   {
-    organizationId: text('organization_id')
+    teamId: text('team_id')
       .notNull()
-      .references(() => organizations.publisherId),
+      .references(() => teams.publisherId),
     accountSub: text('account_sub').notNull(),
-    role: text('role', { enum: ORGANIZATION_ROLES }).notNull(),
+    role: text('role', { enum: TEAM_ROLES }).notNull(),
     joinedAt: integer('joined_at').notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.organizationId, table.accountSub] }),
-    index('organization_members_account_sub_idx').on(table.accountSub),
-    check('organization_members_role_check', sql`${table.role} in (${inList(ORGANIZATION_ROLES)})`),
+    primaryKey({ columns: [table.teamId, table.accountSub] }),
+    index('team_members_account_sub_idx').on(table.accountSub),
+    check('team_members_role_check', sql`${table.role} in (${inList(TEAM_ROLES)})`),
   ],
 );
 
 /** An invitation targets one Account, expires, and is accepted only by that Account with its token. */
-export const organizationInvitations = sqliteTable(
-  'organization_invitations',
+export const teamInvitations = sqliteTable(
+  'team_invitations',
   {
     id: text('id').primaryKey(),
-    organizationId: text('organization_id')
+    teamId: text('team_id')
       .notNull()
-      .references(() => organizations.publisherId),
+      .references(() => teams.publisherId),
     inviteeAccountSub: text('invitee_account_sub').notNull(),
-    role: text('role', { enum: ORGANIZATION_ROLES }).notNull(),
+    role: text('role', { enum: TEAM_ROLES }).notNull(),
     tokenHash: text('token_hash').notNull(),
     invitedByAccountSub: text('invited_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
@@ -90,10 +90,10 @@ export const organizationInvitations = sqliteTable(
     status: text('status', { enum: INVITATION_STATUSES }).notNull().default('pending'),
   },
   (table) => [
-    index('organization_invitations_organization_idx').on(table.organizationId, table.status),
-    index('organization_invitations_invitee_idx').on(table.inviteeAccountSub, table.status),
-    check('organization_invitations_role_check', sql`${table.role} in (${inList(ORGANIZATION_ROLES)})`),
-    check('organization_invitations_status_check', sql`${table.status} in (${inList(INVITATION_STATUSES)})`),
+    index('team_invitations_team_idx').on(table.teamId, table.status),
+    index('team_invitations_invitee_idx').on(table.inviteeAccountSub, table.status),
+    check('team_invitations_role_check', sql`${table.role} in (${inList(TEAM_ROLES)})`),
+    check('team_invitations_status_check', sql`${table.status} in (${inList(INVITATION_STATUSES)})`),
   ],
 );
 
@@ -525,11 +525,11 @@ export const reports = sqliteTable(
 /** What a catalog lists: a Publisher's or a Track's native catalog, or a Bemuse catalog (sections 3.6 and 6.2). */
 export const CATALOG_KINDS = [
   'artist',
-  'organization',
+  'team',
   'track',
   'bemuse',
   'bemuse-artist',
-  'bemuse-organization',
+  'bemuse-team',
   'compilation',
   'bemuse-compilation',
 ] as const;
@@ -690,7 +690,7 @@ export const releaseCompilationGrants = sqliteTable(
 );
 
 /** What an Account can subscribe to (section 3.5). */
-export const SUBSCRIPTION_KINDS = ['artist', 'organization', 'compilation', 'track'] as const;
+export const SUBSCRIPTION_KINDS = ['artist', 'team', 'compilation', 'track'] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
 
 /** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */

@@ -164,7 +164,7 @@ describe('author pages', () => {
     expect(list).toContain('First song');
     expect(list).toContain('PAGE-ANN');
     expect(await (await registry.request('/', { as: 'page-other' })).text()).not.toContain(id);
-    const api = (await (await registry.request('/v1/drafts', { as: 'page-ann' })).json()) as {
+    const api = (await (await registry.request('/v0/drafts', { as: 'page-ann' })).json()) as {
       items: { id: string }[];
     };
     expect(api.items.map((item) => item.id)).toContain(id);
@@ -201,7 +201,7 @@ describe('author pages', () => {
     expect(kept).not.toContain('value="Trance"');
     // The form posts against the draft as it is now, so sending it again saves it.
     expect(kept).toContain('name="generation" value="2"');
-    const draft = (await (await registry.request(`/v1/drafts/${id}`, { as: 'page-dee' })).json()) as Record<
+    const draft = (await (await registry.request(`/v0/drafts/${id}`, { as: 'page-dee' })).json()) as Record<
       string,
       any
     >;
@@ -246,7 +246,7 @@ describe('author pages', () => {
       agree: '1',
     });
     expect(declared.headers.get('location')).toBe(`/drafts/${id}?notice=saved`);
-    const draft = (await (await registry.request(`/v1/drafts/${id}`, { as: 'page-eli' })).json()) as Record<
+    const draft = (await (await registry.request(`/v0/drafts/${id}`, { as: 'page-eli' })).json()) as Record<
       string,
       any
     >;
@@ -278,11 +278,11 @@ describe('author pages', () => {
   test('offer to finish an upload whose files all arrived, and to pick partly sent files again', async () => {
     const publisherId = await registry.artistOf('page-jay');
     const draft = (await (
-      await registry.request('/v1/drafts', { method: 'POST', as: 'page-jay', key: key(), json: { publisherId } })
+      await registry.request('/v0/drafts', { method: 'POST', as: 'page-jay', key: key(), json: { publisherId } })
     ).json()) as { id: string };
     const bytes = new TextEncoder().encode('#TITLE Back later\n#00111:01');
     const session = (await (
-      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
         as: 'page-jay',
         key: key(),
@@ -292,13 +292,13 @@ describe('author pages', () => {
     const partly = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
     expect(partly).toContain('1 file is partly sent.');
     expect(partly).not.toContain(`action="/drafts/${draft.id}/commit"`);
-    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as: 'page-jay',
       headers: { 'content-length': String(bytes.length) },
       body: bytes,
     });
-    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-jay', key: key() });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'page-jay', key: key() });
     const arrived = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
     expect(arrived).toContain(`action="/drafts/${draft.id}/commit"`);
     expect(arrived).toContain('Finish and scan');
@@ -318,25 +318,25 @@ describe('author pages', () => {
   test('show the scan results and refresh while the scan runs', async () => {
     const publisherId = await registry.artistOf('page-gus');
     const draft = (await (
-      await registry.request('/v1/drafts', { method: 'POST', as: 'page-gus', key: key(), json: { publisherId } })
+      await registry.request('/v0/drafts', { method: 'POST', as: 'page-gus', key: key(), json: { publisherId } })
     ).json()) as { id: string };
     const bytes = new TextEncoder().encode('#TITLE Scanned\n#WAV01 missing.wav\n#00111:01');
     const session = (await (
-      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
         as: 'page-gus',
         key: key(),
         json: { path: 'song.bms', size: bytes.length },
       })
     ).json()) as { id: string };
-    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as: 'page-gus',
       headers: { 'content-length': String(bytes.length) },
       body: bytes,
     });
-    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-gus', key: key() });
-    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'page-gus', key: key() });
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
       method: 'POST',
       as: 'page-gus',
       key: key(),
@@ -368,27 +368,27 @@ describe('author pages', () => {
   test('prepare a draft and open it in Be-Music Play', async () => {
     const publisherId = await registry.artistOf('page-ivy');
     const draft = (await (
-      await registry.request('/v1/drafts', { method: 'POST', as: 'page-ivy', key: key(), json: { publisherId } })
+      await registry.request('/v0/drafts', { method: 'POST', as: 'page-ivy', key: key(), json: { publisherId } })
     ).json()) as { id: string };
     for (const [path, text] of Object.entries({ 'a.bms': '#TITLE Ivy\n#WAV01 k.wav\n#00111:01', 'k.wav': 'RIFF' })) {
       const bytes = new TextEncoder().encode(text);
       const session = (await (
-        await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+        await registry.request(`/v0/drafts/${draft.id}/uploads`, {
           method: 'POST',
           as: 'page-ivy',
           key: key(),
           json: { path, size: bytes.length },
         })
       ).json()) as { id: string };
-      await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      await registry.request(`/v0/uploads/${session.id}/parts/1`, {
         method: 'PUT',
         as: 'page-ivy',
         headers: { 'content-length': String(bytes.length) },
         body: bytes,
       });
-      await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as: 'page-ivy', key: key() });
+      await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'page-ivy', key: key() });
     }
-    await registry.request(`/v1/drafts/${draft.id}/inventory/commit`, {
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
       method: 'POST',
       as: 'page-ivy',
       key: key(),
@@ -399,7 +399,7 @@ describe('author pages', () => {
     expect(await pageOf()).toContain('Declare the rights, with playing in the browser turned on, to prepare.');
     const generation = () =>
       registry
-        .request(`/v1/drafts/${draft.id}`, { as: 'page-ivy' })
+        .request(`/v0/drafts/${draft.id}`, { as: 'page-ivy' })
         .then(async (response) => ((await response.json()) as { generation: number }).generation);
     await post(`/drafts/${draft.id}/rights`, 'page-ivy', {
       generation: String(await generation()),
@@ -450,20 +450,20 @@ describe('managing a draft from its page', () => {
   async function upload(as: string, draftId: string, path: string) {
     const bytes = new Uint8Array([1, 2, 3]);
     const session = (await (
-      await registry.request(`/v1/drafts/${draftId}/uploads`, {
+      await registry.request(`/v0/drafts/${draftId}/uploads`, {
         method: 'POST',
         as,
         key: key(),
         json: { path, size: bytes.length },
       })
     ).json()) as { id: string };
-    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
       headers: { 'content-length': '3', 'content-type': 'application/octet-stream' },
       body: bytes,
     });
-    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     return session.id;
   }
 
@@ -478,7 +478,7 @@ describe('managing a draft from its page', () => {
     expect(page).toContain(`value="${stray}"`);
     expect((await post(`/drafts/${id}/files/remove`, 'page-fay', { upload: foreign })).status).toBe(404);
     expect((await post(`/drafts/${id}/files/remove`, 'page-fay', { upload: [stray] })).status).toBe(303);
-    const uploads = (await (await registry.request(`/v1/drafts/${id}/uploads`, { as: 'page-fay' })).json()) as {
+    const uploads = (await (await registry.request(`/v0/drafts/${id}/uploads`, { as: 'page-fay' })).json()) as {
       items: { id: string }[];
     };
     expect(uploads.items.map((item) => item.id)).toEqual([kept]);

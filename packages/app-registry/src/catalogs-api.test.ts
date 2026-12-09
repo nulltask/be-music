@@ -32,7 +32,7 @@ const KICK = sha256Hex('RIFF');
 /** A published Release of `as`, after the outbox ran. */
 async function published(as: string, options: Parameters<typeof steps.readyDraft>[1] = {}, visibility = 'public') {
   const draft = await steps.readyDraft(as, options);
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: steps.key(),
@@ -49,11 +49,11 @@ const titled = (title: string, rights = WEB_ONLY) => ({ rights, config: { track:
 describe('native catalogs', () => {
   test("list an Artist's public Releases, validate, and follow publication changes", async () => {
     const publisherId = await registry.artistOf('cat-ann');
-    expect(await json(await registry.request(`/v1/catalogs/artist/${publisherId}`))).toMatchObject({ entries: [] });
+    expect(await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).toMatchObject({ entries: [] });
     const first = await published('cat-ann', titled('One'));
     await published('cat-ann', titled('Hidden'), 'unlisted');
     const second = await published('cat-ann', titled('Two'));
-    const response = await registry.request(`/v1/catalogs/artist/${publisherId}`);
+    const response = await registry.request(`/v0/catalogs/artist/${publisherId}`);
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     const catalog = await json(response);
     expect(validateBMSLibraryCatalog(catalog)).toMatchObject({ ok: true });
@@ -65,27 +65,27 @@ describe('native catalogs', () => {
     expect(catalog.entries[0]).toMatchObject({ title: 'One', manifestDigest: first.release.manifestDigest });
     const generation = catalog.revision;
 
-    await registry.request(`/v1/releases/${first.release.id}/yank`, { method: 'POST', as: 'cat-ann', json: {} });
+    await registry.request(`/v0/releases/${first.release.id}/yank`, { method: 'POST', as: 'cat-ann', json: {} });
     await registry.runBackground();
-    const after = await json(await registry.request(`/v1/catalogs/artist/${publisherId}`));
+    const after = await json(await registry.request(`/v0/catalogs/artist/${publisherId}`));
     expect(after.revision).toBe(generation + 1);
     expect(after.entries.map((entry: { releaseId: string }) => entry.releaseId)).toEqual([second.release.id]);
     // A walk that began on the earlier generation can finish while its snapshot is kept, then must start again.
-    expect((await registry.request(`/v1/catalogs/artist/${publisherId}?cursor=${generation}.0`)).status).toBe(200);
+    expect((await registry.request(`/v0/catalogs/artist/${publisherId}?cursor=${generation}.0`)).status).toBe(200);
     await env.ARTIFACTS!.delete(catalogSnapshotKey({ kind: 'artist', id: publisherId }, generation));
-    const changed = await registry.request(`/v1/catalogs/artist/${publisherId}?cursor=${generation}.0`);
+    const changed = await registry.request(`/v0/catalogs/artist/${publisherId}?cursor=${generation}.0`);
     expect(changed.status).toBe(409);
     expect((await json(changed)).code).toBe('catalog-changed');
-    expect((await registry.request(`/v1/catalogs/compilation/${publisherId}`)).status).toBe(404);
+    expect((await registry.request(`/v0/catalogs/compilation/${publisherId}`)).status).toBe(404);
     expect(
-      (await registry.request(`/v1/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
+      (await registry.request(`/v0/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
     ).toBe(404);
   });
 
   test("list a Track's Releases", async () => {
     const { release } = await published('cat-ben', titled('Track Catalog'));
     const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
-    const catalog = await json(await registry.request(`/v1/catalogs/track/${manifest.trackId}`));
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
     expect(catalog.target).toMatchObject({ type: 'track', name: 'Track Catalog' });
     expect(catalog.entries).toHaveLength(1);
   });
@@ -118,7 +118,7 @@ describe('moderation', () => {
   test('a rights report holds the Release until a moderator dismisses it', async () => {
     const { release } = await published('mod-ann');
     const report = (contact?: string) =>
-      registry.request('/v1/reports', {
+      registry.request('/v0/reports', {
         method: 'POST',
         as: 'mod-reporter',
         key: steps.key(),
@@ -129,15 +129,15 @@ describe('moderation', () => {
     await registry.runBackground();
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
-    const publisherId = (await json(await registry.request('/v1/me/artist', { as: 'mod-ann' }))).id;
-    expect((await json(await registry.request(`/v1/catalogs/artist/${publisherId}`))).entries).toEqual([]);
+    const publisherId = (await json(await registry.request('/v0/me/artist', { as: 'mod-ann' }))).id;
+    expect((await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).entries).toEqual([]);
 
-    expect((await registry.request('/v1/admin/reports', { as: 'mod-reporter' })).status).toBe(404);
-    const queue = await json(await registry.request('/v1/admin/reports', { as: 'mod-one' }));
+    expect((await registry.request('/v0/admin/reports', { as: 'mod-reporter' })).status).toBe(404);
+    const queue = await json(await registry.request('/v0/admin/reports', { as: 'mod-one' }));
     expect(queue.items).toEqual([
       expect.objectContaining({ id: filed.id, contact: 'owner@example.com', details: 'Mine.' }),
     ]);
-    const dismissed = await registry.request(`/v1/admin/reports/${filed.id}/decision`, {
+    const dismissed = await registry.request(`/v0/admin/reports/${filed.id}/decision`, {
       method: 'POST',
       as: 'mod-two',
       json: { decision: 'dismiss', note: 'Not theirs.' },
@@ -145,8 +145,8 @@ describe('moderation', () => {
     expect(await json(dismissed)).toEqual({ id: filed.id, status: 'dismissed' });
     await registry.runBackground();
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(200);
-    expect((await json(await registry.request(`/v1/catalogs/artist/${publisherId}`))).entries).toHaveLength(1);
-    const again = await registry.request(`/v1/admin/reports/${filed.id}/decision`, {
+    expect((await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).entries).toHaveLength(1);
+    const again = await registry.request(`/v0/admin/reports/${filed.id}/decision`, {
       method: 'POST',
       as: 'mod-one',
       json: { decision: 'takedown' },
@@ -159,7 +159,7 @@ describe('moderation', () => {
     const file = async (category: string) =>
       (
         await json(
-          await registry.request('/v1/reports', {
+          await registry.request('/v0/reports', {
             method: 'POST',
             as: 'mod-reporter',
             key: steps.key(),
@@ -168,7 +168,7 @@ describe('moderation', () => {
         )
       ).id as string;
     const dismiss = (id: string) =>
-      registry.request(`/v1/admin/reports/${id}/decision`, {
+      registry.request(`/v0/admin/reports/${id}/decision`, {
         method: 'POST',
         as: 'mod-one',
         json: { decision: 'dismiss' },
@@ -190,7 +190,7 @@ describe('moderation', () => {
   test('a moderator takes a reported Release down, from the API or the admin page', async () => {
     const { release } = await published('mod-ben');
     const filed = await json(
-      await registry.request('/v1/reports', {
+      await registry.request('/v0/reports', {
         method: 'POST',
         as: 'mod-reporter',
         key: steps.key(),
@@ -211,11 +211,11 @@ describe('moderation', () => {
     });
     expect(decided.status).toBe(303);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
-    const distribution = await json(await registry.request(`/v1/distributions/${release.distributionId}`));
+    const distribution = await json(await registry.request(`/v0/distributions/${release.distributionId}`));
     expect(distribution.latest).toBeNull();
 
     const other = await published('mod-ben');
-    const takedown = await registry.request(`/v1/admin/releases/${other.release.id}/takedown`, {
+    const takedown = await registry.request(`/v0/admin/releases/${other.release.id}/takedown`, {
       method: 'POST',
       as: 'mod-two',
       json: { reason: 'Impersonation.' },
@@ -257,13 +257,13 @@ describe('garbage collection', () => {
     const { release } = await published('gc-ann', titled('Kept', BEMUSE));
     const orphan = `releases/${'1'.repeat(8)}-1111-7111-8111-${'1'.repeat(12)}/manifest.json`;
     await env.ARTIFACTS!.put(orphan, '{}');
-    const publisherId = (await json(await registry.request('/v1/me/artist', { as: 'gc-ann' }))).id;
+    const publisherId = (await json(await registry.request('/v0/me/artist', { as: 'gc-ann' }))).id;
     const target = { kind: 'artist' as const, id: publisherId };
-    const current = (await json(await registry.request(`/v1/catalogs/artist/${publisherId}`))).revision as number;
+    const current = (await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).revision as number;
     await env.ARTIFACTS!.put(catalogSnapshotKey(target, current - 1 || 1000), '{}');
     // A preparation of a draft that was prepared again since.
     const draft = await steps.readyDraft('gc-ben');
-    await registry.request(`/v1/drafts/${draft.id}/prepare`, {
+    await registry.request(`/v0/drafts/${draft.id}/prepare`, {
       method: 'POST',
       as: 'gc-ben',
       key: steps.key(),

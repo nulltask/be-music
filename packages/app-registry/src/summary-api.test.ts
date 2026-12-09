@@ -23,12 +23,12 @@ afterAll(async () => {
 });
 
 const summaryOf = (as: string | undefined, origin = DASHBOARD) =>
-  registry.request('/v1/me/summary', { ...(as === undefined ? {} : { as }), headers: { origin } });
+  registry.request('/v0/me/summary', { ...(as === undefined ? {} : { as }), headers: { origin } });
 
-describe('GET /v1/me/summary', () => {
+describe('GET /v0/me/summary', () => {
   test("totals only the signed-in Account's work, for the Dashboard's origin alone", async () => {
     const draft = await steps.readyDraft('sam', { rights: WEB_ONLY });
-    const published = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+    const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
       method: 'POST',
       as: 'sam',
       key: 'summary-publish',
@@ -39,7 +39,7 @@ describe('GET /v1/me/summary', () => {
     await steps.scannedDraft('sam');
     await steps.scannedDraft('other');
     const artist = await registry.artistOf('sam');
-    expect((await registry.request(`/v1/me/subscriptions/artist/${artist}`, { method: 'PUT', as: 'sam' })).status).toBe(
+    expect((await registry.request(`/v0/me/subscriptions/artist/${artist}`, { method: 'PUT', as: 'sam' })).status).toBe(
       201,
     );
 

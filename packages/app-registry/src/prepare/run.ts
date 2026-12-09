@@ -153,7 +153,7 @@ async function storeBundles(
 
 interface DraftContext {
   config: DraftConfig;
-  publisher: { id: string; kind: 'artist' | 'organization'; name: string };
+  publisher: { id: string; kind: 'artist' | 'team'; name: string };
   distributionId: string | null;
   declarationUses: Record<RightsUse, boolean> | null;
   reportKey: string | null;
@@ -175,7 +175,7 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
       config: string;
       distribution_id: string | null;
       publisher_id: string;
-      kind: 'artist' | 'organization';
+      kind: 'artist' | 'team';
       name: string;
       uses: string | null;
       report_key: string | null;

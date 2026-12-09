@@ -45,7 +45,7 @@ async function published(
     ...(options.files === undefined ? {} : { files: options.files }),
     ...(options.distributionId === undefined ? {} : { distributionId: options.distributionId }),
   });
-  const response = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -58,7 +58,7 @@ async function published(
 }
 
 async function createCompilation(as: string, slug: string, extra: object = {}) {
-  const response = await registry.request('/v1/compilations', {
+  const response = await registry.request('/v0/compilations', {
     method: 'POST',
     as,
     key: key(),
@@ -69,7 +69,7 @@ async function createCompilation(as: string, slug: string, extra: object = {}) {
 }
 
 const editDraft = (as: string, id: string, generation: number, patch: object) =>
-  registry.request(`/v1/compilations/${id}/draft`, {
+  registry.request(`/v0/compilations/${id}/draft`, {
     method: 'PATCH',
     as,
     headers: { 'if-match': `"${generation}"` },
@@ -77,7 +77,7 @@ const editDraft = (as: string, id: string, generation: number, patch: object) =>
   });
 
 const publishEdition = async (as: string, id: string, generation: number) => {
-  const response = await registry.request(`/v1/compilations/${id}/publish`, {
+  const response = await registry.request(`/v0/compilations/${id}/publish`, {
     method: 'POST',
     as,
     key: key(),
@@ -98,9 +98,9 @@ describe('Compilations', () => {
     const compilation = await createCompilation('comp-ann', 'starter-pack');
     expect(compilation).toMatchObject({ state: 'draft', currentEdition: null, catalogURL: null });
     // Nothing is listed before the first Edition, and only editors see the draft.
-    expect((await registry.request(`/v1/compilations/${compilation.id}`)).status).toBe(404);
-    expect((await registry.request(`/v1/catalogs/compilation/${compilation.id}`)).status).toBe(404);
-    const draft = await registry.request(`/v1/compilations/${compilation.id}/draft`, { as: 'comp-ann' });
+    expect((await registry.request(`/v0/compilations/${compilation.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/catalogs/compilation/${compilation.id}`)).status).toBe(404);
+    const draft = await registry.request(`/v0/compilations/${compilation.id}/draft`, { as: 'comp-ann' });
     expect(draft.headers.get('etag')).toBe('"1"');
     expect(await json(draft)).toMatchObject({ generation: 1, entries: [], visibility: 'public' });
 
@@ -113,19 +113,19 @@ describe('Compilations', () => {
       code: 'entry-not-allowed',
       issues: [{ path: '/entries/1/releaseId' }, { path: '/entries/2/releaseId' }],
     });
-    const notTheirs = await registry.request(`/v1/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
+    const notTheirs = await registry.request(`/v0/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
       method: 'PUT',
       as: 'comp-ann',
     });
     expect(notTheirs.status).toBe(404);
-    const granted = await registry.request(`/v1/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
+    const granted = await registry.request(`/v0/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
       method: 'PUT',
       as: 'comp-ben',
     });
     expect(await json(granted)).toMatchObject({ scope: 'specific_compilation', compilationId: compilation.id });
     await registry.runBackground();
     const grants = await json(
-      await registry.request(`/v1/releases/${theirs.id}/compilation-grants`, { as: 'comp-ben' }),
+      await registry.request(`/v0/releases/${theirs.id}/compilation-grants`, { as: 'comp-ben' }),
     );
     expect(grants.items).toHaveLength(1);
 
@@ -144,7 +144,7 @@ describe('Compilations', () => {
     expect(publishing.status).toBe(201);
     const first = await json(publishing);
     expect(first).toMatchObject({ state: 'published', title: 'Starter Pack', currentEdition: { revision: 1 } });
-    const catalogResponse = await registry.request(`/v1/catalogs/compilation/${compilation.id}`);
+    const catalogResponse = await registry.request(`/v0/catalogs/compilation/${compilation.id}`);
     const catalog = await json(catalogResponse);
     expect(validateBMSLibraryCatalog(catalog)).toMatchObject({ ok: true });
     expect(catalog).toMatchObject({
@@ -156,66 +156,66 @@ describe('Compilations', () => {
       [0, theirs.id],
       [1, own.id],
     ]);
-    const search = await json(await registry.request('/v1/compilations?q=STARTER'));
+    const search = await json(await registry.request('/v0/compilations?q=STARTER'));
     expect(search.items.map((item: { id: string }) => item.id)).toEqual([compilation.id]);
 
     // A later Release of the same Distribution does not replace the entry: the Edition stays fixed.
     const later = await published('comp-ann', 'Own Two', { distributionId: own.distributionId });
     expect(later.revision).toBe(2);
-    expect(entriesOf(await json(await registry.request(`/v1/catalogs/compilation/${compilation.id}`)))).toEqual([
+    expect(entriesOf(await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`)))).toEqual([
       [0, theirs.id],
       [1, own.id],
     ]);
-    const edition = await registry.request(`/v1/compilations/${compilation.id}/editions/1`);
+    const edition = await registry.request(`/v0/compilations/${compilation.id}/editions/1`);
     const editionETag = edition.headers.get('etag')!;
     expect((await json(edition)).entries.every((entry: { available: boolean }) => entry.available)).toBe(true);
 
     // Revoking the permission hides the entry from the catalog and the Edition, without changing the Edition.
-    const revoked = await registry.request(`/v1/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
+    const revoked = await registry.request(`/v0/releases/${theirs.id}/compilation-grants/${compilation.id}`, {
       method: 'DELETE',
       as: 'comp-ben',
     });
     expect(revoked.status).toBe(204);
     await registry.runBackground();
-    const afterRevoke = await json(await registry.request(`/v1/catalogs/compilation/${compilation.id}`));
+    const afterRevoke = await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`));
     expect(entriesOf(afterRevoke)).toEqual([[1, own.id]]);
     expect(afterRevoke.revision).toBe(1);
-    const revokedEdition = await registry.request(`/v1/compilations/${compilation.id}/editions/1`);
+    const revokedEdition = await registry.request(`/v0/compilations/${compilation.id}/editions/1`);
     expect(revokedEdition.headers.get('etag')).not.toBe(editionETag);
     const revokedBody = await json(revokedEdition);
     expect(revokedBody.digest).toBe(first.currentEdition.digest);
     expect(revokedBody.entries[0]).toEqual({ position: 0, releaseId: theirs.id, chartIds: null, available: false });
 
     // A takedown hides the Release as well.
-    await registry.request(`/v1/releases/${own.id}/yank`, { method: 'POST', as: 'comp-ann', json: {} });
+    await registry.request(`/v0/releases/${own.id}/yank`, { method: 'POST', as: 'comp-ann', json: {} });
     await registry.runBackground();
-    expect((await json(await registry.request(`/v1/catalogs/compilation/${compilation.id}`))).entries).toEqual([]);
+    expect((await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`))).entries).toEqual([]);
 
     // A new Edition leaves the earlier one readable.
     const second = await editDraft('comp-ann', compilation.id, 2, { entries: [{ releaseId: later.id }] });
     expect(second.status).toBe(200);
     expect((await publishEdition('comp-ann', compilation.id, 3)).status).toBe(201);
-    const latest = await json(await registry.request(`/v1/catalogs/compilation/${compilation.id}`));
+    const latest = await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`));
     expect(latest.revision).toBe(2);
     expect(entriesOf(latest)).toEqual([[0, later.id]]);
-    expect((await registry.request(`/v1/compilations/${compilation.id}/editions/1`)).status).toBe(200);
+    expect((await registry.request(`/v0/compilations/${compilation.id}/editions/1`)).status).toBe(200);
 
     // Taking the Compilation down removes its catalogs and Editions, not its Releases.
-    const yanked = await registry.request(`/v1/compilations/${compilation.id}/yank`, {
+    const yanked = await registry.request(`/v0/compilations/${compilation.id}/yank`, {
       method: 'POST',
       as: 'comp-ann',
     });
     expect(await json(yanked)).toMatchObject({ state: 'yanked' });
     await registry.runBackground();
-    expect((await registry.request(`/v1/catalogs/compilation/${compilation.id}`)).status).toBe(404);
-    expect((await registry.request(`/v1/compilations/${compilation.id}/editions/2`)).status).toBe(404);
+    expect((await registry.request(`/v0/catalogs/compilation/${compilation.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/compilations/${compilation.id}/editions/2`)).status).toBe(404);
     expect((await registry.request(new URL(later.manifestURL).pathname)).status).toBe(200);
   });
 
   test('a permission for all public Compilations, and unlisted Compilations', async () => {
     const theirs = await published('pub-ben', 'Shared');
     const own = await published('pub-ann', 'Own Unlisted', { visibility: 'unlisted' });
-    await registry.request(`/v1/releases/${theirs.id}/compilation-grants/public`, { method: 'PUT', as: 'pub-ben' });
+    await registry.request(`/v0/releases/${theirs.id}/compilation-grants/public`, { method: 'PUT', as: 'pub-ben' });
     const listed = await createCompilation('pub-ann', 'public-list');
     expect((await editDraft('pub-ann', listed.id, 1, { entries: [{ releaseId: theirs.id }] })).status).toBe(200);
     // The permission covers public Compilations only, and an unlisted Compilation may list its owner's unlisted Release.
@@ -224,8 +224,8 @@ describe('Compilations', () => {
     expect(refused.status).toBe(409);
     expect((await editDraft('pub-ann', unlisted.id, 1, { entries: [{ releaseId: own.id }] })).status).toBe(200);
     expect((await publishEdition('pub-ann', unlisted.id, 2)).status).toBe(201);
-    expect((await json(await registry.request(`/v1/catalogs/compilation/${unlisted.id}`))).entries).toHaveLength(1);
-    expect((await json(await registry.request('/v1/compilations?q=unlisted-list'))).items).toEqual([]);
+    expect((await json(await registry.request(`/v0/catalogs/compilation/${unlisted.id}`))).entries).toHaveLength(1);
+    expect((await json(await registry.request('/v0/compilations?q=unlisted-list'))).items).toEqual([]);
     // Making the listing Compilation unlisted would drop the shared Release.
     const toUnlisted = await editDraft('pub-ann', listed.id, 2, { visibility: 'unlisted' });
     expect(toUnlisted.status).toBe(409);
@@ -249,7 +249,7 @@ describe('Compilations', () => {
     });
     expect(await json(unknown)).toMatchObject({ issues: [{ path: '/entries/0/chartIds/0' }] });
     expect((await publishEdition('bcomp-ann', compilation.id, 2)).status).toBe(201);
-    const native = await json(await registry.request(`/v1/catalogs/compilation/${compilation.id}`));
+    const native = await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`));
     expect(native.entries[0].chartIds).toEqual([chart.chartId]);
     const bemuse = await json(await registry.request(`/bemuse/compilations/${compilation.id}/index.json`));
     expect(bemuse.songs).toHaveLength(1);
@@ -261,7 +261,7 @@ describe('registering for a Compilation', () => {
   test('a draft started from a Compilation joins its draft once published', async () => {
     const compilation = await createCompilation('reg-org', 'reg-pack', { visibility: 'public' });
     const read = async () =>
-      json(await registry.request(`/v1/compilations/${compilation.id}/draft`, { as: 'reg-org' }));
+      json(await registry.request(`/v0/compilations/${compilation.id}/draft`, { as: 'reg-org' }));
     const before = await read();
 
     const first = await published('reg-org', 'Joined One', { compilationId: compilation.id });
@@ -274,13 +274,13 @@ describe('registering for a Compilation', () => {
     expect(after.generation).toBe(before.generation + 2);
 
     const started = await steps.scannedDraft('reg-org', { compilationId: compilation.id });
-    const draft = await json(await registry.request(`/v1/drafts/${started.id}`, { as: 'reg-org' }));
+    const draft = await json(await registry.request(`/v0/drafts/${started.id}`, { as: 'reg-org' }));
     expect(draft.compilation).toEqual({ id: compilation.id, slug: 'reg-pack', title: 'reg-pack title' });
   });
 
   test("a draft cannot join another Publisher's Compilation", async () => {
     const compilation = await createCompilation('reg-owner', 'reg-other');
-    const response = await registry.request('/v1/drafts', {
+    const response = await registry.request('/v0/drafts', {
       method: 'POST',
       as: 'reg-stranger',
       key: key(),
@@ -293,7 +293,7 @@ describe('registering for a Compilation', () => {
 describe('subscriptions', () => {
   test('subscribe idempotently, list and unsubscribe', async () => {
     const artistId = await registry.artistOf('sub-ann');
-    const path = `/v1/me/subscriptions/artist/${artistId}`;
+    const path = `/v0/me/subscriptions/artist/${artistId}`;
     expect((await registry.request(path, { method: 'PUT' })).status).toBe(401);
     expect(
       (await registry.request(path, { method: 'PUT', as: 'sub-ben', headers: { 'x-test-guest': '1' } })).status,
@@ -304,17 +304,17 @@ describe('subscriptions', () => {
     expect((await registry.request(path, { method: 'PUT', as: 'sub-ben' })).status).toBe(200);
     const unlisted = await createCompilation('sub-ann', 'sub-unlisted', { visibility: 'unlisted' });
     expect(
-      (await registry.request(`/v1/me/subscriptions/compilation/${unlisted.id}`, { method: 'PUT', as: 'sub-ben' }))
+      (await registry.request(`/v0/me/subscriptions/compilation/${unlisted.id}`, { method: 'PUT', as: 'sub-ben' }))
         .status,
     ).toBe(404);
     expect(
-      (await registry.request(`/v1/me/subscriptions/user/${artistId}`, { method: 'PUT', as: 'sub-ben' })).status,
+      (await registry.request(`/v0/me/subscriptions/user/${artistId}`, { method: 'PUT', as: 'sub-ben' })).status,
     ).toBe(404);
-    const list = await json(await registry.request('/v1/me/subscriptions', { as: 'sub-ben' }));
+    const list = await json(await registry.request('/v0/me/subscriptions', { as: 'sub-ben' }));
     expect(list.items).toEqual([expect.objectContaining({ type: 'artist', id: artistId })]);
-    expect(list.items[0].catalogURL).toMatch(new RegExp(`/v1/catalogs/artist/${artistId}$`));
+    expect(list.items[0].catalogURL).toMatch(new RegExp(`/v0/catalogs/artist/${artistId}$`));
     expect((await registry.request(path, { method: 'DELETE', as: 'sub-ben' })).status).toBe(204);
     expect((await registry.request(path, { method: 'DELETE', as: 'sub-ben' })).status).toBe(204);
-    expect((await json(await registry.request('/v1/me/subscriptions', { as: 'sub-ben' }))).items).toEqual([]);
+    expect((await json(await registry.request('/v0/me/subscriptions', { as: 'sub-ben' }))).items).toEqual([]);
   });
 });

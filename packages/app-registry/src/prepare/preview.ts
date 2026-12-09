@@ -1,5 +1,5 @@
 import { serviceOrigins } from '@be-music/service-web-theme';
-import type { BMSPackageManifestV1 } from '@be-music/registry-schema';
+import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import type { Actor, AppContext } from '../context.ts';
 import { drafts } from '../db/schema.ts';
@@ -120,7 +120,7 @@ export async function createPreview(c: AppContext, actor: Actor, draftId: string
 }
 
 /** The manifest a live preview serves: its preparation must still be the draft's latest, and the draft READY. */
-async function previewManifest(c: AppContext, token: string): Promise<BMSPackageManifestV1> {
+async function previewManifest(c: AppContext, token: string): Promise<BMSPackageManifestV0> {
   return (await livePreview(c, token)).manifest;
 }
 
@@ -128,7 +128,7 @@ async function previewManifest(c: AppContext, token: string): Promise<BMSPackage
 async function livePreview(
   c: AppContext,
   token: string,
-): Promise<{ manifest: BMSPackageManifestV1; draftId: string; generation: number; jobId: string }> {
+): Promise<{ manifest: BMSPackageManifestV0; draftId: string; generation: number; jobId: string }> {
   const claims = await verifyPreview(c, token);
   const draft = await c.get('db').query.drafts.findFirst({ where: eq(drafts.id, claims.d) });
   const job = draft === undefined ? undefined : await latestPrepareJob(c, draft.id, draft.generation);
@@ -138,7 +138,7 @@ async function livePreview(
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
   return {
-    manifest: (await object.json()) as BMSPackageManifestV1,
+    manifest: (await object.json()) as BMSPackageManifestV0,
     draftId: draft.id,
     generation: draft.generation,
     jobId: job.id,

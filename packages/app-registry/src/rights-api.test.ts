@@ -24,7 +24,7 @@ const uses = { originalDownload: true, webPlayback: true, derivatives: true, bem
 async function draftOf(as: string) {
   const publisherId = await registry.artistOf(as);
   const draft = await json(
-    await registry.request('/v1/drafts', {
+    await registry.request('/v0/drafts', {
       method: 'POST',
       as,
       key: key(),
@@ -42,12 +42,12 @@ async function draftOf(as: string) {
 describe('rights declarations', () => {
   test('records the role, uses, terms and declarer, and reports undeclared uses', async () => {
     const id = await draftOf('rights-ann');
-    expect((await json(await registry.request(`/v1/drafts/${id}`, { as: 'rights-ann' }))).rights).toEqual({
+    expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'rights-ann' }))).rights).toEqual({
       declaration: null,
       termsVersion: DEFAULT_TERMS_VERSION,
       missingUses: ['webPlayback', 'bemuseDistribution'],
     });
-    const declared = await registry.request(`/v1/drafts/${id}/rights-declarations`, {
+    const declared = await registry.request(`/v0/drafts/${id}/rights-declarations`, {
       method: 'POST',
       as: 'rights-ann',
       key: key(),
@@ -62,16 +62,16 @@ describe('rights declarations', () => {
       termsVersion: DEFAULT_TERMS_VERSION,
       declaredBy: 'rights-ann',
     });
-    const draft = await json(await registry.request(`/v1/drafts/${id}`, { as: 'rights-ann' }));
+    const draft = await json(await registry.request(`/v0/drafts/${id}`, { as: 'rights-ann' }));
     expect(draft.generation).toBe(1);
     expect(draft.rights).toMatchObject({ declaration: { role: 'author' }, missingUses: ['bemuseDistribution'] });
-    const history = await json(await registry.request(`/v1/drafts/${id}/rights-declarations`, { as: 'rights-ann' }));
+    const history = await json(await registry.request(`/v0/drafts/${id}/rights-declarations`, { as: 'rights-ann' }));
     expect(history.items).toHaveLength(1);
   });
 
   test('refuses a declaration under old terms', async () => {
     const id = await draftOf('rights-ben');
-    const response = await registry.request(`/v1/drafts/${id}/rights-declarations`, {
+    const response = await registry.request(`/v0/drafts/${id}/rights-declarations`, {
       method: 'POST',
       as: 'rights-ben',
       key: key(),
@@ -84,7 +84,7 @@ describe('rights declarations', () => {
   test('is private to those who may author the draft', async () => {
     const id = await draftOf('rights-cid');
     await registry.artistOf('rights-dee');
-    const response = await registry.request(`/v1/drafts/${id}/rights-declarations`, {
+    const response = await registry.request(`/v0/drafts/${id}/rights-declarations`, {
       method: 'POST',
       as: 'rights-dee',
       key: key(),

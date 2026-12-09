@@ -37,12 +37,12 @@ let keys = 0;
 const key = () => `operations-${(keys += 1)}`;
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
-const setIntake = (body: object) => registry.request('/v1/admin/intake', { method: 'PUT', as: 'mod', json: body });
+const setIntake = (body: object) => registry.request('/v0/admin/intake', { method: 'PUT', as: 'mod', json: body });
 
 async function newDraft(as: string) {
   const publisherId = await registry.artistOf(as);
   return json(
-    await registry.request('/v1/drafts', {
+    await registry.request('/v0/drafts', {
       method: 'POST',
       as,
       key: key(),
@@ -52,13 +52,13 @@ async function newDraft(as: string) {
 }
 
 async function declareAndPrepare(as: string, draft: { id: string; generation: number }) {
-  await registry.request(`/v1/drafts/${draft.id}/rights-declarations`, {
+  await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
     method: 'POST',
     as,
     key: key(),
     json: { role: 'author', uses: WEB_ONLY, termsVersion: DEFAULT_TERMS_VERSION },
   });
-  return registry.request(`/v1/drafts/${draft.id}/prepare`, {
+  return registry.request(`/v0/drafts/${draft.id}/prepare`, {
     method: 'POST',
     as,
     key: key(),
@@ -68,34 +68,34 @@ async function declareAndPrepare(as: string, draft: { id: string; generation: nu
 
 describe('limitClassOf', () => {
   test('counts uploads, publications, reports, searches, new drafts and retries', () => {
-    expect(limitClassOf('POST', '/v1/drafts/x/uploads')).toBe('upload');
-    expect(limitClassOf('POST', '/v1/drafts/x/upload-bundles')).toBe('upload');
-    expect(limitClassOf('POST', '/v1/drafts')).toBe('draft');
+    expect(limitClassOf('POST', '/v0/drafts/x/uploads')).toBe('upload');
+    expect(limitClassOf('POST', '/v0/drafts/x/upload-bundles')).toBe('upload');
+    expect(limitClassOf('POST', '/v0/drafts')).toBe('draft');
     expect(limitClassOf('POST', '/drafts')).toBe('draft');
-    expect(limitClassOf('POST', '/v1/jobs/x/retry')).toBe('retry');
+    expect(limitClassOf('POST', '/v0/jobs/x/retry')).toBe('retry');
     expect(limitClassOf('POST', '/jobs/x/retry')).toBe('retry');
-    expect(limitClassOf('POST', '/v1/jobs/x/cancel')).toBeUndefined();
-    expect(limitClassOf('GET', '/v1/drafts')).toBeUndefined();
-    expect(limitClassOf('POST', '/v1/drafts/x/publish')).toBe('publish');
+    expect(limitClassOf('POST', '/v0/jobs/x/cancel')).toBeUndefined();
+    expect(limitClassOf('GET', '/v0/drafts')).toBeUndefined();
+    expect(limitClassOf('POST', '/v0/drafts/x/publish')).toBe('publish');
     expect(limitClassOf('POST', '/courses/x/publish')).toBe('publish');
-    expect(limitClassOf('POST', '/v1/reports')).toBe('report');
-    expect(limitClassOf('GET', '/v1/tracks')).toBe('search');
-    expect(limitClassOf('GET', '/v1/charts/resolve')).toBe('search');
-    expect(limitClassOf('GET', '/v1/tracks/x')).toBeUndefined();
+    expect(limitClassOf('POST', '/v0/reports')).toBe('report');
+    expect(limitClassOf('GET', '/v0/tracks')).toBe('search');
+    expect(limitClassOf('GET', '/v0/charts/resolve')).toBe('search');
+    expect(limitClassOf('GET', '/v0/tracks/x')).toBeUndefined();
     // The public lists of the pages search too; a page of one subject does not.
     for (const path of ['/artists', '/tracks', '/compilations', '/courses', '/difficulty-tables']) {
       expect(limitClassOf('GET', path)).toBe('search');
     }
     expect(limitClassOf('GET', '/artists/ann')).toBeUndefined();
     expect(limitClassOf('GET', '/')).toBeUndefined();
-    expect(limitClassOf('GET', '/v1/drafts/x/uploads')).toBeUndefined();
-    expect(limitClassOf('PUT', '/v1/uploads/x/parts/1')).toBeUndefined();
+    expect(limitClassOf('GET', '/v0/drafts/x/uploads')).toBeUndefined();
+    expect(limitClassOf('PUT', '/v0/uploads/x/parts/1')).toBeUndefined();
   });
 
   test('answers 429 once the limiter refuses', async () => {
     searchesLeft = 1;
-    expect((await registry.request('/v1/tracks')).status).toBe(200);
-    const refused = await registry.request('/v1/tracks');
+    expect((await registry.request('/v0/tracks')).status).toBe(200);
+    const refused = await registry.request('/v0/tracks');
     expect(refused.status).toBe(429);
     expect(refused.headers.get('retry-after')).toBe('60');
     expect(await json(refused)).toMatchObject({ code: 'rate-limited' });
@@ -105,11 +105,11 @@ describe('limitClassOf', () => {
 
 describe('intake', () => {
   test('only moderators read or change it', async () => {
-    expect((await registry.request('/v1/admin/intake', { as: 'ann' })).status).toBe(404);
+    expect((await registry.request('/v0/admin/intake', { as: 'ann' })).status).toBe(404);
     expect(
-      (await registry.request('/v1/admin/intake', { method: 'PUT', as: 'ann', json: { paused: true } })).status,
+      (await registry.request('/v0/admin/intake', { method: 'PUT', as: 'ann', json: { paused: true } })).status,
     ).toBe(404);
-    expect(await json(await registry.request('/v1/admin/intake', { as: 'mod' }))).toEqual({ paused: false });
+    expect(await json(await registry.request('/v0/admin/intake', { as: 'mod' }))).toEqual({ paused: false });
   });
 
   test('paused, refuses new uploads and preparations until resumed, and is audited', async () => {
@@ -118,7 +118,7 @@ describe('intake', () => {
     const paused = await setIntake({ paused: true, reason: 'cost alert' });
     expect(await json(paused)).toMatchObject({ paused: true, reason: 'cost alert', updatedBySub: 'mod' });
 
-    const upload = await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+    const upload = await registry.request(`/v0/drafts/${draft.id}/uploads`, {
       method: 'POST',
       as: 'pat',
       key: key(),
@@ -129,7 +129,7 @@ describe('intake', () => {
     expect((await declareAndPrepare('pat', scanned)).status).toBe(503);
 
     expect((await setIntake({ paused: false })).status).toBe(200);
-    const resumed = await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+    const resumed = await registry.request(`/v0/drafts/${draft.id}/uploads`, {
       method: 'POST',
       as: 'pat',
       key: key(),
@@ -145,16 +145,16 @@ describe('intake', () => {
   test('paused, refuses a job retry from the API and from the page', async () => {
     const draft = await steps.scannedDraft('pru');
     const job = await json(await declareAndPrepare('pru', draft));
-    await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'pru' });
+    await registry.request(`/v0/jobs/${job.id}/cancel`, { method: 'POST', as: 'pru' });
     registry.state.background.splice(0);
     await setIntake({ paused: true });
-    const refused = await registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' });
+    const refused = await registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' });
     expect(refused.status).toBe(503);
     expect(await json(refused)).toMatchObject({ code: 'intake-paused' });
     expect((await registry.request(`/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(503);
     expect(registry.state.background).toHaveLength(0);
     await setIntake({ paused: false });
-    expect((await registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(200);
+    expect((await registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(200);
     await registry.runBackground();
   });
 
@@ -166,7 +166,7 @@ describe('intake', () => {
     form.set('reason', 'maintenance');
     const posted = await registry.request('/admin/intake', { method: 'POST', as: 'mod', body: form });
     expect(posted.status).toBe(303);
-    expect(await json(await registry.request('/v1/admin/intake', { as: 'mod' }))).toMatchObject({
+    expect(await json(await registry.request('/v0/admin/intake', { as: 'mod' }))).toMatchObject({
       paused: true,
       reason: 'maintenance',
     });
@@ -191,10 +191,10 @@ describe('preparations', () => {
     const first = await steps.scannedDraft('sage');
     const second = await steps.scannedDraft('sage');
     const job = await json(await declareAndPrepare('sage', first));
-    const cancelled = await registry.request(`/v1/jobs/${job.id}/cancel`, { method: 'POST', as: 'sage', key: key() });
+    const cancelled = await registry.request(`/v0/jobs/${job.id}/cancel`, { method: 'POST', as: 'sage', key: key() });
     expect(cancelled.status).toBe(200);
     expect((await declareAndPrepare('sage', second)).status).toBe(202);
-    const retry = () => registry.request(`/v1/jobs/${job.id}/retry`, { method: 'POST', as: 'sage', key: key() });
+    const retry = () => registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'sage', key: key() });
     const busy = await retry();
     expect(busy.status).toBe(429);
     expect(await json(busy)).toMatchObject({ code: 'too-many-jobs' });
@@ -220,7 +220,7 @@ describe('draft quota', () => {
       ),
     );
     const publisherId = await registry.artistOf('tess');
-    const refused = await registry.request('/v1/drafts', {
+    const refused = await registry.request('/v0/drafts', {
       method: 'POST',
       as: 'tess',
       key: key(),
@@ -240,7 +240,7 @@ describe('abortExpiredUploads', () => {
   test('aborts uploads left open past their expiry and returns an empty draft to DRAFT', async () => {
     const draft = await newDraft('rae');
     const session = await json(
-      await registry.request(`/v1/drafts/${draft.id}/uploads`, {
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
         as: 'rae',
         key: key(),
@@ -258,7 +258,7 @@ describe('abortExpiredUploads', () => {
     expect(await state()).toBe('open');
     expect(await abortExpiredUploads(env, Date.parse(session.expiresAt))).toBeGreaterThanOrEqual(1);
     expect(await state()).toBe('aborted');
-    expect(await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'rae' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'rae' }))).toMatchObject({
       state: 'DRAFT',
     });
     expect(await abortExpiredUploads(env, Date.parse(session.expiresAt))).toBe(0);
@@ -285,18 +285,18 @@ describe('discardStaleStaging', () => {
     expect(await discardStaleStaging(env, due)).toBeGreaterThanOrEqual(2);
     expect(await env.STAGING!.head(session!.r2_key)).toBeNull();
     expect((await sessionsOf(draft.id)).every((row) => row.state === 'aborted')).toBe(true);
-    expect(await json(await registry.request(`/v1/drafts/${draft.id}`, { as: 'una' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'una' }))).toMatchObject({
       state: 'DRAFT',
       generation: draft.generation + 1,
     });
-    expect((await registry.request(`/v1/drafts/${draft.id}/scan-report`, { as: 'una' })).status).toBe(404);
+    expect((await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'una' })).status).toBe(404);
   });
 
   test('skips a draft a job holds, and clears a published one at once', async () => {
     const held = await steps.scannedDraft('val');
     await env.DB.prepare(`update drafts set state = 'PREPARING', updated_at = 0 where id = ?`).bind(held.id).run();
     const ready = await steps.readyDraft('val');
-    const publish = await registry.request(`/v1/drafts/${ready.id}/publish`, {
+    const publish = await registry.request(`/v0/drafts/${ready.id}/publish`, {
       method: 'POST',
       as: 'val',
       key: key(),
@@ -309,7 +309,7 @@ describe('discardStaleStaging', () => {
     const published = await sessionsOf(ready.id);
     expect(published.every((row) => row.state === 'aborted')).toBe(true);
     expect(await env.STAGING!.head(published[0]!.r2_key)).toBeNull();
-    expect(await json(await registry.request(`/v1/drafts/${ready.id}`, { as: 'val' }))).toMatchObject({
+    expect(await json(await registry.request(`/v0/drafts/${ready.id}`, { as: 'val' }))).toMatchObject({
       state: 'PUBLISHED',
       generation: ready.generation,
     });
@@ -319,7 +319,7 @@ describe('discardStaleStaging', () => {
 
 describe('idempotency keys', () => {
   const post = (as: string, idempotencyKey: string, publisherId: string) =>
-    registry.request('/v1/drafts', { method: 'POST', as, key: idempotencyKey, json: { publisherId } });
+    registry.request('/v0/drafts', { method: 'POST', as, key: idempotencyKey, json: { publisherId } });
 
   test('are purged once they expire', async () => {
     const publisherId = await registry.artistOf('wes');

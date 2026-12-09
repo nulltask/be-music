@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { base64URL } from './invitations.ts';
-import { RESERVED_ORGANIZATION_SLUGS, organizationSlugSchema } from './organizations.ts';
+import { RESERVED_TEAM_SLUGS, teamSlugSchema } from './teams.ts';
 import { containsPattern, isUniqueViolation, page, parseSearchQuery } from './publishers.ts';
 import * as v from 'valibot';
 
@@ -35,13 +35,13 @@ describe('isUniqueViolation', () => {
   });
 });
 
-describe('organizationSlugSchema', () => {
+describe('teamSlugSchema', () => {
   test('accepts lowercase names with single hyphens and refuses reserved ones', () => {
-    for (const slug of ['abc', 'team-1', 'a1b2c3']) expect(v.is(organizationSlugSchema, slug)).toBe(true);
+    for (const slug of ['abc', 'team-1', 'a1b2c3']) expect(v.is(teamSlugSchema, slug)).toBe(true);
     for (const slug of ['ab', '-ab', 'ab-', 'a--b', 'Team', 'a_b', 'a'.repeat(41)]) {
-      expect(v.is(organizationSlugSchema, slug)).toBe(false);
+      expect(v.is(teamSlugSchema, slug)).toBe(false);
     }
-    for (const slug of RESERVED_ORGANIZATION_SLUGS) expect(v.is(organizationSlugSchema, slug)).toBe(false);
+    for (const slug of RESERVED_TEAM_SLUGS) expect(v.is(teamSlugSchema, slug)).toBe(false);
   });
 });
 

@@ -88,7 +88,7 @@ function fetchableURL(value: string, href: string): string | undefined {
  */
 export function resolveEmbedReleaseURL(value: string, href: string, registry: string): string | undefined {
   const trimmed = value.trim();
-  if (RELEASE_ID.test(trimmed)) return new URL(`/v1/releases/${trimmed.toLowerCase()}/manifest`, registry).href;
+  if (RELEASE_ID.test(trimmed)) return new URL(`/v0/releases/${trimmed.toLowerCase()}/manifest`, registry).href;
   return fetchableURL(trimmed, href);
 }
 
@@ -101,7 +101,7 @@ export function resolveEmbedCatalogURL(params: URLSearchParams, href: string, re
   if (catalog) return fetchableURL(catalog, href);
   const compilation = params.get('compilation')?.trim() ?? '';
   return RELEASE_ID.test(compilation)
-    ? new URL(`/v1/catalogs/compilation/${compilation.toLowerCase()}`, registry).href
+    ? new URL(`/v0/catalogs/compilation/${compilation.toLowerCase()}`, registry).href
     : undefined;
 }
 

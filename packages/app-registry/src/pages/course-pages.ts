@@ -2,7 +2,7 @@ import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { CourseDraftView, CourseView } from '../courses/courses.ts';
 import { stageLines, trophyLines } from '../courses/form.ts';
-import type { MyPublishers } from '../publishers/organizations.ts';
+import type { MyPublishers } from '../publishers/teams.ts';
 import { browseText } from './browse-text.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -35,10 +35,7 @@ export function coursesBody(
 ): TemplateResult {
   const t = courseText(locale);
   const shared = compilationText(locale);
-  const owners = [
-    ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
-    ...input.publishers.organizations,
-  ];
+  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.courses}</h2>
       <p class="text-muted-foreground text-sm">${t.coursesLead}</p>
@@ -259,7 +256,7 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
   const shared = compilationText(locale);
   const { course } = input;
   const revision = course.currentRevision!;
-  const exportURL = (format: string) => `/v1/courses/${course.id}/export?format=${format}`;
+  const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>

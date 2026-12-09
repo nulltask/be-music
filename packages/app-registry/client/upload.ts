@@ -220,7 +220,7 @@ export function mountUpload(root: HTMLElement): void {
     try {
       await retrying(() =>
         callSending(
-          `/v1/uploads/${sessionId}/parts/${number}`,
+          `/v0/uploads/${sessionId}/parts/${number}`,
           { method: 'PUT', body: file.slice(start, end), signal: controller?.signal },
           (fraction) => {
             progress.sent = before + (end - start) * fraction;
@@ -258,7 +258,7 @@ export function mountUpload(root: HTMLElement): void {
       update();
       await retrying(() =>
         callSending(
-          `/v1/drafts/${draftId}/upload-bundles`,
+          `/v0/drafts/${draftId}/upload-bundles`,
           {
             method: 'POST',
             headers: { 'content-type': 'application/zip' },
@@ -298,20 +298,20 @@ export function mountUpload(root: HTMLElement): void {
     let parts: number[];
     let partSize: number;
     if (step.kind === 'resume') {
-      const session = (await (await call(`/v1/uploads/${step.sessionId}`)).json()) as { partSize: number };
+      const session = (await (await call(`/v0/uploads/${step.sessionId}`)).json()) as { partSize: number };
       ({ sessionId, parts } = step);
       partSize = session.partSize;
       progress.sent = progress.size - bytesInParts(entry.file.size, partSize, parts);
     } else {
       const session = (await (
-        await postJSON(`/v1/drafts/${draftId}/uploads`, { path: entry.path, size: entry.file.size })
+        await postJSON(`/v0/drafts/${draftId}/uploads`, { path: entry.path, size: entry.file.size })
       ).json()) as { id: string; partCount: number; partSize: number };
       sessionId = session.id;
       partSize = session.partSize;
       parts = Array.from({ length: session.partCount }, (_, index) => index + 1);
     }
     for (const number of parts) await sendPart(sessionId, entry.file, partSize, number, progress);
-    await call(`/v1/uploads/${sessionId}/complete`, {
+    await call(`/v0/uploads/${sessionId}/complete`, {
       method: 'POST',
       headers: { 'idempotency-key': `complete-${sessionId}` },
     });
@@ -327,7 +327,7 @@ export function mountUpload(root: HTMLElement): void {
     state.signedOut = false;
     update();
     try {
-      const existing = (await (await call(`/v1/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
+      const existing = (await (await call(`/v0/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
       const steps = planUploads(
         picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
         existing.items,
@@ -387,8 +387,8 @@ export function mountUpload(root: HTMLElement): void {
     state.committing = true;
     update();
     try {
-      const draft = await call(`/v1/drafts/${draftId}`);
-      await call(`/v1/drafts/${draftId}/inventory/commit`, {
+      const draft = await call(`/v0/drafts/${draftId}`);
+      await call(`/v0/drafts/${draftId}/inventory/commit`, {
         method: 'POST',
         headers: { 'if-match': draft.headers.get('etag') ?? '', 'idempotency-key': crypto.randomUUID() },
       });

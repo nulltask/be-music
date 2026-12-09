@@ -90,8 +90,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * What a Registry URL names, when it is one the player follows or adds instead of registering it: a Track page
- * (`/tracks/:id`), a catalog (`/v1/catalogs/:type/:id`), or a published Course or table (`/v1/courses/:id`,
- * `/v1/tables/:id`). The Registry's origin is fixed, so the ID is read from the path; nothing is fetched.
+ * (`/tracks/:id`), a catalog (`/v0/catalogs/:type/:id`), or a published Course or table (`/v0/courses/:id`,
+ * `/v0/tables/:id`). The Registry's origin is fixed, so the ID is read from the path; nothing is fetched.
  */
 export function registryRequestOf(url: string, registryOrigin: string): LibraryAddRequest | undefined {
   const parsed = new URL(url);
@@ -100,7 +100,7 @@ export function registryRequestOf(url: string, registryOrigin: string): LibraryA
   if (segments.length === 2 && segments[0] === 'tracks' && UUID.test(segments[1]!)) {
     return { type: 'track', id: segments[1]! };
   }
-  if (segments[0] !== 'v1') return undefined;
+  if (segments[0] !== 'v0') return undefined;
   if (segments.length === 4 && segments[1] === 'catalogs' && UUID.test(segments[3]!)) {
     const type = segments[2]!;
     return (SUBSCRIPTION_TYPES as readonly string[]).includes(type)

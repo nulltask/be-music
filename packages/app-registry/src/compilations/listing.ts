@@ -15,7 +15,7 @@ export async function listMyCompilations(c: AppContext, actor: Actor): Promise<C
     `${COMPILATION_SELECT}
      where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from organization_members m where m.organization_id = c.owner_publisher_id
+       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
      order by c.updated_at desc, c.id desc limit 200`,
   )
@@ -93,13 +93,13 @@ export async function ownReleaseCandidates(c: AppContext, publisherId: string): 
   return rows.results.map(summaryOf);
 }
 
-/** A public Publisher page's subject: an active Artist or Organization by its slug. */
-export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'organization', slug: string) {
+/** A public Publisher page's subject: an active Artist or Team by its slug. */
+export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'team', slug: string) {
   const row = await c.env.DB.prepare(
     `select id, display_name from publishers where kind = ? and slug = ? and status = 'active'`,
   )
     .bind(kind, slug)
     .first<{ id: string; display_name: string }>();
-  if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Organization');
+  if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Team');
   return { id: row.id, name: row.display_name };
 }
