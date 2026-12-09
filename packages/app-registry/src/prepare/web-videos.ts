@@ -4,9 +4,8 @@ import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../conv
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
-import { derivedKey } from './bemuse-run.ts';
+import { derivedPointerWriter, loadDerivedPointers, type DerivedPointer } from './derived.ts';
 import type { DeliveredFile } from './manifest.ts';
-import type { DerivedPointer } from './web-profiles.ts';
 
 /**
  * The video formats converted for the web: the ones no browser plays as they are. An MP4, a WebM or a QuickTime file
@@ -33,7 +32,7 @@ export interface WebVideoConversions {
  * Converts the BGA videos of a draft for the web (docs/registry-spec.md section 5.3): MPEG, AVI and WMV files to VP9
  * in WebM, in the video Container. The Container reads the source from storage and stores the result itself, so a
  * video never passes through this Worker; this job starts the conversion and looks at it until it has ended, which a
- * rerun of the job picks up where it was. A result is remembered by recipe and source (`derived/…`), as is a video
+ * rerun of the job picks up where it was. A result is recorded by recipe and source (`derived_files`), as is a video
  * FFmpeg could not convert, which stays as it is. Unlike a sound or an image, a result is delivered even when it is
  * no smaller: it is converted to be played, not to be small. Returns undefined when the rights do not allow
  * derivatives or no video Container is configured.
@@ -76,12 +75,10 @@ export async function convertWebVideos(
   };
   const keepLease = leaseKeeper(runner, job);
   const convertOne = async (item: (typeof queue)[number]): Promise<DerivedPointer> => {
-    const key = derivedKey(recipe.recipeId, item.sha256);
-    const stored = await artifacts.get(key);
-    if (stored !== null) {
-      const pointer = (await stored.json()) as DerivedPointer;
-      // A converted blob no release holds may have been collected since: convert it again.
-      if ('kept' in pointer || (await artifacts.head(input.blobKey(pointer.sha256))) !== null) return pointer;
+    const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [item.sha256])).get(item.sha256);
+    // A converted blob no release holds may have been collected since: convert it again.
+    if (stored !== undefined && ('kept' in stored || (await artifacts.head(input.blobKey(stored.sha256))) !== null)) {
+      return stored;
     }
     let pointer: DerivedPointer;
     for (;;) {
@@ -106,10 +103,9 @@ export async function convertWebVideos(
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
     running.delete(item.sha256);
-    await artifacts.put(key, JSON.stringify(pointer), {
-      httpMetadata: { contentType: 'application/json; charset=utf-8' },
-      customMetadata: { recipeId: recipe.recipeId, toolchain: recipe.toolchain },
-    });
+    const writer = derivedPointerWriter(runner.env.DB, runner.now);
+    writer.add(recipe, item.sha256, pointer);
+    await writer.flush();
     return pointer;
   };
   // One worker per Container instance; a video always goes to the instance its hash picks.

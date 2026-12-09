@@ -562,7 +562,7 @@ MUST: use the R2 multipart API. The Upload Worker streams parts from the browser
 
 Start with the authenticated Upload Worker. Presigned PUT / UploadPart directly to R2 may come after load measurements. Signed URLs must then be short-lived, fixed to one key and part, with CORS limited to the exact origin and verification and quota after completion. Never give long-lived R2 credentials to the browser.
 
-Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. Each file's session belongs to the draft; once all complete, the inventory is committed and the scan starts. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
+Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. The Worker holds a bundle's files whole, so it computes each one's SHA-256 there, has R2 check it on the way in and records it with the upload; the scan then reads only the charts among them. A file sent on its own goes out in parts, three of a file at a time, so the pause while the Worker stores each part in R2 does not leave the connection idle. Each file's session belongs to the draft; once all complete, the inventory is committed and the scan starts. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
 
 ### 5.2 Validation and analysis
 
@@ -597,7 +597,7 @@ With the `derivatives` right, the prepare job converts the assets its charts use
 - A sound that is already lossy (Ogg, MP3, AAC, …) stays as it is: converting it again only loses more.
 - A file stays as it is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. So a profile maps each path to its converted file or to the original.
 - No sound of a draft is converted when one of its charts plays a sound at an `#EXWAV` frequency (`f`): the player pitches such a sound against its file's sample rate, which Opus does not keep.
-- A converted file is a blob under its own SHA-256. `derived/<recipeId>/<source SHA-256>` records where it is, or why the file was kept, so a rerun converts only what is left.
+- A converted file is a blob under its own SHA-256. The D1 table `derived_files` records, by recipe and source SHA-256, where it is, or why the file was kept. A preparation reads the records of all its sources in one query, so a rerun, or another draft with the same files, converts only what is left.
 
 **Measured on 2026-12-08.** Synthetic keysound fixtures (a click on the first sample, 50 ms of leading silence, 8-bit 11 and 22 kHz, 48 kHz, 96 kHz 24-bit, sounds of 64 to 4,000 samples, a 30-second sound with a click every second, unequal channels, a full-scale square wave) were encoded with the pinned FFmpeg and decoded with `decodeAudioData` at 44.1 and 48 kHz in Chrome 158, Firefox 161 and Safari 27.2 on macOS. Each result is compared with the WAV decoded the same way.
 
@@ -642,6 +642,7 @@ sequenceDiagram
   participant D as Video Durable Object
   participant C as Container
   participant R as R2
+  participant B as D1
   J->>D: advance(source)
   D->>R: read source
   D->>C: write input, start FFmpeg detached
@@ -655,7 +656,7 @@ sequenceDiagram
   D->>C: status, read output
   D->>R: store blobs/<SHA-256>
   D-->>J: done (SHA-256, size)
-  J->>R: store derived/web-vp9-1/<source SHA-256>
+  J->>B: record in derived_files
 ```
 
 - The Durable Object streams the source from R2 into the Container and the result back, so a video never sits in a Worker's memory and the Container needs neither network nor credentials.
@@ -697,6 +698,11 @@ So the v0 Registry works as follows:
 - After a Container stops or times out, a new instance reruns the unfinished steps. Retry at most 3 times with exponential backoff; never retry invalid input. A cancel also applies to the final publishing CAS.
 - Pin the toolchain and recipeId. Artifacts are identified by SHA-256, and retries within a job never publish twice. Do not assume re-encoding is byte-for-byte deterministic.
 - Recover failures between D1 and starting the Workflow with an outbox / reconciler. If a Queue is used, assume at-least-once delivery.
+- Keep several R2 calls in flight, and make few: a job waits on R2 for most of its time. A job has at most six R2 calls in flight, the connections a Worker has waiting for response headers (`R2_CONCURRENCY`). The web and Bemuse conversions keep two calls per converter instance (`CONVERSIONS_IN_FLIGHT`), so an instance converts while the job reads the next source and stores the last result.
+- Read each uploaded file once in the preparation. It stores the file as a blob and converts it from the bytes it read, without asking first whether the blob exists. It reads the small originals in the order of their bundles and stores each bundle of originals once its last file arrives, so a profile delivering the originals takes those bundles as they are. A profile with converted images bundles other files, and its bundles leave the originals' ones unused. Other small files and the results stay in memory for the bundles (`BUNDLE_CACHE_BYTES`), so the bundles read only what did not fit. The videos are stored first and convert while the other files are stored and converted.
+- Measured on 2026-12-10 in Miniflare with 20 ms added to every R2 call:
+  - A draft of 600 keysounds and 20 BMPs sent in upload bundles scanned in 0.8 s instead of 17.4 s: 3.2 s from the parallel reads, the rest from the SHA-256 the upload computed (§5.1). It prepared in 18 s instead of 82 s.
+  - A real package of 1,199 files (473 MiB: 1,194 WAVs, a WMV and 4 charts) prepared in 38 s instead of 224 s, with 3,754 R2 calls instead of 12,070. Reading each file once took it from 64 s to 38 s. Making the originals' bundles as the files are read took the bundles from 14 s to 0.8 s and saved 400 MB of reads, but the reads they saved made the store no faster in Miniflare, which is bound by the bytes it moves.
 
 ## 6. Bemuse music server compatibility
 

@@ -8,6 +8,12 @@ export interface Converter {
 /** Conversions the Container spreads over at most this many instances. */
 export const CONVERTER_INSTANCES = 4;
 
+/**
+ * Conversions a job keeps in flight: two an instance, so one converts while the job reads the next file's source
+ * from R2 and stores the last one's result. Each call converts in a directory of its own, so the two never meet.
+ */
+export const CONVERSIONS_IN_FLIGHT = CONVERTER_INSTANCES * 2;
+
 /** The Durable Object namespace that holds the Container (`ConverterContainer`), as the Worker sees it. */
 export interface ConverterNamespace {
   idFromName(name: string): DurableObjectId;
