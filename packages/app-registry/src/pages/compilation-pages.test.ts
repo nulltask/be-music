@@ -215,22 +215,43 @@ describe('Compilation pages', () => {
     });
     const edit = created.headers.get('location')!;
     const id = /\/compilations\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    expect(await (await registry.request(edit, { as: 'cpage-reg' })).text()).toContain(
-      `action="/compilations/${id}/drafts"`,
+    // The page's first section is the upload, which starts a registration for the Compilation under its owner; adding
+    // a Release that is already registered is folded away below the entries.
+    const fresh = await (await registry.request(edit, { as: 'cpage-reg' })).text();
+    expect(fresh).toMatch(
+      new RegExp(
+        `data-upload\\s+data-publisher-id="${ownerPublisherId}"\\s+data-terms-version="([^"]+)"\\s+data-compilation-id="${id}"`,
+      ),
     );
+    expect(fresh).toContain('href="/terms"');
+    expect(fresh.indexOf('id="uploads"')).toBeLessThan(fresh.indexOf('id="entries"'));
+    expect(fresh).toMatch(/<details[^>]*data-add-registered/);
+    expect(fresh).not.toContain(`action="/compilations/${id}/drafts"`);
+    expect(fresh).not.toContain('data-compilation-uploads');
 
-    const started = await post(`/compilations/${id}/drafts`, 'cpage-reg', { title: 'Guest Song' });
-    expect(started.status).toBe(303);
-    const draftURL = started.headers.get('location')!;
-    expect(draftURL).toMatch(/^\/drafts\/[0-9a-f-]+$/);
+    const termsVersion = /data-terms-version="([^"]+)"/.exec(fresh)![1]!;
+    const started = await registry.request('/v0/registrations', {
+      method: 'POST',
+      as: 'cpage-reg',
+      key: 'cpage-reg-start',
+      json: { publisherId: ownerPublisherId, compilationId: id, termsVersion },
+    });
+    expect(started.status).toBe(201);
+    const draftURL = `/drafts/${((await started.json()) as { id: string }).id}`;
     const draftPage = await (await registry.request(draftURL, { as: 'cpage-reg' })).text();
     expect(draftPage).toContain(`href="/compilations/${id}/edit"`);
     expect(draftPage).toContain('Reg Page Pack');
     const editPage = await (await registry.request(edit, { as: 'cpage-reg' })).text();
     expect(editPage).toContain(`href="${draftURL}"`);
-    expect(editPage).toContain('Guest Song');
+    expect(editPage).toContain('data-compilation-uploads');
 
     // Someone who cannot author the owner's drafts cannot start one.
-    expect((await post(`/compilations/${id}/drafts`, 'cpage-other', { title: 'X' })).status).toBe(404);
+    const refused = await registry.request('/v0/registrations', {
+      method: 'POST',
+      as: 'cpage-other',
+      key: 'cpage-other-start',
+      json: { publisherId: ownerPublisherId, compilationId: id, termsVersion },
+    });
+    expect([403, 404]).toContain(refused.status);
   });
 });
