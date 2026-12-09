@@ -12,6 +12,7 @@ import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { breadcrumbs } from './breadcrumbs.ts';
+import { formatBytes } from './format.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
@@ -469,6 +470,18 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
             ? nothing
             : html`<a class="btn no-underline" href=${input.tryURLs.get(main.id) ?? ''}>${t.tryInPlay}</a>`
         }
+        ${
+          main?.originalArchive === undefined
+            ? nothing
+            : html`<a
+                class="btn no-underline"
+                data-variant="outline"
+                href=${main.originalArchive.url}
+                download
+                data-original-archive
+                >${t.downloadOriginals(formatBytes(main.originalArchive.size))}</a
+              >`
+        }
         <a class="btn no-underline" data-variant="outline" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
@@ -486,6 +499,13 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
               index === 0
                 ? nothing
                 : html`<a class="text-sm font-normal" href=${input.tryURLs.get(release.id) ?? ''}>${t.try}</a>`
+            }
+            ${
+              index === 0 || release.originalArchive === undefined
+                ? nothing
+                : html`<a class="text-sm font-normal" href=${release.originalArchive.url} download data-original-archive
+                    >${t.originals}</a
+                  >`
             }
           </h2>
           <p class="text-muted-foreground text-xs">

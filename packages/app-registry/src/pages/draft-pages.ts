@@ -14,6 +14,7 @@ import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { breadcrumbs } from './breadcrumbs.ts';
+import { formatBytes } from './format.ts';
 import { grantControl } from './compilation-pages.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
@@ -251,13 +252,6 @@ function uploadSection(t: PageText, input: DraftPageInput) {
     ${uploadNext(t, input)} ${fileList(t, input)}`,
   );
 }
-
-const formatBytes = (bytes: number) =>
-  bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KiB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 
 /** The files sent so far, folded away, with a way to remove the ones sent by mistake while the files may change. */
 function fileList(t: PageText, input: DraftPageInput) {

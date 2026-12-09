@@ -1,6 +1,6 @@
 import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { describe, expect, test } from 'vite-plus/test';
-import { bemuseFileMediaType, etagMatches, parseByteRange } from './delivery.ts';
+import { attachmentDisposition, bemuseFileMediaType, etagMatches, parseByteRange } from './delivery.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 
 const SHA = 'a'.repeat(64);
@@ -86,6 +86,22 @@ describe('trackSearchText', () => {
     expect(trackSearchText({ title: 'Ｓｏｎｇ  Ｏｎｅ', artist: 'ANN', genre: 'Tech\tno' })).toBe(
       'song one ann tech no',
     );
+  });
+});
+
+describe('attachmentDisposition', () => {
+  test('names the file in UTF-8, with an ASCII name beside it', () => {
+    expect(attachmentDisposition('Song.zip')).toBe(`attachment; filename="Song.zip"; filename*=UTF-8''Song.zip`);
+    expect(attachmentDisposition('曲 (A).zip')).toBe(
+      `attachment; filename="_ (A).zip"; filename*=UTF-8''%E6%9B%B2%20%28A%29.zip`,
+    );
+  });
+
+  test('keeps path separators, quotes and control characters out', () => {
+    expect(attachmentDisposition('../a"b\\c\nd.zip')).toBe(
+      `attachment; filename=".._a_b_c_d.zip"; filename*=UTF-8''.._a_b_c_d.zip`,
+    );
+    expect(attachmentDisposition('  ')).toBe(`attachment; filename="download"; filename*=UTF-8''download`);
   });
 });
 
