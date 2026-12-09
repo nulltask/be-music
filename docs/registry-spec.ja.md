@@ -289,7 +289,7 @@ interface BMSLibraryCatalogV0 {
 }
 ```
 
-`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。要約を保存していないリリースでは、このフィールドを省略する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。
+`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。要約を保存していないリリースでは、このフィールドを省略する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
 
 カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Compilationでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 
@@ -389,6 +389,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
   name: string;

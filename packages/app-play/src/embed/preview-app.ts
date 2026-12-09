@@ -307,7 +307,7 @@ export class PreviewApp {
       const path = previewArtworkPath(chart);
       const source = path === undefined ? undefined : resolveChartSource(collection, chart);
       if (path === undefined || source === undefined) continue;
-      const bytes = await loadAssetBytes(resolveChartImageAsset(source, chart.chartPath, path));
+      const bytes = await loadAssetBytes(resolveChartImageAsset(source, chart.chartPath, path)).catch(() => undefined);
       if (this.elements.overlay.firstElementChild !== list || bytes === undefined) continue;
       const url = URL.createObjectURL(new Blob([bytes.slice()], { type: imageType(path) }));
       this.artworkUrls.push(url);

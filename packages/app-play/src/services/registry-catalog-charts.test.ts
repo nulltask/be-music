@@ -66,3 +66,23 @@ test('lists chart summaries without downloading and loads only the activated cha
   expect(store.charts).toEqual([]);
   await expect(store.load(chart)).rejects.toThrow('no longer listed');
 });
+
+test('can read preview audio independently of the selected chart', async () => {
+  const media = { url: `${issuer}/preview.wav`, mediaType: 'audio/wav', size: bytes.length, sha256: summary.sha256 };
+  const read = vi.fn<typeof import('./registry-releases.ts').readRegistryReleaseFiles>();
+  const fetchMock = vi.fn(async () => new Response(bytes));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const store = new RegistryCatalogCharts(read);
+    store.replace([{ issuer, entry: { ...entry, charts: [{ ...summary, presentation: { preview: media } }] } }]);
+    const collection = store.withCollection({ charts: [], sources: [], errors: [] });
+    const preview = collection.sources[0]?.files.values().next().value;
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(preview).toBeDefined();
+    expect(await (preview as File).text()).toContain('#TITLE One');
+    expect(fetchMock).toHaveBeenCalledWith(media.url, { credentials: 'omit' });
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

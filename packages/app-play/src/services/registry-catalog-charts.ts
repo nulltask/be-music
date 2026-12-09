@@ -2,18 +2,21 @@ import { computeChartFingerprint, type ChartPlayVariant } from '@be-music/chart-
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
   BrowserChartCollectionStore,
+  DeferredDroppedFile,
+  type BrowserAssetEntry,
   resolveChartSource,
   seedChartFileHashes,
   type BrowserAssetSource,
   type BrowserChartCollection,
 } from '@be-music/player-browser/collection';
 import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
-import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { readRegistryReleaseFiles, registryReleaseFolder } from './registry-releases.ts';
+import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
 
 interface CatalogChartLoad {
   row: LibraryChart;
   source?: BrowserAssetSource;
+  previewSource?: BrowserAssetSource;
   pending?: Promise<BrowserAssetSource>;
   load: () => Promise<BrowserAssetSource>;
 }
@@ -45,7 +48,11 @@ export class RegistryCatalogCharts {
           continue;
         }
         const row = this.toRow(id, entry, summary);
-        const load = { row, load: () => this.open(row, summary, issuer, entry) };
+        const load = {
+          row,
+          previewSource: this.previewSource(row, summary),
+          load: () => this.open(row, summary, issuer, entry),
+        };
         listed.set(id, load);
         this.pending.set(row, load);
       }
@@ -81,7 +88,10 @@ export class RegistryCatalogCharts {
       charts: [...collection.charts.filter(({ id }) => !id.startsWith('registry:')), ...this.charts],
       sources: [
         ...collection.sources.filter(({ id }) => !id.startsWith('registry:')),
-        ...[...this.listed.values()].flatMap(({ source }) => (source === undefined ? [] : [source])),
+        ...[...this.listed.values()].flatMap(({ source, previewSource }) => {
+          const selected = source ?? previewSource;
+          return selected === undefined ? [] : [selected];
+        }),
       ],
     };
   }
@@ -121,6 +131,27 @@ export class RegistryCatalogCharts {
     return row;
   }
 
+  private previewSource(row: LibraryChart, summary: CatalogChart): BrowserAssetSource | undefined {
+    const { preview, banner } = summary.presentation ?? {};
+    const files = new Map<string, BrowserAssetEntry>();
+    const append = (name: string, blob: BlobDescriptor) => {
+      const path = row.chartPath.slice(0, row.chartPath.lastIndexOf('/') + 1) + name;
+      const file = new CatalogMediaFile(path, blob);
+      files.set(path, file);
+    };
+    if (preview !== undefined) {
+      const name = `registry-preview.${preview.mediaType === 'audio/mpeg' ? 'mp3' : 'ogg'}`;
+      row.chart.bms.preview = name;
+      append(name, preview);
+    }
+    if (banner !== undefined) {
+      const name = `registry-banner.${banner.mediaType === 'image/jpeg' ? 'jpg' : 'png'}`;
+      row.chart.metadata.banner = name;
+      append(name, banner);
+    }
+    return files.size === 0 ? undefined : { id: row.sourceId, label: row.sourceLabel, kind: 'files', files };
+  }
+
   private async open(row: LibraryChart, summary: CatalogChart, issuer: string, entry: CatalogEntry) {
     const release = await this.read(entry.manifestURL, {
       chartIds: [summary.chartId],
@@ -149,5 +180,23 @@ export class RegistryCatalogCharts {
     seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
     Object.assign(row, { chart: parsed.chart, chartPath: parsed.chartPath, totalNotes: parsed.totalNotes });
     return { ...source, id: row.sourceId };
+  }
+}
+
+class CatalogMediaFile extends DeferredDroppedFile {
+  private readonly blob: BlobDescriptor;
+
+  constructor(path: string, blob: BlobDescriptor) {
+    super({ name: path.split('/').at(-1)!, file: () => undefined }, path, blob.size);
+    this.blob = blob;
+  }
+
+  override async getFile(): Promise<File> {
+    const { url, size, sha256, mediaType } = this.blob;
+    const response = await fetch(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error(`Could not read the Registry media file (HTTP ${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    await verifyReleaseFileBytes({ path: this.webkitRelativePath, role: 'asset', url, size, sha256, mediaType }, bytes);
+    return new File([bytes], this.name, { type: mediaType });
   }
 }

@@ -172,7 +172,10 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
     manifest.profiles.flatMap((profile) => profile.assets).find((asset) => asset.blob?.sha256 === sha256)?.blob
       ?.mediaType ??
     manifest.profiles.flatMap((profile) => profile.bundles ?? []).find((bundle) => bundle.blob.sha256 === sha256)?.blob
-      .mediaType;
+      .mediaType ??
+    manifest.charts
+      .flatMap(({ presentation }) => [presentation?.preview, presentation?.banner])
+      .find((blob) => blob?.sha256 === sha256)?.mediaType;
   if (listed === undefined) throw new Problem(404, 'not-found', 'No such file.');
   const object = await c.env.ARTIFACTS?.get(blobKey(sha256));
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such file.');

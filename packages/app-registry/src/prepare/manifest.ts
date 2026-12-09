@@ -189,11 +189,27 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     throw new ManifestProblem('Allow playing in the browser: a release without it can be played nowhere.');
   }
   const byPath = new Map(report.files.map((file) => [file.path, file]));
+  const plans = input.profiles ?? [defaultProfilePlan(rights)];
+  const media = (path: string | undefined, type: 'audio' | 'image'): BlobDescriptor | undefined => {
+    if (path === undefined) return undefined;
+    const source = byPath.get(path);
+    if (source === undefined) return undefined;
+    const plan = plans.find((plan) => type === 'image' || !plan.capabilities?.includes('audio-opus'));
+    if (plan === undefined) return undefined;
+    const file = plan.converted?.get(source.sha256) ?? {
+      sha256: source.sha256,
+      size: source.size,
+      mediaType: mediaTypeOf(path),
+    };
+    return file.mediaType.startsWith(`${type}/`) ? { ...file, url: blobURL(file.sha256) } : undefined;
+  };
   const charts: Chart[] = [];
   const excludedCharts: PreparedManifest['excludedCharts'] = [];
   for (const chart of report.charts) {
     const chartId = input.chartIds.get(chart.path);
     if (chartId === undefined) continue;
+    const preview = chart.resolutionComplete ? media(chart.previewPath, 'audio') : undefined;
+    const banner = chart.resolutionComplete ? media(chart.bannerPath, 'image') : undefined;
     charts.push({
       chartId,
       format: chart.format,
@@ -227,6 +243,14 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       requiredCapabilities: chart.requiredCapabilities,
       assetRefs: chart.assetRefs,
       resolutionComplete: chart.resolutionComplete,
+      ...(preview === undefined && banner === undefined
+        ? {}
+        : {
+            presentation: {
+              ...(preview === undefined ? {} : { preview }),
+              ...(banner === undefined ? {} : { banner }),
+            },
+          }),
     });
     if (!chart.resolutionComplete) excludedCharts.push({ path: chart.path, reason: 'unresolved-assets' });
   }
@@ -298,7 +322,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       ...(plan.conversion === undefined ? {} : { conversion: plan.conversion }),
     };
   };
-  const profiles = (input.profiles ?? [defaultProfilePlan(rights)]).map(profileOf);
+  const profiles = plans.map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
   const bemuse =
     input.bemuse === undefined || input.bemuse.chartIds.length === 0
