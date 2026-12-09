@@ -7,6 +7,8 @@ import {
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
+  previewPlayEmbedAccessApplication,
+  previewPlayEmbedAccessPaths,
   previewRegistryAccessApplication,
   previewRegistryAccessPaths,
   previewScoreboardAccessApplication,
@@ -84,6 +86,19 @@ describe('preview user content Access configuration', () => {
     const app = previewScoreboardAccessApplication(host, 'policy');
     expect(app.domain).toBe(`${host}/api/v0/me/summary`);
     expect(app.destinations).toEqual([{ type: 'public', uri: `${host}/api/v0/me/summary` }]);
+    expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
+  });
+
+  it("opens only the paths the Player's embed loads inside another page", () => {
+    const host = 'play.preview.example.com';
+    const paths = [`${host}/embed/*`, `${host}/assets/*`, `${host}/ffmpeg-core/*`, `${host}/favicon.svg`];
+    expect(previewPlayEmbedAccessPaths(host)).toEqual(paths);
+    const app = previewPlayEmbedAccessApplication(host, 'policy');
+    expect(app.domain).toBe(`${host}/embed/*`);
+    expect(app.destinations).toEqual(paths.map((uri) => ({ type: 'public', uri })));
+    expect(app.destinations.some((destination) => destination.uri === host || destination.uri === `${host}/*`)).toBe(
+      false,
+    );
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });

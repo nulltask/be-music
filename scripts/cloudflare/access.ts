@@ -162,3 +162,34 @@ export function previewScoreboardAccessApplication(scoreboardHost: string, polic
     policies: [{ id: policyId, precedence: 1 }],
   };
 }
+
+export const PREVIEW_PLAY_EMBED_ACCESS_APP_NAME = 'Be-Music preview: Play embed for other pages';
+
+/**
+ * The paths of the preview Player that its embed (`/embed/`) loads inside another page's iframe: the embed page, the
+ * built scripts, styles and workers (`/assets/`), the ffmpeg.wasm core a BGA video may need (`/ffmpeg-core/`) and the
+ * icon. An iframe on another site carries no Access session, so Access would answer with its sign-in page, which
+ * refuses to be framed. The player's own page (`/`) and the routes that sign in or call the Scoreboard are left out.
+ */
+export function previewPlayEmbedAccessPaths(playHost: string): [string, string, string, string] {
+  return [`${playHost}/embed/*`, `${playHost}/assets/*`, `${playHost}/ffmpeg-core/*`, `${playHost}/favicon.svg`];
+}
+
+/**
+ * The Access application that opens those paths to anyone, with the bypass policy of the user content host, so a
+ * Registry track page previews its release in the embed. The files are the player's public build, and the embed
+ * signs no one in, records nothing and reads only what the page names (a published release, or an archive through
+ * the URL proxy, which stays behind Access).
+ */
+export function previewPlayEmbedAccessApplication(playHost: string, policyId: string) {
+  const paths = previewPlayEmbedAccessPaths(playHost);
+  return {
+    type: 'self_hosted',
+    name: PREVIEW_PLAY_EMBED_ACCESS_APP_NAME,
+    domain: paths[0],
+    destinations: paths.map((uri) => ({ type: 'public', uri })),
+    app_launcher_visible: false,
+    session_duration: '24h',
+    policies: [{ id: policyId, precedence: 1 }],
+  };
+}
