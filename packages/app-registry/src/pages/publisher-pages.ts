@@ -1,15 +1,10 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath } from '../browse/browse.ts';
-import { ORGANIZATION_ROLES, type OrganizationRole } from '../db/schema.ts';
+import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
 import type { ArtistView } from '../publishers/artists.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
-import {
-  ORGANIZATION_PERMISSIONS,
-  type MemberView,
-  type MyPublishers,
-  type OrganizationView,
-} from '../publishers/organizations.ts';
+import { TEAM_PERMISSIONS, type MemberView, type MyPublishers, type TeamView } from '../publishers/teams.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult) =>
@@ -26,8 +21,8 @@ const formatDate = (iso: string, locale: Locale) =>
 const status = (message: string | undefined) =>
   message === undefined ? nothing : html`<p class="text-sm" role="status">${message}</p>`;
 
-const can = (role: OrganizationRole, action: keyof typeof ORGANIZATION_PERMISSIONS) =>
-  (ORGANIZATION_PERMISSIONS[action] as readonly OrganizationRole[]).includes(role);
+const can = (role: TeamRole, action: keyof typeof TEAM_PERMISSIONS) =>
+  (TEAM_PERMISSIONS[action] as readonly TeamRole[]).includes(role);
 
 export interface SettingsInput {
   artist: ArtistView;
@@ -42,7 +37,7 @@ function noticeText(t: PublisherText, notice: SettingsInput['notice']) {
   return undefined;
 }
 
-/** The Account's Artist profile and its Organizations, with a form to start one (docs/registry-spec.md section 3.4). */
+/** The Account's Artist profile and its Teams, with a form to start one (docs/registry-spec.md section 3.4). */
 export function settingsBody(locale: Locale, input: SettingsInput): TemplateResult {
   const t = publisherText(locale);
   const { artist, publishers } = input;
@@ -72,11 +67,11 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
         </form>`,
     )}
     ${card(
-      'organizations',
-      t.organizations,
+      'teams',
+      t.teams,
       html`${
-          publishers.organizations.length === 0
-            ? html`<p class="text-muted-foreground text-sm">${t.noOrganizations}</p>`
+          publishers.teams.length === 0
+            ? html`<p class="text-muted-foreground text-sm">${t.noTeams}</p>`
             : html`<div class="table-container">
                 <table class="table">
                   <thead>
@@ -87,20 +82,20 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
                     </tr>
                   </thead>
                   <tbody>
-                    ${publishers.organizations.map(
-                      (organization) =>
+                    ${publishers.teams.map(
+                      (team) =>
                         html`<tr>
-                          <td><a href=${publisherPath(organization)}>${organization.displayName}</a></td>
-                          <td>${t.roles[organization.role]}</td>
-                          <td><a href=${`/organizations/${organization.id}/manage`}>${t.manage}</a></td>
+                          <td><a href=${publisherPath(team)}>${team.displayName}</a></td>
+                          <td>${t.roles[team.role]}</td>
+                          <td><a href=${`/teams/${team.id}/manage`}>${t.manage}</a></td>
                         </tr>`,
                     )}
                   </tbody>
                 </table>
               </div>`
         }
-        <h3 class="font-medium">${t.newOrganization}</h3>
-        <form class="flex flex-wrap items-end gap-2" method="post" action="/organizations">
+        <h3 class="font-medium">${t.newTeam}</h3>
+        <form class="flex flex-wrap items-end gap-2" method="post" action="/teams">
           <label class="grid gap-1 text-sm"
             >${t.slug}
             <input
@@ -122,9 +117,9 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
     )}`;
 }
 
-export interface OrganizationManageInput {
-  organization: OrganizationView;
-  role: OrganizationRole;
+export interface TeamManageInput {
+  team: TeamView;
+  role: TeamRole;
   actorSub: string;
   members: MemberView[];
   /** The pending invitations; only for those who may invite. */
@@ -134,10 +129,10 @@ export interface OrganizationManageInput {
   notice?: 'saved';
 }
 
-function memberRow(t: PublisherText, locale: Locale, input: OrganizationManageInput, member: MemberView) {
-  const { organization, role } = input;
+function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, member: MemberView) {
+  const { team, role } = input;
   const self = member.accountId === input.actorSub;
-  const base = `/organizations/${organization.id}/members/${encodeURIComponent(member.accountId)}`;
+  const base = `/teams/${team.id}/members/${encodeURIComponent(member.accountId)}`;
   // An owner removes anyone, an admin only editors; anyone may leave.
   const removable = self || (can(role, 'inviteMembers') && (role === 'owner' || member.role === 'editor'));
   return html`<tr>
@@ -150,7 +145,7 @@ function memberRow(t: PublisherText, locale: Locale, input: OrganizationManageIn
         can(role, 'changeRoles')
           ? html`<form class="flex items-center gap-2" method="post" action=${`${base}/role`}>
               <select class="select" name="role" aria-label=${t.role}>
-                ${ORGANIZATION_ROLES.map(
+                ${TEAM_ROLES.map(
                   (value) => html`<option value=${value} ?selected=${value === member.role}>${t.roles[value]}</option>`,
                 )}
               </select>
@@ -174,17 +169,17 @@ function memberRow(t: PublisherText, locale: Locale, input: OrganizationManageIn
   </tr>`;
 }
 
-/** An Organization's settings, members and invitations, for its members (docs/registry-spec.md section 3.4). */
-export function organizationManageBody(locale: Locale, input: OrganizationManageInput): TemplateResult {
+/** A Team's settings, members and invitations, for its members (docs/registry-spec.md section 3.4). */
+export function teamManageBody(locale: Locale, input: TeamManageInput): TemplateResult {
   const t = publisherText(locale);
-  const { organization, role } = input;
-  const action = `/organizations/${organization.id}`;
+  const { team, role } = input;
+  const action = `/teams/${team.id}`;
   return html`<div class="grid gap-2">
       <p class="text-sm"><a href="/settings">← ${t.back}</a></p>
-      <h1 class="text-2xl font-semibold tracking-tight">${organization.displayName}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
       <p class="text-muted-foreground text-sm">
-        @${organization.slug} · ${t.role}: ${t.roles[role]} ·
-        <a href=${publisherPath(organization)}>${t.publicPage}</a>
+        @${team.slug} · ${t.role}: ${t.roles[role]} ·
+        <a href=${publisherPath(team)}>${t.publicPage}</a>
       </p>
       ${status(input.notice === 'saved' ? t.saved : undefined)}
     </div>
@@ -192,7 +187,7 @@ export function organizationManageBody(locale: Locale, input: OrganizationManage
       can(role, 'editSettings')
         ? card(
             'settings',
-            t.organizationSettings,
+            t.teamSettings,
             html`<form class="flex flex-wrap items-end gap-2" method="post" action=${`${action}/settings`}>
               <label class="grid gap-1 text-sm"
                 >${t.slug}
@@ -202,11 +197,11 @@ export function organizationManageBody(locale: Locale, input: OrganizationManage
                   required
                   maxlength="40"
                   pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-                  value=${organization.slug}
+                  value=${team.slug}
               /></label>
               <label class="grid gap-1 text-sm"
                 >${t.displayName}
-                <input class="input" name="displayName" required maxlength="64" value=${organization.displayName}
+                <input class="input" name="displayName" required maxlength="64" value=${team.displayName}
               /></label>
               <button class="btn" type="submit">${t.save}</button>
             </form>`,
@@ -236,14 +231,9 @@ export function organizationManageBody(locale: Locale, input: OrganizationManage
     ${input.invitations === null ? nothing : invitationsCard(t, locale, input, input.invitations)}`;
 }
 
-function invitationsCard(
-  t: PublisherText,
-  locale: Locale,
-  input: OrganizationManageInput,
-  invitations: InvitationView[],
-) {
+function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInput, invitations: InvitationView[]) {
   // An admin invites editors only.
-  const roles = input.role === 'owner' ? ORGANIZATION_ROLES : (['editor'] as const);
+  const roles = input.role === 'owner' ? TEAM_ROLES : (['editor'] as const);
   return card(
     'invitations',
     t.invitations,
@@ -276,11 +266,7 @@ function invitationsCard(
             </ul>`
       }
       <p class="text-muted-foreground text-sm">${t.inviteLead}</p>
-      <form
-        class="flex flex-wrap items-end gap-2"
-        method="post"
-        action=${`/organizations/${input.organization.id}/invitations`}
-      >
+      <form class="flex flex-wrap items-end gap-2" method="post" action=${`/teams/${input.team.id}/invitations`}>
         <label class="grid gap-1 text-sm"
           >${t.artistHandle} <input class="input" name="artist" required maxlength="64" autocomplete="off"
         /></label>

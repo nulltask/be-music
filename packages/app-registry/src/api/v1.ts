@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
-import { ORGANIZATION_ROLES } from '../db/schema.ts';
+import { TEAM_ROLES } from '../db/schema.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem, problemResponse } from '../http/problem.ts';
@@ -21,16 +21,16 @@ import {
 } from '../publishers/invitations.ts';
 import {
   changeMemberRole,
-  createOrganization,
+  createTeam,
   listMembers,
   listMyPublishers,
-  loadPublicOrganization,
-  organizationCreateSchema,
-  organizationPatchSchema,
+  loadPublicTeam,
+  teamCreateSchema,
+  teamPatchSchema,
   removeMember,
-  searchOrganizations,
-  updateOrganization,
-} from '../publishers/organizations.ts';
+  searchTeams,
+  updateTeam,
+} from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, parseSearchQuery } from '../publishers/publishers.ts';
 import { mountDraftRoutes } from './v1-drafts.ts';
 import { mountReleaseRoutes } from './v1-releases.ts';
@@ -41,7 +41,7 @@ import { mountCourseRoutes } from './v1-courses.ts';
 import { mountTableRoutes } from './v1-tables.ts';
 import { accountSummary, dashboardCORS } from '../summary.ts';
 
-const memberPatchSchema = v.strictObject({ role: v.picklist(ORGANIZATION_ROLES) });
+const memberPatchSchema = v.strictObject({ role: v.picklist(TEAM_ROLES) });
 
 /** A path ID: Registry IDs are UUID v7, an Account's is its OIDC `sub` (at most 255 visible characters). */
 export function uuidParam(c: AppContext, name: string): string {
@@ -99,57 +99,57 @@ export function createV1API() {
 
   v1.get('/artists/:id', async (c) => c.json(await loadPublicArtist(c, uuidParam(c, 'id'))));
 
-  v1.get('/organizations', async (c) => {
+  v1.get('/teams', async (c) => {
     const query = parseSearchQuery(c.req.query());
-    return c.json(await searchOrganizations(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
+    return c.json(await searchTeams(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
   });
 
-  v1.post('/organizations', async (c) => {
+  v1.post('/teams', async (c) => {
     const actor = await requireAccount(c);
-    const input = await readJSONBody(c.req.raw, organizationCreateSchema);
-    return runIdempotent(c, actor, 'organization.create', input, async () => ({
+    const input = await readJSONBody(c.req.raw, teamCreateSchema);
+    return runIdempotent(c, actor, 'team.create', input, async () => ({
       status: 201,
-      body: await createOrganization(c, actor, input),
+      body: await createTeam(c, actor, input),
     }));
   });
 
-  v1.get('/organizations/:id', async (c) => c.json(await loadPublicOrganization(c, uuidParam(c, 'id'))));
+  v1.get('/teams/:id', async (c) => c.json(await loadPublicTeam(c, uuidParam(c, 'id'))));
 
-  v1.patch('/organizations/:id', async (c) => {
+  v1.patch('/teams/:id', async (c) => {
     const actor = await requireAccount(c);
-    const patch = await readJSONBody(c.req.raw, organizationPatchSchema);
-    return privateJSON(c, await updateOrganization(c, actor, uuidParam(c, 'id'), patch));
+    const patch = await readJSONBody(c.req.raw, teamPatchSchema);
+    return privateJSON(c, await updateTeam(c, actor, uuidParam(c, 'id'), patch));
   });
 
-  v1.get('/organizations/:id/members', async (c) => {
+  v1.get('/teams/:id/members', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listMembers(c, actor, uuidParam(c, 'id')) });
   });
 
-  v1.patch('/organizations/:id/members/:accountId', async (c) => {
+  v1.patch('/teams/:id/members/:accountId', async (c) => {
     const actor = await requireAccount(c);
     const { role } = await readJSONBody(c.req.raw, memberPatchSchema);
     await changeMemberRole(c, actor, uuidParam(c, 'id'), accountParam(c), role);
     return c.body(null, 204);
   });
 
-  v1.delete('/organizations/:id/members/:accountId', async (c) => {
+  v1.delete('/teams/:id/members/:accountId', async (c) => {
     const actor = await requireAccount(c);
     await removeMember(c, actor, uuidParam(c, 'id'), accountParam(c));
     return c.body(null, 204);
   });
 
-  v1.get('/organizations/:id/invitations', async (c) => {
+  v1.get('/teams/:id/invitations', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listInvitations(c, actor, uuidParam(c, 'id')) });
   });
 
-  v1.post('/organizations/:id/invitations', async (c) => {
+  v1.post('/teams/:id/invitations', async (c) => {
     const actor = await requireAccount(c);
-    const organizationId = uuidParam(c, 'id');
+    const teamId = uuidParam(c, 'id');
     const input = await readJSONBody(c.req.raw, invitationCreateSchema);
-    return runIdempotent(c, actor, 'organization.invitation.create', input, async () => {
-      const invitation = await createInvitation(c, actor, organizationId, input);
+    return runIdempotent(c, actor, 'team.invitation.create', input, async () => {
+      const invitation = await createInvitation(c, actor, teamId, input);
       // The token is shown once and only its hash is kept: a retry is answered without it, and inviting again
       // replaces the invitation with a new token.
       const { token: _token, ...shown } = invitation;

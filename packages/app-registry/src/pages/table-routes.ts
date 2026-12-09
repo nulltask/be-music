@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { listMyPublishers } from '../publishers/organizations.ts';
+import { listMyPublishers } from '../publishers/teams.ts';
 import { parseTableTSV } from '../tables/format.ts';
 import { mountTableDelivery } from '../tables/serve.ts';
 import {

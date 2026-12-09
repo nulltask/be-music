@@ -31,7 +31,7 @@ const catalogURL = (ctx: LibraryContext, kind: SubscriptionKind, id: string) =>
   `${ctx.origin}/v1/catalogs/${kind}/${id}`;
 
 /**
- * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Organization,
+ * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Team,
  * a Track, or a published public Compilation. `undefined` for anything else.
  */
 async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id: string): Promise<string | undefined> {

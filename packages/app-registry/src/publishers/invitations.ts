@@ -4,16 +4,9 @@ import * as v from 'valibot';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
-import {
-  artists,
-  ORGANIZATION_ROLES,
-  organizationInvitations,
-  organizationMembers,
-  publishers,
-  type OrganizationRole,
-} from '../db/schema.ts';
+import { artists, TEAM_ROLES, teamInvitations, teamMembers, publishers, type TeamRole } from '../db/schema.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
-import { membershipRole, ORGANIZATION_PERMISSIONS, requireOrganizationRole } from './organizations.ts';
+import { membershipRole, TEAM_PERMISSIONS, requireTeamRole } from './teams.ts';
 import type { PublisherView } from './publishers.ts';
 
 /** How long an invitation can be accepted. */
@@ -24,7 +17,7 @@ export const INVITATION_TOKEN_BYTES = 32;
 
 export const invitationCreateSchema = v.strictObject({
   artistId: v.pipe(v.string(), v.uuid()),
-  role: v.picklist(ORGANIZATION_ROLES),
+  role: v.picklist(TEAM_ROLES),
 });
 
 export const invitationAcceptSchema = v.strictObject({
@@ -33,8 +26,8 @@ export const invitationAcceptSchema = v.strictObject({
 
 export interface InvitationView {
   id: string;
-  organizationId: string;
-  role: OrganizationRole;
+  teamId: string;
+  role: TeamRole;
   invitee: PublisherView;
   expiresAt: string;
 }
@@ -54,15 +47,10 @@ export function base64URL(bytes: Uint8Array): string {
 export async function createInvitation(
   c: AppContext,
   actor: Actor,
-  organizationId: string,
+  teamId: string,
   input: v.InferOutput<typeof invitationCreateSchema>,
 ): Promise<InvitationView & { token: string }> {
-  const { role: actorRole } = await requireOrganizationRole(
-    c,
-    organizationId,
-    actor,
-    ORGANIZATION_PERMISSIONS.inviteMembers,
-  );
+  const { role: actorRole } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.inviteMembers);
   if (actorRole !== 'owner' && input.role !== 'editor') {
     throw forbidden('An admin invites editors only; an owner invites admins and owners.');
   }
@@ -73,7 +61,7 @@ export async function createInvitation(
     .innerJoin(publishers, eq(publishers.id, artists.publisherId))
     .where(and(eq(publishers.id, input.artistId), eq(publishers.status, 'active')));
   if (invitee === undefined) throw notFound('The Artist');
-  if ((await membershipRole(c, organizationId, invitee.sub)) !== undefined) {
+  if ((await membershipRole(c, teamId, invitee.sub)) !== undefined) {
     throw new Problem(409, 'conflict', 'This Artist is already a member.');
   }
   const { now, randomBytes } = c.get('deps');
@@ -82,18 +70,18 @@ export async function createInvitation(
   const expiresAt = now() + INVITATION_TTL_MS;
   await db.batch([
     db
-      .update(organizationInvitations)
+      .update(teamInvitations)
       .set({ status: 'revoked' })
       .where(
         and(
-          eq(organizationInvitations.organizationId, organizationId),
-          eq(organizationInvitations.inviteeAccountSub, invitee.sub),
-          eq(organizationInvitations.status, 'pending'),
+          eq(teamInvitations.teamId, teamId),
+          eq(teamInvitations.inviteeAccountSub, invitee.sub),
+          eq(teamInvitations.status, 'pending'),
         ),
       ),
-    db.insert(organizationInvitations).values({
+    db.insert(teamInvitations).values({
       id,
-      organizationId,
+      teamId,
       inviteeAccountSub: invitee.sub,
       role: input.role,
       tokenHash: sha256Hex(token),
@@ -103,15 +91,15 @@ export async function createInvitation(
     }),
     auditStatement(c, {
       actorSub: actor.sub,
-      publisherId: organizationId,
-      action: 'organization.invitation.create',
+      publisherId: teamId,
+      action: 'team.invitation.create',
       targetId: id,
       detail: { artistId: invitee.id, role: input.role },
     }),
   ]);
   return {
     id,
-    organizationId,
+    teamId,
     role: input.role,
     invitee: { id: invitee.id, kind: 'artist', slug: invitee.slug, displayName: invitee.displayName },
     expiresAt: new Date(expiresAt).toISOString(),
@@ -120,32 +108,32 @@ export async function createInvitation(
 }
 
 /** The pending, unexpired invitations, for those who may invite. Tokens are never shown again. */
-export async function listInvitations(c: AppContext, actor: Actor, organizationId: string): Promise<InvitationView[]> {
-  await requireOrganizationRole(c, organizationId, actor, ORGANIZATION_PERMISSIONS.inviteMembers);
+export async function listInvitations(c: AppContext, actor: Actor, teamId: string): Promise<InvitationView[]> {
+  await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.inviteMembers);
   const rows = await c
     .get('db')
     .select({
-      id: organizationInvitations.id,
-      role: organizationInvitations.role,
-      expiresAt: organizationInvitations.expiresAt,
+      id: teamInvitations.id,
+      role: teamInvitations.role,
+      expiresAt: teamInvitations.expiresAt,
       artistId: publishers.id,
       slug: publishers.slug,
       displayName: publishers.displayName,
     })
-    .from(organizationInvitations)
-    .innerJoin(artists, eq(artists.accountSub, organizationInvitations.inviteeAccountSub))
+    .from(teamInvitations)
+    .innerJoin(artists, eq(artists.accountSub, teamInvitations.inviteeAccountSub))
     .innerJoin(publishers, eq(publishers.id, artists.publisherId))
     .where(
       and(
-        eq(organizationInvitations.organizationId, organizationId),
-        eq(organizationInvitations.status, 'pending'),
-        gt(organizationInvitations.expiresAt, c.get('deps').now()),
+        eq(teamInvitations.teamId, teamId),
+        eq(teamInvitations.status, 'pending'),
+        gt(teamInvitations.expiresAt, c.get('deps').now()),
       ),
     )
-    .orderBy(organizationInvitations.id);
+    .orderBy(teamInvitations.id);
   return rows.map((row) => ({
     id: row.id,
-    organizationId,
+    teamId,
     role: row.role,
     invitee: { id: row.artistId, kind: 'artist', slug: row.slug, displayName: row.displayName },
     expiresAt: new Date(row.expiresAt).toISOString(),
@@ -162,10 +150,10 @@ export async function acceptInvitation(
   actor: Actor,
   invitationId: string,
   token: string,
-): Promise<{ organizationId: string; role: OrganizationRole }> {
+): Promise<{ teamId: string; role: TeamRole }> {
   const db = c.get('db');
-  const invitation = await db.query.organizationInvitations.findFirst({
-    where: eq(organizationInvitations.id, invitationId),
+  const invitation = await db.query.teamInvitations.findFirst({
+    where: eq(teamInvitations.id, invitationId),
   });
   if (
     invitation === undefined ||
@@ -184,37 +172,37 @@ export async function acceptInvitation(
     toStatement(
       c,
       db
-        .update(organizationInvitations)
+        .update(teamInvitations)
         .set({ status: 'accepted' })
         .where(
           and(
-            eq(organizationInvitations.id, invitationId),
-            eq(organizationInvitations.status, 'pending'),
-            gt(organizationInvitations.expiresAt, now),
+            eq(teamInvitations.id, invitationId),
+            eq(teamInvitations.status, 'pending'),
+            gt(teamInvitations.expiresAt, now),
           ),
         ),
     ),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
-      publisherId: invitation.organizationId,
-      action: 'organization.invitation.accept',
+      publisherId: invitation.teamId,
+      action: 'team.invitation.accept',
       targetId: invitationId,
       detail: { role: invitation.role },
     }),
     toStatement(
       c,
       db
-        .insert(organizationMembers)
+        .insert(teamMembers)
         .select(
           db
             .select({
-              organizationId: organizationInvitations.organizationId,
-              accountSub: organizationInvitations.inviteeAccountSub,
-              role: organizationInvitations.role,
+              teamId: teamInvitations.teamId,
+              accountSub: teamInvitations.inviteeAccountSub,
+              role: teamInvitations.role,
               joinedAt: sql<number>`${now}`.as('joined_at'),
             })
-            .from(organizationInvitations)
-            .where(and(eq(organizationInvitations.id, invitationId), eq(organizationInvitations.status, 'accepted'))),
+            .from(teamInvitations)
+            .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.status, 'accepted'))),
         )
         .onConflictDoNothing(),
     ),
@@ -222,5 +210,5 @@ export async function acceptInvitation(
   if (accepted!.meta.changes === 0) {
     throw new Problem(409, 'conflict', 'The invitation is no longer pending.');
   }
-  return { organizationId: invitation.organizationId, role: invitation.role };
+  return { teamId: invitation.teamId, role: invitation.role };
 }

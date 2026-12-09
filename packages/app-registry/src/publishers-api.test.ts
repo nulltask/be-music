@@ -17,8 +17,8 @@ afterAll(async () => {
 
 const json = async (response: Response) => (await response.json()) as Record<string, unknown>;
 
-async function createOrganization(owner: string, slug: string, displayName = slug) {
-  const response = await registry.request('/v1/organizations', {
+async function createTeam(owner: string, slug: string, displayName = slug) {
+  const response = await registry.request('/v1/teams', {
     method: 'POST',
     as: owner,
     key: `create-${slug}`,
@@ -28,8 +28,8 @@ async function createOrganization(owner: string, slug: string, displayName = slu
   return (await json(response)).id as string;
 }
 
-async function invite(organizationId: string, by: string, artistId: string, role: string) {
-  return registry.request(`/v1/organizations/${organizationId}/invitations`, {
+async function invite(teamId: string, by: string, artistId: string, role: string) {
+  return registry.request(`/v1/teams/${teamId}/invitations`, {
     method: 'POST',
     as: by,
     key: `invite-${artistId}-${role}-${by}`,
@@ -37,9 +37,9 @@ async function invite(organizationId: string, by: string, artistId: string, role
   });
 }
 
-async function join(organizationId: string, by: string, member: string, role: string) {
+async function join(teamId: string, by: string, member: string, role: string) {
   const artistId = await registry.artistOf(member);
-  const invitation = await json(await invite(organizationId, by, artistId, role));
+  const invitation = await json(await invite(teamId, by, artistId, role));
   const accepted = await registry.request(`/v1/invitations/${invitation.id as string}/accept`, {
     method: 'POST',
     as: member,
@@ -169,10 +169,10 @@ describe('Artists', () => {
   });
 });
 
-describe('Organizations', () => {
+describe('Teams', () => {
   test('creates a team once per Idempotency-Key and refuses a reused key or a taken slug', async () => {
     const create = (key: string | undefined, body: unknown) =>
-      registry.request('/v1/organizations', { method: 'POST', as: 'dave', key, json: body });
+      registry.request('/v1/teams', { method: 'POST', as: 'dave', key, json: body });
     expect((await json(await create(undefined, { slug: 'team-dave', displayName: 'Dave' }))).code).toBe(
       'idempotency-key-required',
     );
@@ -194,22 +194,22 @@ describe('Organizations', () => {
   });
 
   test('lets owners and admins edit settings, but not editors or outsiders', async () => {
-    const id = await createOrganization('erin', 'team-erin');
+    const id = await createTeam('erin', 'team-erin');
     await join(id, 'erin', 'erin-editor', 'editor');
     const patch = (as: string) =>
-      registry.request(`/v1/organizations/${id}`, { method: 'PATCH', as, json: { displayName: `By ${as}` } });
+      registry.request(`/v1/teams/${id}`, { method: 'PATCH', as, json: { displayName: `By ${as}` } });
     expect((await patch('erin')).status).toBe(200);
     expect((await patch('erin-editor')).status).toBe(403);
     expect((await patch('stranger')).status).toBe(403);
-    expect(await json(await registry.request(`/v1/organizations/${id}`))).toMatchObject({
-      kind: 'organization',
+    expect(await json(await registry.request(`/v1/teams/${id}`))).toMatchObject({
+      kind: 'team',
       slug: 'team-erin',
       displayName: 'By erin',
     });
   });
 
   test('invites through an Artist; only the invitee accepts, with the token, once', async () => {
-    const id = await createOrganization('frank', 'team-frank');
+    const id = await createTeam('frank', 'team-frank');
     await join(id, 'frank', 'frank-admin', 'admin');
     const grace = await registry.artistOf('grace');
     expect((await invite(id, 'frank-admin', grace, 'admin')).status).toBe(403);
@@ -226,27 +226,27 @@ describe('Organizations', () => {
     expect(replayed.status).toBe(201);
     expect(await json(replayed)).toEqual({ ...invitation, token: undefined });
     const stored = await env.DB.prepare(
-      `select result_json from idempotency_keys where operation = 'organization.invitation.create'`,
+      `select result_json from idempotency_keys where operation = 'team.invitation.create'`,
     ).all<{ result_json: string }>();
     expect(stored.results.some((row) => row.result_json.includes(invitation.token as string))).toBe(false);
-    const listed = await json(await registry.request(`/v1/organizations/${id}/invitations`, { as: 'frank' }));
+    const listed = await json(await registry.request(`/v1/teams/${id}/invitations`, { as: 'frank' }));
     expect(listed.items).toEqual([expect.not.objectContaining({ token: expect.anything() })]);
     const accept = (as: string, token: unknown) =>
       registry.request(`/v1/invitations/${invitation.id as string}/accept`, { method: 'POST', as, json: { token } });
     expect((await accept('frank-admin', invitation.token)).status).toBe(404);
     expect((await accept('grace', 'A'.repeat(43))).status).toBe(404);
-    expect(await json(await accept('grace', invitation.token))).toEqual({ organizationId: id, role: 'editor' });
+    expect(await json(await accept('grace', invitation.token))).toEqual({ teamId: id, role: 'editor' });
     expect((await accept('grace', invitation.token)).status).toBe(409);
     expect((await invite(id, 'frank', grace, 'admin')).status).toBe(409);
     const publishers = await json(await registry.request('/v1/me/publishers', { as: 'grace' }));
     expect(publishers).toMatchObject({
       artist: { id: grace },
-      organizations: [{ id, kind: 'organization', role: 'editor' }],
+      teams: [{ id, kind: 'team', role: 'editor' }],
     });
   });
 
   test('refuses an expired invitation', async () => {
-    const id = await createOrganization('heidi', 'team-heidi');
+    const id = await createTeam('heidi', 'team-heidi');
     const ivan = await registry.artistOf('ivan');
     const invitation = await json(await invite(id, 'heidi', ivan, 'editor'));
     registry.state.clock += 8 * 24 * 60 * 60 * 1000;
@@ -260,20 +260,20 @@ describe('Organizations', () => {
   });
 
   test('protects the last owner and checks roles for member changes', async () => {
-    const id = await createOrganization('judy', 'team-judy');
+    const id = await createTeam('judy', 'team-judy');
     await join(id, 'judy', 'judy-admin', 'admin');
     await join(id, 'judy', 'judy-editor', 'editor');
-    const members = await json(await registry.request(`/v1/organizations/${id}/members`, { as: 'judy-editor' }));
+    const members = await json(await registry.request(`/v1/teams/${id}/members`, { as: 'judy-editor' }));
     expect((members.items as { accountId: string; role: string }[]).map((m) => [m.accountId, m.role])).toEqual([
       ['judy', 'owner'],
       ['judy-admin', 'admin'],
       ['judy-editor', 'editor'],
     ]);
-    expect((await registry.request(`/v1/organizations/${id}/members`, { as: 'stranger' })).status).toBe(403);
+    expect((await registry.request(`/v1/teams/${id}/members`, { as: 'stranger' })).status).toBe(403);
     const setRole = (as: string, target: string, role: string) =>
-      registry.request(`/v1/organizations/${id}/members/${target}`, { method: 'PATCH', as, json: { role } });
+      registry.request(`/v1/teams/${id}/members/${target}`, { method: 'PATCH', as, json: { role } });
     const remove = (as: string, target: string) =>
-      registry.request(`/v1/organizations/${id}/members/${target}`, { method: 'DELETE', as });
+      registry.request(`/v1/teams/${id}/members/${target}`, { method: 'DELETE', as });
     expect((await setRole('judy-admin', 'judy-editor', 'admin')).status).toBe(403);
     const demote = await setRole('judy', 'judy', 'admin');
     expect(demote.status).toBe(409);
@@ -283,18 +283,16 @@ describe('Organizations', () => {
     expect((await remove('judy-admin', 'judy-editor')).status).toBe(204);
     expect((await setRole('judy', 'judy-admin', 'owner')).status).toBe(204);
     expect((await remove('judy', 'judy')).status).toBe(204);
-    expect((await registry.request(`/v1/organizations/${id}`, { method: 'PATCH', as: 'judy', json: {} })).status).toBe(
-      403,
-    );
-    const left = await json(await registry.request(`/v1/organizations/${id}/members`, { as: 'judy-admin' }));
+    expect((await registry.request(`/v1/teams/${id}`, { method: 'PATCH', as: 'judy', json: {} })).status).toBe(403);
+    const left = await json(await registry.request(`/v1/teams/${id}/members`, { as: 'judy-admin' }));
     expect(left.items).toEqual([expect.objectContaining({ accountId: 'judy-admin', role: 'owner' })]);
   });
 
   test('records who did each update', async () => {
-    const id = await createOrganization('mallory', 'team-mallory');
+    const id = await createTeam('mallory', 'team-mallory');
     const rows = await env.DB.prepare('select actor_sub, publisher_id, action from audit_events where target_id = ?')
       .bind(id)
       .all();
-    expect(rows.results).toEqual([{ actor_sub: 'mallory', publisher_id: id, action: 'organization.create' }]);
+    expect(rows.results).toEqual([{ actor_sub: 'mallory', publisher_id: id, action: 'team.create' }]);
   });
 });

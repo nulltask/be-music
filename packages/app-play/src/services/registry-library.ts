@@ -7,7 +7,7 @@ import type { CourseDefinition, CourseKind } from '@be-music/player-engine/cours
 import { validateBMSLibraryCatalog, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
-export const SUBSCRIPTION_TYPES = ['artist', 'organization', 'compilation', 'track'] as const;
+export const SUBSCRIPTION_TYPES = ['artist', 'team', 'compilation', 'track'] as const;
 export type SubscriptionType = (typeof SUBSCRIPTION_TYPES)[number];
 
 /** A subscription as the Scoreboard passes it on from the Registry. */

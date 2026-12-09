@@ -9,7 +9,7 @@ import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
-import type { MyPublishers } from '../publishers/organizations.ts';
+import type { MyPublishers } from '../publishers/teams.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
@@ -67,10 +67,7 @@ export function draftsBody(
   input: { publishers: MyPublishers; drafts: DraftSummary[]; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
-  const options = [
-    ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
-    ...input.publishers.organizations,
-  ];
+  const options = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>

@@ -160,17 +160,17 @@ flowchart LR
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Be-Music Account               | 認証主体。Accounts（OIDC issuer）が管理し、Registry は OIDC の `sub` で参照する。購読・プレイ履歴を所有する                                                                                                                                                                                                                            |
 | Artist                         | Accountと1:1の作家名義。アカウントには不変IDのArtistを1つだけ割り当てる（初回作成時に自動作成または冪等に遅延作成）。表示名・handle・avatar は Accounts の公開プロフィールの射影であり、Registry は編集しない（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。Registry が持つのは作家紹介文・外部リンク等の Registry 固有の項目だけ |
-| Organization                   | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                     |
-| Publisher                      | ArtistまたはOrganizationの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                            |
+| Team                           | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                     |
+| Publisher                      | ArtistまたはTeamの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                                    |
 | Track / Distribution / Release | 楽曲（音楽作品） / 個別BMSの配布単位 / その不変配信版                                                                                                                                                                                                                                                                                  |
-| Compilation                    | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。ArtistまたはOrganizationが管理する。BMSのファイル配布単位ではない。npmパッケージ、Bemuseのasset package、BMS Package Manifestと区別するため「Package」とは呼ばない                                                                                                           |
+| Compilation                    | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。ArtistまたはTeamが管理する。BMSのファイル配布単位ではない。npmパッケージ、Bemuseのasset package、BMS Package Manifestと区別するため「Package」とは呼ばない                                                                                                                   |
 | Subscription                   | Playerに追加した購読対象。発行権限や購入権限とは無関係                                                                                                                                                                                                                                                                                 |
 
 ```mermaid
 erDiagram
   ACCOUNT ||--|| ARTIST : has
-  ACCOUNT ||--o{ ORGANIZATION_MEMBER : joins
-  ORGANIZATION ||--o{ ORGANIZATION_MEMBER : has
+  ACCOUNT ||--o{ TEAM_MEMBER : joins
+  TEAM ||--o{ TEAM_MEMBER : has
   PUBLISHER ||--o{ TRACK : owns
   PUBLISHER ||--o{ DISTRIBUTION : owns
   PUBLISHER ||--o{ COMPILATION : owns
@@ -182,11 +182,11 @@ erDiagram
   ACCOUNT ||--o{ SUBSCRIPTION : follows
 ```
 
-PublisherはArtistとOrganizationの排他的な共通ID。Artist IDとAccountの `sub` の値が同じである必要はない。表示名・スラッグ変更でIDや購読を変更しない。譜面の `#ARTIST` / `#SUBARTIST` / credits はクレジットであり所有権やArtistページへの自動紐付けに使わない。Organization名義で公開した曲はOrganizationのカタログに入り、メンバー全員のArtistカタログへは自動転載しない。本人名義での公開も許諾の範囲内で選択できる。
+PublisherはArtistとTeamの排他的な共通ID。Artist IDとAccountの `sub` の値が同じである必要はない。表示名・スラッグ変更でIDや購読を変更しない。譜面の `#ARTIST` / `#SUBARTIST` / credits はクレジットであり所有権やArtistページへの自動紐付けに使わない。Team名義で公開した曲はTeamのカタログに入り、メンバー全員のArtistカタログへは自動転載しない。本人名義での公開も許諾の範囲内で選択できる。
 
 Trackは最初に登録したPublisherが所有する。別のPublisherが差分（外部差分）のDistributionを既存のTrackに関連付ける方式は、Trackの所有Publisher（owner/adminまたはArtist本人）がTrackごとに選ぶ。`approval`（既定値）は所有者の承認後に関連付け、`open` は申請と同時に関連付ける。どちらの方式でも、所有者は後から関連付けを外せる。承認されない差分や外された差分は、差分作者のPublisherが所有する別のTrackとして残り、関連は表示上のリンクにとどめる。関連付けはDistributionの公開権・停止権を移さない。
 
-Registryの作者画面に発行主体の切替（Personal Artist / 所属Organization）、メンバー招待・脱退・権限変更、Compilation管理を設ける。BMSのアップロード時にPublisherを確定する。Organizationに直接登録する場合もCompilationは必須ではない。Compilationには既存の公開Releaseを追加でき、新規BMS登録後に追加してもよい。作品の作者がRegistryを使っていないときは、Compilationの作者がそのCompilationのためにBMSを登録できる。draftはCompilationの所有者の下に作り、通常のアップロード、scan、権利宣言、公開を経る（登録者は権利者から受けた許諾を宣言する）。公開したReleaseは、Compilationが収録できるもの（非公開のReleaseや、公開Compilationでの限定公開のReleaseを除く）であれば、Compilationのdraftのエントリー末尾に加わる。同じReleaseを複数Compilationから参照し、ファイルを複製しない。別Publisherの公開ReleaseをCompilationに収録する場合は、配信者が明示的に許可した収録範囲（全公開Compilationまたは特定Compilationへのgrant）を確認する。Compilationへの追加は再ホスト・楽曲編集・公開停止権を与えない。許諾の撤回時は収録を非表示にする。
+Registryの作者画面に発行主体の切替（Personal Artist / 所属Team）、メンバー招待・脱退・権限変更、Compilation管理を設ける。BMSのアップロード時にPublisherを確定する。Teamに直接登録する場合もCompilationは必須ではない。Compilationには既存の公開Releaseを追加でき、新規BMS登録後に追加してもよい。作品の作者がRegistryを使っていないときは、Compilationの作者がそのCompilationのためにBMSを登録できる。draftはCompilationの所有者の下に作り、通常のアップロード、scan、権利宣言、公開を経る（登録者は権利者から受けた許諾を宣言する）。公開したReleaseは、Compilationが収録できるもの（非公開のReleaseや、公開Compilationでの限定公開のReleaseを除く）であれば、Compilationのdraftのエントリー末尾に加わる。同じReleaseを複数Compilationから参照し、ファイルを複製しない。別Publisherの公開ReleaseをCompilationに収録する場合は、配信者が明示的に許可した収録範囲（全公開Compilationまたは特定Compilationへのgrant）を確認する。Compilationへの追加は再ホスト・楽曲編集・公開停止権を与えない。許諾の撤回時は収録を非表示にする。
 
 | 操作                                              | Artist本人 | Org owner | Org admin | Org editor |
 | ------------------------------------------------- | ---------- | --------- | --------- | ---------- |
@@ -197,21 +197,21 @@ Registryの作者画面に発行主体の切替（Personal Artist / 所属Organi
 | Compilation作成・収録編集・並べ替え               | 可         | 可        | 可        | 可         |
 | Compilation公開・停止                             | 可         | 可        | 可        | 不可       |
 | メンバー招待・editor管理                          | —          | 可        | 可        | 不可       |
-| admin/ownerの変更・Organization削除               | —          | 可        | 不可      | 不可       |
+| admin/ownerの変更・Team削除                       | —          | 可        | 不可      | 不可       |
 
-最後のownerの脱退・降格は拒否。招待は期限付き・対象Account限定・本人承認。権限は全APIで現在の所属を照合し、退会・降格後は発行済み操作権を取り消す。Organization所有のBMS/Compilationは登録担当者の退会で消えない。個人Artistの所有物はチーム加入だけでは移管されない。v1は所有主体の移管を管理者審査の対象とし、自動移管しない。操作主体Account（`sub`）と発行主体Publisherを監査に保存。Compilation共同管理はOrganizationの権限を利用し、個人所有Compilationに直接コラボレーターを招待する機能はv1対象外。Accountsでアカウントが削除・統合された場合（guestの統合を含む）の扱いはAccountsの通知方式に合わせてADRで決める。
+最後のownerの脱退・降格は拒否。招待は期限付き・対象Account限定・本人承認。権限は全APIで現在の所属を照合し、退会・降格後は発行済み操作権を取り消す。Team所有のBMS/Compilationは登録担当者の退会で消えない。個人Artistの所有物はチーム加入だけでは移管されない。v1は所有主体の移管を管理者審査の対象とし、自動移管しない。操作主体Account（`sub`）と発行主体Publisherを監査に保存。Compilation共同管理はTeamの権限を利用し、個人所有Compilationに直接コラボレーターを招待する機能はv1対象外。Accountsでアカウントが削除・統合された場合（guestの統合を含む）の扱いはAccountsの通知方式に合わせてADRで決める。
 
 Compilation Editionは公開時の順序付きRelease参照と選択譜面を固定する。編集はdraft、新版公開は新しいEdition。Compilationの購読は最新公開Editionを追従し、個々のReleaseの更新は自動置換しない（作品集の再現性）。旧版の公開停止・許諾撤回は固定Editionより優先し、該当曲は利用不可表示にする。収録許可を得ていないunlisted/private曲はv1では公開Compilationに追加できない。Compilationの停止・削除は個々のReleaseの公開権に影響しない。Compilationは入れ子にしない。
 
 ### 3.5 Playerのライブラリ登録と購読（規範）
 
-Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/organizations/{slug}`、`/compilations/{slug}`、楽曲のページ `/artists/{slug}/tracks/{id}` または `/organizations/{slug}/tracks/{id}`。`/tracks/{id}` からも楽曲のページに移動する）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。Registryは公開中のものを `/artists`、`/tracks`、`/compilations`、`/courses`、`/difficulty-tables` で一覧・検索できるようにする。`/difficulty-tables` は各表のURL（`/tables/{slug}/`、§3.7）へリンクする。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
+Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/teams/{slug}`、`/compilations/{slug}`、楽曲のページ `/artists/{slug}/tracks/{id}` または `/teams/{slug}/tracks/{id}`。`/tracks/{id}` からも楽曲のページに移動する）とPlayer内検索に「Add to Be-Music Play / Follow」ボタンを設置。Registryは公開中のものを `/artists`、`/tracks`、`/compilations`、`/courses`、`/difficulty-tables` で一覧・検索できるようにする。`/difficulty-tables` は各表のURL（`/tables/{slug}/`、§3.7）へリンクする。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
 
-選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**Artist**（フォローした Artist や Organization ごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Compilation**（フォローした Compilation や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。
+選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**Artist**（フォローした Artist や Team ごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Compilation**（フォローした Compilation や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。
 
 ```text
 https://play.be-music.app/library/add?type=artist&id={uuid}
-https://play.be-music.app/library/add?type=organization&id={uuid}
+https://play.be-music.app/library/add?type=team&id={uuid}
 https://play.be-music.app/library/add?type=compilation&id={uuid}
 https://play.be-music.app/library/add?type=track&id={uuid}
 https://play.be-music.app/library/add?type=course&id={uuid}
@@ -242,13 +242,13 @@ sequenceDiagram
 ```
 
 - GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開テストプレイを継続できるが、永続購読にはAccount（guest を含む）を使う（v1の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
-- Artist購読は本人名義の検索可能な公開Distributionの最新Release、Organization購読はチーム名義の同等Release、Track購読は当該Trackの公開Distributionの最新Release、Compilation購読は最新Editionの固定収録を表示する。チームメンバーの個人曲は自動的に含めない。Compilationに含まれる外部Artistを自動フォローしない。
-- Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じRelease/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属Artist/Organization/Compilationをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはReleaseが異なるものは自動統合しない。作品集の固定旧版とArtistの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
+- Artist購読は本人名義の検索可能な公開Distributionの最新Release、Team購読はチーム名義の同等Release、Track購読は当該Trackの公開Distributionの最新Release、Compilation購読は最新Editionの固定収録を表示する。チームメンバーの個人曲は自動的に含めない。Compilationに含まれる外部Artistを自動フォローしない。
+- Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じRelease/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属Artist/Team/Compilationをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはReleaseが異なるものは自動統合しない。作品集の固定旧版とArtistの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
 - 購読直後・Player起動時・foreground復帰時・手動Refresh時に再検証し、プレイ中はリストや譜面を差し替えない。初期は表示中60秒間隔（設定値）でも変更を検知する。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。新規追加、更新、利用不可を表示する。オフライン時は前回取得時刻とstale状態を表示し、停止状態を確認できないキャッシュを新規オンライン配信と扱わない。
 - カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
 - 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定origin/パスからIDを解決する。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
-- Playerのテストプレイと「Play now」は購読不要。Artist/Organization/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
+- Playerのテストプレイと「Play now」は購読不要。Artist/Team/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
 ### 3.6 カタログ仕様（BMS Library Catalog v1.0.0）
 
@@ -258,7 +258,7 @@ BMS Package Manifest（§4）は個別Release用。購読対象のカタログ�
 interface BMSLibraryCatalogV1 {
   schemaVersion: '1.0.0';
   issuer: string; // HTTPS origin
-  target: { type: 'artist' | 'organization' | 'compilation' | 'track'; id: UUID; name: string };
+  target: { type: 'artist' | 'team' | 'compilation' | 'track'; id: UUID; name: string };
   revision: number;
   editionId?: UUID; // compilation only
   updatedAt: DateTime;
@@ -270,7 +270,7 @@ interface BMSLibraryCatalogV1 {
     manifestDigest: SHA256;
     title: string;
     artist: string;
-    publisher: { id: UUID; kind: 'artist' | 'organization'; name: string };
+    publisher: { id: UUID; kind: 'artist' | 'team'; name: string };
     chartIds?: UUID[]; // omit = all published charts
     position?: number; // compilation order
   }[];
@@ -290,7 +290,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 | 段位認定         | `kind: 'grade'` の Course。別の型は作らない                                                          | 同上                                                                                                                                           |
 | Difficulty table | 譜面にレベルを付けた一覧と、それに付属するコース                                                     | 難易度表の事実上の標準形式（HTML の `<meta name="bmstable">`、`header.json`、`data.json`）。beatoraja と Be-Music Play が URL から読める       |
 
-- **所有と編集:** Publisher（Artist または Organization）が所有し、§3.4 の権限表の Compilation の行に従う。難易度表は多人数で保守することが多いため、Organization の editor が下書きを編集し、admin 以上が公開する。
+- **所有と編集:** Publisher（Artist または Team）が所有し、§3.4 の権限表の Compilation の行に従う。難易度表は多人数で保守することが多いため、Team の editor が下書きを編集し、admin 以上が公開する。
 - **識別:** Course の stage は chart fingerprint を必須とし、外部ツール向けに sha256 / md5 も持つ。外部の譜面の chart fingerprint は、Registry の chart_revisions と chart_identities、次に Scoreboard のファイルハッシュの別名（`chartAlias`）から引く。Registry にない譜面は、作者が譜面ファイルで特定できる。サーバーはアップロードされた譜面ファイルを解析し、sha256、md5、chart fingerprint を chart_identities に記録する。ファイルそのものやほかの内容は残さない。編集ページでは、こうした譜面をステージや表の項目として追加できる。公開時に course fingerprint（`bmcourse0:…`、Scoreboard と同じ `computeCourseFingerprint`）を計算して保持し、Scoreboard と同じランキングを共有する。chart fingerprint を引けない stage があるコースは下書きのまま公開できない。
 - **版:** Course は公開ごとに不変の revision を作る。譜面や制約が変わると course fingerprint も変わる。難易度表は継続的に更新されるため、公開URL は最新版を返し、各公開を revision として履歴に残して差分を表示できるようにする。
 - **段位:** Player の段位（dan rank）は従来どおりコース名から判定するローカルの記録である（[コースと段位認定](./course.ja.md)）。Registry に登録された段位認定コースであることは、公式な認定を意味しない。公式な認定の扱いは将来の ADR とする。
@@ -435,7 +435,7 @@ interface BMSPackageManifestV1 {
   releaseId: UUID;
   revision: number;
   publishedAt: DateTime;
-  publisher: { id: UUID; kind: 'artist' | 'organization'; name: string }; // 発行時点の名義のスナップショット
+  publisher: { id: UUID; kind: 'artist' | 'team'; name: string }; // 発行時点の名義のスナップショット
   track: {
     title: string;
     artist: string;
@@ -702,7 +702,7 @@ Bemuse公式文書では通常BGA、#RANK、#TOTAL等に制限がある。5K/7K�
 ```text
 registry.be-music.app/bemuse/index.json
 registry.be-music.app/bemuse/artists/{id}/index.json
-registry.be-music.app/bemuse/organizations/{id}/index.json
+registry.be-music.app/bemuse/teams/{id}/index.json
 registry.be-music.app/bemuse/compilations/{id}/index.json
 {USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/
   bemuse-song.json
@@ -716,7 +716,7 @@ registry.be-music.app/bemuse/compilations/{id}/index.json
 
 チャンク名は公式 packer と同じ `<group>.<seq>.<payload MD5 先頭8桁>.bemuse`、asset index は既定の `assets/metadata.json` に置き、`bemusepack_url` を省略しても読めるようにする。preview は既定名 `_bemuse_preview.mp3` に置くか `preview_url` で指す。カタログJSONは `registry.be-music.app`、ファイルは `USER_CONTENT_ORIGIN` から配信する。
 
-`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。Artist・Organization別は当該発行主体の最新公開互換Release、Compilation別は最新Editionの収録Release（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Compilation Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLのみ。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
+`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。Artist・Team別は当該発行主体の最新公開互換Release、Compilation別は最新Editionの収録Release（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Compilation Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLのみ。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
 
 ```json
 {
@@ -788,67 +788,67 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 既存の認証を使う。Registry は Accounts の OIDC クライアント（`@be-music/service-auth-client`）として、作者画面にはホスト限定のサービスセッションを、Player からの API 呼び出しには Registry を audience とする Accounts のアクセストークンを受け付ける（Scoreboard と同じ方式）。API は Scoreboard と同じく Hono と valibot で定義し、OpenAPI 3.1（生成した `openapi.json`、Scalar のリファレンス）と型付きクライアントを用意する。JSON応答はUTF-8。公開APIは匿名取得可、更新APIは認証・所有権検査必須。Cookie認証の場合はCSRF対策（正確な Origin の照合）を行う。すべての更新操作に監査イベントを残す。
 
-| Method         | Path                                                                                                              | 用途                                                                                                                                                                             |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET            | `/v1/artists?q=&cursor=` / `/v1/artists/:id`                                                                      | 作家検索・プロフィール（表示名・handle・avatar は Accounts の公開プロフィール）                                                                                                  |
-| GET/PATCH      | `/v1/me/artist`                                                                                                   | 自分のArtist取得・Registry固有項目の編集（冪等作成）                                                                                                                             |
-| GET            | `/v1/organizations?q=&cursor=` / `/v1/organizations/:id`                                                          | チーム検索・公開情報                                                                                                                                                             |
-| POST/PATCH     | `/v1/organizations` / `/v1/organizations/:id`                                                                     | チーム作成・設定                                                                                                                                                                 |
-| GET/POST       | `/v1/organizations/:id/invitations`                                                                               | 招待一覧・招待発行                                                                                                                                                               |
-| POST           | `/v1/invitations/:id/accept`                                                                                      | 招待承認                                                                                                                                                                         |
-| GET            | `/v1/organizations/:id/members`                                                                                   | 権限に応じたメンバー一覧                                                                                                                                                         |
-| PATCH/DELETE   | `/v1/organizations/:id/members/:accountId`                                                                        | ロール変更・脱退/除名（`accountId` は OIDC の `sub`）                                                                                                                            |
-| GET            | `/v1/compilations?q=&cursor=` / `/v1/compilations/:id`                                                            | 作品集検索・詳細                                                                                                                                                                 |
-| POST           | `/v1/compilations`                                                                                                | Compilation作成（ownerPublisherId必須）                                                                                                                                          |
-| PATCH          | `/v1/compilations/:id/draft`                                                                                      | メタデータ・順序付き収録リスト編集（If-Match）                                                                                                                                   |
-| POST           | `/v1/compilations/:id/publish` / `/v1/compilations/:id/yank`                                                      | Edition公開・Compilation停止                                                                                                                                                     |
-| GET            | `/v1/compilations/:id/editions/:revision`                                                                         | 公開Edition情報（現在の配信許可を適用）                                                                                                                                          |
-| GET/PUT/DELETE | `/v1/releases/:id/compilation-grants` / `/v1/releases/:id/compilation-grants/:compilationId`                      | 収録許諾管理（発行者限定、全公開Compilation許可は設定API）                                                                                                                       |
-| GET            | `/v1/catalogs/:type/:id?cursor=`                                                                                  | native購読用カタログ（artist/organization/compilation/track）                                                                                                                    |
-| GET            | `/v1/me/subscriptions`                                                                                            | サインイン中のAccountの購読一覧                                                                                                                                                  |
-| PUT/DELETE     | `/v1/me/subscriptions/:type/:id`                                                                                  | 購読登録・解除（冪等）                                                                                                                                                           |
-| GET            | `/bemuse/artists/:id/index.json` / `/bemuse/organizations/:id/index.json` / `/bemuse/compilations/:id/index.json` | 主体・CompilationごとのBemuse互換カタログ                                                                                                                                        |
-| GET            | `/v1/tracks?q=&cursor=&limit=`                                                                                    | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                                     |
-| GET            | `/v1/tracks/:trackId`                                                                                             | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                       |
-| POST           | `/v1/tracks/:trackId/link-requests`                                                                               | 他Publisherの差分Distributionを関連付ける申請（§3.4）                                                                                                                            |
-| POST           | `/v1/link-requests/:id/approve` / `/reject`                                                                       | Track所有Publisherによる承認・拒否                                                                                                                                               |
-| PUT            | `/v1/tracks/:trackId/add-on-policy`                                                                               | 差分の関連付け方式（`approval` / `open`）の設定                                                                                                                                  |
-| DELETE         | `/v1/tracks/:trackId/distributions/:distributionId`                                                               | 関連付けた差分の解除（Track 所有者）                                                                                                                                             |
-| GET            | `/v1/courses?q=&cursor=` / `/v1/courses/:id`                                                                      | コース検索・詳細（kind、stages、course fingerprint）                                                                                                                             |
-| POST/PATCH     | `/v1/courses` / `/v1/courses/:id/draft`                                                                           | コース作成・下書き編集（If-Match）                                                                                                                                               |
-| POST           | `/v1/chart-identities`                                                                                            | Registry にない譜面ファイル（multipart の `files`、32 個まで）を特定し、sha256、md5、chart fingerprint を返して記録する。ファイルは残さない                                      |
-| POST           | `/v1/courses/:id/publish` / `/v1/courses/:id/yank`                                                                | 新しい revision の公開・停止                                                                                                                                                     |
-| GET            | `/v1/courses/:id/export?format=lr2crs\|beatoraja`                                                                 | コースの書き出し                                                                                                                                                                 |
-| GET            | `/v1/tables?q=&cursor=` / `/v1/tables/:id`                                                                        | 難易度表検索・詳細                                                                                                                                                               |
-| POST/PATCH     | `/v1/tables` / `/v1/tables/:id/draft`                                                                             | 難易度表作成・下書き編集（If-Match）                                                                                                                                             |
-| POST           | `/v1/tables/:id/publish` / `/v1/tables/:id/yank`                                                                  | 新しい revision の公開・停止                                                                                                                                                     |
-| GET            | `/tables/:slug/` / `/tables/:slug/header.json` / `/tables/:slug/data.json`                                        | 難易度表の公開形式                                                                                                                                                               |
-| GET            | `/v1/me/summary`                                                                                                  | Dashboard の要約（glance）向けの、サインイン中のアカウントの集計                                                                                                                 |
-| GET            | `/v1/distributions/:distributionId`                                                                               | 最新公開版・公開履歴                                                                                                                                                             |
-| GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                                   | 不変のnative manifest                                                                                                                                                            |
-| GET            | `/v1/releases/:releaseId/manifest`                                                                                | Release IDだけで同じmanifestを返す（リンクとBe-Music Playの埋め込み用）                                                                                                          |
-| GET            | `/v1/charts/resolve?fingerprint=...`                                                                              | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）                                                                                                            |
-| GET            | `/v1/charts/resolve?sha256=...`                                                                                   | 譜面原本ハッシュから配信候補を検索                                                                                                                                               |
-| GET            | `/v1/charts/resolve?md5=...`                                                                                      | LR2等との互換検索                                                                                                                                                                |
-| POST           | `/v1/drafts`                                                                                                      | 新規登録・既存distributionの更新下書き（publisherId必須、更新時は所有主体一致）。同じPublisherのcompilationIdを任意で指定すると、公開時にReleaseをそのCompilationのdraftに加える |
-| GET            | `/v1/drafts/:id`                                                                                                  | 下書きと状態・最新ジョブ                                                                                                                                                         |
-| PATCH          | `/v1/drafts/:id`                                                                                                  | メタデータ・許諾・対象譜面・変換設定                                                                                                                                             |
-| POST           | `/v1/drafts/:id/uploads`                                                                                          | multipartセッション作成                                                                                                                                                          |
-| GET            | `/v1/uploads/:id`                                                                                                 | 有効期限、アップロード済みパート                                                                                                                                                 |
-| PUT            | `/v1/uploads/:id/parts/:number`                                                                                   | パート送信、ETag応答                                                                                                                                                             |
-| POST           | `/v1/uploads/:id/complete`                                                                                        | パート一覧確定                                                                                                                                                                   |
-| DELETE         | `/v1/uploads/:id`                                                                                                 | 中止・multipart abort                                                                                                                                                            |
-| POST           | `/v1/drafts/:id/inventory/commit`                                                                                 | 全アップロード完了後にinventoryを確定し、scan開始                                                                                                                                |
-| GET            | `/v1/drafts/:id/scan-report`                                                                                      | 解析結果、警告・エラー                                                                                                                                                           |
-| POST           | `/v1/drafts/:id/prepare`                                                                                          | 変換・パッケージ生成開始                                                                                                                                                         |
-| GET            | `/v1/jobs/:id`                                                                                                    | 状態、進捗、再試行可否                                                                                                                                                           |
-| POST           | `/v1/jobs/:id/cancel`                                                                                             | 中止要求                                                                                                                                                                         |
-| POST           | `/v1/jobs/:id/retry`                                                                                              | 失敗・中止したジョブの再試行                                                                                                                                                     |
-| POST           | `/v1/drafts/:id/preview`                                                                                          | 認証済みテストプレイセッション発行                                                                                                                                               |
-| POST           | `/v1/drafts/:id/publish`                                                                                          | 検証済みreleaseを公開                                                                                                                                                            |
-| POST           | `/v1/releases/:id/yank`                                                                                           | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                             |
-| POST           | `/v1/reports`                                                                                                     | 権利侵害・不正登録等の通報                                                                                                                                                       |
-| GET            | `/bemuse/index.json`                                                                                              | 公開かつ互換判定済みの楽曲カタログ                                                                                                                                               |
+| Method         | Path                                                                                                      | 用途                                                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET            | `/v1/artists?q=&cursor=` / `/v1/artists/:id`                                                              | 作家検索・プロフィール（表示名・handle・avatar は Accounts の公開プロフィール）                                                                                                  |
+| GET/PATCH      | `/v1/me/artist`                                                                                           | 自分のArtist取得・Registry固有項目の編集（冪等作成）                                                                                                                             |
+| GET            | `/v1/teams?q=&cursor=` / `/v1/teams/:id`                                                                  | チーム検索・公開情報                                                                                                                                                             |
+| POST/PATCH     | `/v1/teams` / `/v1/teams/:id`                                                                             | チーム作成・設定                                                                                                                                                                 |
+| GET/POST       | `/v1/teams/:id/invitations`                                                                               | 招待一覧・招待発行                                                                                                                                                               |
+| POST           | `/v1/invitations/:id/accept`                                                                              | 招待承認                                                                                                                                                                         |
+| GET            | `/v1/teams/:id/members`                                                                                   | 権限に応じたメンバー一覧                                                                                                                                                         |
+| PATCH/DELETE   | `/v1/teams/:id/members/:accountId`                                                                        | ロール変更・脱退/除名（`accountId` は OIDC の `sub`）                                                                                                                            |
+| GET            | `/v1/compilations?q=&cursor=` / `/v1/compilations/:id`                                                    | 作品集検索・詳細                                                                                                                                                                 |
+| POST           | `/v1/compilations`                                                                                        | Compilation作成（ownerPublisherId必須）                                                                                                                                          |
+| PATCH          | `/v1/compilations/:id/draft`                                                                              | メタデータ・順序付き収録リスト編集（If-Match）                                                                                                                                   |
+| POST           | `/v1/compilations/:id/publish` / `/v1/compilations/:id/yank`                                              | Edition公開・Compilation停止                                                                                                                                                     |
+| GET            | `/v1/compilations/:id/editions/:revision`                                                                 | 公開Edition情報（現在の配信許可を適用）                                                                                                                                          |
+| GET/PUT/DELETE | `/v1/releases/:id/compilation-grants` / `/v1/releases/:id/compilation-grants/:compilationId`              | 収録許諾管理（発行者限定、全公開Compilation許可は設定API）                                                                                                                       |
+| GET            | `/v1/catalogs/:type/:id?cursor=`                                                                          | native購読用カタログ（artist/team/compilation/track）                                                                                                                            |
+| GET            | `/v1/me/subscriptions`                                                                                    | サインイン中のAccountの購読一覧                                                                                                                                                  |
+| PUT/DELETE     | `/v1/me/subscriptions/:type/:id`                                                                          | 購読登録・解除（冪等）                                                                                                                                                           |
+| GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/compilations/:id/index.json` | 主体・CompilationごとのBemuse互換カタログ                                                                                                                                        |
+| GET            | `/v1/tracks?q=&cursor=&limit=`                                                                            | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                                     |
+| GET            | `/v1/tracks/:trackId`                                                                                     | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                       |
+| POST           | `/v1/tracks/:trackId/link-requests`                                                                       | 他Publisherの差分Distributionを関連付ける申請（§3.4）                                                                                                                            |
+| POST           | `/v1/link-requests/:id/approve` / `/reject`                                                               | Track所有Publisherによる承認・拒否                                                                                                                                               |
+| PUT            | `/v1/tracks/:trackId/add-on-policy`                                                                       | 差分の関連付け方式（`approval` / `open`）の設定                                                                                                                                  |
+| DELETE         | `/v1/tracks/:trackId/distributions/:distributionId`                                                       | 関連付けた差分の解除（Track 所有者）                                                                                                                                             |
+| GET            | `/v1/courses?q=&cursor=` / `/v1/courses/:id`                                                              | コース検索・詳細（kind、stages、course fingerprint）                                                                                                                             |
+| POST/PATCH     | `/v1/courses` / `/v1/courses/:id/draft`                                                                   | コース作成・下書き編集（If-Match）                                                                                                                                               |
+| POST           | `/v1/chart-identities`                                                                                    | Registry にない譜面ファイル（multipart の `files`、32 個まで）を特定し、sha256、md5、chart fingerprint を返して記録する。ファイルは残さない                                      |
+| POST           | `/v1/courses/:id/publish` / `/v1/courses/:id/yank`                                                        | 新しい revision の公開・停止                                                                                                                                                     |
+| GET            | `/v1/courses/:id/export?format=lr2crs\|beatoraja`                                                         | コースの書き出し                                                                                                                                                                 |
+| GET            | `/v1/tables?q=&cursor=` / `/v1/tables/:id`                                                                | 難易度表検索・詳細                                                                                                                                                               |
+| POST/PATCH     | `/v1/tables` / `/v1/tables/:id/draft`                                                                     | 難易度表作成・下書き編集（If-Match）                                                                                                                                             |
+| POST           | `/v1/tables/:id/publish` / `/v1/tables/:id/yank`                                                          | 新しい revision の公開・停止                                                                                                                                                     |
+| GET            | `/tables/:slug/` / `/tables/:slug/header.json` / `/tables/:slug/data.json`                                | 難易度表の公開形式                                                                                                                                                               |
+| GET            | `/v1/me/summary`                                                                                          | Dashboard の要約（glance）向けの、サインイン中のアカウントの集計                                                                                                                 |
+| GET            | `/v1/distributions/:distributionId`                                                                       | 最新公開版・公開履歴                                                                                                                                                             |
+| GET            | `/v1/distributions/:distributionId/releases/:revision/manifest`                                           | 不変のnative manifest                                                                                                                                                            |
+| GET            | `/v1/releases/:releaseId/manifest`                                                                        | Release IDだけで同じmanifestを返す（リンクとBe-Music Playの埋め込み用）                                                                                                          |
+| GET            | `/v1/charts/resolve?fingerprint=...`                                                                      | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）                                                                                                            |
+| GET            | `/v1/charts/resolve?sha256=...`                                                                           | 譜面原本ハッシュから配信候補を検索                                                                                                                                               |
+| GET            | `/v1/charts/resolve?md5=...`                                                                              | LR2等との互換検索                                                                                                                                                                |
+| POST           | `/v1/drafts`                                                                                              | 新規登録・既存distributionの更新下書き（publisherId必須、更新時は所有主体一致）。同じPublisherのcompilationIdを任意で指定すると、公開時にReleaseをそのCompilationのdraftに加える |
+| GET            | `/v1/drafts/:id`                                                                                          | 下書きと状態・最新ジョブ                                                                                                                                                         |
+| PATCH          | `/v1/drafts/:id`                                                                                          | メタデータ・許諾・対象譜面・変換設定                                                                                                                                             |
+| POST           | `/v1/drafts/:id/uploads`                                                                                  | multipartセッション作成                                                                                                                                                          |
+| GET            | `/v1/uploads/:id`                                                                                         | 有効期限、アップロード済みパート                                                                                                                                                 |
+| PUT            | `/v1/uploads/:id/parts/:number`                                                                           | パート送信、ETag応答                                                                                                                                                             |
+| POST           | `/v1/uploads/:id/complete`                                                                                | パート一覧確定                                                                                                                                                                   |
+| DELETE         | `/v1/uploads/:id`                                                                                         | 中止・multipart abort                                                                                                                                                            |
+| POST           | `/v1/drafts/:id/inventory/commit`                                                                         | 全アップロード完了後にinventoryを確定し、scan開始                                                                                                                                |
+| GET            | `/v1/drafts/:id/scan-report`                                                                              | 解析結果、警告・エラー                                                                                                                                                           |
+| POST           | `/v1/drafts/:id/prepare`                                                                                  | 変換・パッケージ生成開始                                                                                                                                                         |
+| GET            | `/v1/jobs/:id`                                                                                            | 状態、進捗、再試行可否                                                                                                                                                           |
+| POST           | `/v1/jobs/:id/cancel`                                                                                     | 中止要求                                                                                                                                                                         |
+| POST           | `/v1/jobs/:id/retry`                                                                                      | 失敗・中止したジョブの再試行                                                                                                                                                     |
+| POST           | `/v1/drafts/:id/preview`                                                                                  | 認証済みテストプレイセッション発行                                                                                                                                               |
+| POST           | `/v1/drafts/:id/publish`                                                                                  | 検証済みreleaseを公開                                                                                                                                                            |
+| POST           | `/v1/releases/:id/yank`                                                                                   | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                             |
+| POST           | `/v1/reports`                                                                                             | 権利侵害・不正登録等の通報                                                                                                                                                       |
+| GET            | `/bemuse/index.json`                                                                                      | 公開かつ互換判定済みの楽曲カタログ                                                                                                                                               |
 
 外部ソース（Bemuse サーバ・外部カタログのURL）の登録APIは設けない。Player の Options の設定ドキュメントに保存する（§3.5）。
 
@@ -862,15 +862,15 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 ## 8. D1 データモデルと整合性
 
-Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Organizationは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
+Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Teamは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
 
 | テーブル                       | 主な列・制約                                                                                                                                       |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/organization), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                       |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                               |
 | artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                   |
-| organizations                  | publisher_id PK/FK, created_by_account_sub, created_at                                                                                             |
-| organization_members           | organization_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(organization_id,account_sub)                                         |
-| organization_invitations       | id, organization_id, invitee_account_sub, role, token_hash, expires_at, status                                                                     |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                             |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                         |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                             |
 | compilations                   | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                  |
 | compilation_editions           | id, compilation_id, revision, catalog_key, digest, published_at; UNIQUE(compilation_id,revision)                                                   |
 | compilation_entries            | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                   |
@@ -908,9 +908,9 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 外部ソースのテーブルは持たない（§3.5）。
 
-追加整合性: Publisher kindとArtist/Organizationサブタイプの一致、最後のOrg ownerの保護、Compilation Edition公開時のgeneration CAS・収録Releaseの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Compilation公開・収録許諾変更・Release停止/更新・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+追加整合性: Publisher kindとArtist/Teamサブタイプの一致、最後のOrg ownerの保護、Compilation Edition公開時のgeneration CAS・収録Releaseの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Compilation公開・収録許諾変更・Release停止/更新・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
 
-インデックス: subscriptions(account_sub,target_kind), organization_members(account_sub), distributions(publisher_id), compilation_entries(release_id), compilations(owner_publisher_id), release_compilation_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), releases(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。タイトル検索は初期は正規化検索列＋ページング。日本語部分一致の品質とD1走査量を計測してFTS等を追加する。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
+インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), compilation_entries(release_id), compilations(owner_publisher_id), release_compilation_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), releases(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。タイトル検索は初期は正規化検索列＋ページング。日本語部分一致の品質とD1走査量を計測してFTS等を追加する。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 
 公開処理は、全成果物がR2に存在し、対象draft generationと許諾が一致することを確認してから、D1の原子的batchまたは同等のCASでrelease状態・current_release_id・outboxを更新する。D1の条件付き更新が0件でも後続SQLが実行されることを考慮し、全更新に同じ条件を適用するか失敗時ロールバックする実装にする。R2とD1の分散トランザクションは仮定しない。公開前のR2オブジェクトは外部から取得不可とし、孤立物はGC対象とする。認可と停止判定には古いread replicaを使わない。
 
@@ -962,7 +962,7 @@ stateDiagram-v2
 
 公開アセットはreleaseId付きURLを使い、対象releaseの可視性と当該blobへの参照を検証してからキャッシュを読む。R2のRange GETで部分取得、HEAD、Content-Length、ETag、206/416を実装。CORSは公開アセットのみ `*`（credentialsなし）。認証応答・エラー・private previewは共有キャッシュに保存しない。
 
-カタログは公開中かつBemuse対応のreleaseのみから生成する。unlistedは含めない。Artist/Organization/Compilation別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。停止済みreleaseのURLはキャッシュヒットでも拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。停止時に対象キャッシュをpurgeする。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTLまたは再検証を採用する。サーバ内部の不変blobキャッシュと公開可否は別に管理する。
+カタログは公開中かつBemuse対応のreleaseのみから生成する。unlistedは含めない。Artist/Team/Compilation別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。停止済みreleaseのURLはキャッシュヒットでも拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。停止時に対象キャッシュをpurgeする。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTLまたは再検証を採用する。サーバ内部の不変blobキャッシュと公開可否は別に管理する。
 
 ### 9.3 初期上限（プロダクト上の提案値。Cloudflareの上限ではない）
 
@@ -985,7 +985,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 
 ## 10. セキュリティ・権利・モデレーション
 
-- ロールは §3.4 のArtist所有者、Organization owner/admin/editor、サービスmoderator/adminに従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
+- ロールは §3.4 のArtist所有者、Team owner/admin/editor、サービスmoderator/adminに従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
 - ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。展開・デコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。
@@ -1008,7 +1008,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 | 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                           |
 | 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                            |
 | 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                           |
-| プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、Organization が所有する公開物は残し、個人 Artist の公開物は停止する                                                                                                                                    |
+| プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、Team が所有する公開物は残し、個人 Artist の公開物は停止する                                                                                                                                            |
 
 ## 11. テスト・受け入れ条件
 
@@ -1033,8 +1033,8 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 | AC-17 | ブラウザ互換表にChrome/Edge/Safari/Firefoxの試験バージョン、OS、結果が記録される                                                                                                                  |
 | AC-18 | Cloudflare preview環境で512 MiB級入力、失敗再試行、Range配信、CORS、キャッシュ停止、メモリ/ディスク制限を検証する                                                                                 |
 | AC-19 | AccountのArtistは1つのみ。並行初回作成でも重複せず、Accounts で handle・表示名を変えても購読が維持され、Artistページに反映される                                                                  |
-| AC-20 | Organization名義で直接登録・公開でき、editorは下書きのみ、退会した担当者はアクセス不可、所有物は残る                                                                                              |
-| AC-21 | OrganizationがCompilationを共同編集・公開でき、同一Releaseを複数Compilationで参照してもblobが増えない                                                                                             |
+| AC-20 | Team名義で直接登録・公開でき、editorは下書きのみ、退会した担当者はアクセス不可、所有物は残る                                                                                                      |
+| AC-21 | TeamがCompilationを共同編集・公開でき、同一Releaseを複数Compilationで参照してもblobが増えない                                                                                                     |
 | AC-22 | 収録先の権限と収録許諾を区別し、無許可の外部Release追加・第三者Release編集・最後のowner削除を拒否する                                                                                             |
 | AC-23 | Compilation Editionは固定収録順・版を再現し、収録曲の最新版が出ても勝手に置換されず、停止/許諾撤回は反映される                                                                                    |
 | AC-24 | 公開ページ・Player内検索・URL貼り付けで同じArtist/Org/Compilationを購読でき、ログイン復帰・冪等登録・端末同期・解除が動作する                                                                     |
@@ -1061,10 +1061,10 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 
 1. **互換性スパイク**: Bemuse対象commit固定、実JSON・packer/resolver・catalogのfixtureを確認。native manifest v1のJSON Schema、TypeScript型、validator、digestテストを作る。
 2. **読み込み**: native manifest readerを既存playerへ統合し、既存のBemuse読み込みの未完了項目（[Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリスト）を埋める。アセット解決の規則を runtime-neutral なパッケージへ切り出す。原本ハッシュ・chart fingerprint・profile解決・CORSエラーを検証。
-3. **登録MVP**: Registry Worker（`cloudflare.config.ts`、OIDC クライアント登録）、D1 migration、Artist（Accounts の射影）/Organizationの1:1・所属・RBAC、発行主体切替、draft、ブラウザ分割upload、R2、scan job、解析結果UI、権利設定。Cloudflare previewで再開を検証。
+3. **登録MVP**: Registry Worker（`cloudflare.config.ts`、OIDC クライアント登録）、D1 migration、Artist（Accounts の射影）/Teamの1:1・所属・RBAC、発行主体切替、draft、ブラウザ分割upload、R2、scan job、解析結果UI、権利設定。Cloudflare previewで再開を検証。
 4. **生成とテストプレイ**: Container/Workflows、native profile、変換、プレビュー、private preview、再試行。Bemuse exporterと互換fixtureを完成。
 5. **公開と検索**: release CAS、delivery、catalog、hash resolve、更新・停止、通報・管理者UI、監査、キャッシュ/GC。
-6. **Compilation・コース・難易度表とLibrary**: 収録許諾・Edition管理・公開ページ、Artist/Organization/Compilation別native/Bemuseカタログ、購読・同期・Player選曲統合。コース・段位認定・難易度表の登録・公開・書き出し。外部URLは既存の設定ドキュメントに追加する。Dashboard の要約。
+6. **Compilation・コース・難易度表とLibrary**: 収録許諾・Edition管理・公開ページ、Artist/Team/Compilation別native/Bemuseカタログ、購読・同期・Player選曲統合。コース・段位認定・難易度表の登録・公開・書き出し。外部URLは既存の設定ドキュメントに追加する。Dashboard の要約。
 7. **本番準備**: セキュリティ、負荷、quota、コスト計測、クロスブラウザ、Bemuse本体E2E、デプロイ/rollback/障害対応runbook。
 
 成果物: OpenAPI、BMS Package ManifestとLibrary CatalogのJSON Schema、[サービスと環境](./services.ja.md) と Storage ownership の更新、ドキュメントの英語版（`.md`）と日本語版（`.ja.md`）の組、capability辞書、manifest仕様README、D1 migration、Cloudflare設定、Container Dockerfile、UI、テストfixture、互換性マトリクス、ADR、運用runbook。既存monorepoの構造に合わせ、parser・manifest・packaging・registry clientを共有ライブラリに分ける。ユーザー向けCLIは不要だが、開発・CI内部のCLIや自動検証スクリプトは禁止しない。
@@ -1114,4 +1114,4 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 - `presentation.loudness` を出すために Container で Player と同じ描画・メーターを動かせるか。Bemuse の `replaygain` の算出方法。
 - Cloudflare契約とContainerのサイズ/費用、Bemuse対象commitと実際のresolver/metadata全項目、codec別互換性と変換品質、FFmpeg のビルド構成、§10.1 に沿った利用規約・プライバシーポリシー・権利申告の文面と法務確認。
 
-実アカウントへのデプロイ、実機互換試験、課金見積もりは本書作成時には未実施。初期上限・API・manifest v1は実装提案であり、ユーザー素材をサブドメイン `usercontent.be-music.app` から配信すること・公開ファイルも Delivery Worker 経由で配信すること・Compilation固定Edition方式・Organization単位の共同管理・明示収録許諾・差分のTrack関連付け承認・Account必須の永続購読・同期頻度も今回の設計判断である。テストまたは既存実装との衝突がある場合は理由をADRへ記録すること。
+実アカウントへのデプロイ、実機互換試験、課金見積もりは本書作成時には未実施。初期上限・API・manifest v1は実装提案であり、ユーザー素材をサブドメイン `usercontent.be-music.app` から配信すること・公開ファイルも Delivery Worker 経由で配信すること・Compilation固定Edition方式・Team単位の共同管理・明示収録許諾・差分のTrack関連付け承認・Account必須の永続購読・同期頻度も今回の設計判断である。テストまたは既存実装との衝突がある場合は理由をADRへ記録すること。

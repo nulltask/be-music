@@ -5,7 +5,7 @@ const TEXT = {
   en: {
     tables: 'Difficulty tables',
     tablesLead:
-      'A difficulty table lists charts by level, with courses, at a URL beatoraja and Be-Music Play add. Members of an Organization edit it together; each publication is kept as a revision.',
+      'A difficulty table lists charts by level, with courses, at a URL beatoraja and Be-Music Play add. Members of a Team edit it together; each publication is kept as a revision.',
     newTable: 'New difficulty table',
     none: 'No difficulty tables yet.',
     back: 'All difficulty tables',
@@ -43,7 +43,7 @@ const TEXT = {
   ja: {
     tables: '難易度表',
     tablesLead:
-      '難易度表は、譜面をレベルごとに、コースとあわせて並べたものです。beatoraja や Be-Music Play に URL を追加して使います。Organization のメンバーで一緒に編集でき、公開するたびにリビジョンとして残ります。',
+      '難易度表は、譜面をレベルごとに、コースとあわせて並べたものです。beatoraja や Be-Music Play に URL を追加して使います。Team のメンバーで一緒に編集でき、公開するたびにリビジョンとして残ります。',
     newTable: '新しい難易度表',
     none: '難易度表はまだありません。',
     back: '難易度表の一覧',

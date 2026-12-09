@@ -297,7 +297,7 @@ export interface PublicEntry {
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
 export interface PublicPageInput {
-  kind: 'artist' | 'organization' | 'compilation';
+  kind: 'artist' | 'team' | 'compilation';
   id: string;
   name: string;
   description?: string;
@@ -319,7 +319,7 @@ export interface PublicPageInput {
 }
 
 /**
- * A public page of an Artist, Organization or Compilation (section 3.5): what it publishes now, a link that tries
+ * A public page of an Artist, Team or Compilation (section 3.5): what it publishes now, a link that tries
  * each track, and a link that adds the subject to Be-Music Play. That link only opens the player's confirmation, which
  * asks a visitor to sign in; it subscribes nothing by itself.
  */
@@ -329,7 +329,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
   const compilation = input.kind === 'compilation';
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">
-        ${input.kind === 'organization' ? t[input.kind] : html`<a href=${`/${input.kind}s`}>${t[input.kind]}</a>`}
+        ${input.kind === 'team' ? t[input.kind] : html`<a href=${`/${input.kind}s`}>${t[input.kind]}</a>`}
         ${input.edition === undefined ? nothing : html`· ${t.edition(input.edition)}`}
         ${input.owner === undefined ? nothing : html`· ${publisherAnchor(input.owner)}`}
       </p>

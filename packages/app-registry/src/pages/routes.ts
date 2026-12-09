@@ -19,7 +19,7 @@ import { deleteDraft } from '../drafts/delete.ts';
 import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
 import { problemText, problemTitle } from '../http/problem-text.ts';
-import { listMyPublishers } from '../publishers/organizations.ts';
+import { listMyPublishers } from '../publishers/teams.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';

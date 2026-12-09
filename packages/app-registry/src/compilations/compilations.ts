@@ -3,7 +3,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { COMPILATION_VISIBILITIES, type CompilationState, type CompilationVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
-import { organizationSlugSchema } from '../publishers/organizations.ts';
+import { teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import { releaseManifestURL } from '../releases/publish.ts';
 import {
@@ -22,7 +22,7 @@ const idSchema = v.pipe(v.string(), v.uuid());
 
 export const compilationCreateSchema = v.strictObject({
   ownerPublisherId: idSchema,
-  slug: organizationSlugSchema,
+  slug: teamSlugSchema,
   title: titleSchema,
   description: v.optional(descriptionSchema),
   visibility: v.optional(v.picklist(COMPILATION_VISIBILITIES)),
@@ -69,7 +69,7 @@ export interface CompilationRow {
   next_revision: number;
   created_at: number;
   updated_at: number;
-  owner_kind: 'artist' | 'organization';
+  owner_kind: 'artist' | 'team';
   owner_slug: string;
   owner_name: string;
   owner_status: 'active' | 'suspended';
@@ -85,7 +85,7 @@ export interface CompilationView {
   description: string;
   visibility: CompilationVisibility;
   state: CompilationState;
-  owner: { id: string; kind: 'artist' | 'organization'; slug: string; name: string };
+  owner: { id: string; kind: 'artist' | 'team'; slug: string; name: string };
   currentEdition: { id: string; revision: number; digest: string; publishedAt: string } | null;
   /** The native catalog of the latest Edition, and the Bemuse one, once an Edition is published. */
   catalogURL: string | null;
