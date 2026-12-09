@@ -20,6 +20,8 @@ import {
 } from '../tables/tables.ts';
 import { tableListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
+import { browseText } from './browse-text.ts';
+import { REGISTRATIONS_PATH } from './layout.ts';
 import { tableEditBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
 import {
@@ -70,33 +72,41 @@ async function tableForm(c: AppContext, actor: Actor, id: string, change: () => 
 }
 
 /**
- * The difficulty table pages (docs/registry-spec.md section 3.7): the public list, which also holds a signed-in
- * Account's own tables, the author pages and the tables' own URLs.
+ * The difficulty table pages (docs/registry-spec.md section 3.7): the public list, the author pages with the
+ * signed-in Account's own list, and the tables' own URLs.
  */
 export function mountTablePages(pages: Hono<AppEnv>): void {
   mountTableDelivery(pages);
 
   // A table itself is served at `/tables/{slug}/`, the URL players and beatoraja add, so the list has a path of its
   // own; the author pages' earlier list leads there.
-  pages.get('/tables', (c) => seeOther(c, '/difficulty-tables'));
+  pages.get('/tables', (c) => seeOther(c, `${REGISTRATIONS_PATH}/tables`));
   pages.get('/difficulty-tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
 
   pages.get('/difficulty-tables', async (c) => {
-    const actor = await visitor(c);
-    const frame = await frameFor(c, actor);
+    const frame = await frameFor(c, await visitor(c));
     const result = await searchTables(c, parseList(c));
-    const manage =
-      actor === null || actor.anonymous
-        ? undefined
-        : tablesBody(frame.locale, {
-            context: frame.context,
-            tables: await listMyTables(c, actor, frame.context?.current.id),
-          });
     return page(
       c,
       frame,
       tableText(frame.locale).tables,
-      tableListBody(frame.locale, { ...listState(c, result.nextCursor, manage), items: result.items }),
+      tableListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+    );
+  });
+
+  // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
+  pages.get(`${REGISTRATIONS_PATH}/tables`, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
+    return page(
+      c,
+      frame,
+      browseText(frame.locale).mine.tables,
+      tablesBody(frame.locale, {
+        context: frame.context,
+        tables: await listMyTables(c, author.actor, frame.context?.current.id),
+      }),
     );
   });
 

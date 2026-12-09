@@ -50,9 +50,13 @@ describe('Course pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    expect(await (await registry.request('/courses', { as: 'course-page' })).text()).toContain(
+    expect(await (await registry.request('/registrations/courses', { as: 'course-page' })).text()).toContain(
       `href="/courses/${id}/edit"`,
     );
+    // The public list holds neither the author's draft Course nor the form that makes one.
+    const publicList = await (await registry.request('/courses', { as: 'course-page' })).text();
+    expect(publicList).not.toContain(`/courses/${id}/edit`);
+    expect(publicList).not.toContain('method="post" action="/courses"');
 
     let page = await (await registry.request(edit, { as: 'course-page' })).text();
     // A difficulty table names a course by its ID, so the page shows it.

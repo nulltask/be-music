@@ -35,8 +35,8 @@ export function compilationsBody(
   input: { context: PublisherContext | undefined; compilations: CompilationView[] },
 ): TemplateResult {
   const t = compilationText(locale);
-  return html`<div class="grid gap-2" id="yours">
-      <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h2>
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h1>
       <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>
     </div>
     ${card(
