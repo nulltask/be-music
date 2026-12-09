@@ -17,6 +17,7 @@ import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES } from '../drafts/rights.ts';
 import { listDraftUploads } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
+import { problemText, problemTitle } from '../http/problem-text.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
@@ -390,26 +391,38 @@ export function createPages() {
   return pages;
 }
 
-/** A problem on a page, as a page: the same code and detail the API would answer with. */
+/**
+ * A problem on a page, as a page: what the problem's code means in the page's language, then the API's own detail and
+ * issues, the code and the request ID, for a report.
+ */
 export async function problemPage(c: AppContext, problem: Problem): Promise<Response> {
   const frame = await frameFor(c, await currentActor(c).catch(() => null));
-  const title = problem.status === 404 ? (frame.locale === 'ja' ? '見つかりません' : 'Not found') : 'Error';
+  const title = problemTitle(frame.locale, problem.status);
+  const explanation = problemText(frame.locale, problem.code) ?? problem.message;
+  const t = pageText(frame.locale);
   return page(
     c,
     frame,
     title,
     html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${title}</h1>
-      <p>${problem.message}</p>
+      <p data-problem-text>${explanation}</p>
       ${
-        problem.issues === undefined
+        explanation === problem.message && problem.issues === undefined
           ? ''
-          : html`<ul class="text-sm">
-              ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
-            </ul>`
+          : html`<div class="text-muted-foreground text-sm" data-problem-detail>
+              <p lang="en">${problem.message}</p>
+              ${
+                problem.issues === undefined
+                  ? ''
+                  : html`<ul lang="en">
+                      ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
+                    </ul>`
+              }
+            </div>`
       }
       <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href="/">${pageText(frame.locale).back}</a></p>
+      <p><a href="/">${t.back}</a></p>
     </div>`,
     problem.status,
   );

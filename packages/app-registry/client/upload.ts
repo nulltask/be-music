@@ -1,6 +1,7 @@
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { html, nothing, render } from 'lit';
+import { problemText } from '../src/http/problem-text.ts';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
@@ -60,14 +61,21 @@ class RequestError extends Error {
   }
 }
 
+/** A refused response as an error the page can show: its code explained in the page's language, or its detail. */
+async function requestError(response: Response): Promise<RequestError> {
+  const problem = (await response.json().catch(() => ({}))) as { detail?: string; code?: string };
+  const locale = document.documentElement.lang === 'ja' ? 'ja' : 'en';
+  const explained = problem.code === undefined ? undefined : problemText(locale, problem.code);
+  // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
+  const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
+  return new RequestError(response.status, message ?? `HTTP ${response.status}`);
+}
+
 const renewSession = sharedRenewal(renewInFrame);
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await sendWithRenewal(() => fetch(path, { credentials: 'same-origin', ...init }), renewSession);
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { detail?: string };
-    throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
-  }
+  if (!response.ok) throw await requestError(response);
   return response;
 }
 
@@ -115,10 +123,7 @@ function fetchWithProgress(path: string, init: RequestInit, onSent: (fraction: n
 /** `call` for an upload's body: `onSent` hears the fraction of the body that has gone out, as it goes. */
 async function callSending(path: string, init: RequestInit, onSent: (fraction: number) => void): Promise<Response> {
   const response = await sendWithRenewal(() => fetchWithProgress(path, init, onSent), renewSession);
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { detail?: string };
-    throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
-  }
+  if (!response.ok) throw await requestError(response);
   return response;
 }
 
