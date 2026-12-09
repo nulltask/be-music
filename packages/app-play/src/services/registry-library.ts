@@ -120,20 +120,32 @@ export function deleteSubscription(request: SubscriptionRequest, doFetch: Fetch 
 export const catalogURLOf = (registryOrigin: string, request: SubscriptionRequest) =>
   new URL(`/v0/catalogs/${request.type}/${request.id}`, registryOrigin).href;
 
-/** Pages fetched at most per catalog: 200 entries a page, so up to 10,000 entries. */
-const MAX_CATALOG_PAGES = 50;
+/** Bounds a catalog walk even when a server pages by response size. */
+const MAX_CATALOG_PAGES = 200;
 
 function catalogMedia(blob: BlobDescriptor | undefined, pageURL: string): BlobDescriptor | undefined {
   return blob === undefined ? undefined : { ...blob, url: new URL(blob.url, pageURL).href };
 }
 
-async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal): Promise<BMSLibraryCatalogV0 | 409> {
-  const response = await doFetch(url, { credentials: 'omit', ...(signal === undefined ? {} : { signal }) });
-  if (response.status === 409) return 409;
+interface CatalogSnapshot {
+  issuer: string;
+  target: BMSLibraryCatalogV0['target'];
+  revision: number;
+  entries: CatalogEntry[];
+  etag?: string;
+}
+
+async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal, etag?: string) {
+  const response = await doFetch(url, {
+    credentials: 'omit',
+    ...(signal === undefined ? {} : { signal }),
+    ...(etag === undefined ? {} : { headers: { 'if-none-match': etag } }),
+  });
+  if (response.status === 409 || response.status === 304) return response.status;
   if (!response.ok) throw new Error(`catalog ${url}: HTTP ${response.status}`);
   const result = validateBMSLibraryCatalog(await response.json());
   if (!result.ok) throw new Error(`catalog ${url}: ${result.issues[0]?.message ?? 'invalid'}`);
-  return result.catalog;
+  return { catalog: result.catalog, etag: response.headers.get('etag') ?? undefined };
 }
 
 /**
@@ -145,19 +157,26 @@ export async function readCatalog(
   catalogURL: string,
   doFetch: Fetch = fetch,
   signal?: AbortSignal,
-): Promise<{ issuer: string; target: BMSLibraryCatalogV0['target']; revision: number; entries: CatalogEntry[] }> {
+  cached?: CatalogSnapshot,
+): Promise<CatalogSnapshot> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const entries: CatalogEntry[] = [];
     let url: string | undefined = catalogURL;
     let first: BMSLibraryCatalogV0 | undefined;
+    let etag: string | undefined;
     let restarted = false;
     for (let page = 0; url !== undefined; page += 1) {
       if (page >= MAX_CATALOG_PAGES) throw new Error(`catalog ${catalogURL}: too many pages`);
-      const result = await catalogPage(url, doFetch, signal);
-      if (result === 409) {
+      const response = await catalogPage(url, doFetch, signal, page === 0 && attempt === 0 ? cached?.etag : undefined);
+      if (response === 304) {
+        if (page === 0 && attempt === 0 && cached?.etag !== undefined) return cached;
+        throw new Error(`catalog ${catalogURL}: unexpected HTTP 304`);
+      }
+      if (response === 409) {
         restarted = true;
         break;
       }
+      const { catalog: result } = response;
       if (
         first !== undefined &&
         (first.issuer !== result.issuer ||
@@ -167,6 +186,7 @@ export async function readCatalog(
           first.editionId !== result.editionId)
       )
         throw new Error(`catalog ${catalogURL}: inconsistent snapshot pages`);
+      if (first === undefined) etag = response.etag;
       first ??= result;
       const pageURL = url;
       entries.push(
@@ -191,7 +211,7 @@ export async function readCatalog(
       url = result.nextCursor === undefined ? undefined : next.href;
     }
     if (!restarted && first !== undefined)
-      return { issuer: first.issuer, target: first.target, revision: first.revision, entries };
+      return { issuer: first.issuer, target: first.target, revision: first.revision, entries, etag };
   }
   throw new Error(`catalog ${catalogURL}: changed while it was read`);
 }

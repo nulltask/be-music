@@ -121,6 +121,28 @@ describe('readCatalog', () => {
     expect(requested).toEqual([url, `${url}?cursor=4.200`]);
   });
 
+  test('uses the cached complete snapshot when the first page returns 304', async () => {
+    const etag = '"snapshot"';
+    const initial = await readCatalog(
+      url,
+      async () =>
+        new Response(JSON.stringify(page([entry(1)], 5)), {
+          headers: { etag },
+        }),
+    );
+    const result = await readCatalog(
+      url,
+      async (requestURL, init) => {
+        expect(requestURL).toBe(url);
+        expect(new Headers(init?.headers).get('if-none-match')).toBe(etag);
+        return new Response(null, { status: 304 });
+      },
+      undefined,
+      initial,
+    );
+    expect(result).toBe(initial);
+  });
+
   test('starts again once when the snapshot changes midway, then gives up', async () => {
     let calls = 0;
     const result = await readCatalog(url, async (requestURL) => {

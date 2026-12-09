@@ -1066,7 +1066,7 @@ export class LibraryService {
     const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
       let catalog = this.registryCatalogs.get(url);
       try {
-        catalog = await readCatalog(url, doFetch, signal);
+        catalog = await readCatalog(url, doFetch, signal, catalog);
         this.registryCatalogs.set(url, catalog);
       } catch (error) {
         signal.throwIfAborted();
