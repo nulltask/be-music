@@ -7,6 +7,7 @@ import {
   isSubscribed,
   loadPublicTrack,
   loadPublisherLink,
+  embedCatalogURL,
   embedReleaseURL,
   playReleaseURL,
   publisherPath,
@@ -145,6 +146,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       following: await isSubscribed(c, actor, 'compilation', compilation.id),
       catalogURL: compilation.catalogURL!,
       bemuseURL: compilation.bemuseURL!,
+      ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, compilation.catalogURL!) }),
       entries: entries.map((entry): PublicEntry => ({
         trackId: entry.trackId,
         title: entry.title,

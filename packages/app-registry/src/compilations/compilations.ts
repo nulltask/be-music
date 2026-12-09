@@ -271,7 +271,8 @@ export interface CompilationDraftView extends DraftMetadata {
   updatedAt: string;
 }
 
-async function readDraft(c: AppContext, compilationId: string): Promise<CompilationDraftView> {
+/** A Compilation's draft, whoever asks: the caller checks who may read it. */
+export async function readDraft(c: AppContext, compilationId: string): Promise<CompilationDraftView> {
   const DB = c.env.DB;
   const draft = await DB.prepare(
     'select generation, metadata_json, updated_at from compilation_drafts where compilation_id = ?',

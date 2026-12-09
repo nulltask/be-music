@@ -14,11 +14,12 @@ import {
 } from '../compilations/compilations.ts';
 import { listMyCompilations, ownReleaseCandidates, releaseSummaries } from '../compilations/listing.ts';
 import { grantCompilation, revokeCompilationGrant } from '../compilations/grants.ts';
+import { createCompilationPreview } from '../compilations/preview.ts';
 import type { CompilationEntryInput } from '../compilations/rules.ts';
 import { createDraft, draftConfigSchema } from '../drafts/drafts.ts';
 import { listCompilationDrafts } from '../drafts/list.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
-import type { AppContext, AppEnv } from '../context.ts';
+import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
 import { compilationListBody } from './browse-pages.ts';
@@ -164,6 +165,16 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
   });
 
   // A registration under the Compilation's owner that joins the Compilation once published.
+  // The edit page's frame of Be-Music Play's embed: a fresh preview link each time the frame loads, as the draft page's
+  // does. Signed out, the frame answers 404 rather than framing Accounts.
+  pages.get('/compilations/:id/preview-embed', async (c) => {
+    const actor = await currentActor(c);
+    if (actor === null) throw new Problem(404, 'not-found', 'No such Compilation.');
+    const preview = await createCompilationPreview(c, actor, idParam(c));
+    c.header('cache-control', 'private, no-store');
+    return c.redirect(preview.embedURL, 302);
+  });
+
   pages.post('/compilations/:id/drafts', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;

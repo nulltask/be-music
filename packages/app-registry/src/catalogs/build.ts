@@ -77,6 +77,57 @@ async function compilationReleases(ctx: CatalogContext, target: CatalogTarget): 
 }
 
 /**
+ * A Compilation draft's entries as its next Edition would list them, in the draft's order: each Release the
+ * Compilation may list now (section 3.4), as a native catalog of the draft, revision being its generation. The draft
+ * page's preview reads it (`compilations/preview.ts`); it is never stored or listed.
+ */
+export async function compilationDraftCatalog(
+  ctx: CatalogContext,
+  compilation: { id: string; ownerPublisherId: string; visibility: string; title: string; generation: number },
+  entries: readonly { releaseId: string; chartIds: readonly string[] | null; position: number }[],
+): Promise<NativeSnapshot> {
+  const allowed = entryAllowed({ release: 'r', compilationId: '?2', visibility: '?3', ownerPublisherId: '?4' });
+  const rows =
+    entries.length === 0
+      ? []
+      : (
+          await ctx.env.DB.prepare(
+            `select ${LISTED_COLUMNS}
+             from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+               join publishers p on p.id = d.publisher_id
+             where r.id in (select value from json_each(?1)) and ${allowed}`,
+          )
+            .bind(
+              JSON.stringify(entries.map((entry) => entry.releaseId)),
+              compilation.id,
+              compilation.visibility,
+              compilation.ownerPublisherId,
+            )
+            .all<ListedRow>()
+        ).results;
+  const byId = new Map(rows.map((row) => [row.release_id, row]));
+  const listed = entries.flatMap((entry): ListedRow[] => {
+    const row = byId.get(entry.releaseId);
+    return row === undefined
+      ? []
+      : [
+          {
+            ...row,
+            position: entry.position,
+            selected_chart_ids_json: entry.chartIds === null ? null : JSON.stringify(entry.chartIds),
+          },
+        ];
+  });
+  return nativeSnapshot(
+    ctx,
+    { kind: 'compilation', id: compilation.id },
+    compilation.title,
+    compilation.generation,
+    listed,
+  );
+}
+
+/**
  * The latest listed Release of each Distribution a catalog covers, oldest publication first (section 3.6): the
  * Publisher's or the Track's for a native catalog, and only those with a Bemuse export for a Bemuse one. Unlisted and
  * private Releases are never in a catalog.

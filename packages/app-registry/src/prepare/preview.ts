@@ -27,12 +27,18 @@ interface PreviewClaims {
 
 const encoder = new TextEncoder();
 
-async function hmacKey(c: AppContext): Promise<CryptoKey> {
+/**
+ * What a preview token opens: a draft's preparation (`registry-preview`) or a Compilation's draft
+ * (`registry-compilation-preview`). Each signs with its own key, so a token of one is never valid for the other.
+ */
+export type PreviewPurpose = 'registry-preview' | 'registry-compilation-preview';
+
+async function hmacKey(c: AppContext, purpose: PreviewPurpose): Promise<CryptoKey> {
   const secret = c.env.SESSION_SECRET;
   if (secret === undefined || secret === '') throw new Problem(503, 'not-configured', 'Previews are not configured.');
   return crypto.subtle.importKey(
     'raw',
-    encoder.encode(`registry-preview:${secret}`),
+    encoder.encode(`${purpose}:${secret}`),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign', 'verify'],
@@ -42,30 +48,51 @@ async function hmacKey(c: AppContext): Promise<CryptoKey> {
 const fromBase64URL = (text: string) =>
   Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
 
-async function signPreview(c: AppContext, claims: PreviewClaims): Promise<string> {
+/** A preview token for `purpose`: the claims, signed with `SESSION_SECRET`; `e` is when it expires. */
+export async function signPreviewToken(
+  c: AppContext,
+  purpose: PreviewPurpose,
+  claims: { e: number } & Record<string, unknown>,
+): Promise<string> {
   const body = base64URL(encoder.encode(JSON.stringify(claims)));
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(c), encoder.encode(body)));
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(c, purpose), encoder.encode(body)));
   return `${body}.${base64URL(signature)}`;
 }
 
-/** The claims of a preview token this Registry signed and that has not expired; anything else is 404. */
-async function verifyPreview(c: AppContext, token: string): Promise<PreviewClaims> {
+const signPreview = (c: AppContext, claims: PreviewClaims) => signPreviewToken(c, 'registry-preview', { ...claims });
+
+/**
+ * The claims of a token this Registry signed for `purpose` and that has not expired: a token it did not sign is 404,
+ * an expired one 410.
+ */
+export async function verifyPreviewToken<Claims extends { e: number }>(
+  c: AppContext,
+  purpose: PreviewPurpose,
+  token: string,
+): Promise<Claims> {
   const gone = new Problem(404, 'not-found', 'No such preview.');
   const match = /^([A-Za-z0-9_-]{1,512})\.([A-Za-z0-9_-]{43})$/.exec(token);
   if (match === null) throw gone;
   let valid: boolean;
   try {
-    valid = await crypto.subtle.verify('HMAC', await hmacKey(c), fromBase64URL(match[2]!), encoder.encode(match[1]!));
+    valid = await crypto.subtle.verify(
+      'HMAC',
+      await hmacKey(c, purpose),
+      fromBase64URL(match[2]!),
+      encoder.encode(match[1]!),
+    );
   } catch {
     throw gone;
   }
   if (!valid) throw gone;
-  const claims = JSON.parse(new TextDecoder().decode(fromBase64URL(match[1]!))) as PreviewClaims;
+  const claims = JSON.parse(new TextDecoder().decode(fromBase64URL(match[1]!))) as Claims;
   if (claims.e <= c.get('deps').now()) throw new Problem(410, 'preview-expired', 'This preview link expired.');
   return claims;
 }
 
-const originOf = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+const verifyPreview = (c: AppContext, token: string) => verifyPreviewToken<PreviewClaims>(c, 'registry-preview', token);
+
+export const originOf = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
 /**
  * A short-lived link to try a prepared draft in the player (docs/registry-spec.md section 3.3): the manifest and its
@@ -122,7 +149,7 @@ async function livePreview(
  * Headers of what a preview serves: any page may fetch it (the player is on another origin, and the link is the
  * credential), nothing caches it, and the browser never runs it.
  */
-const previewHeaders = (contentType: string) => ({
+export const previewHeaders = (contentType: string) => ({
   'content-type': contentType,
   'access-control-allow-origin': '*',
   'cache-control': 'private, no-store',
