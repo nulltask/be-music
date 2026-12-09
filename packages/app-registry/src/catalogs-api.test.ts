@@ -1,7 +1,7 @@
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { catalogSnapshotKey } from './catalogs/build.ts';
+import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
 import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
@@ -151,6 +151,22 @@ describe('native catalogs', () => {
     expect(media.preview).toMatchObject({ mediaType: 'audio/wav', sha256: sha256Hex('RIFFpreview') });
     expect(await (await registry.request(media.preview.url)).text()).toBe('RIFFpreview');
     expect(await (await registry.request(media.banner.url)).text()).toBe('PNGbanner');
+  });
+
+  test('fills catalog summaries for releases published before the summary was stored', async () => {
+    const { release } = await published('cat-old', titled('Older release'));
+    const before = await registry.request(new URL(release.manifestURL).pathname);
+    const manifest = await json(before);
+    await env.DB.prepare('update releases set catalog_charts_json = null where id = ?').bind(release.id).run();
+    await advanceCatalogs({ env, now: Date.now }, [{ kind: 'track', id: manifest.trackId }]);
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    expect(catalog.entries[0].charts).toEqual([expect.objectContaining({ chartId: manifest.charts[0].chartId })]);
+    const stored = await env.DB.prepare('select catalog_charts_json from releases where id = ?')
+      .bind(release.id)
+      .first<{ catalog_charts_json: string }>();
+    expect(JSON.parse(stored!.catalog_charts_json)).toEqual(catalog.entries[0].charts);
+    const after = await registry.request(new URL(release.manifestURL).pathname);
+    expect(after.headers.get('etag')).toEqual(before.headers.get('etag'));
   });
 
   test("list a Track's Releases", async () => {
