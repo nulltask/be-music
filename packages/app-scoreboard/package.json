@@ -8,21 +8,20 @@
   "scripts": {
     "prepare": "node --experimental-strip-types scripts/generate.ts",
     "generate": "node scripts/generate.ts",
-    "dev": "node scripts/generate.ts && pnpm run build:worker && cf dev",
-    "deploy": "node scripts/generate.ts && pnpm run build:worker && cf deploy",
-    "deploy:preview": "node scripts/generate.ts && pnpm run build:worker && cf deploy --mode preview",
+    "dev": "node scripts/generate.ts && cf dev",
+    "deploy": "node scripts/generate.ts && cf deploy",
+    "deploy:preview": "node scripts/generate.ts && cf deploy --mode preview",
     "secrets:preview": "node scripts/put-secrets.ts preview",
     "secrets:production": "node scripts/put-secrets.ts production",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PRODUCTION_ID --local --persist-to .wrangler/state",
+    "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PRODUCTION_ID --local --persist-to .cloudflare/state",
     "db:migrate:preview": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PREVIEW_ID",
     "db:migrate:production": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PRODUCTION_ID",
-    "clean": "rimraf .wrangler .cloudflare",
+    "clean": "rimraf .cloudflare",
     "build:css": "node scripts/build-css.ts",
     "build:icons": "node scripts/build-icons.ts",
     "build:fonts": "node scripts/build-fonts.ts",
     "build:client": "node scripts/build-client.ts",
-    "build:worker": "vp build --config vite.worker.config.ts",
     "bench": "node scripts/bench.ts"
   },
   "dependencies": {
@@ -46,6 +45,7 @@
   },
   "devDependencies": {
     "@be-music/chart-parser": "workspace:*",
+    "@cloudflare/vite-plugin": "^2.0.1",
     "@cloudflare/workers-types": "^5.20261022.1",
     "@fontsource-variable/inter-tight": "5.3.0",
     "@napi-rs/canvas": "^1.1.1",
@@ -58,6 +58,7 @@
     "htmx.org": "4.0.0",
     "miniflare": "5.20261006.1-alpha",
     "tailwindcss": "^4.3.3",
-    "wrangler": "^4.171.0"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

@@ -37,8 +37,8 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   （追加 → 切り替え → 削除）。D1 にはロールバックがありません。
 - **プレビューを本番データに触れさせない。** プレビューの Worker は preview の Scoreboard につなぎ、Scoreboard の Worker 自身のプレビュー URL は無効にします。
 - **secrets**（`BETTER_AUTH_SECRET`、OAuth のクライアントシークレット）は環境ごとに設定します。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
-- **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、Wrangler は `cf` がビルドと開発サーバーを
-  任せる先としてだけ残します。Terraform は使いません。`cf` を上げるときは preview で確かめてからにします。D1 のマイグレーションは 環境変数のデータベース ID で `cf d1 migrations apply` を呼ぶ `db:migrate:*` スクリプトで適用します（`scripts/cloudflare/env.ts`、[services.ja.md の 6 章](./services.ja.md#6-デプロイ)）。
+- **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、`cf` は Cloudflare Vite プラグイン
+  （`vite.config.ts`）で Worker をビルドし、開発サーバーを動かします。Wrangler は使いません。Terraform は使いません。`cf` を上げるときは preview で確かめてからにします。D1 のマイグレーションは 環境変数のデータベース ID で `cf d1 migrations apply` を呼ぶ `db:migrate:*` スクリプトで適用します（`scripts/cloudflare/env.ts`、[services.ja.md の 6 章](./services.ja.md#6-デプロイ)）。
 
 ### 2.2 プランの制限
 
