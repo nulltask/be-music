@@ -5,7 +5,7 @@ import type { BMSPackageManifestV0, CatalogChart, CatalogEntry } from '@be-music
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { expect, test, vi } from 'vite-plus/test';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
-import { registryReleaseFolder } from './registry-releases.ts';
+import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 
 const issuer = 'https://registry.example';
 const bytes = new TextEncoder().encode('#TITLE One\n#WAV01 kick.wav\n#00111:01');
@@ -65,6 +65,35 @@ test('lists chart summaries without downloading and loads only the activated cha
   store.replace([]);
   expect(store.charts).toEqual([]);
   await expect(store.load(chart)).rejects.toThrow('no longer listed');
+});
+
+test('does not install a download from a removed catalog row that was later listed again', async () => {
+  const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+  const file = new File([bytes], 'a.bms');
+  Object.defineProperty(file, 'webkitRelativePath', { value: `${folder}/${summary.sourcePath}` });
+  let resolve!: (release: RegistryReleaseFiles) => void;
+  const promise = new Promise<RegistryReleaseFiles>((done) => {
+    resolve = done;
+  });
+  const store = new RegistryCatalogCharts(() => promise);
+  store.replace([{ issuer, entry }]);
+  const removed = store.charts[0]!;
+  const pending = store.load(removed);
+  store.replace([]);
+  store.replace([{ issuer, entry }]);
+  resolve({
+    manifest: { charts: [summary] } as BMSPackageManifestV0,
+    manifestDigest: entry.manifestDigest,
+    folder,
+    files: [file],
+    profileId: 'web',
+    chartFingerprints: new Map(),
+    skipped: [],
+    warnings: [],
+  });
+  await expect(pending).rejects.toThrow('no longer listed');
+  expect(removed.chart.events).toEqual([]);
+  expect(store.needsLoading(store.charts[0]!)).toBe(true);
 });
 
 test('can read preview audio independently of the selected chart', async () => {

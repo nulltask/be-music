@@ -13,12 +13,17 @@ import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
 
+interface LoadedCatalogChart {
+  chart: LibraryChart;
+  source: BrowserAssetSource;
+}
+
 interface CatalogChartLoad {
   row: LibraryChart;
   source?: BrowserAssetSource;
   previewSource?: BrowserAssetSource;
-  pending?: Promise<BrowserAssetSource>;
-  load: () => Promise<BrowserAssetSource>;
+  pending?: Promise<LoadedCatalogChart>;
+  load: () => Promise<LoadedCatalogChart>;
 }
 
 /** The listed charts and the sources opened by activating them. Unlisted rows and their sources leave the collection. */
@@ -64,18 +69,19 @@ export class RegistryCatalogCharts {
 
   public needsLoading(chart: LibraryChart): boolean {
     const entry = this.pending.get(chart);
-    return entry !== undefined && (entry.source === undefined || !this.listed.has(chart.id));
+    return entry !== undefined && (entry.source === undefined || this.listed.get(chart.id) !== entry);
   }
 
   public async load(chart: LibraryChart): Promise<void> {
     const entry = this.pending.get(chart);
     if (entry === undefined) return;
-    if (!this.listed.has(chart.id)) throw new Error('The chart is no longer listed.');
+    if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
     if (entry.source !== undefined) return;
     entry.pending ??= entry.load();
     try {
-      const source = await entry.pending;
-      if (!this.listed.has(chart.id)) throw new Error('The chart is no longer listed.');
+      const { chart: loaded, source } = await entry.pending;
+      if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
+      Object.assign(chart, { chart: loaded.chart, chartPath: loaded.chartPath, totalNotes: loaded.totalNotes });
       entry.source = source;
     } finally {
       entry.pending = undefined;
@@ -152,7 +158,12 @@ export class RegistryCatalogCharts {
     return files.size === 0 ? undefined : { id: row.sourceId, label: row.sourceLabel, kind: 'files', files };
   }
 
-  private async open(row: LibraryChart, summary: CatalogChart, issuer: string, entry: CatalogEntry) {
+  private async open(
+    row: LibraryChart,
+    summary: CatalogChart,
+    issuer: string,
+    entry: CatalogEntry,
+  ): Promise<LoadedCatalogChart> {
     const release = await this.read(entry.manifestURL, {
       chartIds: [summary.chartId],
       expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
@@ -178,8 +189,7 @@ export class RegistryCatalogCharts {
       );
     }
     seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
-    Object.assign(row, { chart: parsed.chart, chartPath: parsed.chartPath, totalNotes: parsed.totalNotes });
-    return { ...source, id: row.sourceId };
+    return { chart: parsed, source: { ...source, id: row.sourceId } };
   }
 }
 
