@@ -2,6 +2,7 @@ import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
+import { buildOriginalArchive } from './prepare/archive-run.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
@@ -329,7 +330,8 @@ describe('the web profiles', () => {
 
   test('packs the originals into a ZIP when they may be downloaded, and none when they may not', async () => {
     const rights = { ...web, originalDownload: true };
-    const files = { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'z') };
+    // A file over the bundle limit is copied as a stream, its CRC-32 read beside the copy.
+    const files = { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'z'), 'song/notes.txt': 'n'.repeat(1_100_000) };
     const { manifest, summary } = await prepared('zip-ann', rights, files);
     const archive = manifest.distributions.originalArchive;
     expect(archive).toMatchObject({ mediaType: 'application/zip', url: `files/${archive.sha256}` });
@@ -340,6 +342,13 @@ describe('the web profiles', () => {
     const unzipped = unzipSync(stored);
     expect(Object.keys(unzipped).sort()).toEqual(Object.keys(files).sort());
     expect(new TextDecoder().decode(unzipped['song/kick.wav'])).toBe(files['song/kick.wav']);
+    // The CRC-32s the preparation computed as it stored the files are the ones the blobs give: the archive is the same.
+    const sources = Object.entries(files).map(([path, text]) => ({
+      path,
+      size: new TextEncoder().encode(text).length,
+      sha256: sha256Hex(text),
+    }));
+    expect((await buildOriginalArchive(env.ARTIFACTS!, blobKey, sources)).sha256).toBe(archive.sha256);
 
     const none = await prepared('zip-bob', web, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'y') });
     expect(none.manifest.distributions?.originalArchive).toBeUndefined();
