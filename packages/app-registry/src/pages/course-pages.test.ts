@@ -94,6 +94,13 @@ describe('Course pages', () => {
     expect(publicPage).toContain(`/v0/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`<code data-course-id>${id}</code>`);
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
+    // A stage the Registry hosts links to its track and can be tried; one it does not host is only named.
+    expect(publicPage).toMatch(/<a href="\/tracks\/[0-9a-f-]+">Song<\/a>/);
+    expect(publicPage.match(/data-try/g)).toHaveLength(1);
+    expect(publicPage).toMatch(/<a href="\/artists\/[^"]+">/);
+    // The Course's ID leads to the same page.
+    const byId = await registry.request(`/courses/${id}`, { redirect: 'manual' });
+    expect([byId.status, byId.headers.get('location')]).toEqual([302, '/courses/page-dan']);
 
     // Anyone finds the published Course in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/courses?q=page')).text();
