@@ -47,8 +47,8 @@ export function finishPlay(
     ]);
     session.stateLogger.logResult(endSeconds, { reason, summary });
   }
-  // A play that sought is practice: its replay was discarded at the first seek.
-  if (replayRecorder && session.seekGeneration === 0) {
+  // A play that sought is practice: its replay was discarded at the first seek. So was one whose lanes AUTO took.
+  if (replayRecorder && session.seekGeneration === 0 && session.autoTakeovers === 0) {
     options.onReplayRecorded?.(
       replayRecorder.finalize({
         summary,

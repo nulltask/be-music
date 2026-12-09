@@ -27,6 +27,11 @@ export interface PlayControls {
    * one wins), or the play's start (`PlayerOptions.startAtSeconds`) until the chart starts. Taking it clears it.
    */
   takeSeek(): number | undefined;
+  /**
+   * Who gets the lanes on this tick, if an `auto-play` command is waiting (the last one drained wins, also during the
+   * lead-in). Taking it clears it.
+   */
+  takeAutoPlay(): boolean | undefined;
   /** Applies the replay's recorded tempo changes due by `nowSec`. */
   followReplayTempoChanges(nowSec: number): void;
   /** Restores the replay tempo and cursor at a seek, including while paused. */
@@ -63,6 +68,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
   // The seek waiting for the next tick: the play's start first, when its judge can start partway.
   let pendingSeek: number | undefined =
     judge.seek !== undefined && session.startAtSeconds > 0 ? session.startAtSeconds : undefined;
+  let pendingAutoPlay: boolean | undefined;
   const togglePause = (): void => {
     if (session.clock === undefined) {
       pauseAtStart = !pauseAtStart;
@@ -168,6 +174,8 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
             if (!session.replay) {
               replayRecorder?.recordControlInput(command.action, commandSeconds(), command.button, command.code);
             }
+          } else if (command.kind === 'auto-play') {
+            if (judge.setAutoPlay !== undefined) pendingAutoPlay = command.enabled;
           } else if (command.kind === 'lane-input' || command.kind === 'kitty-state') handleLaneCommand?.(command);
         },
         logInterrupt: (reason) => traceInterrupt(reason, commandSeconds()),
@@ -177,6 +185,11 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
       const seconds = pendingSeek;
       pendingSeek = undefined;
       return seconds;
+    },
+    takeAutoPlay: () => {
+      const enabled = pendingAutoPlay;
+      pendingAutoPlay = undefined;
+      return enabled;
     },
     interrupt: (reason, seconds) => {
       if (interruptedReason !== undefined) return;
