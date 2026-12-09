@@ -105,7 +105,10 @@ function manifest(): BMSPackageManifestV0 {
   };
 }
 
-function fakeRegistry(document: unknown, options: { overrides?: Record<string, Uint8Array> } = {}) {
+function fakeRegistry(
+  document: unknown,
+  options: { overrides?: Record<string, Uint8Array>; ignoreRange?: boolean } = {},
+) {
   const routes: Record<string, Uint8Array> = {
     [MANIFEST_URL]: encode(JSON.stringify(document)),
     'https://registry.example/v0/releases/r/files/chart': CHART,
@@ -121,7 +124,7 @@ function fakeRegistry(document: unknown, options: { overrides?: Record<string, U
     const body = routes[url];
     if (body === undefined) return new Response('missing', { status: 404 });
     const match = range === null ? null : /^bytes=(\d+)-(\d+)$/.exec(range);
-    if (match !== null) {
+    if (match !== null && !options.ignoreRange) {
       return new Response(body.slice(Number(match[1]), Number(match[2]) + 1), { status: 206 });
     }
     return new Response(new Uint8Array(body));
@@ -198,6 +201,27 @@ describe('readRegistryReleaseFiles', () => {
       }),
     ).rejects.toThrow('does not match the catalog release');
     expect(registry.requested).toEqual([MANIFEST_URL]);
+  });
+
+  test.each([false, true])('reads one small slice with Range, server ignores Range: %s', async (ignoreRange) => {
+    const document = manifest();
+    const chart = document.charts[0]!;
+    chart.assetRefs = ['song/snare.wav'];
+    const body = new Uint8Array(128);
+    body.set(BUNDLE);
+    document.profiles[1]!.bundles![0]!.blob = descriptor(body, 'bundles/audio', 'application/octet-stream');
+    const bundleURL = 'https://registry.example/v0/releases/r/bundles/audio';
+    const registry = fakeRegistry(document, { overrides: { [bundleURL]: body }, ignoreRange });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, {
+      fetch: registry.fetch,
+      capabilities: ALL,
+      chartIds: [chart.chartId],
+    });
+    expect(release.files.map(({ name }) => name)).toEqual(['7key.bms', 'snare.wav']);
+    const before = remoteDownloads.loadedBytes;
+    expect(await bytesOf(release.files[1]!)).toEqual(SNARE);
+    expect(registry.requested.slice(2)).toEqual([`${bundleURL} bytes=${KICK.length}-${BUNDLE.length - 1}`]);
+    expect(remoteDownloads.loadedBytes - before).toBe(ignoreRange ? body.length : SNARE.length);
   });
 
   test('says what its assets download, and counts the bytes as they arrive', async () => {

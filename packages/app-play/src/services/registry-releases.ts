@@ -224,15 +224,32 @@ export async function readRegistryReleaseFiles(
   // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
   const downloaded = (count: number): void => remoteDownloads.add(count);
   const bundles = new BundleReader((url) => fetcher.bytes(url, undefined, downloaded));
+  const ranges = new Map<string, number>();
+  if (options.chartIds?.length === 1) {
+    for (const file of resolved) {
+      if (file.range !== undefined) ranges.set(file.url, (ranges.get(file.url) ?? 0) + 1);
+    }
+  }
+  const bundleSizes = new Map(
+    (profile.bundles ?? []).map(({ blob }) => [new URL(blob.url, manifestURL).href, blob.size]),
+  );
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
-    const bytes =
-      file.range === undefined
-        ? await fetcher.bytes(
-            file.url,
-            file.role === 'chart' && signal !== undefined ? { signal } : undefined,
-            file.role === 'asset' ? downloaded : undefined,
-          )
-        : await bundles.slice(file.url, file.range.offset, file.range.length);
+    const { range, url } = file;
+    let bytes: Uint8Array;
+    if (range === undefined) {
+      bytes = await fetcher.bytes(
+        url,
+        file.role === 'chart' && signal !== undefined ? { signal } : undefined,
+        file.role === 'asset' ? downloaded : undefined,
+      );
+    } else if (ranges.get(url) === 1 && range.length * 4 <= (bundleSizes.get(url) ?? 0)) {
+      // One small slice costs one request whether we read that slice or the entire bundle.
+      const end = range.offset + range.length;
+      const body = await fetcher.bytes(url, { headers: { range: `bytes=${range.offset}-${end - 1}` } }, downloaded);
+      bytes = body.byteLength === bundleSizes.get(url) ? body.subarray(range.offset, end) : body;
+    } else {
+      bytes = await bundles.slice(url, range.offset, range.length);
+    }
     await verifyReleaseFileBytes(file, bytes);
     return bytes;
   };
