@@ -28,6 +28,7 @@ const workspacePackages = [
   'app-registry',
   'worker-play',
   'service-web-theme',
+  'app-desktop',
 ] as const;
 
 /**
