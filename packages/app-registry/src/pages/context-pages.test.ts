@@ -121,3 +121,17 @@ describe('the Publisher context', () => {
     expect(back.headers.get('location')).toBe('/');
   });
 });
+
+describe('the Account in the header', () => {
+  test('shows the avatar Accounts serves, as the other services do', async () => {
+    await registry.artistOf('avatar-owner', 'avatar_owner', 'Avatar Owner');
+    expect(await text('/registrations', 'avatar-owner')).not.toContain('class="avatar');
+    const avatarURL = 'https://be-music.app/profiles/avatar_owner/avatar?v=g';
+    registry.profiles.set('avatar-owner', { handle: 'avatar_owner', displayName: 'Avatar Owner', avatarURL });
+    const response = await registry.request('/registrations', { as: 'avatar-owner' });
+    expect(response.headers.get('content-security-policy')).toMatch(/img-src 'self' data: https:\/\/[^ ;]+;/);
+    const page = await response.text();
+    expect(page).toContain('class="avatar');
+    expect(page).toContain(`src="${avatarURL}"`);
+  });
+});

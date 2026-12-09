@@ -2,7 +2,7 @@ import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-
 import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { ensureArtist } from '../publishers/artists.ts';
+import { ensureArtistWithAvatar } from '../publishers/artists.ts';
 import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
 import { signInBody } from './draft-pages.ts';
@@ -40,13 +40,19 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
   let context: PublisherContext | undefined;
   if (actor !== null) {
     try {
-      const artist = actor.anonymous ? undefined : await ensureArtist(c, actor);
+      const found = actor.anonymous ? undefined : await ensureArtistWithAvatar(c, actor);
+      const artist = found?.artist;
       // After `ensureArtist`, so a new Account's Artist is among its Publishers.
       if (!actor.anonymous) context = await publisherContextOf(c, actor);
       account =
         artist === undefined
           ? { handle: actor.sub, displayName: actor.sub, anonymous: true }
-          : { handle: artist.slug, displayName: artist.displayName, anonymous: false };
+          : {
+              handle: artist.slug,
+              displayName: artist.displayName,
+              anonymous: false,
+              ...(found?.avatarURL === undefined ? {} : { avatarURL: found.avatarURL }),
+            };
     } catch {
       // Accounts did not answer: the page still works, the header just shows no name.
       account = { handle: '', displayName: '', anonymous: actor.anonymous };

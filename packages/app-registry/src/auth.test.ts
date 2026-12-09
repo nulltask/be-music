@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createApp } from './app.ts';
-import { fetchAccountProfile, localDeveloper } from './auth.ts';
+import { accountAvatarURL, fetchAccountProfile, localDeveloper } from './auth.ts';
 import type { Env } from './env.ts';
 
 describe('localDeveloper', () => {
@@ -37,6 +37,23 @@ describe('fetchAccountProfile', () => {
       displayName: 'Local developer',
     });
     await expect(fetchAccountProfile(env, 'someone-else')).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('accountAvatarURL', () => {
+  const issuer = 'https://be-music.app/api/auth';
+
+  it('keeps an avatar on the Accounts origin', () => {
+    expect(accountAvatarURL('https://be-music.app/profiles/dj_taro/avatar?v=g', issuer)).toBe(
+      'https://be-music.app/profiles/dj_taro/avatar?v=g',
+    );
+  });
+
+  it('drops any other address', () => {
+    expect(accountAvatarURL('https://elsewhere.example/profiles/dj_taro/avatar', issuer)).toBeUndefined();
+    expect(accountAvatarURL('https://be-music.app/account', issuer)).toBeUndefined();
+    expect(accountAvatarURL('/profiles/dj_taro/avatar', issuer)).toBeUndefined();
+    expect(accountAvatarURL(undefined, issuer)).toBeUndefined();
   });
 });
 
