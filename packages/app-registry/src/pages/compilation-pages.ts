@@ -3,8 +3,9 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
 import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
-import type { MyPublishers } from '../publishers/teams.ts';
+import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { contextPublisherField } from './layout.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -31,10 +32,9 @@ const visibilityOptions = (t: CompilationText, selected: string) =>
 /** The Account's Compilations and a form to start one (docs/registry-spec.md section 3.4). */
 export function compilationsBody(
   locale: Locale,
-  input: { publishers: MyPublishers; compilations: CompilationView[] },
+  input: { context: PublisherContext | undefined; compilations: CompilationView[] },
 ): TemplateResult {
   const t = compilationText(locale);
-  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h2>
       <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>
@@ -43,12 +43,7 @@ export function compilationsBody(
       'new-compilation',
       t.newCompilation,
       html`<form class="flex flex-wrap items-end gap-2" method="post" action="/compilations">
-        <label class="grid gap-1 text-sm"
-          >${t.owner}
-          <select class="select" name="ownerPublisherId" required>
-            ${owners.map((publisher) => html`<option value=${publisher.id}>${publisher.displayName}</option>`)}
-          </select></label
-        >
+        ${contextPublisherField(t.owner, 'ownerPublisherId', input.context)}
         <label class="grid gap-1 text-sm"
           >${t.slug}
           <input

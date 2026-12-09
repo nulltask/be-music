@@ -4,6 +4,7 @@ import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { artistPatchSchema, ensureArtist, updateMyArtist } from '../publishers/artists.ts';
+import { contextReturnPath, publisherContextCookie, publisherContextOf } from '../publishers/context.ts';
 import { acceptInvitation, createInvitation, listInvitations } from '../publishers/invitations.ts';
 import {
   changeMemberRole,
@@ -54,6 +55,20 @@ async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise
  */
 export function mountPublisherPages(pages: Hono<AppEnv>): void {
   pages.get('/me', (c) => seeOther(c, '/settings'));
+
+  // The context switcher: act as another of the Account's Publishers, then back to the page it was switched on.
+  pages.post('/context', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const form = await c.req.formData();
+    const publisherId = text(form, 'publisherId');
+    const context = await publisherContextOf(c, author.actor);
+    if (context?.options.every((publisher) => publisher.id !== publisherId) ?? true) {
+      throw new Problem(403, 'forbidden', 'You cannot act as this Publisher.');
+    }
+    c.header('set-cookie', publisherContextCookie(publisherId!, new URL(c.req.url).protocol === 'https:'));
+    return seeOther(c, contextReturnPath(text(form, 'returnTo')));
+  });
 
   pages.get('/settings', async (c) => {
     const author = await authorOrSignIn(c);

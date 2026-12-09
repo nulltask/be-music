@@ -2,7 +2,6 @@ import type { Hono } from 'hono';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { listMyPublishers } from '../publishers/teams.ts';
 import { parseTableTSV } from '../tables/format.ts';
 import { mountTableDelivery } from '../tables/serve.ts';
 import {
@@ -90,8 +89,8 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       actor === null || actor.anonymous
         ? undefined
         : tablesBody(frame.locale, {
-            publishers: await listMyPublishers(c, actor),
-            tables: await listMyTables(c, actor),
+            context: frame.context,
+            tables: await listMyTables(c, actor, frame.context?.current.id),
           });
     return page(
       c,

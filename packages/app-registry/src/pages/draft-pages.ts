@@ -9,11 +9,12 @@ import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RIGHTS_ROLES } from '../db/schema.ts';
-import type { MyPublishers } from '../publishers/teams.ts';
+import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
+import { contextPublisherField } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
@@ -61,13 +62,12 @@ export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): Temp
   </div>`;
 }
 
-/** The track list (section 3.1): every draft the Account may author, and a form to start one. */
+/** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
   locale: Locale,
-  input: { publishers: MyPublishers; drafts: DraftSummary[]; notice?: 'deleted' },
+  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
-  const options = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
@@ -83,12 +83,7 @@ export function draftsBody(
       'new',
       t.newDraft,
       html`<form class="flex flex-wrap items-end gap-2" method="post" action="/drafts">
-        <label class="grid gap-1 text-sm"
-          >${t.publisher}
-          <select class="select" name="publisherId" required>
-            ${options.map((publisher) => html`<option value=${publisher.id}>${publisher.displayName}</option>`)}
-          </select></label
-        >
+        ${contextPublisherField(t.publisher, 'publisherId', input.context)}
         <label class="grid gap-1 text-sm"
           >${t.title} <input class="input" name="title" maxlength="256" autocomplete="off"
         /></label>

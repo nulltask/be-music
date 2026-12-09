@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { ensureArtist } from '../publishers/artists.ts';
+import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
 import { signInBody } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
@@ -36,9 +37,12 @@ export const CLIENT_SCRIPT = `/assets/client.js?v=${CLIENT_JS_HASH}`;
  */
 export async function frameFor(c: AppContext, actor: Actor | null, extra: Partial<PageFrame> = {}): Promise<PageFrame> {
   let account: PageFrame['account'];
+  let context: PublisherContext | undefined;
   if (actor !== null) {
     try {
       const artist = actor.anonymous ? undefined : await ensureArtist(c, actor);
+      // After `ensureArtist`, so a new Account's Artist is among its Publishers.
+      if (!actor.anonymous) context = await publisherContextOf(c, actor);
       account =
         artist === undefined
           ? { handle: actor.sub, displayName: actor.sub, anonymous: true }
@@ -52,6 +56,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     locale: localeOf(c),
     requestURL: c.req.url,
     account,
+    ...(context === undefined ? {} : { context }),
     buildInfo:
       c.env.BUILD_REVISION === undefined
         ? undefined
