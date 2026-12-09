@@ -11,6 +11,7 @@ import {
   updateDraftConfig,
   type DraftView,
 } from '../drafts/drafts.ts';
+import { deleteDraft } from '../drafts/delete.ts';
 import { createUploadBundle } from '../drafts/upload-bundles.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
@@ -68,6 +69,12 @@ export function mountDraftRoutes(v1: Hono<AppEnv>): void {
     const generation = requireIfMatch(c.req.header('if-match'));
     const patch = await readJSONBody(c.req.raw, draftConfigSchema);
     return draftResponse(c, await updateDraftConfig(c, actor, uuidParam(c, 'id'), generation, patch));
+  });
+
+  v1.delete('/drafts/:id', async (c) => {
+    const actor = await requireAccount(c);
+    await deleteDraft(c, actor, uuidParam(c, 'id'));
+    return c.body(null, 204);
   });
 
   v1.get('/drafts/:id/uploads', async (c) => {

@@ -322,4 +322,29 @@ describe('inventory commit', () => {
       .first<{ n: number }>();
     expect(audits?.n).toBe(1);
   });
+
+  test('can be deleted with their files until a job holds them', async () => {
+    const draft = await newDraft('kai');
+    const done = await uploadFile('kai', draft.id, 'song/a.bms', new Uint8Array([1, 2]));
+    const open = await json(await startUpload('kai', draft.id, 'song/b.wav', 4));
+    const remove = (as: string, id: string) => registry.request(`/v1/drafts/${id}`, { method: 'DELETE', as });
+    expect((await remove('lou', draft.id)).status).toBe(404);
+    expect((await remove('kai', draft.id)).status).toBe(204);
+    expect((await registry.request(`/v1/drafts/${draft.id}`, { as: 'kai' })).status).toBe(404);
+    expect((await registry.request(`/v1/uploads/${open.id}`, { as: 'kai' })).status).toBe(404);
+    expect(await env.STAGING!.head(`drafts/${draft.id}/uploads/${done}`)).toBeNull();
+    const audits = await env.DB.prepare(
+      "select count(*) as n from audit_events where target_id = ? and action = 'draft.delete'",
+    )
+      .bind(draft.id)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(1);
+
+    const held = await newDraft('kai');
+    await uploadFile('kai', held.id, 'song/a.bms', new Uint8Array([1]));
+    expect((await commit('kai', held.id, 1)).status).toBe(202);
+    const refused = await remove('kai', held.id);
+    expect(refused.status).toBe(409);
+    expect((await readDraft('kai', held.id)).state).toBe('UPLOADED');
+  });
 });

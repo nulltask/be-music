@@ -16,6 +16,9 @@ import {
 
 const NOW = Date.UTC(2026, 11, 7);
 const later = new Date(NOW + 60_000).toISOString();
+const OPENED = NOW - 60_000;
+/** Last changed before its upload opened. */
+const DATED = OPENED - 1;
 
 const upload = (overrides: Partial<ExistingUpload>): ExistingUpload => ({
   id: 'session',
@@ -23,6 +26,7 @@ const upload = (overrides: Partial<ExistingUpload>): ExistingUpload => ({
   expectedSize: 10,
   partCount: 3,
   state: 'open',
+  createdAt: new Date(OPENED).toISOString(),
   expiresAt: later,
   parts: [],
   ...overrides,
@@ -33,8 +37,8 @@ describe('planUploads', () => {
     expect(
       planUploads(
         [
-          { path: 'a.bms', size: 10 },
-          { path: 'b.wav', size: 10 },
+          { path: 'a.bms', size: 10, lastModified: DATED },
+          { path: 'b.wav', size: 10, lastModified: DATED },
         ],
         [upload({ id: 'done', state: 'completed' }), upload({ id: 'open', path: 'b.wav', parts: [{ partNumber: 2 }] })],
         NOW,
@@ -49,10 +53,10 @@ describe('planUploads', () => {
     expect(
       planUploads(
         [
-          { path: 'a.bms', size: 11 },
-          { path: 'b.wav', size: 10 },
-          { path: 'c.wav', size: 10 },
-          { path: 'd.wav', size: 10 },
+          { path: 'a.bms', size: 11, lastModified: DATED },
+          { path: 'b.wav', size: 10, lastModified: DATED },
+          { path: 'c.wav', size: 10, lastModified: DATED },
+          { path: 'd.wav', size: 10, lastModified: DATED },
         ],
         [
           upload({ path: 'a.bms', state: 'completed' }),
@@ -62,6 +66,24 @@ describe('planUploads', () => {
         NOW,
       ).map((step) => step.kind),
     ).toEqual(['new', 'new', 'new', 'new']);
+  });
+
+  test('sends again a file of the same size that changed after its upload, or that the page cannot date', () => {
+    expect(
+      planUploads(
+        [
+          { path: 'a.bms', size: 10, lastModified: OPENED + 1 },
+          { path: 'b.wav', size: 10 },
+          { path: 'c.wav', size: 10, lastModified: OPENED },
+        ],
+        [
+          upload({ path: 'a.bms', state: 'completed' }),
+          upload({ path: 'b.wav', state: 'completed' }),
+          upload({ path: 'c.wav', state: 'completed' }),
+        ],
+        NOW,
+      ).map((step) => step.kind),
+    ).toEqual(['new', 'new', 'skip']);
   });
 });
 

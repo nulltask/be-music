@@ -129,6 +129,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
         <span class="badge" data-variant="secondary">${shared.states[course.state]}</span>
         ${course.state === 'published' ? html`<a href=${`/courses/${course.slug}`}>${shared.publicPage}</a>` : nothing}
       </p>
+      <p class="text-muted-foreground text-xs">${t.courseId} <code data-course-id>${course.id}</code></p>
       ${
         input.notice === undefined
           ? nothing
@@ -271,6 +272,7 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
         ${course.kind === 'nonstop' ? nothing : html`<a class="text-sm" href=${exportURL('beatoraja')}>beatoraja</a>`}
       </p>
       <p class="text-sm">${t.courseFingerprint}: <code class="break-all">${revision.courseFingerprint}</code></p>
+      <p class="text-sm">${t.courseId}: <code data-course-id>${course.id}</code></p>
       ${
         revision.definition.constraints.length === 0
           ? nothing
