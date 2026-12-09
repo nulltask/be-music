@@ -38,7 +38,7 @@ MUST: 実装、DBマイグレーション、JSON Schema、テスト、Cloudflare
 
 ## 1. 目的とスコープ
 
-BMS作者・差分作者・許諾を得た配信者が、WebブラウザのみでBMSを登録、検証、最適化、試遊、公開、更新、公開停止できるレジストリを提供する。一般ユーザーは検索、試聴、プレイ、許諾された原本のダウンロードができる。Bemuse Music Serverの読み込み・書き出しを実装し、既存BMS難易度表のMD5/SHA-256と、Scoreboardのchart fingerprintで譜面を解決できるようにする。譜面を参照するコース・段位認定・難易度表も登録・公開できる（§3.7）。
+BMS作者・差分作者・許諾を得た配信者が、WebブラウザのみでBMSを登録、検証、最適化、テストプレイ、公開、更新、公開停止できるレジストリを提供する。一般ユーザーは検索、試聴、プレイ、許諾された原本のダウンロードができる。Bemuse Music Serverの読み込み・書き出しを実装し、既存BMS難易度表のMD5/SHA-256と、Scoreboardのchart fingerprintで譜面を解決できるようにする。譜面を参照するコース・段位認定・難易度表も登録・公開できる（§3.7）。
 
 ### 1.1 非目標
 
@@ -112,14 +112,14 @@ Containersは有料リソースの利用を前提とする。実装時に対象�
 | 解析結果     | 譜面一覧、BPM、モード、文字コード、欠落素材、警告、楽曲グループ分割      |
 | メタデータ   | タイトル、作者、ジャンル、タグ、クレジット、イベント、配布元、許諾       |
 | 配信設定     | 原本DL可否、native/Bemuse公開可否、プレビュー、BGA、変換設定             |
-| 試遊         | 既存プレイヤーで全譜面をプレビュー。Bemuse互換の可否と理由を表示         |
+| テストプレイ | 既存プレイヤーで全譜面をプレビュー。Bemuse互換の可否と理由を表示         |
 | 公開確認     | 公開範囲、容量、許諾、変更差分、確認操作                                 |
 | 公開後       | プレイURL、Bemuse URL、マニフェストURL、MD5/SHA-256、更新・停止          |
 | 管理者       | 通報、審査、停止、再処理、監査、容量・ジョブ制限                         |
 | コース       | 段位認定・コースの作成、譜面の検索と並べ替え、制約・トロフィー、書き出し |
 | 難易度表     | 難易度表の作成、レベルごとの譜面の追加、共同編集、公開履歴               |
 
-画面は Registry のサーバページとして Lit と htmx で作り、`@be-music/service-web-theme/server` で描画する（[AGENTS.md](../AGENTS.md) Web UI Rules）。試遊は `@be-music/player-ui` のプレイヤーコンポーネントを使う。Dashboard（`be-music.app`）は各サービスの要約（glance）を一覧する場所とする。Registry については、サインイン中のアカウントの要約（処理中の下書き、失敗したジョブ、公開中の件数、未対応の通報、更新のある購読）を表示し、Registry の該当画面へリンクする。要約は Registry が `GET /v1/me/summary` で返す。Registry が応答しないときも Dashboard は表示を続ける。登録・編集の操作は Dashboard に置かない。
+画面は Registry のサーバページとして Lit と htmx で作り、`@be-music/service-web-theme/server` で描画する（[AGENTS.md](../AGENTS.md) Web UI Rules）。テストプレイは `@be-music/player-ui` のプレイヤーコンポーネントを使う。Dashboard（`be-music.app`）は各サービスの要約（glance）を一覧する場所とする。Registry については、サインイン中のアカウントの要約（処理中の下書き、失敗したジョブ、公開中の件数、未対応の通報、更新のある購読）を表示し、Registry の該当画面へリンクする。要約は Registry が `GET /v1/me/summary` で返す。Registry が応答しないときも Dashboard は表示を続ける。登録・編集の操作は Dashboard に置かない。
 
 ```mermaid
 flowchart LR
@@ -128,7 +128,7 @@ flowchart LR
   C --> D[サーバ解析]
   D --> E[情報編集・警告修正]
   E --> F[配信データ生成]
-  F --> G[試聴・試遊]
+  F --> G[試聴・テストプレイ]
   G --> H[許諾確認・公開]
   H --> I[URL共有]
   I --> J[更新・停止]
@@ -152,7 +152,7 @@ flowchart LR
 
 ### 3.3 権限と公開範囲
 
-下書きは所有者・権限を付与された編集者・管理者のみ閲覧可。試遊用ファイルは認証必須、短命セッションで配信し `Cache-Control: private, no-store`。Bemuse本体での試遊は公開後に行う（第三者サイトへ下書きの署名URLを渡さない）。公開範囲は `public`（検索可能）、`unlisted`（URLでアクセス、検索非掲載）、`private`（未公開）。unlistedはアクセス制御ではない。
+下書きは所有者・権限を付与された編集者・管理者のみ閲覧可。テストプレイ用ファイルは認証必須、短命セッションで配信し `Cache-Control: private, no-store`。Bemuse本体でのテストプレイは公開後に行う（第三者サイトへ下書きの署名URLを渡さない）。公開範囲は `public`（検索可能）、`unlisted`（URLでアクセス、検索非掲載）、`private`（未公開）。unlistedはアクセス制御ではない。
 
 ### 3.4 登録主体・コンピレーション・共同管理（規範）
 
@@ -191,7 +191,7 @@ Registryの作者画面に発行主体の切替（Personal Artist / 所属Organi
 | 操作                                              | Artist本人 | Org owner | Org admin | Org editor |
 | ------------------------------------------------- | ---------- | --------- | --------- | ---------- |
 | 所有主体のRegistry固有プロフィール・設定編集      | 可         | 可        | 可        | 不可       |
-| BMS下書き作成・アップロード・試遊                 | 可         | 可        | 可        | 可         |
+| BMS下書き作成・アップロード・テストプレイ         | 可         | 可        | 可        | 可         |
 | BMS公開・更新版公開・停止                         | 可         | 可        | 可        | 不可       |
 | 他Publisherの差分の関連付け方式の設定・承認・解除 | 可         | 可        | 可        | 不可       |
 | Compilation作成・収録編集・並べ替え               | 可         | 可        | 可        | 可         |
@@ -241,14 +241,14 @@ sequenceDiagram
   P->>R: Fetch selected assets
 ```
 
-- GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開試遊を継続できるが、永続購読にはAccount（guest を含む）を使う（v1の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
+- GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開テストプレイを継続できるが、永続購読にはAccount（guest を含む）を使う（v1の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
 - Artist購読は本人名義の検索可能な公開Distributionの最新Release、Organization購読はチーム名義の同等Release、Track購読は当該Trackの公開Distributionの最新Release、Compilation購読は最新Editionの固定収録を表示する。チームメンバーの個人曲は自動的に含めない。Compilationに含まれる外部Artistを自動フォローしない。
 - Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じRelease/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属Artist/Organization/Compilationをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはReleaseが異なるものは自動統合しない。作品集の固定旧版とArtistの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
 - 購読直後・Player起動時・foreground復帰時・手動Refresh時に再検証し、プレイ中はリストや譜面を差し替えない。初期は表示中60秒間隔（設定値）でも変更を検知する。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。新規追加、更新、利用不可を表示する。オフライン時は前回取得時刻とstale状態を表示し、停止状態を確認できないキャッシュを新規オンライン配信と扱わない。
 - カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
 - 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定origin/パスからIDを解決する。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
-- Playerの試遊と「Play now」は購読不要。Artist/Organization/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
+- Playerのテストプレイと「Play now」は購読不要。Artist/Organization/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
 ### 3.6 カタログ仕様（BMS Library Catalog v1.0.0）
 
@@ -844,7 +844,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v1/jobs/:id`                                                                                                    | 状態、進捗、再試行可否                                                                                                                                                           |
 | POST           | `/v1/jobs/:id/cancel`                                                                                             | 中止要求                                                                                                                                                                         |
 | POST           | `/v1/jobs/:id/retry`                                                                                              | 失敗・中止したジョブの再試行                                                                                                                                                     |
-| POST           | `/v1/drafts/:id/preview`                                                                                          | 認証済み試遊セッション発行                                                                                                                                                       |
+| POST           | `/v1/drafts/:id/preview`                                                                                          | 認証済みテストプレイセッション発行                                                                                                                                               |
 | POST           | `/v1/drafts/:id/publish`                                                                                          | 検証済みreleaseを公開                                                                                                                                                            |
 | POST           | `/v1/releases/:id/yank`                                                                                           | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                             |
 | POST           | `/v1/reports`                                                                                                     | 権利侵害・不正登録等の通報                                                                                                                                                       |
@@ -950,10 +950,10 @@ stateDiagram-v2
 
 - 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
 - Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
-- Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。試遊セッションは Registry が発行した短命トークンで検査する。
+- Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。テストプレイセッションは Registry が発行した短命トークンで検査する。
 - Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大4インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
-- preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・試遊セッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
+- preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開 release のファイル。Delivery Worker が公開状態を検査する）
   - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）version preview URL や workers.dev で Access を迂回させない。
 - Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
@@ -1004,7 +1004,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 | 項目             | 方針                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 権利申告         | アップロード時に立場（作者本人 / 権利者から許諾を得た配信者 / 差分作者）を選び、許可する利用（原本の配布、Web再生、変換・プレビュー生成、Bemuse 等第三者プレイヤーへの配信）を個別にチェックする。差分作者には元の音源・BGA の再配布権が自動では付かないことを示し、本体の配布元 URL を入力させる。申告の日時・規約の版・Account・Publisher を保存する |
-| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは下書きと試遊はできるが公開できない                                                                                       |
+| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは下書きとテストプレイはできるが公開できない                                                                               |
 | 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                           |
 | 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                            |
 | 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                           |
@@ -1021,7 +1021,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 | AC-05 | CP932/UTF-8、BMS/BME/BML/PMS/bmson/LRXの原本ハッシュと chart fingerprint が既知fixtureと一致する（chart fingerprint は Player・Scoreboard と同じ値。対応範囲を記録）                              |
 | AC-06 | 音源変換・パッケージ更新で原本譜面MD5/SHA-256と chart fingerprint が変化しない                                                                                                                    |
 | AC-07 | RANDOM/LN/BGA/DPを含むfixtureでnativeの依存解決が正しく、未対応機能は明示される                                                                                                                   |
-| AC-08 | 実際のBemuse単曲manifestとindex.jsonをBe-Music Playが読込・試遊できる（許諾済みfixture）                                                                                                          |
+| AC-08 | 実際のBemuse単曲manifestとindex.jsonをBe-Music Playが読込・テストプレイできる（許諾済みfixture）                                                                                                  |
 | AC-09 | Be-Music Registryが生成した単曲・カタログURLを未改修Bemuseで開き、対象譜面の音源再生まで成功する                                                                                                  |
 | AC-10 | .bemuseのheader（`metadataLength`）、payload MD5、size、sliceが公式packerの出力と相互fixtureで一致し、既存の Player がチャンクをキャッシュできる                                                  |
 | AC-11 | 未対応DP/BGA等がBemuseカタログに誤掲載されず理由を作者が確認できる                                                                                                                                |
@@ -1055,14 +1055,14 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 
 テスト層: parser/resolver・schema・packerのunit、API/D1/R2のintegration、ブラウザE2E、実Bemuseとの互換性テスト、Cloudflare preview負荷テスト。小さい自作fixtureをリポジトリに置き、第三者楽曲の無断再配布を避ける。Bemuse本体の検証対象commitまたはreleaseと検証日を記録する。ブラウザのオーディオautoplay制限はユーザー操作を用いたE2Eで検証する。
 
-性能は初期目標として100件の公開検索のp95 500 ms以下（同一リージョンのpreview計測）、大容量uploadのWorkerメモリ上限超過なし、キャッシュ有無・キー音ファイル数別の試遊開始時間を計測する。環境条件と失敗率を併記し、実測前に達成済みと扱わない。
+性能は初期目標として100件の公開検索のp95 500 ms以下（同一リージョンのpreview計測）、大容量uploadのWorkerメモリ上限超過なし、キャッシュ有無・キー音ファイル数別のテストプレイ開始時間を計測する。環境条件と失敗率を併記し、実測前に達成済みと扱わない。
 
 ## 12. 実装順序と成果物
 
 1. **互換性スパイク**: Bemuse対象commit固定、実JSON・packer/resolver・catalogのfixtureを確認。native manifest v1のJSON Schema、TypeScript型、validator、digestテストを作る。
 2. **読み込み**: native manifest readerを既存playerへ統合し、既存のBemuse読み込みの未完了項目（[Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリスト）を埋める。アセット解決の規則を runtime-neutral なパッケージへ切り出す。原本ハッシュ・chart fingerprint・profile解決・CORSエラーを検証。
 3. **登録MVP**: Registry Worker（`cloudflare.config.ts`、OIDC クライアント登録）、D1 migration、Artist（Accounts の射影）/Organizationの1:1・所属・RBAC、発行主体切替、draft、ブラウザ分割upload、R2、scan job、解析結果UI、権利設定。Cloudflare previewで再開を検証。
-4. **生成と試遊**: Container/Workflows、native profile、変換、プレビュー、private preview、再試行。Bemuse exporterと互換fixtureを完成。
+4. **生成とテストプレイ**: Container/Workflows、native profile、変換、プレビュー、private preview、再試行。Bemuse exporterと互換fixtureを完成。
 5. **公開と検索**: release CAS、delivery、catalog、hash resolve、更新・停止、通報・管理者UI、監査、キャッシュ/GC。
 6. **Compilation・コース・難易度表とLibrary**: 収録許諾・Edition管理・公開ページ、Artist/Organization/Compilation別native/Bemuseカタログ、購読・同期・Player選曲統合。コース・段位認定・難易度表の登録・公開・書き出し。外部URLは既存の設定ドキュメントに追加する。Dashboard の要約。
 7. **本番準備**: セキュリティ、負荷、quota、コスト計測、クロスブラウザ、Bemuse本体E2E、デプロイ/rollback/障害対応runbook。
