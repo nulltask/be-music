@@ -39,6 +39,21 @@
 | ------------ | ------------------------------------------------------------------------ |
 | `mode`       | `preview`（既定）は AUTO で再生する。`play` は閲覧者が譜面をプレイする。 |
 
+### Registry のリリースをプレビューする
+
+`/embed/?release=<マニフェストの URL>` は、アーカイブの代わりに Be-Music Registry のリリースをプレビューします。埋め込みはリリースのマニフェストを Registry から直接読み、ブラウザーが対応するプロファイルを選び、各ファイルをマニフェストと照合します。アセットはプレイで必要になったときにだけダウンロードします。リリース ID を渡すと、プレイヤーと同じ環境の Registry を引く近道になります。`play.be-music.app` では `/embed/?release=<リリース ID>` が `https://registry.be-music.app/v1/releases/<リリース ID>/manifest` を読みます。マニフェストの URL は HTTPS か、プレイヤーと同じオリジンに限ります。両方を指定した場合は `track` を優先します。`mode`、`chart`、`course`、`courseName` はアーカイブと同じように使えます。Load ボタンにはリリースの曲名を表示します。
+
+```html
+<iframe
+  src="https://play.be-music.app/embed/?release=0190f3a4-5b6c-7d8e-9f01-23456789abcd"
+  width="854"
+  height="480"
+  allow="autoplay; fullscreen"
+></iframe>
+```
+
+Registry の曲ページは、この方法で最新のリリースを埋め込み、コピー用の iframe のコードも表示します。
+
 ### 譜面・コースの指定
 
 `track` が指定するアーカイブには、譜面と音声・BGA アセットをまとめて入れる。次のクエリパラメーターで再生対象を選ぶ。

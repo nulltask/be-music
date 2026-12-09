@@ -39,6 +39,21 @@ Viewers can switch modes with the **AUTO** checkbox in the chart list header or 
 | --------- | ----------------------------------------------------------------------------- |
 | `mode`    | `preview` (the default) plays in AUTO; `play` lets the viewer play the chart. |
 
+### Preview a Registry release
+
+`/embed/?release=<manifest URL>` previews a Be-Music Registry release instead of an archive. The embed reads the release's manifest from the Registry directly, picks the profile the browser supports, checks each file against the manifest, and downloads an asset only when a play needs it. A release ID is a shortcut for the Registry of the player's environment: on `play.be-music.app`, `/embed/?release=<release ID>` reads `https://registry.be-music.app/v1/releases/<release ID>/manifest`. A manifest URL must be HTTPS or on the player's origin. When the page gives both, `track` wins. `mode`, `chart`, `course` and `courseName` work as they do for an archive, and the Load button shows the release's track title.
+
+```html
+<iframe
+  src="https://play.be-music.app/embed/?release=0190f3a4-5b6c-7d8e-9f01-23456789abcd"
+  width="854"
+  height="480"
+  allow="autoplay; fullscreen"
+></iframe>
+```
+
+A Registry track page embeds its newest release this way and offers the iframe code to copy.
+
 ### Select a chart or course
 
 Keep the charts and their audio/BGA assets together in the archive named by `track`. Use these query parameters to select what the preview plays:

@@ -68,6 +68,16 @@ describe('publish', () => {
       headers: { 'if-none-match': `"${release.manifestDigest}"` },
     });
     expect(revalidated.status).toBe(304);
+
+    // The same manifest by the Release's ID alone, as Be-Music Play's embed reads it (`?release=<id>`).
+    const byId = await registry.request(`/v1/releases/${release.id}/manifest`);
+    expect(byId.status).toBe(200);
+    expect(byId.headers.get('etag')).toBe(`"${release.manifestDigest}"`);
+    expect(byId.headers.get('access-control-allow-origin')).toBe('*');
+    expect(computeManifestDigest(await json(byId))).toBe(release.manifestDigest);
+    expect(
+      (await registry.request(`/v1/releases/${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}/manifest`)).status,
+    ).toBe(404);
   });
 
   test('is refused once published, after an edit, and to anyone who may not publish', async () => {
@@ -112,6 +122,7 @@ describe('publish', () => {
   test('keeps a private Release to its authors', async () => {
     const { release } = await published('pub-dee', {}, 'private');
     expect((await registry.request(pathOf(release.manifestURL))).status).toBe(404);
+    expect((await registry.request(`/v1/releases/${release.id}/manifest`)).status).toBe(404);
     const own = await registry.request(pathOf(release.manifestURL), { as: 'pub-dee' });
     expect(own.status).toBe(200);
     expect(own.headers.get('cache-control')).toBe('private, no-store');
@@ -165,6 +176,7 @@ describe('updates and takedowns', () => {
     const yanked = await json(yank);
     expect(yanked).toMatchObject({ state: 'yanked' });
     expect((await registry.request(pathOf(release.manifestURL))).status).toBe(410);
+    expect((await registry.request(`/v1/releases/${release.id}/manifest`)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
     const distribution = await json(await registry.request(`/v1/distributions/${release.distributionId}`));
     expect(distribution.latest).toBeNull();

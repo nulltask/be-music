@@ -477,7 +477,9 @@ const en = {
     notMeasured: 'Not reported, so not compensated',
   },
   embed: {
-    needTrack: 'Add ?track= with the URL of a chart archive (.zip) to preview it.',
+    needTrack:
+      'Add ?track= with the URL of a chart archive (.zip), or ?release= with a Be-Music Registry release, to preview it.',
+    registryRelease: 'Be-Music Registry release',
     loadFailed: (message: string) => `Could not load the track: ${message}`,
     noChart: 'The track holds no playable chart.',
     noStage: 'The course holds no playable stage.',
@@ -950,7 +952,9 @@ const ja: typeof en = {
     notMeasured: '値が返らなかったため未補正',
   },
   embed: {
-    needTrack: 'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に指定してください。',
+    needTrack:
+      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、または Be-Music Registry のリリースを ?release= に指定してください。',
+    registryRelease: 'Be-Music Registry のリリース',
     loadFailed: (message) => `楽曲を読み込めませんでした: ${message}`,
     noChart: 'この楽曲にプレイできる譜面がありません。',
     noStage: 'このコースにプレイできるステージがありません。',
