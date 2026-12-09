@@ -79,7 +79,11 @@ function checkProfile(profile: AccountProfile): AccountProfile {
   if (displayName.length === 0 || hasControlCharacter(displayName)) {
     throw new Problem(503, 'accounts-unavailable', 'Accounts returned an unusable display name.');
   }
-  return { handle, displayName: displayName.slice(0, 64) };
+  return {
+    handle,
+    displayName: displayName.slice(0, 64),
+    ...(profile.avatarURL === undefined ? {} : { avatarURL: profile.avatarURL }),
+  };
 }
 
 /**
@@ -88,18 +92,39 @@ function checkProfile(profile: AccountProfile): AccountProfile {
  * slug and display name follow the Accounts profile; if Accounts cannot be reached, the last projection stands.
  */
 export async function ensureArtist(c: AppContext, actor: Actor): Promise<ArtistView> {
+  return (await ensureArtistWithAvatar(c, actor)).artist;
+}
+
+/**
+ * {@link ensureArtist}, with the avatar Accounts serves for the Account. The avatar is never stored: it is absent when
+ * Accounts did not answer and the last projection stands.
+ */
+export async function ensureArtistWithAvatar(
+  c: AppContext,
+  actor: Actor,
+): Promise<{ artist: ArtistView; avatarURL?: string }> {
+  const { avatarURL, artist } = await ensureArtistOf(c, actor);
+  return { artist, ...(avatarURL === undefined ? {} : { avatarURL }) };
+}
+
+async function ensureArtistOf(
+  c: AppContext,
+  actor: Actor,
+): Promise<{ artist: ArtistView; avatarURL?: string | undefined }> {
   const existing = await loadArtistOfAccount(c, actor.sub);
   let profile: AccountProfile;
   try {
     profile = checkProfile(await c.get('deps').fetchProfile(c.env, actor.sub));
   } catch (error) {
-    if (existing !== undefined) return artistView(existing);
+    if (existing !== undefined) return { artist: artistView(existing) };
     throw error;
   }
+  const avatar = profile.avatarURL;
   const db = c.get('db');
   const now = c.get('deps').now();
   if (existing !== undefined) {
-    if (existing.slug === profile.handle && existing.displayName === profile.displayName) return artistView(existing);
+    if (existing.slug === profile.handle && existing.displayName === profile.displayName)
+      return { artist: artistView(existing), avatarURL: avatar };
     try {
       await db
         .update(publishers)
@@ -108,9 +133,12 @@ export async function ensureArtist(c: AppContext, actor: Actor): Promise<ArtistV
     } catch (error) {
       // Another Artist still holds the handle in its stale projection; keep this one's until that one refreshes.
       if (!isUniqueViolation(error)) throw error;
-      return artistView(existing);
+      return { artist: artistView(existing), avatarURL: avatar };
     }
-    return artistView({ ...existing, slug: profile.handle, displayName: profile.displayName });
+    return {
+      artist: artistView({ ...existing, slug: profile.handle, displayName: profile.displayName }),
+      avatarURL: avatar,
+    };
   }
   const id = newId(c);
   try {
@@ -129,10 +157,13 @@ export async function ensureArtist(c: AppContext, actor: Actor): Promise<ArtistV
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const winner = await loadArtistOfAccount(c, actor.sub);
-    if (winner !== undefined) return artistView(winner);
+    if (winner !== undefined) return { artist: artistView(winner), avatarURL: avatar };
     throw new Problem(409, 'conflict', 'Another Artist still holds this handle; try again later.');
   }
-  return artistView({ id, slug: profile.handle, displayName: profile.displayName, bio: '', linksJSON: '[]' });
+  return {
+    artist: artistView({ id, slug: profile.handle, displayName: profile.displayName, bio: '', linksJSON: '[]' }),
+    avatarURL: avatar,
+  };
 }
 
 export async function updateMyArtist(
