@@ -61,13 +61,13 @@ describe('parseEmbedTrack', () => {
     expect(embedModeOfAutoPlay(false)).toBe('play');
   });
 
-  it('resumes a started play where the viewer was only when AUTO is turned on', () => {
-    expect(embedResumeSeconds(true, true, 42.5)).toBe(42.5);
-    expect(embedResumeSeconds(false, true, 42.5)).toBeUndefined();
-    expect(embedResumeSeconds(true, false, 42.5)).toBeUndefined();
-    expect(embedResumeSeconds(true, true, 0)).toBeUndefined();
-    expect(embedResumeSeconds(true, true, -1)).toBeUndefined();
-    expect(embedResumeSeconds(true, true, undefined)).toBeUndefined();
+  it('resumes a started play where it was, and starts one not yet started from the top', () => {
+    expect(embedResumeSeconds(true, 42.5)).toBe(42.5);
+    expect(embedResumeSeconds(false, 42.5)).toBeUndefined();
+    expect(embedResumeSeconds(true, 0)).toBeUndefined();
+    expect(embedResumeSeconds(true, -1)).toBeUndefined();
+    expect(embedResumeSeconds(true, Number.NaN)).toBeUndefined();
+    expect(embedResumeSeconds(true, undefined)).toBeUndefined();
   });
 
   it("lets a tap on the stage pause the AUTO preview but not the viewer's own play", () => {
