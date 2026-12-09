@@ -55,7 +55,6 @@ const TEXT = {
     accept: 'Accept the invitation',
     joinedNotice: 'You joined the Team.',
     left: 'You left the Team.',
-    back: 'Profile and Teams',
   },
   ja: {
     context: {
@@ -112,7 +111,6 @@ const TEXT = {
     accept: '招待を承諾する',
     joinedNotice: 'Team に参加しました。',
     left: 'Team を抜けました。',
-    back: 'プロフィールと Team',
   },
 } as const;
 

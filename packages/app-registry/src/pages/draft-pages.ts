@@ -13,6 +13,7 @@ import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { grantControl } from './compilation-pages.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
@@ -861,7 +862,19 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
   // Until the files scanned clean the upload is what the author is here for; afterwards it moves below the rest.
   const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href=${REGISTRATIONS_PATH}>← ${t.back}</a></p>
+      ${breadcrumbs(locale, [
+        { label: t.drafts, href: REGISTRATIONS_PATH },
+        ...(draft.compilation === null
+          ? []
+          : [
+              {
+                label: draft.compilation.title,
+                href: `/compilations/${draft.compilation.id}/edit`,
+                kind: 'compilation' as const,
+              },
+            ]),
+        { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
