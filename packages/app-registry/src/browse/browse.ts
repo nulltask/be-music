@@ -5,8 +5,8 @@ import type { Actor, AppContext } from '../context.ts';
 import type { PublisherKind, SubscriptionKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
-import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
-import { trackSearchText } from '../releases/stamp.ts';
+import { contentOriginOf, releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
+import { releaseContentPath, trackSearchText } from '../releases/stamp.ts';
 
 /**
  * What the public pages list (docs/registry-spec.md section 3.5): Artists that publish something, public tracks, and
@@ -240,6 +240,8 @@ export interface TrackRelease {
   manifestURL: string;
   publishedAt: string;
   charts: TrackChart[];
+  /** The ZIP of the original files, when the Release lets them be downloaded. */
+  originalArchive?: { url: string; size: number };
 }
 
 export interface PublicTrack {
@@ -282,6 +284,23 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   )
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
     .all<{ release_id: string; chart_id: string; md5: string; metadata_json: string; source_path: string }>();
+  const archives = await c.env.DB.prepare(
+    `select rb.release_id, rb.sha256, b.size from release_blobs rb join blobs b on b.sha256 = rb.sha256
+     where rb.role = 'original-archive' and rb.release_id in (select value from json_each(?))`,
+  )
+    .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
+    .all<{ release_id: string; sha256: string; size: number }>();
+  const archiveOf = (releaseId: string) => {
+    const archive = archives.results.find((row) => row.release_id === releaseId);
+    return archive === undefined
+      ? {}
+      : {
+          originalArchive: {
+            url: `${contentOriginOf(c.env)}${releaseContentPath(releaseId)}files/${archive.sha256}`,
+            size: archive.size,
+          },
+        };
+  };
   const chartsOf = (releaseId: string): TrackChart[] =>
     charts.results
       .filter((chart) => chart.release_id === releaseId)
@@ -312,6 +331,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
       charts: chartsOf(row.release_id),
+      ...archiveOf(row.release_id),
     })),
   };
 }

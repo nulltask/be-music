@@ -1,10 +1,11 @@
+import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
-import { sha256Hex } from '@be-music/shared-utils/hash';
+import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -324,6 +325,25 @@ describe('the web profiles', () => {
       ['native-original', 'original'],
     ]);
     expect(manifest.profiles[1].assets[0].blob.sha256).toBe(sha256Hex(wavText(202, 'c')));
+  });
+
+  test('packs the originals into a ZIP when they may be downloaded, and none when they may not', async () => {
+    const rights = { ...web, originalDownload: true };
+    const files = { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'z') };
+    const { manifest, summary } = await prepared('zip-ann', rights, files);
+    const archive = manifest.distributions.originalArchive;
+    expect(archive).toMatchObject({ mediaType: 'application/zip', url: `files/${archive.sha256}` });
+    expect(summary.originalArchive).toEqual({ bytes: archive.size });
+    const stored = new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(archive.sha256)))!.arrayBuffer());
+    expect(stored.length).toBe(archive.size);
+    expect(sha256HexOfBytes(stored)).toBe(archive.sha256);
+    const unzipped = unzipSync(stored);
+    expect(Object.keys(unzipped).sort()).toEqual(Object.keys(files).sort());
+    expect(new TextDecoder().decode(unzipped['song/kick.wav'])).toBe(files['song/kick.wav']);
+
+    const none = await prepared('zip-bob', web, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'y') });
+    expect(none.manifest.distributions?.originalArchive).toBeUndefined();
+    expect(none.summary.originalArchive).toBeUndefined();
   });
 
   test('keeps a file FFmpeg cannot read and the sounds of an EXWAV frequency, and converts nothing without the derivatives right', async () => {
