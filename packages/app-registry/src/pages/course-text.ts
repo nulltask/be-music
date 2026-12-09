@@ -8,7 +8,6 @@ const TEXT = {
       'Courses and dan certifications play charts in order. They name charts by hash, including charts published elsewhere; each publication is a fixed revision with the course fingerprint the Scoreboard ranks.',
     newCourse: 'New Course',
     none: 'No Courses yet.',
-    back: 'All Courses',
     kind: 'Kind',
     kinds: { grade: 'Dan certification', expert: 'Expert', nonstop: 'Nonstop' } as Record<
       'grade' | 'expert' | 'nonstop',
@@ -46,7 +45,6 @@ const TEXT = {
       'コースと段位認定は、譜面を順にプレイします。譜面はハッシュで指定し、ほかの場所で公開されている譜面も含められます。公開するたびに固定のリビジョンになり、Scoreboard がランキングに使うコース fingerprint が付きます。',
     newCourse: '新しいコース',
     none: 'コースはまだありません。',
-    back: 'コースの一覧',
     kind: '種類',
     kinds: { grade: '段位認定', expert: 'エキスパート', nonstop: 'ノンストップ' } as Record<
       'grade' | 'expert' | 'nonstop',

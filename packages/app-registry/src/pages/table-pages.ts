@@ -4,10 +4,13 @@ import type { ChartLinks } from '../browse/chart-links.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
+import { publisherPath } from '../browse/browse.ts';
+import { pageText } from './text.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
-import { contextPublisherField } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
@@ -105,7 +108,11 @@ export function tableEditBody(locale: Locale, input: TableEditInput): TemplateRe
   const revision = table.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/difficulty-tables">← ${t.back}</a></p>
+      ${breadcrumbs(locale, [
+        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+        { label: browseText(locale).mine.tables, href: `${REGISTRATIONS_PATH}/tables`, kind: 'table' },
+        { label: `${draft.symbol} ${draft.name}`, kind: 'table' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${draft.symbol} ${draft.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${table.owner.name}
@@ -275,7 +282,15 @@ export function tablePublicBody(
   const { table } = input;
   const levels = orderedLevels(input.levelOrder, input.entries);
   return html`<div class="grid gap-2">
-      <p class="text-muted-foreground text-sm">${t.tables} · ${t.revision(table.currentRevision!.revision)}</p>
+      ${
+        input.chartLinks === undefined
+          ? html`<p class="text-muted-foreground text-sm">${t.tables}</p>`
+          : breadcrumbs(locale, [
+              { label: browseText(locale).nav.tables, href: '/difficulty-tables', kind: 'table' },
+              { label: table.owner.name, href: publisherPath(table.owner), kind: table.owner.kind },
+              { label: `${table.symbol} ${table.name}`, kind: 'table' },
+            ])
+      }
       <h1 class="text-2xl font-semibold tracking-tight">
         ${entityLabel('table', html`${table.symbol} ${table.name}`)}
       </h1>

@@ -4,10 +4,13 @@ import type { ChartLinks } from '../browse/chart-links.ts';
 import type { CourseDraftView, CourseView } from '../courses/courses.ts';
 import { stageLines, trophyLines } from '../courses/form.ts';
 import type { PublisherContext } from '../publishers/context.ts';
+import { publisherPath } from '../browse/browse.ts';
+import { pageText } from './text.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
-import { contextPublisherField } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
@@ -117,7 +120,11 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
   const revision = course.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/courses">← ${t.back}</a></p>
+      ${breadcrumbs(locale, [
+        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+        { label: browseText(locale).mine.courses, href: `${REGISTRATIONS_PATH}/courses`, kind: 'course' },
+        { label: definition.name, kind: 'course' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${definition.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${course.owner.name}
@@ -261,8 +268,13 @@ export function coursePublicBody(
   const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
   return html`<div class="grid gap-2">
-      <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
+      ${breadcrumbs(locale, [
+        { label: browse.nav.courses, href: '/courses', kind: 'course' },
+        { label: course.owner.name, href: publisherPath(course.owner), kind: course.owner.kind },
+        { label: course.name, kind: 'course' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('course', course.name)}</h1>
+      <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner)}</p>
       <p class="flex flex-wrap items-center gap-3">
         <a class="btn no-underline" href=${input.followURL}>${shared.follow}</a>

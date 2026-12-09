@@ -19,7 +19,6 @@ const TEXT = {
       'draft' | 'published' | 'yanked',
       string
     >,
-    back: 'All Compilations',
     details: 'Details',
     save: 'Save',
     entries: 'Entries',
@@ -105,7 +104,6 @@ const TEXT = {
       'draft' | 'published' | 'yanked',
       string
     >,
-    back: 'Compilation の一覧',
     details: '基本情報',
     save: '保存',
     entries: 'エントリー',

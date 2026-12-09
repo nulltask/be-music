@@ -5,6 +5,7 @@ import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
 import type { ArtistView } from '../publishers/artists.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
 import { TEAM_PERMISSIONS, type MemberView, type MyPublishers, type TeamView } from '../publishers/teams.ts';
+import { breadcrumbs } from './breadcrumbs.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult) =>
@@ -175,7 +176,10 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): Template
   const { team, role } = input;
   const action = `/teams/${team.id}`;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/settings">← ${t.back}</a></p>
+      ${breadcrumbs(locale, [
+        { label: t.settings, href: '/settings' },
+        { label: team.displayName, kind: 'team' },
+      ])}
       <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
       <p class="text-muted-foreground text-sm">
         @${team.slug} · ${t.role}: ${t.roles[role]} ·
