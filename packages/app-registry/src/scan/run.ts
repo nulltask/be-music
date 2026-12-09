@@ -1,7 +1,9 @@
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import {
   failJobAttempt,
   leaseKeeper,
+  R2_CONCURRENCY,
   startJobOnDraft,
   systemAudit,
   type ClaimedJob,
@@ -33,7 +35,8 @@ async function sha256OfObject(object: R2ObjectBody): Promise<string> {
 
 /**
  * Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1), and the bytes of the charts the
- * analysis reads, bounded so they fit in the Worker's memory together.
+ * analysis reads, bounded so they fit in the Worker's memory together. `R2_CONCURRENCY` files are read at once; the
+ * result keeps the inventory's order.
  */
 async function readInventory(runner: JobRunner, job: ClaimedJob, report: ProgressReporter) {
   const { draft_id: draftId, generation } = job;
@@ -46,25 +49,29 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
   )
     .bind(draftId, generation)
     .all<{ path: string; r2_key: string; size: number }>();
-  const files: ScanFileInput[] = [];
+  const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
   const keepLease = leaseKeeper(runner, job);
-  for (const [index, row] of rows.results.entries()) {
+  let read = 0;
+  await runWithConcurrency(rows.results, R2_CONCURRENCY, async (row, index) => {
     await keepLease();
-    await report('read', index, rows.results.length);
+    await report('read', read, rows.results.length);
     const object = await staging.get(row.r2_key);
     if (object === null) throw new Error(`The uploaded file ${row.path} is missing from staging.`);
-    if (object.size !== row.size)
+    if (object.size !== row.size) {
+      await object.body.cancel();
       throw new Error(`The uploaded file ${row.path} is ${object.size} bytes, not ${row.size}.`);
+    }
     if (readable.has(row.path)) {
       const bytes = new Uint8Array(await object.arrayBuffer());
       chartBytes.set(row.path, bytes);
-      files.push({ path: row.path, size: row.size, sha256: sha256HexOfBytes(bytes) });
+      files[index] = { path: row.path, size: row.size, sha256: sha256HexOfBytes(bytes) };
     } else {
-      files.push({ path: row.path, size: row.size, sha256: await sha256OfObject(object) });
+      files[index] = { path: row.path, size: row.size, sha256: await sha256OfObject(object) };
     }
-  }
+    read += 1;
+  });
   return { files, chartBytes };
 }
 

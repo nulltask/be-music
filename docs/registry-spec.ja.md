@@ -696,6 +696,7 @@ sequenceDiagram
 - Container停止・timeout後は新規インスタンスで未完了工程を再実行する。最大再試行3回（指数backoff）、入力不正等は再試行しない。cancelは最終公開CASにも反映。
 - ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
 - D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
+- jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しを複数同時に進める。scanの読み込み、prepareのコピー、bundleとBemuseのchunkの読み込みは、Workerが応答ヘッダーを待てる接続数と同じ6ファイルずつ並行に行う（`R2_CONCURRENCY`）。WebとBemuseの変換は変換インスタンスごとに2件ずつ渡し（`CONVERSIONS_IN_FLIGHT`）、インスタンスが変換している間に次の入力の読み込みと前の結果の保存を進める。2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測ると、キー音600個とBMP 20枚のdraftのscanは17.4秒から3.2秒に、prepareは82秒から18秒に縮んだ。
 
 ## 6. Bemuse Music Server互換
 
