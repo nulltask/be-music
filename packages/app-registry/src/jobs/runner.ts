@@ -17,6 +17,26 @@ export const JOBS_PER_RUN = 4;
  */
 export const R2_CONCURRENCY = 6;
 
+/**
+ * Runs tasks at most `limit` at a time, in the order they ask: for R2 calls made from more places at once than
+ * `R2_CONCURRENCY` lets run.
+ */
+export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (task) => {
+    if (running >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    else running += 1;
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next === undefined) running -= 1;
+      else next();
+    }
+  };
+}
+
 export type JobKind = 'scan' | 'prepare';
 
 export interface JobRunner {

@@ -74,7 +74,7 @@ test('the scan and the preparation read and copy several files at once and keep 
     key: steps.key(),
     json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
   });
-  Object.assign(staging, { inFlight: 0, maxInFlight: 0 });
+  Object.assign(staging, { inFlight: 0, maxInFlight: 0, gets: 0 });
   const started = await registry.request(`/v0/drafts/${draft.id}/prepare`, {
     method: 'POST',
     as: 'fan',
@@ -84,8 +84,32 @@ test('the scan and the preparation read and copy several files at once and keep 
   expect(started.status).toBe(202);
   await registry.runBackground();
   expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
+  // Each file is read from staging once, converted from those bytes, and the scan report once.
+  expect(staging.gets).toBe(SOUNDS + 3);
   const { summary } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'fan' }));
   expect(summary).toMatchObject({ blobs: SOUNDS + 2, converted: { sounds: SOUNDS + 1 }, bemuse: { charts: 1 } });
+  const recorded = await env.DB.prepare(`select count(*) as count from derived_files where kept is null`).first();
+  expect(recorded).toEqual({ count: SOUNDS + 1 });
+
+  // Another draft of the same files finds every conversion recorded and converts none again.
+  const conversions = registry.state.conversions.filter((call) => call.recipeId.startsWith('web-')).length;
+  const again = await steps.scannedDraft('fan', { files, rights });
+  await registry.request(`/v0/drafts/${again.id}/rights-declarations`, {
+    method: 'POST',
+    as: 'fan',
+    key: steps.key(),
+    json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
+  });
+  await registry.request(`/v0/drafts/${again.id}/prepare`, {
+    method: 'POST',
+    as: 'fan',
+    key: steps.key(),
+    headers: { 'if-match': `"${again.generation}"` },
+  });
+  await registry.runBackground();
+  const prepared = await steps.json(await registry.request(`/v0/drafts/${again.id}/prepared`, { as: 'fan' }));
+  expect(prepared.summary).toMatchObject({ converted: { sounds: SOUNDS + 1 } });
+  expect(registry.state.conversions.filter((call) => call.recipeId.startsWith('web-'))).toHaveLength(conversions);
 });
 
 test('the scan reads only the charts of files an upload bundle sent, whose SHA-256 the upload computed', async () => {

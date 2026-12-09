@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
-import { JOB_LEASE_MS, leaseKeeper, type ClaimedJob, type JobRunner } from './runner.ts';
+import { concurrencyLimit, JOB_LEASE_MS, leaseKeeper, type ClaimedJob, type JobRunner } from './runner.ts';
 
 /** A runner on a hand-set clock whose database counts lease renewals; `held` says whether the job is still this run's. */
 function leaseRunner() {
@@ -47,5 +47,34 @@ describe('leaseKeeper', () => {
     const results = await Promise.allSettled(Array.from({ length: 3 }, keepLease));
     expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected', 'rejected']);
     expect(state.renewals).toBe(1);
+  });
+});
+
+describe('concurrencyLimit', () => {
+  test('runs at most the limit at once, the waiting ones in the order they asked, past a failed task', async () => {
+    const limit = concurrencyLimit(2);
+    let running = 0;
+    let most = 0;
+    const started: number[] = [];
+    const task = (index: number) =>
+      limit(async () => {
+        started.push(index);
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running -= 1;
+        if (index === 1) throw new Error('task 1 failed');
+        return index;
+      });
+    const results = await Promise.allSettled([0, 1, 2, 3, 4].map(task));
+    expect(most).toBe(2);
+    expect(started).toEqual([0, 1, 2, 3, 4]);
+    expect(results.map((result) => result.status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'fulfilled',
+      'fulfilled',
+      'fulfilled',
+    ]);
   });
 });
