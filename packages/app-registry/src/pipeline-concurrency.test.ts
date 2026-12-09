@@ -1,4 +1,4 @@
-import { sha256Hex } from '@be-music/shared-utils/hash';
+import { sha256Hex, sha256HexAsync } from '@be-music/shared-utils/hash';
 import { zipSync, type Zippable } from 'fflate';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
@@ -10,6 +10,7 @@ import { createTestRegistry, startTestBindings, wavText } from './test-support/s
 // The scan and the preparation read and copy a draft's files several at a time, as a Worker waits on R2. Staging is
 // read only by the scan and, in the preparation, by the copy into the artifacts bucket.
 const staging = { inFlight: 0, maxInFlight: 0, gets: 0 };
+const artifacts = { inFlight: 0, maxInFlight: 0, gets: 0 };
 function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
   return new Proxy(bucket, {
     get(target, name) {
@@ -40,7 +41,11 @@ let registry: ReturnType<typeof createTestRegistry>;
 beforeAll(async () => {
   const started = await startTestBindings();
   dispose = started.dispose;
-  env = { ...started.env, STAGING: counted(started.env.STAGING!, staging), ARTIFACTS: counted(started.env.ARTIFACTS!) };
+  env = {
+    ...started.env,
+    STAGING: counted(started.env.STAGING!, staging),
+    ARTIFACTS: counted(started.env.ARTIFACTS!, artifacts),
+  };
   registry = createTestRegistry(env);
 }, 60_000);
 afterAll(() => dispose());
@@ -143,4 +148,60 @@ test('the scan reads only the charts of files an upload bundle sent, whose SHA-2
   expect(
     Object.fromEntries((report.files as { path: string; sha256: string }[]).map((f) => [f.path, f.sha256])),
   ).toEqual(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, sha256Hex(text)])));
+});
+
+test('the preparation makes the bundles from the files it read, without reading a blob back', async () => {
+  const files: Record<string, string> = {};
+  const lines = [TEST_CHART];
+  for (let n = 2; n <= SOUNDS + 1; n += 1) {
+    lines.push(`#WAV${id(n)} b${n}.wav`, `#${String(n).padStart(3, '0')}11:${id(n)}`);
+    files[`song/b${n}.wav`] = wavText(200, `b${n}-`);
+  }
+  files['song/a.bms'] = lines.join('\n');
+  files['song/kick.wav'] = wavText(200, 'kick-b');
+  const rights = { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: false };
+  const steps = draftSteps(registry);
+  const draft = await steps.scannedDraft('pip', { files, rights });
+  await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
+    method: 'POST',
+    as: 'pip',
+    key: steps.key(),
+    json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
+  });
+  artifacts.gets = 0;
+  await registry.request(`/v0/drafts/${draft.id}/prepare`, {
+    method: 'POST',
+    as: 'pip',
+    key: steps.key(),
+    headers: { 'if-match': `"${draft.generation}"` },
+  });
+  await registry.runBackground();
+  // Each file was read once, from staging; the bundles came from those bytes.
+  expect(artifacts.gets).toBe(0);
+  const prepared = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'pip' }));
+  expect(prepared.summary).toMatchObject({ profiles: ['native-web-opus', 'native-web'], bundles: 2 });
+
+  // Each profile's bundle holds the bytes its assets name, at their offsets.
+  const manifest = prepared.manifest as {
+    profiles: {
+      id: string;
+      bundles: { id: string; blob: { sha256: string } }[];
+      assets: {
+        sourcePath: string;
+        bundleSlice?: { bundleId: string; offset: number; length: number; sha256: string };
+      }[];
+    }[];
+  };
+  let slices = 0;
+  for (const profile of manifest.profiles) {
+    for (const { sourcePath, bundleSlice } of profile.assets) {
+      if (bundleSlice === undefined) continue;
+      const bundle = profile.bundles.find((candidate) => candidate.id === bundleSlice.bundleId)!;
+      const whole = new Uint8Array(await (await env.ARTIFACTS!.get(`blobs/${bundle.blob.sha256}`))!.arrayBuffer());
+      const slice = whole.subarray(bundleSlice.offset, bundleSlice.offset + bundleSlice.length);
+      expect(await sha256HexAsync(slice), `${profile.id} ${sourcePath}`).toBe(bundleSlice.sha256);
+      slices += 1;
+    }
+  }
+  expect(slices).toBe(2 * (SOUNDS + 1));
 });
