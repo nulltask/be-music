@@ -430,6 +430,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
                 : html`<a class="text-sm font-normal" href=${input.tryURLs.get(release.id) ?? ''}>${t.try}</a>`
             }
           </h2>
+          <p class="text-muted-foreground text-xs">${t.releaseId} <code data-release-id>${release.id}</code></p>
           <div class="table-container">
             <table class="table">
               <thead>
