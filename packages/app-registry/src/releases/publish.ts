@@ -6,6 +6,7 @@ import {
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
@@ -132,17 +133,6 @@ async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV0, b
   }
 }
 
-/** What a chart revision records beside its hashes, for search results and resolution. */
-function chartMetadata(
-  chart: Pick<
-    BMSPackageManifestV0['charts'][number],
-    'title' | 'subtitle' | 'artist' | 'mode' | 'difficulty' | 'level' | 'bpm' | 'durationMs'
-  >,
-) {
-  const { title, subtitle, artist, mode, difficulty, level, bpm, durationMs } = chart;
-  return { title, subtitle, artist, mode, difficulty, level, bpm, durationMs };
-}
-
 /**
  * Publishes a READY draft as a new Release (docs/registry-spec.md section 8). The manifest and every object it names
  * are checked in R2 first; then one D1 batch inserts the Release only if the draft is still READY at the generation
@@ -226,38 +216,7 @@ export async function publishDraft(
     format: chart.format,
     metadata: JSON.stringify(chartMetadata(chart)),
   }));
-  const deliverable = new Set(manifest.profiles.flatMap(({ chartIds }) => chartIds));
-  const catalogCharts = manifest.charts
-    .filter(({ chartId }) => deliverable.has(chartId))
-    .map(
-      ({
-        chartId,
-        format,
-        sourcePath,
-        sha256,
-        md5,
-        chartFingerprint,
-        requiredCapabilities,
-        noteCount,
-        presentation,
-        ...chart
-      }) => {
-        const preview = presentation?.preview ?? manifest.presentation?.preview;
-        const banner = presentation?.banner ?? manifest.presentation?.banner;
-        return {
-          chartId,
-          format,
-          sourcePath,
-          sha256,
-          md5,
-          chartFingerprint,
-          requiredCapabilities,
-          noteCount,
-          ...(preview === undefined && banner === undefined ? {} : { presentation: { preview, banner } }),
-          ...chartMetadata(chart),
-        };
-      },
-    );
+  const catalogCharts = catalogChartsOf(manifest);
   const blobRows = releaseBlobsOf(manifest).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
