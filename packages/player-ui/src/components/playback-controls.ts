@@ -3,6 +3,7 @@ import { DataElement } from '../base.ts';
 import type { BeMusicPlaybackData } from '../models.ts';
 import { formatPlaybackTime, resolvePlaybackSeconds } from '../playback.ts';
 import { structureStyles } from '../styles/structure.ts';
+import { renderAutoPlayCheck } from './auto-play-check.ts';
 
 const ICONS = {
   play: svg`<path d="M8 5v14l11-7z" />`,
@@ -20,7 +21,8 @@ function icon(name: keyof typeof ICONS): TemplateResult {
 /**
  * Video-player controls for a preview: play / pause, a seek bar, the time, mute and volume, and full screen. Dragging
  * the bar requests `seek-request` as the thumb moves, and again when it is let go. While it is held, the thumb stays
- * where it was dragged instead of being pulled back by the play clock.
+ * where it was dragged instead of being pulled back by the play clock. With `autoPlay` set, an AUTO checkbox sits
+ * before the full-screen button, whose change requests `auto-play-change`.
  */
 export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackData> {
   static override styles: CSSResultGroup = [
@@ -177,6 +179,14 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
       .spacer {
         flex: 1;
       }
+      .auto-play {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-right: 6px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
       @container be-music (max-width: 22rem) {
         .volume {
           display: none;
@@ -301,6 +311,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         </div>
         <span class="time" part="time">${formatPlaybackTime(current)} / ${formatPlaybackTime(duration)}</span>
         <span class="spacer"></span>
+        ${renderAutoPlayCheck(data?.autoPlay, (autoPlay) => this.emit('auto-play-change', { autoPlay }))}
         <button
           class="btn"
           data-variant="ghost"

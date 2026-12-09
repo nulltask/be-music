@@ -17,6 +17,18 @@ export function embedModeOfAutoPlay(autoPlay: boolean): EmbedMode {
 }
 
 /**
+ * The chart second a play goes on from after the AUTO checkbox changed during it: turned on, a started play resumes
+ * where the viewer was; turned off (or before the start, or at the top), it starts from the beginning.
+ */
+export function embedResumeSeconds(
+  autoPlay: boolean,
+  started: boolean,
+  seconds: number | undefined,
+): number | undefined {
+  return autoPlay && started && seconds !== undefined && seconds > 0 ? seconds : undefined;
+}
+
+/**
  * Whether a click or tap on the stage pauses the play, as it does a video. Not while the viewer plays (`'play'`): a tap
  * there is part of playing, not a request to stop, so only the controls bar and the play's own keys pause it.
  */

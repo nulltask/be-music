@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   embedModeOfAutoPlay,
+  embedResumeSeconds,
   embedStageTapPauses,
   embedWaitsToDownload,
   parseEmbedTrack,
@@ -58,6 +59,15 @@ describe('parseEmbedTrack', () => {
   it("turns the AUTO checkbox into the AUTO preview or the viewer's play", () => {
     expect(embedModeOfAutoPlay(true)).toBe('preview');
     expect(embedModeOfAutoPlay(false)).toBe('play');
+  });
+
+  it('resumes a started play where the viewer was only when AUTO is turned on', () => {
+    expect(embedResumeSeconds(true, true, 42.5)).toBe(42.5);
+    expect(embedResumeSeconds(false, true, 42.5)).toBeUndefined();
+    expect(embedResumeSeconds(true, false, 42.5)).toBeUndefined();
+    expect(embedResumeSeconds(true, true, 0)).toBeUndefined();
+    expect(embedResumeSeconds(true, true, -1)).toBeUndefined();
+    expect(embedResumeSeconds(true, true, undefined)).toBeUndefined();
   });
 
   it("lets a tap on the stage pause the AUTO preview but not the viewer's own play", () => {

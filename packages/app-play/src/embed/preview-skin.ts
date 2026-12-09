@@ -86,6 +86,10 @@ export function createPreviewStage(size: { width: number; height: number }): BeM
 export interface PreviewSkinOptions {
   /** A click on the stage pauses and resumes the play (`embedStageTapPauses`); on by default. */
   readonly stageTapPauses?: boolean;
+  /** The play's mode, shown by the controls' AUTO checkbox; unset, the controls have no checkbox. */
+  readonly autoPlay?: boolean;
+  /** The viewer changed the AUTO checkbox during the play. */
+  readonly onAutoPlayChange?: (autoPlay: boolean) => void;
 }
 
 /** The embed's Be-Music Skin: a DOM playfield and preview HUD, no Canvas of its own. */
@@ -152,6 +156,7 @@ function mountPreviewGameplay(
   const playfield = document.createElement('be-music-playfield');
   const hud = document.createElement('be-music-preview-hud');
   hud.stageTapPauses = options.stageTapPauses ?? true;
+  hud.autoPlay = options.onAutoPlayChange === undefined ? undefined : options.autoPlay;
   const showChrome = (): void => {
     const state = chrome.state();
     hud.volume = state.volume;
@@ -171,6 +176,8 @@ function mountPreviewGameplay(
       chrome.setVolume(volume, muted);
     },
     'fullscreen-request': () => chrome.toggleFullscreen(),
+    'auto-play-change': (event) =>
+      options.onAutoPlayChange?.((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay),
   };
   for (const [name, listener] of Object.entries(listeners)) hud.addEventListener(name, listener);
   container.append(playfield, hud);
