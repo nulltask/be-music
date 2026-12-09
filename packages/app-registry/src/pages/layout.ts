@@ -8,6 +8,7 @@ import {
 import {
   html,
   nothing,
+  popoverTemplate,
   renderHTML,
   serviceFooterTemplate,
   serviceHeaderTemplate,
@@ -16,7 +17,9 @@ import {
   type TemplateResult,
 } from '@be-music/service-web-theme/server';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
+import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
 /** The header's sign-in link, which returns to the page it was followed from. */
@@ -29,6 +32,8 @@ export interface PageFrame {
   locale: Locale;
   requestURL: string;
   account?: ServiceHeaderAccount;
+  /** The Publisher the signed-in Account acts as, and the ones it can switch to (`publisherContextOf`). */
+  context?: PublisherContext;
   buildInfo?: BuildInfo;
   /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
@@ -72,12 +77,63 @@ export function sectionOf(path: string): Section | undefined {
   return SECTIONS.find(([, start]) => start !== '/' && (path === start || path.startsWith(`${start}/`)))?.[0];
 }
 
+/**
+ * The context switcher: who the Account acts as, and a menu that posts the Publisher to act as and returns here.
+ * Nothing for an Account with one Publisher, which has nothing to switch to.
+ */
+export function contextSwitcher(locale: Locale, context: PublisherContext | undefined, returnTo: string) {
+  if (context === undefined || context.options.length < 2) return nothing;
+  const t = publisherText(locale);
+  return popoverTemplate({
+    id: 'publisher-context',
+    label: t.context.switch,
+    width: 'w-64',
+    trigger: html`<span class="text-muted-foreground">${t.context.label}</span>
+      <span class="font-medium">${context.current.displayName}</span> <span aria-hidden="true">▾</span>`,
+    content: html`<form class="grid" method="post" action="/context">
+      <input type="hidden" name="returnTo" value=${returnTo} />
+      ${context.options.map((publisher) => {
+        const current = publisher.id === context.current.id;
+        return html`<button
+          class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 text-left"
+          type="submit"
+          name="publisherId"
+          value=${publisher.id}
+          aria-current=${current ? 'true' : nothing}
+        >
+          <span class=${current ? '' : 'invisible'} aria-hidden="true">✓</span>
+          <span class="grid min-w-0">
+            <span class="truncate">${publisher.displayName}</span>
+            <span class="text-muted-foreground text-xs"
+              >${t.context.kinds[publisher.kind]}${publisher.role === undefined ? '' : ` · ${t.roles[publisher.role]}`}</span
+            >
+          </span>
+        </button>`;
+      })}
+    </form>`,
+  });
+}
+
+/**
+ * The Publisher a create form starts under, in place of a choice: the context's, shown and sent as `name`. The form
+ * keeps the Publisher its page showed even when the context changes in another tab meanwhile.
+ */
+export function contextPublisherField(label: string, name: string, context: PublisherContext | undefined) {
+  if (context === undefined) return nothing;
+  return html`<div class="grid gap-1 text-sm">
+    ${label}
+    <span class="flex h-9 items-center font-medium">${context.current.displayName}</span>
+    <input type="hidden" name=${name} value=${context.current.id} />
+  </div>`;
+}
+
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
 export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
   const t = pageText(frame.locale);
   const hostname = new URL(frame.requestURL).hostname;
   const origins = serviceOrigins(hostname);
   const nav = browseText(frame.locale).nav;
+  const requestPath = new URL(frame.requestURL).pathname + new URL(frame.requestURL).search;
   const section = sectionOf(new URL(frame.requestURL).pathname);
   return renderHTML(
     html`<!doctype html>
@@ -108,12 +164,15 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
             requestURL: frame.requestURL,
           })}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
-              ${SECTIONS.map(
-                ([name, href]) =>
-                  html`<a href=${href} aria-current=${name === section ? 'page' : nothing}>${nav[name]}</a>`,
-              )}
-            </nav>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
+                ${SECTIONS.map(
+                  ([name, href]) =>
+                    html`<a href=${href} aria-current=${name === section ? 'page' : nothing}>${nav[name]}</a>`,
+                )}
+              </nav>
+              ${contextSwitcher(frame.locale, frame.context, requestPath)}
+            </div>
             ${body}
           </main>
           ${serviceFooterTemplate({

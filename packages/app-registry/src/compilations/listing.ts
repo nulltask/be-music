@@ -9,17 +9,25 @@ import {
   type CompilationView,
 } from './compilations.ts';
 
-/** Every Compilation of the Publishers the Account may author for, newest first (the author pages). */
-export async function listMyCompilations(c: AppContext, actor: Actor): Promise<CompilationView[]> {
+/**
+ * Every Compilation of the Publishers the Account may author for, newest first (the author pages); only those of
+ * `publisherId` when given.
+ */
+export async function listMyCompilations(
+  c: AppContext,
+  actor: Actor,
+  publisherId?: string,
+): Promise<CompilationView[]> {
   const rows = await c.env.DB.prepare(
     `${COMPILATION_SELECT}
      where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
        or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
+       and (?2 is null or c.owner_publisher_id = ?2)
      order by c.updated_at desc, c.id desc limit 200`,
   )
-    .bind(actor.sub)
+    .bind(actor.sub, publisherId ?? null)
     .all<CompilationRow>();
   return rows.results.map((row) => compilationView(c, row));
 }
