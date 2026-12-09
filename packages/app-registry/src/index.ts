@@ -5,6 +5,7 @@ import { processOutbox } from './catalogs/outbox.ts';
 import { collectGarbage } from './gc/collect.ts';
 import { purgeExpiredIdempotencyKeys } from './http/idempotency.ts';
 import { sweepAndDispatch } from './jobs/dispatch.ts';
+import { sweepOriginalArchives } from './releases/archive-backfill.ts';
 
 export type { AppType } from './app.ts';
 export { ConverterContainer } from './convert/container.ts';
@@ -18,7 +19,7 @@ export default {
   fetch: app.fetch,
   /**
    * The Cron Trigger (`cloudflare.config.ts`): jobs that are queued or whose run stopped mid-job, outbox events not
-   * delivered yet, and the hourly cleanup: the garbage collection, uploads left open, staged files no draft needs and
+   * delivered yet, the original archive of a Release published without one, and the hourly cleanup: the garbage collection, uploads left open, staged files no draft needs and
    * idempotency keys past their expiry.
    */
   async scheduled(controller, env, context) {
@@ -26,6 +27,7 @@ export default {
       sweepAndDispatch(env, { now: Date.now, randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)) }),
     );
     context.waitUntil(processOutbox({ env, now: Date.now }));
+    context.waitUntil(sweepOriginalArchives(env, Date.now()));
     // Once an hour is enough for objects kept an hour or more.
     if (new Date(controller.scheduledTime).getUTCMinutes() === 0) {
       context.waitUntil(collectGarbage({ env, now: Date.now }));

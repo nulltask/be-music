@@ -474,7 +474,7 @@ interface BMSPackageManifestV0 {
 - `sourceFiles`には当該公開プロファイルから参照可能な原本を載せる。公開されない原本（変換前の素材等）は別の内部source inventoryに保持する。最適化プロファイルだけを公開する場合でも、チャート原本は配信用に公開し、そのMD5/SHA-256とchart fingerprintを保持する。
 - `SourceFile.url` は原本アクセスを許諾したときだけ含める。`Chart.sourcePath` が指すエントリには常に必須。アセット論理パスはURLなしのsource entryも参照可。非公開原本のパス・ダイジェスト自体も秘匿が必要な場合は登録を拒否するか別の将来仕様で扱う。
 - `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
-- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じ blob ができる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。
+- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じ blob ができる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。アーカイブができる前に公開された Release には、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブは Release の blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
 - `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材のままWeb再生できる場合だけ公開できる。`originalDownload=false` かつ `derivatives=false` のとき、原本プロファイルも最適化プロファイルも作れないため、譜面だけで遊べる場合を除きv0では公開できない。作者画面で理由と、どちらかの許諾を加える選択肢を示す。
 - `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
 - `sourceFiles.path` はUTF-8 NFC、`/` 区切り、相対パス。空要素、`.`、`..`、バックスラッシュ、NUL/制御文字、絶対パス、ドライブレター、URL形式を拒否。パス長はUTF-8 1024 bytes以下。ZIPの原ファイル名のバイト列・デコード判断は内部inventoryに保存。原本アーカイブは変更しない。
