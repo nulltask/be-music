@@ -3,9 +3,10 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath, trackPath, type TrackListing } from '../browse/browse.ts';
 import { browseText } from './browse-text.ts';
+import { REGISTRATIONS_PATH } from './layout.ts';
 import { pageText } from './text.ts';
 
-/** The front page's text for someone who is not signed in (docs/registry-spec.md section 3). */
+/** The front page's text (docs/registry-spec.md section 3). */
 const TEXT = {
   en: {
     heading: 'Be-Music Registry',
@@ -30,12 +31,15 @@ const TEXT = {
 } as const;
 
 export interface LandingInput {
-  /** A guest account cannot register; it is asked to keep its account instead of signing in. */
-  guest: boolean;
+  /**
+   * Who reads the page. A visitor signs in to register; a guest account cannot register and is asked to keep its
+   * account instead; an author goes on to their registrations.
+   */
+  viewer: 'visitor' | 'guest' | 'author';
   tracks: (TrackListing & { tryURL: string })[];
 }
 
-/** `/` for a visitor: what the Registry holds, its newest tracks, and the way in for an author. */
+/** `/`: what the Registry holds, its newest tracks, and the way in for an author. */
 export function landingBody(locale: Locale, input: LandingInput): TemplateResult {
   const t = TEXT[locale];
   const b = browseText(locale);
@@ -77,11 +81,15 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
     <section class="card" data-size="sm" aria-labelledby="publish-heading">
       <header><h2 id="publish-heading">${t.publish}</h2></header>
       <section class="grid gap-3">
-        <p class="text-muted-foreground text-sm">${input.guest ? p.guestLead : t.publishLead}</p>
+        <p class="text-muted-foreground text-sm">${input.viewer === 'guest' ? p.guestLead : t.publishLead}</p>
         ${
-          input.guest
+          input.viewer === 'guest'
             ? nothing
-            : html`<p><a class="btn no-underline" href=${accountSignInPath('/')}>${p.signIn}</a></p>`
+            : input.viewer === 'author'
+              ? html`<p><a class="btn no-underline" href=${REGISTRATIONS_PATH}>${b.nav.register}</a></p>`
+              : html`<p>
+                  <a class="btn no-underline" href=${accountSignInPath(REGISTRATIONS_PATH)}>${p.signIn}</a>
+                </p>`
         }
       </section>
     </section>`;

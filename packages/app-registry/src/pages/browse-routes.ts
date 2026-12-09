@@ -1,5 +1,4 @@
 import { serviceOrigins } from '@be-music/service-web-theme';
-import type { TemplateResult } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
 import {
   browseArtists,
@@ -47,17 +46,12 @@ const origin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).orig
 export const visitor = (c: AppContext): Promise<Actor | null> => currentActor(c).catch(() => null);
 
 /** The search and paging of a list page, as its query asked for them. */
-export function listState(
-  c: AppContext,
-  nextCursor: string | null,
-  manage?: TemplateResult,
-): ListState & { nextCursor: string | null } {
+export function listState(c: AppContext, nextCursor: string | null): ListState & { nextCursor: string | null } {
   const q = c.req.query('q')?.trim();
   return {
     ...(q ? { q } : {}),
     paged: c.req.query('cursor') !== undefined,
     nextCursor,
-    ...(manage === undefined ? {} : { manage }),
   };
 }
 
@@ -95,7 +89,8 @@ async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageI
 /**
  * The public pages (docs/registry-spec.md section 3.5): the lists of Artists and tracks, and the pages of an Artist,
  * a Team, a Compilation and a track. Anyone reads them; a signed-in Account also sees what it follows
- * already. The lists of Compilations, Courses and difficulty tables live with their author pages, which share them.
+ * already. The lists of Compilations, Courses and difficulty tables are mounted with their own routes; none of them
+ * shows what the visitor registered, which the author pages under `/registrations` list.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/artists', async (c) => {

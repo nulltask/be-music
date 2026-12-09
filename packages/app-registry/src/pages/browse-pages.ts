@@ -12,6 +12,7 @@ import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
+import { REGISTRATIONS_PATH } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
@@ -32,8 +33,6 @@ export interface ListState {
   /** Whether this is a page after the first. */
   paged: boolean;
   nextCursor: string | null;
-  /** The author's own section, for a signed-in Account that may publish. */
-  manage?: TemplateResult;
 }
 
 interface ListPage extends ListState {
@@ -43,6 +42,8 @@ interface ListPage extends ListState {
   searchLabel: string;
   /** The table of results, or `undefined` when there are none. */
   results: TemplateResult | undefined;
+  /** The author page where a signed-in Account registers one of these itself. */
+  registerPath: string;
 }
 
 function listBody(t: BrowseText, input: ListPage): TemplateResult {
@@ -75,7 +76,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
           </p>`
         : nothing
     }
-    ${input.manage ?? html`<p class="text-sm"><a href="/">${t.publishYours} →</a></p>`}`;
+    <p class="text-sm"><a href=${input.registerPath}>${t.publishYours} →</a></p>`;
 }
 
 const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' | 'name'>) =>
@@ -87,6 +88,7 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
   return listBody(t, {
     ...input,
     path: '/artists',
+    registerPath: REGISTRATIONS_PATH,
     heading: t.artists,
     lead: t.artistsLead,
     searchLabel: t.searchLabel.artists,
@@ -126,6 +128,7 @@ export function tracksBody(
   return listBody(t, {
     ...input,
     path: '/tracks',
+    registerPath: REGISTRATIONS_PATH,
     heading: t.tracks,
     lead: t.tracksLead,
     searchLabel: t.searchLabel.tracks,
@@ -167,6 +170,7 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
   return listBody(t, {
     ...input,
     path: '/compilations',
+    registerPath: `${REGISTRATIONS_PATH}/compilations`,
     heading: shared.compilations,
     lead: t.compilationsLead,
     searchLabel: t.searchLabel.compilations,
@@ -206,6 +210,7 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
   return listBody(t, {
     ...input,
     path: '/courses',
+    registerPath: `${REGISTRATIONS_PATH}/courses`,
     heading: text.courses,
     lead: t.coursesLead,
     searchLabel: t.searchLabel.courses,
@@ -245,6 +250,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
   return listBody(t, {
     ...input,
     path: '/difficulty-tables',
+    registerPath: `${REGISTRATIONS_PATH}/tables`,
     heading: text.tables,
     lead: t.tablesLead,
     searchLabel: t.searchLabel.tables,

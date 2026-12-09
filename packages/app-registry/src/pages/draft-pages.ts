@@ -14,12 +14,8 @@ import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
-import { contextPublisherField } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
-import { compilationText } from './compilation-text.ts';
-import { courseText } from './course-text.ts';
-import { publisherText } from './publisher-text.ts';
-import { tableText } from './table-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
 
@@ -72,12 +68,6 @@ export function draftsBody(
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
       ${input.notice === 'deleted' ? html`<p class="text-sm" role="status">${t.deleted}</p>` : nothing}
-      <p class="flex gap-4 text-sm">
-        <a href="/compilations">${compilationText(locale).compilations} →</a>
-        <a href="/courses">${courseText(locale).courses} →</a>
-        <a href="/difficulty-tables">${tableText(locale).tables} →</a>
-        <a href="/settings">${publisherText(locale).settings} →</a>
-      </p>
     </div>
     ${section(
       'new',
@@ -781,7 +771,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
   const { draft } = input;
   const report = input.report;
   return html`<div class="grid gap-2">
-      <p class="text-sm"><a href="/">← ${t.back}</a></p>
+      <p class="text-sm"><a href=${REGISTRATIONS_PATH}>← ${t.back}</a></p>
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
