@@ -25,6 +25,8 @@ const TEXT = {
     role: 'Your role',
     manage: 'Manage',
     newTeam: 'New Team',
+    newTeamLead: 'A Team is a name several members publish under. You become its owner and act as it right away.',
+    cancel: 'Cancel',
     slug: 'Handle (in its page address)',
     slugHint: '3 to 40 lowercase letters, digits and single hyphens.',
     displayName: 'Display name',
@@ -78,6 +80,9 @@ const TEXT = {
     role: 'あなたの役割',
     manage: '管理',
     newTeam: 'Team を作る',
+    newTeamLead:
+      'Team は、複数のメンバーで公開するときの名義です。作成するとオーナーになり、その Team の名義に切り替わります。',
+    cancel: 'キャンセル',
     slug: 'ハンドル（ページの URL に入ります）',
     slugHint: '英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。',
     displayName: '表示名',
