@@ -1,6 +1,9 @@
+import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
+import { containsPattern } from '../publishers/publishers.ts';
+import { trackSearchText } from '../releases/stamp.ts';
 import {
   COMPILATION_SELECT,
   compilationView,
@@ -97,6 +100,23 @@ export async function ownReleaseCandidates(c: AppContext, publisherId: string): 
      order by t.title, r.id limit 500`,
   )
     .bind(publisherId)
+    .all<SummaryRow>();
+  return rows.results.map(summaryOf);
+}
+
+/**
+ * Releases to suggest for a Compilation's entries as an author types: the current Release of the tracks anyone can
+ * find whose title or artist holds `q`, newest first. Nothing for an empty search.
+ */
+export async function suggestReleases(c: AppContext, q: string, limit = 8): Promise<ReleaseSummary[]> {
+  const normalized = trackSearchText({ title: q, artist: '' });
+  if (normalized === '') return [];
+  const rows = await c.env.DB.prepare(
+    `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE} and p.status = 'active'
+       and t.search_text like ?1 escape '\\'
+     order by r.published_at desc, r.id desc limit ?2`,
+  )
+    .bind(containsPattern(normalized), limit)
     .all<SummaryRow>();
   return rows.results.map(summaryOf);
 }

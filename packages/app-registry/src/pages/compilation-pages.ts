@@ -114,7 +114,7 @@ export interface CompilationEditInput {
   notice?: 'saved' | 'stale';
 }
 
-const releaseLabel = (release: ReleaseSummary | undefined, id: string) =>
+export const releaseLabel = (release: ReleaseSummary | undefined, id: string) =>
   release === undefined ? id : `${release.title} — ${release.artist} (${release.publisherName}, r${release.revision})`;
 
 function entriesSection(t: CompilationText, input: CompilationEditInput) {
@@ -188,10 +188,24 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
                 >`
           }
           <label class="grid gap-1 text-sm"
-            >${t.addById} <input class="input" name="releaseId" maxlength="36" autocomplete="off"
+            >${t.addById}
+            <input
+              class="input w-72 max-w-full"
+              name="releaseId"
+              maxlength="200"
+              autocomplete="off"
+              data-suggest-url=${`/compilations/${compilation.id}/release-suggestions`}
+              data-suggest-list="release-suggestions"
+              data-suggest-empty=${t.noSuggestions}
           /></label>
           <button class="btn" data-variant="outline" type="submit">${t.add}</button>
         </form>
+        <ul
+          class="mt-2 grid gap-1 rounded-md border p-1 text-sm"
+          id="release-suggestions"
+          aria-live="polite"
+          hidden
+        ></ul>
       </details>`,
   );
 }

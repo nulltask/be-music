@@ -105,6 +105,51 @@ describe('Compilation pages', () => {
     page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     expect(page.indexOf('Page Two')).toBeLessThan(page.indexOf('Page One'));
 
+    // The field that adds a registered Release suggests public ones by part of a title or an artist, to authors only.
+    const suggestions = `/compilations/${id}/release-suggestions`;
+    expect(page).toContain(`data-suggest-url="${suggestions}"`);
+    const suggest = async (q: string) =>
+      (
+        (await (await registry.request(`${suggestions}?q=${encodeURIComponent(q)}`, { as: 'cpage-ann' })).json()) as {
+          items: { id: string; label: string }[];
+        }
+      ).items;
+    expect((await suggest('page')).map((item) => item.id).sort()).toEqual([first.release.id, second.release.id].sort());
+    const [two] = await suggest('PAGE tw');
+    expect(two).toMatchObject({ id: second.release.id });
+    expect(two!.label).toContain('Page Two');
+    expect(await suggest('')).toEqual([]);
+    expect(await suggest('nothing-like-it')).toEqual([]);
+    expect((await registry.request(`${suggestions}?q=page`)).status).toBe(404);
+    expect((await registry.request(`${suggestions}?q=page`, { as: 'cpage-other' })).status).toBe(404);
+    // Sent without the page's script, a title that finds one Release adds it; one that finds several is refused.
+    await post(`/compilations/${id}/entries`, 'cpage-ann', {
+      op: 'remove',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    const vague = await post(`/compilations/${id}/entries`, 'cpage-ann', {
+      op: 'add',
+      releaseId: 'page',
+      generation: generationOn(page),
+    });
+    expect(vague.status).toBeGreaterThanOrEqual(400);
+    const byTitle = await post(`/compilations/${id}/entries`, 'cpage-ann', {
+      op: 'add',
+      releaseId: 'page two',
+      generation: generationOn(page),
+    });
+    expect(byTitle.headers.get('location')).toContain('notice=saved');
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    expect(page.indexOf('Page One')).toBeLessThan(page.lastIndexOf('Page Two'));
+    await post(`/compilations/${id}/entries`, 'cpage-ann', {
+      op: 'up',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+
     // Before it is published, the edit page plays the draft's entries in Be-Music Play's embed, through a path that
     // hands out a fresh link to a catalog of the draft.
     const frame = `/compilations/${id}/preview-embed`;
