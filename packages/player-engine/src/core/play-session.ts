@@ -153,6 +153,8 @@ export interface PlaySession {
   clock: PlaybackClock | undefined;
   /** The seek generation: one more for every seek applied (`play-seek.ts`); a play that sought records no replay. */
   seekGeneration: number;
+  /** How often the lanes changed hands between the player and AUTO (`play-takeover.ts`); such a play records no replay. */
+  autoTakeovers: number;
   /** Puts the score, the gauge and the combos back to the play's start, in place (a seek rebuilds from there). */
   readonly resetScore: () => void;
   /** The 2P player of a two-player play (`battleMode: 'TWO-PLAYER'`); the session's own score is the 1P player's. */
@@ -357,6 +359,7 @@ export async function createPlaySession(
     clock: undefined,
     reversalEndSeconds,
     seekGeneration: 0,
+    autoTakeovers: 0,
     resetScore,
     reversalAnchor,
     ...(secondPlayer !== undefined ? { secondPlayer } : {}),
