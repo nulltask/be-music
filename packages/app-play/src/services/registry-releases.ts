@@ -111,7 +111,10 @@ function pathSegment(name: string): string {
 }
 
 /** The library folder of a release: one per release, named after its track. */
-export function registryReleaseFolder(manifest: BMSPackageManifestV0): string {
+export function registryReleaseFolder(manifest: {
+  releaseId: string;
+  track: { artist: string; title: string };
+}): string {
   const name = `${manifest.track.artist} - ${manifest.track.title}`;
   return `${REGISTRY_RELEASES_FOLDER}/${pathSegment(name)} [${manifest.releaseId.slice(-8)}]`;
 }

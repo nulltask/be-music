@@ -153,7 +153,11 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     controls: () => ({}),
     selectRoute,
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
-    library: { collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection },
+    library: {
+      needsRegistryChart: () => false,
+      loadRegistryChart: async () => true,
+      collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection,
+    },
     records: { resolveChartHashes: vi.fn<DecideRouteDeps['records']['resolveChartHashes']>(async () => HASHES) },
     familyKits: {
       familyDispatchState: () => state,

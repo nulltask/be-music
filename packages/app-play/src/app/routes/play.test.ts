@@ -172,7 +172,11 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     router,
     selectRoute: { lastSelectNavigation: undefined as BrowseSnapshot | undefined, endAutoPlaylist: vi.fn() },
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
-    library: { collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection },
+    library: {
+      needsRegistryChart: () => false,
+      loadRegistryChart: async () => true,
+      collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection,
+    },
     records: {
       lookupChartBestRecord: vi.fn<PlayRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
       resolveChartHashes: vi.fn<PlayRouteDeps['records']['resolveChartHashes']>(async () => HASHES),

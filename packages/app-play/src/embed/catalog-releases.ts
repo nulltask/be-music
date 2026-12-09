@@ -14,7 +14,7 @@ const READS_AT_ONCE = 4;
 /** What `readCatalogReleases` needs: the catalog walk and the read of one release. */
 export interface CatalogReleaseReaders {
   readCatalog(catalogURL: string): Promise<{ target: { name: string }; entries: CatalogEntry[] }>;
-  readRelease(manifestURL: string): Promise<{ folder: string; files: BrowserDroppedFile[] }>;
+  readRelease(manifestURL: string, entry: CatalogEntry): Promise<{ folder: string; files: BrowserDroppedFile[] }>;
   /** Called as each release is read, or fails. */
   onProgress?(done: number, total: number): void;
 }
@@ -65,7 +65,8 @@ export async function readCatalogReleases(
   const worker = async () => {
     for (let index = next++; index < entries.length; index = next++) {
       try {
-        results[index] = await readers.readRelease(entries[index]!.manifestURL);
+        const entry = entries[index]!;
+        results[index] = await readers.readRelease(entry.manifestURL, entry);
       } catch (error) {
         results[index] = { error };
       }
