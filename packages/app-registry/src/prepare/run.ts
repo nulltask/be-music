@@ -5,6 +5,7 @@ import {
   failJobAttempt,
   leaseKeeper,
   PermanentJobError,
+  R2_CONCURRENCY,
   startJobOnDraft,
   systemAudit,
   type ClaimedJob,
@@ -14,6 +15,7 @@ import {
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import {
   buildManifest,
@@ -82,6 +84,7 @@ async function sizedBody(object: R2ObjectBody): Promise<ReadableStream<Uint8Arra
  * Stores every file the scan read in the artifacts bucket under its SHA-256, from staging: the inventory of the
  * scan's generation, which settings edits since then kept. R2 checks the
  * SHA-256 on the way in, so a blob never holds other bytes than its name says; one already stored is kept.
+ * `R2_CONCURRENCY` files are copied at once, each streamed from staging, and a SHA-256 two paths share once.
  */
 async function storeBlobs(
   runner: JobRunner,
@@ -99,24 +102,28 @@ async function storeBlobs(
     .all<{ path: string; r2_key: string }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
   const keepLease = leaseKeeper(runner, job);
-  for (const [index, file] of report.files.entries()) {
+  const unique = [...new Map(report.files.map((file) => [file.sha256, file])).values()];
+  let stored = 0;
+  await runWithConcurrency(unique, R2_CONCURRENCY, async (file) => {
     await keepLease();
-    await progress('store', index, report.files.length);
-    if ((await ARTIFACTS.head(blobKey(file.sha256))) !== null) continue;
-    const key = keys.get(file.path);
-    const object = key === undefined ? null : await STAGING.get(key);
-    if (object === null) throw new Error(`The uploaded file ${file.path} is missing from staging.`);
-    await ARTIFACTS.put(blobKey(file.sha256), await sizedBody(object), {
-      sha256: file.sha256,
-      httpMetadata: { contentType: 'application/octet-stream' },
-    });
-  }
+    await progress('store', stored, unique.length);
+    if ((await ARTIFACTS.head(blobKey(file.sha256))) === null) {
+      const key = keys.get(file.path);
+      const object = key === undefined ? null : await STAGING.get(key);
+      if (object === null) throw new Error(`The uploaded file ${file.path} is missing from staging.`);
+      await ARTIFACTS.put(blobKey(file.sha256), await sizedBody(object), {
+        sha256: file.sha256,
+        httpMetadata: { contentType: 'application/octet-stream' },
+      });
+    }
+    stored += 1;
+  });
 }
 
 /**
  * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
  * after another, under its own SHA-256 like any blob, so a preparation that makes the same bundle again keeps it.
- * `onBundle` is called before each bundle is made.
+ * `onBundle` is called before each bundle is made. A bundle's files are read `R2_CONCURRENCY` at once.
  */
 async function storeBundles(
   runner: JobRunner,
@@ -134,14 +141,16 @@ async function storeBundles(
     const offsets = new Map<string, number>();
     let offset = 0;
     for (const file of files) {
+      offsets.set(file.sha256, offset);
+      offset += file.size;
+    }
+    await runWithConcurrency(files, R2_CONCURRENCY, async (file) => {
       await keepLease();
       const object = await ARTIFACTS.get(blobKey(file.sha256));
       const body = object === null ? undefined : new Uint8Array(await object.arrayBuffer());
       if (body?.length !== file.size) throw new Error(`The blob ${file.sha256} is missing or has another size.`);
-      bytes.set(body, offset);
-      offsets.set(file.sha256, offset);
-      offset += file.size;
-    }
+      bytes.set(body, offsets.get(file.sha256)!);
+    });
     const sha256 = await sha256HexAsync(bytes);
     if ((await ARTIFACTS.head(blobKey(sha256))) === null) {
       await ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } });

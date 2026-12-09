@@ -5,9 +5,11 @@ import {
   writeBemuseChunkGroup,
   type BemuseAssetMetadata,
 } from '@be-music/chart-writer';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
+import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { BEMUSE_OGG_RECIPE, inputExtensionOf, MAX_CONVERSION_INPUT_BYTES } from '../convert/recipes.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
-import { extendLease, leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
+import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { planBemuseExport, type BemuseExclusion } from './bemuse-export.ts';
 
@@ -35,9 +37,6 @@ export interface BemuseExportResult {
   bytes: number;
 }
 
-/** Conversions between two lease renewals. */
-const CONVERSIONS_PER_LEASE = 8;
-
 const BEMUSE_CHART_FORMATS = new Set(['bms', 'bme', 'bml']);
 
 async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
@@ -50,8 +49,9 @@ async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
  * Exports the draft for Bemuse (docs/registry-spec.md section 6): the charts it can play, unchanged, their sounds as
  * Ogg Vorbis packed into `.bemuse` chunks, and `bemuse-song.json`. Sounds already in Ogg are packed as they are;
  * the others are converted in the Container, which the rights must allow (`derivatives`). Each conversion is stored
- * as soon as it is made, and the job's lease is renewed as it goes, so a long export survives a restart. Chunks are
- * written one at a time, so the Worker never holds every sound at once. Returns undefined when the rights do not ask
+ * as soon as it is made, and the job's lease is renewed as it goes, so a long export survives a restart. Sounds are
+ * converted `CONVERSIONS_IN_FLIGHT` at a time. Chunks are written one at a time, so the Worker never holds every sound
+ * at once. Returns undefined when the rights do not ask
  * for Bemuse delivery. The files go to the blobs the preparation stored before (`blobs/<sha256>`).
  */
 export async function exportBemuse(
@@ -102,46 +102,55 @@ export async function exportBemuse(
 
   // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion.
   const keys = new Map<string, { key: string; size: number }>();
-  let conversions = 0;
   // One stage counts every sound twice: once when its Ogg bytes are found or converted, once when it is packed.
   const progress = input.progress ?? noProgress;
   const steps = plan.sounds.length * 2;
-  for (const [index, sound] of plan.sounds.entries()) {
-    await progress('bemuse', index, steps);
+  const keepLease = leaseKeeper(runner, job);
+  // A source two names share is converted once.
+  const sizes = new Map<string, Promise<number>>();
+  const convertOnce = async (key: string, sourcePath: string, sourceSha256: string): Promise<number> => {
+    const head = await artifacts.head(key);
+    if (head !== null) return head.size;
+    const bytes = await readBytes(artifacts, input.blobKey(sourceSha256));
+    const output = await converter!.convert(BEMUSE_OGG_RECIPE.recipeId, inputExtensionOf(sourcePath), bytes);
+    const stored = await artifacts.put(key, output, {
+      httpMetadata: { contentType: BEMUSE_OGG_RECIPE.mediaType },
+      customMetadata: { recipeId: BEMUSE_OGG_RECIPE.recipeId, toolchain: BEMUSE_OGG_RECIPE.toolchain },
+    });
+    return stored.size;
+  };
+  let found = 0;
+  await runWithConcurrency(plan.sounds, CONVERSIONS_IN_FLIGHT, async (sound) => {
+    await keepLease();
+    await progress('bemuse', found, steps);
     const source = files.get(sound.sourcePath)!;
     if (inputExtensionOf(sound.sourcePath) === 'ogg') {
       keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size });
-      continue;
-    }
-    const key = derivedKey(BEMUSE_OGG_RECIPE.recipeId, source.sha256);
-    let head = await artifacts.head(key);
-    if (head === null) {
-      const bytes = await readBytes(artifacts, input.blobKey(source.sha256));
-      const output = await converter!.convert(BEMUSE_OGG_RECIPE.recipeId, inputExtensionOf(sound.sourcePath), bytes);
-      head = await artifacts.put(key, output, {
-        httpMetadata: { contentType: BEMUSE_OGG_RECIPE.mediaType },
-        customMetadata: { recipeId: BEMUSE_OGG_RECIPE.recipeId, toolchain: BEMUSE_OGG_RECIPE.toolchain },
-      });
-      conversions += 1;
-      if (conversions % CONVERSIONS_PER_LEASE === 0 && !(await extendLease(runner, job))) {
-        throw new Error('The job was cancelled or claimed again.');
+    } else {
+      const key = derivedKey(BEMUSE_OGG_RECIPE.recipeId, source.sha256);
+      let size = sizes.get(key);
+      if (size === undefined) {
+        size = convertOnce(key, sound.sourcePath, source.sha256);
+        sizes.set(key, size);
       }
+      keys.set(sound.name, { key, size: await size });
     }
-    keys.set(sound.name, { key, size: head.size });
-  }
+    found += 1;
+  });
 
   const prefix = bemuseExportPrefix(job.draft_id, job.generation, job.id);
   const groups = planBemuseChunks(plan.sounds.map((sound) => ({ name: sound.name, size: keys.get(sound.name)!.size })));
   const metadata: BemuseAssetMetadata = { files: [], refs: [] };
   let bytes = 0;
-  const keepLease = leaseKeeper(runner, job);
   let packed = 0;
   for (const [index, names] of groups.entries()) {
     await keepLease();
     await progress('bemuse', plan.sounds.length + packed, steps);
     packed += names.length;
-    const members = [];
-    for (const name of names) members.push({ name, bytes: await readBytes(artifacts, keys.get(name)!.key) });
+    const members: { name: string; bytes: Uint8Array }[] = Array.from({ length: names.length });
+    await runWithConcurrency(names, R2_CONCURRENCY, async (name, member) => {
+      members[member] = { name, bytes: await readBytes(artifacts, keys.get(name)!.key) };
+    });
     const { chunk, files: entries } = writeBemuseChunkGroup(index, members);
     await artifacts.put(`${prefix}assets/${chunk.path}`, chunk.bytes, {
       httpMetadata: { contentType: 'application/octet-stream' },

@@ -696,6 +696,7 @@ So the v0 Registry works as follows:
 - After a Container stops or times out, a new instance reruns the unfinished steps. Retry at most 3 times with exponential backoff; never retry invalid input. A cancel also applies to the final publishing CAS.
 - Pin the toolchain and recipeId. Artifacts are identified by SHA-256, and retries within a job never publish twice. Do not assume re-encoding is byte-for-byte deterministic.
 - Recover failures between D1 and starting the Workflow with an outbox / reconciler. If a Queue is used, assume at-least-once delivery.
+- Keep several R2 calls in flight: a job waits on R2 for most of its time. The scan reads, the preparation copies and the bundles and Bemuse chunks read six files at once, the connections a Worker has waiting for response headers (`R2_CONCURRENCY`). The web and Bemuse conversions keep two calls per converter instance (`CONVERSIONS_IN_FLIGHT`), so an instance converts while the job reads the next source and stores the last result. Measured on 2026-12-10 in Miniflare with 20 ms added to every R2 call, a draft of 600 keysounds and 20 BMPs scanned in 3.2 s instead of 17.4 s and prepared in 18 s instead of 82 s.
 
 ## 6. Bemuse music server compatibility
 

@@ -1,5 +1,5 @@
 import type { Rights } from '@be-music/registry-schema';
-import { CONVERTER_INSTANCES } from '../convert/converter.ts';
+import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import {
   inputExtensionOf,
   MAX_CONVERSION_INPUT_BYTES,
@@ -143,7 +143,8 @@ export async function convertWebAssets(
     });
     return pointer;
   };
-  // One worker per Container instance: the converter hands the calls to the instances in turn.
+  // Two workers per Container instance (`CONVERSIONS_IN_FLIGHT`): the converter hands the calls to the instances in
+  // turn.
   let next = 0;
   let converted = 0;
   const progress = input.progress ?? noProgress;
@@ -165,7 +166,7 @@ export async function convertWebAssets(
       result.convertedBytes += pointer.size;
     }
   };
-  await Promise.all(Array.from({ length: CONVERTER_INSTANCES }, worker));
+  await Promise.all(Array.from({ length: CONVERSIONS_IN_FLIGHT }, worker));
   return result;
 }
 
