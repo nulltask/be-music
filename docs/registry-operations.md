@@ -4,7 +4,7 @@
 
 How to deploy, roll back and run the Be-Music Registry (`packages/app-registry`), and what to do when something goes wrong. The [Registry specification](./registry-spec.md) §9 and §10 set the rules these procedures follow; [Services and environments](./services.md) §6 covers the deployment setup all services share.
 
-Commands run from the repository root with `.env.cloudflare` filled in, unless a step says otherwise. Every command that touches the account uses `cf`, run in the package so its `cloudflare.config.ts` pins the account; Wrangler is only the build and dev server `cf` delegates to. Commands marked _(unverified)_ follow the tools' documentation but have not been run against the Be-Music account yet; check them on the preview first.
+Commands run from the repository root with `.env.cloudflare` filled in, unless a step says otherwise. Every command that touches the account uses `cf`, run in the package so its `cloudflare.config.ts` pins the account. Wrangler is not used. Commands marked _(unverified)_ follow the tools' documentation but have not been run against the Be-Music account yet; check them on the preview first.
 
 ## 1. Before the first deployment
 

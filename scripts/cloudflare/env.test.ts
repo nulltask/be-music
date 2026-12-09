@@ -13,7 +13,7 @@ import {
 describe('isLocalCloudflareCommand', () => {
   it('treats cf dev and --local runs as local', () => {
     expect(isLocalCloudflareCommand(['dev'])).toBe(true);
-    expect(isLocalCloudflareCommand(['--local', '--persist-to', '.wrangler/state'])).toBe(true);
+    expect(isLocalCloudflareCommand(['--local', '--persist-to', '.cloudflare/state'])).toBe(true);
   });
 
   it('treats builds, deploys and remote migrations as remote', () => {

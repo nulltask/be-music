@@ -38,8 +38,8 @@ See [Services](./services.md) for the architecture and authentication data flow.
   Scoreboard Workers keep their Preview URLs off.
 - **Secrets** (`BETTER_AUTH_SECRET`, OAuth client secrets) are set per environment. Their values live in 1Password; the
   repository holds `op://` references, and a script sets them with `cf` (package README, "Secrets").
-- **Configuration and tooling**: the `cf` CLI is the tool (`cloudflare.config.ts`); Wrangler stays only as the
-  build and dev server `cf` delegates to. No Terraform. `cf` upgrades go through preview first. D1 migrations use the package’s `db:migrate:*` scripts, which call `cf d1 migrations apply` with the database ID from the environment (`scripts/cloudflare/env.ts`, [services.md section 6](./services.md#6-deployment)).
+- **Configuration and tooling**: the `cf` CLI is the tool (`cloudflare.config.ts`); `cf` builds and serves the
+  Workers through the Cloudflare Vite plugin (`vite.config.ts`). Wrangler is not used. No Terraform. `cf` upgrades go through preview first. D1 migrations use the package’s `db:migrate:*` scripts, which call `cf d1 migrations apply` with the database ID from the environment (`scripts/cloudflare/env.ts`, [services.md section 6](./services.md#6-deployment)).
 
 ### 2.2 Plan limits
 

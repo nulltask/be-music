@@ -176,7 +176,7 @@ function commandArgs(): string[] {
   return process.argv.slice(2);
 }
 
-/** Whether this is `cf dev`, the local dev server: a config gives it what only a local run may have. */
+/** Whether this is the local dev server (`cf dev`, which runs `vp dev`): a config gives it what only a local run may have. */
 export function isDevCommand(argv: readonly string[] = commandArgs()): boolean {
   return argv[0] === 'dev';
 }
