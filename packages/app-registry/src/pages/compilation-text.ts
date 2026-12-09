@@ -38,10 +38,11 @@ const TEXT = {
     remove: 'Remove',
     add: 'Add',
     addOwn: 'Your release',
-    addById: 'or a release ID',
+    addById: 'or search by title or artist, or give a release ID',
+    noSuggestions: 'No public release matches.',
     addRegistered: 'Add a BMS that is already registered',
     addRegisteredLead:
-      'Choose one of your releases, or name a release by its ID. Another publisher’s release needs its distributor’s permission.',
+      'Choose one of your releases, or find one by its title or artist. Another publisher’s release needs its distributor’s permission.',
     unavailable: 'Unavailable',
     uploads: 'Upload BMS',
     uploadsLead:
@@ -123,10 +124,11 @@ const TEXT = {
     remove: '外す',
     add: '追加',
     addOwn: '自分の release',
-    addById: 'または release ID',
+    addById: 'または、タイトル・アーティスト名で検索するか release ID を指定',
+    noSuggestions: '一致する公開中の release はありません。',
     addRegistered: '登録済みの BMS を追加',
     addRegisteredLead:
-      '自分の release を選ぶか、release ID を指定します。ほかの Publisher の release には、配布者の許可が必要です。',
+      '自分の release を選ぶか、タイトルやアーティスト名で探します。ほかの Publisher の release には、配布者の許可が必要です。',
     unavailable: '利用不可',
     uploads: 'BMS をアップロード',
     uploadsLead:
