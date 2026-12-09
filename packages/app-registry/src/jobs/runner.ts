@@ -11,6 +11,32 @@ export const MAX_JOB_ATTEMPTS = 3;
 /** Jobs one scheduled run claims at most. */
 export const JOBS_PER_RUN = 4;
 
+/**
+ * R2 calls a job keeps in flight at once while it reads or copies a draft's files: a Worker has six connections
+ * waiting for response headers at a time, and queues the rest, so more would only wait.
+ */
+export const R2_CONCURRENCY = 6;
+
+/**
+ * Runs tasks at most `limit` at a time, in the order they ask: for R2 calls made from more places at once than
+ * `R2_CONCURRENCY` lets run.
+ */
+export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (task) => {
+    if (running >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    else running += 1;
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next === undefined) running -= 1;
+      else next();
+    }
+  };
+}
+
 export type JobKind = 'scan' | 'prepare';
 
 export interface JobRunner {
@@ -105,14 +131,23 @@ export async function extendLease(runner: JobRunner, job: ClaimedJob): Promise<b
 /**
  * A lease renewer for a job's long loops: called once per item, it renews the lease when a third of it has passed, so
  * a job that reads or copies thousands of files is not claimed again while it makes progress. Throws when the job is
- * no longer this attempt's, which stops a run that was cancelled or claimed again.
+ * no longer this attempt's, which stops a run that was cancelled or claimed again. Items handled at once share one
+ * renewal.
  */
 export function leaseKeeper(runner: JobRunner, job: ClaimedJob): () => Promise<void> {
   let renewed = runner.now();
-  return async () => {
-    if (runner.now() - renewed < JOB_LEASE_MS / 3) return;
+  let renewing: Promise<void> | undefined;
+  const renew = async () => {
     if (!(await extendLease(runner, job))) throw new Error('The job was cancelled or claimed again.');
     renewed = runner.now();
+  };
+  return async () => {
+    if (renewing !== undefined) return renewing;
+    if (runner.now() - renewed < JOB_LEASE_MS / 3) return;
+    renewing = renew().finally(() => {
+      renewing = undefined;
+    });
+    return renewing;
   };
 }
 

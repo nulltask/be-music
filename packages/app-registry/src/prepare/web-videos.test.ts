@@ -41,7 +41,17 @@ describe('convertWebVideos', () => {
         return { state: 'done', sha256: sha('f'), size: 10 };
       },
     };
-    const runner = { env: { ARTIFACTS: artifacts }, now: () => 0, videoConverter } as unknown as JobRunner;
+    // A D1 with no pointer recorded yet, which keeps the ones written.
+    const written: unknown[][] = [];
+    const db = {
+      prepare: (sql: string) => ({ bind: (...values: unknown[]) => ({ sql, values }) }),
+      batch: async (statements: { sql: string; values: unknown[] }[]) =>
+        statements.map((statement) => {
+          if (statement.sql.trimStart().startsWith('insert')) written.push(statement.values);
+          return { results: [] };
+        }),
+    };
+    const runner = { env: { ARTIFACTS: artifacts, DB: db }, now: () => 0, videoConverter } as unknown as JobRunner;
     const job: ClaimedJob = { id: 'job', draft_id: 'draft', generation: 1, attempts: 1, kind: 'prepare' };
     const reports: [string, number, number][] = [];
     const result = await convertWebVideos(runner, job, {
@@ -54,6 +64,8 @@ describe('convertWebVideos', () => {
       progress: async (stage, done, total) => void reports.push([stage, done, total]),
     });
     expect(result?.videos.size).toBe(1);
+    // The result is recorded by recipe and source, so a rerun does not convert it again.
+    expect(written.map((values) => values.slice(1, 5))).toEqual([[sha('a'), sha('f'), 10, null]]);
     expect(reports).toEqual([
       ['video', 0, 1],
       ['video', 0, 1],

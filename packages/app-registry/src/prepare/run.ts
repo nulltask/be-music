@@ -2,9 +2,11 @@ import { createUUIDv7, UUID_V7_RANDOM_BYTES, type Rights } from '@be-music/regis
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
 import {
+  concurrencyLimit,
   failJobAttempt,
   leaseKeeper,
   PermanentJobError,
+  R2_CONCURRENCY,
   startJobOnDraft,
   systemAudit,
   type ClaimedJob,
@@ -15,9 +17,11 @@ import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { storeOriginalArchive } from './archive-run.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import {
   buildManifest,
+  BUNDLE_FILE_MAX_BYTES,
   BUNDLE_MEDIA_TYPE,
   bundleId,
   ManifestProblem,
@@ -27,8 +31,9 @@ import {
   type PreparedBundle,
   type ProfilePlan,
 } from './manifest.ts';
-import { convertWebAssets, planWebProfiles } from './web-profiles.ts';
-import { convertWebVideos } from './web-videos.ts';
+import { planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
+import { convertWebVideos, isWebVideoSource, type WebVideoConversions } from './web-videos.ts';
+import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -81,19 +86,38 @@ async function sizedBody(object: R2ObjectBody): Promise<ReadableStream<Uint8Arra
   return fixed.readable;
 }
 
+/** Small files a bundle delivers are kept in memory up to this many bytes, so the bundles read only the rest. */
+export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
+
 /**
- * Stores every file the scan read in the artifacts bucket under its SHA-256, from staging: the inventory of the
- * scan's generation, which settings edits since then kept. R2 checks the
- * SHA-256 on the way in, so a blob never holds other bytes than its name says; one already stored is kept.
+ * Stores every file the scan read in the artifacts bucket under its SHA-256, from staging, and converts the ones the
+ * web recipes take from the bytes it read (docs/registry-spec.md section 5.4): the inventory of the scan's generation,
+ * which settings edits since then kept. R2 checks the SHA-256 on the way in, so a blob never holds other bytes than
+ * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert and `R2_CONCURRENCY` others are in
+ * flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
+ * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest.
+ *
+ * The originals of `groups` (`planBundles` of the original assets) are read in that order and each group is stored as
+ * a bundle once its last file was read; the bundles are returned by `bundleKey`, for the profiles that deliver the
+ * same files to take as they are. Other small files and the results are kept in `cache` for the bundles, up to
+ * `BUNDLE_CACHE_BYTES`.
  */
-async function storeBlobs(
+async function storeAndConvert(
   runner: JobRunner,
   job: ClaimedJob,
-  report: ScanReport,
-  progress: ProgressReporter,
-): Promise<void> {
+  input: {
+    report: ScanReport;
+    web: WebConversionRun | undefined;
+    r2: <T>(task: () => Promise<T>) => Promise<T>;
+    cache: Map<string, Uint8Array>;
+    progress: ProgressReporter;
+    groups: readonly (readonly { sha256: string; size: number }[])[];
+    onVideosStored: () => void;
+  },
+): Promise<Map<string, StoredBundle>> {
   const { STAGING, ARTIFACTS, DB } = runner.env;
   if (STAGING === undefined || ARTIFACTS === undefined) throw new Error('Storage is not configured.');
+  const { report, web, r2, cache, progress } = input;
   const rows = await DB.prepare(
     `select i.path as path, s.r2_key as r2_key from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ?`,
@@ -102,53 +126,170 @@ async function storeBlobs(
     .all<{ path: string; r2_key: string }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
   const keepLease = leaseKeeper(runner, job);
-  for (const [index, file] of report.files.entries()) {
-    await keepLease();
-    await progress('store', index, report.files.length);
-    if ((await ARTIFACTS.head(blobKey(file.sha256))) !== null) continue;
-    const key = keys.get(file.path);
-    const object = key === undefined ? null : await STAGING.get(key);
-    if (object === null) throw new Error(`The uploaded file ${file.path} is missing from staging.`);
-    await ARTIFACTS.put(blobKey(file.sha256), await sizedBody(object), {
-      sha256: file.sha256,
-      httpMetadata: { contentType: 'application/octet-stream' },
-    });
+  const unique = [...new Map(report.files.map((file) => [file.sha256, file])).values()];
+  const stage = web !== undefined && web.total > 0 ? 'convert' : 'store';
+  let cached = 0;
+  const keep = (sha256: string, bytes: Uint8Array) => {
+    if (bytes.length > BUNDLE_FILE_MAX_BYTES || cache.has(sha256) || cached + bytes.length > BUNDLE_CACHE_BYTES) return;
+    cache.set(sha256, bytes);
+    cached += bytes.length;
+  };
+  // A group's bytes are put together as its files arrive, and the group is dropped once it is stored.
+  const bundles = new Map<string, StoredBundle>();
+  const groupOf = new Map<
+    string,
+    {
+      files: readonly { sha256: string; size: number }[];
+      left: number;
+      bytes?: Uint8Array;
+      offsets: Map<string, number>;
+    }
+  >();
+  for (const files of input.groups) {
+    const offsets = new Map<string, number>();
+    let offset = 0;
+    for (const file of files) {
+      offsets.set(file.sha256, offset);
+      offset += file.size;
+    }
+    const group = { files, left: files.length, offsets };
+    for (const file of files) groupOf.set(file.sha256, group);
   }
+  const addToGroup = async (sha256: string, bytes: Uint8Array): Promise<boolean> => {
+    const group = groupOf.get(sha256);
+    if (group === undefined) return false;
+    group.bytes ??= new Uint8Array(group.files.reduce((total, file) => total + file.size, 0));
+    group.bytes.set(bytes, group.offsets.get(sha256)!);
+    group.left -= 1;
+    if (group.left === 0) {
+      const whole = group.bytes;
+      group.bytes = undefined;
+      const sha256Bundle = await sha256HexAsync(whole);
+      await r2(() =>
+        ARTIFACTS.put(blobKey(sha256Bundle), whole, {
+          sha256: sha256Bundle,
+          httpMetadata: { contentType: BUNDLE_MEDIA_TYPE },
+        }),
+      );
+      bundles.set(bundleKey(group.files), { sha256: sha256Bundle, size: whole.length, offsets: group.offsets });
+    }
+    return true;
+  };
+  const converting = concurrencyLimit(CONVERSIONS_IN_FLIGHT);
+  let stored = 0;
+  const storeOne = async (file: ScanReport['files'][number]) => {
+    await keepLease();
+    await progress(stage, stored, unique.length);
+    const key = keys.get(file.path);
+    const missing = () => new Error(`The uploaded file ${file.path} is missing from staging.`);
+    if (key === undefined) throw missing();
+    const options = { sha256: file.sha256, httpMetadata: { contentType: 'application/octet-stream' } };
+    const toConvert = web?.wants(file.sha256) ?? false;
+    if (toConvert || file.size <= BUNDLE_FILE_MAX_BYTES) {
+      const bytes = await r2(async () => {
+        const object = await STAGING.get(key);
+        return object === null ? null : new Uint8Array(await object.arrayBuffer());
+      });
+      if (bytes === null) throw missing();
+      await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
+      const grouped = await addToGroup(file.sha256, bytes);
+      if (toConvert) {
+        const result = await converting(() => web!.convert(file.sha256, bytes));
+        if (result !== undefined) keep(result.sha256, result.bytes);
+      } else if (!grouped) {
+        keep(file.sha256, bytes);
+      }
+    } else {
+      await r2(async () => {
+        const object = await STAGING.get(key);
+        if (object === null) throw missing();
+        await ARTIFACTS.put(blobKey(file.sha256), await sizedBody(object), options);
+      });
+    }
+    stored += 1;
+  };
+  await runWithConcurrency(
+    unique.filter((file) => isWebVideoSource(file.path)),
+    R2_CONCURRENCY,
+    storeOne,
+  );
+  input.onVideosStored();
+  const bySha256 = new Map(unique.map((file) => [file.sha256, file]));
+  const grouped = input.groups.flat().flatMap((file) => bySha256.get(file.sha256) ?? []);
+  const rest = unique.filter((file) => !isWebVideoSource(file.path) && !groupOf.has(file.sha256));
+  await Promise.all([
+    // In the groups' order, so a group's bytes wait in memory only for the few files still in flight.
+    runWithConcurrency(grouped, CONVERSIONS_IN_FLIGHT, storeOne),
+    runWithConcurrency(
+      rest.filter((file) => web?.wants(file.sha256) ?? false),
+      CONVERSIONS_IN_FLIGHT,
+      storeOne,
+    ),
+    runWithConcurrency(
+      rest.filter((file) => !(web?.wants(file.sha256) ?? false)),
+      R2_CONCURRENCY,
+      storeOne,
+    ),
+  ]);
+  return bundles;
 }
+
+/** A bundle the preparation stored while it read the files. */
+type StoredBundle = Omit<PreparedBundle, 'id'>;
+
+/** What names a bundle's files, in their order. */
+const bundleKey = (files: readonly { sha256: string }[]) => files.map((file) => file.sha256).join(',');
 
 /**
  * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
- * after another, under its own SHA-256 like any blob, so a preparation that makes the same bundle again keeps it.
- * `onBundle` is called before each bundle is made.
+ * after another, under its own SHA-256 like any blob. `onBundle` is called before each bundle is made. A bundle of the
+ * same files as one in `stored` is that one; otherwise a file comes from `cache` when it is there, and from the
+ * artifacts bucket otherwise, through `r2`.
  */
 async function storeBundles(
   runner: JobRunner,
   job: ClaimedJob,
   assets: readonly { sha256: string; size: number }[],
-  onBundle: () => Promise<void>,
+  input: {
+    cache: ReadonlyMap<string, Uint8Array>;
+    stored: ReadonlyMap<string, StoredBundle>;
+    r2: <T>(task: () => Promise<T>) => Promise<T>;
+    onBundle: () => Promise<void>;
+  },
 ): Promise<PreparedBundle[]> {
   const { ARTIFACTS } = runner.env;
   if (ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const keepLease = leaseKeeper(runner, job);
   const bundles: PreparedBundle[] = [];
   for (const files of planBundles(assets)) {
-    await onBundle();
+    await input.onBundle();
+    const made = input.stored.get(bundleKey(files));
+    if (made !== undefined) {
+      bundles.push({ id: bundleId(bundles.length), ...made });
+      continue;
+    }
     const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
     const offsets = new Map<string, number>();
     let offset = 0;
     for (const file of files) {
-      await keepLease();
-      const object = await ARTIFACTS.get(blobKey(file.sha256));
-      const body = object === null ? undefined : new Uint8Array(await object.arrayBuffer());
-      if (body?.length !== file.size) throw new Error(`The blob ${file.sha256} is missing or has another size.`);
-      bytes.set(body, offset);
       offsets.set(file.sha256, offset);
       offset += file.size;
     }
+    await runWithConcurrency(files, R2_CONCURRENCY, async (file) => {
+      await keepLease();
+      const body =
+        input.cache.get(file.sha256) ??
+        (await input.r2(async () => {
+          const object = await ARTIFACTS.get(blobKey(file.sha256));
+          return object === null ? undefined : new Uint8Array(await object.arrayBuffer());
+        }));
+      if (body?.length !== file.size) throw new Error(`The blob ${file.sha256} is missing or has another size.`);
+      bytes.set(body, offsets.get(file.sha256)!);
+    });
     const sha256 = await sha256HexAsync(bytes);
-    if ((await ARTIFACTS.head(blobKey(sha256))) === null) {
-      await ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } });
-    }
+    await input.r2(() =>
+      ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } }),
+    );
     bundles.push({ id: bundleId(bundles.length), sha256, size: bytes.length, offsets });
   }
   return bundles;
@@ -248,10 +389,39 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     const progress = progressReporter(runner, job);
-    await storeBlobs(runner, job, report, progress);
     const assetPaths = prepared.manifest.profiles.flatMap((profile) => profile.assets.map((a) => a.sourcePath));
-    const web = await convertWebAssets(runner, job, { report, assetPaths, rights, blobKey, progress });
-    const webVideos = await convertWebVideos(runner, job, { report, assetPaths, rights, blobKey, progress });
+    const r2 = concurrencyLimit(R2_CONCURRENCY);
+    const cache = new Map<string, Uint8Array>();
+    const conversions = await startWebConversions(runner, { report, assetPaths, rights, blobKey, r2 });
+    // The videos convert while the other files are stored and converted, and show their progress once those are.
+    let storing = true;
+    let videoRun: Promise<WebVideoConversions | undefined> = Promise.resolve(undefined);
+    const onVideosStored = () => {
+      videoRun = convertWebVideos(runner, job, {
+        report,
+        assetPaths,
+        rights,
+        blobKey,
+        progress: (stage, done, total) => (storing ? Promise.resolve() : progress(stage, done, total)),
+      });
+      // Awaited below; a failure of the other files first must not leave it unhandled.
+      videoRun.catch(() => undefined);
+    };
+    // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
+    // read.
+    const groups = planBundles(prepared.manifest.profiles[0]!.assets.flatMap((a) => a.blob ?? []));
+    const stored = await storeAndConvert(runner, job, {
+      report,
+      web: conversions,
+      r2,
+      cache,
+      progress,
+      groups,
+      onVideosStored,
+    });
+    storing = false;
+    const web = await conversions?.finish();
+    const webVideos = await videoRun;
     const plans = planWebProfiles(rights, web, webVideos?.videos);
     prepared = buildManifest({ ...manifestInput, profiles: plans });
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
@@ -264,7 +434,10 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     };
     const bundledPlans: ProfilePlan[] = [];
     for (const [index, plan] of plans.entries()) {
-      bundledPlans.push({ ...plan, bundles: await storeBundles(runner, job, standalone[index]!, onBundle) });
+      bundledPlans.push({
+        ...plan,
+        bundles: await storeBundles(runner, job, standalone[index]!, { cache, stored, r2, onBundle }),
+      });
     }
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
     // The originals' ZIP, from the blobs stored above (docs/registry-spec.md section 4.4).
