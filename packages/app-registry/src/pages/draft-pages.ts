@@ -16,6 +16,7 @@ import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
+import { publisherText } from './publisher-text.ts';
 import { tableText } from './table-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -77,6 +78,7 @@ export function draftsBody(
         <a href="/compilations">${compilationText(locale).compilations} →</a>
         <a href="/courses">${courseText(locale).courses} →</a>
         <a href="/difficulty-tables">${tableText(locale).tables} →</a>
+        <a href="/settings">${publisherText(locale).settings} →</a>
       </p>
     </div>
     ${section(

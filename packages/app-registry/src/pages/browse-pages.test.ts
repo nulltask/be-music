@@ -66,6 +66,8 @@ describe('sectionOf', () => {
   test('names the section of each path', () => {
     expect(sectionOf('/')).toBe('register');
     expect(sectionOf('/drafts/x')).toBe('register');
+    expect(sectionOf('/settings')).toBe('register');
+    expect(sectionOf('/organizations/x/manage')).toBe('register');
     expect(sectionOf('/artists')).toBe('artists');
     expect(sectionOf('/artists/ann')).toBe('artists');
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');

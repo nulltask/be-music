@@ -32,6 +32,7 @@ import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
+import { mountPublisherPages } from './publisher-routes.ts';
 import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import {
@@ -150,6 +151,7 @@ const PAGE_GROUPS = [
   mountCoursePages,
   mountTablePages,
   mountBrowsePages,
+  mountPublisherPages,
   mountSessionRenewed,
   mountDraftChangePages,
 ];
