@@ -125,6 +125,9 @@ describe('publish', () => {
     const manifest = await json(await registry.request(pathOf(release.manifestURL)));
     const archive = manifest.distributions.originalArchive;
     expect(archive.url).toBe(`/releases/${release.id}/files/${archive.sha256}`);
+    const detail = await registry.request(`/v0/releases/${release.id}`);
+    expect(detail.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await json(detail)).toMatchObject({ manifestDigest: release.manifestDigest, originalArchive: archive });
     const download = await registry.request(archive.url);
     expect(download.status).toBe(200);
     expect(download.headers.get('content-type')).toBe('application/zip');
@@ -151,12 +154,14 @@ describe('publish', () => {
     const { release: closed } = await published('pub-nozip');
     const closedManifest = await json(await registry.request(pathOf(closed.manifestURL)));
     expect(closedManifest.distributions?.originalArchive).toBeUndefined();
+    expect((await json(await registry.request(`/v0/releases/${closed.id}`))).originalArchive).toBeUndefined();
     expect(await trackPage(closedManifest.trackId)).not.toContain('data-original-archive');
   });
 
   test('keeps a private Release to its authors', async () => {
     const { release } = await published('pub-dee', {}, 'private');
     expect((await registry.request(pathOf(release.manifestURL))).status).toBe(404);
+    expect((await registry.request(`/v0/releases/${release.id}`)).status).toBe(404);
     expect((await registry.request(`/v0/releases/${release.id}/manifest`)).status).toBe(404);
     const own = await registry.request(pathOf(release.manifestURL), { as: 'pub-dee' });
     expect(own.status).toBe(200);

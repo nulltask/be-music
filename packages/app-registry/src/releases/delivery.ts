@@ -164,7 +164,9 @@ export function createDeliveryRoutes() {
       `select b.media_type, b.role, t.title from release_blobs b
        join releases r on r.id = b.release_id join distributions d on d.id = r.distribution_id
        join tracks t on t.id = d.track_id
-       where b.release_id = ? and b.sha256 = ? order by b.role = 'original-archive' desc limit 1`,
+       where b.release_id = ? and b.sha256 = ?
+         and (b.role != 'original-archive' or json_extract(r.rights_json, '$.originalDownload') = 1)
+       order by b.role = 'original-archive' desc limit 1`,
     )
       .bind(releaseId, sha256)
       .first<{ media_type: string; role: string; title: string }>();
