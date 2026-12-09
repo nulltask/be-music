@@ -56,8 +56,8 @@ export default defineConfig(({ mode }) => {
       name: workerName,
       compatibilityDate: '2026-10-01',
       compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
-      // Bundled by Vite+ (`build:worker`, vite.worker.config.ts) from src/index.ts.
-      entrypoint: './dist/worker.js',
+      // Bundled by the Cloudflare Vite plugin (vite.config.ts).
+      entrypoint: './src/index.ts',
       domains: customDomains ? [hosts.registry, ...(contentHost === undefined ? [] : [contentHost])] : [],
       workersDev: !customDomains,
       previewUrls: false,

@@ -12,7 +12,7 @@
     "dev": "vp dev --host 0.0.0.0",
     "build": "vp build",
     "build:cf": "vp build && printf 'ffmpeg-core/\\n.DS_Store\\n' > dist/.assetsignore",
-    "cf:r2:create": "wrangler r2 bucket create play && wrangler r2 bucket create play-preview",
+    "cf:r2:create": "pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play && pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play-preview",
     "cf:r2:push": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force",
     "cf:r2:push:preview": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force --preview",
     "clean": "rimraf dist node_modules/.vite",
@@ -45,7 +45,6 @@
     "tailwindcss": "^4.3.3",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "^4.171.0"
+    "vitest": "catalog:"
   }
 }

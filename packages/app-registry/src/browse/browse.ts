@@ -90,7 +90,10 @@ const trackQuerySchema = v.object({
   cursor: v.optional(v.pipe(v.string(), v.regex(/^\d{1,16}\.[0-9a-f-]{36}$/))),
 });
 
-function parseQuery<const Schema extends v.GenericSchema>(schema: Schema, query: Record<string, string>) {
+function parseQuery<const Schema extends v.GenericSchema>(
+  schema: Schema,
+  query: Readonly<Record<string, string | undefined>>,
+) {
   const parsed = v.safeParse(schema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
   return parsed.output;
@@ -108,7 +111,7 @@ export interface ArtistListing extends PublisherLink {
  */
 export async function browseArtists(
   c: AppContext,
-  query: Record<string, string>,
+  query: Readonly<Record<string, string | undefined>>,
   limit = DEFAULT_PAGE_SIZE,
 ): Promise<{ items: ArtistListing[]; nextCursor: string | null }> {
   const { q, cursor } = parseQuery(artistQuerySchema, query);
@@ -180,7 +183,7 @@ const publisherOf = (row: TrackRow): PublisherLink => ({
  */
 export async function browseTracks(
   c: AppContext,
-  query: Record<string, string>,
+  query: Readonly<Record<string, string | undefined>>,
   limit = DEFAULT_PAGE_SIZE,
 ): Promise<{ items: TrackListing[]; nextCursor: string | null }> {
   const { q, cursor } = parseQuery(trackQuerySchema, query);

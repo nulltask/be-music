@@ -156,7 +156,7 @@ function candidate(c: AppContext, row: CandidateRow): ChartCandidate {
  */
 export async function resolveCharts(
   c: AppContext,
-  query: Record<string, string>,
+  query: Readonly<Record<string, string | undefined>>,
 ): Promise<{ items: ChartCandidate[] }> {
   const parsed = v.safeParse(resolveSchema, query);
   if (!parsed.success) {
@@ -203,7 +203,7 @@ interface TrackRow {
  * public. `q` matches title, artist and genre in part, after the same normalization as the stored search text. The
  * cursor is the last item's publication time and Release ID, so pages stay stable while new Releases arrive.
  */
-export async function searchTracks(c: AppContext, query: Record<string, string>) {
+export async function searchTracks(c: AppContext, query: Readonly<Record<string, string | undefined>>) {
   const parsed = v.safeParse(trackSearchSchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
   const { q, cursor, limit = DEFAULT_PAGE_SIZE } = parsed.output;

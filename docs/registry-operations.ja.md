@@ -4,7 +4,7 @@
 
 Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバック、日々の運用と、問題が起きたときの対応をまとめます。手順が従う規則は [Registry 仕様](./registry-spec.ja.md)の §9 と §10 に、全サービス共通のデプロイ構成は[サービスと環境](./services.ja.md)の §6 にあります。
 
-特に断りがなければ、コマンドは `.env.cloudflare` を用意したうえでリポジトリのルートで実行します。主に使うのは `cf` で、`cf` が扱えない操作（バージョンのロールバック、D1 Time Travel）だけ Wrangler を使います。_（未検証）_ と書いたコマンドは各ツールのドキュメントに沿っていますが、Be-Music のアカウントではまだ実行していません。先にプレビューで確かめてください。
+特に断りがなければ、コマンドは `.env.cloudflare` を用意したうえでリポジトリのルートで実行します。アカウントに触れるコマンドはすべて `cf` を使い、パッケージの中で実行して、その `cloudflare.config.ts` でアカウントを固定します。Wrangler は使いません。_（未検証）_ と書いたコマンドは各ツールのドキュメントに沿っていますが、Be-Music のアカウントではまだ実行していません。先にプレビューで確かめてください。
 
 ## 1. 初回デプロイの前に
 
@@ -63,18 +63,18 @@ flowchart LR
 1. バージョンを一覧し、最後に正常だったものへ戻します _（未検証）_。
 
    ```bash
-   npx wrangler versions list --name registry
+   pnpm --filter @be-music/app-registry exec cf workers versions list --worker registry
    ```
 
    ```bash
-   npx wrangler rollback <version-id> --name registry
+   pnpm --filter @be-music/app-registry exec cf workers deployments create --worker registry --strategy percentage --versions '[{"version_id":"<version-id>","percentage":100}]'
    ```
 
 2. マイグレーションは適用されたままです。前のコードは新しいスキーマで動く必要があり、expand → switch → contract の規則がそれを保証します。マイグレーション自体が誤っていたときは、それを直す新しいマイグレーションを書きます。
-3. D1 を過去の時点に戻すのは最後の手段です。その時点より後の書き込みは、公開や取り下げも含めてすべて失われます。先に受け付けを停止し（§4）、失ったものを記録してください _（未検証）_。
+3. D1 を過去の時点に戻すのは最後の手段です。その時点より後の書き込みは、公開や取り下げも含めてすべて失われます。先に受け付けを停止し（§4）、失ったものを記録してください。データベース ID は `REGISTRY_D1_PRODUCTION_ID`（プレビューは `REGISTRY_D1_PREVIEW_ID`）です _（未検証）_。
 
    ```bash
-   npx wrangler d1 time-travel restore registry --timestamp=<RFC 3339 time>
+   pnpm --filter @be-music/app-registry exec cf d1 time-travel restore <database-id> --timestamp <RFC 3339 time>
    ```
 
 4. R2 のオブジェクトは戻しません。Blob は内容でアドレスされ、参照がある限り残ります。ガベージコレクションが消すのは、猶予期間を過ぎても参照する行がないものだけです。

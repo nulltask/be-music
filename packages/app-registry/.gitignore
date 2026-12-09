@@ -1,6 +1,6 @@
-# cf / Wrangler build output, generated types and local state
+# Build output, generated types and local state of cf and the Cloudflare Vite plugin
 .cloudflare/
-.wrangler/
-dist/
 # Local secrets for `cf dev` (never committed)
 .dev.vars
+# Local state Wrangler left before the move to the Cloudflare Vite plugin
+.wrangler/
