@@ -123,3 +123,12 @@ test('reflects hidden controls for the host’s stylesheet', async () => {
   await hud.updateComplete;
   expect(hud.hasAttribute('controls-hidden')).toBe(true);
 });
+
+test('hands the host’s AUTO mode to the video controls', async () => {
+  const { hud, root } = await mount();
+  const controls = root.querySelector('be-music-playback-controls')!;
+  expect(controls.data).not.toHaveProperty('autoPlay');
+  hud.autoPlay = false;
+  await hud.updateComplete;
+  expect(controls.data).toMatchObject({ autoPlay: false });
+});
