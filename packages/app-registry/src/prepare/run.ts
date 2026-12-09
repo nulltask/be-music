@@ -92,8 +92,12 @@ export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
  * which settings edits since then kept. R2 checks the SHA-256 on the way in, so a blob never holds other bytes than
  * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert and `R2_CONCURRENCY` others are in
  * flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
- * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest. Small files and
- * results are kept in `cache` for the bundles, up to `BUNDLE_CACHE_BYTES`.
+ * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest.
+ *
+ * The originals of `groups` (`planBundles` of the original assets) are read in that order and each group is stored as
+ * a bundle once its last file was read; the bundles are returned by `bundleKey`, for the profiles that deliver the
+ * same files to take as they are. Other small files and the results are kept in `cache` for the bundles, up to
+ * `BUNDLE_CACHE_BYTES`.
  */
 async function storeAndConvert(
   runner: JobRunner,
@@ -104,9 +108,10 @@ async function storeAndConvert(
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     cache: Map<string, Uint8Array>;
     progress: ProgressReporter;
+    groups: readonly (readonly { sha256: string; size: number }[])[];
     onVideosStored: () => void;
   },
-): Promise<void> {
+): Promise<Map<string, StoredBundle>> {
   const { STAGING, ARTIFACTS, DB } = runner.env;
   if (STAGING === undefined || ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const { report, web, r2, cache, progress } = input;
@@ -126,6 +131,48 @@ async function storeAndConvert(
     cache.set(sha256, bytes);
     cached += bytes.length;
   };
+  // A group's bytes are put together as its files arrive, and the group is dropped once it is stored.
+  const bundles = new Map<string, StoredBundle>();
+  const groupOf = new Map<
+    string,
+    {
+      files: readonly { sha256: string; size: number }[];
+      left: number;
+      bytes?: Uint8Array;
+      offsets: Map<string, number>;
+    }
+  >();
+  for (const files of input.groups) {
+    const offsets = new Map<string, number>();
+    let offset = 0;
+    for (const file of files) {
+      offsets.set(file.sha256, offset);
+      offset += file.size;
+    }
+    const group = { files, left: files.length, offsets };
+    for (const file of files) groupOf.set(file.sha256, group);
+  }
+  const addToGroup = async (sha256: string, bytes: Uint8Array): Promise<boolean> => {
+    const group = groupOf.get(sha256);
+    if (group === undefined) return false;
+    group.bytes ??= new Uint8Array(group.files.reduce((total, file) => total + file.size, 0));
+    group.bytes.set(bytes, group.offsets.get(sha256)!);
+    group.left -= 1;
+    if (group.left === 0) {
+      const whole = group.bytes;
+      group.bytes = undefined;
+      const sha256Bundle = await sha256HexAsync(whole);
+      await r2(() =>
+        ARTIFACTS.put(blobKey(sha256Bundle), whole, {
+          sha256: sha256Bundle,
+          httpMetadata: { contentType: BUNDLE_MEDIA_TYPE },
+        }),
+      );
+      bundles.set(bundleKey(group.files), { sha256: sha256Bundle, size: whole.length, offsets: group.offsets });
+    }
+    return true;
+  };
+  const converting = concurrencyLimit(CONVERSIONS_IN_FLIGHT);
   let stored = 0;
   const storeOne = async (file: ScanReport['files'][number]) => {
     await keepLease();
@@ -134,18 +181,19 @@ async function storeAndConvert(
     const missing = () => new Error(`The uploaded file ${file.path} is missing from staging.`);
     if (key === undefined) throw missing();
     const options = { sha256: file.sha256, httpMetadata: { contentType: 'application/octet-stream' } };
-    const converting = web?.wants(file.sha256) ?? false;
-    if (converting || file.size <= BUNDLE_FILE_MAX_BYTES) {
+    const toConvert = web?.wants(file.sha256) ?? false;
+    if (toConvert || file.size <= BUNDLE_FILE_MAX_BYTES) {
       const bytes = await r2(async () => {
         const object = await STAGING.get(key);
         return object === null ? null : new Uint8Array(await object.arrayBuffer());
       });
       if (bytes === null) throw missing();
       await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
-      if (converting) {
-        const result = await web!.convert(file.sha256, bytes);
+      const grouped = await addToGroup(file.sha256, bytes);
+      if (toConvert) {
+        const result = await converting(() => web!.convert(file.sha256, bytes));
         if (result !== undefined) keep(result.sha256, result.bytes);
-      } else {
+      } else if (!grouped) {
         keep(file.sha256, bytes);
       }
     } else {
@@ -163,8 +211,12 @@ async function storeAndConvert(
     storeOne,
   );
   input.onVideosStored();
-  const rest = unique.filter((file) => !isWebVideoSource(file.path));
+  const bySha256 = new Map(unique.map((file) => [file.sha256, file]));
+  const grouped = input.groups.flat().flatMap((file) => bySha256.get(file.sha256) ?? []);
+  const rest = unique.filter((file) => !isWebVideoSource(file.path) && !groupOf.has(file.sha256));
   await Promise.all([
+    // In the groups' order, so a group's bytes wait in memory only for the few files still in flight.
+    runWithConcurrency(grouped, CONVERSIONS_IN_FLIGHT, storeOne),
     runWithConcurrency(
       rest.filter((file) => web?.wants(file.sha256) ?? false),
       CONVERSIONS_IN_FLIGHT,
@@ -176,12 +228,20 @@ async function storeAndConvert(
       storeOne,
     ),
   ]);
+  return bundles;
 }
+
+/** A bundle the preparation stored while it read the files. */
+type StoredBundle = Omit<PreparedBundle, 'id'>;
+
+/** What names a bundle's files, in their order. */
+const bundleKey = (files: readonly { sha256: string }[]) => files.map((file) => file.sha256).join(',');
 
 /**
  * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
- * after another, under its own SHA-256 like any blob. `onBundle` is called before each bundle is made. A file comes
- * from `cache` when it is there, and from the artifacts bucket otherwise, through `r2`.
+ * after another, under its own SHA-256 like any blob. `onBundle` is called before each bundle is made. A bundle of the
+ * same files as one in `stored` is that one; otherwise a file comes from `cache` when it is there, and from the
+ * artifacts bucket otherwise, through `r2`.
  */
 async function storeBundles(
   runner: JobRunner,
@@ -189,6 +249,7 @@ async function storeBundles(
   assets: readonly { sha256: string; size: number }[],
   input: {
     cache: ReadonlyMap<string, Uint8Array>;
+    stored: ReadonlyMap<string, StoredBundle>;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     onBundle: () => Promise<void>;
   },
@@ -199,6 +260,11 @@ async function storeBundles(
   const bundles: PreparedBundle[] = [];
   for (const files of planBundles(assets)) {
     await input.onBundle();
+    const made = input.stored.get(bundleKey(files));
+    if (made !== undefined) {
+      bundles.push({ id: bundleId(bundles.length), ...made });
+      continue;
+    }
     const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
     const offsets = new Map<string, number>();
     let offset = 0;
@@ -338,7 +404,18 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       // Awaited below; a failure of the other files first must not leave it unhandled.
       videoRun.catch(() => undefined);
     };
-    await storeAndConvert(runner, job, { report, web: conversions, r2, cache, progress, onVideosStored });
+    // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
+    // read.
+    const groups = planBundles(prepared.manifest.profiles[0]!.assets.flatMap((a) => a.blob ?? []));
+    const stored = await storeAndConvert(runner, job, {
+      report,
+      web: conversions,
+      r2,
+      cache,
+      progress,
+      groups,
+      onVideosStored,
+    });
     storing = false;
     const web = await conversions?.finish();
     const webVideos = await videoRun;
@@ -356,7 +433,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     for (const [index, plan] of plans.entries()) {
       bundledPlans.push({
         ...plan,
-        bundles: await storeBundles(runner, job, standalone[index]!, { cache, r2, onBundle }),
+        bundles: await storeBundles(runner, job, standalone[index]!, { cache, stored, r2, onBundle }),
       });
     }
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
