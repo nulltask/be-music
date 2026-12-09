@@ -102,6 +102,26 @@ describe('parseEmbedTrack', () => {
     expect(parseEmbedTrack(`${PAGE}?release=`)).toBeUndefined();
   });
 
+  it('reads a Registry catalog from ?catalog=, or a Compilation by its ID from ?compilation=', () => {
+    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
+    expect(parseEmbedTrack(`${PAGE}?compilation=${id.toUpperCase()}`, 'https://registry.preview.be-music.app')).toEqual(
+      {
+        kind: 'catalog',
+        catalogURL: `https://registry.preview.be-music.app/v1/catalogs/compilation/${id}`,
+        mode: 'preview',
+      },
+    );
+    const catalog = 'https://registry.be-music.app/preview/compilations/token/catalog.json';
+    expect(parseEmbedTrack(`${PAGE}?catalog=${encodeURIComponent(catalog)}&compilation=${id}&mode=play`)).toEqual({
+      kind: 'catalog',
+      catalogURL: catalog,
+      mode: 'play',
+    });
+    expect(parseEmbedTrack(`${PAGE}?release=${id}&compilation=${id}`)?.kind).toBe('release');
+    expect(parseEmbedTrack(`${PAGE}?compilation=not-an-id`)).toBeUndefined();
+    expect(parseEmbedTrack(`${PAGE}?catalog=http://example.com/catalog.json`)).toBeUndefined();
+  });
+
   it('refuses a missing track and URLs the embed cannot fetch', () => {
     expect(parseEmbedTrack(PAGE)).toBeUndefined();
     expect(parseEmbedTrack(`${PAGE}?track=javascript:alert(1)`)).toBeUndefined();
