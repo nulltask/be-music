@@ -1,0 +1,68 @@
+import { computeChartFingerprint } from '@be-music/chart-model';
+import { parseBMSBytes } from '@be-music/chart-parser/core';
+import { md5HexOfBytes } from '@be-music/player-browser/collection';
+import type { BMSPackageManifestV0, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
+import { expect, test, vi } from 'vite-plus/test';
+import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { registryReleaseFolder } from './registry-releases.ts';
+
+const issuer = 'https://registry.example';
+const bytes = new TextEncoder().encode('#TITLE One\n#WAV01 kick.wav\n#00111:01');
+const summary: CatalogChart = {
+  chartId: '018bcfe5-6800-7000-8000-000000000006',
+  format: 'bms',
+  title: 'One',
+  sourcePath: 'song/a.bms',
+  sha256: sha256HexOfBytes(bytes),
+  md5: md5HexOfBytes(bytes),
+  chartFingerprint: computeChartFingerprint(parseBMSBytes(bytes), { chartPath: 'song/a.bms' }),
+  mode: '7',
+  requiredCapabilities: ['bms'],
+};
+const entry: CatalogEntry = {
+  releaseId: '018bcfe5-6800-7000-8000-000000000001',
+  distributionId: '018bcfe5-6800-7000-8000-000000000002',
+  trackId: '018bcfe5-6800-7000-8000-000000000003',
+  publisher: { id: '018bcfe5-6800-7000-8000-000000000004', name: 'Artist', kind: 'artist' },
+  title: 'One',
+  artist: 'Artist',
+  manifestURL: `${issuer}/release/manifest`,
+  manifestDigest: 'a'.repeat(64),
+  charts: [summary],
+};
+
+test('lists chart summaries without downloading and loads only the activated chart once', async () => {
+  const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+  const file = new File([bytes], 'a.bms');
+  Object.defineProperty(file, 'webkitRelativePath', { value: `${folder}/${summary.sourcePath}` });
+  const read = vi.fn(async () => ({
+    manifest: { charts: [summary] } as BMSPackageManifestV0,
+    manifestDigest: entry.manifestDigest,
+    folder,
+    files: [file],
+    profileId: 'web',
+    chartFingerprints: new Map<string, string>(),
+    skipped: [],
+    warnings: [],
+  }));
+  const store = new RegistryCatalogCharts(read);
+  expect(store.replace([{ issuer, entry }])).toBe(true);
+  const chart = store.charts[0]!;
+  expect(chart.title).toBe('One');
+  expect(store.needsLoading(chart)).toBe(true);
+  expect(read).not.toHaveBeenCalled();
+
+  await Promise.all([store.load(chart), store.load(chart)]);
+  expect(read).toHaveBeenCalledExactlyOnceWith(entry.manifestURL, {
+    chartIds: [summary.chartId],
+    expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
+  });
+  expect(store.withCollection({ charts: [], sources: [], errors: [] }).sources[0]?.id).toBe(chart.sourceId);
+  expect(store.needsLoading(chart)).toBe(false);
+  expect(store.charts[0]?.chart.events).toHaveLength(1);
+
+  store.replace([]);
+  expect(store.charts).toEqual([]);
+  await expect(store.load(chart)).rejects.toThrow('no longer listed');
+});

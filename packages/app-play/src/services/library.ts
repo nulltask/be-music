@@ -69,6 +69,7 @@ import {
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import type { Fetch } from './bemuse-fetch.ts';
 import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
@@ -81,10 +82,12 @@ import {
 } from './bemuse-servers.ts';
 import {
   readRegistryReleaseFiles,
+  registryReleaseFolder,
   releaseFingerprintMismatches,
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
-import { fetchSubscriptions, libraryReleases, readCatalog } from './registry-library.ts';
+import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { fetchSubscriptions, readCatalog, type LibrarySubscription } from './registry-library.ts';
 import {
   REGISTRY_FOLDER_LABELS,
   registryFolder,
@@ -197,6 +200,10 @@ export class LibraryService {
   private readonly displayedBemuseIndexes = new Map<string, BemuseLibraryIndex>();
   /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
   private readonly registryLibraryReleases = new Set<string>();
+  private readonly catalogCharts = new RegistryCatalogCharts();
+  private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
+  private registrySubscriptions: LibrarySubscription[] = [];
+  private readonly registryCatalogs = new Map<string, Awaited<ReturnType<typeof readCatalog>>>();
   /** The library folder (`registryReleaseFolder`, without its prefix) of each Registry release loaded, by release ID. */
   private readonly registryReleaseFolders = new Map<string, string>();
   /** The route of each release loaded by its own link (`?release=`, an external manifest), by release ID. */
@@ -1016,6 +1023,21 @@ export class LibraryService {
     }
   }
 
+  public needsRegistryChart(chart: LibraryChart): boolean {
+    return this.catalogCharts.needsLoading(chart);
+  }
+
+  public async loadRegistryChart(chart: LibraryChart): Promise<boolean> {
+    try {
+      await this.catalogCharts.load(chart);
+      this.collection = this.catalogCharts.withCollection(this.collection);
+      return true;
+    } catch (error) {
+      this.setStatus(`Could not load ${chart.title}. ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
   public refreshRegistryLibrary(): Promise<void> {
     return this.runBackgroundRefresh(async (signal) => {
@@ -1032,52 +1054,86 @@ export class LibraryService {
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
     const catalogs: {
       name: string;
+      issuer: string;
       source: RouteSource;
       entries: Awaited<ReturnType<typeof readCatalog>>['entries'];
     }[] = [];
     const subscriptions = await fetchSubscriptions();
-    for (const subscription of subscriptions.ok ? subscriptions.value : []) {
-      try {
-        const catalog = await readCatalog(subscription.catalogURL, fetch, signal);
-        const name = subscription.name ?? catalog.target.name;
-        catalogs.push({ name, source: { type: subscription.type, name }, entries: catalog.entries });
-      } catch (error) {
-        signal.throwIfAborted();
-        dropLog.warn(`Library: ${subscription.type} ${subscription.id} could not be read`, error);
-      }
-    }
+    if (subscriptions.ok) this.registrySubscriptions = subscriptions.value;
+    else if (subscriptions.failure !== 'unavailable') this.registrySubscriptions = [];
     const external = readStoredExternalSources();
     const externalFetch = limitedFetch((url, init) => fetch(url, init));
-    for (const source of external.filter((item) => item.kind === 'catalog')) {
+    const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
+      let catalog = this.registryCatalogs.get(url);
       try {
-        const catalog = await readCatalog(source.url, externalFetch, signal);
-        catalogs.push({ name: catalog.target.name, source: catalog.target, entries: catalog.entries });
+        catalog = await readCatalog(url, doFetch, signal);
+        this.registryCatalogs.set(url, catalog);
       } catch (error) {
         signal.throwIfAborted();
-        dropLog.warn(`Library: ${source.url} could not be read`, error);
+        dropLog.warn(`Library: ${url} could not be read`, error);
+        if (error instanceof Error && /HTTP (404|410)$/u.test(error.message)) {
+          this.registryCatalogs.delete(url);
+          catalog = undefined;
+        }
       }
+      if (catalog === undefined) return;
+      const name = subscription?.name ?? catalog.target.name;
+      catalogs.push({
+        name,
+        issuer: catalog.issuer,
+        source: { type: catalog.target.type, name },
+        entries: catalog.entries,
+      });
+    };
+    for (const subscription of this.registrySubscriptions) {
+      await visit(subscription.catalogURL, fetch, subscription);
     }
+    for (const source of external.filter((item) => item.kind === 'catalog')) await visit(source.url, externalFetch);
+
+    const remote = catalogs.flatMap(({ issuer, entries }) => entries.map((entry) => ({ issuer, entry })));
+    const files: BrowserDroppedFile[] = [];
     const routes = new Map<string, RegistryRoute[]>();
-    for (const catalog of catalogs) {
-      for (const entry of catalog.entries) {
-        routes.set(entry.releaseId, [...(routes.get(entry.releaseId) ?? []), routeOf(catalog.source, entry)]);
+    for (const { issuer, source, entries } of catalogs) {
+      for (const entry of entries) {
+        const releaseKey = `${issuer}:${entry.releaseId}`;
+        if (entry.charts !== undefined) {
+          const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+          this.registryReleaseFolders.set(releaseKey, folder.slice(folder.indexOf('/') + 1));
+        } else if (!this.registryLibraryReleases.has(releaseKey)) {
+          try {
+            const release = await readRegistryReleaseFiles(entry.manifestURL, {
+              signal,
+              expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
+            });
+            files.push(...release.files);
+            this.registryLibraryReleases.add(releaseKey);
+            this.registryReleaseFolders.set(releaseKey, release.folder.slice(release.folder.indexOf('/') + 1));
+            this.legacyRegistryChartPaths.set(
+              releaseKey,
+              new Map(release.manifest.charts.map(({ chartId, sourcePath }) => [chartId, sourcePath])),
+            );
+          } catch (error) {
+            signal.throwIfAborted();
+            dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
+          }
+        }
+        const paths =
+          entry.charts?.map(({ sourcePath }) => sourcePath) ??
+          entry.chartIds?.flatMap((id) => this.legacyRegistryChartPaths.get(releaseKey)?.get(id) ?? []);
+        routes.set(releaseKey, [
+          ...(routes.get(releaseKey) ?? []),
+          {
+            ...routeOf(source, entry),
+            ...(entry.charts === undefined ? {} : { scope: `${releaseKey}:${entry.manifestDigest}` }),
+            paths,
+            position: entry.position,
+          },
+        ]);
       }
     }
     this.subscribedRoutes = routes;
-    const files: BrowserDroppedFile[] = [];
-    for (const { entry, via } of libraryReleases(catalogs)) {
-      if (this.registryLibraryReleases.has(entry.releaseId)) continue;
-      try {
-        const release = await readRegistryReleaseFiles(entry.manifestURL, { signal });
-        files.push(...release.files);
-        this.registryLibraryReleases.add(entry.releaseId);
-        this.registryReleaseFolders.set(entry.releaseId, release.folder.slice(release.folder.indexOf('/') + 1));
-        dropLog.info(`Library: ${entry.title} (${via.join(', ')})`);
-      } catch (error) {
-        signal.throwIfAborted();
-        dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
-      }
-    }
+    const changed = this.catalogCharts.replace(remote);
+    this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
       if (this.registryLibraryReleases.has(source.url)) continue;
       try {
@@ -1094,7 +1150,7 @@ export class LibraryService {
     const relisted = this.composeRegistryRoutes();
     if (files.length === 0) {
       // A subscription added or removed moves releases already loaded between the Registry's folders.
-      if (!relisted) return false;
+      if (!relisted && !changed) return false;
       await this.changeCollection(() => this.refreshCourseFolders(signal));
       return true;
     }
@@ -1120,7 +1176,7 @@ export class LibraryService {
       const folder = this.registryReleaseFolders.get(releaseId);
       if (folder === undefined) return;
       const listed = byFolder.get(folder) ?? [];
-      if (!listed.some(({ group, name }) => group === route.group && name === route.name)) listed.push(route);
+      listed.push(route);
       byFolder.set(folder, listed);
     };
     for (const [releaseId, routes] of this.subscribedRoutes) for (const route of routes) add(releaseId, route);
@@ -1364,7 +1420,7 @@ export class LibraryService {
     signal?.throwIfAborted();
     for (const [index, load] of loads.entries()) load.sourceIds = sourceIds[index]!;
     this.collectionStore = store;
-    this.collection = { ...this.collection, ...store.collection };
+    this.collection = this.catalogCharts.withCollection({ ...this.collection, ...store.collection });
     this.applyChartSettings();
     // The player's own courses are listed again too, with any course files'.
     await this.refreshCourseFolders(signal);
@@ -1402,7 +1458,7 @@ export class LibraryService {
       ...(origin.chartKeys !== undefined ? { chartKeys: origin.chartKeys } : {}),
       ...(replacing === undefined ? {} : { replaceSourceIds: replacing.sourceIds }),
     });
-    this.collection = { ...this.collection, ...next };
+    this.collection = this.catalogCharts.withCollection({ ...this.collection, ...next });
     const sourceIds = next.sources
       .filter(({ id }) => !before.has(id) || replacing?.sourceIds.includes(id))
       .map(({ id }) => id);

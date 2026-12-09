@@ -136,7 +136,7 @@ export async function readCatalog(
   catalogURL: string,
   doFetch: Fetch = fetch,
   signal?: AbortSignal,
-): Promise<{ target: BMSLibraryCatalogV0['target']; revision: number; entries: CatalogEntry[] }> {
+): Promise<{ issuer: string; target: BMSLibraryCatalogV0['target']; revision: number; entries: CatalogEntry[] }> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const entries: CatalogEntry[] = [];
     let url: string | undefined = catalogURL;
@@ -149,12 +149,28 @@ export async function readCatalog(
         restarted = true;
         break;
       }
+      if (
+        first !== undefined &&
+        (first.issuer !== result.issuer ||
+          first.revision !== result.revision ||
+          first.target.type !== result.target.type ||
+          first.target.id !== result.target.id ||
+          first.editionId !== result.editionId)
+      )
+        throw new Error(`catalog ${catalogURL}: inconsistent snapshot pages`);
       first ??= result;
-      entries.push(...result.entries);
-      url =
-        result.nextCursor === undefined ? undefined : `${catalogURL}?cursor=${encodeURIComponent(result.nextCursor)}`;
+      entries.push(
+        ...result.entries.map((entry) => ({
+          ...entry,
+          manifestURL: new URL(entry.manifestURL, url).href,
+        })),
+      );
+      const next: URL = new URL(catalogURL);
+      if (result.nextCursor !== undefined) next.searchParams.set('cursor', result.nextCursor);
+      url = result.nextCursor === undefined ? undefined : next.href;
     }
-    if (!restarted && first !== undefined) return { target: first.target, revision: first.revision, entries };
+    if (!restarted && first !== undefined)
+      return { issuer: first.issuer, target: first.target, revision: first.revision, entries };
   }
   throw new Error(`catalog ${catalogURL}: changed while it was read`);
 }

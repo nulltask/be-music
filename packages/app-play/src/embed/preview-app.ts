@@ -54,7 +54,8 @@ import {
 } from './track-url.ts';
 import { readRegistryReleaseFiles } from '../services/registry-releases.ts';
 import { readCatalog } from '../services/registry-library.ts';
-import { orderChartsByFolder, readCatalogReleases } from './catalog-releases.ts';
+import { RegistryCatalogCharts } from '../services/registry-catalog-charts.ts';
+import { catalogReleaseEntries, orderChartsByFolder, readCatalogReleases } from './catalog-releases.ts';
 import { readDeviceSignals, resolveDeviceProfile } from '../device-profile.ts';
 import { describeDownload, readDownloadSize } from './download-size.ts';
 
@@ -88,6 +89,7 @@ export class PreviewApp {
   /** AUTO (`'preview'`), or the viewer's own play (`'play'`): `?mode=` at first, then the AUTO checkbox. */
   private mode: EmbedMode = 'preview';
   private collection: BrowserChartCollection | undefined;
+  private readonly registryCharts = new RegistryCatalogCharts();
   /** The list's heading: the archive's file name, the release's track title, or the catalog's name. */
   private trackName = '';
   /** A catalog's release folders in its order, which the list follows; `undefined` for one track. */
@@ -142,9 +144,10 @@ export class PreviewApp {
             ? await this.readRelease(track)
             : await this.readCatalogReleases(track, progress);
       progress.reading(0, 0);
-      this.collection = await new BrowserChartCollectionStore().loadFromFiles(files, {
+      const collection = await new BrowserChartCollectionStore().loadFromFiles(files, {
         onProgress: ({ current, total }) => progress.reading(current, total),
       });
+      this.collection = this.registryCharts.withCollection(collection);
     } catch (error) {
       this.showMessage(playerText().embed.loadFailed(error instanceof Error ? error.message : String(error)));
       return;
@@ -166,7 +169,16 @@ export class PreviewApp {
     const named = track.chart === undefined ? undefined : findEmbedChart(this.charts, track.chart);
     this.single = named ?? (this.charts.length === 1 ? this.charts[0] : undefined);
     if (this.single !== undefined) {
-      await this.prepare(this.single, 'play');
+      const chart = this.single;
+      if (this.registryCharts.needsLoading(chart)) {
+        const start = document.createElement('be-music-preview-start');
+        Object.assign(start, { mode: 'play', autoPlay: this.mode === 'preview', caption: chart.title });
+        start.addEventListener('play-request', () => void this.tryPlay(() => this.play(chart)), { once: true });
+        start.addEventListener('auto-play-change', (event) => {
+          this.mode = embedModeOfAutoPlay((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay);
+        });
+        this.showOverlay(start);
+      } else await this.prepare(chart, 'play');
     } else if (this.charts.length === 0) {
       this.showMessage(playerText().embed.noChart);
     } else {
@@ -196,10 +208,24 @@ export class PreviewApp {
    * catalog's order under the catalog's name. A release that cannot be read is left out.
    */
   private async readCatalogReleases(track: EmbedCatalog, progress: LoadingProgress): Promise<BrowserDroppedFile[]> {
+    const snapshot = await readCatalog(track.catalogURL);
+    const entries = catalogReleaseEntries(snapshot.entries);
+    if (track.course === undefined && entries.every((entry) => entry.charts !== undefined)) {
+      this.registryCharts.replace(entries.map((entry) => ({ entry, issuer: snapshot.issuer })));
+      this.trackName = snapshot.target.name;
+      return [];
+    }
     const catalog = await readCatalogReleases(track.catalogURL, {
-      readCatalog: (url) => readCatalog(url),
-      readRelease: async (url) => {
-        const release = await readRegistryReleaseFiles(url);
+      readCatalog: async () => snapshot,
+      readRelease: async (url, entry) => {
+        const release = await readRegistryReleaseFiles(url, {
+          chartIds: entry.chartIds,
+          expectedRelease: {
+            issuer: snapshot.issuer,
+            releaseId: entry.releaseId,
+            manifestDigest: entry.manifestDigest,
+          },
+        });
         for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
         return release;
       },
@@ -311,6 +337,10 @@ export class PreviewApp {
     button: 'play' | 'replay' | undefined,
     overrides: PrepareOverrides = {},
   ): Promise<void> {
+    if (this.collection !== undefined && this.registryCharts.needsLoading(chart)) {
+      await this.registryCharts.load(chart);
+      this.collection = this.registryCharts.withCollection(this.collection);
+    }
     await this.closeScene();
     const scene = createPlayScene(
       {
