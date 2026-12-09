@@ -2,8 +2,9 @@ import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { CourseDraftView, CourseView } from '../courses/courses.ts';
 import { stageLines, trophyLines } from '../courses/form.ts';
-import type { MyPublishers } from '../publishers/teams.ts';
+import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
@@ -31,11 +32,10 @@ const options = <T extends string>(values: readonly T[], labels: Record<T, strin
 /** The Account's Courses and a form to start one (docs/registry-spec.md section 3.7). */
 export function coursesBody(
   locale: Locale,
-  input: { publishers: MyPublishers; courses: CourseView[] },
+  input: { context: PublisherContext | undefined; courses: CourseView[] },
 ): TemplateResult {
   const t = courseText(locale);
   const shared = compilationText(locale);
-  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.courses}</h2>
       <p class="text-muted-foreground text-sm">${t.coursesLead}</p>
@@ -44,12 +44,7 @@ export function coursesBody(
       'new-course',
       t.newCourse,
       html`<form class="flex flex-wrap items-end gap-2" method="post" action="/courses">
-        <label class="grid gap-1 text-sm"
-          >${shared.owner}
-          <select class="select" name="ownerPublisherId" required>
-            ${owners.map((publisher) => html`<option value=${publisher.id}>${publisher.displayName}</option>`)}
-          </select></label
-        >
+        ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
         <label class="grid gap-1 text-sm"
           >${shared.slug}
           <input

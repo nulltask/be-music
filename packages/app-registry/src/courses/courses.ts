@@ -402,16 +402,20 @@ export async function yankCourse(c: AppContext, actor: Actor, courseId: string):
   return courseView((await loadCourseRow(c, courseId))!);
 }
 
-/** The Courses of the Publishers the actor belongs to, newest first, for the author pages. */
-export async function listMyCourses(c: AppContext, actor: Actor): Promise<CourseView[]> {
+/**
+ * The Courses of the Publishers the actor belongs to, newest first, for the author pages; only those of `publisherId`
+ * when given.
+ */
+export async function listMyCourses(c: AppContext, actor: Actor, publisherId?: string): Promise<CourseView[]> {
   const rows = await c.env.DB.prepare(
     `${COURSE_SELECT} where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
        or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
+       and (?2 is null or c.owner_publisher_id = ?2)
      order by c.updated_at desc limit 200`,
   )
-    .bind(actor.sub)
+    .bind(actor.sub, publisherId ?? null)
     .all<CourseRow>();
   return rows.results.map(courseView);
 }

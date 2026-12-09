@@ -610,16 +610,20 @@ export async function loadServedTable(c: AppContext, slug: string) {
   return { table: tableView(c, row), headerKey: row.header_key!, dataKey: row.data_key!, digest: row.digest! };
 }
 
-/** The Account's tables (the Publishers it may author for), newest first, for the author pages. */
-export async function listMyTables(c: AppContext, actor: Actor): Promise<TableView[]> {
+/**
+ * The Account's tables (the Publishers it may author for), newest first, for the author pages; only those of
+ * `publisherId` when given.
+ */
+export async function listMyTables(c: AppContext, actor: Actor, publisherId?: string): Promise<TableView[]> {
   const rows = await c.env.DB.prepare(
     `${TABLE_SELECT} where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = t.owner_publisher_id and a.account_sub = ?1)
        or exists (select 1 from team_members m where m.team_id = t.owner_publisher_id
          and m.account_sub = ?1))
+       and (?2 is null or t.owner_publisher_id = ?2)
      order by t.updated_at desc limit 200`,
   )
-    .bind(actor.sub)
+    .bind(actor.sub, publisherId ?? null)
     .all<TableRow>();
   return rows.results.map((row) => tableView(c, row));
 }

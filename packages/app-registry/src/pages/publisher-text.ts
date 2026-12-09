@@ -4,6 +4,11 @@ import type { TeamRole } from '../db/schema.ts';
 /** The profile and Team pages' text (docs/registry-spec.md section 3.4). */
 const TEXT = {
   en: {
+    context: {
+      label: 'Acting as',
+      switch: 'Switch who you act as',
+      kinds: { artist: 'Artist', team: 'Team' },
+    },
     settings: 'Profile and Teams',
     settingsLead: 'Your Artist is who you publish as. A Team is a name several members publish under.',
     profile: 'Your Artist profile',
@@ -51,6 +56,11 @@ const TEXT = {
     back: 'Profile and Teams',
   },
   ja: {
+    context: {
+      label: '名義',
+      switch: '名義を切り替える',
+      kinds: { artist: 'Artist', team: 'Team' },
+    },
     settings: 'プロフィールと Team',
     settingsLead:
       'Artist は、あなた自身として公開するときの名義です。Team は、複数のメンバーで公開するときの名義です。',

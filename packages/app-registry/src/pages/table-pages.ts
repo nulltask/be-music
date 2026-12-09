@@ -1,9 +1,10 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import type { MyPublishers } from '../publishers/teams.ts';
+import type { PublisherContext } from '../publishers/context.ts';
 import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
+import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
@@ -23,10 +24,12 @@ const visibilityOptions = (locale: Locale, selected: string) =>
   );
 
 /** The Account's difficulty tables and a form to start one (docs/registry-spec.md section 3.7). */
-export function tablesBody(locale: Locale, input: { publishers: MyPublishers; tables: TableView[] }): TemplateResult {
+export function tablesBody(
+  locale: Locale,
+  input: { context: PublisherContext | undefined; tables: TableView[] },
+): TemplateResult {
   const t = tableText(locale);
   const shared = compilationText(locale);
-  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h2>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
@@ -35,12 +38,7 @@ export function tablesBody(locale: Locale, input: { publishers: MyPublishers; ta
       'new-table',
       t.newTable,
       html`<form class="flex flex-wrap items-end gap-2" method="post" action="/tables">
-        <label class="grid gap-1 text-sm"
-          >${shared.owner}
-          <select class="select" name="ownerPublisherId" required>
-            ${owners.map((publisher) => html`<option value=${publisher.id}>${publisher.displayName}</option>`)}
-          </select></label
-        >
+        ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
         <label class="grid gap-1 text-sm"
           >${shared.slug}
           <input
