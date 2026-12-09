@@ -50,6 +50,12 @@ export {
 export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-advance.ts';
 export { hasPressCandidate, resolveAnyKeyPressChannels } from './judge-core-press.ts';
 
+function countUnjudged(notes: readonly { judged?: boolean }[]): number {
+  let count = 0;
+  for (const note of notes) if (note.judged !== true) count += 1;
+  return count;
+}
+
 /** Builds the initial judge state of a play. */
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
   const scorableNoteSecondsByChannel = new Map<string, number[]>();
@@ -88,9 +94,10 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     landminePhases: new Map(),
     hcnPassing: new Map(),
     invisibleExpireCursor: 0,
-    remainingScorableNotes: config.scorableNotes.length,
-    remainingLandmineNotes: config.landmineNotes.length,
-    remainingInvisibleNotes: config.invisibleNotes.length,
+    // The notes not judged yet: all of them, but for a core that takes the lanes over partway (`PlayJudge.setAutoPlay`).
+    remainingScorableNotes: countUnjudged(config.scorableNotes),
+    remainingLandmineNotes: countUnjudged(config.landmineNotes),
+    remainingInvisibleNotes: countUnjudged(config.invisibleNotes),
     ...(config.ruleset.laneSound === 'plugout' ? { plugoutLaneSounds: createPlugoutLaneSoundState() } : {}),
   };
   const from = config.practiceFromSeconds;

@@ -79,6 +79,8 @@ The UI gets a `seek` command, the long notes held across the target again and a 
 A play that seeks records no replay.
 AUTO play, manual play and replays all seek: manual play starts its judge state again at the target, and a replay rebuilds it by running the recorded inputs up to the target.
 
+A host hands the lanes of a manual play to AUTO, or back to the player, with the `{ kind: 'auto-play', enabled }` input command ([ADR 0049](./adr/0049-auto-takeover-of-a-manual-play.md)). It is not a seek: the audio, the clock, the score, the gauge and the combo go on, AUTO plays the notes still unjudged and finishes the long notes in flight, and the player gets the notes after the hand-back. During the lead-in it sets who starts the chart. Such a play records no replay; a replay, an AUTO play and a two-player play ignore the command.
+
 ### `highSpeed`
 
 `highSpeed` is a display parameter that primarily changes the visible range and scrolling density of the TUI.
