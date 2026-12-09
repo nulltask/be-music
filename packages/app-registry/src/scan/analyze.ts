@@ -1,7 +1,10 @@
 import {
   collectBmsWAVPlaybackModifiers,
   computeChartFingerprint,
+  countScoredNotes,
+  createBPMTimeline,
   getPlayModeLayouts,
+  resolveChart,
   resolveBmsWAVResources,
   resolveChartAssetKey,
   resolveChartAudioKey,
@@ -67,6 +70,11 @@ export interface ScanChart {
   artist?: string;
   genre?: string;
   bpm: number;
+  /**
+   * What a chart list shows beside the title: the slowest and fastest tempo, the notes the engine scores, and when
+   * the last note ends. Absent in a report made before the scan measured them, or for a chart it could not resolve.
+   */
+  stats?: ChartStats;
   features: string[];
   requiredCapabilities: string[];
   /** The files the chart's sounds and images resolved to, in the order first referenced. */
@@ -77,6 +85,35 @@ export interface ScanChart {
   missingImages: string[];
   /** Whether every sound resolved. */
   resolutionComplete: boolean;
+}
+
+export interface ChartStats {
+  bpmMin: number;
+  bpmMax: number;
+  notes: number;
+  durationSeconds: number;
+}
+
+/**
+ * A chart's tempo range, scored notes and length, from its unconditional content as a song list sees it. `undefined`
+ * when the chart cannot be resolved: the scan still reports the chart, without these.
+ */
+export function chartStatsOf(chart: BeMusicJSON, path: string): ChartStats | undefined {
+  try {
+    const resolved = resolveChart(chart, { chartPath: path });
+    const tempos = createBPMTimeline(chart, resolved.timing)
+      .map((point) => Math.abs(point.bpm))
+      .filter((bpm) => Number.isFinite(bpm) && bpm > 0);
+    if (tempos.length === 0) tempos.push(chart.metadata.bpm);
+    return {
+      bpmMin: Math.min(...tempos),
+      bpmMax: Math.max(...tempos),
+      notes: countScoredNotes(chart, { chartPath: path }).notes,
+      durationSeconds: Math.max(0, resolved.lastNoteSeconds),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 export interface ScanReport {
@@ -244,6 +281,7 @@ function analyzeChart(
   const mode = chartModeOf(chart, file.path);
   const { features, capabilities } = chartFeatures(chart, mode);
   const assets = resolveChartAssets(chart, file.path, lookup);
+  const stats = chartStatsOf(chart, file.path);
   const title = chart.metadata.title?.trim() ?? '';
   if (title === '') {
     issues.push({ severity: 'warning', code: 'missing-title', path: file.path, message: 'The chart has no title.' });
@@ -277,6 +315,7 @@ function analyzeChart(
     ...(chart.metadata.artist ? { artist: chart.metadata.artist } : {}),
     ...(chart.metadata.genre ? { genre: chart.metadata.genre } : {}),
     bpm: chart.metadata.bpm,
+    ...(stats === undefined ? {} : { stats }),
     features,
     requiredCapabilities: capabilities,
     ...assets,

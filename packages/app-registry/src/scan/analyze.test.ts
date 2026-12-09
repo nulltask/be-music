@@ -11,6 +11,7 @@ import {
   MAX_CHART_BYTES,
   MAX_CHARTS,
   MAX_SCAN_CHART_BYTES,
+  chartStatsOf,
 } from './analyze.ts';
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -36,6 +37,25 @@ const SEVEN_KEY = [
   '#00104:01',
   '#00118:01',
 ].join('\n');
+
+describe('chartStatsOf', () => {
+  test('measures the tempo range, the scored notes and when the last note ends', () => {
+    const chart = parseBMSBytes(
+      encode(['#BPM 150', '#BPM01 300', '#WAV01 a.wav', '#00111:01010100', '#00108:0001'].join('\n')),
+    );
+    const stats = chartStatsOf(chart, 'a.bms')!;
+    expect(stats.bpmMin).toBe(150);
+    expect(stats.bpmMax).toBe(300);
+    expect(stats.notes).toBe(3);
+    // Measure 1 starts after 1.6 s at 150 BPM; its third note is half a measure in.
+    expect(stats.durationSeconds).toBeCloseTo(2.4, 6);
+  });
+
+  test('reports a chart of one tempo with that tempo at both ends', () => {
+    const stats = chartStatsOf(parseBMSBytes(encode(SEVEN_KEY)), 'song/7key.bme')!;
+    expect([stats.bpmMin, stats.bpmMax, stats.notes]).toEqual([150, 150, 4]);
+  });
+});
 
 describe('analyzeDraftFiles', () => {
   test('identifies charts as the player does and resolves their assets with its rules', () => {
@@ -64,6 +84,7 @@ describe('analyzeDraftFiles', () => {
         title: 'Example',
         artist: 'Someone',
         bpm: 150,
+        stats: { bpmMin: 150, bpmMax: 150, notes: expect.any(Number), durationSeconds: expect.any(Number) },
         features: ['bga'],
         requiredCapabilities: ['bms', 'event-bga'],
         assetRefs: ['song/kick.ogg', 'song/snare.wav', 'song/bga.png'],

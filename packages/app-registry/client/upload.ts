@@ -175,7 +175,25 @@ async function packageFiles(files: readonly PackageFile[]): Promise<PackageFile[
 }
 
 export function mountUpload(root: HTMLElement): void {
-  const draftId = root.dataset['draftId']!;
+  // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
+  let draftId = root.dataset['draftId'] ?? '';
+
+  /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
+  async function ensureDraft() {
+    if (draftId !== '') return;
+    const compilationId = root.dataset['compilationId'];
+    const draft = (await (
+      await postJSON('/v0/registrations', {
+        publisherId: root.dataset['publisherId'] ?? '',
+        termsVersion: root.dataset['termsVersion'] ?? '',
+        ...(compilationId === undefined ? {} : { compilationId }),
+      })
+    ).json()) as { id: string };
+    draftId = draft.id;
+    // A reload now opens the draft, where the same files resume.
+    history.replaceState(null, '', `/drafts/${draftId}`);
+  }
+
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
   let picked: PackageFile[] = [];
   let controller: AbortController | undefined;
@@ -327,6 +345,7 @@ export function mountUpload(root: HTMLElement): void {
     state.signedOut = false;
     update();
     try {
+      await ensureDraft();
       const existing = (await (await call(`/v0/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
       const steps = planUploads(
         picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
@@ -381,10 +400,14 @@ export function mountUpload(root: HTMLElement): void {
       }
       update();
     }
+    // Every file is sent: the scan and the preparation follow without another step.
+    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) await commit();
   }
 
   async function commit() {
     state.committing = true;
+    state.error = undefined;
+    state.notice = messages().startingScan;
     update();
     try {
       const draft = await call(`/v0/drafts/${draftId}`);
@@ -392,9 +415,10 @@ export function mountUpload(root: HTMLElement): void {
         method: 'POST',
         headers: { 'if-match': draft.headers.get('etag') ?? '', 'idempotency-key': crypto.randomUUID() },
       });
-      location.reload();
+      location.assign(`/drafts/${draftId}`);
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
+      state.notice = undefined;
       state.committing = false;
       update();
     }
