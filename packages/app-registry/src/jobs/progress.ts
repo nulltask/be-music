@@ -2,12 +2,12 @@ import type { ClaimedJob, JobRunner } from './runner.ts';
 
 /**
  * The stages a job reports while it runs, in the order it goes through them. A scan reads the files and analyzes
- * them; a preparation stores them, converts what the web profiles deliver, bundles the small ones and exports for
- * Bemuse. A stage with nothing to do is skipped.
+ * them; a preparation stores them, converts what the web profiles deliver, bundles the small ones, packs the originals
+ * into a ZIP and exports for Bemuse. A stage with nothing to do is skipped.
  */
 export const JOB_STAGES = {
   scan: ['read', 'analyze'],
-  prepare: ['store', 'convert', 'video', 'bundle', 'bemuse', 'manifest'],
+  prepare: ['store', 'convert', 'video', 'bundle', 'archive', 'bemuse', 'manifest'],
 } as const;
 
 export type JobStage = (typeof JOB_STAGES)['scan' | 'prepare'][number];

@@ -1,5 +1,6 @@
 import { computeManifestDigest } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
+import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
@@ -117,6 +118,40 @@ describe('publish', () => {
     expect((await registry.request(`${base}${KICK}`, { headers: { 'if-none-match': `"${KICK}"` } })).status).toBe(304);
     // A blob stored for another Release is not this one's.
     expect((await registry.request(`${base}${'0'.repeat(64)}`)).status).toBe(404);
+  });
+
+  test('serves the originals as a ZIP named after the track, linked from the track page', async () => {
+    const { release } = await published('pub-zip', { rights: { ...WEB_ONLY, originalDownload: true } });
+    const manifest = await json(await registry.request(pathOf(release.manifestURL)));
+    const archive = manifest.distributions.originalArchive;
+    expect(archive.url).toBe(`/releases/${release.id}/files/${archive.sha256}`);
+    const download = await registry.request(archive.url);
+    expect(download.status).toBe(200);
+    expect(download.headers.get('content-type')).toBe('application/zip');
+    expect(download.headers.get('content-disposition')).toBe(
+      `attachment; filename="Song.zip"; filename*=UTF-8''Song.zip`,
+    );
+    expect(Object.keys(unzipSync(new Uint8Array(await download.arrayBuffer()))).sort()).toEqual([
+      'song/a.bms',
+      'song/kick.wav',
+    ]);
+    // Any other file is read by a player, not saved.
+    expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).headers.get('content-disposition')).toBe(
+      null,
+    );
+
+    const trackPage = async (trackId: string) => {
+      const moved = await registry.request(`/tracks/${trackId}`, { redirect: 'manual' });
+      return (await registry.request(moved.headers.get('location')!)).text();
+    };
+    const page = await trackPage(manifest.trackId);
+    expect(page).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download`));
+    expect(page).toContain('data-original-archive');
+
+    const { release: closed } = await published('pub-nozip');
+    const closedManifest = await json(await registry.request(pathOf(closed.manifestURL)));
+    expect(closedManifest.distributions?.originalArchive).toBeUndefined();
+    expect(await trackPage(closedManifest.trackId)).not.toContain('data-original-archive');
   });
 
   test('keeps a private Release to its authors', async () => {
