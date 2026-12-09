@@ -8,7 +8,7 @@ import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
  * The terms the Registry asks uploaders to accept, until the operator configures `TERMS_VERSION`. A declaration made
  * under older terms is still recorded with the version it was made under; publishing asks for the current one.
  */
-export const DEFAULT_TERMS_VERSION = 'draft-1';
+export const DEFAULT_TERMS_VERSION = 'draft-2';
 
 export const termsVersionOf = (c: AppContext) => c.env.TERMS_VERSION ?? DEFAULT_TERMS_VERSION;
 
