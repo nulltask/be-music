@@ -45,7 +45,7 @@ import {
   type DraftPageInput,
 } from './draft-pages.ts';
 import { pageText } from './text.ts';
-import { pageHeaders, renderPage } from './layout.ts';
+import { pageHeaders, REGISTRATIONS_PATH, renderPage } from './layout.ts';
 import {
   authorOrSignIn,
   confirmTakeDown,
@@ -112,7 +112,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     if ('response' in author) return author.response;
     confirmTakeDown(await c.req.formData());
     await deleteDraft(c, author.actor, idParam(c));
-    return seeOther(c, '/?notice=deleted');
+    return seeOther(c, `${REGISTRATIONS_PATH}?notice=deleted`);
   });
 
   pages.post('/drafts/:id/update', async (c) => {
@@ -253,17 +253,23 @@ export function createPages() {
     }),
   );
 
-  // A visitor sees what the Registry holds and the way in; a signed-in author sees their registrations.
+  // The front page is the same for everyone: what the Registry holds, and the way in to the author pages.
   pages.get('/', async (c) => {
     const actor = await currentActor(c);
     const frame = await frameFor(c, actor);
-    if (actor === null || actor.anonymous) {
-      const { items } = await browseTracks(c, {}, LANDING_TRACKS);
-      const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
-      return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { guest: actor !== null, tracks }));
-    }
+    const { items } = await browseTracks(c, {}, LANDING_TRACKS);
+    const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
+    const viewer = actor === null ? 'visitor' : actor.anonymous ? 'guest' : 'author';
+    return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { viewer, tracks }));
+  });
+
+  // The author pages start here: the tracks the Publisher they act as registered, and the form to add one.
+  pages.get(REGISTRATIONS_PATH, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    const drafts = await listMyDrafts(c, actor, context?.current.id);
+    const drafts = await listMyDrafts(c, author.actor, context?.current.id);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
     return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { context, drafts, ...notice }));
   });
@@ -491,7 +497,7 @@ export async function problemPage(c: AppContext, problem: Problem): Promise<Resp
             </div>`
       }
       <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href="/">${t.back}</a></p>
+      <p><a href=${REGISTRATIONS_PATH}>${t.back}</a></p>
     </div>`,
     problem.status,
   );
