@@ -64,7 +64,7 @@ import { resolveBeMusicLaneKind } from '../../skin/be-music/registry.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
-import { resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
+import { canSwitchAutoPlay, resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
 import { applyPlayEvent } from './play-state.ts';
 import { resolveLaneInputTokens } from './play-cover-keys.ts';
 import { shouldSkipPlayKey } from './play-keys.ts';
@@ -89,6 +89,7 @@ export interface PlayEngineContext
       | 'judgeTimingAutoAdjust'
       | 'onJudgeTimingChange'
       | 'autoPlay'
+      | 'autoPlaySwitch'
       | 'allowSeek'
       | 'judgeAlgorithm'
       | 'customJudge'
@@ -656,7 +657,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       // Read as the engine's session starts, after the play-start gate has measured it.
       getOutputDelaySeconds: () => ctx.outputDelaySeconds,
     },
-    mode: ctx.options.autoPlay ? 'auto' : 'manual',
+    // A play that can hand its lanes to AUTO is a manual play; AUTO takes the lanes by command (below).
+    mode: ctx.options.autoPlay && !canSwitchAutoPlay(ctx) ? 'auto' : 'manual',
     ui: callbacks,
     onInputSignalsReady: (signals) => {
       ctx.sharedEngineInputSignals = signals.inputSignals;
@@ -665,6 +667,9 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       // A tempo asked for while the engine was starting.
       ctx.liveTempo.attach(signals.inputSignals);
       if (ctx.paused) signals.inputSignals.pushCommand({ kind: 'toggle-pause' });
+      // Who starts the chart of a play that can switch: read now, so a change made while the engine was starting counts.
+      if (canSwitchAutoPlay(ctx) && ctx.options.autoPlay === true)
+        signals.inputSignals.pushCommand({ kind: 'auto-play', enabled: true });
       if (ctx.engineStartRequested) signals.inputSignals.pushCommand({ kind: 'start' });
     },
     // Listen on the window (default) so the runtime sees keyboard events regardless of which DOM element
