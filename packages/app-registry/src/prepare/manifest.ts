@@ -1,7 +1,7 @@
 import {
   validateBMSPackageManifest,
   type AssetMapping,
-  type BMSPackageManifestV1,
+  type BMSPackageManifestV0,
   type Chart,
   type FileRole,
   type Profile,
@@ -11,7 +11,7 @@ import {
 import type { ScanReport } from '../scan/analyze.ts';
 
 /** The manifest version the Registry writes. */
-export const MANIFEST_SCHEMA_VERSION = '1.0.0';
+export const MANIFEST_SCHEMA_VERSION = '0.0.0';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
@@ -163,7 +163,7 @@ export function planBundles(
 export const bundleId = (index: number) => `bundle-${String(index + 1).padStart(4, '0')}`;
 
 export interface PreparedManifest {
-  manifest: BMSPackageManifestV1;
+  manifest: BMSPackageManifestV0;
   /** Charts no profile delivers, and why (section 4.4). */
   excludedCharts: { path: string; reason: 'unresolved-assets' }[];
 }
@@ -262,7 +262,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
   };
   const profiles = (input.profiles ?? [defaultProfilePlan(rights)]).map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
-  const manifest: BMSPackageManifestV1 = {
+  const manifest: BMSPackageManifestV0 = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     issuer: input.issuer,
     distributionId: input.distributionId,

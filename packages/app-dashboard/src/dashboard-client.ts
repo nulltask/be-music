@@ -41,7 +41,7 @@ if (registry !== null) {
     const origins = { registry: registryOrigin, play: playOrigin };
     fill<RegistrySummaryState>(
       registry,
-      new URL('/v1/me/summary', registryOrigin),
+      new URL('/v0/me/summary', registryOrigin),
       (status, body) => registrySummaryState(status, body, accountId),
       (state) => registrySummaryTemplate(state, locale, origins),
     );

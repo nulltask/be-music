@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { createV1API } from './api/v1.ts';
+import { createV0API } from './api/v0.ts';
 import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts';
 import type { AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
@@ -16,7 +16,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** The API and sign-in answer problems as JSON; the author pages answer them as pages. */
 const isPagePath = (path: string) =>
-  !path.startsWith('/v1/') &&
+  !path.startsWith('/v0/') &&
   !path.startsWith('/api/') &&
   !path.startsWith('/preview/') &&
   !path.startsWith('/releases/') &&
@@ -125,7 +125,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
 
   app.route('/', createDeliveryRoutes());
   app.route('/', createBemuseCatalogRoutes());
-  app.route('/v1', createV1API());
+  app.route('/v0', createV0API());
   app.route('/', createPages());
 
   return app;

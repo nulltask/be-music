@@ -2,7 +2,7 @@ import {
   computeManifestDigest,
   isHTTPSOrigin,
   validateBMSPackageManifest,
-  type BMSPackageManifestV1,
+  type BMSPackageManifestV0,
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -34,7 +34,7 @@ const registryOrigin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.u
 
 /** The URL of a Release's immutable manifest (docs/registry-spec.md section 4.6). */
 export const releaseManifestURL = (c: AppContext, distributionId: string, revision: number) =>
-  `${registryOrigin(c)}/v1/distributions/${distributionId}/releases/${revision}/manifest`;
+  `${registryOrigin(c)}/v0/distributions/${distributionId}/releases/${revision}/manifest`;
 
 export interface ReleaseView {
   id: string;
@@ -80,7 +80,7 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
 async function carriedChartIds(
   c: AppContext,
   distributionId: string,
-  charts: BMSPackageManifestV1['charts'],
+  charts: BMSPackageManifestV0['charts'],
 ): Promise<Map<string, string>> {
   const rows = await c.env.DB.prepare(
     `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
@@ -114,11 +114,11 @@ async function preparedRelease(c: AppContext, draftId: string, generation: numbe
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: (await object.json()) as BMSPackageManifestV1 };
+  return { job, prepared: (await object.json()) as BMSPackageManifestV0 };
 }
 
 /** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
-async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV1, bemusePrefix: string | null) {
+async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
   const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
   for (const [sha256, size] of sizes) {
@@ -133,7 +133,7 @@ async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV1, b
 }
 
 /** What a chart revision records beside its hashes, for search results and resolution. */
-function chartMetadata(chart: BMSPackageManifestV1['charts'][number]) {
+function chartMetadata(chart: BMSPackageManifestV0['charts'][number]) {
   const { title, subtitle, artist, mode, difficulty, level, bpm, durationMs } = chart;
   return { title, subtitle, artist, mode, difficulty, level, bpm, durationMs };
 }

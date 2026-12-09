@@ -6,7 +6,7 @@ export interface PickedFile {
   lastModified?: number;
 }
 
-/** What the Registry already holds for a path (`GET /v1/drafts/:id/uploads`). */
+/** What the Registry already holds for a path (`GET /v0/drafts/:id/uploads`). */
 export interface ExistingUpload {
   id: string;
   path: string;

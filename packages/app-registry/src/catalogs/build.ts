@@ -1,4 +1,4 @@
-import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV1, type CatalogEntry } from '@be-music/registry-schema';
+import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../compilations/rules.ts';
@@ -184,7 +184,7 @@ export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarg
 const registryBase = (env: Env) => (env.PUBLIC_ORIGIN?.startsWith('https://') ? new URL(env.PUBLIC_ORIGIN).origin : '');
 
 /** A native catalog snapshot: every entry, paged when served. */
-export interface NativeSnapshot extends Omit<BMSLibraryCatalogV1, 'nextCursor'> {
+export interface NativeSnapshot extends Omit<BMSLibraryCatalogV0, 'nextCursor'> {
   entries: CatalogEntry[];
 }
 
@@ -215,7 +215,7 @@ function nativeSnapshot(
       trackId: row.track_id,
       distributionId: row.distribution_id,
       releaseId: row.release_id,
-      manifestURL: `${base}/v1/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
+      manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
       manifestDigest: row.manifest_digest,
       title: row.title,
       artist: row.artist,

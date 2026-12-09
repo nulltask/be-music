@@ -23,7 +23,7 @@ function fakeRegistry() {
         type: 'artist',
         id,
         name: 'Ann',
-        catalogURL: `https://registry.example/v1/catalogs/artist/${id}`,
+        catalogURL: `https://registry.example/v0/catalogs/artist/${id}`,
         subscribedAt: '2026-12-07T00:00:00.000Z',
       };
       store.set(id, subscription);

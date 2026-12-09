@@ -31,7 +31,7 @@ const generationOn = (page: string) => /name="generation" value="(\d+)"/.exec(pa
 describe('Course pages', () => {
   test('create, fill, publish and show a Course, with what kept it a draft', async () => {
     const draft = await steps.readyDraft('course-page', { rights: WEB_ONLY, config: { track: { title: 'P' } } });
-    const published = await registry.request(`/v1/drafts/${draft.id}/publish`, {
+    const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
       method: 'POST',
       as: 'course-page',
       key: 'course-page-publish',
@@ -87,7 +87,7 @@ describe('Course pages', () => {
     const publicPage = await (await registry.request('/courses/page-dan')).text();
     expect(publicPage).toContain('Page Dan');
     expect(publicPage).toContain('bmcourse0:');
-    expect(publicPage).toContain(`/v1/courses/${id}/export?format=lr2crs`);
+    expect(publicPage).toContain(`/v0/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`<code data-course-id>${id}</code>`);
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
 
@@ -110,7 +110,7 @@ describe('Course pages', () => {
     const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
     const constraintsOf = async () =>
       (
-        (await (await registry.request(`/v1/courses/${id}/draft`, { as: 'course-kind' })).json()) as {
+        (await (await registry.request(`/v0/courses/${id}/draft`, { as: 'course-kind' })).json()) as {
           definition: { constraints: string[] };
         }
       ).definition.constraints;

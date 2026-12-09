@@ -45,7 +45,7 @@ export function jobProgressOf(progress: unknown): JobProgress | undefined {
 
 /**
  * A job's progress reporter: writes the stage and its counts to the job's row, which the draft page and
- * `GET /v1/jobs/:id` show. A new stage is written at once, later reports of the same stage every
+ * `GET /v0/jobs/:id` show. A new stage is written at once, later reports of the same stage every
  * `PROGRESS_WRITE_MS`. Only the attempt that still runs the job writes, so a cancelled or reclaimed run leaves the
  * row alone; a write that fails is dropped, since the job's work does not depend on it.
  */

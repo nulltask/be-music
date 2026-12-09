@@ -239,7 +239,7 @@ ${tableTSV(draft.entries)}</textarea>
                       (item) =>
                         html`<tr>
                           <td>
-                            <a href=${`/v1/tables/${table.id}/revisions/${item.revision}/data.json`}
+                            <a href=${`/v0/tables/${table.id}/revisions/${item.revision}/data.json`}
                               >${t.revision(item.revision)}</a
                             >
                           </td>
