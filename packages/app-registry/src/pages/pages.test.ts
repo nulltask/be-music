@@ -419,6 +419,19 @@ describe('author pages', () => {
     expect(tried.status).toBe(303);
     const release = new URL(tried.headers.get('location')!).searchParams.get('release')!;
     expect((await registry.request(new URL(release).pathname)).status).toBe(200);
+
+    // The page also plays the preparation in Be-Music Play's embed, through a path that hands out a fresh link.
+    const frame = `/drafts/${draft.id}/preview-embed`;
+    expect(ready).toMatch(new RegExp(`<iframe[^>]*src="${frame}"`));
+    const embedded = await registry.request(frame, { as: 'page-ivy', redirect: 'manual' });
+    expect(embedded.status).toBe(302);
+    expect(embedded.headers.get('cache-control')).toBe('private, no-store');
+    const embedURL = new URL(embedded.headers.get('location')!);
+    expect(`${embedURL.origin}${embedURL.pathname}`).toBe('https://play.be-music.app/embed/');
+    const embeddedRelease = embedURL.searchParams.get('release')!;
+    expect((await registry.request(new URL(embeddedRelease).pathname)).status).toBe(200);
+    expect((await registry.request(frame, { redirect: 'manual' })).status).toBe(404);
+    expect((await registry.request(frame, { as: 'page-stranger', redirect: 'manual' })).status).toBe(404);
   });
 
   test('serve the client script, cached for good under its hash', async () => {

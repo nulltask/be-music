@@ -82,6 +82,8 @@ export async function createPreview(c: AppContext, actor: Actor, draftId: string
   return {
     manifestURL,
     playURL: `${play}?release=${encodeURIComponent(manifestURL)}`,
+    /** Be-Music Play's embed playing the preview, for the draft page's frame. */
+    embedURL: `${play}embed/?release=${encodeURIComponent(manifestURL)}`,
     // Bemuse reads the export from this Registry directly; the preview sends CORS headers for it (section 6.4).
     ...(bemuseSongURL === undefined
       ? {}
