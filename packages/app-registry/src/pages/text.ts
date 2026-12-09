@@ -169,6 +169,16 @@ const TEXT = {
     forCompilation: 'Joins this Compilation once published:',
     saved: 'Saved.',
     stale: 'The registration changed since you opened it. Check it and try again.',
+    formError: {
+      stale: 'The registration changed since you opened it. What you entered is kept below: check it and save again.',
+      termsChanged: 'The terms of use changed. Read the current version, then declare again.',
+      locked: 'This registration cannot change in its current state.',
+      invalid: (fields: string) => `Check these fields: ${fields}.`,
+      addonSource: 'An add-on chart needs the URL where its main package is distributed.',
+      other: 'This could not be saved. What you entered is kept below.',
+      agree: 'the confirmation of the terms of use',
+    },
+    settingsWait: 'These cannot change until the scan or preparation finishes.',
     states: {
       DRAFT: 'Draft',
       UPLOADING: 'Uploading',
@@ -354,6 +364,17 @@ const TEXT = {
     forCompilation: '公開すると次の Compilation に加わります：',
     saved: '保存しました。',
     stale: 'ページを開いたあとに登録が変わりました。内容を確かめて、もう一度試してください。',
+    formError: {
+      stale:
+        'ページを開いたあとに登録が変わりました。入力した内容は下に残しています。確かめてから、もう一度保存してください。',
+      termsChanged: '利用規約が改定されました。最新の版を読んでから、もう一度宣言してください。',
+      locked: '今の状態の登録は変更できません。',
+      invalid: (fields: string) => `次の項目を確かめてください: ${fields}`,
+      addonSource: '差分譜面には、本体パッケージの配布先 URL が必要です。',
+      other: '保存できませんでした。入力した内容は下に残しています。',
+      agree: '利用規約の確認',
+    },
+    settingsWait: 'scan か準備が終わるまで変更できません。',
     states: {
       DRAFT: '下書き',
       UPLOADING: 'アップロード中',
