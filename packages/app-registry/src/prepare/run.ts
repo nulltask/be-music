@@ -15,6 +15,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { storeOriginalArchive } from './archive-run.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -60,6 +61,8 @@ export interface PrepareSummary {
     convertedBytes: number;
   };
   excludedCharts: { path: string; reason: string }[];
+  /** The ZIP of the original files, when they may be downloaded. */
+  originalArchive?: { bytes: number };
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
     charts: number;
@@ -437,7 +440,15 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       });
     }
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
-    const bundled = { ...manifestInput, profiles: bundledPlans };
+    // The originals' ZIP, from the blobs stored above (docs/registry-spec.md section 4.4).
+    const originalArchive = rights.originalDownload
+      ? await storeOriginalArchive(runner, job, { report, blobKey, progress })
+      : undefined;
+    const bundled = {
+      ...manifestInput,
+      profiles: bundledPlans,
+      ...(originalArchive === undefined ? {} : { originalArchive }),
+    };
     prepared = buildManifest(bundled);
     const bemuse: BemuseExportResult | undefined = await exportBemuse(runner, job, {
       report,
@@ -477,6 +488,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
             },
           }),
       excludedCharts: prepared.excludedCharts,
+      ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
       ...(bemuse === undefined
         ? {}
         : {

@@ -1,6 +1,7 @@
 import {
   validateBMSPackageManifest,
   type AssetMapping,
+  type BlobDescriptor,
   type BMSPackageManifestV0,
   type Chart,
   type FileRole,
@@ -79,6 +80,8 @@ export interface ManifestInput {
   chartIds: ReadonlyMap<string, string>;
   /** The Bemuse export, when one was made: its song manifest, relative to this one, and the charts it holds. */
   bemuse?: { manifestURL: string; chartIds: string[] };
+  /** The ZIP of the original files, when they may be downloaded (`distributions.originalArchive`). */
+  originalArchive?: BlobDescriptor;
   /** The profiles to write, in the order a player tries them; without any, the one `defaultProfilePlan` gives. */
   profiles?: readonly ProfilePlan[];
 }
@@ -262,6 +265,17 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
   };
   const profiles = (input.profiles ?? [defaultProfilePlan(rights)]).map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
+  const bemuse =
+    input.bemuse === undefined || input.bemuse.chartIds.length === 0
+      ? undefined
+      : { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds };
+  const distributions =
+    bemuse === undefined && input.originalArchive === undefined
+      ? undefined
+      : {
+          ...(input.originalArchive === undefined ? {} : { originalArchive: input.originalArchive }),
+          ...(bemuse === undefined ? {} : { bemuse }),
+        };
   const manifest: BMSPackageManifestV0 = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     issuer: input.issuer,
@@ -281,9 +295,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     sourceFiles,
     charts,
     profiles,
-    ...(input.bemuse === undefined || input.bemuse.chartIds.length === 0
-      ? {}
-      : { distributions: { bemuse: { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds } } }),
+    ...(distributions === undefined ? {} : { distributions }),
     ...(readme === undefined ? {} : { presentation: { readmePath: readme.path } }),
   };
   const result = validateBMSPackageManifest(manifest);

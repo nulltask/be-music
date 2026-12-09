@@ -53,12 +53,31 @@ const contentHeaders = (contentType: string, etag: string) => ({
   'accept-ranges': 'bytes',
   'cache-control': `public, max-age=${PUBLIC_MAX_AGE_SECONDS}`,
   'access-control-allow-origin': '*',
-  'access-control-expose-headers': 'accept-ranges, content-length, content-range, etag',
+  'access-control-expose-headers': 'accept-ranges, content-disposition, content-length, content-range, etag',
   'cross-origin-resource-policy': 'cross-origin',
   'x-content-type-options': 'nosniff',
   'content-security-policy': "default-src 'none'; sandbox",
   'referrer-policy': 'no-referrer',
 });
+
+/**
+ * The `Content-Disposition` that saves a file as `name`: the name in UTF-8 (RFC 6266 and 8187), and an ASCII one
+ * beside it for clients that read only that. Path separators, quotes and control characters never reach either.
+ */
+export function attachmentDisposition(name: string): string {
+  let cleaned = '';
+  for (let i = 0; i < name.length; i += 1) {
+    const code = name.charCodeAt(i);
+    cleaned += code < 0x20 || code === 0x7f || code === 0x2f || code === 0x5c || code === 0x22 ? '_' : name[i];
+  }
+  const safe = cleaned.trim() || 'download';
+  const ascii = safe.replace(/[^\x20-\x7e]/g, '_');
+  const encoded = encodeURIComponent(safe).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
 
 /**
  * Serves an R2 object as a published file: HEAD, the whole file or one byte range (206, 416), and 304 for a matching
@@ -69,12 +88,13 @@ export async function serveObject(
   key: string,
   contentType: string,
   etagOf: (object: R2Object) => string,
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response> {
   const bucket = c.env.ARTIFACTS;
   const head = await bucket?.head(key);
   if (bucket === undefined || head === null || head === undefined) throw new Problem(404, 'not-found', 'No such file.');
   const etag = etagOf(head);
-  const headers = new Headers(contentHeaders(contentType, etag));
+  const headers = new Headers({ ...contentHeaders(contentType, etag), ...extraHeaders });
   if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
   const range = parseByteRange(c.req.header('range'), head.size);
   if (range === 'unsatisfiable') {
@@ -139,13 +159,19 @@ export function createDeliveryRoutes() {
     const sha256 = c.req.param('sha256');
     if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
     await servableRelease(c, releaseId);
+    // The originals' ZIP saves under the track's title; every other file is read by a player.
     const listed = await c.env.DB.prepare(
-      'select media_type from release_blobs where release_id = ? and sha256 = ? limit 1',
+      `select b.media_type, b.role, t.title from release_blobs b
+       join releases r on r.id = b.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id
+       where b.release_id = ? and b.sha256 = ? order by b.role = 'original-archive' desc limit 1`,
     )
       .bind(releaseId, sha256)
-      .first<{ media_type: string }>();
+      .first<{ media_type: string; role: string; title: string }>();
     if (listed === null) throw new Problem(404, 'not-found', 'No such file.');
-    return serveObject(c, blobKey(sha256), listed.media_type, () => `"${sha256}"`);
+    const extra: Record<string, string> =
+      listed.role === 'original-archive' ? { 'content-disposition': attachmentDisposition(`${listed.title}.zip`) } : {};
+    return serveObject(c, blobKey(sha256), listed.media_type, () => `"${sha256}"`, extra);
   });
 
   delivery.get('/releases/:releaseId/bemuse/*', async (c) => {

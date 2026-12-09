@@ -1,7 +1,11 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
+import { attachOriginalArchive } from '../releases/archive-backfill.ts';
 import { runnerOf } from './dispatch.ts';
 import { runQueuedJob } from './handlers.ts';
+
+/** A job to run, or a published Release to give its original archive. */
+export type JobWorkflowParams = { jobId: string } | { originalArchiveOf: string };
 
 /**
  * The Workflow that runs one job (docs/registry-spec.md section 5.4): a step outlives the request that queued the
@@ -9,14 +13,21 @@ import { runQueuedJob } from './handlers.ts';
  * is never retried; a run that stops leaves the job to the Cron sweep, which starts a new instance. A preparation's
  * converted files are stored as it goes, so a new run converts only what is left.
  */
-export class JobWorkflow extends WorkflowEntrypoint<Env, { jobId: string }> {
-  override async run(event: WorkflowEvent<{ jobId: string }>, step: WorkflowStep): Promise<string> {
+export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
+  override async run(event: WorkflowEvent<JobWorkflowParams>, step: WorkflowStep): Promise<string> {
+    const { payload } = event;
+    if ('originalArchiveOf' in payload) {
+      // The backfill of a published Release's original archive (src/releases/archive-backfill.ts).
+      return step.do('attach the original archive', { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' }, () =>
+        attachOriginalArchive(this.env, payload.originalArchiveOf, Date.now()),
+      );
+    }
     return step.do('run the job', { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' }, async () => {
       const runner = runnerOf(this.env, {
         now: Date.now,
         randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
       });
-      return String(await runQueuedJob(runner, event.payload.jobId));
+      return String(await runQueuedJob(runner, payload.jobId));
     });
   }
 }
