@@ -313,6 +313,8 @@ export interface PublicPageInput {
   following: boolean;
   catalogURL: string;
   bemuseURL?: string;
+  /** A Compilation's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
+  embedURL?: string;
   entries: PublicEntry[];
 }
 
@@ -349,6 +351,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
       </p>
       <p class="text-muted-foreground text-sm">${t.followLead} ${browse.tryLead}</p>
     </div>
+    ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
     ${
       input.entries.length === 0
         ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`

@@ -1,5 +1,6 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
-// The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release), lists its charts when it has several, and plays the one
+// The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release, or every release of a
+// `?catalog=` / `?compilation=` Registry catalog), lists its charts when it has several, and plays the one
 // picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared. `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart
 // (`findEmbedChart`) plays it on its own, as a track of one chart does. A play ends back on the list, or — for a chart played on its own — on a
@@ -44,11 +45,14 @@ import {
   embedStageTapPauses,
   embedWaitsToDownload,
   type EmbedArchive,
+  type EmbedCatalog,
   type EmbedMode,
   type EmbedRelease,
   type EmbedTrack,
 } from './track-url.ts';
 import { readRegistryReleaseFiles } from '../services/registry-releases.ts';
+import { readCatalog } from '../services/registry-library.ts';
+import { orderChartsByFolder, readCatalogReleases } from './catalog-releases.ts';
 import { readDeviceSignals, resolveDeviceProfile } from '../device-profile.ts';
 import { describeDownload, readDownloadSize } from './download-size.ts';
 
@@ -82,8 +86,11 @@ export class PreviewApp {
   /** AUTO (`'preview'`), or the viewer's own play (`'play'`): `?mode=` at first, then the AUTO checkbox. */
   private mode: EmbedMode = 'preview';
   private collection: BrowserChartCollection | undefined;
-  /** The track's name, from its archive's file name. */
+  /** The list's heading: the archive's file name, the release's track title, or the catalog's name. */
   private trackName = '';
+  /** A catalog's release folders in its order, which the list follows; `undefined` for one track. */
+  private releaseFolders: readonly string[] | undefined;
+  private orderedCharts: readonly LibraryChart[] | undefined;
   private scene: PlayScene | undefined;
   /** The chart the scene plays, and whether it has started (its play button was pressed, or it was picked). */
   private current: { chart: LibraryChart; started: boolean } | undefined;
@@ -102,7 +109,10 @@ export class PreviewApp {
   }
 
   private get charts(): readonly LibraryChart[] {
-    return this.collection?.charts ?? [];
+    const charts = this.collection?.charts ?? [];
+    if (this.releaseFolders === undefined) return charts;
+    this.orderedCharts ??= orderChartsByFolder(charts, this.releaseFolders);
+    return this.orderedCharts;
   }
 
   /** Loads `track` and shows its list, or its single chart behind a play button. */
@@ -121,7 +131,11 @@ export class PreviewApp {
       await this.host.mount(this.elements.stage);
       window.addEventListener('keydown', this.handleKey, true);
       const files =
-        track.kind === 'archive' ? await this.downloadArchive(track, progress) : await this.readRelease(track);
+        track.kind === 'archive'
+          ? await this.downloadArchive(track, progress)
+          : track.kind === 'release'
+            ? await this.readRelease(track)
+            : await this.readCatalogReleases(track, progress);
       progress.reading(0, 0);
       this.collection = await new BrowserChartCollectionStore().loadFromFiles(files, {
         onProgress: ({ current, total }) => progress.reading(current, total),
@@ -173,12 +187,39 @@ export class PreviewApp {
   }
 
   /**
+   * Reads every release of a `?catalog=` catalog, each into its own folder, and lists their charts together in the
+   * catalog's order under the catalog's name. A release that cannot be read is left out.
+   */
+  private async readCatalogReleases(track: EmbedCatalog, progress: LoadingProgress): Promise<BrowserDroppedFile[]> {
+    const catalog = await readCatalogReleases(track.catalogURL, {
+      readCatalog: (url) => readCatalog(url),
+      readRelease: async (url) => {
+        const release = await readRegistryReleaseFiles(url);
+        for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
+        return release;
+      },
+      onProgress: (done, total) => progress.releases(done, total),
+    });
+    for (const { title, reason } of catalog.failures) console.warn(`Registry catalog: skipped ${title}: ${reason}`);
+    if (catalog.omitted > 0)
+      console.warn(`Registry catalog: listed only the first releases, ${catalog.omitted} left out`);
+    this.trackName = catalog.name;
+    this.releaseFolders = catalog.folders;
+    return catalog.files;
+  }
+
+  /**
    * Shows the Load button with the track's name, and an archive's size once a HEAD request tells it (a release's
    * title once its manifest does), and resolves once the button is pressed.
    */
   private waitForLoad(track: EmbedTrack): Promise<void> {
     const load = document.createElement('be-music-preview-start');
-    const name = track.kind === 'archive' ? track.fileName : playerText().embed.registryRelease;
+    const name =
+      track.kind === 'archive'
+        ? track.fileName
+        : track.kind === 'release'
+          ? playerText().embed.registryRelease
+          : playerText().embed.registryCatalog;
     Object.assign(load, { mode: 'load', caption: describeDownload(name, undefined) });
     this.showOverlay(load);
     if (track.kind === 'archive') {
@@ -188,10 +229,10 @@ export class PreviewApp {
         })
         .catch(() => undefined);
     } else {
-      void fetch(track.manifestURL)
+      void fetch(track.kind === 'release' ? track.manifestURL : track.catalogURL)
         .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
-        .then((manifest) => {
-          const title = releaseTitleOf(manifest);
+        .then((document) => {
+          const title = track.kind === 'release' ? releaseTitleOf(document) : catalogNameOf(document);
           if (title !== undefined) load.caption = title;
         })
         .catch(() => undefined);
@@ -518,6 +559,15 @@ function releaseTitleOf(manifest: unknown): string | undefined {
   return typeof title === 'string' && title.trim() !== '' ? title : undefined;
 }
 
+/** The name a catalog page gives its subject, for the Load button before the catalog is read; `undefined` if none. */
+function catalogNameOf(catalog: unknown): string | undefined {
+  if (typeof catalog !== 'object' || catalog === null) return undefined;
+  const target = (catalog as { target?: unknown }).target;
+  if (typeof target !== 'object' || target === null) return undefined;
+  const name = (target as { name?: unknown }).name;
+  return typeof name === 'string' && name.trim() !== '' ? name : undefined;
+}
+
 /**
  * Fetches the track archive, reporting the bytes received (`total` is 0 when the response gives no length, or when it
  * is compressed in transit and the length counts the compressed bytes).
@@ -563,6 +613,10 @@ class LoadingProgress {
     const size =
       total > 0 ? `${formatMegabytes(loaded)} / ${formatMegabytes(total)} MB` : `${formatMegabytes(loaded)} MB`;
     this.show(playerText().embed.downloading(size), loaded, total);
+  }
+
+  public releases(done: number, total: number): void {
+    this.show(playerText().embed.readingReleases(done, total), done, total);
   }
 
   public reading(current: number, total: number): void {

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -99,6 +100,31 @@ describe('Compilation pages', () => {
     page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     expect(page.indexOf('Page Two')).toBeLessThan(page.indexOf('Page One'));
 
+    // Before it is published, the edit page plays the draft's entries in Be-Music Play's embed, through a path that
+    // hands out a fresh link to a catalog of the draft.
+    const frame = `/compilations/${id}/preview-embed`;
+    expect(page).toMatch(new RegExp(`<iframe[^>]*src="${frame}"`));
+    const embedded = await registry.request(frame, { as: 'cpage-ann', redirect: 'manual' });
+    expect(embedded.status).toBe(302);
+    expect(embedded.headers.get('cache-control')).toBe('private, no-store');
+    const embedURL = new URL(embedded.headers.get('location')!);
+    expect(`${embedURL.origin}${embedURL.pathname}`).toBe('https://play.be-music.app/embed/');
+    const previewCatalog = new URL(embedURL.searchParams.get('catalog')!).pathname;
+    expect(previewCatalog).toMatch(/^\/preview\/compilations\/[^/]+\/catalog\.json$/);
+    const catalogResponse = await registry.request(previewCatalog);
+    expect(catalogResponse.status).toBe(200);
+    expect(catalogResponse.headers.get('access-control-allow-origin')).toBe('*');
+    const draftCatalog = validateBMSLibraryCatalog(await catalogResponse.json());
+    if (!draftCatalog.ok) throw new Error(draftCatalog.issues[0]?.message);
+    expect(draftCatalog.catalog.target).toMatchObject({ type: 'compilation', id, name: 'Page Pack' });
+    expect(draftCatalog.catalog.entries.map((entry) => [entry.title, entry.position])).toEqual([
+      ['Page Two', 0],
+      ['Page One', 1],
+    ]);
+    expect((await registry.request(frame, { redirect: 'manual' })).status).toBe(404);
+    expect((await registry.request(frame, { as: 'cpage-stranger', redirect: 'manual' })).status).toBe(404);
+    expect((await registry.request(previewCatalog.replace('catalog.json', 'x/catalog.json'))).status).toBe(404);
+
     // Unpublished, the public page sends an editor to the edit page and is not there for anyone else.
     expect((await registry.request('/compilations/page-pack', { as: 'cpage-ann', redirect: 'manual' })).status).toBe(
       303,
@@ -111,6 +137,17 @@ describe('Compilation pages', () => {
     const publicPage = await (await registry.request('/compilations/page-pack')).text();
     expect(publicPage).toContain('Page Pack');
     expect(publicPage.indexOf('Page Two')).toBeLessThan(publicPage.indexOf('Page One'));
+    // The public page embeds every entry; the draft's preview link stops once the draft changes.
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    await post(`/compilations/${id}/entries`, 'cpage-ann', {
+      op: 'down',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    expect((await registry.request(previewCatalog)).status).toBe(410);
+    expect(publicPage).toContain(
+      `src="https://play.be-music.app/embed/?catalog=http%3A%2F%2Flocalhost%2Fv1%2Fcatalogs%2Fcompilation%2F${id}"`,
+    );
     expect(publicPage).toContain(`https://play.be-music.app/library/add?type=compilation&amp;id=${id}`);
     // Each entry links its track and tries its release in the player.
     expect(publicPage).toMatch(/href="\/tracks\/[0-9a-f-]{36}"/);
