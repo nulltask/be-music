@@ -358,6 +358,7 @@ describe('Accounts-owned profiles and avatars', () => {
     await call('/api/profile/onboarded', { method: 'POST' });
     const initial = await call('/api/profile');
     expect(initial.status).toBe(200);
+    const formerHandle = ((await initial.json()) as { handle: string }).handle;
     const updated = await call('/api/profile', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -408,6 +409,14 @@ describe('Accounts-owned profiles and avatars', () => {
     const image = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/profile_owner/avatar`), profileEnv);
     expect(image.headers.get('content-type')).toBe('image/png');
     expect(image.headers.get('access-control-allow-origin')).toBe('*');
+    expect(image.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    // The address a service read before the handle changed still leads to the picture.
+    const moved = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/${formerHandle}/avatar?v=g`), profileEnv);
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get('location')).toBe('/profiles/profile_owner/avatar?v=g');
+    expect(moved.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    const unknown = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/nobody_here/avatar`), profileEnv);
+    expect(unknown.status).toBe(404);
     const imageHead = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/profiles/profile_owner/avatar`, { method: 'HEAD' }),
       profileEnv,
