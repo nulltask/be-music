@@ -887,6 +887,98 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 - エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path/chartId、severity、code、message）を付加。内部パスや秘密を返さない。401/403/404/409/413/415/422/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
 - ハッシュ検索は配信可能な候補を返すものであり、難易度表のURLを勝手にクロールしたり、配信許可を推定したりしない。
 
+### 7.1 公開カタログから譜面を取得する
+
+`/v0/openapi.json` は公開読み取り API を記述する。カタログとマニフェストの各版の JSON Schema は `/schemas/` 以下で取得できる。
+
+次の例を `read-registry.mjs` に保存し、`node read-registry.mjs <カタログのURL>` で実行する。クライアントが対応する機能を `capabilities` に記載する。例では先頭ページの最初の譜面を使い、配信ファイルを取得して SHA-256 を照合する。原本 ZIP の URL はリリース詳細から確認する。
+
+```js
+const catalogURL = new URL(process.argv[2]);
+const capabilities = new Set(['bms', 'bmson', 'event-bga', 'audio-opus', 'video-webm']);
+const get = async (url, options) => {
+  const response = await fetch(url, { credentials: 'omit', ...options });
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
+  return response;
+};
+
+const firstPage = await get(catalogURL);
+const catalog = await firstPage.json();
+const entry = catalog.entries.find(({ charts }) => charts?.length > 0);
+if (!entry) throw new Error('This page has no chart summaries');
+const chart = entry.charts[0];
+console.log(chart.title, chart.mode, chart.level);
+
+const manifestURL = new URL(entry.manifestURL, firstPage.url);
+const manifestResponse = await get(manifestURL);
+const manifest = await manifestResponse.json();
+const digest = async (bytes) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+const canonical = (value) => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+    .join(',')}}`;
+};
+if (
+  manifest.issuer !== catalog.issuer ||
+  manifest.releaseId !== entry.releaseId ||
+  (await digest(new TextEncoder().encode(canonical(manifest)))) !== entry.manifestDigest
+)
+  throw new Error('The manifest differs from the selected release');
+
+const selected = manifest.charts.find(({ chartId }) => chartId === chart.chartId);
+if (!selected || selected.sha256 !== chart.sha256) throw new Error('The catalog chart differs from the manifest');
+const supported = manifest.profiles.filter(
+  (profile) =>
+    profile.chartIds.includes(selected.chartId) &&
+    [
+      ...selected.requiredCapabilities,
+      ...(profile.chartCapabilities?.[selected.chartId] ?? profile.requiredCapabilities),
+    ].every((capability) => capabilities.has(capability)),
+);
+const profile = supported.find(({ kind }) => kind === 'optimized') ?? supported[0];
+if (!profile) throw new Error('No supported delivery profile');
+
+const chartFile = manifest.sourceFiles.find(({ path }) => path === selected.sourcePath);
+const fetchBlob = async ({ url, sha256, size }, base) => {
+  const bytes = await (await get(new URL(url, base))).arrayBuffer();
+  if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) throw new Error('Blob verification failed');
+  return bytes;
+};
+if (chart.presentation?.preview) await fetchBlob(chart.presentation.preview, firstPage.url);
+await fetchBlob(chartFile, manifestResponse.url);
+
+const needed = new Set(selected.assetRefs);
+const files = profile.assets.filter(({ sourcePath }) => needed.has(sourcePath));
+for (const file of files) {
+  if (file.blob) {
+    await fetchBlob(file.blob, manifestResponse.url);
+    continue;
+  }
+  const slice = file.bundleSlice;
+  const bundle = profile.bundles.find(({ id }) => id === slice.bundleId);
+  const end = slice.offset + slice.length;
+  const response = await get(new URL(bundle.blob.url, manifestResponse.url), {
+    headers: { Range: `bytes=${slice.offset}-${end - 1}` },
+  });
+  const body = await response.arrayBuffer();
+  const bytes = response.status === 206 ? body : body.slice(slice.offset, end);
+  if (bytes.byteLength !== slice.length || (await digest(bytes)) !== slice.sha256) {
+    throw new Error('Bundle slice verification failed');
+  }
+}
+
+const detail = await (await get(new URL(`/v0/releases/${entry.releaseId}`, manifestResponse.url))).json();
+console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
+```
+
+購読クライアントは先頭ページの `ETag` を保存し、次回は `If-None-Match` を付けて同じ URL を取得する。`304` なら保存済みのカタログ全体を再利用する。`200` なら `nextCursor` をたどり、全ページの取得後に置き換える。途中で `409` が返れば先頭からやり直す。リリースが公開停止になった場合、詳細 API と配信は `410` を返す。
+
 ## 8. D1 データモデルと整合性
 
 Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Teamは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。

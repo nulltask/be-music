@@ -887,6 +887,98 @@ The Registry Worker receives upload parts (`PUT /v0/uploads/:id/parts/:number`) 
 - Errors are `application/problem+json` (RFC 9457) with `code`, `requestId` and, where needed, `issues` (path / chartId, severity, code, message). Never return internal paths or secrets. Use 401 / 403 / 404 / 409 / 413 / 415 / 422 / 429 / 503 distinctly. Never reveal to third parties that a private resource exists.
 - Hash lookups return candidates that can be delivered. They never crawl difficulty table URLs or infer delivery permission.
 
+### 7.1 Read a chart from a public catalog
+
+`/v0/openapi.json` documents the public reading API. Versioned JSON Schemas for catalogs and manifests are available under `/schemas/`.
+
+Save this example as `read-registry.mjs` and run `node read-registry.mjs <catalog-url>`. Set `capabilities` to what the client supports. The example selects the first chart on the first page, downloads its delivery files and verifies their SHA-256 hashes. It obtains the original ZIP URL from the release details.
+
+```js
+const catalogURL = new URL(process.argv[2]);
+const capabilities = new Set(['bms', 'bmson', 'event-bga', 'audio-opus', 'video-webm']);
+const get = async (url, options) => {
+  const response = await fetch(url, { credentials: 'omit', ...options });
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
+  return response;
+};
+
+const firstPage = await get(catalogURL);
+const catalog = await firstPage.json();
+const entry = catalog.entries.find(({ charts }) => charts?.length > 0);
+if (!entry) throw new Error('This page has no chart summaries');
+const chart = entry.charts[0];
+console.log(chart.title, chart.mode, chart.level);
+
+const manifestURL = new URL(entry.manifestURL, firstPage.url);
+const manifestResponse = await get(manifestURL);
+const manifest = await manifestResponse.json();
+const digest = async (bytes) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+const canonical = (value) => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+    .join(',')}}`;
+};
+if (
+  manifest.issuer !== catalog.issuer ||
+  manifest.releaseId !== entry.releaseId ||
+  (await digest(new TextEncoder().encode(canonical(manifest)))) !== entry.manifestDigest
+)
+  throw new Error('The manifest differs from the selected release');
+
+const selected = manifest.charts.find(({ chartId }) => chartId === chart.chartId);
+if (!selected || selected.sha256 !== chart.sha256) throw new Error('The catalog chart differs from the manifest');
+const supported = manifest.profiles.filter(
+  (profile) =>
+    profile.chartIds.includes(selected.chartId) &&
+    [
+      ...selected.requiredCapabilities,
+      ...(profile.chartCapabilities?.[selected.chartId] ?? profile.requiredCapabilities),
+    ].every((capability) => capabilities.has(capability)),
+);
+const profile = supported.find(({ kind }) => kind === 'optimized') ?? supported[0];
+if (!profile) throw new Error('No supported delivery profile');
+
+const chartFile = manifest.sourceFiles.find(({ path }) => path === selected.sourcePath);
+const fetchBlob = async ({ url, sha256, size }, base) => {
+  const bytes = await (await get(new URL(url, base))).arrayBuffer();
+  if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) throw new Error('Blob verification failed');
+  return bytes;
+};
+if (chart.presentation?.preview) await fetchBlob(chart.presentation.preview, firstPage.url);
+await fetchBlob(chartFile, manifestResponse.url);
+
+const needed = new Set(selected.assetRefs);
+const files = profile.assets.filter(({ sourcePath }) => needed.has(sourcePath));
+for (const file of files) {
+  if (file.blob) {
+    await fetchBlob(file.blob, manifestResponse.url);
+    continue;
+  }
+  const slice = file.bundleSlice;
+  const bundle = profile.bundles.find(({ id }) => id === slice.bundleId);
+  const end = slice.offset + slice.length;
+  const response = await get(new URL(bundle.blob.url, manifestResponse.url), {
+    headers: { Range: `bytes=${slice.offset}-${end - 1}` },
+  });
+  const body = await response.arrayBuffer();
+  const bytes = response.status === 206 ? body : body.slice(slice.offset, end);
+  if (bytes.byteLength !== slice.length || (await digest(bytes)) !== slice.sha256) {
+    throw new Error('Bundle slice verification failed');
+  }
+}
+
+const detail = await (await get(new URL(`/v0/releases/${entry.releaseId}`, manifestResponse.url))).json();
+console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
+```
+
+A subscribing client saves the first page’s `ETag` and sends it in `If-None-Match` on the next read of that URL. On `304`, reuse the complete saved catalog. On `200`, follow `nextCursor` and replace the saved catalog after the last page. Restart the walk on `409`. The release details and file delivery return `410` after a takedown.
+
 ## 8. D1 data model and consistency
 
 The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them to the Storage ownership table of [Services and environments](./services.md)). Accounts and profiles live in Accounts' D1, a separate database, so no foreign key can reach them. Refer to an account by its OIDC `sub` (column `account_sub`) and check its existence and state when verifying tokens and in consistency audits. Do not copy display names, handles or avatars; if needed, keep a read projection as the Scoreboard does ([ADR 0009](./adr/0009-accounts-profiles.md)). The tables below are logical. Define the schema with drizzle and apply migrations with `scripts/cloudflare/d1-migrate.ts`. Artists and Teams reference the shared publishers table. UUID v7 is TEXT, sizes and times INTEGER, JSON TEXT stored after validation. Define FK, UNIQUE, CHECK and indexes in the migrations.

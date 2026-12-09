@@ -46,6 +46,50 @@ async function published(as: string, options: Parameters<typeof steps.readyDraft
 
 const titled = (title: string, rights = WEB_ONLY) => ({ rights, config: { track: { title, artist: 'Cat' } } });
 
+describe('public reading contract', () => {
+  test('serves the versioned schemas and the OpenAPI references', async () => {
+    const spec = await json(await registry.request('/v0/openapi.json'));
+    expect(spec.openapi).toBe('3.1.0');
+    expect(
+      spec.paths['/v0/releases/{id}'].get.responses['200'].content['application/json'].schema.properties,
+    ).toHaveProperty('originalArchive');
+    for (const format of ['package', 'catalog']) {
+      for (const version of ['0.0.0', '0.1.0']) {
+        const path = `/schemas/bms-${format}/${version}.json`;
+        const response = await registry.request(path);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('application/schema+json');
+        expect(response.headers.get('access-control-allow-origin')).toBe('*');
+        expect(new URL((await json(response)).$id).pathname).toBe(path);
+      }
+    }
+  });
+
+  test('allows cross-origin conditional reads and exposes headers on 304 and errors', async () => {
+    const { release } = await published('cat-cors');
+    const manifestURL = new URL(release.manifestURL).pathname;
+    const manifest = await json(await registry.request(manifestURL));
+    const catalogURL = `/v0/catalogs/track/${manifest.trackId}`;
+    for (const url of [catalogURL, manifestURL]) {
+      const origin = 'https://client.example';
+      const preflight = await registry.request(url, {
+        method: 'OPTIONS',
+        headers: { origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'if-none-match' },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match');
+      const initial = await registry.request(url, { headers: { origin } });
+      const next = await registry.request(url, { headers: { origin, 'if-none-match': initial.headers.get('etag')! } });
+      expect(next.status).toBe(304);
+      expect(next.headers.get('access-control-allow-origin')).toBe('*');
+      expect(next.headers.get('access-control-expose-headers')).toContain('etag');
+    }
+    const missing = await registry.request('/v0/catalogs/track/not-an-id');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('access-control-allow-origin')).toBe('*');
+  });
+});
+
 describe('native catalogs', () => {
   test("list an Artist's public Releases, validate, and follow publication changes", async () => {
     const publisherId = await registry.artistOf('cat-ann');
