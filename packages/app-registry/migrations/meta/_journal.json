@@ -43,6 +43,13 @@
       "when": 1796833367120,
       "tag": "0005_derived_files",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796844244301,
+      "tag": "0006_catalog_chart_summaries",
+      "breakpoints": true
     }
   ]
 }

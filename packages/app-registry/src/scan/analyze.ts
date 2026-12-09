@@ -70,6 +70,8 @@ export interface ScanChart {
   artist?: string;
   genre?: string;
   bpm: number;
+  difficulty?: number;
+  level?: number;
   /**
    * What a chart list shows beside the title: the slowest and fastest tempo, the notes the engine scores, and when
    * the last note ends. Absent in a report made before the scan measured them, or for a chart it could not resolve.
@@ -315,6 +317,12 @@ function analyzeChart(
     ...(chart.metadata.artist ? { artist: chart.metadata.artist } : {}),
     ...(chart.metadata.genre ? { genre: chart.metadata.genre } : {}),
     bpm: chart.metadata.bpm,
+    ...(Number.isFinite(chart.metadata.difficulty) ? { difficulty: chart.metadata.difficulty } : {}),
+    ...(typeof chart.metadata.playLevel === 'number' &&
+    Number.isFinite(chart.metadata.playLevel) &&
+    chart.metadata.playLevel >= 0
+      ? { level: chart.metadata.playLevel }
+      : {}),
     ...(stats === undefined ? {} : { stats }),
     features,
     requiredCapabilities: capabilities,
