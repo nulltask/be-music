@@ -48,7 +48,7 @@ Preparing and trying (specification sections 3.3, 4 and 5):
 The author pages (specification section 3.1), rendered on the server with the shared service theme:
 
 - `/` lists the drafts the Account may author and starts a new one under a chosen Publisher (`GET /v1/drafts` gives the same list).
-- `/drafts/:id` shows a draft: its upload, the scan's status and results (charts, mode, BPM, encoding, MD5 and issues), its information, its rights and its preparation. It reloads itself every 5 seconds while a scan or preparation runs. Its "Try in Be-Music Play" button opens a fresh preview.
+- `/drafts/:id` shows a draft: its upload, the scan's status and results (charts, mode, BPM, encoding, MD5 and issues), its information, its rights and its preparation. It reloads itself every 5 seconds while a scan or preparation runs. Once prepared, it plays the preview in Be-Music Play's embed, framed from `/drafts/:id/preview-embed`, which redirects to the embed with a fresh preview link each time the frame loads; its "Try in Be-Music Play" button opens a fresh preview in the full player.
 - The upload is the only script (`client/`, bundled into `src/pages/client.generated.ts` by `build:client`). It takes files, a folder or a drop, and opens a ZIP in the page. It sends each file in parts with retries, can pause, and resumes from what the Registry already holds: after a reload the author picks the same files again, and only the missing parts are sent.
 - The forms post back to the page's own paths and run the same operations as the API, with the same Origin check. The rights form sets the draft's rights to exactly the uses it declares.
 

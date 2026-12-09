@@ -369,6 +369,16 @@ export function createPages() {
     return seeOther(c, preview.playURL);
   });
 
+  // The draft page's frame of Be-Music Play's embed: each load of the frame gets a fresh link, as trying it does, so a
+  // page left open never frames one that has expired. Signed out, the frame answers 404 rather than framing Accounts.
+  pages.get('/drafts/:id/preview-embed', async (c) => {
+    const actor = await currentActor(c);
+    if (actor === null) throw new Problem(404, 'not-found', 'No such draft.');
+    const preview = await createPreview(c, actor, idParam(c));
+    c.header('cache-control', 'private, no-store');
+    return c.redirect(preview.embedURL, 302);
+  });
+
   pages.post('/drafts/:id/publish', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
