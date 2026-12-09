@@ -1,8 +1,10 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import type { ChartLinks } from '../browse/chart-links.ts';
 import type { CourseDraftView, CourseView } from '../courses/courses.ts';
 import { stageLines, trophyLines } from '../courses/form.ts';
 import type { PublisherContext } from '../publishers/context.ts';
+import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { contextPublisherField } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
@@ -246,7 +248,11 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
 }
 
 /** A Course's public page: its stages, fingerprints, exports and the link that adds it to Be-Music Play. */
-export function coursePublicBody(locale: Locale, input: { course: CourseView; followURL: string }): TemplateResult {
+export function coursePublicBody(
+  locale: Locale,
+  input: { course: CourseView; followURL: string; chartLinks?: ChartLinks },
+): TemplateResult {
+  const browse = browseText(locale);
   const t = courseText(locale);
   const shared = compilationText(locale);
   const { course } = input;
@@ -256,7 +262,7 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
   return html`<div class="grid gap-2">
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
       <h1 class="text-2xl font-semibold tracking-tight">${course.name}</h1>
-      <p class="text-muted-foreground text-sm">${course.owner.name}</p>
+      <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner)}</p>
       <p class="flex flex-wrap items-center gap-3">
         <a class="btn no-underline" href=${input.followURL}>${shared.follow}</a>
         <span class="text-sm">${t.exports}:</span>
@@ -281,21 +287,30 @@ export function coursePublicBody(locale: Locale, input: { course: CourseView; fo
             <th>${t.stage}</th>
             <th>${t.title}</th>
             <th>${t.hashes}</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
-          ${revision.definition.stages.map(
-            (stage, index) =>
-              html`<tr>
-                <td>${index + 1}</td>
-                <td>${stage.title ?? ''}${stage.artist === undefined ? nothing : html` — ${stage.artist}`}</td>
-                <td class="text-xs">
-                  ${stage.md5 === undefined ? nothing : html`<div><code>md5 ${stage.md5}</code></div>`}
-                  ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
-                  <div><code class="break-all">${stage.chartFingerprint}</code></div>
-                </td>
-              </tr>`,
-          )}
+          ${revision.definition.stages.map((stage, index) => {
+            const link = input.chartLinks?.of(stage);
+            const title = stage.title ?? link?.trackTitle ?? '';
+            return html`<tr>
+              <td>${index + 1}</td>
+              <td>
+                ${link === undefined ? title : html`<a href=${link.href}>${title}</a>`}${
+                  stage.artist === undefined ? nothing : html` — ${stage.artist}`
+                }
+              </td>
+              <td class="text-xs">
+                ${stage.md5 === undefined ? nothing : html`<div><code>md5 ${stage.md5}</code></div>`}
+                ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
+                <div><code class="break-all">${stage.chartFingerprint}</code></div>
+              </td>
+              <td>
+                ${link === undefined ? nothing : html`<a class="text-sm" href=${link.tryURL} data-try>${browse.try}</a>`}
+              </td>
+            </tr>`;
+          })}
         </tbody>
       </table>
     </div>`;

@@ -31,6 +31,16 @@ export async function servedData(c: AppContext, dataKey: string) {
   return servedEntries(stored, listed);
 }
 
+/** What a published table's page shows: the table, its level order and the entries served now. */
+export async function servedTablePage(c: AppContext, slug: string) {
+  const { table, headerKey, dataKey } = await loadServedTable(c, slug);
+  const [header, entries] = await Promise.all([
+    readJSON<{ level_order?: TableMetadata['levelOrder'] }>(c, headerKey),
+    servedData(c, dataKey),
+  ]);
+  return { table, levelOrder: header.level_order ?? [], entries };
+}
+
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
     headers: { ...PUBLIC_HEADERS, 'content-type': 'application/json; charset=utf-8' },
@@ -44,11 +54,7 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
   app.get('/tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
 
   app.get('/tables/:slug{[a-z0-9-]+}/', async (c) => {
-    const { table, headerKey, dataKey } = await loadServedTable(c, c.req.param('slug'));
-    const [header, entries] = await Promise.all([
-      readJSON<{ level_order?: TableMetadata['levelOrder'] }>(c, headerKey),
-      servedData(c, dataKey),
-    ]);
+    const { table, levelOrder, entries } = await servedTablePage(c, c.req.param('slug'));
     // The same page for everyone, so a shared cache may keep it: no account in its header.
     const frame = await frameFor(c, null, { bmstable: 'header.json' });
     const body = renderPage(
@@ -56,7 +62,7 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
       table.name,
       tablePublicBody(frame.locale, {
         table,
-        levelOrder: header.level_order ?? [],
+        levelOrder,
         entries,
         followURL: new URL(`/library/add?type=table&id=${table.id}`, serviceOrigins(new URL(c.req.url).hostname).play)
           .href,
