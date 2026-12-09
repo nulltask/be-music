@@ -12,7 +12,7 @@ import { pageText } from './text.ts';
 
 /** What every page route shares: the locale, the frame, forms and redirects. */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function localeOf(c: AppContext): Locale {
   return resolveLocale({

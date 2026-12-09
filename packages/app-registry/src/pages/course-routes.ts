@@ -14,6 +14,7 @@ import {
   yankCourse,
 } from '../courses/courses.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
+import { listedChartLinks } from '../browse/chart-links.ts';
 import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
@@ -33,6 +34,7 @@ import {
   parse,
   seeOther,
   text,
+  UUID,
 } from './page-kit.ts';
 
 async function editPage(
@@ -194,7 +196,13 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
 
   pages.get('/courses/:slug', async (c) => {
     const actor = await visitor(c);
-    const { course } = await loadCourseBySlug(c, actor, slugParam(c));
+    const slug = slugParam(c);
+    const { course } = await loadCourseBySlug(c, actor, slug).catch(async (error: unknown) => {
+      // The Course's ID leads to its page too.
+      if (!UUID.test(slug)) throw error;
+      return { course: await loadCourse(c, actor, slug) };
+    });
+    if (course.slug !== slug) return c.redirect(`/courses/${course.slug}`, 302);
     if (course.state !== 'published' || course.currentRevision === null) {
       // An editor reaches an unpublished Course's page; send them to where it can be published.
       return seeOther(c, `/courses/${course.id}/edit`);
@@ -204,7 +212,11 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       c,
       frame,
       course.name,
-      coursePublicBody(frame.locale, { course, followURL: followURL(c, 'course', course.id) }),
+      coursePublicBody(frame.locale, {
+        course,
+        followURL: followURL(c, 'course', course.id),
+        chartLinks: await listedChartLinks(c, course.currentRevision.definition.stages),
+      }),
     );
   });
 }

@@ -79,7 +79,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
     <p class="text-sm"><a href=${input.registerPath}>${t.publishYours} →</a></p>`;
 }
 
-const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' | 'name'>) =>
+export const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' | 'name'>) =>
   html`<a href=${publisherPath(publisher)}>${publisher.name}</a>`;
 
 /** `/artists`: the Artists that publish something, with a search (section 3.5). */
@@ -272,7 +272,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
                   (table) =>
                     html`<tr>
                       <td>${table.symbol}</td>
-                      <td><a href=${`/tables/${table.slug}/`}>${table.name}</a></td>
+                      <td><a href=${`/difficulty-tables/${table.slug}`}>${table.name}</a></td>
                       <td>${publisherAnchor(table.owner)}</td>
                       <td>${table.currentRevision?.entries ?? ''}</td>
                     </tr>`,
