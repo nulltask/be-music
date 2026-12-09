@@ -32,7 +32,7 @@ export const searchQuerySchema = v.object({
 });
 export type SearchQuery = v.InferOutput<typeof searchQuerySchema>;
 
-export function parseSearchQuery(query: Record<string, string>): SearchQuery {
+export function parseSearchQuery(query: Readonly<Record<string, string | undefined>>): SearchQuery {
   const result = v.safeParse(searchQuerySchema, query);
   if (!result.success) {
     throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');

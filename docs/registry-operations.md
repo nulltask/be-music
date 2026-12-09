@@ -4,7 +4,7 @@
 
 How to deploy, roll back and run the Be-Music Registry (`packages/app-registry`), and what to do when something goes wrong. The [Registry specification](./registry-spec.md) §9 and §10 set the rules these procedures follow; [Services and environments](./services.md) §6 covers the deployment setup all services share.
 
-Commands run from the repository root with `.env.cloudflare` filled in, unless a step says otherwise. `cf` is the primary tool; Wrangler fills the gaps `cf` does not cover (version rollback, D1 Time Travel). Commands marked _(unverified)_ follow the tools' documentation but have not been run against the Be-Music account yet; check them on the preview first.
+Commands run from the repository root with `.env.cloudflare` filled in, unless a step says otherwise. Every command that touches the account uses `cf`, run in the package so its `cloudflare.config.ts` pins the account. Wrangler is not used. Commands marked _(unverified)_ follow the tools' documentation but have not been run against the Be-Music account yet; check them on the preview first.
 
 ## 1. Before the first deployment
 
@@ -63,18 +63,18 @@ Roll back the Worker, not the data.
 1. List the versions and roll back to the last good one _(unverified)_:
 
    ```bash
-   npx wrangler versions list --name registry
+   pnpm --filter @be-music/app-registry exec cf workers versions list --worker registry
    ```
 
    ```bash
-   npx wrangler rollback <version-id> --name registry
+   pnpm --filter @be-music/app-registry exec cf workers deployments create --worker registry --strategy percentage --versions '[{"version_id":"<version-id>","percentage":100}]'
    ```
 
 2. Migrations stay applied. The previous code must run on the new schema, which the expand → switch → contract rule guarantees. If a migration itself is wrong, write a new migration that fixes it.
-3. Restoring D1 to a point in time is the last resort: it loses every write after that point, including publications and takedowns. Pause the intake (§4) first, and record what was lost _(unverified)_:
+3. Restoring D1 to a point in time is the last resort: it loses every write after that point, including publications and takedowns. Pause the intake (§4) first, and record what was lost. The database ID is `REGISTRY_D1_PRODUCTION_ID` (or `REGISTRY_D1_PREVIEW_ID`) _(unverified)_:
 
    ```bash
-   npx wrangler d1 time-travel restore registry --timestamp=<RFC 3339 time>
+   pnpm --filter @be-music/app-registry exec cf d1 time-travel restore <database-id> --timestamp <RFC 3339 time>
    ```
 
 4. R2 objects are not rolled back. Blobs are content-addressed and kept while anything refers to them; the garbage collection only removes what no row refers to, after a grace period.

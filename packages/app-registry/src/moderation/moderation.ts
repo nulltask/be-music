@@ -48,7 +48,10 @@ export interface ReportListing {
 const listQuerySchema = v.object({ status: v.optional(v.picklist(REPORT_STATUSES), 'open') });
 
 /** Reports for moderators, oldest first, with the reporter's text read from R2 (docs/registry-spec.md section 10.1). */
-export async function listReports(c: AppContext, query: Record<string, string>): Promise<ReportListing[]> {
+export async function listReports(
+  c: AppContext,
+  query: Readonly<Record<string, string | undefined>>,
+): Promise<ReportListing[]> {
   const parsed = v.safeParse(listQuerySchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The status is invalid.');
   const rows = await c.env.DB.prepare(

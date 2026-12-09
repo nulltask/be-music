@@ -61,14 +61,13 @@ flowchart TD
 
 ## Setup
 
-The Worker is bundled by Vite+ into `dist/worker.js` (`build:worker`, configured in `vite.worker.config.ts`), which is
-the entrypoint `cloudflare.config.ts` deploys. It reads the workspace packages' sources through their `source` export
-condition, so they need no build of their own. `cf` bundles its entrypoint with its own esbuild, which knows nothing of
-that condition; it only re-reads the finished bundle. `dev` and the deploys run `build:worker` first. After changing
-`src/` while `cf dev` runs, rebuild and `cf dev` reloads:
+`cf dev`, `cf build` and `cf deploy` bundle the Worker with the Cloudflare Vite plugin (`vite.config.ts`) from the
+`src/index.ts` entrypoint `cloudflare.config.ts` names. It reads the workspace packages' sources through their `source`
+export condition, so they need no build of their own. `cf dev` runs the Vite dev server, which reloads the Worker when
+`src/` changes. To check the bundle without deploying:
 
 ```bash
-pnpm --filter @be-music/app-scoreboard run build:worker
+pnpm --filter @be-music/app-scoreboard exec cf build
 ```
 
 The resources already exist in the Be-Music account (D1 and R2 in APAC, one of each per environment); their D1 ids
@@ -143,7 +142,7 @@ flowchart TD
   end
 ```
 
-`deploy` and `deploy:preview` generate the pages' assets, run `build:worker`, then `cf deploy`. To deploy by hand, run
+`deploy` and `deploy:preview` generate the pages' assets, then `cf deploy` builds and deploys the Worker. To deploy by hand, run
 the same commands in this package. A new Worker has no secrets yet, so its first deploy passes them with
 `--secrets-file` (for example `cf deploy --secrets-file <(op inject -i secrets/production.env.tpl)`).
 

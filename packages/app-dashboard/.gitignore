@@ -1,2 +1,3 @@
 .cloudflare/
+# Local state Wrangler left before the move to the Cloudflare Vite plugin
 .wrangler/

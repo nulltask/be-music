@@ -4,7 +4,7 @@ import { cloudflareAccountId, serviceHosts } from '../../scripts/cloudflare/env.
 /**
  * The Player Worker, one configuration per environment (docs/services.md section 2): the default mode is production
  * (`play`, from `main`), `cf deploy --mode preview` the preview (`play-preview`, from `devel`). The preview binds the preview Scoreboard, never production data.
- * The assets are the SPA `@be-music/app-play` builds; `wrangler.config.ts` points at its `dist`.
+ * The assets are the SPA `@be-music/app-play` builds; vite.config.ts copies its `dist`.
  */
 export default defineConfig(({ mode }) => {
   if (mode === 'coverage') {

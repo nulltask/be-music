@@ -58,14 +58,13 @@ flowchart TD
 
 ## 準備
 
-Worker は Vite+ で `dist/worker.js` にバンドルします（`build:worker`、設定は `vite.worker.config.ts`）。これが
-`cloudflare.config.ts` がデプロイするエントリポイントです。ワークスペースのパッケージは `source` エクスポート条件で
-ソースを直接読むので、個別のビルドは要りません。`cf` は自前の esbuild でエントリポイントをバンドルしますが、この条件を
-知らないので、出来上がったバンドルを読み直すだけにしています。`dev` とデプロイは先に `build:worker` を実行します。
-`cf dev` の実行中に `src/` を変えたら作り直すと、`cf dev` が読み込み直します。
+`cf dev`、`cf build`、`cf deploy` は、`cloudflare.config.ts` が指定するエントリポイント `src/index.ts` から、
+Cloudflare Vite プラグイン（`vite.config.ts`）で Worker をバンドルします。ワークスペースのパッケージは `source`
+エクスポート条件でソースを直接読むので、個別のビルドは要りません。`cf dev` は Vite の開発サーバーを動かし、`src/` を
+変えると Worker を読み込み直します。デプロイせずにバンドルを確かめるには次を実行します。
 
 ```bash
-pnpm --filter @be-music/app-scoreboard run build:worker
+pnpm --filter @be-music/app-scoreboard exec cf build
 ```
 
 リソースは Be-Music のアカウントに作成済みです（D1 と R2 を APAC に、環境ごとに 1 つずつ）。D1 の id は
@@ -139,7 +138,7 @@ flowchart TD
   end
 ```
 
-`deploy` と `deploy:preview` は、ページのアセットを生成し、`build:worker` を実行してから `cf deploy` します。手で
+`deploy` と `deploy:preview` は、ページのアセットを生成してから `cf deploy` で Worker をビルドしてデプロイします。手で
 デプロイするときは、このパッケージで同じコマンドを実行します。新しい Worker にはまだ secret がないので、最初の
 デプロイでは `--secrets-file` で渡します（例: `cf deploy --secrets-file <(op inject -i secrets/production.env.tpl)`）。
 
