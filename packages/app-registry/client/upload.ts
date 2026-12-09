@@ -26,6 +26,8 @@ const RATE_LIMITED_WAIT_MS = 15_000;
 interface PackageFile {
   path: string;
   file: Blob;
+  /** When the file last changed: a picked file's own date, a ZIP entry's the ZIP's. */
+  lastModified?: number;
 }
 
 type FileState = 'waiting' | 'packing' | 'sending' | 'done' | 'failed';
@@ -127,11 +129,14 @@ const postJSON = (path: string, body: unknown, headers: Record<string, string> =
     body: JSON.stringify(body),
   });
 
+/** A file the author picked or dropped, dated so that one changed since its upload is sent again. */
+const pickedFile = (path: string, file: File): PackageFile => ({ path, file, lastModified: file.lastModified });
+
 /** Every file under a dropped folder: `readEntries` answers in batches until it returns none. */
 async function walkEntry(entry: FileSystemEntry, prefix: string, out: PackageFile[]): Promise<void> {
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
-    out.push({ path: `${prefix}${entry.name}`, file });
+    out.push(pickedFile(`${prefix}${entry.name}`, file));
     return;
   }
   const reader = (entry as FileSystemDirectoryEntry).createReader();
@@ -148,7 +153,12 @@ async function unzipFile(file: File): Promise<PackageFile[]> {
   const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (entry) => !entry.name.endsWith('/') && !entry.name.startsWith('__MACOSX/'),
   });
-  return Object.entries(entries).map(([path, bytes]) => ({ path: packagePathOf(path, path), file: new Blob([bytes]) }));
+  // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
+  return Object.entries(entries).map(([path, bytes]) => ({
+    path: packagePathOf(path, path),
+    file: new Blob([bytes]),
+    lastModified: file.lastModified,
+  }));
 }
 
 /** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
@@ -314,7 +324,7 @@ export function mountUpload(root: HTMLElement): void {
     try {
       const existing = (await (await call(`/v1/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
       const steps = planUploads(
-        picked.map((entry) => ({ path: entry.path, size: entry.file.size })),
+        picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
         existing.items,
         Date.now(),
       );
@@ -407,7 +417,7 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   const fromInput = (input: HTMLInputElement) =>
-    choose([...(input.files ?? [])].map((file) => ({ path: packagePathOf(file.name, file.webkitRelativePath), file })));
+    choose([...(input.files ?? [])].map((file) => pickedFile(packagePathOf(file.name, file.webkitRelativePath), file)));
 
   for (const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')) {
     input.addEventListener('change', () => void fromInput(input));
@@ -424,7 +434,7 @@ export function mountUpload(root: HTMLElement): void {
     const entries = items.map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
     void (async () => {
       if (entries.length === 0) {
-        await choose([...(event.dataTransfer?.files ?? [])].map((file) => ({ path: file.name, file })));
+        await choose([...(event.dataTransfer?.files ?? [])].map((file) => pickedFile(file.name, file)));
         return;
       }
       const out: PackageFile[] = [];

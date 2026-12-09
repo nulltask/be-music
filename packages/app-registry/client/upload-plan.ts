@@ -2,6 +2,8 @@
 export interface PickedFile {
   path: string;
   size: number;
+  /** When the file last changed (`File.lastModified`); unknown for a file the page cannot date. */
+  lastModified?: number;
 }
 
 /** What the Registry already holds for a path (`GET /v1/drafts/:id/uploads`). */
@@ -11,6 +13,7 @@ export interface ExistingUpload {
   expectedSize: number;
   partCount: number;
   state: 'open' | 'completed' | 'aborted';
+  createdAt: string;
   expiresAt: string;
   parts: { partNumber: number }[];
 }
@@ -22,8 +25,11 @@ export type UploadStep =
 
 /**
  * What to send for each picked file (docs/registry-spec.md section 3.2): nothing for a file the Registry already has
- * at the same path and size, only the missing parts of an open upload that has not expired, and a new upload for
- * anything else. Matching by path and size is what lets an author pick the same folder again after a reload.
+ * at the same path and size that has not changed since it was uploaded, only the missing parts of an open upload that
+ * has not expired, and a new upload for anything else. Matching by path and size is what lets an author pick the same
+ * folder again after a reload; the date keeps a fix that leaves a file's length alone from being skipped. A file the
+ * page cannot date is sent again, and so is one dated after its upload opened (a clock ahead of the Registry's only
+ * sends more than it needs to).
  */
 export function planUploads(
   files: readonly PickedFile[],
@@ -36,6 +42,9 @@ export function planUploads(
   return files.map((file): UploadStep => {
     const upload = byPath.get(file.path);
     if (upload === undefined || upload.expectedSize !== file.size) return { kind: 'new', path: file.path };
+    if (file.lastModified === undefined || file.lastModified > Date.parse(upload.createdAt)) {
+      return { kind: 'new', path: file.path };
+    }
     if (upload.state === 'completed') return { kind: 'skip', path: file.path, sessionId: upload.id };
     if (Date.parse(upload.expiresAt) <= now) return { kind: 'new', path: file.path };
     const received = new Set(upload.parts.map((part) => part.partNumber));
