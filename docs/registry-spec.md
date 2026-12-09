@@ -516,6 +516,8 @@ Be-Music Play fetches a bundle whole when a play first reads one of its slices, 
 
 Never rewrite an original BMS to replace file names. The player's resolver maps logical paths to converted assets. Only when a converted BMS is needed for compatibility is it a derived chart with its own hash.
 
+Be-Music Play fetches a single bundle slice with one HTTP Range request when it needs only that slice and the slice occupies at most one quarter of the bundle. When it needs multiple slices from a bundle, it fetches the bundle once and uses its slices. If a server returns the whole bundle to a range request, the player extracts and verifies the requested slice.
+
 ### 4.6 URL examples
 
 ```text
