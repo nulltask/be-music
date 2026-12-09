@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { embedModeOfAutoPlay, embedStageTapPauses, embedWaitsToDownload, parseEmbedTrack } from './track-url.ts';
+import {
+  embedModeOfAutoPlay,
+  embedStageTapPauses,
+  embedWaitsToDownload,
+  parseEmbedTrack,
+  resolveEmbedReleaseURL,
+} from './track-url.ts';
 
 const PAGE = 'https://play.be-music.app/embed/';
 
 describe('parseEmbedTrack', () => {
   it('fetches another origin through the proxy and names the archive after the path', () => {
     expect(parseEmbedTrack(`${PAGE}?track=${encodeURIComponent('https://example.com/packs/My%20Song.zip')}`)).toEqual({
+      kind: 'archive',
       url: 'https://example.com/packs/My%20Song.zip',
       fetchURL: 'https://play.be-music.app/__url-load-proxy?url=https%3A%2F%2Fexample.com%2Fpacks%2FMy%2520Song.zip',
       fileName: 'My Song.zip',
@@ -22,7 +29,9 @@ describe('parseEmbedTrack', () => {
   });
 
   it('names an archive without a .zip path as one, so the loader opens it', () => {
-    expect(parseEmbedTrack(`${PAGE}?track=https://example.com/download?id=3`)?.fileName).toBe('download.zip');
+    expect(parseEmbedTrack(`${PAGE}?track=https://example.com/download?id=3`)).toMatchObject({
+      fileName: 'download.zip',
+    });
   });
 
   it('reads the chart to play on its own from ?chart=', () => {
@@ -63,6 +72,34 @@ describe('parseEmbedTrack', () => {
     expect(parseEmbedTrack(`${PAGE}?track=/pack.zip&course=%20&courseName=Dan`)).not.toHaveProperty('course');
     expect(parseEmbedTrack(`${PAGE}?track=/pack.zip&courseName=Dan`)).not.toHaveProperty('courseName');
     expect(parseEmbedTrack(`${PAGE}?track=/pack.zip&course=dan.json&courseName=%20`)).not.toHaveProperty('courseName');
+  });
+
+  it('reads a Registry release from ?release=, a release ID resolving against the Registry', () => {
+    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
+    expect(parseEmbedTrack(`${PAGE}?release=${id}&mode=play`, 'https://registry.preview.be-music.app')).toEqual({
+      kind: 'release',
+      manifestURL: `https://registry.preview.be-music.app/v1/releases/${id}/manifest`,
+      mode: 'play',
+    });
+    expect(parseEmbedTrack(`${PAGE}?release=${id.toUpperCase()}`)).toMatchObject({
+      manifestURL: `https://registry.be-music.app/v1/releases/${id}/manifest`,
+    });
+    const manifest = 'https://registry.be-music.app/v1/distributions/d/releases/2/manifest';
+    expect(parseEmbedTrack(`${PAGE}?release=${encodeURIComponent(manifest)}&chart=a.bms`)).toMatchObject({
+      kind: 'release',
+      manifestURL: manifest,
+      chart: 'a.bms',
+    });
+  });
+
+  it('prefers ?track= to ?release=, and refuses a release URL that is neither HTTPS nor on the page origin', () => {
+    expect(parseEmbedTrack(`${PAGE}?track=/a.zip&release=https://example.com/m.json`)?.kind).toBe('archive');
+    expect(resolveEmbedReleaseURL('/local/manifest.json', PAGE, 'https://registry.be-music.app')).toBe(
+      'https://play.be-music.app/local/manifest.json',
+    );
+    expect(resolveEmbedReleaseURL('http://example.com/m.json', PAGE, 'https://registry.be-music.app')).toBeUndefined();
+    expect(resolveEmbedReleaseURL('javascript:alert(1)', PAGE, 'https://registry.be-music.app')).toBeUndefined();
+    expect(parseEmbedTrack(`${PAGE}?release=`)).toBeUndefined();
   });
 
   it('refuses a missing track and URLs the embed cannot fetch', () => {

@@ -1,6 +1,6 @@
 import { render } from 'lit';
 import { EMBED_APP_TEMPLATE } from './template.ts';
-// The embed page's bootstrap (`/embed/?track=…`): the browser workers, then the preview player over the page.
+// The embed page's bootstrap (`/embed/?track=…` or `/embed/?release=…`): the browser workers, then the preview player over the page.
 import {
   configureBGAVideoWorkers,
   configureBrowserWorkers,
@@ -9,6 +9,7 @@ import {
 import { installSilentModePlayback } from '../silent-mode-playback.ts';
 import { PreviewApp } from './preview-app.ts';
 import { parseEmbedTrack } from './track-url.ts';
+import { registryOrigin } from '../service-links.ts';
 import './embed.css';
 
 configureBrowserWorkers(() => new Worker(new URL('../compute-worker.ts', import.meta.url), { type: 'module' }));
@@ -34,5 +35,5 @@ const element = (id: string): HTMLElement => {
 render(EMBED_APP_TEMPLATE, element('preview-app'));
 
 void new PreviewApp({ root: element('preview'), stage: element('stage'), overlay: element('overlay') }).open(
-  parseEmbedTrack(window.location.href),
+  parseEmbedTrack(window.location.href, registryOrigin(window.location.hostname)),
 );
