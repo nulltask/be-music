@@ -49,10 +49,11 @@ export interface PageFrame {
  * requests only back to the Registry. Forms post to the Registry; trying a draft redirects to `playOrigin`, which
  * `form-action` must allow too. The upload renews an ended session in a hidden frame that passes through Accounts
  * (`accountsOrigin`) and comes back to the Registry; only the page it lands on may be framed, and only by the Registry.
+ * The header shows the Account's avatar, which Accounts serves, so `img-src` allows that origin.
  * A track page frames Be-Music Play's embed (`playOrigin`) to preview its newest Release.
  */
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
-  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
+  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
 /** Where the author pages start: the list of the signed-in Account's own registrations. */
 export const REGISTRATIONS_PATH = '/registrations';

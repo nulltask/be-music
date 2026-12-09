@@ -2,7 +2,14 @@ import { eq } from 'drizzle-orm';
 import { createAuth, type Env } from './auth.ts';
 import { openDatabase } from './db/client.ts';
 import { profile, user } from './schema.ts';
-import { checkHandleAvailability, createProfile, markOnboarded, needsOnboarding, updateProfile } from './profiles.ts';
+import {
+  checkHandleAvailability,
+  createProfile,
+  markOnboarded,
+  needsOnboarding,
+  resolveFormerHandle,
+  updateProfile,
+} from './profiles.ts';
 import { AVATAR_MAX_BYTES, avatarURL, generatedAvatarSVG, putAvatar, removeAvatar } from './avatars.ts';
 
 /** The public projection of a profile. Authentication details never leave Accounts. */
@@ -31,13 +38,29 @@ export async function profileHTTP(request: Request, env: Env): Promise<Response 
   const avatarMatch = /^\/profiles\/([A-Za-z0-9_]+)\/avatar$/.exec(url.pathname);
   if (avatarMatch && ['GET', 'HEAD'].includes(request.method)) {
     const found = await db.query.profile.findFirst({ where: eq(profile.handle, avatarMatch[1].toLowerCase()) });
-    if (!found) return reply({ error: 'not-found' }, 404);
+    if (!found) {
+      // A service keeps the avatar address it read at sign-in, so the address of a handle the account has since left
+      // must keep leading to the picture.
+      const current = await resolveFormerHandle(db, avatarMatch[1]);
+      if (current === undefined) return reply({ error: 'not-found' }, 404);
+      return new Response(null, {
+        status: 301,
+        headers: {
+          location: `/profiles/${encodeURIComponent(current)}/avatar${url.search}`,
+          'access-control-allow-origin': '*',
+          'cross-origin-resource-policy': 'cross-origin',
+          'cache-control': 'public, max-age=300',
+        },
+      });
+    }
     const object = found.avatarKey ? await env.BLOBS.get(found.avatarKey) : null;
     if (request.method === 'HEAD') await object?.body.cancel();
     return new Response(request.method === 'HEAD' ? null : (object?.body ?? generatedAvatarSVG(found.userId)), {
       headers: {
         'content-type': object?.httpMetadata?.contentType ?? 'image/svg+xml',
         'access-control-allow-origin': '*',
+        // Every service shows the avatar, the cross-origin isolated player included.
+        'cross-origin-resource-policy': 'cross-origin',
         'cache-control': 'public, max-age=300',
         'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; sandbox",
