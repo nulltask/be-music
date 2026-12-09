@@ -318,3 +318,12 @@ describe('the report form', () => {
     expect(filed.results).toEqual([{ category: 'broken' }]);
   });
 });
+
+describe('the front page', () => {
+  test('shows a visitor the newest tracks', async () => {
+    const shown = await published('landing-gil', 'Landing Lambda');
+    const page = await text('/');
+    expect(page).toContain('data-landing');
+    expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'landing-gil' }, shown.trackId)}"`);
+  });
+});

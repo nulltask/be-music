@@ -27,11 +27,12 @@ import { deliverOutbox } from '../api/v1-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';
-import { releaseShareLinks } from '../browse/browse.ts';
+import { browseTracks, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
+import { landingBody } from './landing-pages.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
@@ -72,6 +73,9 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** How many of the newest tracks the front page shows a visitor. */
+const LANDING_TRACKS = 8;
 
 /**
  * Changing a draft's files and the draft itself from its page: finishing the upload for an author who comes back after
@@ -250,11 +254,15 @@ export function createPages() {
     }),
   );
 
+  // A visitor sees what the Registry holds and the way in; a signed-in author sees their registrations.
   pages.get('/', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const { actor } = author;
+    const actor = await currentActor(c);
     const frame = await frameFor(c, actor);
+    if (actor === null || actor.anonymous) {
+      const { items } = await browseTracks(c, {}, LANDING_TRACKS);
+      const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
+      return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { guest: actor !== null, tracks }));
+    }
     const [publishers, drafts] = await Promise.all([listMyPublishers(c, actor), listMyDrafts(c, actor)]);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
     return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts, ...notice }));
