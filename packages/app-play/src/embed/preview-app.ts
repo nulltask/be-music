@@ -356,16 +356,25 @@ export class PreviewApp {
   }
 
   /**
-   * The AUTO checkbox changed during the play: the same chart is made again in the other mode. Turned on, AUTO goes on
-   * from the second the viewer had reached; turned off, the viewer plays from the top, so the play covers the chart.
+   * The AUTO checkbox changed during the play: the same chart is made again in the other mode, without its intro, and
+   * goes on from the second the play had reached. Turned off, the viewer takes over there as a practice play (the
+   * engine's seek of a manual play): the notes before it are not scored.
    */
   private async switchAutoPlay(scene: PlayScene, autoPlay: boolean): Promise<void> {
     const current = this.current;
     const mode = embedModeOfAutoPlay(autoPlay);
     if (this.scene !== scene || current === undefined || mode === this.mode) return;
-    const resumeSeconds = embedResumeSeconds(autoPlay, current.started, scene.controller.getSnapshot()?.seconds);
+    const resumeSeconds = embedResumeSeconds(current.started, scene.controller.getSnapshot()?.seconds);
     this.mode = mode;
-    await this.prepare(current.chart, current.started ? undefined : current.button, current.overrides);
+    await this.prepare(
+      current.chart,
+      current.started ? undefined : current.button,
+      resumeSeconds === undefined
+        ? current.overrides
+        : { ...current.overrides, allowSeek: 'practice', skipIntro: true },
+    );
+    // The next switch, and a replay, start from the play's own options again.
+    if (this.current !== undefined) this.current.overrides = current.overrides;
     if (!current.started) return;
     this.begin();
     const next = this.scene;
@@ -541,7 +550,13 @@ export class PreviewApp {
   }
 }
 
-type PrepareOverrides = { source?: BrowserAssetSource; course?: PlaySceneCourse; settings?: PlaySceneSettings };
+type PrepareOverrides = {
+  source?: BrowserAssetSource;
+  course?: PlaySceneCourse;
+  settings?: PlaySceneSettings;
+  allowSeek?: 'practice';
+  skipIntro?: boolean;
+};
 
 /** The page's volume, mute and full-screen state, shared with the preview HUD. */
 class PreviewChromeController implements PreviewChrome {

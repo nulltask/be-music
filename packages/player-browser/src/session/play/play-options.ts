@@ -84,6 +84,8 @@ export interface PlaySessionOptions {
   autoPlay?: boolean;
   /** Opt in to manual seeking; seeking turns the play into practice. */
   allowSeek?: 'practice';
+  /** Start the chart as soon as it is ready, without the theme's intro (`playIntroMs`). */
+  skipIntro?: boolean;
   /** A previous course stage sought: keep this stage out of recording and records too. */
   practice?: boolean;
   /**

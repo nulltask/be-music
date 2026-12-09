@@ -128,6 +128,11 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   /** Allow manual seeking; the first seek makes the play practice and disables saved results. */
   readonly allowSeek?: 'practice';
   /**
+   * Start the chart as soon as it is ready, without the skin's intro: for a play that goes on from another one, which
+   * the viewer is already watching.
+   */
+  readonly skipIntro?: boolean;
+  /**
    * The bars a PRACTICE play loops, as chart milliseconds (`chartScoreRangeTimes` of the bars picked on the chart's
    * score). Read only when the play options turn PRACTICE on for a single fresh play; without it the whole chart loops.
    */
@@ -776,6 +781,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       hsFix: playOptions.hsFix,
       recordingOptionState: { ...playOptions },
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
+      ...(options.skipIntro === true ? { skipIntro: true } : {}),
       ...(kit.family === 'beatoraja' ? BEATORAJA_PLAY_SETTINGS : {}),
       ...(course !== undefined
         ? {
