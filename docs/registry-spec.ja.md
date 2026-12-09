@@ -596,7 +596,7 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 - すでに非可逆の音声（Ogg、MP3、AACなど）は変換しない。再変換しても劣化が増えるだけである。
 - ヘッダーがレシピに合わないファイル、FFmpegが読めないファイル、変換しても小さくならないファイルは、そのまま渡す。つまりprofileは、各パスを変換後のファイルか原本のどちらかに対応づける。
 - 譜面のどれかが `#EXWAV` の周波数指定（`f`）で音を鳴らすドラフトでは、音声を1つも変換しない。プレイヤーはその音の高さをファイルのサンプルレートを基準に決めるが、Opusはそのレートを保たないからである。
-- 変換後のファイルは、自身のSHA-256を名前とするblobになる。`derived/<recipeId>/<元のSHA-256>` に、その場所か、変換しなかった理由を記録するので、再実行では残りだけを変換する。
+- 変換後のファイルは、自身のSHA-256を名前とするblobになる。その場所か、変換しなかった理由を、レシピと元のSHA-256ごとにD1の `derived_files` テーブルに記録する。prepareは全ファイルの記録を1回のクエリで読むので、再実行でも、同じファイルを含む別のdraftでも、残りだけを変換する。
 
 **2026-12-08に測定。** 合成したキー音のfixture（先頭サンプルのクリック、先頭50 msの無音、8 bitの11 kHzと22 kHz、48 kHz、96 kHz 24 bit、64〜4,000サンプルの音、1秒ごとにクリックが入る30秒の音、左右で音量の違う音、フルスケールの矩形波）を固定したFFmpegでエンコードし、macOSのChrome 158、Firefox 161、Safari 27.2で、44.1 kHzと48 kHzの `decodeAudioData` によりデコードした。結果は、同じ方法でデコードしたWAVと比べている。
 
@@ -641,6 +641,7 @@ sequenceDiagram
   participant D as 動画用Durable Object
   participant C as Container
   participant R as R2
+  participant B as D1
   J->>D: advance(原本)
   D->>R: 原本を読む
   D->>C: 入力を書き、FFmpegを切り離して起動
@@ -654,7 +655,7 @@ sequenceDiagram
   D->>C: 状態を確認し、出力を読む
   D->>R: blobs/<SHA-256> に保存
   D-->>J: done（SHA-256、サイズ）
-  J->>R: derived/web-vp9-1/<原本のSHA-256> に保存
+  J->>B: derived_files に記録
 ```
 
 - Durable Objectが、原本をR2からContainerへ、結果をContainerからR2へストリームで流す。動画がWorkerのメモリに載ることはなく、Containerにはネットワークも認証情報も要らない。
@@ -696,7 +697,11 @@ sequenceDiagram
 - Container停止・timeout後は新規インスタンスで未完了工程を再実行する。最大再試行3回（指数backoff）、入力不正等は再試行しない。cancelは最終公開CASにも反映。
 - ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
 - D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
-- jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しを複数同時に進める。scanの読み込み、prepareのコピー、bundleとBemuseのchunkの読み込みは、Workerが応答ヘッダーを待てる接続数と同じ6ファイルずつ並行に行う（`R2_CONCURRENCY`）。WebとBemuseの変換は変換インスタンスごとに2件ずつ渡し（`CONVERSIONS_IN_FLIGHT`）、インスタンスが変換している間に次の入力の読み込みと前の結果の保存を進める。2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測ると、upload bundleで送ったキー音600個とBMP 20枚のdraftのscanは17.4秒から0.8秒に（並行読み込みで3.2秒、残りはアップロード時に計算したSHA-256による。§5.1）、prepareは82秒から18秒に縮んだ。
+- jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。同時に進めるR2の呼び出しは、Workerが応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換は変換インスタンスごとに2件ずつ渡し（`CONVERSIONS_IN_FLIGHT`）、インスタンスが変換している間に次の入力の読み込みと前の結果の保存を進める。
+- prepareでは、アップロードされたファイルを1回だけ読む。読んだバイト列をそのままblobとして保存して変換に使い、blobがすでにあるかは事前に確かめない。小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
+- 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
+  - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。
+  - 1,199ファイル（473 MiB。WAV 1,194個、WMV 1本、譜面4つ）の実際のパッケージは、prepareが224秒から38秒に、R2の呼び出しが12,070回から4,844回に減った。このうち、各ファイルを1回だけ読むようにした変更で64秒から38秒になった。
 
 ## 6. Bemuse Music Server互換
 
