@@ -34,6 +34,7 @@ interface ListedRow {
   track_id: string;
   revision: number;
   manifest_digest: string;
+  catalog_charts_json: string | null;
   bemuse_prefix: string | null;
   title: string;
   artist: string;
@@ -48,7 +49,7 @@ interface ListedRow {
 const isCompilation = (target: CatalogTarget) => target.kind === 'compilation' || target.kind === 'bemuse-compilation';
 
 const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest,
-  r.bemuse_prefix, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
+  r.bemuse_prefix, r.catalog_charts_json, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
   p.display_name as publisher_name`;
 
 /**
@@ -211,18 +212,28 @@ function nativeSnapshot(
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
-    entries: rows.map((row) => ({
-      trackId: row.track_id,
-      distributionId: row.distribution_id,
-      releaseId: row.release_id,
-      manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
-      manifestDigest: row.manifest_digest,
-      title: row.title,
-      artist: row.artist,
-      publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
-      ...(selectedChartIds(row) === undefined ? {} : { chartIds: selectedChartIds(row) }),
-      ...(row.position === undefined ? {} : { position: row.position }),
-    })),
+    entries: rows.map((row) => {
+      const chartIds = selectedChartIds(row);
+      const summaries =
+        row.catalog_charts_json === null
+          ? undefined
+          : (JSON.parse(row.catalog_charts_json) as NonNullable<CatalogEntry['charts']>);
+      const charts =
+        chartIds === undefined ? summaries : summaries?.filter((chart) => chartIds.includes(chart.chartId));
+      return {
+        trackId: row.track_id,
+        distributionId: row.distribution_id,
+        releaseId: row.release_id,
+        manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
+        manifestDigest: row.manifest_digest,
+        title: row.title,
+        artist: row.artist,
+        publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
+        ...(chartIds === undefined ? {} : { chartIds }),
+        ...(charts === undefined ? {} : { charts }),
+        ...(row.position === undefined ? {} : { position: row.position }),
+      };
+    }),
   };
 }
 

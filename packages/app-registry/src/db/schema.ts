@@ -417,6 +417,7 @@ export const releases = sqliteTable(
       .references(() => drafts.id),
     revision: integer('revision').notNull(),
     manifestKey: text('manifest_key').notNull(),
+    catalogChartsJSON: text('catalog_charts_json'),
     manifestDigest: text('manifest_digest').notNull(),
     /** The R2 prefix of the Bemuse export, when the Release has one. */
     bemusePrefix: text('bemuse_prefix'),

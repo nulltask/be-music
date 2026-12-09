@@ -63,6 +63,15 @@ describe('native catalogs', () => {
       second.release.id,
     ]);
     expect(catalog.entries[0]).toMatchObject({ title: 'One', manifestDigest: first.release.manifestDigest });
+    expect(catalog.entries[0].charts).toEqual([
+      expect.objectContaining({
+        format: 'bms',
+        sourcePath: expect.stringMatching(/\.bms$/),
+        mode: expect.any(String),
+        bpm: expect.objectContaining({ initial: expect.any(Number) }),
+        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v0' },
+      }),
+    ]);
     const generation = catalog.revision;
 
     await registry.request(`/v0/releases/${first.release.id}/yank`, { method: 'POST', as: 'cat-ann', json: {} });

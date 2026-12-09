@@ -260,13 +260,13 @@ sequenceDiagram
 - The player fetches external URLs; the Registry never fetches them on its behalf. The player uses its existing approach: fetch directly, and only when CORS blocks it go through `/__url-load-proxy`. Direct fetches omit credentials and enforce size and time limits and schema validation. Never register URLs to local or private networks, non-HTTPS URLs, URLs with credentials, or URLs carrying secret tokens. Say when a format is unknown.
 - Trying a chart and "Play now" need no subscription; Artist, Team and Compilation public pages play directly. Say clearly when a profile is unsupported, rights are suspended or fetching fails, and never play a different chart by mistake.
 
-### 3.6 Catalog format (BMS Library Catalog v0.0.0)
+### 3.6 Catalog format (BMS Library Catalog v0.1.0)
 
-The Package Manifest (§4) describes one Release. The catalogs one subscribes to are defined by a separate public JSON Schema, `/schemas/bms-catalog/0.0.0.json`. The catalogId is the subscription target's ID; revision is a monotonically increasing integer of the published catalog, which for a Compilation equals the Edition number. When takedowns change what an Edition shows, update the HTTP ETag but never alter the Edition's content.
+The Package Manifest (§4) describes one Release. The catalogs one subscribes to are defined by a separate public JSON Schema, `/schemas/bms-catalog/0.1.0.json`. The catalogId is the subscription target's ID; revision is a monotonically increasing integer of the published catalog, which for a Compilation equals the Edition number. When takedowns change what an Edition shows, update the HTTP ETag but never alter the Edition's content.
 
 ```ts
 interface BMSLibraryCatalogV0 {
-  schemaVersion: '0.0.0';
+  schemaVersion: '0.0.0' | '0.1.0';
   issuer: string; // HTTPS origin
   target: { type: 'artist' | 'team' | 'compilation' | 'track'; id: UUID; name: string };
   revision: number;
@@ -282,11 +282,14 @@ interface BMSLibraryCatalogV0 {
     artist: string;
     publisher: { id: UUID; kind: 'artist' | 'team'; name: string };
     chartIds?: UUID[]; // omit = all published charts
+    charts?: CatalogChart[];
     position?: number; // compilation order
   }[];
   nextCursor?: string; // omitted if final page
 }
 ```
+
+`charts` lists the playable charts for this entry in manifest order. Each summary carries the chart identifiers and display metadata from §4.3, along with its format, source path, and capability requirements. A release without stored summaries omits this field. The `be-music-unconditional-v0` note count uses the unconditional chart and excludes FREE ZONE tails. `durationMs` measures the end of the last note.
 
 Catalog pages are bound to one snapshot / ETag; if it changes midway, start again from the first page. A snapshot is generated per generation whenever visibility changes and stored in R2, and the cursor carries the generation. Snapshots of old generations are deleted after a grace period, and their cursors get 409 / `CATALOG_CHANGED`. Deletions are applied only after a full sync completes; an error midway never removes existing library entries. UUIDs are qualified by their issuer. A Compilation keeps its entry order; other catalogs sort stably by publication time and ID. Takedowns and permission revocations apply both to the latest catalog and to authorization at delivery. A catalog itself grants no delivery permission.
 

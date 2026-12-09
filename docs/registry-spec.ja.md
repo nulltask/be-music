@@ -260,13 +260,13 @@ sequenceDiagram
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
 - Playerのテストプレイと「Play now」は購読不要。Artist/Team/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
-### 3.6 カタログ仕様（BMS Library Catalog v0.0.0）
+### 3.6 カタログ仕様（BMS Library Catalog v0.1.0）
 
-BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.0.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
+BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.1.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
 
 ```ts
 interface BMSLibraryCatalogV0 {
-  schemaVersion: '0.0.0';
+  schemaVersion: '0.0.0' | '0.1.0';
   issuer: string; // HTTPS origin
   target: { type: 'artist' | 'team' | 'compilation' | 'track'; id: UUID; name: string };
   revision: number;
@@ -282,11 +282,14 @@ interface BMSLibraryCatalogV0 {
     artist: string;
     publisher: { id: UUID; kind: 'artist' | 'team'; name: string };
     chartIds?: UUID[]; // omit = all published charts
+    charts?: CatalogChart[];
     position?: number; // compilation order
   }[];
   nextCursor?: string; // omitted if final page
 }
 ```
+
+`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。要約を保存していないリリースでは、このフィールドを省略する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。
 
 カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Compilationでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 

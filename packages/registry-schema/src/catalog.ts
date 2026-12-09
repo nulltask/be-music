@@ -12,6 +12,8 @@ import {
   readStrictJSONDocument,
   schemaIssues,
 } from './issues.ts';
+import { chartSchema } from './manifest-schema.ts';
+import { checkPackagePath } from './package-path.ts';
 import {
   REGISTRY_LIMITS,
   countSchema,
@@ -27,7 +29,28 @@ import {
 /** The catalog major version this package reads. */
 export const CATALOG_MAJOR_VERSION = 0;
 /** The version this package writes and publishes the JSON Schema for. */
-export const CATALOG_SCHEMA_VERSION = '0.0.0';
+export const CATALOG_SCHEMA_VERSION = '0.1.0';
+
+const catalogChartSchema = v.pick(chartSchema, [
+  'chartId',
+  'format',
+  'sourcePath',
+  'sha256',
+  'md5',
+  'chartFingerprint',
+  'mode',
+  'title',
+  'subtitle',
+  'artist',
+  'difficulty',
+  'level',
+  'bpm',
+  'durationMs',
+  'noteCount',
+  'requiredCapabilities',
+]);
+
+export type CatalogChart = v.InferOutput<typeof catalogChartSchema>;
 
 export const catalogEntrySchema = v.object({
   trackId: uuidSchema,
@@ -40,6 +63,7 @@ export const catalogEntrySchema = v.object({
   publisher: publisherSchema,
   chartIds: v.optional(v.pipe(v.array(uuidSchema), v.maxLength(REGISTRY_LIMITS.charts))),
   position: v.optional(countSchema),
+  charts: v.optional(v.pipe(v.array(catalogChartSchema), v.maxLength(REGISTRY_LIMITS.charts))),
 });
 
 export const bmsLibraryCatalogSchema = v.object({
@@ -106,6 +130,25 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
       issues.push(issue('DUPLICATE_ID', jsonPointer(['entries', index, 'releaseId']), 'duplicate releaseId'));
     }
     releases.add(entry.releaseId);
+    const chartIds = new Set<string>();
+    const selected = entry.chartIds === undefined ? undefined : new Set(entry.chartIds);
+    entry.charts?.forEach(({ chartId, sourcePath }, chartIndex) => {
+      if (checkPackagePath(sourcePath) !== undefined) {
+        issues.push(
+          issue(
+            'INVALID_PATH',
+            jsonPointer(['entries', index, 'charts', chartIndex, 'sourcePath']),
+            'invalid chart path',
+          ),
+        );
+      }
+      const path = jsonPointer(['entries', index, 'charts', chartIndex, 'chartId']);
+      if (chartIds.has(chartId)) issues.push(issue('DUPLICATE_ID', path, 'duplicate chartId'));
+      if (selected !== undefined && !selected.has(chartId)) {
+        issues.push(issue('UNKNOWN_REFERENCE', path, 'chart is outside the catalog entry selection'));
+      }
+      chartIds.add(chartId);
+    });
     if (!compilation && entry.position !== undefined) {
       issues.push(
         issue('SCHEMA_VIOLATION', jsonPointer(['entries', index, 'position']), 'only a compilation orders entries'),

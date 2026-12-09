@@ -208,6 +208,23 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       title: chart.title,
       ...(chart.subtitle === undefined ? {} : { subtitle: chart.subtitle }),
       ...(chart.artist === undefined ? {} : { artist: chart.artist }),
+      ...(chart.difficulty === undefined ? {} : { difficulty: chart.difficulty }),
+      ...(chart.level === undefined ? {} : { level: chart.level }),
+      ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
+        ? {
+            bpm: {
+              initial: Math.abs(chart.bpm),
+              min: chart.stats !== undefined && chart.stats.bpmMin > 0 ? chart.stats.bpmMin : Math.abs(chart.bpm),
+              max: chart.stats !== undefined && chart.stats.bpmMax > 0 ? chart.stats.bpmMax : Math.abs(chart.bpm),
+            },
+          }
+        : {}),
+      ...(chart.stats === undefined
+        ? {}
+        : {
+            durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
+            noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+          }),
       features: chart.features,
       requiredCapabilities: chart.requiredCapabilities,
       assetRefs: chart.assetRefs,

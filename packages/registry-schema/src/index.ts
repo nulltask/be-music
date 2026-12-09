@@ -6,6 +6,7 @@ export {
   parseBMSLibraryCatalog,
   validateBMSLibraryCatalog,
   type BMSLibraryCatalogV0,
+  type CatalogChart,
   type CatalogEntry,
   type CatalogValidationResult,
 } from './catalog.ts';
