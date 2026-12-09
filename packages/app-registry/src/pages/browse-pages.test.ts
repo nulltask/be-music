@@ -4,7 +4,7 @@ import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { embedCode, listHref } from './browse-pages.ts';
-import { sectionOf } from './layout.ts';
+import { authorSectionOf, sectionOf } from './layout.ts';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -73,22 +73,40 @@ describe('embedCode', () => {
 
 describe('sectionOf', () => {
   test('names the section of each path', () => {
-    expect(sectionOf('/')).toBe('register');
-    expect(sectionOf('/drafts/x')).toBe('register');
-    expect(sectionOf('/settings')).toBe('register');
-    expect(sectionOf('/teams/x/manage')).toBe('register');
     expect(sectionOf('/artists')).toBe('artists');
     expect(sectionOf('/artists/ann')).toBe('artists');
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
     expect(sectionOf('/teams/team/tracks/x')).toBe('tracks');
     expect(sectionOf('/tracks')).toBe('tracks');
     expect(sectionOf('/compilations/pack')).toBe('compilations');
-    expect(sectionOf('/courses/x/edit')).toBe('courses');
+    expect(sectionOf('/courses/x')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
     expect(sectionOf('/teams/team')).toBeUndefined();
     expect(sectionOf('/admin')).toBeUndefined();
     expect(sectionOf('/artistsx')).toBeUndefined();
+    // The front page and the author pages belong to no public section.
+    for (const path of ['/', '/registrations', '/registrations/courses', '/drafts/x', '/courses/x/edit', '/settings']) {
+      expect(sectionOf(path)).toBeUndefined();
+    }
+  });
+
+  test('names the author section of each author page, and none for a public page', () => {
+    expect(authorSectionOf('/registrations')).toBe('tracks');
+    expect(authorSectionOf('/drafts/x')).toBe('tracks');
+    expect(authorSectionOf('/registrations/compilations')).toBe('compilations');
+    expect(authorSectionOf('/compilations/x/edit')).toBe('compilations');
+    expect(authorSectionOf('/compilations/x/preview-embed')).toBe('compilations');
+    expect(authorSectionOf('/registrations/courses')).toBe('courses');
+    expect(authorSectionOf('/courses/x/edit')).toBe('courses');
+    expect(authorSectionOf('/registrations/tables')).toBe('tables');
+    expect(authorSectionOf('/tables/x/edit')).toBe('tables');
+    expect(authorSectionOf('/settings')).toBe('settings');
+    expect(authorSectionOf('/teams/x/manage')).toBe('settings');
+    expect(authorSectionOf('/invitations/x')).toBe('settings');
+    for (const path of ['/', '/tracks', '/compilations', '/compilations/pack', '/courses/x', '/tables/x/', '/admin']) {
+      expect(authorSectionOf(path)).toBeUndefined();
+    }
   });
 });
 

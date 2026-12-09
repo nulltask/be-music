@@ -30,8 +30,8 @@ export function tablesBody(
 ): TemplateResult {
   const t = tableText(locale);
   const shared = compilationText(locale);
-  return html`<div class="grid gap-2" id="yours">
-      <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h2>
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h1>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
     </div>
     ${card(

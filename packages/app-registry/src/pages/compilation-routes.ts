@@ -23,6 +23,8 @@ import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { compilationListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
+import { browseText } from './browse-text.ts';
+import { REGISTRATIONS_PATH } from './layout.ts';
 import { compilationEditBody, compilationsBody } from './compilation-pages.ts';
 import { compilationText } from './compilation-text.ts';
 import { pageText } from './text.ts';
@@ -78,7 +80,7 @@ const toPatchEntries = (entries: readonly CompilationEntryInput[]) =>
 
 /**
  * The Compilation pages (docs/registry-spec.md sections 3.4 and 3.5), on the same operations as the API: the public
- * list, which also holds a signed-in Account's own Compilations, and the author pages.
+ * list, and the author pages with the signed-in Account's own list.
  */
 export function mountCompilationPages(pages: Hono<AppEnv>): void {
   pages.post('/drafts/:id/compilation-grant', async (c) => {
@@ -98,21 +100,29 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
   });
 
   pages.get('/compilations', async (c) => {
-    const actor = await visitor(c);
-    const frame = await frameFor(c, actor);
+    const frame = await frameFor(c, await visitor(c));
     const result = await searchCompilations(c, parseList(c));
-    const manage =
-      actor === null || actor.anonymous
-        ? undefined
-        : compilationsBody(frame.locale, {
-            context: frame.context,
-            compilations: await listMyCompilations(c, actor, frame.context?.current.id),
-          });
     return page(
       c,
       frame,
       compilationText(frame.locale).compilations,
-      compilationListBody(frame.locale, { ...listState(c, result.nextCursor, manage), items: result.items }),
+      compilationListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+    );
+  });
+
+  // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
+  pages.get(`${REGISTRATIONS_PATH}/compilations`, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
+    return page(
+      c,
+      frame,
+      browseText(frame.locale).mine.compilations,
+      compilationsBody(frame.locale, {
+        context: frame.context,
+        compilations: await listMyCompilations(c, author.actor, frame.context?.current.id),
+      }),
     );
   });
 

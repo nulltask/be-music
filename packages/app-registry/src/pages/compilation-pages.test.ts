@@ -69,8 +69,13 @@ describe('Compilation pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/compilations\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    const list = await (await registry.request('/compilations', { as: 'cpage-ann' })).text();
+    const list = await (await registry.request('/registrations/compilations', { as: 'cpage-ann' })).text();
     expect(list).toContain(`href="/compilations/${id}/edit"`);
+    // The public list holds neither the author's unpublished Compilation nor the form that makes one.
+    const publicList = await (await registry.request('/compilations', { as: 'cpage-ann' })).text();
+    expect(publicList).not.toContain(`/compilations/${id}/edit`);
+    expect(publicList).not.toContain('method="post" action="/compilations"');
+    expect(publicList).toContain('href="/registrations/compilations"');
     let page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     // The Account's own releases are offered.
     expect(page).toContain(`value="${first.release.id}"`);

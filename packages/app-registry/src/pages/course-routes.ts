@@ -19,6 +19,8 @@ import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
+import { browseText } from './browse-text.ts';
+import { REGISTRATIONS_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
 import { courseText } from './course-text.ts';
 import {
@@ -77,26 +79,34 @@ async function courseForm(c: AppContext, id: string, change: () => Promise<unkno
 }
 
 /**
- * The Course pages (docs/registry-spec.md section 3.7), on the same operations as the API: the public list, which also
- * holds a signed-in Account's own Courses, the author pages and a Course's public page.
+ * The Course pages (docs/registry-spec.md section 3.7), on the same operations as the API: the public list, the
+ * author pages with the signed-in Account's own list, and a Course's public page.
  */
 export function mountCoursePages(pages: Hono<AppEnv>): void {
   pages.get('/courses', async (c) => {
-    const actor = await visitor(c);
-    const frame = await frameFor(c, actor);
+    const frame = await frameFor(c, await visitor(c));
     const result = await searchCourses(c, parseList(c));
-    const manage =
-      actor === null || actor.anonymous
-        ? undefined
-        : coursesBody(frame.locale, {
-            context: frame.context,
-            courses: await listMyCourses(c, actor, frame.context?.current.id),
-          });
     return page(
       c,
       frame,
       courseText(frame.locale).courses,
-      courseListBody(frame.locale, { ...listState(c, result.nextCursor, manage), items: result.items }),
+      courseListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+    );
+  });
+
+  // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
+  pages.get(`${REGISTRATIONS_PATH}/courses`, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
+    return page(
+      c,
+      frame,
+      browseText(frame.locale).mine.courses,
+      coursesBody(frame.locale, {
+        context: frame.context,
+        courses: await listMyCourses(c, author.actor, frame.context?.current.id),
+      }),
     );
   });
 

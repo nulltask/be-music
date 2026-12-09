@@ -46,10 +46,15 @@ describe('Difficulty table pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    // The author pages' earlier list leads to the list anyone reads, which holds the Account's own tables too.
+    // The author pages' earlier list leads to the author's own list; the list anyone reads holds none of it.
     const moved = await registry.request('/tables', { as, redirect: 'manual' });
-    expect([moved.status, moved.headers.get('location')]).toEqual([303, '/difficulty-tables']);
-    expect(await (await registry.request('/difficulty-tables', { as })).text()).toContain(`href="/tables/${id}/edit"`);
+    expect([moved.status, moved.headers.get('location')]).toEqual([303, '/registrations/tables']);
+    expect(await (await registry.request('/registrations/tables', { as })).text()).toContain(
+      `href="/tables/${id}/edit"`,
+    );
+    const publicList = await (await registry.request('/difficulty-tables', { as })).text();
+    expect(publicList).not.toContain(`/tables/${id}/edit`);
+    expect(publicList).not.toContain('method="post" action="/tables"');
     expect(await (await registry.request('/difficulty-tables')).text()).not.toContain('page-table');
 
     let page = await (await registry.request(edit, { as })).text();

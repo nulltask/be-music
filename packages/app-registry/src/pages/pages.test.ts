@@ -101,6 +101,26 @@ describe('author pages', () => {
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
+    for (const path of ['/registrations', '/registrations/compilations', '/registrations/courses']) {
+      const asked = await (await registry.request(path)).text();
+      expect(asked).toContain(encodeURIComponent(path));
+      expect(asked).not.toContain('action="/drafts"');
+    }
+  });
+
+  test('keep the front page the same for a signed-in author, with the way to their registrations', async () => {
+    const id = await draftThroughPage('page-front', 'Front song');
+    const front = await (await registry.request('/', { as: 'page-front' })).text();
+    expect(front).toContain('data-landing');
+    expect(front).toContain('href="/registrations"');
+    expect(front).not.toContain(`/drafts/${id}`);
+    expect(front).not.toContain('action="/drafts"');
+    // The author pages carry their own navigation; the public pages do not.
+    expect(front).not.toContain('data-author-nav');
+    const mine = await (await registry.request('/registrations', { as: 'page-front' })).text();
+    expect(mine).toContain('data-author-nav');
+    expect(mine).toContain('href="/registrations/compilations"');
+    expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
   });
 
   test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
@@ -142,7 +162,7 @@ describe('author pages', () => {
       pageCSP('https://play.be-music.app', 'https://be-music.app', "'self'"),
     );
     expect(await renewed.text()).toContain('ログインし直しました');
-    const list = await registry.request('/', { as: 'page-frame' });
+    const list = await registry.request('/registrations', { as: 'page-frame' });
     expect(list.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(list.headers.get('content-security-policy')).toContain(
       "frame-src 'self' https://be-music.app https://play.be-music.app;",
@@ -159,11 +179,11 @@ describe('author pages', () => {
 
   test('list the drafts the Account may author and start one from the form', async () => {
     const id = await draftThroughPage('page-ann', 'First song');
-    const list = await (await registry.request('/', { as: 'page-ann' })).text();
+    const list = await (await registry.request('/registrations', { as: 'page-ann' })).text();
     expect(list).toContain(`href="/drafts/${id}"`);
     expect(list).toContain('First song');
     expect(list).toContain('PAGE-ANN');
-    expect(await (await registry.request('/', { as: 'page-other' })).text()).not.toContain(id);
+    expect(await (await registry.request('/registrations', { as: 'page-other' })).text()).not.toContain(id);
     const api = (await (await registry.request('/v0/drafts', { as: 'page-ann' })).json()) as {
       items: { id: string }[];
     };
@@ -492,9 +512,9 @@ describe('managing a draft from its page', () => {
     expect((await post(`/drafts/${id}/delete`, 'page-hal', { confirm: 'yes' })).status).toBe(404);
     const deleted = await post(`/drafts/${id}/delete`, 'page-gus', { confirm: 'yes' });
     expect(deleted.status).toBe(303);
-    expect(deleted.headers.get('location')).toBe('/?notice=deleted');
+    expect(deleted.headers.get('location')).toBe('/registrations?notice=deleted');
     expect((await registry.request(`/drafts/${id}`, { as: 'page-gus' })).status).toBe(404);
-    expect(await (await registry.request('/?notice=deleted', { as: 'page-gus' })).text()).toContain(
+    expect(await (await registry.request('/registrations?notice=deleted', { as: 'page-gus' })).text()).toContain(
       'The registration was deleted.',
     );
   });

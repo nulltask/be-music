@@ -53,28 +53,55 @@ export interface PageFrame {
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
   `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
-/** The sections of the Registry's navigation, in order, with the path each one starts at. */
+/** Where the author pages start: the list of the signed-in Account's own registrations. */
+export const REGISTRATIONS_PATH = '/registrations';
+
+/** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
   ['artists', '/artists'],
   ['tracks', '/tracks'],
   ['compilations', '/compilations'],
   ['courses', '/courses'],
   ['tables', '/difficulty-tables'],
-  ['register', '/'],
 ] as const;
 
 export type Section = (typeof SECTIONS)[number][0];
 
+/** The sections of the author pages' navigation, in order: what an Account registers, then its settings. */
+export const AUTHOR_SECTIONS = [
+  ['tracks', REGISTRATIONS_PATH],
+  ['compilations', `${REGISTRATIONS_PATH}/compilations`],
+  ['courses', `${REGISTRATIONS_PATH}/courses`],
+  ['tables', `${REGISTRATIONS_PATH}/tables`],
+  ['settings', '/settings'],
+] as const;
+
+export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
+
 /**
- * The section a path belongs to. A track's page lives under its Publisher but belongs to the tracks; a table is served
- * under `/tables/`; drafts, the profile and managing a Team are the author's registrations.
+ * The section of the author pages a path belongs to, or `undefined` for a public page. The lists live under
+ * `/registrations`; a draft, the edit page of a Compilation, a Course or a table, the profile, managing a Team and
+ * an invitation are author pages at their own paths.
+ */
+export function authorSectionOf(path: string): AuthorSection | undefined {
+  if (path === REGISTRATIONS_PATH || path.startsWith('/drafts/')) return 'tracks';
+  const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
+  if (list !== undefined) return list[0];
+  const edit = /^\/(compilations|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);
+  if (edit !== null) return edit[1] as AuthorSection;
+  if (/^\/teams\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'settings';
+  return undefined;
+}
+
+/**
+ * The section of the public pages a path belongs to, or `undefined` for the front page and the author pages. A
+ * track's page lives under its Publisher but belongs to the tracks; a table is served under `/tables/`.
  */
 export function sectionOf(path: string): Section | undefined {
-  if (path === '/' || path.startsWith('/drafts/') || path === '/settings') return 'register';
-  if (/^\/teams\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'register';
+  if (authorSectionOf(path) !== undefined) return undefined;
   if (/^\/(?:artists|teams)\/[^/]+\/tracks\//.test(path)) return 'tracks';
-  if (path === '/tables' || path.startsWith('/tables/')) return 'tables';
-  return SECTIONS.find(([, start]) => start !== '/' && (path === start || path.startsWith(`${start}/`)))?.[0];
+  if (path.startsWith('/tables/')) return 'tables';
+  return SECTIONS.find(([, start]) => path === start || path.startsWith(`${start}/`))?.[0];
 }
 
 /**
@@ -127,6 +154,9 @@ export function contextPublisherField(label: string, name: string, context: Publ
   </div>`;
 }
 
+/** A navigation link's classes: the one for where the reader is stands out from the rest, on both rows. */
+const navLinkClass = (current: boolean) => (current ? 'font-medium' : 'text-muted-foreground');
+
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
 export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
   const t = pageText(frame.locale);
@@ -134,7 +164,10 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
   const origins = serviceOrigins(hostname);
   const nav = browseText(frame.locale).nav;
   const requestPath = new URL(frame.requestURL).pathname + new URL(frame.requestURL).search;
-  const section = sectionOf(new URL(frame.requestURL).pathname);
+  const pathname = new URL(frame.requestURL).pathname;
+  const section = sectionOf(pathname);
+  const authorSection = authorSectionOf(pathname);
+  const authorNav = { ...nav, settings: publisherText(frame.locale).settings };
   return renderHTML(
     html`<!doctype html>
       <html lang=${frame.locale}>
@@ -164,14 +197,48 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
             requestURL: frame.requestURL,
           })}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
-                ${SECTIONS.map(
-                  ([name, href]) =>
-                    html`<a href=${href} aria-current=${name === section ? 'page' : nothing}>${nav[name]}</a>`,
-                )}
-              </nav>
-              ${contextSwitcher(frame.locale, frame.context, requestPath)}
+            <div class="grid gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
+                  ${SECTIONS.map(
+                    ([name, href]) =>
+                      html`<a
+                        class=${navLinkClass(name === section)}
+                        href=${href}
+                        aria-current=${name === section ? 'page' : nothing}
+                        >${nav[name]}</a
+                      >`,
+                  )}
+                </nav>
+                <a
+                  class="text-sm ${navLinkClass(authorSection !== undefined)}"
+                  href=${REGISTRATIONS_PATH}
+                  aria-current=${authorSection === undefined ? nothing : 'true'}
+                  data-registrations-link
+                  >${nav.register}</a
+                >
+              </div>
+              ${
+                authorSection === undefined
+                  ? nothing
+                  : html`<div
+                      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3"
+                      data-author-nav
+                    >
+                      <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
+                        ${AUTHOR_SECTIONS.map(
+                          ([name, href]) =>
+                            html`<a
+                              class=${navLinkClass(name === authorSection)}
+                              href=${href}
+                              aria-current=${name === authorSection ? 'page' : nothing}
+                              >${authorNav[name]}</a
+                            >`,
+                        )}
+                      </nav>
+                      ${contextSwitcher(frame.locale, frame.context, requestPath)}
+                    </div>`
+              }
             </div>
             ${body}
           </main>
