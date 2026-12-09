@@ -118,6 +118,11 @@ flowchart LR
 - **The Scoreboard summary stays public**: `scoreboard.preview.be-music.app/api/v0/me/summary` has an Access
   application with the same Bypass policy, because the Dashboard's page reads it from its own origin. The summary
   answers only a Scoreboard session, and the Scoreboard's pages and signing in to Accounts stay behind Access.
+- **The Player's embed stays public**: `play.preview.be-music.app/embed/*`, `/assets/*`, `/ffmpeg-core/*` and
+  `/favicon.svg` have an Access application with the same Bypass policy, because a Registry track page frames the embed,
+  and an iframe from another site carries no Access session; Access's sign-in page also refuses to be framed. These
+  paths are the player's public build and the embed page, which signs no one in and records nothing. The player's own
+  page, the URL proxy and the Scoreboard API stay behind Access.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity

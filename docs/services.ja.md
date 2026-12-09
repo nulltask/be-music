@@ -120,6 +120,11 @@ flowchart LR
 - **Scoreboard の要約も公開のまま**: `scoreboard.preview.be-music.app/api/v0/me/summary` には、同じ Bypass の
   ポリシーを持つ Access アプリケーションを置きます。ダッシュボードのページが自分のオリジンからこれを読むためです。
   要約は Scoreboard のセッションにだけ応答し、Scoreboard のページと Accounts へのサインインは Access の下に残ります。
+- **Player の埋め込みも公開のまま**: `play.preview.be-music.app/embed/*`、`/assets/*`、`/ffmpeg-core/*`、
+  `/favicon.svg` には、同じ Bypass のポリシーを持つ Access アプリケーションを置きます。Registry の曲ページが埋め込みを
+  iframe で表示しますが、別サイトの iframe は Access のセッションを持たず、Access のサインイン画面も iframe での表示を
+  拒否するためです。これらのパスはプレイヤーの公開ビルドと埋め込みページで、埋め込みはサインインも記録もしません。
+  プレイヤー本体のページ、URL プロキシ、Scoreboard の API は Access の下に残ります。
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
