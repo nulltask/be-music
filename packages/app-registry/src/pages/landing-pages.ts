@@ -1,0 +1,88 @@
+import type { Locale } from '@be-music/service-web-theme';
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
+import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { publisherPath, trackPath, type TrackListing } from '../browse/browse.ts';
+import { browseText } from './browse-text.ts';
+import { pageText } from './text.ts';
+
+/** The front page's text for someone who is not signed in (docs/registry-spec.md section 3). */
+const TEXT = {
+  en: {
+    heading: 'Be-Music Registry',
+    lead: 'BMS tracks published by their artists. Try one in Be-Music Play, or follow an artist to get their new releases.',
+    newTracks: 'New tracks',
+    noTracks: 'Nothing has been published yet.',
+    allTracks: 'All tracks',
+    explore: 'Browse',
+    publish: 'Publish your BMS',
+    publishLead: 'Register your BMS packages and publish them under your own name or as a team.',
+  },
+  ja: {
+    heading: 'Be-Music Registry',
+    lead: 'アーティスト自身が公開した BMS の楽曲を集めています。Be-Music Play で試遊したり、アーティストをフォローして新しい release を受け取ったりできます。',
+    newTracks: '新着の楽曲',
+    noTracks: 'まだ公開された楽曲はありません。',
+    allTracks: 'すべての楽曲',
+    explore: '探す',
+    publish: '自分の BMS を公開する',
+    publishLead: 'BMS パッケージを登録し、自分の名義かチームの名義で公開できます。',
+  },
+} as const;
+
+export interface LandingInput {
+  /** A guest account cannot register; it is asked to keep its account instead of signing in. */
+  guest: boolean;
+  tracks: (TrackListing & { tryURL: string })[];
+}
+
+/** `/` for a visitor: what the Registry holds, its newest tracks, and the way in for an author. */
+export function landingBody(locale: Locale, input: LandingInput): TemplateResult {
+  const t = TEXT[locale];
+  const b = browseText(locale);
+  const p = pageText(locale);
+  return html`<div class="grid gap-2" data-landing>
+      <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
+      <p class="text-muted-foreground max-w-prose">${t.lead}</p>
+      <p class="flex flex-wrap gap-4 text-sm" aria-label=${t.explore}>
+        <a href="/artists">${b.nav.artists} →</a>
+        <a href="/tracks">${b.nav.tracks} →</a>
+        <a href="/compilations">${b.nav.compilations} →</a>
+        <a href="/courses">${b.nav.courses} →</a>
+        <a href="/difficulty-tables">${b.nav.tables} →</a>
+      </p>
+    </div>
+    <section class="card" data-size="sm" aria-labelledby="new-tracks-heading">
+      <header><h2 id="new-tracks-heading">${t.newTracks}</h2></header>
+      <section class="grid gap-3">
+        ${
+          input.tracks.length === 0
+            ? html`<p class="text-muted-foreground text-sm">${t.noTracks}</p>`
+            : html`<ul class="grid gap-2 text-sm">
+                ${input.tracks.map(
+                  (track) =>
+                    html`<li class="flex flex-wrap items-baseline gap-x-2">
+                      <a href=${trackPath(track.publisher, track.id)}>${track.title}</a>
+                      <span class="text-muted-foreground">${track.artist}</span>
+                      <span class="text-muted-foreground"
+                        >· <a href=${publisherPath(track.publisher)}>${track.publisher.name}</a></span
+                      >
+                      <a class="ms-auto" href=${track.tryURL}>${b.try}</a>
+                    </li>`,
+                )}
+              </ul>`
+        }
+        <p class="text-sm"><a href="/tracks">${t.allTracks} →</a></p>
+      </section>
+    </section>
+    <section class="card" data-size="sm" aria-labelledby="publish-heading">
+      <header><h2 id="publish-heading">${t.publish}</h2></header>
+      <section class="grid gap-3">
+        <p class="text-muted-foreground text-sm">${input.guest ? p.guestLead : t.publishLead}</p>
+        ${
+          input.guest
+            ? nothing
+            : html`<p><a class="btn no-underline" href=${accountSignInPath('/')}>${p.signIn}</a></p>`
+        }
+      </section>
+    </section>`;
+}

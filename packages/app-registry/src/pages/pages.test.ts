@@ -90,9 +90,17 @@ describe('author pages', () => {
     expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
     const page = await signedOut.text();
     expect(page).toContain('<html lang="ja"');
+    // A visitor sees what the Registry holds, with the way in for an author.
+    expect(page).toContain('data-landing');
+    expect(page).toContain('href="/tracks"');
     expect(page).toContain('/api/auth/sign-in');
     const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
-    expect(await guest.text()).toContain('A guest account cannot register');
+    const guestPage = await guest.text();
+    expect(guestPage).toContain('data-landing');
+    expect(guestPage).toContain('A guest account cannot register');
+    // An author page still asks a visitor to sign in and come back.
+    const draft = await (await registry.request('/settings')).text();
+    expect(draft).toContain(encodeURIComponent('/settings'));
   });
 
   test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
