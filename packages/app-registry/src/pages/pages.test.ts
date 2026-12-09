@@ -95,6 +95,38 @@ describe('author pages', () => {
     expect(await guest.text()).toContain('A guest account cannot register');
   });
 
+  test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
+    const missing = await registry.request('/drafts/00000000-0000-4000-8000-000000000000', {
+      as: 'page-ivy',
+      headers: { 'accept-language': 'ja' },
+    });
+    expect(missing.status).toBe(404);
+    const page = await missing.text();
+    expect(page).toContain('<h1 class="text-2xl font-semibold tracking-tight">見つかりません</h1>');
+    expect(page).toContain('ページが見つからないか、表示する権限がありません。');
+    expect(page).toContain('<p lang="en">The draft');
+  });
+
+  test('return a visitor to the page they asked for once signed in', async () => {
+    const path = '/drafts/00000000-0000-4000-8000-000000000000?notice=saved';
+    const page = await (await registry.request(path)).text();
+    expect(page).toContain(`/api/auth/sign-in?returnTo=${encodeURIComponent(path)}`);
+    const sent = await registry.request('/drafts/00000000-0000-4000-8000-000000000000/information', {
+      method: 'POST',
+      headers: { referer: 'http://localhost/drafts/00000000-0000-4000-8000-000000000000' },
+      body: form({ title: 'x' }),
+    });
+    expect(await sent.text()).toContain(
+      `/api/auth/sign-in?returnTo=${encodeURIComponent('/drafts/00000000-0000-4000-8000-000000000000')}`,
+    );
+    const elsewhere = await registry.request('/drafts', {
+      method: 'POST',
+      headers: { referer: 'https://example.com/drafts' },
+      body: form({}),
+    });
+    expect(await elsewhere.text()).toContain('/api/auth/sign-in?returnTo=%2F"');
+  });
+
   test('frame the page a renewed session lands on only in the Registry, and no other page', async () => {
     const renewed = await registry.request('/session-renewed', { headers: { 'accept-language': 'ja' } });
     expect(renewed.status).toBe(200);
@@ -388,5 +420,59 @@ describe('author pages', () => {
     expect(script.headers.get('content-type')).toContain('text/javascript');
     expect(script.headers.get('cache-control')).toContain('immutable');
     expect((await script.text()).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('managing a draft from its page', () => {
+  async function upload(as: string, draftId: string, path: string) {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const session = (await (
+      await registry.request(`/v1/drafts/${draftId}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path, size: bytes.length },
+      })
+    ).json()) as { id: string };
+    await registry.request(`/v1/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': '3', 'content-type': 'application/octet-stream' },
+      body: bytes,
+    });
+    await registry.request(`/v1/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    return session.id;
+  }
+
+  test('remove files sent by mistake, and only the draft’s own', async () => {
+    const id = await draftThroughPage('page-fay', 'Files');
+    const kept = await upload('page-fay', id, 'song/a.bms');
+    const stray = await upload('page-fay', id, 'song/stray.txt');
+    const other = await draftThroughPage('page-fay', 'Other');
+    const foreign = await upload('page-fay', other, 'song/b.bms');
+    const page = await (await registry.request(`/drafts/${id}`, { as: 'page-fay' })).text();
+    expect(page).toContain('data-file-list');
+    expect(page).toContain(`value="${stray}"`);
+    expect((await post(`/drafts/${id}/files/remove`, 'page-fay', { upload: foreign })).status).toBe(404);
+    expect((await post(`/drafts/${id}/files/remove`, 'page-fay', { upload: [stray] })).status).toBe(303);
+    const uploads = (await (await registry.request(`/v1/drafts/${id}/uploads`, { as: 'page-fay' })).json()) as {
+      items: { id: string }[];
+    };
+    expect(uploads.items.map((item) => item.id)).toEqual([kept]);
+  });
+
+  test('delete a draft only once the author confirms', async () => {
+    const id = await draftThroughPage('page-gus', 'Gone');
+    const page = await (await registry.request(`/drafts/${id}`, { as: 'page-gus' })).text();
+    expect(page).toContain(`action="/drafts/${id}/delete"`);
+    expect((await post(`/drafts/${id}/delete`, 'page-gus', {})).status).toBe(400);
+    expect((await post(`/drafts/${id}/delete`, 'page-hal', { confirm: 'yes' })).status).toBe(404);
+    const deleted = await post(`/drafts/${id}/delete`, 'page-gus', { confirm: 'yes' });
+    expect(deleted.status).toBe(303);
+    expect(deleted.headers.get('location')).toBe('/?notice=deleted');
+    expect((await registry.request(`/drafts/${id}`, { as: 'page-gus' })).status).toBe(404);
+    expect(await (await registry.request('/?notice=deleted', { as: 'page-gus' })).text()).toContain(
+      'The registration was deleted.',
+    );
   });
 });

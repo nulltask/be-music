@@ -119,7 +119,7 @@ const TEXT = {
     },
     publish: {
       heading: 'Publish',
-      lead: 'Publishing makes this preparation a release. A release never changes: to change it, register an update.',
+      lead: 'Publishing makes this preparation a release. A release never changes: to change it later, register an update from this page.',
       visibility: 'Visibility',
       visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
         'public' | 'unlisted' | 'private',
@@ -130,6 +130,7 @@ const TEXT = {
       held: 'A report holds this release for review: nothing serves it until a moderator decides.',
       yanked: (date: string) => `Taken down${date ? ` on ${date}` : ''}.`,
       manifest: 'Manifest',
+      releaseId: 'Release ID (to add it to a Compilation or a difficulty table)',
       share: 'Share',
       shareLead: {
         public: 'Anyone can find this release in the Registry and play it in Be-Music Play.',
@@ -165,6 +166,25 @@ const TEXT = {
       intakeReason: 'Reason (shown to authors)',
       pause: 'Pause intake',
       resume: 'Resume intake',
+    },
+    fileList: (count: number) => `Uploaded files (${count})`,
+    fileListLead: 'Remove files sent by mistake. Changing the files means the draft is scanned again.',
+    removeFiles: 'Remove the selected files',
+    deleteHeading: 'Delete',
+    deleteLead:
+      'Delete a registration you no longer need. A published registration stays as the record of its release.',
+    deleteDraft: {
+      open: 'Delete this registration…',
+      warning:
+        'Deleting removes this registration with its uploaded files, its scan results and its rights declaration. It cannot be undone.',
+      confirm: 'I understand this cannot be undone.',
+      submit: 'Delete this registration',
+    },
+    deleted: 'The registration was deleted.',
+    update: {
+      start: 'Register an update',
+      lead: 'To change this release, register an update: a new draft that publishes the next revision of the same track. Its information and rights start from this one.',
+      draftLead: 'This registration publishes the next revision of a track that is already published.',
     },
     forCompilation: 'Joins this Compilation once published:',
     saved: 'Saved.',
@@ -317,7 +337,7 @@ const TEXT = {
     },
     publish: {
       heading: '公開',
-      lead: '公開すると、この準備の内容が release になります。release は変更できません。変えるときは更新を登録してください。',
+      lead: '公開すると、この準備の内容が release になります。release は変更できません。あとで変えるときは、このページから更新を登録してください。',
       visibility: '公開範囲',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
       start: '公開する',
@@ -325,6 +345,7 @@ const TEXT = {
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
       manifest: 'manifest',
+      releaseId: 'release ID（Compilation や難易度表に加えるときに使います）',
       share: '共有',
       shareLead: {
         public: 'Registry で誰でも見つけられ、Be-Music Play で遊べます。',
@@ -361,6 +382,23 @@ const TEXT = {
       pause: '受け付けを止める',
       resume: '受け付けを再開する',
     },
+    fileList: (count: number) => `アップロードしたファイル（${count}）`,
+    fileListLead: '間違えて送ったファイルを削除できます。ファイルを変えると、もう一度 scan します。',
+    removeFiles: '選んだファイルを削除する',
+    deleteHeading: '削除',
+    deleteLead: '不要になった登録を削除できます。公開した登録は、release の記録として残ります。',
+    deleteDraft: {
+      open: 'この登録を削除する…',
+      warning: '削除すると、この登録と、アップロードしたファイル、scan の結果、権利の宣言が消えます。元に戻せません。',
+      confirm: '元に戻せないことを理解しました',
+      submit: 'この登録を削除する',
+    },
+    deleted: '登録を削除しました。',
+    update: {
+      start: '更新を登録する',
+      lead: 'この release を変えるには、更新を登録してください。同じ曲の次の revision として公開する新しい下書きを作ります。情報と権利はこの登録から引き継ぎます。',
+      draftLead: 'この登録は、公開済みの曲の次の revision として公開します。',
+    },
     forCompilation: '公開すると次の Compilation に加わります：',
     saved: '保存しました。',
     stale: 'ページを開いたあとに登録が変わりました。内容を確かめて、もう一度試してください。',
@@ -387,7 +425,7 @@ const TEXT = {
       FAILED: '失敗',
       CANCELLED: 'キャンセル',
       PUBLISHED: '公開中',
-      YANKED: '公開停止',
+      YANKED: '取り下げ済み',
     } satisfies Record<DraftState, string>,
     issueCodes: {
       'no-charts': '譜面が見つかりません。',

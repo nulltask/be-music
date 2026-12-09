@@ -15,8 +15,15 @@ import {
   unsafeHTML,
   type TemplateResult,
 } from '@be-music/service-web-theme/server';
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { browseText } from './browse-text.ts';
 import { pageText } from './text.ts';
+
+/** The header's sign-in link, which returns to the page it was followed from. */
+export function signInHref(requestURL: string): string {
+  const url = new URL(requestURL);
+  return accountSignInPath(url.pathname + url.search);
+}
 
 export interface PageFrame {
   locale: Locale;
@@ -94,7 +101,7 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
             title: t.service,
             homeHref: '/',
             playHref: origins.play,
-            accountHref: frame.account === undefined ? '/api/auth/sign-in' : '/api/auth/manage',
+            accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
             account: frame.account,
             requestURL: frame.requestURL,
           })}
