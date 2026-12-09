@@ -248,7 +248,7 @@ const TEXT = {
     termsNote: 'アップロードすると、次の規約に同意したことになります:',
     termsSaveNote: '保存すると、次の規約のもとで宣言したことになります:',
     termsLink: '利用規約',
-    publisher: '公開する名義',
+    publisher: '公開元',
     create: '作成',
     noDrafts: 'まだ登録はありません。',
     untitled: '無題',
