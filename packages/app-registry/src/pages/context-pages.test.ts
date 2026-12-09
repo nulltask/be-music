@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import type { Env } from '../env.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const post = (path: string, as: string, fields: Record<string, string>, cookie?: string) =>
+  registry.request(path, {
+    method: 'POST',
+    as,
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+    ...(cookie === undefined ? {} : { headers: { cookie } }),
+  });
+const text = async (path: string, as: string, cookie?: string) =>
+  (await registry.request(path, { as, ...(cookie === undefined ? {} : { headers: { cookie } }) })).text();
+
+/** The hidden Publisher a create form on `page` sends as `name`. */
+const sent = (page: string, name: string) => new RegExp(`name="${name}" value="([0-9a-f-]+)"`).exec(page)?.[1];
+
+describe('the Publisher context', () => {
+  test('an Account with only its Artist has nothing to switch, and its forms start under the Artist', async () => {
+    const artist = await registry.artistOf('ctx-solo');
+    const page = await text('/', 'ctx-solo');
+    expect(page).not.toContain('action="/context"');
+    expect(page).not.toContain('<select class="select" name="publisherId"');
+    expect(sent(page, 'publisherId')).toBe(artist);
+  });
+
+  test('switching acts as a Team: its forms and lists follow, and the page returns where it was', async () => {
+    const artist = await registry.artistOf('ctx-amy');
+    const created = await post('/teams', 'ctx-amy', { slug: 'ctx-crew', displayName: 'Ctx Crew' });
+    const team = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(created.headers.get('location')!)![1]!;
+
+    // Starts as the Artist, with both Publishers in the switcher.
+    const before = await text('/compilations', 'ctx-amy');
+    expect(before).toContain('action="/context"');
+    expect(before).toMatch(new RegExp(`name="publisherId"\\s+value="${team}"`));
+    expect(sent(before, 'ownerPublisherId')).toBe(artist);
+    await post('/compilations', 'ctx-amy', { ownerPublisherId: artist, slug: 'ctx-own', title: 'Ctx Own' });
+    await post('/drafts', 'ctx-amy', { publisherId: artist, title: 'Ctx own draft' });
+
+    const switched = await post('/context', 'ctx-amy', { publisherId: team, returnTo: '/compilations?q=a' });
+    expect(switched.status).toBe(303);
+    expect(switched.headers.get('location')).toBe('/compilations?q=a');
+    const cookie = switched.headers.get('set-cookie')!.split(';')[0]!;
+    expect(cookie).toBe(`registry-publisher=${team}`);
+
+    // As the Team: the forms start under it and the Artist's own items are not listed.
+    const compilations = await text('/compilations', 'ctx-amy', cookie);
+    expect(sent(compilations, 'ownerPublisherId')).toBe(team);
+    expect(compilations.slice(compilations.indexOf('id="yours"'))).not.toContain('Ctx Own');
+    const drafts = await text('/', 'ctx-amy', cookie);
+    expect(sent(drafts, 'publisherId')).toBe(team);
+    expect(drafts).not.toContain('Ctx own draft');
+    for (const path of ['/courses', '/difficulty-tables']) {
+      expect(sent(await text(path, 'ctx-amy', cookie), 'ownerPublisherId')).toBe(team);
+    }
+    // Back as the Artist, the draft is listed again.
+    expect(await text('/', 'ctx-amy')).toContain('Ctx own draft');
+  });
+
+  test('refuses a Publisher the Account cannot act as, and ignores a stale or foreign cookie', async () => {
+    const artist = await registry.artistOf('ctx-ben');
+    const other = await registry.artistOf('ctx-cat');
+    expect((await post('/context', 'ctx-ben', { publisherId: other })).status).toBe(403);
+    expect((await post('/context', 'ctx-ben', {})).status).toBe(403);
+    const page = await text('/', 'ctx-ben', `registry-publisher=${other}`);
+    expect(sent(page, 'publisherId')).toBe(artist);
+    // A return path of another site goes to the front page.
+    const back = await post('/context', 'ctx-ben', { publisherId: artist, returnTo: '//evil.example/' });
+    expect(back.headers.get('location')).toBe('/');
+  });
+});

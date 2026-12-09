@@ -17,9 +17,14 @@ export const MAX_LISTED_DRAFTS = 200;
 
 /**
  * The drafts the Account may author: those of its own Artist and of every Team it belongs to (any role may
- * author, docs/registry-spec.md section 3.4), newest first.
+ * author, docs/registry-spec.md section 3.4), newest first; only those of `publisherId` when given.
  */
-export async function listMyDrafts(c: AppContext, actor: Actor, limit = MAX_LISTED_DRAFTS): Promise<DraftSummary[]> {
+export async function listMyDrafts(
+  c: AppContext,
+  actor: Actor,
+  publisherId?: string,
+  limit = MAX_LISTED_DRAFTS,
+): Promise<DraftSummary[]> {
   const db = c.get('db');
   const ownArtist = db.select({ id: artists.publisherId }).from(artists).where(eq(artists.accountSub, actor.sub));
   const memberships = db
@@ -44,6 +49,7 @@ export async function listMyDrafts(c: AppContext, actor: Actor, limit = MAX_LIST
       and(
         eq(publishers.status, 'active'),
         or(inArray(drafts.publisherId, ownArtist), inArray(drafts.publisherId, memberships)),
+        publisherId === undefined ? undefined : eq(drafts.publisherId, publisherId),
       ),
     )
     .orderBy(desc(drafts.updatedAt), desc(drafts.id))

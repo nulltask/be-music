@@ -17,7 +17,6 @@ import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
-import { listMyPublishers } from '../publishers/teams.ts';
 import { courseListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
@@ -90,8 +89,8 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       actor === null || actor.anonymous
         ? undefined
         : coursesBody(frame.locale, {
-            publishers: await listMyPublishers(c, actor),
-            courses: await listMyCourses(c, actor),
+            context: frame.context,
+            courses: await listMyCourses(c, actor, frame.context?.current.id),
           });
     return page(
       c,

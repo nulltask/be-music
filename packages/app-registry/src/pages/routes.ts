@@ -19,7 +19,6 @@ import { deleteDraft } from '../drafts/delete.ts';
 import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
 import { problemText, problemTitle } from '../http/problem-text.ts';
-import { listMyPublishers } from '../publishers/teams.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
@@ -263,9 +262,10 @@ export function createPages() {
       const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
       return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { guest: actor !== null, tracks }));
     }
-    const [publishers, drafts] = await Promise.all([listMyPublishers(c, actor), listMyDrafts(c, actor)]);
+    const context = frame.context;
+    const drafts = await listMyDrafts(c, actor, context?.current.id);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
-    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts, ...notice }));
+    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { context, drafts, ...notice }));
   });
 
   pages.post('/drafts', async (c) => {
