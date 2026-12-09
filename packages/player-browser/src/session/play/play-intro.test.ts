@@ -1,21 +1,20 @@
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { FALLBACK_INTRO_DELAY_MS } from '../../stage/design.ts';
+import { playIntroMs } from './play-intro.ts';
 import { PlaySession } from './play-session.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 import type { PlayViewTiming } from '../../view/types.ts';
 
-function setup(timing: PlayViewTiming, beginLoadingLayout?: () => Promise<void>) {
+function setup(timing: PlayViewTiming, beginLoadingLayout?: () => Promise<void>, skipIntro = false) {
   vi.useFakeTimers();
   vi.stubGlobal('window', globalThis);
   const moments: PlayMoment[] = [];
-  const play = new PlaySession(
-    {},
-    {
-      timing: () => timing,
-      ...(beginLoadingLayout !== undefined ? { beginLoadingLayout } : {}),
-      moment: (event) => moments.push(event),
-      keyOnFadeMs: () => 100,
-    },
-  );
+  const play = new PlaySession(skipIntro ? { skipIntro: true } : {}, {
+    timing: () => timing,
+    ...(beginLoadingLayout !== undefined ? { beginLoadingLayout } : {}),
+    moment: (event) => moments.push(event),
+    keyOnFadeMs: () => 100,
+  });
   let now = 100;
   vi.spyOn(play, 'playClock').mockImplementation(() => now);
   return {
@@ -133,5 +132,30 @@ describe('play intro stages', () => {
     loaded();
     await advance(5000);
     expect(moments.map((event) => event.kind)).toEqual(['scene-start']);
+  });
+});
+
+describe('a play that skips its intro', () => {
+  test('starts at once instead of waiting for PLAY START or the fallback', async () => {
+    for (const timing of [base, { ...base, playStartOffsetMs: 0 }, { ...base, playStartAfterLoadEndMs: 1000 }]) {
+      const { play, moments, advance } = setup(timing, undefined, true);
+      play.start();
+      await advance(0);
+      expect(moments.map((event) => event.kind)).toContain('play-start');
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('playIntroMs', () => {
+  test('follows the theme: PLAY START, the READY interval after load end, or the fallback wait', () => {
+    expect(playIntroMs({ ...base, playStartAfterLoadEndMs: undefined }, false)).toBe(1500);
+    expect(playIntroMs({ ...base, playStartAfterLoadEndMs: 1000 }, false)).toBe(1500);
+    expect(playIntroMs({ ...base, playStartOffsetMs: 0 }, false)).toBe(FALLBACK_INTRO_DELAY_MS);
+  });
+
+  test('is nothing for a play that skips its intro', () => {
+    expect(playIntroMs({ ...base, playStartAfterLoadEndMs: 1000 }, true)).toBe(0);
+    expect(playIntroMs({ ...base, playStartOffsetMs: 0 }, true)).toBe(0);
   });
 });

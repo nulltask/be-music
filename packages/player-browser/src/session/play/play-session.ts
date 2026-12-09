@@ -50,7 +50,8 @@ import {
 } from '../../runtime/output-latency.ts';
 import { NO_SKIN_ADJUST, type PlayDisposeOptions, type PlaySessionOptions, type SkinAdjust } from './play-options.ts';
 import { resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
-import { FALLBACK_INTRO_DELAY_MS, KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
+import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
+import { playIntroMs } from './play-intro.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { LiveTempo } from './live-tempo.ts';
 import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
@@ -343,12 +344,8 @@ export class PlaySession extends PlaySessionState {
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
     // of the built-in fallback frame still has room to land before notes begin.
-    const introMs =
-      playStartAfterLoadEndMs !== undefined
-        ? loadEndOffsetMs + playStartAfterLoadEndMs
-        : playStartOffsetMs > 0
-          ? playStartOffsetMs
-          : FALLBACK_INTRO_DELAY_MS;
+    const skipIntro = this.options.skipIntro === true;
+    const introMs = playIntroMs({ loadEndOffsetMs, playStartOffsetMs, playStartAfterLoadEndMs }, skipIntro);
     this.scheduledIntroMs = introMs;
     // The chart waits on BOTH the configured PLAY START delay AND the BGA preload (which may still be transcoding video
     // in the background — see `load()`). Until the gate opens below, `startTime = +Infinity` keeps `isIntroPlaying`
@@ -397,7 +394,7 @@ export class PlaySession extends PlaySessionState {
     // beatoraja's READY interval starts at actual load end, so a slow preload cannot consume it. LR2 keeps its
     // absolute PLAY START gate. Both anchor the animation, engine and BGM clocks at the same chart start.
     const playStart =
-      playStartAfterLoadEndMs === undefined
+      playStartAfterLoadEndMs === undefined || skipIntro
         ? Promise.all([bgaReady, this.delaySceneStage(introMs)])
         : loadEnd.then(() => {
             if (isCurrent() && playStartAfterLoadEndMs > 0) return this.delaySceneStage(playStartAfterLoadEndMs);

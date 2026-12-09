@@ -17,15 +17,11 @@ export function embedModeOfAutoPlay(autoPlay: boolean): EmbedMode {
 }
 
 /**
- * The chart second a play goes on from after the AUTO checkbox changed during it: turned on, a started play resumes
- * where the viewer was; turned off (or before the start, or at the top), it starts from the beginning.
+ * The chart second a play goes on from after the AUTO checkbox changed during it: a started play resumes where it was,
+ * in either direction; before the start, or at the top, it starts from the beginning.
  */
-export function embedResumeSeconds(
-  autoPlay: boolean,
-  started: boolean,
-  seconds: number | undefined,
-): number | undefined {
-  return autoPlay && started && seconds !== undefined && seconds > 0 ? seconds : undefined;
+export function embedResumeSeconds(started: boolean, seconds: number | undefined): number | undefined {
+  return started && seconds !== undefined && Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 /**
