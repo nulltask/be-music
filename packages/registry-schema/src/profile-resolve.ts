@@ -42,13 +42,18 @@ export interface ResolvedReleaseFile {
 export function selectManifestProfile(
   manifest: BMSPackageManifestV0,
   capabilities: ReadonlySet<string>,
+  selectedChartId?: string,
 ): ProfileSelection {
   const charts = new Map(manifest.charts.map((chart) => [chart.chartId, chart]));
   const unsupported: UnsupportedProfile[] = [];
   const supported: Profile[] = [];
   for (const profile of manifest.profiles) {
-    const required = new Set(profile.requiredCapabilities);
-    for (const chartId of profile.chartIds) {
+    if (selectedChartId !== undefined && !profile.chartIds.includes(selectedChartId)) continue;
+    const required = new Set(
+      (selectedChartId === undefined ? undefined : profile.chartCapabilities?.[selectedChartId]) ??
+        profile.requiredCapabilities,
+    );
+    for (const chartId of selectedChartId === undefined ? profile.chartIds : [selectedChartId]) {
       for (const capability of charts.get(chartId)?.requiredCapabilities ?? []) required.add(capability);
     }
     const missing = [...required].filter((capability) => !capabilities.has(capability));
@@ -71,12 +76,17 @@ export function resolveProfileFiles(
   manifest: BMSPackageManifestV0,
   profile: Profile,
   manifestURL: string,
+  selectedChartIds?: readonly string[],
 ): ResolvedReleaseFile[] {
   const sourceFiles = new Map(manifest.sourceFiles.map((file) => [file.path, file]));
   const charts = new Map(manifest.charts.map((chart) => [chart.chartId, chart]));
   const bundles = new Map((profile.bundles ?? []).map((bundle) => [bundle.id, bundle.blob]));
   const files: ResolvedReleaseFile[] = [];
+  const selected = selectedChartIds === undefined ? undefined : new Set(selectedChartIds);
+  const assets = selected === undefined ? undefined : new Set<string>();
   for (const chartId of profile.chartIds) {
+    if (selected !== undefined && !selected.has(chartId)) continue;
+    for (const path of charts.get(chartId)?.assetRefs ?? []) assets?.add(path);
     const chart = charts.get(chartId);
     const source = chart === undefined ? undefined : sourceFiles.get(chart.sourcePath);
     if (chart === undefined || source?.url === undefined) {
@@ -93,6 +103,7 @@ export function resolveProfileFiles(
     });
   }
   for (const asset of profile.assets) {
+    if (assets !== undefined && !assets.has(asset.sourcePath)) continue;
     if (asset.blob !== undefined) {
       files.push({
         path: asset.sourcePath,

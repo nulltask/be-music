@@ -183,6 +183,23 @@ describe('readRegistryReleaseFiles', () => {
     expect(registry.requested.slice(2)).toEqual(['https://registry.example/v0/releases/r/bundles/audio']);
   });
 
+  test('checks the manifest promised by a catalog before reading any chart', async () => {
+    const sample = manifest();
+    const registry = fakeRegistry(sample);
+    await expect(
+      readRegistryReleaseFiles(MANIFEST_URL, {
+        fetch: registry.fetch,
+        capabilities: ALL,
+        expectedRelease: {
+          issuer: sample.issuer,
+          releaseId: sample.releaseId,
+          manifestDigest: 'a'.repeat(64),
+        },
+      }),
+    ).rejects.toThrow('does not match the catalog release');
+    expect(registry.requested).toEqual([MANIFEST_URL]);
+  });
+
   test('says what its assets download, and counts the bytes as they arrive', async () => {
     const registry = fakeRegistry(manifest());
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch });

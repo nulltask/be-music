@@ -149,6 +149,15 @@ export function checkManifestReferences(manifest: BMSPackageManifestV0): Registr
       );
     }
     checkCapabilities(profile.requiredCapabilities, [...at, 'requiredCapabilities'], issues);
+    if (profile.chartCapabilities !== undefined) {
+      const members = new Set(profile.chartIds);
+      for (const [chartId, required] of Object.entries(profile.chartCapabilities)) {
+        const key = [...at, 'chartCapabilities', chartId];
+        if (!members.has(chartId))
+          issues.push(issue('UNKNOWN_REFERENCE', jsonPointer(key), 'chart is not in the profile'));
+        checkCapabilities(required, key, issues, chartId);
+      }
+    }
 
     const bundleSizes = new Map<string, number>();
     profile.bundles?.forEach((bundle, bundleIndex) => {

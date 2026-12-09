@@ -1,4 +1,5 @@
 import {
+  MANIFEST_SCHEMA_VERSION,
   validateBMSPackageManifest,
   type AssetMapping,
   type BlobDescriptor,
@@ -10,9 +11,6 @@ import {
   type SourceFile,
 } from '@be-music/registry-schema';
 import type { ScanReport } from '../scan/analyze.ts';
-
-/** The manifest version the Registry writes. */
-export const MANIFEST_SCHEMA_VERSION = '0.0.0';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
@@ -268,6 +266,26 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       kind: plan.kind,
       chartIds: delivered.map((chart) => chart.chartId),
       requiredCapabilities: [...new Set([...chartCapabilities, ...(plan.capabilities ?? [])])].sort(),
+      chartCapabilities: Object.fromEntries(
+        delivered.map((chart) => {
+          const required = new Set(plan.capabilities);
+          // Opus is declared for this chart only when one of its files used the Opus plan's conversion.
+          if (
+            !chart.assetRefs.some((path) => {
+              const file = plan.converted?.get(byPath.get(path)!.sha256);
+              return file?.mediaType === 'audio/ogg';
+            })
+          )
+            required.delete('audio-opus');
+          for (const path of chart.assetRefs) {
+            const source = byPath.get(path)!;
+            const mediaType = plan.converted?.get(source.sha256)?.mediaType ?? mediaTypeOf(path);
+            if (mediaType === 'video/webm') required.add('video-webm');
+            if (mediaType === 'video/mp4') required.add('video-mp4');
+          }
+          return [chart.chartId, [...required].sort()];
+        }),
+      ),
       assets: assetPaths.map(asset),
       ...(bundles.length === 0
         ? {}
