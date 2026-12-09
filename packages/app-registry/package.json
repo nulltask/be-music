@@ -30,14 +30,14 @@
     "@be-music/shared-utils": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
-    "hono": "^4.13.23",
+    "hono": "^5.0.0",
     "lit": "^3.3.3",
     "lucide-static": "1.61.0",
     "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261022.1",
-    "cf": "1.0.0-rc.7",
+    "cf": "^1.0.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "miniflare": "5.20261006.1-alpha",

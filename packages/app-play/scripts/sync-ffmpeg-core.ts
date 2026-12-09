@@ -4,9 +4,10 @@
 // on every push, where the auto-generated token may not even have R2 write access.
 //
 // Identity is tracked with a tiny `ffmpeg-core.manifest` object in the same bucket that records each core file's md5.
-// R2's ETag is the md5 for single-part uploads, but Wrangler has no cheap HEAD — fetching the few-byte manifest lets us
+// R2's ETag is the md5 for single-part uploads, but `cf` has no cheap HEAD — fetching the few-byte manifest lets us
 // decide without downloading the 31 MB wasm. Pass `--force` to upload unconditionally (used by `cf:r2:push`).
 //
+// `cf` runs in `@be-music/worker-play`, whose `cloudflare.config.ts` pins the account the bucket belongs to.
 // Run from the package root (the npm scripts do); `dist/ffmpeg-core/` must already be built.
 
 import { type ExecFileSyncOptions, execFileSync } from 'node:child_process';
@@ -36,8 +37,8 @@ const FILES: readonly CoreFile[] = [
 const force = process.argv.includes('--force');
 const tmpDir = mkdtempSync(join(tmpdir(), 'ffmpeg-core-'));
 
-function wrangler(args: string[], options: ExecFileSyncOptions = {}): void {
-  execFileSync('pnpm', ['exec', 'wrangler', ...args], options);
+function cf(args: string[], options: ExecFileSyncOptions = {}): string {
+  return String(execFileSync('pnpm', ['--filter', '@be-music/worker-play', 'exec', 'cf', ...args], options));
 }
 
 function md5(path: string): string {
@@ -49,22 +50,21 @@ const localManifest: CoreManifest = Object.fromEntries(
 );
 
 function readRemoteManifest(): CoreManifest | null {
-  const out = join(tmpDir, 'remote.manifest');
   try {
     // A missing object exits non-zero; we treat any read failure as "needs upload" — safe because the worst case is one
     // redundant upload, never a stale skip.
-    wrangler(['r2', 'object', 'get', `${BUCKET}/${MANIFEST_KEY}`, '--file', out, '--remote'], {
-      stdio: ['ignore', 'ignore', 'ignore'],
+    const manifest = cf(['r2', 'objects', 'get', MANIFEST_KEY, '--bucket-name', BUCKET, '--text'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return JSON.parse(readFileSync(out, 'utf8')) as CoreManifest;
+    return JSON.parse(manifest) as CoreManifest;
   } catch {
     return null;
   }
 }
 
 function put(key: string, file: string, contentType: string): void {
-  wrangler(['r2', 'object', 'put', `${BUCKET}/${key}`, '--file', file, '--content-type', contentType, '--remote'], {
-    stdio: 'inherit',
+  cf(['r2', 'objects', 'put', key, '--bucket-name', BUCKET, '--file', file, '--content-type', contentType], {
+    stdio: ['ignore', 'ignore', 'inherit'],
   });
 }
 
