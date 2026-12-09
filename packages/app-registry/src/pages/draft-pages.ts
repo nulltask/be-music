@@ -199,7 +199,7 @@ export function uploadLockReason(state: DraftState): 'scanning' | 'prepared' | '
 }
 
 /** The link to the terms an upload or a declaration is made under. */
-function termsNote(t: PageText, lead: string) {
+export function termsNote(t: PageText, lead: string) {
   return html`<p class="text-muted-foreground text-sm" data-terms-note>
     ${lead} <a class="underline" href=${TERMS_PATH}>${t.termsLink}</a>
   </p>`;
