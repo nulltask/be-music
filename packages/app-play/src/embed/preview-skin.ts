@@ -25,6 +25,7 @@ import {
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
 import { ControlsIdleController } from './controls-idle.ts';
+import { embedModeOfAutoPlay, embedStageTapPauses } from './track-url.ts';
 
 /** Between HUD redraws (12 a second); a stage, view or seekability change redraws at once. */
 const HUD_INTERVAL_MS = 80;
@@ -88,7 +89,10 @@ export interface PreviewSkinOptions {
   readonly stageTapPauses?: boolean;
   /** The play's mode, shown by the controls' AUTO checkbox; unset, the controls have no checkbox. */
   readonly autoPlay?: boolean;
-  /** The viewer changed the AUTO checkbox during the play. */
+  /**
+   * The viewer changed the AUTO checkbox during the play. With it the controls follow the play's frames: the checkbox
+   * shows who has the lanes, and a click on the stage pauses only while AUTO has them (`embedStageTapPauses`).
+   */
   readonly onAutoPlayChange?: (autoPlay: boolean) => void;
 }
 
@@ -191,12 +195,17 @@ function mountPreviewGameplay(
         previous !== undefined &&
         previous.stage === frame.stage &&
         previous.seekable === frame.seekable &&
+        previous.autoPlay === frame.autoPlay &&
         previous.layout.stage === frame.layout.stage &&
         nowMs - shownAtMs < HUD_INTERVAL_MS
       )
         return;
       previous = frame;
       shownAtMs = nowMs;
+      if (options.onAutoPlayChange !== undefined) {
+        hud.autoPlay = frame.autoPlay;
+        hud.stageTapPauses = embedStageTapPauses(embedModeOfAutoPlay(frame.autoPlay));
+      }
       hud.frame = frame;
     },
     drawPlayfield(frame) {
