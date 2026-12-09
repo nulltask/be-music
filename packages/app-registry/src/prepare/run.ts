@@ -15,7 +15,8 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
-import { storeOriginalArchive } from './archive-run.ts';
+import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
+import { crc32Update } from './original-archive.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -86,6 +87,30 @@ async function sizedBody(object: R2ObjectBody): Promise<ReadableStream<Uint8Arra
   return fixed.readable;
 }
 
+/**
+ * Copies a staged object to `key` as `sizedBody` does and returns the CRC-32 of its bytes, read from the same stream,
+ * for the originals' ZIP.
+ */
+async function copyWithCRC32(
+  object: R2ObjectBody,
+  put: (body: ReadableStream<Uint8Array> | Uint8Array) => Promise<unknown>,
+): Promise<number> {
+  const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
+  if (FixedLengthStream === undefined) {
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    await put(bytes);
+    return crc32Update(0, bytes);
+  }
+  const [toStore, toCheck] = object.body.tee();
+  const fixed = new FixedLengthStream(object.size);
+  void toStore.pipeTo(fixed.writable).catch(() => undefined);
+  const crc = crc32OfStream(toCheck);
+  // Awaited below; a failed put first must not leave it unhandled.
+  crc.catch(() => undefined);
+  await put(fixed.readable);
+  return crc;
+}
+
 /** Small files a bundle delivers are kept in memory up to this many bytes, so the bundles read only the rest. */
 export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
 
@@ -113,6 +138,8 @@ async function storeAndConvert(
     progress: ProgressReporter;
     groups: readonly (readonly { sha256: string; size: number }[])[];
     onVideosStored: () => void;
+    /** Filled with each file's CRC-32 by SHA-256 as it is stored, when the originals' ZIP is made. */
+    crc32s?: Map<string, number>;
   },
 ): Promise<Map<string, StoredBundle>> {
   const { STAGING, ARTIFACTS, DB } = runner.env;
@@ -191,6 +218,7 @@ async function storeAndConvert(
         return object === null ? null : new Uint8Array(await object.arrayBuffer());
       });
       if (bytes === null) throw missing();
+      input.crc32s?.set(file.sha256, crc32Update(0, bytes));
       await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
       const grouped = await addToGroup(file.sha256, bytes);
       if (toConvert) {
@@ -203,7 +231,10 @@ async function storeAndConvert(
       await r2(async () => {
         const object = await STAGING.get(key);
         if (object === null) throw missing();
-        await ARTIFACTS.put(blobKey(file.sha256), await sizedBody(object), options);
+        const put = (body: ReadableStream<Uint8Array> | Uint8Array) =>
+          ARTIFACTS.put(blobKey(file.sha256), body, options);
+        if (input.crc32s === undefined) await put(await sizedBody(object));
+        else input.crc32s.set(file.sha256, await copyWithCRC32(object, put));
       });
     }
     stored += 1;
@@ -410,7 +441,10 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
     // read.
     const groups = planBundles(prepared.manifest.profiles[0]!.assets.flatMap((a) => a.blob ?? []));
+    // The CRC-32 of each original for the ZIP, computed as the files are read here so the ZIP reads them once less.
+    const crc32s = rights.originalDownload ? new Map<string, number>() : undefined;
     const stored = await storeAndConvert(runner, job, {
+      ...(crc32s === undefined ? {} : { crc32s }),
       report,
       web: conversions,
       r2,
@@ -442,7 +476,12 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
     // The originals' ZIP, from the blobs stored above (docs/registry-spec.md section 4.4).
     const originalArchive = rights.originalDownload
-      ? await storeOriginalArchive(runner, job, { report, blobKey, progress })
+      ? await storeOriginalArchive(runner, job, {
+          report,
+          blobKey,
+          progress,
+          ...(crc32s === undefined ? {} : { crc32s }),
+        })
       : undefined;
     const bundled = {
       ...manifestInput,
