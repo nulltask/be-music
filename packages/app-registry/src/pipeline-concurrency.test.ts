@@ -1,3 +1,5 @@
+import { sha256Hex } from '@be-music/shared-utils/hash';
+import { zipSync, type Zippable } from 'fflate';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
@@ -7,7 +9,7 @@ import { createTestRegistry, startTestBindings, wavText } from './test-support/s
 
 // The scan and the preparation read and copy a draft's files several at a time, as a Worker waits on R2. Staging is
 // read only by the scan and, in the preparation, by the copy into the artifacts bucket.
-const staging = { inFlight: 0, maxInFlight: 0 };
+const staging = { inFlight: 0, maxInFlight: 0, gets: 0 };
 function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
   return new Proxy(bucket, {
     get(target, name) {
@@ -16,6 +18,7 @@ function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
       if (!['get', 'head', 'put'].includes(String(name))) return (value as () => unknown).bind(target);
       return async (...args: unknown[]) => {
         if (calls !== undefined) {
+          if (name === 'get') calls.gets += 1;
           calls.inFlight += 1;
           calls.maxInFlight = Math.max(calls.maxInFlight, calls.inFlight);
         }
@@ -33,10 +36,12 @@ function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
 
 let env: Env;
 let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
 beforeAll(async () => {
   const started = await startTestBindings();
   dispose = started.dispose;
   env = { ...started.env, STAGING: counted(started.env.STAGING!, staging), ARTIFACTS: counted(started.env.ARTIFACTS!) };
+  registry = createTestRegistry(env);
 }, 60_000);
 afterAll(() => dispose());
 
@@ -44,7 +49,6 @@ const SOUNDS = 24;
 const id = (n: number) => n.toString(36).toUpperCase().padStart(2, '0');
 
 test('the scan and the preparation read and copy several files at once and keep the inventory in order', async () => {
-  const registry = createTestRegistry(env);
   const files: Record<string, string> = {};
   const lines = [TEST_CHART];
   for (let n = 2; n <= SOUNDS + 1; n += 1) {
@@ -82,4 +86,37 @@ test('the scan and the preparation read and copy several files at once and keep 
   expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
   const { summary } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'fan' }));
   expect(summary).toMatchObject({ blobs: SOUNDS + 2, converted: { sounds: SOUNDS + 1 }, bemuse: { charts: 1 } });
+});
+
+test('the scan reads only the charts of files an upload bundle sent, whose SHA-256 the upload computed', async () => {
+  const steps = draftSteps(registry);
+  const publisherId = await registry.artistOf('bun');
+  const draft = await steps.json(
+    await registry.request('/v0/drafts', { method: 'POST', as: 'bun', key: steps.key(), json: { publisherId } }),
+  );
+  const files: Record<string, string> = { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(200, 'kick') };
+  for (let n = 0; n < 10; n += 1) files[`song/extra${n}.ogg`] = `OggS:${n}`;
+  const zip: Zippable = {};
+  for (const [path, text] of Object.entries(files)) zip[path] = [new TextEncoder().encode(text), { level: 0 }];
+  const body = zipSync(zip);
+  const sent = await registry.request(`/v0/drafts/${draft.id}/upload-bundles`, {
+    method: 'POST',
+    as: 'bun',
+    headers: { 'content-type': 'application/zip', 'content-length': String(body.length) },
+    body,
+  });
+  expect(sent.status).toBe(201);
+  Object.assign(staging, { gets: 0 });
+  await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+    method: 'POST',
+    as: 'bun',
+    key: steps.key(),
+    headers: { 'if-match': '"1"' },
+  });
+  await registry.runBackground();
+  expect(staging.gets).toBe(1);
+  const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'bun' }));
+  expect(
+    Object.fromEntries((report.files as { path: string; sha256: string }[]).map((f) => [f.path, f.sha256])),
+  ).toEqual(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, sha256Hex(text)])));
 });

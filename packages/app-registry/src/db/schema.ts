@@ -193,6 +193,11 @@ export const uploadSessions = sqliteTable(
     r2Key: text('r2_key').notNull().unique(),
     uploadId: text('upload_id').notNull(),
     expectedSize: integer('expected_size').notNull(),
+    /**
+     * The file's SHA-256, computed by the server as the file arrived: set for a file of an upload bundle, whose bytes
+     * the Worker holds, so the scan need not read it again. Null for a multipart upload, which the scan hashes.
+     */
+    sha256: text('sha256'),
     state: text('state', { enum: UPLOAD_SESSION_STATES }).notNull().default('open'),
     createdByAccountSub: text('created_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),

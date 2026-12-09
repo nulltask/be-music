@@ -1,4 +1,5 @@
 import { checkPackagePath, packagePathCollisionKey } from '@be-music/registry-schema';
+import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { unzipSync } from 'fflate';
 import { and, eq, ne } from 'drizzle-orm';
 import { auditIfChangedStatement } from '../audit.ts';
@@ -117,22 +118,35 @@ export async function createUploadBundle(
 
   const bucket = staging(c);
   const now = c.get('deps').now();
-  const rows = [...files].map(([path, bytes]) => {
-    const id = newId(c);
-    return { id, path, pathKey: packagePathCollisionKey(path), r2Key: `drafts/${draftId}/uploads/${id}`, bytes };
-  });
-  await Promise.all(rows.map((row) => bucket.put(row.r2Key, row.bytes)));
+  // Each file's SHA-256 is computed here, where its bytes are, so the scan need not read it again; R2 checks it on
+  // the way in.
+  const rows = await Promise.all(
+    [...files].map(async ([path, bytes]) => {
+      const id = newId(c);
+      const r2Key = `drafts/${draftId}/uploads/${id}`;
+      return { id, path, pathKey: packagePathCollisionKey(path), r2Key, bytes, sha256: await sha256HexAsync(bytes) };
+    }),
+  );
+  await Promise.all(rows.map((row) => bucket.put(row.r2Key, row.bytes, { sha256: row.sha256 })));
   const listed = JSON.stringify(
-    rows.map((row) => ({ id: row.id, path: row.path, pathKey: row.pathKey, r2Key: row.r2Key, size: row.bytes.length })),
+    rows.map((row) => ({
+      id: row.id,
+      path: row.path,
+      pathKey: row.pathKey,
+      r2Key: row.r2Key,
+      size: row.bytes.length,
+      sha256: row.sha256,
+    })),
   );
   const totalBytes = rows.reduce((sum, row) => sum + row.bytes.length, 0);
   const others = `from upload_sessions where draft_id = ?1 and state <> 'aborted'
     and path not in (select json_extract(value, '$.path') from json_each(?2))`;
   const results = await c.env.DB.batch([
     c.env.DB.prepare(
-      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, state, created_by_account_sub, created_at, expires_at)
+      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, state, created_by_account_sub, created_at, expires_at)
        select json_extract(j.value, '$.id'), ?1, json_extract(j.value, '$.path'), json_extract(j.value, '$.pathKey'),
-              json_extract(j.value, '$.r2Key'), '', json_extract(j.value, '$.size'), 'completed', ?3, ?4, ?5
+              json_extract(j.value, '$.r2Key'), '', json_extract(j.value, '$.size'), json_extract(j.value, '$.sha256'),
+              'completed', ?3, ?4, ?5
        from json_each(?2) j
        where (select coalesce(sum(expected_size), 0) ${others}) + ?6 <= ?7
          and (select count(*) ${others}) + ?8 <= ?9
