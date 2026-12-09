@@ -68,9 +68,26 @@ export async function fetchAccountProfile(env: Env, sub: string): Promise<Accoun
     throw new Problem(503, 'accounts-unavailable', 'Accounts did not answer.');
   }
   if (!response.ok) throw new Problem(503, 'accounts-unavailable', 'Accounts did not return the profile.');
-  const value = (await response.json()) as { handle?: unknown; displayName?: unknown };
+  const value = (await response.json()) as { handle?: unknown; displayName?: unknown; avatarURL?: unknown };
   if (typeof value.handle !== 'string' || typeof value.displayName !== 'string') {
     throw new Problem(503, 'accounts-unavailable', 'Accounts returned an unexpected profile.');
   }
-  return { handle: value.handle, displayName: value.displayName };
+  const avatarURL = accountAvatarURL(value.avatarURL, env.AUTH_ISSUER);
+  return { handle: value.handle, displayName: value.displayName, ...(avatarURL === undefined ? {} : { avatarURL }) };
+}
+
+/**
+ * The avatar address Accounts gave, kept only when it is an avatar on the Accounts origin: the page's policy lets
+ * images load from there and nowhere else, as the Scoreboard accepts no other address either.
+ */
+export function accountAvatarURL(value: unknown, issuer: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const avatar = new URL(value);
+    return avatar.origin === new URL(issuer).origin && /^\/profiles\/[^/]+\/avatar$/.test(avatar.pathname)
+      ? avatar.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

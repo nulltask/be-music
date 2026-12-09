@@ -14,6 +14,8 @@ export interface Actor {
 export interface AccountProfile {
   handle: string;
   displayName: string;
+  /** The avatar Accounts serves for the profile, when it named one on its own origin. */
+  avatarURL?: string;
 }
 
 /** What the Worker takes from its surroundings, so tests can replace the clock, randomness and Accounts. */
