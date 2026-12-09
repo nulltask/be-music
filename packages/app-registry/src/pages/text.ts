@@ -116,6 +116,7 @@ const TEXT = {
         `${charts} playable ${charts === 1 ? 'chart' : 'charts'}, ${files} ${files === 1 ? 'file' : 'files'}.`,
       excluded: 'Left out because sounds are missing:',
       tryIt: 'Try in Be-Music Play',
+      previewTitle: 'Preview of the prepared draft in Be-Music Play',
     },
     publish: {
       heading: 'Publish',
@@ -334,6 +335,7 @@ const TEXT = {
       summary: (charts: number, files: number) => `プレイできる譜面 ${charts} 件、ファイル ${files} 件。`,
       excluded: '音声ファイルが足りないため除いた譜面:',
       tryIt: 'Be-Music Play で試す',
+      previewTitle: '準備した下書きの Be-Music Play でのプレビュー',
     },
     publish: {
       heading: '公開',

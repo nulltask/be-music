@@ -14,6 +14,7 @@ import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { grantControl } from './compilation-pages.ts';
+import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
 import { publisherText } from './publisher-text.ts';
@@ -682,8 +683,9 @@ function prepareSection(t: PageText, input: DraftPageInput) {
                   ${t.prepare.excluded} ${prepared.excludedCharts.map((chart) => html`<code>${chart.path}</code> `)}
                 </p>`
           }
+          ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
           <form method="post" action=${`/drafts/${draft.id}/try`} target="_blank">
-            <button class="btn" type="submit">${t.prepare.tryIt}</button>
+            <button class="btn" data-variant="outline" type="submit">${t.prepare.tryIt}</button>
           </form>`;
   return section(
     'prepare',

@@ -12,6 +12,7 @@ import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
+import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
@@ -402,16 +403,7 @@ export function embedCode(src: string, title: string): string {
 function embedPreview(t: BrowseText, title: string, src: string): TemplateResult {
   return html`<section class="grid gap-2" aria-labelledby="preview-heading">
     <h2 class="text-lg font-semibold" id="preview-heading">${t.preview}</h2>
-    <div class="aspect-video w-full overflow-hidden rounded-lg border bg-black">
-      <iframe
-        class="block size-full"
-        src=${src}
-        title=${t.previewTitle(title)}
-        allow="autoplay; fullscreen"
-        allowfullscreen
-        loading="lazy"
-      ></iframe>
-    </div>
+    ${playEmbedFrame(src, t.previewTitle(title))}
     <details class="text-sm">
       <summary class="cursor-pointer">${t.embedCode}</summary>
       <p class="text-muted-foreground my-2">${t.embedLead}</p>
