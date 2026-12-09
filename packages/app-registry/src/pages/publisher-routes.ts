@@ -110,7 +110,11 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       displayName: text(form, 'displayName') ?? '',
     });
     const team = await createTeam(c, author.actor, input);
-    return seeOther(c, `/teams/${team.id}/manage`);
+    // Made from the switcher's dialog, the Team becomes who the Account acts as, on the page it was made from.
+    const returnTo = text(form, 'returnTo');
+    if (returnTo === undefined) return seeOther(c, `/teams/${team.id}/manage`);
+    c.header('set-cookie', publisherContextCookie(team.id, new URL(c.req.url).protocol === 'https:'));
+    return seeOther(c, contextReturnPath(returnTo));
   });
 
   pages.get('/teams/:id/manage', async (c) => {
