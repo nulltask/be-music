@@ -1,6 +1,7 @@
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { html, nothing, render } from 'lit';
+import { problemText } from '../src/http/problem-text.ts';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
@@ -26,6 +27,8 @@ const RATE_LIMITED_WAIT_MS = 15_000;
 interface PackageFile {
   path: string;
   file: Blob;
+  /** When the file last changed: a picked file's own date, a ZIP entry's the ZIP's. */
+  lastModified?: number;
 }
 
 type FileState = 'waiting' | 'packing' | 'sending' | 'done' | 'failed';
@@ -58,14 +61,21 @@ class RequestError extends Error {
   }
 }
 
+/** A refused response as an error the page can show: its code explained in the page's language, or its detail. */
+async function requestError(response: Response): Promise<RequestError> {
+  const problem = (await response.json().catch(() => ({}))) as { detail?: string; code?: string };
+  const locale = document.documentElement.lang === 'ja' ? 'ja' : 'en';
+  const explained = problem.code === undefined ? undefined : problemText(locale, problem.code);
+  // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
+  const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
+  return new RequestError(response.status, message ?? `HTTP ${response.status}`);
+}
+
 const renewSession = sharedRenewal(renewInFrame);
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await sendWithRenewal(() => fetch(path, { credentials: 'same-origin', ...init }), renewSession);
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { detail?: string };
-    throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
-  }
+  if (!response.ok) throw await requestError(response);
   return response;
 }
 
@@ -113,10 +123,7 @@ function fetchWithProgress(path: string, init: RequestInit, onSent: (fraction: n
 /** `call` for an upload's body: `onSent` hears the fraction of the body that has gone out, as it goes. */
 async function callSending(path: string, init: RequestInit, onSent: (fraction: number) => void): Promise<Response> {
   const response = await sendWithRenewal(() => fetchWithProgress(path, init, onSent), renewSession);
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { detail?: string };
-    throw new RequestError(response.status, problem.detail ?? `HTTP ${response.status}`);
-  }
+  if (!response.ok) throw await requestError(response);
   return response;
 }
 
@@ -127,11 +134,14 @@ const postJSON = (path: string, body: unknown, headers: Record<string, string> =
     body: JSON.stringify(body),
   });
 
+/** A file the author picked or dropped, dated so that one changed since its upload is sent again. */
+const pickedFile = (path: string, file: File): PackageFile => ({ path, file, lastModified: file.lastModified });
+
 /** Every file under a dropped folder: `readEntries` answers in batches until it returns none. */
 async function walkEntry(entry: FileSystemEntry, prefix: string, out: PackageFile[]): Promise<void> {
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
-    out.push({ path: `${prefix}${entry.name}`, file });
+    out.push(pickedFile(`${prefix}${entry.name}`, file));
     return;
   }
   const reader = (entry as FileSystemDirectoryEntry).createReader();
@@ -148,7 +158,12 @@ async function unzipFile(file: File): Promise<PackageFile[]> {
   const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (entry) => !entry.name.endsWith('/') && !entry.name.startsWith('__MACOSX/'),
   });
-  return Object.entries(entries).map(([path, bytes]) => ({ path: packagePathOf(path, path), file: new Blob([bytes]) }));
+  // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
+  return Object.entries(entries).map(([path, bytes]) => ({
+    path: packagePathOf(path, path),
+    file: new Blob([bytes]),
+    lastModified: file.lastModified,
+  }));
 }
 
 /** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
@@ -314,7 +329,7 @@ export function mountUpload(root: HTMLElement): void {
     try {
       const existing = (await (await call(`/v1/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
       const steps = planUploads(
-        picked.map((entry) => ({ path: entry.path, size: entry.file.size })),
+        picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
         existing.items,
         Date.now(),
       );
@@ -407,7 +422,7 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   const fromInput = (input: HTMLInputElement) =>
-    choose([...(input.files ?? [])].map((file) => ({ path: packagePathOf(file.name, file.webkitRelativePath), file })));
+    choose([...(input.files ?? [])].map((file) => pickedFile(packagePathOf(file.name, file.webkitRelativePath), file)));
 
   for (const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')) {
     input.addEventListener('change', () => void fromInput(input));
@@ -424,7 +439,7 @@ export function mountUpload(root: HTMLElement): void {
     const entries = items.map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
     void (async () => {
       if (entries.length === 0) {
-        await choose([...(event.dataTransfer?.files ?? [])].map((file) => ({ path: file.name, file })));
+        await choose([...(event.dataTransfer?.files ?? [])].map((file) => pickedFile(file.name, file)));
         return;
       }
       const out: PackageFile[] = [];

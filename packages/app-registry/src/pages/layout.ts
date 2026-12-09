@@ -15,8 +15,15 @@ import {
   unsafeHTML,
   type TemplateResult,
 } from '@be-music/service-web-theme/server';
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { browseText } from './browse-text.ts';
 import { pageText } from './text.ts';
+
+/** The header's sign-in link, which returns to the page it was followed from. */
+export function signInHref(requestURL: string): string {
+  const url = new URL(requestURL);
+  return accountSignInPath(url.pathname + url.search);
+}
 
 export interface PageFrame {
   locale: Locale;
@@ -54,10 +61,11 @@ export type Section = (typeof SECTIONS)[number][0];
 
 /**
  * The section a path belongs to. A track's page lives under its Publisher but belongs to the tracks; a table is served
- * under `/tables/`; drafts are the author's registrations.
+ * under `/tables/`; drafts, the profile and managing an Organization are the author's registrations.
  */
 export function sectionOf(path: string): Section | undefined {
-  if (path === '/' || path.startsWith('/drafts/')) return 'register';
+  if (path === '/' || path.startsWith('/drafts/') || path === '/settings') return 'register';
+  if (/^\/organizations\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'register';
   if (/^\/(?:artists|organizations)\/[^/]+\/tracks\//.test(path)) return 'tracks';
   if (path === '/tables' || path.startsWith('/tables/')) return 'tables';
   return SECTIONS.find(([, start]) => start !== '/' && (path === start || path.startsWith(`${start}/`)))?.[0];
@@ -94,7 +102,7 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
             title: t.service,
             homeHref: '/',
             playHref: origins.play,
-            accountHref: frame.account === undefined ? '/api/auth/sign-in' : '/api/auth/manage',
+            accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
             account: frame.account,
             requestURL: frame.requestURL,
           })}

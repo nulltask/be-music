@@ -44,6 +44,8 @@ export interface UploadSessionView {
   partSize: number;
   partCount: number;
   state: UploadSessionState;
+  /** When the upload was opened: a picked file changed after this is not the file the Registry holds. */
+  createdAt: string;
   expiresAt: string;
   /** The parts already received, so an interrupted upload sends only the rest (AC-03). */
   parts: { partNumber: number; size: number }[];
@@ -77,6 +79,7 @@ function viewOf(session: SessionRow, parts: UploadSessionView['parts']): UploadS
     partSize: UPLOAD_PART_BYTES,
     partCount: uploadPartCount(session.expectedSize),
     state: session.state,
+    createdAt: new Date(session.createdAt).toISOString(),
     expiresAt: new Date(session.expiresAt).toISOString(),
     parts,
   };

@@ -55,6 +55,8 @@ describe('Course pages', () => {
     );
 
     let page = await (await registry.request(edit, { as: 'course-page' })).text();
+    // A difficulty table names a course by its ID, so the page shows it.
+    expect(page).toContain(`<code data-course-id>${id}</code>`);
     const form = new URLSearchParams({
       generation: generationOn(page),
       name: 'Page Dan',
@@ -86,6 +88,7 @@ describe('Course pages', () => {
     expect(publicPage).toContain('Page Dan');
     expect(publicPage).toContain('bmcourse0:');
     expect(publicPage).toContain(`/v1/courses/${id}/export?format=lr2crs`);
+    expect(publicPage).toContain(`<code data-course-id>${id}</code>`);
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
 
     // Anyone finds the published Course in the list; only its author sees the link that edits it.

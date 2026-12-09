@@ -15,8 +15,10 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES } from '../drafts/rights.ts';
-import { listDraftUploads } from '../drafts/uploads.ts';
+import { deleteDraft } from '../drafts/delete.ts';
+import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
+import { problemText, problemTitle } from '../http/problem-text.ts';
 import { listMyPublishers } from '../publishers/organizations.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
@@ -25,11 +27,14 @@ import { deliverOutbox } from '../api/v1-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';
-import { releaseShareLinks } from '../browse/browse.ts';
+import { browseTracks, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountCompilationPages } from './compilation-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
+import { landingBody } from './landing-pages.ts';
+import { mountPublisherPages } from './publisher-routes.ts';
+import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
 import {
@@ -67,8 +72,16 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
 }
 
-/** Finishing the upload from the draft page, for an author who comes back after the files were sent. */
-function mountUploadPages(pages: Hono<AppEnv>) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** How many of the newest tracks the front page shows a visitor. */
+const LANDING_TRACKS = 8;
+
+/**
+ * Changing a draft's files and the draft itself from its page: finishing the upload for an author who comes back after
+ * the files were sent, removing files sent by mistake, deleting the draft, and starting an update of a published one.
+ */
+function mountDraftChangePages(pages: Hono<AppEnv>) {
   pages.post('/drafts/:id/commit', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -78,6 +91,46 @@ function mountUploadPages(pages: Hono<AppEnv>) {
       const committed = await commitInventory(c, author.actor, draftId, generationOf(form));
       dispatchJob(c, committed.job.id);
     });
+  });
+
+  pages.post('/drafts/:id/files/remove', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const ids = form.getAll('upload').filter((id): id is string => typeof id === 'string' && UUID.test(id));
+    for (const id of ids) {
+      // Only this draft's files: an id from another draft is no such file here.
+      const upload = await loadUploadSession(c, author.actor, id);
+      if (upload.draftId !== draftId) throw new Problem(404, 'not-found', 'No such page.');
+      await abortUploadSession(c, author.actor, id);
+    }
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  pages.post('/drafts/:id/delete', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    confirmTakeDown(await c.req.formData());
+    await deleteDraft(c, author.actor, idParam(c));
+    return seeOther(c, '/?notice=deleted');
+  });
+
+  pages.post('/drafts/:id/update', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { draft, publisher } = await loadDraftFor(c, author.actor, idParam(c));
+    if (draft.state !== 'PUBLISHED' || draft.distributionId === null) {
+      throw new Problem(409, 'invalid-state', 'Only a published registration can be updated.');
+    }
+    // The information and the rights settings carry over; the rights are declared again under the current terms.
+    const { track, rights } = JSON.parse(draft.configJSON) as DraftConfig;
+    const next = await createDraft(c, author.actor, {
+      publisherId: publisher.id,
+      distributionId: draft.distributionId,
+      config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
+    });
+    return seeOther(c, `/drafts/${next.id}`);
   });
 }
 
@@ -103,8 +156,10 @@ const PAGE_GROUPS = [
   mountCoursePages,
   mountTablePages,
   mountBrowsePages,
+  mountPublisherPages,
+  mountReportPages,
   mountSessionRenewed,
-  mountUploadPages,
+  mountDraftChangePages,
 ];
 
 /** Everything one draft's page shows, loaded for the actor. */
@@ -199,13 +254,18 @@ export function createPages() {
     }),
   );
 
+  // A visitor sees what the Registry holds and the way in; a signed-in author sees their registrations.
   pages.get('/', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const { actor } = author;
+    const actor = await currentActor(c);
     const frame = await frameFor(c, actor);
+    if (actor === null || actor.anonymous) {
+      const { items } = await browseTracks(c, {}, LANDING_TRACKS);
+      const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
+      return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { guest: actor !== null, tracks }));
+    }
     const [publishers, drafts] = await Promise.all([listMyPublishers(c, actor), listMyDrafts(c, actor)]);
-    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts }));
+    const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
+    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, { publishers, drafts, ...notice }));
   });
 
   pages.post('/drafts', async (c) => {
@@ -390,26 +450,38 @@ export function createPages() {
   return pages;
 }
 
-/** A problem on a page, as a page: the same code and detail the API would answer with. */
+/**
+ * A problem on a page, as a page: what the problem's code means in the page's language, then the API's own detail and
+ * issues, the code and the request ID, for a report.
+ */
 export async function problemPage(c: AppContext, problem: Problem): Promise<Response> {
   const frame = await frameFor(c, await currentActor(c).catch(() => null));
-  const title = problem.status === 404 ? (frame.locale === 'ja' ? '見つかりません' : 'Not found') : 'Error';
+  const title = problemTitle(frame.locale, problem.status);
+  const explanation = problemText(frame.locale, problem.code) ?? problem.message;
+  const t = pageText(frame.locale);
   return page(
     c,
     frame,
     title,
     html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${title}</h1>
-      <p>${problem.message}</p>
+      <p data-problem-text>${explanation}</p>
       ${
-        problem.issues === undefined
+        explanation === problem.message && problem.issues === undefined
           ? ''
-          : html`<ul class="text-sm">
-              ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
-            </ul>`
+          : html`<div class="text-muted-foreground text-sm" data-problem-detail>
+              <p lang="en">${problem.message}</p>
+              ${
+                problem.issues === undefined
+                  ? ''
+                  : html`<ul lang="en">
+                      ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
+                    </ul>`
+              }
+            </div>`
       }
       <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href="/">${pageText(frame.locale).back}</a></p>
+      <p><a href="/">${t.back}</a></p>
     </div>`,
     problem.status,
   );
