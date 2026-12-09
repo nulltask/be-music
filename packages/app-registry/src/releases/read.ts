@@ -1,3 +1,4 @@
+import type { BlobDescriptor } from '@be-music/registry-schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import * as v from 'valibot';
@@ -7,8 +8,8 @@ import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
-import { releaseManifestURL, releaseView, type ReleaseView } from './publish.ts';
-import { trackSearchText } from './stamp.ts';
+import { contentOriginOf, releaseManifestURL, releaseView, type ReleaseView } from './publish.ts';
+import { releaseContentPath, trackSearchText } from './stamp.ts';
 
 /** Whether the signed-in Account may see the Publisher's private Releases: anyone who may author for it. */
 async function seesPrivate(c: AppContext, publisherId: string): Promise<boolean> {
@@ -88,6 +89,45 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   const object = await c.env.ARTIFACTS?.get(row.manifestKey);
   if (object === null || object === undefined) throw notFound('The release');
   return new Response(object.body, { headers });
+}
+
+/** The original ZIPs currently available to an anonymous reader, including those added after publication. */
+export async function originalArchives(
+  c: AppContext,
+  releaseIds: readonly string[],
+): Promise<Map<string, BlobDescriptor>> {
+  if (releaseIds.length === 0) return new Map();
+  const rows = await c.env.DB.prepare(
+    `select rb.release_id, rb.sha256, b.size, rb.media_type
+     from release_blobs rb join blobs b on b.sha256 = rb.sha256 join releases r on r.id = rb.release_id
+     where rb.role = 'original-archive' and rb.release_id in (select value from json_each(?))
+       and r.state = 'published' and r.held_at is null and r.visibility != 'private'
+       and json_extract(r.rights_json, '$.originalDownload') = 1
+     order by rb.sha256`,
+  )
+    .bind(JSON.stringify(releaseIds))
+    .all<{ release_id: string; sha256: string; size: number; media_type: string }>();
+  const origin = contentOriginOf(c.env);
+  return new Map(
+    rows.results.map(({ release_id, sha256, size, media_type }) => [
+      release_id,
+      { sha256, size, mediaType: media_type, url: `${origin}${releaseContentPath(release_id)}files/${sha256}` },
+    ]),
+  );
+}
+
+/** The manifest pointer and the downloads available now for a Release a visitor can open by ID. */
+export async function publicReleaseView(c: AppContext, releaseId: string) {
+  const row = await c.get('db').query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  if (row === undefined || row.visibility === 'private') throw notFound('The release');
+  if (row.state !== 'published' || row.heldAt !== null) {
+    throw new Problem(410, 'release-taken-down', 'This release was taken down.');
+  }
+  const archive = (await originalArchives(c, [releaseId])).get(releaseId);
+  return {
+    ...releaseView(c, row),
+    ...(archive === undefined ? {} : { originalArchive: archive }),
+  };
 }
 
 const resolveSchema = v.union([

@@ -6,7 +6,14 @@ import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
 import { publishDraft, publishSchema, yankRelease, yankSchema } from '../releases/publish.ts';
-import { distributionView, resolveCharts, searchTracks, serveReleaseManifest, trackView } from '../releases/read.ts';
+import {
+  distributionView,
+  publicReleaseView,
+  resolveCharts,
+  searchTracks,
+  serveReleaseManifest,
+  trackView,
+} from '../releases/read.ts';
 import { fileReport, reportSchema } from '../releases/reports.ts';
 import { privateJSON, uuidParam } from './v0.ts';
 
@@ -47,6 +54,13 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
   v0.get('/distributions/:id', async (c) => {
     // The answer depends on who asks (private Releases), so no shared cache keeps it.
     return privateJSON(c, await distributionView(c, uuidParam(c, 'id')));
+  });
+
+  v0.get('/releases/:id', async (c) => {
+    c.header('access-control-allow-origin', '*');
+    const view = await publicReleaseView(c, uuidParam(c, 'id'));
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    return c.json(view);
   });
 
   v0.get('/distributions/:id/releases/:revision/manifest', async (c) => {
