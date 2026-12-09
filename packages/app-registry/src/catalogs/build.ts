@@ -38,7 +38,7 @@ interface ListedRow {
   title: string;
   artist: string;
   publisher_id: string;
-  publisher_kind: 'artist' | 'organization';
+  publisher_kind: 'artist' | 'team';
   publisher_name: string;
   /** A Compilation entry's place and selected charts (JSON, `null`: all). */
   position?: number;
@@ -207,7 +207,7 @@ function nativeSnapshot(
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    target: { type: target.kind as 'artist' | 'organization' | 'compilation' | 'track', id: target.id, name },
+    target: { type: target.kind as 'artist' | 'team' | 'compilation' | 'track', id: target.id, name },
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
@@ -371,7 +371,7 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
        join publishers p on p.id = d.publisher_id where r.id = ?`,
   )
     .bind(releaseId)
-    .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'organization' }>();
+    .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
   if (row === null) return listing;
   return [
     { kind: row.kind, id: row.publisher_id },

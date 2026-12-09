@@ -1,6 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import type { MyPublishers } from '../publishers/organizations.ts';
+import type { MyPublishers } from '../publishers/teams.ts';
 import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format.ts';
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
@@ -26,10 +26,7 @@ const visibilityOptions = (locale: Locale, selected: string) =>
 export function tablesBody(locale: Locale, input: { publishers: MyPublishers; tables: TableView[] }): TemplateResult {
   const t = tableText(locale);
   const shared = compilationText(locale);
-  const owners = [
-    ...(input.publishers.artist === null ? [] : [input.publishers.artist]),
-    ...input.publishers.organizations,
-  ];
+  const owners = [...(input.publishers.artist === null ? [] : [input.publishers.artist]), ...input.publishers.teams];
   return html`<div class="grid gap-2" id="yours">
       <h2 class="text-xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h2>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>

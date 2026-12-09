@@ -76,17 +76,17 @@ describe('sectionOf', () => {
     expect(sectionOf('/')).toBe('register');
     expect(sectionOf('/drafts/x')).toBe('register');
     expect(sectionOf('/settings')).toBe('register');
-    expect(sectionOf('/organizations/x/manage')).toBe('register');
+    expect(sectionOf('/teams/x/manage')).toBe('register');
     expect(sectionOf('/artists')).toBe('artists');
     expect(sectionOf('/artists/ann')).toBe('artists');
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
-    expect(sectionOf('/organizations/team/tracks/x')).toBe('tracks');
+    expect(sectionOf('/teams/team/tracks/x')).toBe('tracks');
     expect(sectionOf('/tracks')).toBe('tracks');
     expect(sectionOf('/compilations/pack')).toBe('compilations');
     expect(sectionOf('/courses/x/edit')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
-    expect(sectionOf('/organizations/team')).toBeUndefined();
+    expect(sectionOf('/teams/team')).toBeUndefined();
     expect(sectionOf('/admin')).toBeUndefined();
     expect(sectionOf('/artistsx')).toBeUndefined();
   });
@@ -95,7 +95,7 @@ describe('sectionOf', () => {
 describe('paths and labels', () => {
   test('a track lives under its Publisher, whose slug is encoded', () => {
     expect(publisherPath({ kind: 'artist', slug: 'ann' })).toBe('/artists/ann');
-    expect(trackPath({ kind: 'organization', slug: 'a?b' }, 'id')).toBe('/organizations/a%3Fb/tracks/id');
+    expect(trackPath({ kind: 'team', slug: 'a?b' }, 'id')).toBe('/teams/a%3Fb/tracks/id');
   });
 
   test('a manifest value reads as a text, a number or a range', () => {
@@ -157,7 +157,7 @@ describe('public pages', () => {
     // One page per track, under its Publisher.
     expect(await redirect(`/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
     expect(await redirect(`/artists/browse-ben/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
-    expect(await redirect(`/organizations/browse-ann/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
+    expect(await redirect(`/teams/browse-ann/tracks/${alpha.trackId}`)).toEqual([302, alphaPath]);
     const track = await text(alphaPath);
     expect(track).toContain('Browse Alpha');
     expect(track).toContain('href="/artists/browse-ann"');

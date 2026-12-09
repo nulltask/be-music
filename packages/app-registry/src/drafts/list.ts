@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
 import type { Actor, AppContext } from '../context.ts';
-import { artists, drafts, organizationMembers, publishers, type DraftState } from '../db/schema.ts';
+import { artists, drafts, teamMembers, publishers, type DraftState } from '../db/schema.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 
 export interface DraftSummary {
@@ -16,16 +16,16 @@ export interface DraftSummary {
 export const MAX_LISTED_DRAFTS = 200;
 
 /**
- * The drafts the Account may author: those of its own Artist and of every Organization it belongs to (any role may
+ * The drafts the Account may author: those of its own Artist and of every Team it belongs to (any role may
  * author, docs/registry-spec.md section 3.4), newest first.
  */
 export async function listMyDrafts(c: AppContext, actor: Actor, limit = MAX_LISTED_DRAFTS): Promise<DraftSummary[]> {
   const db = c.get('db');
   const ownArtist = db.select({ id: artists.publisherId }).from(artists).where(eq(artists.accountSub, actor.sub));
   const memberships = db
-    .select({ id: organizationMembers.organizationId })
-    .from(organizationMembers)
-    .where(eq(organizationMembers.accountSub, actor.sub));
+    .select({ id: teamMembers.teamId })
+    .from(teamMembers)
+    .where(eq(teamMembers.accountSub, actor.sub));
   const rows = await db
     .select({
       id: drafts.id,

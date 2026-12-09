@@ -1,5 +1,5 @@
 /**
- * The BMS Library Catalog v1 (registry spec §3.6): one page of the releases an Artist, Organization, Compilation or
+ * The BMS Library Catalog v1 (registry spec §3.6): one page of the releases an Artist, Team, Compilation or
  * Track publishes. Subscribers page through it and fetch each manifest from `manifestURL`.
  */
 import * as v from 'valibot';
@@ -49,7 +49,7 @@ export const bmsLibraryCatalogSchema = v.object({
   ),
   issuer: httpsOriginSchema,
   target: v.object({
-    type: v.picklist(['artist', 'organization', 'compilation', 'track']),
+    type: v.picklist(['artist', 'team', 'compilation', 'track']),
     id: uuidSchema,
     name: textSchema,
   }),

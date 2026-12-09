@@ -71,7 +71,7 @@ export interface ManifestInput {
   releaseId: string;
   revision: number;
   publishedAt: string;
-  publisher: { id: string; kind: 'artist' | 'organization'; name: string };
+  publisher: { id: string; kind: 'artist' | 'team'; name: string };
   track: { title: string; artist: string; genre?: string };
   rights: Rights;
   report: ScanReport;

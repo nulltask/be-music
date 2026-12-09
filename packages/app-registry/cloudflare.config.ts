@@ -13,7 +13,7 @@ import { bindings, defineConfig, defineContainer, exports, triggers } from 'cf/c
  * Registry Worker, one complete configuration per environment (docs/services.md section 2): the default mode is
  * production (`registry`, from `main`), `cf deploy --mode preview` the preview (`registry-preview`, from `devel`).
  *
- * It owns publishers (Artists and Organizations), drafts, uploads and releases (docs/registry-spec.md sections 7 to 9).
+ * It owns publishers (Artists and Teams), drafts, uploads and releases (docs/registry-spec.md sections 7 to 9).
  * Accounts owns authentication; like the Scoreboard, this Worker accepts its own host-only OIDC session or an Accounts
  * access token bound to this API.
  */

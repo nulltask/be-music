@@ -14,7 +14,7 @@ import { trackSearchText } from '../releases/stamp.ts';
  * active Publisher.
  */
 
-/** The Publisher a public page links: `/artists/{slug}` or `/organizations/{slug}`. */
+/** The Publisher a public page links: `/artists/{slug}` or `/teams/{slug}`. */
 export interface PublisherLink {
   id: string;
   kind: PublisherKind;

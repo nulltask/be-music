@@ -26,7 +26,7 @@ import { frameFor, idParam, page, seeOther } from './page-kit.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * A slug from the path. Compilation and Organization slugs are narrower, but an Artist's is its Accounts handle: up
+ * A slug from the path. Compilation and Team slugs are narrower, but an Artist's is its Accounts handle: up
  * to 64 characters without spaces or slashes, kept lowercase.
  */
 export function slugParam(c: AppContext): string {
@@ -77,7 +77,7 @@ async function catalogEntries(c: AppContext, target: CatalogTarget) {
 }
 
 /** The Publisher a path names by slug; a path that names it by ID, as the API and the catalogs do, leads there. */
-async function publisherOfPath(c: AppContext, kind: 'artist' | 'organization', slug: string) {
+async function publisherOfPath(c: AppContext, kind: 'artist' | 'team', slug: string) {
   try {
     return await loadPublisherBySlug(c, kind, slug);
   } catch (error) {
@@ -94,7 +94,7 @@ async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageI
 
 /**
  * The public pages (docs/registry-spec.md section 3.5): the lists of Artists and tracks, and the pages of an Artist,
- * an Organization, a Compilation and a track. Anyone reads them; a signed-in Account also sees what it follows
+ * a Team, a Compilation and a track. Anyone reads them; a signed-in Account also sees what it follows
  * already. The lists of Compilations, Courses and difficulty tables live with their author pages, which share them.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
@@ -159,7 +159,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
     });
   });
 
-  for (const kind of ['artist', 'organization'] as const) {
+  for (const kind of ['artist', 'team'] as const) {
     const base = `/${kind}s/:slug`;
 
     pages.get(base, async (c) => {

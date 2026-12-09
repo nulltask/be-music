@@ -17,7 +17,7 @@ import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
-import { listMyPublishers } from '../publishers/organizations.ts';
+import { listMyPublishers } from '../publishers/teams.ts';
 import { courseListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';

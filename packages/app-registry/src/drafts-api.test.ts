@@ -92,18 +92,18 @@ describe('drafts', () => {
     expect(response.headers.get('etag')).toBe('"1"');
   });
 
-  test('let every member of an Organization author under it, and nobody else', async () => {
+  test('let every member of a Team author under it, and nobody else', async () => {
     await registry.artistOf('cleo');
-    const organization = await json(
-      await registry.request('/v1/organizations', {
+    const team = await json(
+      await registry.request('/v1/teams', {
         method: 'POST',
         as: 'cleo',
         key: key(),
         json: { slug: 'team-cleo', displayName: 'Cleo' },
       }),
     );
-    const draft = await newDraft('cleo', organization.id);
-    expect(draft.publisher).toMatchObject({ id: organization.id, kind: 'organization' });
+    const draft = await newDraft('cleo', team.id);
+    expect(draft.publisher).toMatchObject({ id: team.id, kind: 'team' });
     expect((await registry.request(`/v1/drafts/${draft.id}`, { as: 'stranger' })).status).toBe(404);
   });
 

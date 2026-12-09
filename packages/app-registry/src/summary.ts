@@ -5,7 +5,7 @@ export const SUMMARY_UPDATED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * The signed-in Account's totals for the Dashboard's summary (docs/registry-spec.md section 3.1): what it publishes as
- * its Artist or through its Organizations, and what it follows.
+ * its Artist or through its Teams, and what it follows.
  */
 export interface AccountSummary {
   /** The OIDC `sub` the totals belong to, so the Dashboard shows them only to the same Account. */
@@ -31,7 +31,7 @@ export interface AccountSummary {
 const MY_PUBLISHERS = `select a.publisher_id as id from artists a join publishers p on p.id = a.publisher_id
     where a.account_sub = ?1 and p.status = 'active'
   union
-  select m.organization_id from organization_members m join publishers p on p.id = m.organization_id
+  select m.team_id from team_members m join publishers p on p.id = m.team_id
     where m.account_sub = ?1 and p.status = 'active'`;
 
 const DONE_DRAFT_STATES = `('PUBLISHED', 'YANKED', 'CANCELLED')`;

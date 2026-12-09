@@ -15,7 +15,7 @@ const BINDINGS = {
   retry: 'RETRY_LIMITER',
 } as const satisfies Record<LimitClass, keyof Env>;
 
-const SEARCHED = /^\/v1\/(?:artists|organizations|compilations|courses|tables|tracks|charts\/resolve)$/;
+const SEARCHED = /^\/v1\/(?:artists|teams|compilations|courses|tables|tracks|charts\/resolve)$/;
 /** The public lists of the pages, which run the same searches. */
 const SEARCHED_PAGES = /^\/(?:artists|tracks|compilations|courses|difficulty-tables)$/;
 const PUBLISHED = /^(?:\/v1)?\/(?:drafts|compilations|courses|tables)\/[^/]+\/(?:publish|editions)$/;

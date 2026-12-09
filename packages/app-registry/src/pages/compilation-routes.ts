@@ -21,7 +21,7 @@ import { listCompilationDrafts } from '../drafts/list.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { listMyPublishers } from '../publishers/organizations.ts';
+import { listMyPublishers } from '../publishers/teams.ts';
 import { compilationListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
 import { compilationEditBody, compilationsBody } from './compilation-pages.ts';
