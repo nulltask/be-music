@@ -283,6 +283,18 @@ export async function commitRelease(
       ).bind(draftId, generation, distributionId, trackId, publisher.id, now),
     );
   }
+  // The registration's add-on policy reaches the track with the release; an add-on's track is the main package's.
+  const { addOnPolicy } = JSON.parse(draft.configJSON) as DraftConfig;
+  if (addOn === null && addOnPolicy !== undefined) {
+    statements.push(
+      DB.prepare(`update tracks set add_on_policy = ?3 where id = ?4 and add_on_policy <> ?3 and ${draftReady}`).bind(
+        draftId,
+        generation,
+        addOnPolicy,
+        trackId,
+      ),
+    );
+  }
   statements.push(
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(

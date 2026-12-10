@@ -477,6 +477,10 @@ describe('author pages', () => {
     expect(partly).toContain('1 file is partly sent.');
     // The registration can go out while the files still upload.
     expect(partly).toContain('Register and apply visibility');
+    // The registration stays in its dialog while the upload needs nothing from it.
+    expect(partly).toContain('id="settings-dialog"');
+    expect(partly).not.toContain('data-open-on-load');
+    expect(partly).toMatch(/name="addOnPolicy"[\s\S]*<option value="closed" selected/);
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
@@ -506,7 +510,10 @@ describe('author pages', () => {
       post(`/drafts/${draft.id}/settings`, as, { ...values, ...patch });
     const stale = await submit({ generation: '9' });
     expect(stale.status).toBe(409);
-    expect(await stale.text()).toMatch(/name="title"[^>]*value="One submission"/);
+    // A refused registration opens again with what to fix.
+    const staleForm = await stale.text();
+    expect(staleForm).toContain('data-open-on-load');
+    expect(staleForm).toMatch(/name="title"[^>]*value="One submission"/);
     const incompatible = await submit({ releaseVisibility: 'private' });
     expect(incompatible.status).toBe(422);
     expect(await incompatible.text()).toMatch(/name="releaseVisibility"[^>]*aria-invalid="true"/);

@@ -176,3 +176,36 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   const catalog = (await (await registry.request(`/v0/catalogs/track/${trackId}`)).json()) as { entries: unknown[] };
   expect(catalog.entries).toEqual([]);
 });
+
+test("applies the registration's add-on policy to its track, and changes it from the published registration", async () => {
+  const owner = 'add-on-policy-owner';
+  const draft = await steps.readyDraft(owner, { config: { addOnPolicy: 'approval' } });
+  const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
+    method: 'POST',
+    as: owner,
+    key: steps.key(),
+    headers: { 'if-match': `"${draft.generation}"` },
+    json: { visibility: 'public' },
+  });
+  expect(published.status).toBe(201);
+  const policyOf = async () =>
+    (
+      await env.DB.prepare(
+        `select t.add_on_policy from drafts d join distributions s on s.id = d.distribution_id
+         join tracks t on t.id = s.track_id where d.id = ?`,
+      )
+        .bind(draft.id)
+        .first<{ add_on_policy: string }>()
+    )?.add_on_policy;
+  expect(await policyOf()).toBe('approval');
+
+  const page = await (await registry.request(`/drafts/${draft.id}`, { as: owner })).text();
+  expect(page).toContain(`action="/drafts/${draft.id}/add-on-policy"`);
+  // The published registration waits for nothing, so its dialog stays shut.
+  expect(page).not.toContain('data-open-on-load');
+  expect((await post(`/drafts/${draft.id}/add-on-policy`, 'add-on-policy-other', { addOnPolicy: 'open' })).status).toBe(
+    404,
+  );
+  expect((await post(`/drafts/${draft.id}/add-on-policy`, owner, { addOnPolicy: 'open' })).status).toBe(303);
+  expect(await policyOf()).toBe('open');
+});

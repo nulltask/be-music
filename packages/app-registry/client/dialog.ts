@@ -12,3 +12,11 @@ export function mountDialogOpeners(root: ParentNode): void {
     });
   }
 }
+
+/** Opens the dialogs the page marks to show at once (`data-open-on-load`): a step that waits for the author. */
+export function openDialogsOnLoad(root: ParentNode): void {
+  const dialog = root.querySelector<HTMLDialogElement>('dialog[data-open-on-load]');
+  if (dialog === null || dialog.open) return;
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>('[aria-invalid="true"], input:not([type="hidden"])')?.focus();
+}
