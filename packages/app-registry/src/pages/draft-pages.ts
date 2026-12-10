@@ -13,6 +13,7 @@ import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RELEASE_VISIBILITIES, RIGHTS_ROLES } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
+import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
@@ -96,6 +97,7 @@ export function draftsBody(
               ${termsNote(t, t.termsNote)}
             </div>`,
             closeLabel: t.close,
+            wide: true,
           })
     }
     ${
@@ -243,7 +245,10 @@ export function uploadControls(
             >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
           /></label>
         </div>
-        <div class="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm" data-drop-zone>
+        <div
+          class="text-muted-foreground grid min-h-48 place-items-center rounded-md border border-dashed p-6 text-center text-sm"
+          data-drop-zone
+        >
           ${t.dropHere}
         </div>
       </div>
@@ -459,18 +464,10 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
 const REGISTERING_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING']);
 
 /**
- * Whether the scan runs while the author has yet to send the registration. The page then stays put, since a reload
- * would lose what they are typing, and the form stays open.
+ * Whether a job keeps the settings form off: a preparation reads the settings, and a scan reloads the page every few
+ * seconds, where text typed into the form would be lost.
  */
-export const awaitsRegistration = (draft: Pick<DraftView, 'state' | 'rights'>) =>
-  SCANNING_DRAFT_STATES.has(draft.state) && draft.rights.declaration === null;
-
-/**
- * Whether a job keeps the settings form off: a preparation reads the settings, and a scan whose registration was
- * sent reloads the page every few seconds, where text typed into the form would be lost.
- */
-const settingsWaitForJob = (draft: DraftView) =>
-  draft.state === 'PREPARING' || (SCANNING_DRAFT_STATES.has(draft.state) && !awaitsRegistration(draft));
+const settingsWaitForJob = (draft: DraftView) => draft.state === 'PREPARING' || SCANNING_DRAFT_STATES.has(draft.state);
 
 /** Whether the draft's settings form is off: a job keeps it so, or the draft is published. */
 const settingsLocked = (draft: DraftView) => settingsWaitForJob(draft) || FINAL_DRAFT_STATES.has(draft.state);
@@ -535,6 +532,7 @@ function visibilityOptions(t: PageText, selected: string) {
 
 function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput) {
   const { draft, form } = input;
+  if (!registrationShown(input)) return nothing;
   const finalized = FINAL_DRAFT_STATES.has(draft.state);
   // Sent before the scan finishes, the registration carries the draft on to its release without another step.
   const process = REGISTERING_STATES.has(draft.state) && !settingsWaitForJob(draft);
@@ -544,8 +542,13 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const track = draft.config.track ?? {};
   const rights = draft.config.rights;
   const declaration = draft.rights.declaration;
+  // The scan reads the title, artist and genre from the charts; the release takes them unless the author sets others.
+  const scanned: Partial<Record<'title' | 'artist' | 'genre', string>> =
+    input.report === null ? {} : trackDefaults(input.report);
   const trackValue = (name: 'title' | 'artist' | 'genre') =>
-    (form?.section === 'information' || form?.section === 'settings' ? form.values[name] : track[name]) ?? '';
+    (form?.section === 'information' || form?.section === 'settings' ? form.values[name] : track[name]) ??
+    scanned[name] ??
+    '';
   const rightsValue = (name: 'role' | 'sourceURL', fallback: string) =>
     form?.section === 'rights' || form?.section === 'settings' ? (form.values[name] ?? '') : fallback;
   const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
@@ -574,10 +577,24 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
     (form?.section === 'settings' ? form.values.addOnPolicy : draft.config.addOnPolicy) ??
     input.trackAddOnPolicy ??
     'closed';
+  // The dialog's footer holds the button, at its bottom right, outside the section the client replaces.
+  const submit = finalized
+    ? nothing
+    : html`<button
+        class="btn"
+        form=${SETTINGS_FORM_ID}
+        name="intent"
+        value=${process ? 'process' : resubmit ? 'publish' : 'save'}
+        type="submit"
+        ?disabled=${settingsLocked(draft)}
+      >
+        ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
+      </button>`;
   return settingsDialog(
     t,
     registrationNeeded(input),
-    html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/settings`}>
+    submit,
+    html`<form class="grid gap-3" id=${SETTINGS_FORM_ID} method="post" action=${`/drafts/${draft.id}/settings`}>
         ${form === undefined ? nothing : formErrorAlert(t, form.error)}
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
@@ -672,23 +689,13 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
               finalized
                 ? nothing
                 : html`${termsNote(t, t.termsSaveNote)}
-                    ${
-                      publishes || process
-                        ? html`<p class="text-muted-foreground text-sm">
-                            ${publishes ? t.settings.background : t.settings.backgroundEditor}
-                          </p>`
-                        : nothing
-                    }
-                    <div>
-                      <button
-                        class="btn"
-                        name="intent"
-                        value=${process ? 'process' : resubmit ? 'publish' : 'save'}
-                        type="submit"
-                      >
-                        ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
-                      </button>
-                    </div>`
+                  ${
+                    publishes || process
+                      ? html`<p class="text-muted-foreground text-sm">
+                          ${publishes ? t.settings.background : t.settings.backgroundEditor}
+                        </p>`
+                      : nothing
+                  } `
             }`,
         )}
       </form>
@@ -719,14 +726,23 @@ function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageI
 }
 
 const SETTINGS_DIALOG_ID = 'settings-dialog';
+const SETTINGS_FORM_ID = 'settings-form';
 
 /**
- * Whether the next step waits for the registration: the scan runs or ended without it, a prepared draft waits for
- * someone who may publish to send it, or the server refused it. The page then opens the registration on its own.
+ * Whether the page offers the registration: once the scan has read the title, artist and genre from the charts, so
+ * the author starts from them, or when the server answers a sent form.
+ */
+const registrationShown = (input: Pick<DraftPageInput, 'draft' | 'form'>) =>
+  input.form !== undefined || !REGISTERING_STATES.has(input.draft.state);
+
+/**
+ * Whether the next step waits for the registration: the scan ended without it, a prepared draft waits for someone
+ * who may publish to send it, or the server refused it. The page then opens the registration on its own.
  */
 export function registrationNeeded(input: DraftPageInput): boolean {
   const { draft } = input;
-  if (input.form !== undefined || awaitsRegistration(draft)) return true;
+  if (!registrationShown(input)) return false;
+  if (input.form !== undefined) return true;
   if ((draft.state === 'SCANNED' || draft.state === 'READY') && !registrationDeclared(draft)) return true;
   return (
     draft.state === 'READY' &&
@@ -765,7 +781,7 @@ function settingsOpener(t: PageText, label: string = t.settings.open) {
  * it (`data-open-on-load`), and from its button otherwise. The client replaces `section#settings` with the section the
  * server answers a sent form with (client/registration.ts).
  */
-function settingsDialog(t: PageText, open: boolean, body: TemplateResult) {
+function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typeof nothing, body: TemplateResult) {
   return html`<dialog
     class="dialog"
     id=${SETTINGS_DIALOG_ID}
@@ -779,6 +795,7 @@ function settingsDialog(t: PageText, open: boolean, body: TemplateResult) {
         <form method="dialog">
           <button class="btn" data-variant="outline">${t.close}</button>
         </form>
+        ${submit}
       </footer>
     </div>
   </dialog>`;
@@ -1046,7 +1063,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
       </p>
-      ${settingsOpener(t)}
+      ${registrationShown(input) ? settingsOpener(t) : nothing}
       ${
         draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
           ? nothing
@@ -1078,7 +1095,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
 export function draftPageRefreshes(
   input: Pick<DraftPageInput, 'job' | 'autoPublication' | 'addOn'> & {
-    draft: Pick<DraftView, 'state' | 'rights' | 'generation'>;
+    draft: Pick<DraftView, 'state' | 'generation'>;
   },
 ): boolean {
   return (
@@ -1089,7 +1106,6 @@ export function draftPageRefreshes(
             (!input.addOn.rejected && input.addOn.base !== null && input.addOn.base.add_on_policy !== 'closed'))))) ||
     (input.job !== null &&
       input.job.generation === input.draft.generation &&
-      (input.job.state === 'queued' || input.job.state === 'running') &&
-      !awaitsRegistration(input.draft))
+      (input.job.state === 'queued' || input.job.state === 'running'))
   );
 }
