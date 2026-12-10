@@ -13,7 +13,7 @@ import {
   schemaIssues,
 } from './issues.ts';
 import { chartSchema } from './manifest-schema.ts';
-import { checkPackagePath } from './package-path.ts';
+import { checkDistributionPath } from './distribution-path.ts';
 import {
   REGISTRY_LIMITS,
   countSchema,
@@ -134,7 +134,7 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
     const chartIds = new Set<string>();
     const selected = entry.chartIds === undefined ? undefined : new Set(entry.chartIds);
     entry.charts?.forEach(({ chartId, sourcePath }, chartIndex) => {
-      if (checkPackagePath(sourcePath) !== undefined) {
+      if (checkDistributionPath(sourcePath) !== undefined) {
         issues.push(
           issue(
             'INVALID_PATH',

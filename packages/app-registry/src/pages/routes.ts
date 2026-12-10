@@ -294,16 +294,16 @@ function trackFromForm(form: FormData): NonNullable<DraftConfig['track']> {
   return track;
 }
 
-function rightsFromForm(form: FormData, selected: readonly string[], mainPackageURL?: string) {
+function rightsFromForm(form: FormData, selected: readonly string[], mainBmsURL?: string) {
   const ticked = new Set(selected);
   const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
     (typeof RIGHTS_USES)[number],
     boolean
   >;
-  if (mainPackageURL !== undefined) uses.bemuseDistribution = false;
-  const sourceURL = mainPackageURL ?? text(form, 'sourceURL');
+  if (mainBmsURL !== undefined) uses.bemuseDistribution = false;
+  const sourceURL = mainBmsURL ?? text(form, 'sourceURL');
   return parse(rightsDeclarationSchema, {
-    role: mainPackageURL === undefined ? (text(form, 'role') ?? '') : 'addon-author',
+    role: mainBmsURL === undefined ? (text(form, 'role') ?? '') : 'addon-author',
     uses,
     termsVersion: text(form, 'termsVersion') ?? '',
     ...(sourceURL === undefined ? {} : { sourceURL }),
@@ -326,7 +326,7 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
       const old = JSON.parse(draft.configJSON) as DraftConfig;
       const base = draft.addOnReleaseId === null ? null : await addOnBaseForRelease(c.env.DB, draft.addOnReleaseId);
       if (draft.addOnReleaseId !== null && (base === null || base.add_on_policy === 'closed')) {
-        throw new Problem(409, 'invalid-state', 'The main package is not accepting add-ons.');
+        throw new Problem(409, 'invalid-state', 'The main BMS is not accepting add-ons.');
       }
       const declaration = rightsFromForm(
         form,

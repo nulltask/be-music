@@ -374,7 +374,7 @@ export function issuerOf(publicOrigin: string | undefined): string {
   return publicOrigin?.startsWith('https://') ? new URL(publicOrigin).origin : 'https://registry.localhost';
 }
 
-/** Borrowed files already live under the main package; only the new upload is stored and zipped. */
+/** Borrowed files already live under the main BMS; only the new upload is stored and zipped. */
 function uploadedFilesOf(report: ScanReport): ScanReport {
   const { inherited } = report;
   if (inherited === undefined) return report;
@@ -414,7 +414,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const base =
       context.addOnReleaseId === null ? null : await addOnBaseForRelease(runner.env.DB, context.addOnReleaseId);
     if (context.addOnReleaseId !== null && base === null)
-      throw new PermanentJobError('The main package is no longer available.');
+      throw new PermanentJobError('The main BMS is no longer available.');
     const track =
       base === null
         ? (context.config.track ?? {})

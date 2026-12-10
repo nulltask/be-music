@@ -110,8 +110,8 @@ describe('draftFormError', () => {
     expect(draftFormError({ code: 'invalid-body', issues: [] })).toEqual({ kind: 'other', fields: [] });
   });
 
-  test('explains the main package an add-on chart needs', () => {
-    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main package.' }];
+  test('explains the main BMS an add-on chart needs', () => {
+    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main BMS.' }];
     expect(draftFormError({ code: 'invalid-body', issues })).toEqual({ kind: 'addon-source', fields: ['sourceURL'] });
     expect(draftFormError({ code: 'invalid-body', issues: [{ path: 'sourceURL', message: 'Invalid URL' }] })).toEqual({
       kind: 'invalid',
@@ -233,7 +233,7 @@ describe('author pages', () => {
     }
   });
 
-  test('starts BMS registration with a package upload in the New dialog', async () => {
+  test('starts BMS registration with a BMS upload in the New dialog', async () => {
     const as = 'page-bms-upload-dialog';
     const publisherId = await registry.artistOf(as);
     const list = await (await registry.request('/registrations', { as })).text();
@@ -388,7 +388,7 @@ describe('author pages', () => {
     });
     expect(addOn.status).toBe(400);
     const refused = await addOn.text();
-    expect(refused).toContain('An add-on chart needs the URL where its main package is distributed.');
+    expect(refused).toContain('An add-on chart needs the URL where its main BMS is distributed.');
     expect(refused).not.toContain('name="sourceURL"');
     expect(refused).not.toContain('value="addon-author"');
     expect(refused).toMatch(/value="derivatives"[^>]*checked/);

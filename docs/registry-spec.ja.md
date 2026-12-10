@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
+> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Release Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
@@ -172,7 +172,7 @@ flowchart LR
 | Team                           | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                     |
 | Publisher                      | ArtistまたはTeamの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                                    |
 | Track / Distribution / Release | 楽曲（音楽作品） / 個別BMSの配布単位 / その不変配信版                                                                                                                                                                                                                                                                                  |
-| Compilation                    | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。ArtistまたはTeamが管理する。BMSのファイル配布単位ではない。npmパッケージ、Bemuseのasset package、BMS Package Manifestと区別するため「Package」とは呼ばない                                                                                                                   |
+| Compilation                    | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。ArtistまたはTeamが管理する。BMSのファイル配布単位ではない。npmパッケージ、Bemuseのasset package、BMS Release Manifestと区別するため「Package」とは呼ばない                                                                                                                   |
 | Subscription                   | Playerに追加した購読対象。発行権限や購入権限とは無関係                                                                                                                                                                                                                                                                                 |
 
 ```mermaid
@@ -263,7 +263,7 @@ sequenceDiagram
 
 ### 3.6 カタログ仕様（BMS Library Catalog v0.0.0）
 
-BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.0.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
+BMS Release Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.0.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
 
 ```ts
 interface BMSLibraryCatalogV0 {
@@ -313,13 +313,13 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
 - **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player のコース一覧に取り込み、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5）。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
 
-## 4. BMS Package Manifest Specification v0.0.0
+## 4. BMS Release Manifest Specification v0.0.0
 
 ### 4.1 基本原則
 
-一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
+一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Release Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。草案の 0.0.0 では、同じバージョンのまま形式とスキーマを更新できる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。草案の 0.0.0 では、同じバージョンのまま形式とスキーマを更新できる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-release/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
 型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 
@@ -442,7 +442,7 @@ interface Presentation {
     referenceChartId: UUID;
   };
 }
-interface BMSPackageManifestV0 {
+interface BMSReleaseManifestV0 {
   $schema?: URI;
   schemaVersion: string; // 0.x.y
   issuer: URI; // HTTPS origin (no path/query/fragment)
@@ -711,10 +711,10 @@ sequenceDiagram
 - jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。同時に進めるR2の呼び出しは、Workerが応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換は変換インスタンスごとに2件ずつ渡し（`CONVERSIONS_IN_FLIGHT`）、インスタンスが変換している間に次の入力の読み込みと前の結果の保存を進める。
 - prepareでは、アップロードされたファイルを1回だけ読む。読んだバイト列をそのままblobとして保存して変換に使い、blobがすでにあるかは事前に確かめない。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。画像を変換したprofileは別の組み合わせでbundleを作るので、原本のbundleは使われずに残る。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
 - prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、各ファイルを3回ではなく、SHA-256の計算と保存の2回だけ読む。どちらの読み込みでも、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
-- prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのパッケージならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
+- prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのBMSならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
 - 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
   - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。
-  - 1,199ファイル（473 MiB。WAV 1,194個、WMV 1本、譜面4つ）の実際のパッケージは、prepareが224秒から38秒に、R2の呼び出しが12,070回から3,754回に減った。このうち、各ファイルを1回だけ読むようにした変更で64秒から38秒になった。原本のbundleを読み込みと同時に作る変更で、bundleの作成は14秒から0.8秒になり、400 MBの読み直しがなくなった。ただし、移動するバイト数で速さが決まるMiniflareでは、保存の時間がその分延びて、全体は変わらなかった。
+  - 1,199ファイル（473 MiB。WAV 1,194個、WMV 1本、譜面4つ）の実際のBMSは、prepareが224秒から38秒に、R2の呼び出しが12,070回から3,754回に減った。このうち、各ファイルを1回だけ読むようにした変更で64秒から38秒になった。原本のbundleを読み込みと同時に作る変更で、bundleの作成は14秒から0.8秒になり、400 MBの読み直しがなくなった。ただし、移動するバイト数で速さが決まるMiniflareでは、保存の時間がその分延びて、全体は変わらなかった。
 
 ## 6. Bemuse Music Server互換
 
@@ -868,7 +868,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | DELETE         | `/v0/uploads/:id`                                                                                         | 中止・multipart abort                                                                                                                                                            |
 | POST           | `/v0/drafts/:id/inventory/commit`                                                                         | 全アップロード完了後にinventoryを確定し、scan開始                                                                                                                                |
 | GET            | `/v0/drafts/:id/scan-report`                                                                              | 解析結果、警告・エラー                                                                                                                                                           |
-| POST           | `/v0/drafts/:id/prepare`                                                                                  | 変換・パッケージ生成開始                                                                                                                                                         |
+| POST           | `/v0/drafts/:id/prepare`                                                                                  | 変換・配信準備の開始                                                                                                                                                             |
 | GET            | `/v0/jobs/:id`                                                                                            | 状態、進捗、再試行可否                                                                                                                                                           |
 | POST           | `/v0/jobs/:id/cancel`                                                                                     | 中止要求                                                                                                                                                                         |
 | POST           | `/v0/jobs/:id/retry`                                                                                      | 失敗・中止したジョブの再試行                                                                                                                                                     |
@@ -1187,7 +1187,7 @@ GCは参照されないblobをmark-and-sweepで回収する。生成中のlease�
 6. **Compilation・コース・難易度表とLibrary**: 収録許諾・Edition管理・公開ページ、Artist/Team/Compilation別native/Bemuseカタログ、購読・同期・Player選曲統合。コース・段位認定・難易度表の登録・公開・書き出し。外部URLは既存の設定ドキュメントに追加する。Dashboard の要約。
 7. **本番準備**: セキュリティ、負荷、quota、コスト計測、クロスブラウザ、Bemuse本体E2E、デプロイ/rollback/障害対応runbook。
 
-成果物: OpenAPI、BMS Package ManifestとLibrary CatalogのJSON Schema、[サービスと環境](./services.ja.md) と Storage ownership の更新、ドキュメントの英語版（`.md`）と日本語版（`.ja.md`）の組、capability辞書、manifest仕様README、D1 migration、Cloudflare設定、Container Dockerfile、UI、テストfixture、互換性マトリクス、ADR、運用runbook。既存monorepoの構造に合わせ、parser・manifest・packaging・registry clientを共有ライブラリに分ける。ユーザー向けCLIは不要だが、開発・CI内部のCLIや自動検証スクリプトは禁止しない。
+成果物: OpenAPI、BMS Release ManifestとLibrary CatalogのJSON Schema、[サービスと環境](./services.ja.md) と Storage ownership の更新、ドキュメントの英語版（`.md`）と日本語版（`.ja.md`）の組、capability辞書、manifest仕様README、D1 migration、Cloudflare設定、Container Dockerfile、UI、テストfixture、互換性マトリクス、ADR、運用runbook。既存monorepoの構造に合わせ、parser・manifest・packaging・registry clientを共有ライブラリに分ける。ユーザー向けCLIは不要だが、開発・CI内部のCLIや自動検証スクリプトは禁止しない。
 
 ## 13. 出典と実装前に確定する事項
 

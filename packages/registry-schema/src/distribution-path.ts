@@ -4,7 +4,7 @@
  */
 import { isWellFormedUTF16 } from './strict-json.ts';
 
-export type PackagePathProblem =
+export type DistributionPathProblem =
   | 'empty'
   | 'too-long'
   | 'not-nfc'
@@ -17,19 +17,19 @@ export type PackagePathProblem =
   | 'dot-segment';
 
 /** Paths are at most this many UTF-8 bytes. */
-export const PACKAGE_PATH_MAX_BYTES = 1024;
+export const DISTRIBUTION_PATH_MAX_BYTES = 1024;
 
 const SCHEME_OR_DRIVE = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
-/** The first rule `path` breaks, or `undefined` for a valid package path. */
-export function checkPackagePath(path: string): PackagePathProblem | undefined {
+/** The first rule `path` breaks, or `undefined` for a valid distribution path. */
+export function checkDistributionPath(path: string): DistributionPathProblem | undefined {
   if (path.length === 0) {
     return 'empty';
   }
   if (!isWellFormedUTF16(path)) {
     return 'lone-surrogate';
   }
-  if (new TextEncoder().encode(path).length > PACKAGE_PATH_MAX_BYTES) {
+  if (new TextEncoder().encode(path).length > DISTRIBUTION_PATH_MAX_BYTES) {
     return 'too-long';
   }
   if (hasControlCharacter(path)) {
@@ -63,7 +63,7 @@ export function checkPackagePath(path: string): PackagePathProblem | undefined {
  * both be extracted on a case-insensitive file system, so a manifest may not hold both. Upper- then lower-casing
  * approximates Unicode full case folding (`ß` and `SS` meet at `ss`).
  */
-export function packagePathCollisionKey(path: string): string {
+export function distributionPathCollisionKey(path: string): string {
   return path.normalize('NFC').toUpperCase().toLowerCase();
 }
 

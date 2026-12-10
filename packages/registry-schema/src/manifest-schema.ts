@@ -1,5 +1,5 @@
 /**
- * The BMS Package Manifest v0 data model (registry spec §4.3) as valibot schemas. The types are inferred from the
+ * The BMS Release Manifest v0 data model (registry spec §4.3) as valibot schemas. The types are inferred from the
  * schemas, so the JSON Schema export and the TypeScript types cannot drift apart. Objects accept unknown keys, since a
  * v0 reader ignores the optional fields later 0.x versions add; the parsed output leaves them out.
  */
@@ -168,7 +168,7 @@ export const presentationSchema = v.object({
   ),
 });
 
-export const bmsPackageManifestSchema = v.object({
+export const bmsReleaseManifestSchema = v.object({
   $schema: v.optional(uriSchema),
   schemaVersion: v.pipe(
     v.string(),
@@ -219,4 +219,4 @@ export type BundleSlice = v.InferOutput<typeof bundleSliceSchema>;
 export type AssetMapping = v.InferOutput<typeof assetMappingSchema>;
 export type Profile = v.InferOutput<typeof profileSchema>;
 export type Presentation = v.InferOutput<typeof presentationSchema>;
-export type BMSPackageManifestV0 = v.InferOutput<typeof bmsPackageManifestSchema>;
+export type BMSReleaseManifestV0 = v.InferOutput<typeof bmsReleaseManifestSchema>;

@@ -57,7 +57,7 @@ describe('rights declarations', () => {
     expect(await json(declared)).toMatchObject({
       role: 'author',
       uses,
-      // Only an add-on names a main package.
+      // Only an add-on names a main BMS.
       sourceURL: null,
       termsVersion: DEFAULT_TERMS_VERSION,
       declaredBy: 'rights-ann',

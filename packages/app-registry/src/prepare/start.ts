@@ -1,5 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
-import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { auditIfChangedStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { jobs } from '../db/schema.ts';
@@ -80,7 +80,7 @@ export async function loadPrepared(
   c: AppContext,
   actor: Actor,
   draftId: string,
-): Promise<{ job: JobView; manifest: BMSPackageManifestV0; summary: PrepareSummary }> {
+): Promise<{ job: JobView; manifest: BMSReleaseManifestV0; summary: PrepareSummary }> {
   const { draft } = await loadDraftFor(c, actor, draftId);
   return loadPreparedGeneration(c, draftId, draft.generation);
 }
@@ -94,7 +94,7 @@ export async function loadPreparedGeneration(c: AppContext, draftId: string, gen
   }
   return {
     job: jobView(job),
-    manifest: (await object.json()) as BMSPackageManifestV0,
+    manifest: (await object.json()) as BMSReleaseManifestV0,
     summary: JSON.parse(job.progressJSON) as PrepareSummary,
   };
 }

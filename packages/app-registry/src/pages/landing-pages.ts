@@ -17,7 +17,7 @@ const TEXT = {
     allTracks: 'All tracks',
     explore: 'Browse',
     publish: 'Publish your BMS',
-    publishLead: 'Register your BMS packages and publish them under your own name or as a team.',
+    publishLead: 'Register your BMS and publish them under your own name or as a team.',
   },
   ja: {
     heading: 'Be-Music Registry',
@@ -27,7 +27,7 @@ const TEXT = {
     allTracks: 'すべての楽曲',
     explore: '探す',
     publish: '自分の BMS を公開する',
-    publishLead: 'BMS パッケージを登録し、自分または Team を公開元にして公開できます。',
+    publishLead: 'BMS を登録し、自分または Team を公開元にして公開できます。',
   },
 } as const;
 

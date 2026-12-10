@@ -1,5 +1,5 @@
 import { md5HexOfBytes, remoteBytesOf, remoteDownloads } from '@be-music/player-browser/collection';
-import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
@@ -26,7 +26,7 @@ function descriptor(bytes: Uint8Array, url: string, mediaType = 'audio/wav') {
   return { sha256: sha256HexOfBytes(bytes), size: bytes.length, mediaType, url };
 }
 
-function manifest(): BMSPackageManifestV0 {
+function manifest(): BMSReleaseManifestV0 {
   const chartId = '018bcfe5-6800-7000-8000-000000000001';
   return {
     schemaVersion: '0.0.0',

@@ -25,7 +25,7 @@ Drafts and uploads (specification sections 5.1 and 8):
 - `POST /v0/drafts/:id/upload-bundles`: many small files in one request, as a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries. Each file is completed as its own upload and replaces an earlier file of the same path; the draft's quota takes the bundle whole or not at all.
 - `POST /v0/drafts/:id/inventory/commit` (with `If-Match`) fixes the files of the generation and queues its scan job. `GET /v0/jobs/:id` shows the job.
 
-- `POST` / `GET /v0/drafts/:id/rights-declarations`: the uploader's rights declaration (specification section 10.1): their role (author, licensed distributor or add-on chart author), each use they allow, and for an add-on the main package's URL. The Registry records the terms version, the Account, the Publisher and the time; a declaration under terms other than the current ones (`TERMS_VERSION`) is refused. The draft shows its latest declaration and the uses its rights settings turn on that nobody declared.
+- `POST` / `GET /v0/drafts/:id/rights-declarations`: the uploader's rights declaration (specification section 10.1): their role (author, licensed distributor or add-on chart author), each use they allow, and for an add-on the main BMS's URL. The Registry records the terms version, the Account, the Publisher and the time; a declaration under terms other than the current ones (`TERMS_VERSION`) is refused. The draft shows its latest declaration and the uses its rights settings turn on that nobody declared.
 
 The draft's states and the generation follow specification section 8. Drafts, uploads and jobs answer 404 to anyone who may not author under the Publisher.
 

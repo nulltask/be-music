@@ -2,7 +2,7 @@ import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import {
   CATALOG_SCHEMA_VERSION,
   type BMSLibraryCatalogV0,
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   type CatalogEntry,
 } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
@@ -214,7 +214,7 @@ async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly List
     async (row) => {
       const object = await bucket.get(row.manifest_key);
       if (object === null) return;
-      const manifest = await object.json<BMSPackageManifestV0>();
+      const manifest = await object.json<BMSReleaseManifestV0>();
       const summaries = JSON.stringify(catalogChartsOf(manifest));
       await ctx.env.DB.prepare(
         'update releases set catalog_charts_json = ? where id = ? and catalog_charts_json is null',
