@@ -27,15 +27,17 @@ export function settingsSectionOf(pageHTML: string): HTMLElement | null {
 /**
  * Puts the new draft's registration form below `after`, from the draft's page, for an upload started where the page
  * has none (the registrations, Compilation and track pages). Nothing happens when the form is already there or the
- * draft page cannot be read: the author then fills it in on the draft page once the upload finishes.
+ * draft page cannot be read or the upload has already stopped. The author can fill in the form on the draft page.
  */
-export async function insertRegistrationForm(after: Element, draftId: string): Promise<void> {
+export async function insertRegistrationForm(after: Element, draftId: string, uploading: () => boolean): Promise<void> {
   if (document.querySelector('section#settings') !== null) return;
   try {
     const response = await fetch(`/drafts/${draftId}`, { credentials: 'same-origin' });
     if (!response.ok) return;
-    const section = settingsSectionOf(await response.text());
-    if (section !== null && document.querySelector('section#settings') === null) after.after(section);
+    const pageHTML = await response.text();
+    if (!uploading() || document.querySelector('section#settings') !== null) return;
+    const section = settingsSectionOf(pageHTML);
+    if (section !== null) after.after(section);
   } catch {
     // The draft page offers the same form.
   }
