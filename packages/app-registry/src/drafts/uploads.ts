@@ -1,4 +1,4 @@
-import { checkPackagePath, packagePathCollisionKey } from '@be-music/registry-schema';
+import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -133,9 +133,9 @@ export async function createUploadSession(
   const { draft } = await loadDraftFor(c, actor, draftId);
   requireEditable(draft);
   await assertIntakeOpen(c);
-  const pathProblem = checkPackagePath(input.path);
+  const pathProblem = checkDistributionPath(input.path);
   if (pathProblem !== undefined) {
-    throw new Problem(422, 'invalid-request', 'The path cannot name a file in a package.', [
+    throw new Problem(422, 'invalid-request', 'The path cannot name a file in a BMS.', [
       { path: '/path', message: pathProblem },
     ]);
   }
@@ -143,7 +143,7 @@ export async function createUploadSession(
     throw new Problem(413, 'quota-exceeded', `A file is at most ${UPLOAD_LIMITS.fileBytes} bytes.`);
   }
   const db = c.get('db');
-  const pathKey = packagePathCollisionKey(input.path);
+  const pathKey = distributionPathCollisionKey(input.path);
   const sameKey = await db
     .select()
     .from(uploadSessions)

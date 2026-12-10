@@ -4,16 +4,17 @@ import { ADD_ON_POLICIES, type AddOnPolicy } from '../db/schema.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { avatarTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
   publisherPath,
   trackPath,
-  type ArtistListing,
+  type ArtistLink,
+  type PublisherListing,
   type PublicTrack,
   type PublisherLink,
   type TrackListing,
 } from '../browse/browse.ts';
-import type { CompilationView } from '../compilations/compilations.ts';
+import type { PackageView } from '../packages/packages.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { formatBytes } from './format.ts';
@@ -21,7 +22,7 @@ import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 import { REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
-import { compilationText } from './compilation-text.ts';
+import { packageText } from './package-text.ts';
 import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
 
@@ -92,7 +93,43 @@ export const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' |
   entityLink(publisher.kind, publisherPath(publisher), publisher.name);
 
 /** `/artists`: the Artists that publish something, with a search (section 3.5). */
-export function artistsBody(locale: Locale, input: ListState & { items: ArtistListing[] }): TemplateResult {
+/** An Artist's avatar; without one (no Accounts to serve it), the first letter of its name in the same circle. */
+function artistAvatar(artist: ArtistLink, size: number, className = ''): TemplateResult {
+  if (artist.avatarURL !== undefined) return avatarTemplate({ src: artist.avatarURL, size, className });
+  return html`<span
+    class=${`avatar bg-muted text-muted-foreground inline-flex items-center justify-center text-xs font-medium ${className}`}
+    style=${`inline-size:${size}px;block-size:${size}px`}
+    aria-hidden="true"
+    >${[...artist.name.trim()][0]?.toUpperCase() ?? '?'}</span
+  >`;
+}
+
+/** How many members a Team's row in a list shows before it counts the rest. */
+export const LISTED_MEMBER_AVATARS = 5;
+
+/** A Team's members in a list row: their avatars, overlapping, each a link to the Artist's page. */
+function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateResult {
+  const shown = members.slice(0, LISTED_MEMBER_AVATARS);
+  const rest = members.length - shown.length;
+  return html`<span class="flex items-center" role="list" aria-label=${t.members} data-team-members>
+    <span class="flex -space-x-1.5">
+      ${shown.map(
+        (artist) =>
+          html`<a
+            role="listitem"
+            class="ring-background rounded-full ring-2"
+            href=${publisherPath(artist)}
+            title=${artist.name}
+            aria-label=${artist.name}
+            >${artistAvatar(artist, 20)}</a
+          >`,
+      )}
+    </span>
+    ${rest > 0 ? html`<span class="text-muted-foreground ms-1.5">${t.moreMembers(rest)}</span>` : nothing}
+  </span>`;
+}
+
+export function artistsBody(locale: Locale, input: ListState & { items: PublisherListing[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
     ...input,
@@ -113,7 +150,11 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
                 href: publisherPath(artist),
                 titleHint: artist.name,
                 details: [`@${artist.slug}`],
-                end: html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
+                end: html`${
+                    artist.members === undefined || artist.members.length === 0
+                      ? nothing
+                      : memberAvatars(t, artist.members)
+                  }<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
               }),
             ),
           ),
@@ -152,31 +193,31 @@ export function tracksBody(
   });
 }
 
-/** `/compilations`: the public Compilations, with a search; an author's own follow below. */
-export function compilationListBody(locale: Locale, input: ListState & { items: CompilationView[] }): TemplateResult {
+/** `/packages`: the public Packages, with a search; an author's own follow below. */
+export function packageListBody(locale: Locale, input: ListState & { items: PackageView[] }): TemplateResult {
   const t = browseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   return listBody(t, {
     ...input,
-    path: '/compilations',
-    kind: 'compilation',
-    registerPath: `${REGISTRATIONS_PATH}/compilations`,
-    heading: shared.compilations,
-    lead: t.compilationsLead,
-    searchLabel: t.searchLabel.compilations,
+    path: '/packages',
+    kind: 'package',
+    registerPath: `${REGISTRATIONS_PATH}/packages`,
+    heading: shared.packages,
+    lead: t.packagesLead,
+    searchLabel: t.searchLabel.packages,
     results:
       input.items.length === 0
         ? undefined
         : compactList(
-            shared.compilations,
-            input.items.map((compilation) =>
+            shared.packages,
+            input.items.map((pkg) =>
               compactRow({
-                title: entityLabel('compilation', compilation.title),
-                href: `/compilations/${compilation.slug}`,
-                titleHint: compilation.title,
+                title: entityLabel('package', pkg.title),
+                href: `/packages/${pkg.slug}`,
+                titleHint: pkg.title,
                 details: [
-                  publisherAnchor(compilation.owner),
-                  compilation.currentEdition === null ? null : shared.edition(compilation.currentEdition.revision),
+                  publisherAnchor(pkg.owner),
+                  pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
                 ],
               }),
             ),
@@ -255,7 +296,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
 /** The link that adds a subject to Be-Music Play, and whether the signed-in Account follows it already. */
 const followControl = (locale: Locale, followURL: string, following: boolean) =>
   html`<a class="btn no-underline" data-variant=${following ? 'outline' : nothing} href=${followURL}
-      >${compilationText(locale).follow}</a
+      >${packageText(locale).follow}</a
     >
     ${following ? html`<span class="badge" data-variant="secondary">${browseText(locale).following}</span>` : nothing}`;
 
@@ -272,15 +313,17 @@ export interface PublicEntry {
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
 export interface PublicPageInput {
-  kind: 'artist' | 'team' | 'compilation';
+  kind: 'artist' | 'team' | 'package';
   id: string;
   name: string;
   description?: string;
   /** An Artist's links, as it gave them. */
   links?: readonly string[];
-  /** The Compilation's owner. */
+  /** A Team's members, as their Artists. */
+  members?: readonly ArtistLink[];
+  /** The Package's owner. */
   owner?: PublisherLink;
-  /** The Compilation's latest Edition, shown beside its name. */
+  /** The Package's latest Edition, shown beside its name. */
   edition?: number;
   /** `https://play…/library/add?type=…&id=…` (section 3.5). */
   followURL: string;
@@ -288,25 +331,25 @@ export interface PublicPageInput {
   following: boolean;
   catalogURL: string;
   bemuseURL?: string;
-  /** A Compilation's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
+  /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
   embedURL?: string;
   entries: PublicEntry[];
 }
 
 /**
- * A public page of an Artist, Team or Compilation (section 3.5): what it publishes now, a link that tries
+ * A public page of an Artist, Team or Package (section 3.5): what it publishes now, a link that tries
  * each track, and a link that adds the subject to Be-Music Play. That link only opens the player's confirmation, which
  * asks a visitor to sign in; it subscribes nothing by itself.
  */
 export function publicBody(locale: Locale, input: PublicPageInput): PageContent {
-  const t = compilationText(locale);
+  const t = packageText(locale);
   const browse = browseText(locale);
-  const compilation = input.kind === 'compilation';
+  const pkg = input.kind === 'package';
   const crumbs: PageContent['crumbs'] = [
     input.kind === 'team'
-      ? { label: t.team }
+      ? { label: browse.nav.artists, href: '/artists', kind: 'artist' }
       : {
-          label: compilation ? browse.nav.compilations : browse.nav.artists,
+          label: pkg ? browse.nav.packages : browse.nav.artists,
           href: `/${input.kind}s`,
           kind: input.kind,
         },
@@ -332,6 +375,24 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               )}
             </ul>`
       }
+      ${
+        input.members === undefined || input.members.length === 0
+          ? nothing
+          : html`<section aria-labelledby="members-heading" class="grid gap-1.5" data-team-members>
+              <h2 id="members-heading" class="text-muted-foreground text-sm font-medium">${browse.members}</h2>
+              <ul class="flex flex-wrap gap-x-4 gap-y-2">
+                ${input.members.map(
+                  (artist) =>
+                    html`<li>
+                      <a class="flex items-center gap-2 text-sm" href=${publisherPath(artist)}
+                        >${artistAvatar(artist, 28)}<span>${artist.name}</span
+                        ><span class="text-muted-foreground">@${artist.slug}</span></a
+                      >
+                    </li>`,
+                )}
+              </ul>
+            </section>`
+      }
       <p class="flex flex-wrap items-center gap-3">
         ${followControl(locale, input.followURL, input.following)}
         <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
@@ -350,7 +411,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 title: entityLabel('track', entry.title),
                 href: entry.href,
                 titleHint: entry.title,
-                details: [compilation ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
+                details: [pkg ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
                 end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${entry.tryURL}>${browse.try}</a>`,
               }),
             ),
@@ -471,7 +532,7 @@ ${embedCode(src, t.previewTitle(title))}</textarea>
  */
 export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
   const t = browseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   const { track } = input;
   const [main] = track.releases;
   const crumbs: PageContent['crumbs'] = [
@@ -502,11 +563,25 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${t.downloadOriginals(formatBytes(main.originalArchive.size))}</a
               >`
         }
+        ${
+          main?.compactArchive === undefined
+            ? nothing
+            : html`<a
+                class="btn no-underline"
+                data-variant="outline"
+                href=${main.compactArchive.url}
+                download
+                data-compact-archive
+                >${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
+              >`
+        }
         <a class="btn no-underline" data-variant="outline" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
-      <p class="text-muted-foreground text-sm">${t.tryLead} ${shared.followLead}</p>
+      <p class="text-muted-foreground text-sm">
+        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : html`${t.compactLead} `}${shared.followLead}
+      </p>
     </div>
     ${
       input.addOns === undefined || (!input.addOns.manage && input.addOns.policy === 'closed')
@@ -530,6 +605,13 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 ? nothing
                 : html`<a class="text-sm font-normal" href=${release.originalArchive.url} download data-original-archive
                     >${t.originals}</a
+                  >`
+            }
+            ${
+              index === 0 || release.compactArchive === undefined
+                ? nothing
+                : html`<a class="text-sm font-normal" href=${release.compactArchive.url} download data-compact-archive
+                    >${t.compact}</a
                   >`
             }
           </h2>

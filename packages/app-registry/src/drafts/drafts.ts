@@ -1,7 +1,7 @@
 import { rightsSchema, REGISTRY_LIMITS } from '@be-music/registry-schema';
 import { and, desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
+import { MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
@@ -48,7 +48,7 @@ export const draftConfigSchema = v.strictObject({
   ),
   rights: v.optional(v.strictObject(rightsSchema.entries)),
   releaseVisibility: v.optional(v.picklist(RELEASE_VISIBILITIES)),
-  publicCompilationAllowed: v.optional(v.boolean()),
+  publicPackageAllowed: v.optional(v.boolean()),
   /** Whether the track takes add-on charts from others, applied to the track when the draft is published. */
   addOnPolicy: v.optional(v.picklist(ADD_ON_POLICIES)),
 });
@@ -63,8 +63,8 @@ export const draftCreateSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
   /** The Distribution a new Release of which the draft becomes; it must belong to the Publisher. */
   distributionId: v.optional(v.pipe(v.string(), v.uuid())),
-  /** The Compilation of the same Publisher that the Release joins once the draft is published. */
-  compilationId: v.optional(v.pipe(v.string(), v.uuid())),
+  /** The Package of the same Publisher that the Release joins once the draft is published. */
+  packageId: v.optional(v.pipe(v.string(), v.uuid())),
   config: v.optional(draftConfigSchema),
 });
 
@@ -76,8 +76,8 @@ export interface DraftView {
   publisher: PublisherView;
   /** The Distribution the draft publishes to: set for an update, and once a new registration is published. */
   distributionId: string | null;
-  /** The Compilation the published Release joins, for a draft started from one. */
-  compilation: DraftCompilation | null;
+  /** The Package the published Release joins, for a draft started from one. */
+  package: DraftPackage | null;
   addOnReleaseId: string | null;
   state: DraftState;
   generation: number;
@@ -95,55 +95,50 @@ export interface DraftView {
 
 export type DraftRow = typeof drafts.$inferSelect;
 
-export interface DraftCompilation {
+export interface DraftPackage {
   id: string;
   slug: string;
   title: string;
 }
 
-async function draftCompilation(c: RegistryData, compilationId: string) {
+async function draftPackage(c: RegistryData, packageId: string) {
   return c.env.DB.prepare(
     `select c.id, c.slug, c.title, c.owner_publisher_id, c.state,
       coalesce(json_extract(cd.metadata_json, '$.visibility'), c.visibility) as draft_visibility,
-      (select count(*) from compilation_draft_entries e where e.compilation_id = c.id) as entries
-     from compilations c left join compilation_drafts cd on cd.compilation_id = c.id where c.id = ?`,
+      (select count(*) from package_draft_entries e where e.package_id = c.id) as entries
+     from packages c left join package_drafts cd on cd.package_id = c.id where c.id = ?`,
   )
-    .bind(compilationId)
-    .first<
-      DraftCompilation & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }
-    >();
+    .bind(packageId)
+    .first<DraftPackage & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }>();
 }
 
-export async function checkDraftCompilation(
+export async function checkDraftPackage(
   c: RegistryData,
   publisherId: string,
-  compilationId: string,
+  packageId: string,
   releaseVisibility?: ReleaseVisibility,
 ): Promise<void> {
-  const compilation = await draftCompilation(c, compilationId);
-  if (compilation?.owner_publisher_id !== publisherId || compilation.state === 'yanked') {
-    throw new Problem(422, 'invalid-body', 'This draft cannot join that Compilation.', [
-      { path: 'compilationId', message: 'Choose a Compilation from this publisher.' },
+  const pkg = await draftPackage(c, packageId);
+  if (pkg?.owner_publisher_id !== publisherId || pkg.state === 'yanked') {
+    throw new Problem(422, 'invalid-body', 'This draft cannot join that Package.', [
+      { path: 'packageId', message: 'Choose a Package from this publisher.' },
     ]);
   }
-  if (releaseVisibility !== undefined && compilation.entries >= MAX_COMPILATION_ENTRIES) {
-    throw new Problem(422, 'invalid-body', 'The Compilation is full.', [
-      { path: 'compilationId', message: 'Choose a Compilation with room for another release.' },
+  if (releaseVisibility !== undefined && pkg.entries >= MAX_PACKAGE_ENTRIES) {
+    throw new Problem(422, 'invalid-body', 'The Package is full.', [
+      { path: 'packageId', message: 'Choose a Package with room for another release.' },
     ]);
   }
-  if (
-    releaseVisibility === 'private' ||
-    (releaseVisibility === 'unlisted' && compilation.draft_visibility === 'public')
-  ) {
-    throw new Problem(422, 'invalid-body', 'The release visibility does not allow listing in this Compilation.', [
-      { path: 'releaseVisibility', message: 'Choose a visibility this Compilation can list.' },
+  if (releaseVisibility === 'private' || (releaseVisibility === 'unlisted' && pkg.draft_visibility === 'public')) {
+    throw new Problem(422, 'invalid-body', 'The release visibility does not allow listing in this Package.', [
+      { path: 'releaseVisibility', message: 'Choose a visibility this Package can list.' },
     ]);
   }
 }
 
 export interface RegistrationSettings {
   config: DraftConfig;
-  compilationId: string | null;
+  packageId: string | null;
   declaration: RightsDeclarationInput;
   publishAfterPrepare: boolean;
 }
@@ -173,15 +168,15 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     .orderBy(desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
   const { publication: _publication, ...config } = JSON.parse(draft.configJSON) as StoredDraftConfig;
-  const [declaration, compilation] = await Promise.all([
+  const [declaration, pkg] = await Promise.all([
     latestRightsDeclaration(c, draft.id),
-    draft.compilationId === null ? null : draftCompilation(c, draft.compilationId),
+    draft.packageId === null ? null : draftPackage(c, draft.packageId),
   ]);
   return {
     id: draft.id,
     publisher,
     distributionId: draft.distributionId,
-    compilation: compilation === null ? null : { id: compilation.id, slug: compilation.slug, title: compilation.title },
+    package: pkg === null ? null : { id: pkg.id, slug: pkg.slug, title: pkg.title },
     addOnReleaseId: draft.addOnReleaseId,
     state: draft.state,
     generation: draft.generation,
@@ -241,11 +236,11 @@ export async function createDraft(
       .first<{ add_on_release_id: string | null }>();
     mainReleaseId = previous?.add_on_release_id ?? mainReleaseId;
   }
-  if (input.compilationId !== undefined) {
-    const compilation = await draftCompilation(c, input.compilationId);
-    if (compilation?.owner_publisher_id !== publisher.id) throw notFound('The Compilation');
-    if (compilation.state === 'yanked') {
-      throw new Problem(409, 'invalid-state', 'The Compilation is taken down; nothing can join it.');
+  if (input.packageId !== undefined) {
+    const pkg = await draftPackage(c, input.packageId);
+    if (pkg?.owner_publisher_id !== publisher.id) throw notFound('The Package');
+    if (pkg.state === 'yanked') {
+      throw new Problem(409, 'invalid-state', 'The Package is taken down; nothing can join it.');
     }
   }
   const now = c.get('deps').now();
@@ -255,7 +250,7 @@ export async function createDraft(
     id,
     publisherId: publisher.id,
     distributionId: input.distributionId ?? null,
-    compilationId: input.compilationId ?? null,
+    packageId: input.packageId ?? null,
     addOnReleaseId: mainReleaseId,
     addOnReviewGeneration: null,
     addOnReview: null,
@@ -305,7 +300,7 @@ function canonicalJSON(value: unknown): string {
 
 /**
  * Whether the edit from `before` to `after` changes what a preparation reads: the track information and the rights.
- * The visibility and the Compilation permission apply when the draft is published.
+ * The visibility and the Package permission apply when the draft is published.
  */
 export function changesPreparation(before: DraftConfig, after: DraftConfig): boolean {
   return (
@@ -349,8 +344,8 @@ export async function updateDraftConfig(
     );
   }
   const scanning = SCANNING_DRAFT_STATES.has(draft.state);
-  if (registration?.compilationId != null) {
-    await checkDraftCompilation(c, draft.publisherId, registration.compilationId, patch.releaseVisibility);
+  if (registration?.packageId != null) {
+    await checkDraftPackage(c, draft.publisherId, registration.packageId, patch.releaseVisibility);
   }
   const declaration =
     registration === undefined ? undefined : makeRightsDeclaration(c, actor, draft, registration.declaration);
@@ -377,7 +372,7 @@ export async function updateDraftConfig(
   }
   const next: DraftRow = {
     ...draft,
-    compilationId: registration === undefined ? draft.compilationId : registration.compilationId,
+    packageId: registration === undefined ? draft.packageId : registration.packageId,
     configJSON: JSON.stringify(config),
     generation: keepsGeneration ? draft.generation : draft.generation + 1,
     state: (draft.state === 'READY' && !keepsGeneration) || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
@@ -391,7 +386,7 @@ export async function updateDraftConfig(
       db
         .update(drafts)
         .set({
-          compilationId: next.compilationId,
+          packageId: next.packageId,
           configJSON: next.configJSON,
           generation: next.generation,
           state: next.state,

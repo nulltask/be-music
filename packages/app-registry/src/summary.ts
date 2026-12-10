@@ -18,7 +18,7 @@ export interface AccountSummary {
   };
   /** Failed jobs of the current generation of a draft in progress. */
   failedJobs: number;
-  published: { releases: number; compilations: number; courses: number; tables: number };
+  published: { releases: number; packages: number; courses: number; tables: number };
   /** Open reports on the Releases of its Publishers. */
   openReports: number;
   subscriptions: {
@@ -51,7 +51,7 @@ export async function accountSummary(c: AppContext, sub: string): Promise<Accoun
          and j.generation = d.generation and j.state = 'failed'`,
     ),
     count(`distributions x where x.publisher_id in (select id from mine) and x.current_release_id is not null`),
-    count(`compilations x where x.owner_publisher_id in (select id from mine) and x.state = 'published'`),
+    count(`packages x where x.owner_publisher_id in (select id from mine) and x.state = 'published'`),
     count(`courses x where x.owner_publisher_id in (select id from mine) and x.state = 'published'`),
     count(`difficulty_tables x where x.owner_publisher_id in (select id from mine) and x.state = 'published'`),
     count(
@@ -65,7 +65,7 @@ export async function accountSummary(c: AppContext, sub: string): Promise<Accoun
       since,
     ),
   ]);
-  const [inProgress, needsAttention, failedJobs, releases, compilations, courses, tables, openReports, total, updated] =
+  const [inProgress, needsAttention, failedJobs, releases, packages, courses, tables, openReports, total, updated] =
     results.map((result) => result.results[0]?.n ?? 0) as [
       number,
       number,
@@ -82,7 +82,7 @@ export async function accountSummary(c: AppContext, sub: string): Promise<Accoun
     accountId: sub,
     drafts: { inProgress, needsAttention },
     failedJobs,
-    published: { releases, compilations, courses, tables },
+    published: { releases, packages, courses, tables },
     openReports,
     subscriptions: { total, updated },
   };

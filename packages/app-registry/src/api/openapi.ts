@@ -50,6 +50,7 @@ const releaseDetails = {
     held: { const: false },
     yankedAt: { type: 'null' },
     originalArchive: ref('BlobDescriptor'),
+    compactArchive: ref('BlobDescriptor'),
   },
 };
 const chartCandidate = {
@@ -156,7 +157,7 @@ export function registryOpenAPI(origin: string) {
         get: {
           summary: 'Read a page of the selected catalog',
           parameters: [
-            path('type', { enum: ['artist', 'team', 'compilation', 'track'] }),
+            path('type', { enum: ['artist', 'team', 'package', 'track'] }),
             path('id'),
             query('cursor'),
             ifNoneMatch,

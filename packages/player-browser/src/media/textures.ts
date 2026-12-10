@@ -1300,9 +1300,28 @@ function sourceHasAlphaChannel(bytes: Uint8Array, path: string): boolean {
       view.getUint32(66, true) !== 0
     );
   }
+  const webPAlpha = webPHasAlpha(bytes);
+  if (webPAlpha !== undefined) return webPAlpha;
   if (bytes.length >= 128 && view.getUint32(0, true) === 0x20534444)
     return (view.getUint32(80, true) & 1) !== 0 && view.getUint32(104, true) !== 0;
   if (path.endsWith('.tga') && bytes.length >= 18) return bytes[16] === 32 && (bytes[17]! & 15) !== 0;
+  return true;
+}
+
+const ascii = (bytes: Uint8Array, start: number, length: number) =>
+  String.fromCharCode(...bytes.subarray(start, start + length));
+
+/**
+ * Whether a WebP image declares alpha; undefined when the bytes are not WebP. Lossy WebP without a `VP8X` header has
+ * none, lossless WebP says so in its header (`alpha_is_used`), and an extended one in its `VP8X` flags. The Registry
+ * delivers an alpha-less BMP as lossless WebP under the BMP's path, so an `#EXBMP` key must see it without alpha too.
+ */
+function webPHasAlpha(bytes: Uint8Array): boolean | undefined {
+  if (bytes.length < 21 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WEBP') return undefined;
+  const chunk = ascii(bytes, 12, 4);
+  if (chunk === 'VP8 ') return false;
+  if (chunk === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2f) return (bytes[24]! & 0x10) !== 0;
+  if (chunk === 'VP8X') return (bytes[20]! & 0x10) !== 0;
   return true;
 }
 

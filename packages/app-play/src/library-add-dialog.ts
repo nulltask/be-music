@@ -27,7 +27,7 @@ const TEXT = {
     kinds: {
       artist: 'Artist',
       team: 'Team',
-      compilation: 'Compilation',
+      package: 'Package',
       track: 'Track',
       course: 'Course',
       table: 'Difficulty table',
@@ -61,7 +61,7 @@ const TEXT = {
     kinds: {
       artist: 'Artist',
       team: 'Team',
-      compilation: 'Compilation',
+      package: 'Package',
       track: '曲',
       course: 'コース',
       table: '難易度表',
@@ -179,7 +179,7 @@ async function listTarget(
 
 /**
  * The confirmation an add link opens (`/library/add?type=…&id=…`, docs/registry-spec.md §3.5 and §3.7): it shows the
- * target, and only its button changes anything. An Artist, Team, Compilation or Track is followed through the
+ * target, and only its button changes anything. An Artist, Team, Package or Track is followed through the
  * Account (signed out, the dialog sends the player through sign-in and back); a Course joins My courses, and a
  * difficulty table the tables in Options.
  */

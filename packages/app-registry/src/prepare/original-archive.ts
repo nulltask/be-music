@@ -3,7 +3,7 @@
  * uploaded file under its path, stored as it is. The archive is the same bytes for the same files, so a rerun of the
  * preparation makes the same blob and stores it once.
  *
- * The entries are stored, not compressed: BMS packages are mostly audio and images that do not compress, and a stored
+ * The entries are stored, not compressed: BMS files are mostly audio and images that do not compress, and a stored
  * entry's size is known before it is read, so the archive's length is known up front and it streams into R2. Each
  * entry's CRC-32 is read first, so the local headers carry it and no data descriptor follows the data: every unzip
  * tool reads the archive, streaming ones included.
@@ -12,7 +12,7 @@
 /** The media type of the archive. */
 export const ORIGINAL_ARCHIVE_MEDIA_TYPE = 'application/zip';
 
-/** One file of the archive: its path in the package (UTF-8, `/`-separated) and its size. */
+/** One file of the archive: its path in the BMS (UTF-8, `/`-separated) and its size. */
 export interface ArchiveEntry {
   path: string;
   size: number;

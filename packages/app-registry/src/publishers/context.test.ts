@@ -43,7 +43,7 @@ describe('the context cookie', () => {
 
 describe('contextReturnPath', () => {
   test('returns to a path of this site only', () => {
-    expect(contextReturnPath('/compilations?q=a#yours')).toBe('/compilations?q=a#yours');
+    expect(contextReturnPath('/packages?q=a#yours')).toBe('/packages?q=a#yours');
     for (const other of [undefined, '', 'https://evil.example/', '//evil.example', '/\\evil.example', 'drafts']) {
       expect(contextReturnPath(other)).toBe('/');
     }

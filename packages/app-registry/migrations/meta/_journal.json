@@ -64,6 +64,13 @@
       "when": 1796875486097,
       "tag": "0008_track_add_on_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796901092662,
+      "tag": "0009_rename_compilation_to_package",
+      "breakpoints": true
     }
   ]
 }

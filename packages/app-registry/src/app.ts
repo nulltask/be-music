@@ -1,16 +1,18 @@
+import { SERVICE_CSS, SERVICE_STYLESHEET_HEADERS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import { Hono } from 'hono';
 import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
 import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts';
-import type { AppEnv, RegistryDependencies } from './context.ts';
+import type { AppContext, AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
 import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
-import { serveCompilationPreviewCatalog } from './compilations/preview.ts';
+import { servePackagePreviewCatalog } from './packages/preview.ts';
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
+import { renamedPackagePath } from './http/legacy-paths.ts';
 import { rateLimit } from './http/rate-limit.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -22,6 +24,19 @@ const isPagePath = (path: string) =>
   !path.startsWith('/preview/') &&
   !path.startsWith('/releases/') &&
   !path.startsWith('/bemuse/');
+
+const isContentHost = (url: string, content: string) => content !== '' && new URL(url).origin === content;
+
+/** A problem as the content host answers it: the status and one line of plain text, not a Registry page. */
+const plainProblem = (problem: Problem) =>
+  new Response(`${problem.message}\n`, {
+    status: problem.status,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -57,23 +72,35 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   // nothing else, and the Registry's host, whose cookies it never sees, does not serve them.
   app.use('*', async (c, next) => {
     const content = contentOriginOf(c.env);
-    const onContentHost = content !== '' && new URL(c.req.url).origin === content;
-    if (content !== '' && onContentHost !== c.req.path.startsWith('/releases/')) {
+    if (content !== '' && isContentHost(c.req.url, content) !== c.req.path.startsWith('/releases/')) {
       throw new Problem(404, 'not-found', 'No such resource.');
     }
     await next();
   });
 
-  app.onError((error, c) => {
-    if (!(error instanceof Problem)) console.error(error);
-    const problem = error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.');
-    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
+  // Packages were Compilations: their old URLs move to the new ones, keeping the method (308) and the query. A
+  // cross-origin reader follows the redirect only when it carries CORS; a preflight is answered where it stands.
+  app.use('*', async (c, next) => {
+    const renamed = c.req.method === 'OPTIONS' ? undefined : renamedPackagePath(c.req.path);
+    if (renamed === undefined) return next();
+    c.header('access-control-allow-origin', '*');
+    return c.redirect(`${renamed}${new URL(c.req.url).search}`, 308);
   });
 
-  app.notFound((c) => {
-    const problem = new Problem(404, 'not-found', 'No such resource.');
+  const answer = (c: AppContext, problem: Problem) => {
+    if (isContentHost(c.req.url, contentOriginOf(c.env))) return plainProblem(problem);
     return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
+  };
+
+  app.onError((error, c) => {
+    if (!(error instanceof Problem)) console.error(error);
+    return answer(c, error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.'));
   });
+
+  app.notFound((c) => answer(c, new Problem(404, 'not-found', 'No such resource.')));
+
+  // The pages' stylesheet, before the sign-in checks: it is the same for everyone.
+  app.get(SERVICE_STYLESHEET_PATH, (c) => c.body(SERVICE_CSS, 200, SERVICE_STYLESHEET_HEADERS));
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await oidcRoutes(c.req.raw, c.env);
@@ -110,7 +137,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   mountPublicReadDocs(app);
 
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
-  app.get('/preview/compilations/:token/catalog.json', (c) => serveCompilationPreviewCatalog(c, c.req.param('token')));
+  app.get('/preview/packages/:token/catalog.json', (c) => servePackagePreviewCatalog(c, c.req.param('token')));
   app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
   app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
   app.get('/preview/:token/bemuse/*', (c) => {

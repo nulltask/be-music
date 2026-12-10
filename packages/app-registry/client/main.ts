@@ -13,5 +13,5 @@ openDialogsOnLoad(document);
 // The draft page's upload section; the pages render everything else on the server.
 for (const root of document.querySelectorAll<HTMLElement>('[data-upload]')) mountUpload(root);
 animateJobProgress(document);
-// A field that suggests Releases by title or artist (the Compilation page's entries).
+// A field that suggests Releases by title or artist (the Package page's entries).
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);

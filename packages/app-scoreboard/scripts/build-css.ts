@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { writeBasecoatSubset, type BasecoatComponent } from '../../../scripts/css/basecoat-subset.ts';
 import { binEntry } from './bin-entry.ts';
 
 const packageDir = resolve(import.meta.dirname, '..');
@@ -14,7 +15,30 @@ const input = join(packageDir, 'src/pages/app.css');
 const output = join(packageDir, 'src/pages/styles.generated.ts');
 const workDir = mkdtempSync(join(tmpdir(), 'scoreboard-css-'));
 
+/**
+ * The Basecoat components the pages and the client script use (scripts/css/basecoat-subset.ts); app.css imports them
+ * from src/pages/basecoat.generated.css. A class whose component is missing here renders unstyled.
+ */
+const BASECOAT_COMPONENTS: readonly BasecoatComponent[] = [
+  'alert',
+  'avatar',
+  'badge',
+  'breadcrumb',
+  'button',
+  'button-group',
+  'card',
+  'dialog',
+  'empty',
+  'field',
+  'input',
+  'label',
+  'progress',
+  'table',
+  'tooltip',
+];
+
 try {
+  writeBasecoatSubset(packageDir, join(packageDir, 'src/pages/basecoat.generated.css'), BASECOAT_COMPONENTS);
   const compiled = join(workDir, 'app.css');
   const tailwindcss = binEntry(packageDir, '@tailwindcss/cli', 'tailwindcss');
   execFileSync(process.execPath, [tailwindcss, '-i', input, '-o', compiled, '--minify'], {

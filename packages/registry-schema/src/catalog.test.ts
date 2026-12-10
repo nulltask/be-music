@@ -5,7 +5,7 @@ function sampleCatalog(): BMSLibraryCatalogV0 {
   return {
     schemaVersion: '0.0.0',
     issuer: 'https://registry.be-music.app',
-    target: { type: 'compilation', id: '018bcfe5-6800-7000-8000-000000000010', name: 'Example Compilation' },
+    target: { type: 'package', id: '018bcfe5-6800-7000-8000-000000000010', name: 'Example Package' },
     revision: 3,
     editionId: '018bcfe5-6800-7000-8000-000000000011',
     updatedAt: '2026-12-07T00:00:00.000Z',
@@ -26,9 +26,14 @@ function sampleCatalog(): BMSLibraryCatalogV0 {
 }
 
 describe('validateBMSLibraryCatalog', () => {
-  it('accepts a compilation page', () => {
+  it('accepts a package page', () => {
     expect(validateBMSLibraryCatalog(sampleCatalog())).toEqual({ ok: true, catalog: sampleCatalog() });
     expect(parseBMSLibraryCatalog(JSON.stringify(sampleCatalog())).ok).toBe(true);
+  });
+
+  it('reads a page published when a Package was a Compilation as a Package page', () => {
+    const legacy = { ...sampleCatalog(), target: { ...sampleCatalog().target, type: 'compilation' } };
+    expect(validateBMSLibraryCatalog(legacy)).toEqual({ ok: true, catalog: sampleCatalog() });
   });
 
   it('checks the paths and selection of chart summaries', () => {
@@ -61,7 +66,7 @@ describe('validateBMSLibraryCatalog', () => {
     });
   });
 
-  it('keeps editions and positions to compilations', () => {
+  it('keeps editions and positions to packages', () => {
     const catalog = { ...sampleCatalog(), target: { ...sampleCatalog().target, type: 'artist' as const } };
     expect(validateBMSLibraryCatalog(catalog)).toMatchObject({
       ok: false,

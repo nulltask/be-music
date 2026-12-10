@@ -19,11 +19,13 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       rights?: TestUses;
       files?: Record<string, string>;
       distributionId?: string;
-      compilationId?: string;
+      packageId?: string;
       config?: object;
+      /** The Publisher to author under; the Artist of `as` by default. */
+      publisherId?: string;
     } = {},
   ) {
-    const publisherId = await registry.artistOf(as);
+    const publisherId = options.publisherId ?? (await registry.artistOf(as));
     const files = options.files ?? { 'song/a.bms': TEST_CHART, 'song/kick.wav': 'RIFF' };
     const created = await registry.request('/v0/drafts', {
       method: 'POST',
@@ -32,7 +34,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       json: {
         publisherId,
         ...(options.distributionId === undefined ? {} : { distributionId: options.distributionId }),
-        ...(options.compilationId === undefined ? {} : { compilationId: options.compilationId }),
+        ...(options.packageId === undefined ? {} : { packageId: options.packageId }),
         config: { rights: options.rights ?? WEB_ONLY, ...options.config },
       },
     });

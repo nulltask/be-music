@@ -1,18 +1,18 @@
 import type { Hono } from 'hono';
 import {
-  compilationCreateSchema,
-  compilationDraftPatchSchema,
-  createCompilation,
-  loadCompilation,
-  loadCompilationDraft,
+  packageCreateSchema,
+  packageDraftPatchSchema,
+  createPackage,
+  loadPackage,
+  loadPackageDraft,
   loadEdition,
-  publishCompilation,
-  searchCompilations,
-  updateCompilationDraft,
-  yankCompilation,
-} from '../compilations/compilations.ts';
-import { grantCompilation, listCompilationGrants, revokeCompilationGrant } from '../compilations/grants.ts';
-import { parseGrantTarget } from '../compilations/rules.ts';
+  publishPackage,
+  searchPackages,
+  updatePackageDraft,
+  yankPackage,
+} from '../packages/packages.ts';
+import { grantPackage, listPackageGrants, revokePackageGrant } from '../packages/grants.ts';
+import { parseGrantTarget } from '../packages/rules.ts';
 import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
@@ -44,63 +44,63 @@ function subscriptionParams(c: AppContext) {
 }
 
 /**
- * Compilations, the permissions Releases give them, and an Account's subscriptions (docs/registry-spec.md sections
+ * Packages, the permissions Releases give them, and an Account's subscriptions (docs/registry-spec.md sections
  * 3.4, 3.5 and 7).
  */
-export function mountCompilationRoutes(v0: Hono<AppEnv>): void {
-  v0.get('/compilations', async (c) => {
+export function mountPackageRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/packages', async (c) => {
     c.header('cache-control', 'public, max-age=60');
     c.header('access-control-allow-origin', '*');
-    return c.json(await searchCompilations(c, parseSearchQuery(c.req.query())));
+    return c.json(await searchPackages(c, parseSearchQuery(c.req.query())));
   });
 
-  v0.post('/compilations', async (c) => {
+  v0.post('/packages', async (c) => {
     const actor = await requireAccount(c);
-    const input = await readJSONBody(c.req.raw, compilationCreateSchema);
-    return runIdempotent(c, actor, 'compilation.create', input, async () => ({
+    const input = await readJSONBody(c.req.raw, packageCreateSchema);
+    return runIdempotent(c, actor, 'package.create', input, async () => ({
       status: 201,
-      body: await createCompilation(c, actor, input),
+      body: await createPackage(c, actor, input),
     }));
   });
 
-  v0.get('/compilations/:id', async (c) => {
+  v0.get('/packages/:id', async (c) => {
     // A draft is shown to its editors, so the answer depends on who asks.
-    return privateJSON(c, await loadCompilation(c, await currentActor(c), uuidParam(c, 'id')));
+    return privateJSON(c, await loadPackage(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
-  v0.get('/compilations/:id/draft', async (c) => {
-    const draft = await loadCompilationDraft(c, await requireAccount(c), uuidParam(c, 'id'));
+  v0.get('/packages/:id/draft', async (c) => {
+    const draft = await loadPackageDraft(c, await requireAccount(c), uuidParam(c, 'id'));
     c.header('etag', draftETag(draft.generation));
     return privateJSON(c, draft);
   });
 
-  v0.patch('/compilations/:id/draft', async (c) => {
+  v0.patch('/packages/:id/draft', async (c) => {
     const actor = await requireAccount(c);
     const generation = requireIfMatch(c.req.header('if-match'));
-    const patch = await readJSONBody(c.req.raw, compilationDraftPatchSchema);
-    const draft = await updateCompilationDraft(c, actor, uuidParam(c, 'id'), generation, patch);
+    const patch = await readJSONBody(c.req.raw, packageDraftPatchSchema);
+    const draft = await updatePackageDraft(c, actor, uuidParam(c, 'id'), generation, patch);
     c.header('etag', draftETag(draft.generation));
     return privateJSON(c, draft);
   });
 
-  v0.post('/compilations/:id/publish', async (c) => {
+  v0.post('/packages/:id/publish', async (c) => {
     const actor = await requireAccount(c);
-    const compilationId = uuidParam(c, 'id');
+    const packageId = uuidParam(c, 'id');
     const generation = requireIfMatch(c.req.header('if-match'));
-    return runIdempotent(c, actor, 'compilation.publish', { compilationId, generation }, async () => {
-      const compilation = await publishCompilation(c, actor, compilationId, generation);
+    return runIdempotent(c, actor, 'package.publish', { packageId, generation }, async () => {
+      const pkg = await publishPackage(c, actor, packageId, generation);
       deliverOutbox(c);
-      return { status: 201, body: compilation };
+      return { status: 201, body: pkg };
     });
   });
 
-  v0.post('/compilations/:id/yank', async (c) => {
-    const compilation = await yankCompilation(c, await requireAccount(c), uuidParam(c, 'id'));
+  v0.post('/packages/:id/yank', async (c) => {
+    const pkg = await yankPackage(c, await requireAccount(c), uuidParam(c, 'id'));
     deliverOutbox(c);
-    return privateJSON(c, compilation);
+    return privateJSON(c, pkg);
   });
 
-  v0.get('/compilations/:id/editions/:revision', async (c) => {
+  v0.get('/packages/:id/editions/:revision', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such Edition.');
     const edition = await loadEdition(c, uuidParam(c, 'id'), Number(revision));
@@ -115,21 +115,21 @@ export function mountCompilationRoutes(v0: Hono<AppEnv>): void {
     return c.json(edition, 200, headers);
   });
 
-  v0.get('/releases/:id/compilation-grants', async (c) => {
+  v0.get('/releases/:id/package-grants', async (c) => {
     const actor = await requireAccount(c);
-    return privateJSON(c, { items: await listCompilationGrants(c, actor, uuidParam(c, 'id')) });
+    return privateJSON(c, { items: await listPackageGrants(c, actor, uuidParam(c, 'id')) });
   });
 
-  v0.put('/releases/:id/compilation-grants/:target', async (c) => {
+  v0.put('/releases/:id/package-grants/:target', async (c) => {
     const actor = await requireAccount(c);
-    const grant = await grantCompilation(c, actor, uuidParam(c, 'id'), grantTargetParam(c));
+    const grant = await grantPackage(c, actor, uuidParam(c, 'id'), grantTargetParam(c));
     deliverOutbox(c);
     return privateJSON(c, grant);
   });
 
-  v0.delete('/releases/:id/compilation-grants/:target', async (c) => {
+  v0.delete('/releases/:id/package-grants/:target', async (c) => {
     const actor = await requireAccount(c);
-    await revokeCompilationGrant(c, actor, uuidParam(c, 'id'), grantTargetParam(c));
+    await revokePackageGrant(c, actor, uuidParam(c, 'id'), grantTargetParam(c));
     deliverOutbox(c);
     return c.body(null, 204);
   });

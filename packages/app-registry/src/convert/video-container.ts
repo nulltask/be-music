@@ -1,11 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
-import type { VideoConversion, VideoConversionRequest } from './converter.ts';
+import type { VideoConversion, VideoConversionRequest, VideoProbeRequest, VideoSize } from './converter.ts';
 import { CONVERSION_RECIPES, MAX_VIDEO_INPUT_BYTES } from './recipes.ts';
 import {
+  parseVideoSize,
   parseVideoStatus,
   videoCleanCommand,
   videoLogCommand,
+  videoProbeCommand,
+  videoProbePaths,
   videoReceiveCommand,
   videoStartCommand,
   videoStatusCommand,
@@ -33,6 +36,8 @@ const STARTUP_ATTEMPTS = 20;
 export class VideoConverterContainer extends DurableObject<Env> {
   /** The calls in flight by conversion: two jobs asking about one video share a call instead of racing its files. */
   private readonly inFlight = new Map<string, Promise<VideoConversion>>();
+  /** The measurements in flight by source. */
+  private readonly probes = new Map<string, Promise<VideoSize | undefined>>();
 
   advance(request: VideoConversionRequest): Promise<VideoConversion> {
     const key = `${request.recipeId}:${request.sourceSha256}`;
@@ -44,18 +49,58 @@ export class VideoConverterContainer extends DurableObject<Env> {
     return call;
   }
 
-  private async advanceOnce(request: VideoConversionRequest): Promise<VideoConversion> {
-    const recipe = CONVERSION_RECIPES[request.recipeId];
-    if (recipe === undefined) throw new Error(`No such recipe: ${request.recipeId}`);
+  /**
+   * Measures a video: streams it from R2 into a directory of its own, reads the frame size FFmpeg prints as it opens
+   * it, and removes the directory. Two calls about one video share a call.
+   */
+  probe(request: VideoProbeRequest): Promise<VideoSize | undefined> {
+    const key = request.sourceSha256;
+    let call = this.probes.get(key);
+    if (call === undefined) {
+      call = this.probeOnce(request).finally(() => this.probes.delete(key));
+      this.probes.set(key, call);
+    }
+    return call;
+  }
+
+  private async probeOnce(request: VideoProbeRequest): Promise<VideoSize | undefined> {
     const artifacts = this.env.ARTIFACTS;
     if (artifacts === undefined) throw new Error('Storage is not configured.');
-    const paths = videoWorkPaths(recipe, request.sourceSha256, request.inputExtension);
+    const paths = videoProbePaths(request.sourceSha256, request.inputExtension);
+    await this.started();
+    const source = await artifacts.get(request.sourceKey);
+    if (source === null) throw new Error(`The blob ${request.sourceSha256} is missing from the artifacts.`);
+    if (source.size > MAX_VIDEO_INPUT_BYTES) {
+      await source.body.cancel();
+      return undefined;
+    }
+    try {
+      await this.run(videoCleanCommand(paths), { retryWhileStarting: true });
+      await this.run(videoReceiveCommand(paths), { stdin: source.body });
+      return parseVideoSize(new TextDecoder().decode(await this.run(videoProbeCommand(paths))));
+    } finally {
+      await this.run(videoCleanCommand(paths)).catch(() => undefined);
+    }
+  }
+
+  /** Starts the container when it is not running. */
+  private async started(): Promise<void> {
     const container = this.ctx.container;
     if (container === undefined) throw new Error('No container is attached to the video converter.');
     if (!container.running) {
       container.start({ enableInternet: false });
       await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
     }
+  }
+
+  private async advanceOnce(request: VideoConversionRequest): Promise<VideoConversion> {
+    const recipe = CONVERSION_RECIPES[request.recipeId];
+    if (recipe === undefined) throw new Error(`No such recipe: ${request.recipeId}`);
+    const artifacts = this.env.ARTIFACTS;
+    if (artifacts === undefined) throw new Error('Storage is not configured.');
+    const paths = videoWorkPaths(recipe, request.sourceSha256, request.inputExtension);
+    await this.started();
+    const container = this.ctx.container!;
     const status = parseVideoStatus(
       new TextDecoder().decode(await this.run(videoStatusCommand(paths), { retryWhileStarting: true })),
     );

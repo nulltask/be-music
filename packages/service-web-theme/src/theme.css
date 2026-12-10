@@ -5,7 +5,8 @@
 @source '../../app-dashboard/src';
 @source '../../app-registry/src';
 @source '../../app-registry/client';
-@import 'basecoat-css';
+/* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
+@import './basecoat.generated.css';
 @import './skeleton.css';
 
 /* Basecoat's dark variant matches `html.dark`. These pages cannot set that class, so it follows the system scheme.

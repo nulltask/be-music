@@ -302,7 +302,7 @@ flowchart TD
 
 `?release=` のリンクで読み込んだ release は、その訪問のあいだだけ使います。Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースの release を読み込みます（仕様 §3.5、`services/external-sources.ts`）。
 
-- カタログの入力欄は、URL を一度読んで種類を判別します。BMS Library Catalog と BMS Package Manifest はソースとして保存し、Bemuse サーバーは Bemuse サーバーの一覧に加えます。Registry の曲ページ、カタログ、コース、難易度表の URL では、代わりにフォローのダイアログが開きます。それ以外は不明な形式として知らせます。
+- カタログの入力欄は、URL を一度読んで種類を判別します。BMS Library Catalog と BMS Release Manifest はソースとして保存し、Bemuse サーバーは Bemuse サーバーの一覧に加えます。Registry の曲ページ、カタログ、コース、難易度表の URL では、代わりにフォローのダイアログが開きます。それ以外は不明な形式として知らせます。
 - 保存するのは公開された HTTPS の URL だけです。一覧はアカウントでサインインしたすべてのブラウザーに同期されるため、ユーザー名やパスワード、このコンピューターやプライベートネットワーク上のホスト、トークンやキーを運ぶクエリパラメーターを含む URL は保存しません。
 - 外部の文書は資格情報なしで取得し、1 件あたり最大 4 MiB、15 秒までです。直接取得し、CORS で読めないときだけ Player のプロキシを通します。Registry がこれらを取得することはありません。
 - 一覧は Options の設定ドキュメントの一部（`externalSources`）で、最大 50 件です。削除したソースの release は、Player を次に開くまで一覧に残ります。

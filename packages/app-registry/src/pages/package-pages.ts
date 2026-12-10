@@ -2,15 +2,15 @@ import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
-import type { ReleaseSummary } from '../compilations/listing.ts';
-import type { CompilationDraftSummary } from '../drafts/list.ts';
+import type { PackageDraftView, PackageView } from '../packages/packages.ts';
+import type { ReleaseSummary } from '../packages/listing.ts';
+import type { PackageDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
-import { compilationText, type CompilationText } from './compilation-text.ts';
+import { packageText, type PackageText } from './package-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText } from './text.ts';
@@ -21,36 +21,36 @@ const card = (id: string, title: string, body: TemplateResult | typeof nothing) 
     <section class="grid gap-4">${body}</section>
   </section>`;
 
-const notice = (t: CompilationText, value: 'saved' | 'stale' | undefined) =>
+const notice = (t: PackageText, value: 'saved' | 'stale' | undefined) =>
   value === undefined
     ? nothing
     : html`<p class=${value === 'stale' ? 'text-destructive text-sm' : 'text-sm'} role="status">
         ${value === 'stale' ? t.stale : t.saved}
       </p>`;
 
-const visibilityOptions = (t: CompilationText, selected: string) =>
+const visibilityOptions = (t: PackageText, selected: string) =>
   (['public', 'unlisted'] as const).map(
     (visibility) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>${t.visibilities[visibility]}</option>`,
   );
 
-/** The Account's Compilations and a form to start one (docs/registry-spec.md section 3.4). */
-export function compilationsBody(
+/** The Account's Packages and a form to start one (docs/registry-spec.md section 3.4). */
+export function packagesBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; compilations: CompilationView[] },
+  input: { context: PublisherContext | undefined; packages: PackageView[] },
 ): TemplateResult {
-  const t = compilationText(locale);
+  const t = packageText(locale);
   return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h1>
-      <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>
+      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.packages}</h1>
+      <p class="text-muted-foreground text-sm">${t.packagesLead}</p>
     </div>
     ${
       input.context === undefined
         ? nothing
         : createRegistrationDialog(locale, {
-            id: 'new-compilation-dialog',
-            title: t.newCompilation,
-            action: '/compilations',
+            id: 'new-package-dialog',
+            title: t.newPackage,
+            action: '/packages',
             fields: html`
               ${contextPublisherField(t.owner, 'ownerPublisherId', input.context)}
               <label class="grid gap-1 text-sm"
@@ -77,44 +77,44 @@ export function compilationsBody(
           })
     }
     ${
-      input.compilations.length === 0
+      input.packages.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
-            browseText(locale).mine.compilations,
-            input.compilations.map((compilation) =>
+            browseText(locale).mine.packages,
+            input.packages.map((pkg) =>
               compactRow({
-                title: entityLabel('compilation', compilation.title),
-                href: `/compilations/${compilation.id}/edit`,
-                titleHint: compilation.title,
-                details: [compilation.owner.name, t.visibilities[compilation.visibility]],
-                end: html`<span class="badge" data-variant="secondary">${t.states[compilation.state]}</span>`,
+                title: entityLabel('package', pkg.title),
+                href: `/packages/${pkg.id}/edit`,
+                titleHint: pkg.title,
+                details: [pkg.owner.name, t.visibilities[pkg.visibility]],
+                end: html`<span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>`,
               }),
             ),
           )
     }`;
 }
 
-export interface CompilationEditInput {
-  compilation: CompilationView;
-  draft: CompilationDraftView;
+export interface PackageEditInput {
+  package: PackageView;
+  draft: PackageDraftView;
   releases: Map<string, ReleaseSummary>;
   candidates: ReleaseSummary[];
-  /** Registrations started from the Compilation and not yet published. */
-  uploads: CompilationDraftSummary[];
+  /** Registrations started from the Package and not yet published. */
+  uploads: PackageDraftSummary[];
   locale: Locale;
   /** The terms an upload from this page agrees to. */
   termsVersion: string;
   /** The draft states, in the page's language. */
-  draftStates: Record<CompilationDraftSummary['state'], string>;
+  draftStates: Record<PackageDraftSummary['state'], string>;
   notice?: 'saved' | 'stale';
 }
 
 export const releaseLabel = (release: ReleaseSummary | undefined, id: string) =>
   release === undefined ? id : `${release.title} — ${release.artist} (${release.publisherName}, r${release.revision})`;
 
-function entriesSection(t: CompilationText, input: CompilationEditInput) {
-  const { compilation, draft } = input;
-  const action = `/compilations/${compilation.id}/entries`;
+function entriesSection(t: PackageText, input: PackageEditInput) {
+  const { package: pkg, draft } = input;
+  const action = `/packages/${pkg.id}/entries`;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   const entryButton = (op: string, releaseId: string, label: string, disabled = false) =>
     html`<form method="post" action=${action} class="inline">
@@ -179,7 +179,7 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
               name="releaseId"
               maxlength="200"
               autocomplete="off"
-              data-suggest-url=${`/compilations/${compilation.id}/release-suggestions`}
+              data-suggest-url=${`/packages/${pkg.id}/release-suggestions`}
               data-suggest-list="release-suggestions"
               data-suggest-empty=${t.noSuggestions}
           /></label>
@@ -196,23 +196,23 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
 }
 
 /**
- * The Compilation's main way to gain an entry: uploading a BMS, which starts a registration under the Compilation's
+ * The Package's main way to gain an entry: uploading a BMS, which starts a registration under the Package's
  * owner, and the registrations started from it that are not published yet (section 3.4).
  */
-function uploadsSection(t: CompilationText, input: CompilationEditInput) {
-  const { compilation } = input;
+function uploadsSection(t: PackageText, input: PackageEditInput) {
+  const { package: pkg } = input;
   const page = pageText(input.locale);
   return card(
     'uploads',
     t.uploads,
     html`<p class="text-muted-foreground text-sm">${t.uploadsLead}</p>
       ${
-        compilation.state === 'yanked'
+        pkg.state === 'yanked'
           ? nothing
           : html`${uploadControls(page, {
-              publisherId: compilation.owner.id,
+              publisherId: pkg.owner.id,
               termsVersion: input.termsVersion,
-              compilationId: compilation.id,
+              packageId: pkg.id,
             })}
             ${termsNote(page, page.termsNote)}`
       }
@@ -221,7 +221,7 @@ function uploadsSection(t: CompilationText, input: CompilationEditInput) {
           ? nothing
           : html`<div class="grid gap-1">
               <h3 class="text-sm font-medium">${t.uploadsInProgress}</h3>
-              <ul class="grid gap-1 text-sm" data-compilation-uploads>
+              <ul class="grid gap-1 text-sm" data-package-uploads>
                 ${input.uploads.map(
                   (upload) =>
                     html`<li class="flex flex-wrap items-center gap-2">
@@ -235,46 +235,42 @@ function uploadsSection(t: CompilationText, input: CompilationEditInput) {
   );
 }
 
-/** Editing a Compilation: its details, ordered entries, and publishing or taking it down (section 3.4). */
+/** Editing a Package: its details, ordered entries, and publishing or taking it down (section 3.4). */
 /**
- * The draft's entries played in Be-Music Play's embed. The frame loads `/compilations/:id/preview-embed`, which hands
+ * The draft's entries played in Be-Music Play's embed. The frame loads `/packages/:id/preview-embed`, which hands
  * out a fresh preview link each time, so a page left open never frames one that has expired.
  */
-function previewSection(t: CompilationText, input: CompilationEditInput) {
-  const { compilation, draft } = input;
+function previewSection(t: PackageText, input: PackageEditInput) {
+  const { package: pkg, draft } = input;
   if (draft.entries.length === 0) return nothing;
   return card(
     'preview',
     t.preview,
     html`<p class="text-muted-foreground text-sm">${t.previewLead}</p>
-      ${playEmbedFrame(`/compilations/${compilation.id}/preview-embed`, t.previewTitle(draft.title))}`,
+      ${playEmbedFrame(`/packages/${pkg.id}/preview-embed`, t.previewTitle(draft.title))}`,
   );
 }
 
-export function compilationEditBody(locale: Locale, input: CompilationEditInput): PageContent {
-  const t = compilationText(locale);
-  const { compilation, draft } = input;
-  const revision = compilation.currentEdition?.revision;
+export function packageEditBody(locale: Locale, input: PackageEditInput): PageContent {
+  const t = packageText(locale);
+  const { package: pkg, draft } = input;
+  const revision = pkg.currentEdition?.revision;
   const nextRevision = (revision ?? 0) + 1;
   const crumbs: PageContent['crumbs'] = [
     { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
     {
-      label: browseText(locale).mine.compilations,
-      href: `${REGISTRATIONS_PATH}/compilations`,
-      kind: 'compilation',
+      label: browseText(locale).mine.packages,
+      href: `${REGISTRATIONS_PATH}/packages`,
+      kind: 'package',
     },
-    { label: draft.title, kind: 'compilation' },
+    { label: draft.title, kind: 'package' },
   ];
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.title}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
-        ${compilation.owner.name}
-        <span class="badge" data-variant="secondary">${t.states[compilation.state]}</span>
-        ${
-          compilation.state === 'published'
-            ? html`<a href=${`/compilations/${compilation.slug}`}>${t.publicPage}</a>`
-            : nothing
-        }
+        ${pkg.owner.name}
+        <span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>
+        ${pkg.state === 'published' ? html`<a href=${`/packages/${pkg.slug}`}>${t.publicPage}</a>` : nothing}
       </p>
       ${notice(t, input.notice)}
     </div>
@@ -282,7 +278,7 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
     ${card(
       'details',
       t.details,
-      html`<form class="grid gap-3" method="post" action=${`/compilations/${compilation.id}/draft`}>
+      html`<form class="grid gap-3" method="post" action=${`/packages/${pkg.id}/draft`}>
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <label class="grid gap-1 text-sm"
           >${t.title} <input class="input" name="title" required maxlength="200" value=${draft.title}
@@ -304,20 +300,20 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
       'publish',
       t.publish,
       html`<p class="text-sm" role="status">
-          ${revision === undefined || compilation.state !== 'published' ? t.publishedNever : t.published(revision)}
+          ${revision === undefined || pkg.state !== 'published' ? t.publishedNever : t.published(revision)}
         </p>
         <p class="text-muted-foreground text-sm">${t.publishLead(nextRevision)}</p>
         <div class="flex flex-wrap gap-2">
-          <form method="post" action=${`/compilations/${compilation.id}/publish`}>
+          <form method="post" action=${`/packages/${pkg.id}/publish`}>
             <input type="hidden" name="generation" value=${String(draft.generation)} />
             <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${t.publish}</button>
           </form>
         </div>
         ${
-          compilation.state === 'published'
-            ? takeDownControl(`/compilations/${compilation.id}/take-down`, {
+          pkg.state === 'published'
+            ? takeDownControl(`/packages/${pkg.id}/take-down`, {
                 ...t.takeDownDialog,
-                warning: t.takeDownDialog.warning.compilation,
+                warning: t.takeDownDialog.warning.package,
               })
             : nothing
         }`,
@@ -325,10 +321,10 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
   return { crumbs, body };
 }
 
-/** The draft page's control over which other Compilations may list a published Release (section 3.4). */
+/** The draft page's control over which other Packages may list a published Release (section 3.4). */
 export function grantControl(locale: Locale, input: { draftId: string; releaseId: string; publicGranted: boolean }) {
-  const t = compilationText(locale);
-  return html`<form class="grid gap-2" method="post" action=${`/drafts/${input.draftId}/compilation-grant`}>
+  const t = packageText(locale);
+  return html`<form class="grid gap-2" method="post" action=${`/drafts/${input.draftId}/package-grant`}>
     <input type="hidden" name="releaseId" value=${input.releaseId} />
     ${input.publicGranted ? html`<p class="text-sm">${t.grantedPublic}</p>` : nothing}
     <p>

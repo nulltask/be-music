@@ -51,11 +51,11 @@ describe('the Publisher context', () => {
     const created = await post('/teams', 'ctx-new', {
       slug: 'ctx-fresh',
       displayName: 'Ctx Fresh',
-      returnTo: '/registrations/compilations',
+      returnTo: '/registrations/packages',
     });
-    expect(created.headers.get('location')).toBe('/registrations/compilations');
+    expect(created.headers.get('location')).toBe('/registrations/packages');
     const cookie = created.headers.get('set-cookie')!.split(';')[0]!;
-    const after = await text('/registrations/compilations', 'ctx-new', cookie);
+    const after = await text('/registrations/packages', 'ctx-new', cookie);
     expect(after).toContain('action="/context"');
     expect(after).toMatch(/aria-current="true"[\s\S]*?Ctx Fresh/);
     // A return address off the Registry is not followed.
@@ -73,11 +73,11 @@ describe('the Publisher context', () => {
     const team = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(created.headers.get('location')!)![1]!;
 
     // Starts as the Artist, with both Publishers in the switcher.
-    const before = await text('/registrations/compilations', 'ctx-amy');
+    const before = await text('/registrations/packages', 'ctx-amy');
     expect(before).toContain('action="/context"');
     expect(before).toMatch(new RegExp(`name="publisherId"\\s+value="${team}"`));
     expect(sent(before, 'ownerPublisherId')).toBe(artist);
-    await post('/compilations', 'ctx-amy', { ownerPublisherId: artist, slug: 'ctx-own', title: 'Ctx Own' });
+    await post('/packages', 'ctx-amy', { ownerPublisherId: artist, slug: 'ctx-own', title: 'Ctx Own' });
     await registry.request('/v0/drafts', {
       method: 'POST',
       as: 'ctx-amy',
@@ -85,16 +85,16 @@ describe('the Publisher context', () => {
       json: { publisherId: artist, config: { track: { title: 'Ctx own draft' } } },
     });
 
-    const switched = await post('/context', 'ctx-amy', { publisherId: team, returnTo: '/compilations?q=a' });
+    const switched = await post('/context', 'ctx-amy', { publisherId: team, returnTo: '/packages?q=a' });
     expect(switched.status).toBe(303);
-    expect(switched.headers.get('location')).toBe('/compilations?q=a');
+    expect(switched.headers.get('location')).toBe('/packages?q=a');
     const cookie = switched.headers.get('set-cookie')!.split(';')[0]!;
     expect(cookie).toBe(`registry-publisher=${team}`);
 
     // As the Team: the forms start under it and the Artist's own items are not listed.
-    const compilations = await text('/registrations/compilations', 'ctx-amy', cookie);
-    expect(sent(compilations, 'ownerPublisherId')).toBe(team);
-    expect(compilations).not.toContain('Ctx Own');
+    const packages = await text('/registrations/packages', 'ctx-amy', cookie);
+    expect(sent(packages, 'ownerPublisherId')).toBe(team);
+    expect(packages).not.toContain('Ctx Own');
     const drafts = await text('/registrations', 'ctx-amy', cookie);
     expect(registersAs(drafts)).toBe(team);
     expect(drafts).not.toContain('Ctx own draft');
@@ -104,7 +104,7 @@ describe('the Publisher context', () => {
     // Back as the Artist, the draft is listed again.
     expect(await text('/registrations', 'ctx-amy')).toContain('Ctx own draft');
     // The public pages act as nobody: they carry no switcher.
-    for (const path of ['/', '/tracks', '/compilations']) {
+    for (const path of ['/', '/tracks', '/packages']) {
       expect(await text(path, 'ctx-amy')).not.toContain('action="/context"');
     }
   });

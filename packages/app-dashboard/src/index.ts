@@ -1,5 +1,13 @@
 /// <reference types="@cloudflare/workers-types" />
-import { isLocale, localeFromCookie, localeSetCookie, resolveLocale } from '@be-music/service-web-theme';
+import {
+  isLocale,
+  localeFromCookie,
+  localeSetCookie,
+  resolveLocale,
+  SERVICE_CSS,
+  SERVICE_STYLESHEET_HEADERS,
+  SERVICE_STYLESHEET_PATH,
+} from '@be-music/service-web-theme';
 import { createAuth, provisionClients, type Env as AccountsEnv } from './accounts/auth.ts';
 import { withSharedSignIn } from './accounts/shared-sign-in.ts';
 import { handleAccounts } from './accounts/handler.ts';
@@ -81,7 +89,7 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
         'cache-control': 'private, no-store',
         vary: 'cookie, accept-language',
         ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
-        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin} ${new URL(env.SCOREBOARD_ORIGIN).origin}; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin} ${new URL(env.SCOREBOARD_ORIGIN).origin}; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
       },
     },
   );
@@ -114,6 +122,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     return dashboard(request, env);
   }
   if (url.pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
+  // The stylesheet of the Dashboard's and Accounts' pages, named after its content hash.
+  if (url.pathname === SERVICE_STYLESHEET_PATH && request.method === 'GET') {
+    return new Response(SERVICE_CSS, { headers: SERVICE_STYLESHEET_HEADERS });
+  }
   if (url.pathname === '/assets/dashboard.js' && request.method === 'GET') {
     return new Response(DASHBOARD_JS, {
       headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },

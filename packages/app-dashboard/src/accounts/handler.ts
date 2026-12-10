@@ -108,7 +108,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
         vary: 'cookie, accept-language',
         ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
         'content-security-policy':
-          "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         'referrer-policy': 'no-referrer',
         'x-content-type-options': 'nosniff',
       },

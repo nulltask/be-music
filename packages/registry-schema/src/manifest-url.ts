@@ -2,7 +2,7 @@
  * Rules for URLs in manifests and catalogs (registry spec §4.4): a URL relative to the document, or an absolute HTTPS
  * URL. Other schemes, scheme-relative URLs and URLs with credentials are refused.
  */
-import { hasControlCharacter } from './package-path.ts';
+import { hasControlCharacter } from './distribution-path.ts';
 
 export type ManifestURLProblem =
   | 'empty'
