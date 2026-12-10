@@ -48,7 +48,8 @@ async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
 /**
  * Exports the draft for Bemuse (docs/registry-spec.md section 6): the charts it can play, unchanged, their sounds as
  * Ogg Vorbis packed into `.bemuse` chunks, and `bemuse-song.json`. Sounds already in Ogg are packed as they are;
- * the others are converted in the Container, which the rights must allow (`derivatives`). Each conversion is stored
+ * the others take the Vorbis the download profile made of them (`vorbisSounds`), or are converted in the Container,
+ * which the rights must allow (`derivatives`). Each conversion is stored
  * as soon as it is made, and the job's lease is renewed as it goes, so a long export survives a restart. Sounds are
  * converted `CONVERSIONS_IN_FLIGHT` at a time. Chunks are written one at a time, so the Worker never holds every sound
  * at once. Returns undefined when the rights do not ask
@@ -64,6 +65,8 @@ export async function exportBemuse(
     track: { title: string; artist: string; genre?: string };
     blobKey: (sha256: string) => string;
     progress?: ProgressReporter;
+    /** The Ogg Vorbis the download profile made of a sound, by the source's SHA-256: packed instead of converting. */
+    vorbisSounds?: ReadonlyMap<string, { sha256: string; size: number }>;
   },
 ): Promise<BemuseExportResult | undefined> {
   if (!input.rights.bemuseDistribution) return undefined;
@@ -95,7 +98,11 @@ export async function exportBemuse(
   if (plan.sounds.some((sound) => files.get(sound.sourcePath)!.size > MAX_CONVERSION_INPUT_BYTES)) {
     return skip('sound-too-large');
   }
-  const converted = plan.sounds.filter((sound) => inputExtensionOf(sound.sourcePath) !== 'ogg');
+  const converted = plan.sounds.filter(
+    (sound) =>
+      inputExtensionOf(sound.sourcePath) !== 'ogg' &&
+      !(input.vorbisSounds?.has(files.get(sound.sourcePath)!.sha256) ?? false),
+  );
   if (converted.length > 0 && !input.rights.derivatives) return skip('conversion-not-allowed');
   const converter = runner.converter;
   if (converted.length > 0 && converter === undefined) return skip('no-converter');
@@ -124,8 +131,12 @@ export async function exportBemuse(
     await keepLease();
     await progress('bemuse', found, steps);
     const source = files.get(sound.sourcePath)!;
+    const vorbis = input.vorbisSounds?.get(source.sha256);
     if (inputExtensionOf(sound.sourcePath) === 'ogg') {
       keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size });
+    } else if (vorbis !== undefined) {
+      // The same recipe made it for the download profile.
+      keys.set(sound.name, { key: input.blobKey(vorbis.sha256), size: vorbis.size });
     } else {
       const key = derivedKey(BEMUSE_OGG_RECIPE.recipeId, source.sha256);
       let size = sizes.get(key);

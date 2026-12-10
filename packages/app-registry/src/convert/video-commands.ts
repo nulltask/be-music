@@ -46,8 +46,41 @@ export function videoWorkPaths(recipe: ConversionRecipe, sourceSha256: string, i
   };
 }
 
+/** The files of one measurement: a directory of its own, apart from any conversion of the same source. */
+export function videoProbePaths(
+  sourceSha256: string,
+  inputExtension: string,
+): Pick<VideoWorkPaths, 'directory' | 'input'> {
+  if (!SHA256.test(sourceSha256)) throw new Error('The source hash is not valid.');
+  if (!SAFE_EXTENSION.test(inputExtension)) throw new Error('The input extension is not valid.');
+  const directory = `/tmp/video-probe-${sourceSha256}`;
+  return { directory, input: `${directory}/in.${inputExtension}` };
+}
+
+/**
+ * Prints the first video stream FFmpeg finds as it opens the input (the image has no `ffprobe`), or nothing. FFmpeg
+ * exits with an error when given no output, so its exit code is ignored; it stops after 30 seconds.
+ */
+export function videoProbeCommand(paths: Pick<VideoWorkPaths, 'input'>): string[] {
+  const script =
+    'timeout 30 ffmpeg -hide_banner -nostdin -protocol_whitelist file -i "$1" 2>&1 | grep -m 1 "Stream #.*Video:"; true';
+  return ['sh', '-c', script, 'sh', paths.input];
+}
+
+/** The frame size in what `videoProbeCommand` printed: the first `<width>x<height>` after `Video:`. */
+export function parseVideoSize(text: string): { width: number; height: number } | undefined {
+  const at = text.indexOf('Video:');
+  if (at < 0) return undefined;
+  const stream = text.slice(at);
+  const match = /[ ,](\d{1,5})x(\d{1,5})(?=[ ,\n]|$)/.exec(stream);
+  if (match === null) return undefined;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
 /** Writes standard input to the conversion's input file, in a directory made for it. */
-export function videoReceiveCommand(paths: VideoWorkPaths): string[] {
+export function videoReceiveCommand(paths: Pick<VideoWorkPaths, 'directory' | 'input'>): string[] {
   return ['sh', '-c', 'mkdir -p "$1" && cat > "$2"', 'sh', paths.directory, paths.input];
 }
 
@@ -144,7 +177,7 @@ export function videoLogCommand(paths: VideoWorkPaths): string[] {
   return ['tail', '-c', '500', paths.log];
 }
 
-/** Removes everything of the conversion. */
-export function videoCleanCommand(paths: VideoWorkPaths): string[] {
+/** Removes everything of the conversion, or of the measurement. */
+export function videoCleanCommand(paths: Pick<VideoWorkPaths, 'directory'>): string[] {
   return ['rm', '-rf', paths.directory];
 }

@@ -22,7 +22,8 @@ export interface ConversionRecipe {
 }
 
 /**
- * Bemuse keysounds as Ogg Vorbis (section 5.3). The sample rate, channels and length stay as they are, and nothing is
+ * Keysounds as Ogg Vorbis (section 5.3), for Bemuse and for the download profile, which LR2 and beatoraja play; one
+ * conversion serves both. The sample rate, channels and length stay as they are, and nothing is
  * normalized, so the keysounds keep their balance and timing. Quality 3 follows bemuse-tools' default (inferred from
  * its packer; not measured against it).
  */
@@ -49,9 +50,8 @@ export const WEB_OPUS_RECIPE: ConversionRecipe = {
 };
 
 /**
- * Web images as PNG (section 5.3): a BMP's pixels unchanged, so the colour a BGA keys out stays that colour. Lossless
- * WebP is smaller but changed the colour under transparent pixels in the measurement, and the player reads PNG pixels
- * with its own decoder.
+ * Images as PNG for the download profile (section 5.3): a BMP's pixels unchanged, so the colour a BGA keys out stays
+ * that colour, in a lossless format LR2, beatoraja and every browser read.
  */
 export const WEB_PNG_RECIPE: ConversionRecipe = {
   recipeId: 'web-png-1',
@@ -59,6 +59,21 @@ export const WEB_PNG_RECIPE: ConversionRecipe = {
   outputExtension: 'png',
   mediaType: 'image/png',
   parameters: { codec: 'png', prediction: 'mixed' },
+};
+
+/**
+ * Images as lossless WebP for the browser profile (section 5.3): a BMP's pixels unchanged, so the colour a BGA keys
+ * out stays that colour, in about 70% of the bytes PNG takes. LR2 and beatoraja do not read WebP, so the download
+ * profile takes PNG. Only BMPs without alpha are converted: libwebp may change the colour under a
+ * transparent pixel, and an opaque image is written without alpha, as its BMP had none. `quality` is the effort of
+ * the lossless encoder, not a loss.
+ */
+export const WEB_WEBP_RECIPE: ConversionRecipe = {
+  recipeId: 'web-webp-1',
+  toolchain: FFMPEG_TOOLCHAIN,
+  outputExtension: 'webp',
+  mediaType: 'image/webp',
+  parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 100 },
 };
 
 /**
@@ -79,6 +94,7 @@ export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
   [BEMUSE_OGG_RECIPE.recipeId]: BEMUSE_OGG_RECIPE,
   [WEB_OPUS_RECIPE.recipeId]: WEB_OPUS_RECIPE,
   [WEB_PNG_RECIPE.recipeId]: WEB_PNG_RECIPE,
+  [WEB_WEBP_RECIPE.recipeId]: WEB_WEBP_RECIPE,
   [WEB_VP9_RECIPE.recipeId]: WEB_VP9_RECIPE,
 };
 
@@ -161,6 +177,30 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         'image2',
         '-update',
         '1',
+        '-y',
+        output,
+      ];
+    case WEB_WEBP_RECIPE.recipeId:
+      return [
+        ...common,
+        '-i',
+        input,
+        '-map',
+        '0:v:0',
+        '-map_metadata',
+        '-1',
+        '-frames:v',
+        '1',
+        '-c:v',
+        'libwebp',
+        '-lossless',
+        '1',
+        '-compression_level',
+        String(recipe.parameters['compressionLevel']),
+        '-quality',
+        String(recipe.parameters['quality']),
+        '-f',
+        'webp',
         '-y',
         output,
       ];

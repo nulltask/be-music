@@ -94,10 +94,11 @@ test('the scan and the preparation read and copy several files at once and keep 
   const { summary } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'fan' }));
   expect(summary).toMatchObject({ blobs: SOUNDS + 2, converted: { sounds: SOUNDS + 1 }, bemuse: { charts: 1 } });
   const recorded = await env.DB.prepare(`select count(*) as count from derived_files where kept is null`).first();
-  expect(recorded).toEqual({ count: SOUNDS + 1 });
+  // Each sound is converted twice: to Opus for the browser profile and to Vorbis for the download profile.
+  expect(recorded).toEqual({ count: (SOUNDS + 1) * 2 });
 
   // Another draft of the same files finds every conversion recorded and converts none again.
-  const conversions = registry.state.conversions.filter((call) => call.recipeId.startsWith('web-')).length;
+  const conversions = registry.state.conversions.length;
   const again = await steps.scannedDraft('fan', { files, rights });
   await registry.request(`/v0/drafts/${again.id}/rights-declarations`, {
     method: 'POST',
@@ -114,7 +115,7 @@ test('the scan and the preparation read and copy several files at once and keep 
   await registry.runBackground();
   const prepared = await steps.json(await registry.request(`/v0/drafts/${again.id}/prepared`, { as: 'fan' }));
   expect(prepared.summary).toMatchObject({ converted: { sounds: SOUNDS + 1 } });
-  expect(registry.state.conversions.filter((call) => call.recipeId.startsWith('web-'))).toHaveLength(conversions);
+  expect(registry.state.conversions).toHaveLength(conversions);
 });
 
 test('the scan reads only the charts of files an upload bundle sent, whose SHA-256 the upload computed', async () => {
