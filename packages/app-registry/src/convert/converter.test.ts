@@ -5,6 +5,10 @@ import {
   byteBudget,
   containerConverter,
   CONVERTER_INSTANCES,
+  CONVERTER_REST_MAX_MS,
+  CONVERTER_REST_MS,
+  CONVERTER_WAIT_MS,
+  isConverterUnavailable,
   VIDEO_POLL_MS,
   videoPollDelayMs,
   type BatchConverter,
@@ -60,6 +64,77 @@ describe('batchingConverter', () => {
     ]);
     release();
     expect((await Promise.all(later)).map(textOf)).toEqual(['opus:1', 'ogg:1', 'opus:2', 'ogg:2', 'opus:3', 'ogg:3']);
+  });
+
+  test('sends a batch whose instance had no Container to another, and rests that instance', async () => {
+    const unavailable = new Error('There is no container instance that can be provided to this Durable Object');
+    let asked = 0;
+    const down: BatchConverter = {
+      convertBatch: () => {
+        asked += 1;
+        return Promise.reject(unavailable);
+      },
+    };
+    const { instance, batches, release } = manualInstance();
+    const wakes: { ms: number; wake: () => void }[] = [];
+    const converter = batchingConverter([down, instance], {
+      now: () => 0,
+      sleep: (ms) => new Promise((wake) => wakes.push({ ms, wake })),
+    });
+    const first = converter.convert('opus', 'wav', new Uint8Array([1]));
+    await turn();
+    // The batch went back and left on the other instance, while the first rests.
+    expect(asked).toBe(1);
+    expect(batches.map((batch) => batch.map((source) => source.bytes[0]))).toEqual([[1]]);
+    expect(wakes.map((entry) => entry.ms)).toEqual([CONVERTER_REST_MS]);
+    release();
+    expect(textOf(await first)).toBe('opus:1');
+    // A resting instance is not asked; the other takes the next batch.
+    const second = converter.convert('opus', 'wav', new Uint8Array([2]));
+    await turn();
+    expect(asked).toBe(1);
+    release();
+    expect(textOf(await second)).toBe('opus:2');
+    // Rested, it is asked again, and rests twice as long when it still has none.
+    wakes[0]!.wake();
+    const third = converter.convert('opus', 'wav', new Uint8Array([3]));
+    await turn();
+    expect(asked).toBe(2);
+    expect(wakes.map((entry) => entry.ms)).toEqual([CONVERTER_REST_MS, CONVERTER_REST_MS * 2]);
+    release();
+    expect(textOf(await third)).toBe('opus:3');
+  });
+
+  test('fails the conversion when no instance had a Container for long enough', async () => {
+    const unavailable = new Error('There is no container instance that can be provided to this Durable Object');
+    let time = 0;
+    let asked = 0;
+    const down: BatchConverter = {
+      convertBatch: () => {
+        asked += 1;
+        return Promise.reject(unavailable);
+      },
+    };
+    const converter = batchingConverter([down], {
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms;
+      },
+    });
+    await expect(converter.convert('opus', 'wav', new Uint8Array([1]))).rejects.toBe(unavailable);
+    expect(time).toBeGreaterThanOrEqual(CONVERTER_WAIT_MS);
+    expect(time).toBeLessThan(CONVERTER_WAIT_MS + CONVERTER_REST_MAX_MS);
+    expect(asked).toBeGreaterThan(5);
+  });
+
+  test('rejects a batch at once for any other failure of its instance', async () => {
+    const broken = new Error('The connection was lost.');
+    const converter = batchingConverter([{ convertBatch: () => Promise.reject(broken) }], {
+      sleep: () => Promise.reject(new Error('It must not rest.')),
+    });
+    await expect(converter.convert('opus', 'wav', new Uint8Array([1]))).rejects.toBe(broken);
+    expect(isConverterUnavailable(broken)).toBe(false);
+    expect(isConverterUnavailable(new Error('There is no container instance that can be provided'))).toBe(true);
   });
 
   test('keeps a batch to its files and bytes, and lets a file larger than the limit go alone', async () => {

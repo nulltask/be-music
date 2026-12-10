@@ -66,14 +66,15 @@ export const WEB_PNG_RECIPE: ConversionRecipe = {
  * out stays that colour, in about 70% of the bytes PNG takes. LR2 and beatoraja do not read WebP, so the download
  * profile takes PNG. Only BMPs without alpha are converted: libwebp may change the colour under a
  * transparent pixel, and an opaque image is written without alpha, as its BMP had none. `quality` is the effort of
- * the lossless encoder, not a loss.
+ * the lossless encoder, not a loss: at 100 it tries every way to encode and takes 6 to 18 times as long as at 90,
+ * for files at most 1.5% smaller (`web-webp-1` did so, and a draft of 192 BMPs took minutes on quarter-vCPU instances).
  */
 export const WEB_WEBP_RECIPE: ConversionRecipe = {
-  recipeId: 'web-webp-1',
+  recipeId: 'web-webp-2',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'webp',
   mediaType: 'image/webp',
-  parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 100 },
+  parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 90 },
 };
 
 /**

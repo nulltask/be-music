@@ -259,6 +259,8 @@ async function storeAndConvert(
       });
     }
     stored += 1;
+    // Every file starts within a moment, so the count is also reported as each one ends.
+    await progress(stage, stored, unique.length);
   };
   // Every video first, so the video Container can measure and convert them while the rest is stored.
   const videos = unique.filter((file) => isBGAVideoSource(file.path));

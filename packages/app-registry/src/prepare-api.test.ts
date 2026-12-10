@@ -244,7 +244,7 @@ describe('the web profiles', () => {
       [
         `web-opus-1 ${files['song/kick.wav'].length}`,
         `web-opus-1 ${files['song/snare.wav'].length}`,
-        `web-webp-1 ${files['song/bg.bmp'].length}`,
+        `web-webp-2 ${files['song/bg.bmp'].length}`,
         // Vorbis converts a sound too short for Opus.
         `bemuse-ogg-1 ${files['song/kick.wav'].length}`,
         `bemuse-ogg-1 ${files['song/snare.wav'].length}`,
@@ -262,7 +262,7 @@ describe('the web profiles', () => {
       requiredCapabilities: ['audio-opus', 'bms', 'event-bga'],
       conversion: {
         recipeId: 'web-opus-1',
-        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-1' },
+        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-2' },
       },
     });
     expect(fallback).toMatchObject({
@@ -277,7 +277,7 @@ describe('the web profiles', () => {
     // Each profile bundles the files it delivers: Opus and WebP in the browser profile, Vorbis and PNG in the other.
     const kick = tag('web-opus-1', files['song/kick.wav']);
     const snare = tag('web-opus-1', files['song/snare.wav']);
-    const webp = tag('web-webp-1', files['song/bg.bmp']);
+    const webp = tag('web-webp-2', files['song/bg.bmp']);
     const sliceOf = (profile: any, path: string) =>
       profile.assets.find((asset: any) => asset.sourcePath === path).bundleSlice;
     expect(sliceOf(opus, 'song/kick.wav')).toMatchObject({
