@@ -311,13 +311,13 @@ function accountsDocument(
       ? html`<a class=${LINK_CLASS} href=${new URL('/api/auth/sign-in', input.apps.donate).href}>${t.donate}</a>`
       : nothing;
   const footer = serviceFooterTemplate({
-    current: 'accounts',
     hostname: requestHostname(input.requestURL),
     // Accounts runs in the Dashboard Worker; the other services are its OIDC clients (`OIDC_CLIENTS`).
     origins: configuredServiceOrigins({
       dashboard: input.requestURL,
       play: input.apps?.play,
       scoreboard: input.apps?.scoreboard,
+      registry: input.apps?.registry,
     }),
     navLabel: t.services,
     siteHTML: input.showDonateLink && input.apps?.donate ? renderHTML(donate) : undefined,
