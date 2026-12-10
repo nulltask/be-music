@@ -106,8 +106,9 @@ export function batchingConverter(
         for (const call of calls) call.reject(error);
         return;
       }
-      // The platform had no Container for this instance (the minutes after a deployment, or every one in use): the
-      // batch goes to the instances that have one, and this one rests, longer each time, before it is asked again.
+      // The platform had no Container to give this instance yet (seen for minutes after a deployment, although the
+      // Container then starts): the batch goes to the instances that have one, and this one rests, longer each
+      // time, before it is asked again.
       waiting = [...calls, ...waiting];
       rests[slot] = Math.min(Math.max(rests[slot]! * 2, CONVERTER_REST_MS), CONVERTER_REST_MAX_MS);
       pump();
