@@ -9,6 +9,7 @@
     "./service-origins": "./src/service-origins.ts"
   },
   "scripts": {
+    "prepare": "node --experimental-strip-types scripts/build-basecoat.ts",
     "dev": "vp dev --host 0.0.0.0",
     "build": "vp build",
     "build:cf": "vp build && printf 'ffmpeg-core/\\n.DS_Store\\n' > dist/.assetsignore",
