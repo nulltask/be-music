@@ -1,5 +1,5 @@
 import { Bench } from 'tinybench';
-import { handleAuth, readSession, returnPath, verifyAccess, type OIDCEnv } from '../src/index.ts';
+import { handleAuth, readSession, returnPath, silentSignInPath, verifyAccess, type OIDCEnv } from '../src/index.ts';
 import {
   isSharedSignInDomain,
   readSharedSignIn,
@@ -48,6 +48,9 @@ bench.add('handleAuth: browser visit suppressed after explicit sign-out', async 
 });
 bench.add('socialSignInMethod: google', () => {
   sink = socialSignInMethod('google');
+});
+bench.add('silentSignInPath', () => {
+  sink = silentSignInPath('/scores/123?mode=lr2');
 });
 bench.add('sharedSignInCookieName', () => {
   sink = sharedSignInCookieName('be-music.app');

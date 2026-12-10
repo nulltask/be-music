@@ -26,10 +26,16 @@ export async function loadScoreboardAccount(doFetch: typeof fetch = fetch): Prom
  */
 export async function readScoreboardAccount(
   doFetch: typeof fetch = fetch,
-): Promise<{ account: ScoreboardAccount | undefined; reached: boolean }> {
+): Promise<{ account: ScoreboardAccount | undefined; reached: boolean; silentSignIn?: boolean }> {
   try {
     const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
-    if (!session.ok || (await session.json()) === null) return { account: undefined, reached: session.ok };
+    if (!session.ok || (await session.json()) === null)
+      return {
+        account: undefined,
+        reached: session.ok,
+        // `SILENT_SIGN_IN_HEADER` of `@be-music/service-auth-client`, which this browser bundle does not import.
+        ...(session.headers.get('be-music-sign-in') === 'available' ? { silentSignIn: true } : {}),
+      };
     const response = await doFetch('/api/v0/me', { credentials: 'same-origin' });
     return response.ok
       ? { account: (await response.json()) as ScoreboardAccount, reached: true }
@@ -61,6 +67,14 @@ export function accountSignInPath(returnTo: string, method?: AccountProvider): s
   if (method !== undefined) params.set('method', method);
   const query = params.toString();
   return query === '' ? '/api/auth/sign-in' : `/api/auth/sign-in?${query}`;
+}
+
+/**
+ * The path that signs this page in without a prompt, picking up a sign-in made on another Be-Music host
+ * (`silentSignInPath` of `@be-music/service-auth-client`).
+ */
+export function silentSignInPath(returnTo: string): string {
+  return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo })}`;
 }
 
 /** The provider a sign-in or sign-up button names, if it is Google or Discord. */
