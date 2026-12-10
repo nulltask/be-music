@@ -29,10 +29,10 @@ interface PreviewClaims {
 const encoder = new TextEncoder();
 
 /**
- * What a preview token opens: a draft's preparation (`registry-preview`) or a Compilation's draft
- * (`registry-compilation-preview`). Each signs with its own key, so a token of one is never valid for the other.
+ * What a preview token opens: a draft's preparation (`registry-preview`) or a Package's draft
+ * (`registry-package-preview`). Each signs with its own key, so a token of one is never valid for the other.
  */
-export type PreviewPurpose = 'registry-preview' | 'registry-compilation-preview';
+export type PreviewPurpose = 'registry-preview' | 'registry-package-preview';
 
 async function hmacKey(c: AppContext, purpose: PreviewPurpose): Promise<CryptoKey> {
   const secret = c.env.SESSION_SECRET;

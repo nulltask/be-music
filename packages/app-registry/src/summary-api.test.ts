@@ -52,7 +52,7 @@ describe('GET /v0/me/summary', () => {
       accountId: 'sam',
       drafts: { inProgress: 1, needsAttention: 0 },
       failedJobs: 0,
-      published: { releases: 1, compilations: 0, courses: 0, tables: 0 },
+      published: { releases: 1, packages: 0, courses: 0, tables: 0 },
       openReports: 0,
       subscriptions: { total: 1, updated: 1 },
     });

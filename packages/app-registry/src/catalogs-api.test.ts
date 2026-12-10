@@ -151,7 +151,7 @@ describe('native catalogs', () => {
     const changed = await registry.request(`/v0/catalogs/artist/${publisherId}?cursor=${generation}.0`);
     expect(changed.status).toBe(409);
     expect((await json(changed)).code).toBe('catalog-changed');
-    expect((await registry.request(`/v0/catalogs/compilation/${publisherId}`)).status).toBe(404);
+    expect((await registry.request(`/v0/catalogs/package/${publisherId}`)).status).toBe(404);
     expect(
       (await registry.request(`/v0/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
     ).toBe(404);
@@ -496,6 +496,9 @@ describe('garbage collection', () => {
     const target = { kind: 'artist' as const, id: publisherId };
     const current = (await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).revision as number;
     await env.ARTIFACTS!.put(catalogSnapshotKey(target, current - 1 || 1000), '{}');
+    // A Package's snapshot from when Packages were Compilations: no catalog generation names its kind now.
+    const legacy = `catalogs/compilation/${'2'.repeat(8)}-2222-7222-8222-${'2'.repeat(12)}/1.json`;
+    await env.ARTIFACTS!.put(legacy, '{}');
     // A preparation of a draft that was prepared again since.
     const draft = await steps.readyDraft('gc-ben');
     await registry.request(`/v0/drafts/${draft.id}/prepare`, {
@@ -513,6 +516,7 @@ describe('garbage collection', () => {
     expect(await env.ARTIFACTS!.head(orphan)).toBeNull();
     expect(await env.ARTIFACTS!.head(`releases/${release.id}/manifest.json`)).not.toBeNull();
     expect(await env.ARTIFACTS!.head(catalogSnapshotKey(target, current))).not.toBeNull();
+    expect(await env.ARTIFACTS!.head(legacy)).toBeNull();
     const left = await env.ARTIFACTS!.list({ prefix: `drafts/${draft.id}/prepared/` });
     expect(new Set(left.objects.map((object) => object.key.split('/')[4])).size).toBe(1);
     // The published Release's Bemuse export is served, so it stays.

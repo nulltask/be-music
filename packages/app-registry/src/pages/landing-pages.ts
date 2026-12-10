@@ -51,7 +51,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       <p class="flex flex-wrap gap-4 text-sm" aria-label=${t.explore}>
         ${entityLink('artist', '/artists', html`${b.nav.artists} →`)}
         ${entityLink('track', '/tracks', html`${b.nav.tracks} →`)}
-        ${entityLink('compilation', '/compilations', html`${b.nav.compilations} →`)}
+        ${entityLink('package', '/packages', html`${b.nav.packages} →`)}
         ${entityLink('course', '/courses', html`${b.nav.courses} →`)}
         ${entityLink('table', '/difficulty-tables', html`${b.nav.tables} →`)}
       </p>

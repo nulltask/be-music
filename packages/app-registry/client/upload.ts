@@ -244,14 +244,14 @@ export function mountUpload(root: HTMLElement): void {
   /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
   async function ensureDraft() {
     if (draftId !== '') return;
-    const compilationId = root.dataset['compilationId'];
+    const packageId = root.dataset['packageId'];
     const addOnTrackId = root.dataset['addOnTrackId'];
     const draft = (await (
       await postJSON('/v0/registrations', {
         publisherId: root.dataset['publisherId'] ?? '',
         declareAfterUpload: true,
         termsVersion: root.dataset['termsVersion'] ?? '',
-        ...(compilationId === undefined ? {} : { compilationId }),
+        ...(packageId === undefined ? {} : { packageId }),
         ...(addOnTrackId === undefined ? {} : { addOnTrackId }),
       })
     ).json()) as { id: string };

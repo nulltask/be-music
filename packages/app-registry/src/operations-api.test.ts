@@ -83,7 +83,7 @@ describe('limitClassOf', () => {
     expect(limitClassOf('GET', '/v0/charts/resolve')).toBe('search');
     expect(limitClassOf('GET', '/v0/tracks/x')).toBeUndefined();
     // The public lists of the pages search too; a page of one subject does not.
-    for (const path of ['/artists', '/tracks', '/compilations', '/courses', '/difficulty-tables']) {
+    for (const path of ['/artists', '/tracks', '/packages', '/courses', '/difficulty-tables']) {
       expect(limitClassOf('GET', path)).toBe('search');
     }
     expect(limitClassOf('GET', '/artists/ann')).toBeUndefined();
