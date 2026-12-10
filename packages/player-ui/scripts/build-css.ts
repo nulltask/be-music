@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { writeBasecoatSubset, type BasecoatComponent } from '../../../scripts/css/basecoat-subset.ts';
 import { binEntry } from './bin-entry.ts';
 
 const packageDir = resolve(import.meta.dirname, '..');
@@ -12,7 +13,31 @@ const input = join(packageDir, 'src/themes/basecoat.css');
 const output = join(packageDir, 'src/themes/basecoat.generated.ts');
 const workDir = mkdtempSync(join(tmpdir(), 'basecoat-theme-'));
 
+/**
+ * The Basecoat components the elements use (scripts/css/basecoat-subset.ts); basecoat.css imports them from
+ * src/themes/basecoat-components.generated.css. A class whose component is missing here renders unstyled inside the
+ * elements' shadow roots.
+ */
+const BASECOAT_COMPONENTS: readonly BasecoatComponent[] = [
+  'button',
+  'collapsible',
+  'dialog',
+  'empty',
+  'checkbox',
+  'input',
+  'native-select',
+  'progress',
+  'range',
+  'table',
+  'tabs',
+];
+
 try {
+  writeBasecoatSubset(
+    packageDir,
+    join(packageDir, 'src/themes/basecoat-components.generated.css'),
+    BASECOAT_COMPONENTS,
+  );
   const compiled = join(workDir, 'basecoat.css');
   const tailwindcss = binEntry(packageDir, '@tailwindcss/cli', 'tailwindcss');
   execFileSync(process.execPath, [tailwindcss, '-i', input, '-o', compiled, '--minify'], {
