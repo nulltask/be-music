@@ -13,9 +13,7 @@ const MESSAGES = {
     resume: 'Resume',
     retry: (failed: number) => `Retry ${failed} failed ${failed === 1 ? 'file' : 'files'}`,
     commit: 'Enter registration details',
-    fileState: { waiting: 'waiting', packing: 'bundling', sending: 'sending', done: 'done', failed: 'failed' },
     readingFiles: 'Reading the files…',
-    openingSettings: 'Files uploaded. Opening registration details…',
     startingScan: 'Files uploaded. Starting the scan…',
     scanStarted:
       'Files uploaded, and the scan has started; you can close this page. Send the registration below to go on to delivery preparation.',
@@ -36,9 +34,7 @@ const MESSAGES = {
     resume: '再開',
     retry: (failed: number) => `失敗した ${failed} ファイルを再試行`,
     commit: '登録内容を入力する',
-    fileState: { waiting: '待機中', packing: 'まとめ中', sending: '送信中', done: '完了', failed: '失敗' },
     readingFiles: 'ファイルを読み込んでいます…',
-    openingSettings: 'アップロードが完了しました。登録内容の入力画面を開きます…',
     startingScan: 'アップロードが完了しました。スキャンを始めています…',
     scanStarted:
       'アップロードが完了し、スキャンを始めました。このページは閉じても大丈夫です。下の登録内容を送信すると、配信準備に進みます。',

@@ -57,7 +57,6 @@ interface FileProgress {
   /** The bytes read into the file's bundle; undefined for a file that is sent on its own. */
   packed?: number;
   state: FileState;
-  error?: string;
 }
 
 interface UploadState {
@@ -260,7 +259,7 @@ export function mountUpload(root: HTMLElement): void {
     // A reload now opens the draft, where the same files resume.
     history.replaceState(null, '', `/drafts/${draftId}`);
     // The author can fill in the registration while the files go out.
-    void insertRegistrationForm(root.closest('section') ?? root, draftId);
+    void insertRegistrationForm(root.closest('section') ?? root, draftId, () => state.running);
   }
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
@@ -472,8 +471,8 @@ export function mountUpload(root: HTMLElement): void {
             }
             for (const index of job.indices) {
               state.files[index]!.state = 'failed';
-              state.files[index]!.error = error instanceof Error ? error.message : String(error);
             }
+            state.error ??= error instanceof Error ? error.message : String(error);
           }
           update();
         }
@@ -516,8 +515,6 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
       return;
     }
-    state.notice = messages().openingSettings;
-    renderNow();
     // A new draft already has this path after replaceState. Reload even when only the fragment changed.
     history.replaceState(null, '', `/drafts/${draftId}${registration.sent() ? '' : '#settings'}`);
     location.reload();
@@ -595,6 +592,12 @@ function statusView(state: UploadState, actions: StatusActions) {
   );
   const failed = state.files.filter((file) => file.state === 'failed').length;
   const done = state.files.length > 0 && state.files.every((file) => file.state === 'done');
+  const activePath = state.running
+    ? (
+        state.files.find((file) => file.state === 'sending') ??
+        state.files.find((file) => file.state === 'packing' && file.packed !== file.size)
+      )?.path
+    : undefined;
   return html`
     ${state.error === undefined ? nothing : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`}
     ${
@@ -609,16 +612,27 @@ function statusView(state: UploadState, actions: StatusActions) {
           </div>`
         : nothing
     }
-    ${state.notice === undefined ? nothing : waitingStatus(state.notice, true)}
+    ${state.notice === undefined || state.committing ? nothing : waitingStatus(state.notice, true)}
     ${
       state.files.length === 0
         ? nothing
         : html`<div class="grid gap-2">
             ${progressTemplate({ value: bar.value, max: bar.max, label: summary })}
             ${
-              state.running
-                ? waitingStatus(summary, true)
+              state.committing || state.running
+                ? waitingStatus(state.committing ? (state.notice ?? summary) : summary, true)
                 : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
+            }
+            ${
+              state.running || state.committing
+                ? html`<p
+                    class="text-muted-foreground min-h-5 truncate text-sm"
+                    title=${activePath ?? nothing}
+                    data-upload-current-file
+                  >
+                    <code>${activePath?.split('/').at(-1) ?? nothing}</code>
+                  </p>`
+                : nothing
             }
             <div class="flex flex-wrap gap-2">
               ${
@@ -647,18 +661,6 @@ function statusView(state: UploadState, actions: StatusActions) {
                       </button>`
               }
             </div>
-            <ul class="text-sm grid gap-1">
-              ${state.files
-                .filter((file) => file.state !== 'done')
-                .slice(0, 50)
-                .map(
-                  (file) =>
-                    html`<li>
-                      <code>${file.path}</code> — ${t.fileState[file.state]}
-                      ${file.error === undefined ? nothing : html`<span class="text-destructive">${file.error}</span>`}
-                    </li>`,
-                )}
-            </ul>
           </div>`
     }
   `;
