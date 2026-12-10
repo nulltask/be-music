@@ -32,9 +32,13 @@ async function orphanManifests(ctx: CatalogContext, bucket: R2Bucket, now: numbe
   const keys = await listOld(bucket, 'releases/', now - ORPHAN_MANIFEST_GRACE_MS);
   const orphans: string[] = [];
   for (const key of keys) {
-    const id = /^releases\/([0-9a-f-]{36})\/manifest\.json$/.exec(key)?.[1];
-    if (id === undefined) continue;
-    const row = await ctx.env.DB.prepare('select 1 as found from releases where id = ?').bind(id).first();
+    const match = /^releases\/([0-9a-f-]{36})\/manifest(?:-([0-9a-f]{64}))?\.json$/.exec(key);
+    if (match === null) continue;
+    const row = await ctx.env.DB.prepare(
+      'select 1 as found from releases where id = ?1 and (?2 is null or metadata_manifest_digest = ?2)',
+    )
+      .bind(match[1], match[2] ?? null)
+      .first();
     if (row === null) orphans.push(key);
   }
   return orphans;

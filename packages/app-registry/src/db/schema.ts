@@ -160,6 +160,10 @@ export const drafts = sqliteTable(
       .references(() => publishers.id),
     distributionId: text('distribution_id'),
     compilationId: text('compilation_id').references(() => compilations.id),
+    /** The published main package whose assets this add-on can use. */
+    addOnReleaseId: text('add_on_release_id'),
+    addOnReviewGeneration: integer('add_on_review_generation'),
+    addOnReview: text('add_on_review', { enum: ['approved', 'rejected'] }),
     createdByAccountSub: text('created_by_account_sub').notNull(),
     generation: integer('generation').notNull().default(1),
     state: text('state', { enum: DRAFT_STATES }).notNull().default('DRAFT'),
@@ -171,6 +175,7 @@ export const drafts = sqliteTable(
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
     index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     index('drafts_compilation_idx').on(table.compilationId),
+    index('drafts_add_on_release_idx').on(table.addOnReleaseId),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],
@@ -304,6 +309,9 @@ export const rightsDeclarations = sqliteTable(
 );
 
 /** The musical work a Distribution delivers (docs/registry-spec.md sections 4.1 and 8). */
+export const ADD_ON_POLICIES = ['closed', 'approval', 'open'] as const;
+export type AddOnPolicy = (typeof ADD_ON_POLICIES)[number];
+
 export const tracks = sqliteTable(
   'tracks',
   {
@@ -316,9 +324,13 @@ export const tracks = sqliteTable(
     genre: text('genre'),
     /** Title, artist and genre, NFKC and lower-cased, for the partial-match search (section 8). */
     searchText: text('search_text').notNull(),
+    addOnPolicy: text('add_on_policy', { enum: ADD_ON_POLICIES }).notNull().default('closed'),
     createdAt: integer('created_at').notNull(),
   },
-  (table) => [index('tracks_publisher_idx').on(table.publisherId)],
+  (table) => [
+    index('tracks_publisher_idx').on(table.publisherId),
+    check('tracks_add_on_policy_check', sql`${table.addOnPolicy} in (${inList(ADD_ON_POLICIES)})`),
+  ],
 );
 
 /** The delivery unit of one BMS: its Releases count up from revision 1, never reusing a number. */
@@ -418,7 +430,11 @@ export const releases = sqliteTable(
     revision: integer('revision').notNull(),
     manifestKey: text('manifest_key').notNull(),
     catalogChartsJSON: text('catalog_charts_json'),
+    /** Existing releases are due immediately. New releases already have current metadata. */
+    catalogMetadataDueAt: integer('catalog_metadata_due_at').default(0),
     manifestDigest: text('manifest_digest').notNull(),
+    /** Digest of the immutable copy with regenerated chart metadata, when one exists. */
+    metadataManifestDigest: text('metadata_manifest_digest'),
     /** The R2 prefix of the Bemuse export, when the Release has one. */
     bemusePrefix: text('bemuse_prefix'),
     state: text('state', { enum: RELEASE_STATES }).notNull().default('published'),

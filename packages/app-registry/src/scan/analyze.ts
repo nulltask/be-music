@@ -1,3 +1,4 @@
+import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
 import {
   collectBmsWAVPlaybackModifiers,
   computeChartFingerprint,
@@ -125,6 +126,7 @@ export interface ScanReport {
   generation: number;
   files: (ScanFileInput & { role: ScanFileRole })[];
   charts: ScanChart[];
+  inherited?: InheritedAssets;
   issues: ScanIssue[];
   summary: { files: number; bytes: number; charts: number; errors: number; warnings: number };
 }
@@ -370,10 +372,12 @@ export function analyzeDraftFiles(input: {
   generation: number;
   files: readonly ScanFileInput[];
   chartBytes: ReadonlyMap<string, Uint8Array>;
+  baseAssets?: ReturnType<typeof addOnAssetLookup>;
 }): ScanReport {
   const issues: ScanIssue[] = [];
   const files = input.files.map((file) => ({ ...file, role: fileRoleOf(file.path) })).sort(byPath);
-  const lookup = caseInsensitiveLookup(files.map((file) => file.path));
+  const own = caseInsensitiveLookup(files.map((file) => file.path));
+  const lookup = (path: string) => own(path) ?? input.baseAssets?.lookup(path);
   const charts: ScanChart[] = [];
   const chartFiles = files.filter((file) => file.role === 'chart');
   if (chartFiles.length > MAX_CHARTS) {
@@ -417,12 +421,15 @@ export function analyzeDraftFiles(input: {
   if (chartFiles.length === 0) {
     issues.push({ severity: 'error', code: 'no-charts', path: '', message: 'The files hold no chart.' });
   }
+  const borrowed = input.baseAssets?.selected(new Set(charts.flatMap(({ assetRefs }) => assetRefs)));
+  if (borrowed !== undefined) files.push(...borrowed.files.map((file) => ({ ...file, role: fileRoleOf(file.path) })));
   const errors = issues.filter((issue) => issue.severity === 'error').length;
   return {
     version: SCAN_REPORT_VERSION,
     generation: input.generation,
     files,
     charts,
+    ...(borrowed === undefined ? {} : { inherited: borrowed.inherited }),
     issues,
     summary: {
       files: files.length,

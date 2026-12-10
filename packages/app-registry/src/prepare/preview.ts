@@ -1,3 +1,4 @@
+import { addOnBaseForRelease, requireAddOnReviewer } from '../drafts/add-ons.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
@@ -8,7 +9,7 @@ import { base64URL } from '../publishers/invitations.ts';
 import { bemuseFileMediaType } from '../releases/delivery.ts';
 import { BEMUSE_SONG_URL, bemuseExportPrefix } from './bemuse-run.ts';
 import { blobKey } from './run.ts';
-import { latestPrepareJob, loadPrepared } from './start.ts';
+import { latestPrepareJob, loadPrepared, loadPreparedGeneration } from './start.ts';
 
 /** Bemuse opens a single song by its manifest URL (docs/registry-spec.md section 6.4). */
 export const BEMUSE_PLAY_URL = 'https://bemuse.ninja/';
@@ -99,7 +100,25 @@ export const originOf = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.
  * files are served to whoever holds the link, until it expires or the draft changes. Only the draft's authors get one.
  */
 export async function createPreview(c: AppContext, actor: Actor, draftId: string) {
-  const { job, manifest } = await loadPrepared(c, actor, draftId);
+  return previewLinks(c, draftId, await loadPrepared(c, actor, draftId));
+}
+
+export async function createAddOnReviewPreview(
+  c: AppContext,
+  actor: Actor,
+  trackId: string,
+  draftId: string,
+  generation: number,
+) {
+  await requireAddOnReviewer(c, actor, trackId, draftId, generation);
+  return previewLinks(c, draftId, await loadPreparedGeneration(c, draftId, generation));
+}
+
+async function previewLinks(
+  c: AppContext,
+  draftId: string,
+  { job, manifest }: Awaited<ReturnType<typeof loadPrepared>>,
+) {
   const expiresAt = c.get('deps').now() + PREVIEW_TTL_MS;
   const token = await signPreview(c, { d: draftId, j: job.id, e: expiresAt });
   const manifestURL = `${originOf(c)}/preview/${token}/manifest.json`;
@@ -135,6 +154,9 @@ async function livePreview(
   if (draft?.state !== 'READY' || job?.id !== claims.j || job.reportKey === null) {
     throw new Problem(410, 'preview-expired', 'The draft changed since this preview; open a new one.');
   }
+  if (draft.addOnReleaseId !== null && (await addOnBaseForRelease(c.env.DB, draft.addOnReleaseId)) === null) {
+    throw new Problem(410, 'preview-expired', 'The main package is no longer available.');
+  }
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
   return {
@@ -169,10 +191,12 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
   const manifest = await previewManifest(c, token);
   const listed =
     manifest.sourceFiles.find((file) => file.sha256 === sha256 && file.url !== undefined)?.mediaType ??
-    manifest.profiles.flatMap((profile) => profile.assets).find((asset) => asset.blob?.sha256 === sha256)?.blob
-      ?.mediaType ??
-    manifest.profiles.flatMap((profile) => profile.bundles ?? []).find((bundle) => bundle.blob.sha256 === sha256)?.blob
-      .mediaType ??
+    manifest.profiles
+      .flatMap((profile) => profile.assets)
+      .find((asset) => asset.blob?.sha256 === sha256 && asset.blob.url.startsWith('files/'))?.blob?.mediaType ??
+    manifest.profiles
+      .flatMap((profile) => profile.bundles ?? [])
+      .find((bundle) => bundle.blob.sha256 === sha256 && bundle.blob.url.startsWith('files/'))?.blob.mediaType ??
     manifest.charts
       .flatMap(({ presentation }) => [presentation?.preview, presentation?.banner])
       .find((blob) => blob?.sha256 === sha256)?.mediaType;

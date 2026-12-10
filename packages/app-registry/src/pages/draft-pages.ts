@@ -2,7 +2,8 @@ import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
-import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftCompilation, type DraftView } from '../drafts/drafts.ts';
+import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
+import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
@@ -22,6 +23,7 @@ import { entityLabel, entityLink } from './entity-icon.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
+import { waitingStatus } from './waiting-status.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
 const UPLOADABLE_STATES: ReadonlySet<DraftState> = new Set([
@@ -176,7 +178,7 @@ export function draftFormError(problem: {
 export interface DraftPageInput {
   draft: DraftView;
   uploads: UploadSessionView[];
-  compilationChoices?: readonly DraftCompilation[];
+  addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
   mayPublish?: boolean;
   autoPublication?: 'pending' | 'blocked';
   job: JobView | null;
@@ -217,30 +219,37 @@ export function termsNote(t: PageText, lead: string) {
  */
 export function uploadControls(
   t: PageText,
-  target: { draftId: string } | { publisherId: string; termsVersion: string; compilationId?: string },
+  target:
+    | { draftId: string }
+    | { publisherId: string; termsVersion: string; compilationId?: string; addOnTrackId?: string },
 ) {
-  return html`<p class="text-muted-foreground text-sm">${t.uploadLead}</p>
-    <div
-      class="grid gap-3"
-      data-upload
-      data-draft-id=${'draftId' in target ? target.draftId : nothing}
-      data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
-      data-terms-version=${'termsVersion' in target ? target.termsVersion : nothing}
-      data-compilation-id=${'compilationId' in target && target.compilationId !== undefined ? target.compilationId : nothing}
-    >
-      <div class="flex flex-wrap gap-2">
-        <label class="btn" data-variant="outline"
-          >${t.chooseFiles} <input class="sr-only" type="file" multiple
-        /></label>
-        <label class="btn" data-variant="outline"
-          >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
-        /></label>
+  return html`<div
+    class="grid gap-3"
+    data-upload
+    data-draft-id=${'draftId' in target ? target.draftId : nothing}
+    data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
+    data-terms-version=${'termsVersion' in target ? target.termsVersion : nothing}
+    data-compilation-id=${'compilationId' in target && target.compilationId !== undefined ? target.compilationId : nothing}
+    data-add-on-track-id=${'addOnTrackId' in target ? (target.addOnTrackId ?? nothing) : nothing}
+  >
+    <div data-upload-picker>
+      <div class="grid gap-3">
+        <p class="text-muted-foreground text-sm">${t.uploadLead}</p>
+        <div class="flex flex-wrap gap-2">
+          <label class="btn" data-variant="outline"
+            >${t.chooseFiles} <input class="sr-only" type="file" multiple
+          /></label>
+          <label class="btn" data-variant="outline"
+            >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
+          /></label>
+        </div>
+        <div class="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm" data-drop-zone>
+          ${t.dropHere}
+        </div>
       </div>
-      <div class="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm" data-drop-zone>
-        ${t.dropHere}
-      </div>
-      <div data-upload-status></div>
-    </div>`;
+    </div>
+    <div data-upload-status></div>
+  </div>`;
 }
 
 function uploadSection(t: PageText, input: DraftPageInput) {
@@ -339,7 +348,7 @@ function jobProgressView(t: PageText, job: JobView) {
   const step = progress === undefined ? -1 : stages.indexOf(progress.stage);
   if (progress === undefined || step < 0) return nothing;
   const counted = progress.total > 1;
-  return html`<div class="grid gap-1" data-job-progress=${progress.stage}>
+  return html`<div class="grid gap-1" data-job-progress=${progress.stage} data-job-id=${job.id}>
     <p class="text-sm">
       ${t.jobStep(step + 1, stages.length, t.jobStage[progress.stage])}${
         counted
@@ -364,11 +373,9 @@ function scanStatus(t: PageText, input: DraftPageInput) {
   </form>`;
   switch (job.state) {
     case 'queued':
-      return html`<p class="text-sm" aria-live="polite">${t.scanQueued}</p>
-        ${cancel}`;
+      return html`${waitingStatus(t.scanQueued)} ${cancel}`;
     case 'running':
-      return html`<p class="text-sm" aria-live="polite">${t.scanning}</p>
-        ${jobProgressView(t, job)} ${cancel}`;
+      return html`${waitingStatus(t.scanning)} ${jobProgressView(t, job)} ${cancel}`;
     case 'failed':
       return html`<div class="alert" data-variant="destructive" role="alert">
           <section>${t.scanFailed(lastError)}</section>
@@ -480,7 +487,7 @@ function fieldLabels(t: PageText): Record<string, string> {
     genre: t.genre,
     role: t.role,
     sourceURL: t.sourceURL,
-    compilationId: t.settings.compilation,
+    publicCompilationAllowed: t.settings.compilationAllowed,
     releaseVisibility: t.publish.visibility,
     webPlayback: t.uses.webPlayback,
   };
@@ -555,7 +562,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const used = (use: RightsUse) =>
     form?.section === 'rights' || form?.section === 'settings'
       ? form.uses.includes(use)
-      : (rights?.[use] ?? UPLOAD_RIGHTS_USES[use]);
+      : (rights?.[use] ?? (use === 'originalDownload' || UPLOAD_RIGHTS_USES[use]));
   const field = (name: 'title' | 'artist' | 'genre', label: string) =>
     html`<label class="grid gap-1 text-sm"
       >${label}
@@ -568,12 +575,10 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         aria-invalid=${invalid(name)}
       />
     </label>`;
-  const compilationId = form?.section === 'settings' ? form.values.compilationId : draft.compilation?.id;
-  const choices = input.compilationChoices?.length
-    ? input.compilationChoices
-    : draft.compilation === null
-      ? []
-      : [draft.compilation];
+  const publicCompilationAllowed =
+    form?.section === 'settings'
+      ? form.values.publicCompilationAllowed === 'yes'
+      : draft.config.publicCompilationAllowed === true;
   const visibility = form?.section === 'settings' ? form.values.releaseVisibility : draft.config.releaseVisibility;
   return section(
     'settings',
@@ -606,35 +611,35 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
                     )
               }
             </p>
+            ${
+              input.addOn === undefined
+                ? html`<fieldset class="grid gap-1 text-sm">
+                    <legend class="font-medium">${t.role}</legend>
+                    ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
+                      (role) =>
+                        html`<label class="flex items-center gap-2">
+                          <input
+                            class="input"
+                            type="radio"
+                            name="role"
+                            value=${role}
+                            ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
+                            required
+                          />${t.roles[role]}
+                        </label>`,
+                    )}
+                  </fieldset>`
+                : html`<p class="text-sm">
+                    ${t.roles['addon-author']}${
+                      input.addOn.base === null
+                        ? nothing
+                        : html` · <a href=${`/tracks/${input.addOn.base.track_id}`}>${input.addOn.base.title}</a>`
+                    }
+                  </p>`
+            }
+            ${input.addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
             <fieldset class="grid gap-1 text-sm">
-              <legend class="font-medium">${t.role}</legend>
-              ${RIGHTS_ROLES.map(
-                (role) =>
-                  html`<label class="flex items-center gap-2">
-                    <input
-                      class="input"
-                      type="radio"
-                      name="role"
-                      value=${role}
-                      ?checked=${role === rightsValue('role', declaration?.role ?? 'author')}
-                      required
-                    />${t.roles[role]}
-                  </label>`,
-              )}
-            </fieldset>
-            <label class="grid gap-1 text-sm"
-              >${t.sourceURL}
-              <input
-                class="input"
-                type="url"
-                name="sourceURL"
-                maxlength="2048"
-                value=${rightsValue('sourceURL', declaration?.sourceURL ?? '')}
-                aria-invalid=${invalid('sourceURL')}
-              />
-            </label>
-            <fieldset class="grid gap-1 text-sm">
-              ${RIGHTS_USES.map(
+              ${RIGHTS_USES.filter((use) => input.addOn === undefined || use !== 'bemuseDistribution').map(
                 (use) =>
                   html`<label class="flex items-center gap-2">
                     <input
@@ -651,29 +656,22 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
           </fieldset>
           <fieldset class="grid gap-2">
             <legend class="font-medium">${t.publish.heading}</legend>
-            <div class="grid gap-2 sm:grid-cols-2">
-              <label class="grid gap-1 text-sm"
-                >${t.settings.compilation}
-                <select class="select" name="compilationId" aria-invalid=${invalid('compilationId')}>
-                  <option value="">${t.settings.noCompilation}</option>
-                  ${choices.map(
-                    ({ id, title }) => html`<option value=${id} ?selected=${id === compilationId}>${title}</option>`,
-                  )}
-                </select>
-              </label>
-              <label class="grid gap-1 text-sm"
-                >${t.publish.visibility}
-                <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
-                  ${
-                    compilationId && !visibility
-                      ? html`<option value="" selected disabled>${t.settings.chooseVisibility}</option>`
-                      : nothing
-                  }
-                  ${visibilityOptions(t, visibility ?? (compilationId ? '' : 'private'))}
-                </select>
-              </label>
-            </div>
-            <p class="text-muted-foreground text-sm">${t.settings.compilationLead}</p>
+            <label class="grid gap-1 text-sm">
+              ${t.publish.visibility}
+              <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
+                ${visibilityOptions(t, visibility ?? 'public')}
+              </select>
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                class="input"
+                type="checkbox"
+                name="publicCompilationAllowed"
+                value="yes"
+                ?checked=${publicCompilationAllowed}
+              />
+              ${t.settings.compilationAllowed}
+            </label>
           </fieldset>
           ${
             finalized
@@ -715,10 +713,8 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
   switch (job.state) {
     case 'queued':
     case 'running':
-      return html`<p class="text-sm" aria-live="polite">
-          ${job.state === 'queued' ? t.prepare.queued : t.prepare.running}
-        </p>
-        ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
+      return html`${waitingStatus(job.state === 'queued' ? t.prepare.queued : t.prepare.running)}
+      ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
     case 'failed':
       return html`<div class="alert" data-variant="destructive" role="alert">
           <section>${t.prepare.failed(lastError)}</section>
@@ -768,7 +764,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
     html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
       ${
         draft.state === 'SCANNED' && declared && draft.config.releaseVisibility !== undefined
-          ? html`<p class="text-muted-foreground text-sm" role="status">${t.settings.waiting}</p>`
+          ? waitingStatus(t.settings.waiting, true)
           : nothing
       }
       ${ready} ${start}`,
@@ -844,13 +840,29 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
     );
   }
   if (draft.state !== 'READY' || input.prepared === null) return nothing;
-  if (input.autoPublication !== undefined) {
+  if (input.addOn !== undefined && !input.addOn.allowed) {
+    const unavailable = input.addOn.base === null || input.addOn.base.add_on_policy === 'closed';
     return section(
       'publish',
       t.publish.heading,
       html`<p class="text-sm" role="status">
-        ${input.autoPublication === 'pending' ? t.settings.publishing : t.settings.publishBlocked}
+        ${
+          input.addOn.rejected
+            ? t.settings.addOnRejected
+            : unavailable
+              ? t.settings.addOnClosed
+              : t.settings.addOnAwaiting
+        }
       </p>`,
+    );
+  }
+  if (input.autoPublication !== undefined) {
+    return section(
+      'publish',
+      t.publish.heading,
+      input.autoPublication === 'pending'
+        ? waitingStatus(t.settings.publishing)
+        : html`<p class="text-sm" role="status">${t.settings.publishBlocked}</p>`,
     );
   }
   if (input.mayPublish === false)
@@ -870,7 +882,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
             ? html`<label class="grid gap-1 text-sm"
                 >${t.publish.visibility}
                 <select class="select" name="visibility">
-                  ${visibilityOptions(t, 'private')}
+                  ${visibilityOptions(t, 'public')}
                 </select>
               </label>`
             : html`<input type="hidden" name="visibility" value=${draft.config.releaseVisibility} />
@@ -1001,9 +1013,15 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
-export function draftPageRefreshes(input: Pick<DraftPageInput, 'draft' | 'job' | 'autoPublication'>): boolean {
+export function draftPageRefreshes(
+  input: Pick<DraftPageInput, 'draft' | 'job' | 'autoPublication' | 'addOn'>,
+): boolean {
   return (
-    (input.autoPublication === 'pending' && (input.draft.state === 'SCANNED' || input.draft.state === 'READY')) ||
+    (input.autoPublication === 'pending' &&
+      (input.draft.state === 'SCANNED' ||
+        (input.draft.state === 'READY' &&
+          (input.addOn === undefined ||
+            (!input.addOn.rejected && input.addOn.base !== null && input.addOn.base.add_on_policy !== 'closed'))))) ||
     (input.job !== null &&
       input.job.generation === input.draft.generation &&
       (input.job.state === 'queued' || input.job.state === 'running'))

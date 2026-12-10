@@ -82,11 +82,12 @@ const TEXT = {
     settings: {
       heading: 'Registration details',
       trackLead: 'Leave fields blank to fill them from the charts.',
-      compilation: 'Add to a Compilation',
-      noCompilation: 'No Compilation',
-      chooseVisibility: 'Choose visibility',
-      compilationLead:
-        'Publishing adds an eligible release to the Compilation draft. A public Compilation requires a public release.',
+      compilationAllowed: 'Allow this release in public Compilations',
+      addOnAwaiting: 'Waiting for the main package’s publisher to approve this add-on.',
+      addOnRejected: 'The main package’s publisher declined this add-on.',
+      addOnUses:
+        'The BMS download contains only the files you uploaded. Bemuse Server export is unavailable for add-ons.',
+      addOnClosed: 'The main package is unavailable or no longer accepting add-ons.',
       start: 'Register and apply visibility',
       prepare: 'Save and start processing',
       publishing: 'The Registry is applying the visibility you chose.',
@@ -110,10 +111,10 @@ const TEXT = {
       'addon-author': 'an add-on chart author',
     },
     uses: {
-      originalDownload: 'Distribute the original files',
+      originalDownload: 'Allow BMS downloads',
       webPlayback: 'Play in the browser',
       derivatives: 'Convert and generate previews',
-      bemuseDistribution: 'Deliver to other players such as Bemuse',
+      bemuseDistribution: 'Publish to Bemuse Server',
     } satisfies Record<RightsUse, string>,
     sourceURL: 'Main package URL (add-on charts)',
     declare: 'Save',
@@ -327,11 +328,12 @@ const TEXT = {
     settings: {
       heading: '登録内容',
       trackLead: '空欄にした項目は譜面の情報から補います。',
-      compilation: '収録先の Compilation',
-      noCompilation: '収録しない',
-      chooseVisibility: '公開範囲を選択',
-      compilationLead:
-        '公開時にリリースを Compilation の下書きに追加します。公開の Compilation に収録するには、リリースも「公開」を選んでください。',
+      compilationAllowed: '公開 Compilation への収録を許可する',
+      addOnAwaiting: '本体の公開元による差分譜面の承認を待っています。',
+      addOnRejected: '本体の公開元が差分譜面の登録を見送りました。',
+      addOnUses:
+        'BMS のダウンロードに含まれるのは、ここでアップロードしたファイルだけです。差分譜面は Bemuse Server では配信できません。',
+      addOnClosed: '本体パッケージを利用できないか、差分譜面の受付が停止されています。',
       start: 'この公開範囲で登録',
       prepare: '保存して処理を開始',
       publishing: '選んだ公開範囲を反映しています。',
@@ -353,10 +355,10 @@ const TEXT = {
       'addon-author': '差分譜面の作者',
     },
     uses: {
-      originalDownload: '元のファイルの配布',
+      originalDownload: 'BMS のダウンロードを許可',
       webPlayback: 'ブラウザでのプレイ',
       derivatives: '変換とプレビューの生成',
-      bemuseDistribution: 'Bemuse などほかのプレイヤーへの配信',
+      bemuseDistribution: 'Bemuse Server として配信する',
     } satisfies Record<RightsUse, string>,
     sourceURL: '本体パッケージの URL（差分譜面）',
     declare: '保存',
