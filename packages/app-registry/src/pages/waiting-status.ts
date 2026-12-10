@@ -1,4 +1,5 @@
-import { html } from 'lit';
+// lit/html.js, not lit: the client bundle shares this module, and the Worker has no HTMLElement for LitElement.
+import { html } from 'lit/html.js';
 
 /** A live status with a visual indicator. Its text describes what the Registry is doing. */
 export function waitingStatus(message: string, muted = false) {
