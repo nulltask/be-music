@@ -2,8 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloud
 import { backfillCatalogMetadata } from '../catalogs/metadata-backfill.ts';
 import type { Env } from '../env.ts';
 import { attachOriginalArchive } from '../releases/archive-backfill.ts';
-import { runnerOf } from './dispatch.ts';
-import { runQueuedJob } from './handlers.ts';
+import { MAX_CHAINED_JOBS, runJobStep } from './dispatch.ts';
 
 /** A job to run, or a published Release whose archive or chart metadata needs updating. */
 export type JobWorkflowParams =
@@ -31,12 +30,28 @@ export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
         backfillCatalogMetadata(this.env, payload.metadataOf, payload.lease, Date.now()),
       );
     }
-    return step.do('run the job', { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' }, async () => {
-      const runner = runnerOf(this.env, {
-        now: Date.now,
-        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
-      });
-      return String(await runQueuedJob(runner, payload.jobId));
-    });
+    // A job that queues another (a scan its preparation) hands it to this instance, which runs it as its next step:
+    // the preparation then starts when the scan ends and does not wait for an instance of its own to start.
+    let jobId = payload.jobId;
+    for (let hop = 0; ; hop += 1) {
+      const current = jobId;
+      const result = await step.do(
+        hop === 0 ? 'run the job' : `run the job ${current}`,
+        { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' },
+        () =>
+          runJobStep(this.env, current, {
+            now: Date.now,
+            randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+          }),
+      );
+      const [next, ...others] = result.queued;
+      // Only one follows here; any other gets an instance of its own, as the Cron sweep would give it.
+      for (const other of others) await this.env.JOB_WORKFLOW?.create({ params: { jobId: other } });
+      if (next === undefined || hop + 1 >= MAX_CHAINED_JOBS) {
+        if (next !== undefined) await this.env.JOB_WORKFLOW?.create({ params: { jobId: next } });
+        return result.outcome;
+      }
+      jobId = next;
+    }
   }
 }

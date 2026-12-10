@@ -2,7 +2,7 @@ import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { addOnAssetLookup } from './add-on-assets.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
+import { sha256HexAsync, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import {
   failJobAttempt,
   PermanentJobError,
@@ -76,7 +76,8 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
     if (readable.has(row.path)) {
       const bytes = new Uint8Array(await object.arrayBuffer());
       chartBytes.set(row.path, bytes);
-      files[index] = { path: row.path, size: row.size, sha256: sha256HexOfBytes(bytes) };
+      // A chart of an upload bundle was hashed as it arrived; the analysis checks the bytes against that.
+      files[index] = { path: row.path, size: row.size, sha256: row.sha256 ?? (await sha256HexAsync(bytes)) };
     } else {
       files[index] = { path: row.path, size: row.size, sha256: await sha256OfObject(object) };
     }

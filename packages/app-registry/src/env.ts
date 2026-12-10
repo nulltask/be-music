@@ -24,6 +24,8 @@ export interface Env {
   CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
   /** The video Container's Durable Objects (`src/convert/video-container.ts`); without it no video is converted. */
   VIDEO_CONVERTER?: import('./convert/converter.ts').VideoConverterNamespace;
+  /** The relays of R2 calls (`src/storage/relay.ts`); without them a job makes every R2 call itself. */
+  BLOB_RELAY?: import('./storage/relay.ts').BlobRelayNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<import('./jobs/workflow.ts').JobWorkflowParams>;
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */

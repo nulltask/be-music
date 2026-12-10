@@ -1,3 +1,4 @@
+import type { ConversionOutcome, ConversionSource } from './batch.ts';
 import { MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
 /** Runs a conversion recipe over one file's bytes and returns what it wrote. */
@@ -6,35 +7,162 @@ export interface Converter {
 }
 
 /** Conversions the Container spreads over at most this many instances. */
-export const CONVERTER_INSTANCES = 4;
+export const CONVERTER_INSTANCES = 16;
+
+/** Files one FFmpeg process converts: past a few, a longer batch saves little and holds more back when it fails. */
+export const BATCH_SOURCES = 16;
+
+/** The bytes of the files in one batch, unless a single file is larger: half of what one RPC call carries. */
+export const BATCH_BYTES = MAX_CONVERSION_INPUT_BYTES / 2;
 
 /**
- * Conversions a job keeps in flight: two an instance, so one converts while the job reads the next file's source
- * from R2 and stores the last one's result. Each call converts in a directory of its own, so the two never meet.
+ * Files a job has read for conversion at once: two batches an instance, so the next batch of each is read from R2
+ * while the last one converts.
  */
-export const CONVERSIONS_IN_FLIGHT = CONVERTER_INSTANCES * 2;
+export const CONVERSIONS_IN_FLIGHT = CONVERTER_INSTANCES * BATCH_SOURCES * 2;
+
+/** The bytes of those files, unless a single file is larger: the Worker holds them in memory until they convert. */
+export const CONVERSION_BYTES_IN_FLIGHT = 48 * 1024 * 1024;
+
+/** One converter instance: it converts a batch of files, each by its recipes, in one FFmpeg process. */
+export interface BatchConverter {
+  convertBatch(sources: readonly ConversionSource[]): Promise<ConversionOutcome[][]>;
+}
 
 /** The Durable Object namespace that holds the Container (`ConverterContainer`), as the Worker sees it. */
 export interface ConverterNamespace {
   idFromName(name: string): DurableObjectId;
-  get(id: DurableObjectId): Converter;
+  get(id: DurableObjectId): BatchConverter;
 }
 
 /**
- * The converter backed by the Container (docs/registry-spec.md section 9.1). Each call goes to one of a few
- * instances in turn; the bytes travel over RPC, so the Container holds no storage credentials and needs no network.
+ * The converter backed by the Container (docs/registry-spec.md section 9.1), over a few instances; the bytes travel
+ * over RPC, so the Container holds no storage credentials and needs no network.
  */
 export function containerConverter(namespace: ConverterNamespace): Converter {
+  return batchingConverter(
+    Array.from({ length: CONVERTER_INSTANCES }, (_, index) => ({
+      convertBatch: (sources) => namespace.get(namespace.idFromName(`converter-${index}`)).convertBatch(sources),
+    })),
+  );
+}
+
+/**
+ * A converter that gathers its calls into batches, one batch an instance at a time (section 5.4). A call waits for a
+ * free instance; the instance then takes the calls waiting, oldest first: up to `BATCH_SOURCES` files and
+ * `BATCH_BYTES`, the recipes asked of the same bytes together, so FFmpeg starts once for all of them and decodes a
+ * file once for all of its recipes. Nothing waits for a batch to fill: while every instance converts, the calls
+ * gather. FFmpeg refusing a file rejects that call alone, with an error that says `ffmpeg exited with`.
+ */
+export function batchingConverter(
+  instances: readonly BatchConverter[],
+  limits: { sources?: number; bytes?: number } = {},
+): Converter {
+  const maxSources = limits.sources ?? BATCH_SOURCES;
+  const maxBytes = limits.bytes ?? BATCH_BYTES;
+  interface Call {
+    recipeId: string;
+    inputExtension: string;
+    bytes: Uint8Array;
+    resolve: (output: Uint8Array) => void;
+    reject: (error: unknown) => void;
+  }
+  let waiting: Call[] = [];
+  const busy = instances.map(() => false);
   let next = 0;
+  let scheduled = false;
+  const run = async (slot: number, batch: { source: ConversionSource & { recipeIds: string[] }; calls: Call[] }[]) => {
+    try {
+      const outcomes = await instances[slot]!.convertBatch(batch.map((entry) => entry.source));
+      for (const [index, entry] of batch.entries()) {
+        for (const [recipe, call] of entry.calls.entries()) {
+          const outcome = outcomes[index]?.[recipe];
+          if (outcome instanceof Uint8Array) call.resolve(outcome);
+          else call.reject(new Error(outcome?.failed ?? 'The converter returned no result.'));
+        }
+      }
+    } catch (error) {
+      for (const entry of batch) for (const call of entry.calls) call.reject(error);
+    } finally {
+      busy[slot] = false;
+      pump();
+    }
+  };
+  const pump = () => {
+    scheduled = false;
+    while (waiting.length > 0) {
+      const free = instances.findIndex((_, index) => !busy[(next + index) % instances.length]);
+      if (free < 0) return;
+      const slot = (next + free) % instances.length;
+      next = slot + 1;
+      const batch = new Map<Uint8Array, { source: ConversionSource & { recipeIds: string[] }; calls: Call[] }>();
+      const left: Call[] = [];
+      let bytes = 0;
+      for (const call of waiting) {
+        let entry = batch.get(call.bytes);
+        if (entry !== undefined && entry.source.inputExtension !== call.inputExtension) entry = undefined;
+        else if (entry === undefined) {
+          const fits = batch.size === 0 || (batch.size < maxSources && bytes + call.bytes.length <= maxBytes);
+          if (fits) {
+            entry = { source: { inputExtension: call.inputExtension, bytes: call.bytes, recipeIds: [] }, calls: [] };
+            batch.set(call.bytes, entry);
+            bytes += call.bytes.length;
+          }
+        }
+        if (entry === undefined) {
+          left.push(call);
+          continue;
+        }
+        entry.source.recipeIds.push(call.recipeId);
+        entry.calls.push(call);
+      }
+      waiting = left;
+      busy[slot] = true;
+      void run(slot, [...batch.values()]);
+    }
+  };
   return {
     convert(recipeId, inputExtension, bytes) {
       if (bytes.length > MAX_CONVERSION_INPUT_BYTES) {
         return Promise.reject(new Error(`A file over ${MAX_CONVERSION_INPUT_BYTES} bytes is not converted.`));
       }
-      const name = `converter-${next % CONVERTER_INSTANCES}`;
-      next += 1;
-      return namespace.get(namespace.idFromName(name)).convert(recipeId, inputExtension, bytes);
+      return new Promise((resolve, reject) => {
+        waiting.push({ recipeId, inputExtension, bytes, resolve, reject });
+        // After the caller's turn, so the recipes it asks of one file in a row leave together.
+        if (!scheduled) {
+          scheduled = true;
+          queueMicrotask(pump);
+        }
+      });
     },
+  };
+}
+
+/**
+ * Runs tasks that each hold `weight` bytes while at most `limit` bytes are held, in the order asked; a task heavier
+ * than the limit runs alone.
+ */
+export function byteBudget(limit: number): <T>(weight: number, task: () => Promise<T>) => Promise<T> {
+  let held = 0;
+  const waiting: { weight: number; start: () => void }[] = [];
+  const admit = () => {
+    while (waiting.length > 0 && (held === 0 || held + waiting[0]!.weight <= limit)) {
+      const first = waiting.shift()!;
+      held += first.weight;
+      first.start();
+    }
+  };
+  return async (weight, task) => {
+    await new Promise<void>((start) => {
+      waiting.push({ weight, start });
+      admit();
+    });
+    try {
+      return await task();
+    } finally {
+      held -= weight;
+      admit();
+    }
   };
 }
 
@@ -79,12 +207,23 @@ export interface VideoConverter {
   advance(request: VideoConversionRequest): Promise<VideoConversion>;
   /** The frame size of a video, which FFmpeg reads as it opens it; undefined when it cannot tell. */
   probe(request: VideoProbeRequest): Promise<VideoSize | undefined>;
-  /** The pause between two calls about a running conversion, where it is not `VIDEO_POLL_MS`. */
+  /** The longest pause between two calls about a running conversion, where it is not `VIDEO_POLL_MS`. */
   pollMs?: number;
 }
 
-/** The pause between two looks at a conversion that is still running. */
+/** The longest pause between two looks at a conversion that is still running. */
 export const VIDEO_POLL_MS = 5000;
+
+/** The pause after the first look; each later one is half as long again, up to `VIDEO_POLL_MS`. */
+export const VIDEO_FIRST_POLL_MS = 1000;
+
+/**
+ * The pause before look number `look` (from 1) at a running conversion: short at first, so a video of a few seconds
+ * is not waited for longer than it takes, and `longest` once the conversion is clearly a long one.
+ */
+export function videoPollDelayMs(look: number, longest: number = VIDEO_POLL_MS): number {
+  return Math.min(longest, Math.round(VIDEO_FIRST_POLL_MS * 1.5 ** Math.max(0, look - 1)));
+}
 
 /** Videos convert on at most this many instances at once, one video each. */
 export const VIDEO_CONVERTER_INSTANCES = 2;

@@ -156,7 +156,7 @@ flowchart LR
 - すべてのファイルが届いた後は、タブやブラウザを閉じても解析が進む。登録フォームも受け付けていれば、配信準備と公開範囲の反映もサーバー側で進む。送信途中で閉じた場合は、戻って同じファイルを選び直すと、送信済みのパートから再開できる。
 - ポーリングを標準とし、SSEは任意。進捗は実測した処理済み項目数に基づく。計算できないときは不定進捗を表示する。
 - アップロードのバーはバイト数で進む。リクエストのボディが送られていく量を見ているので、16 MiB のパートやバンドルの途中でもバーが動く。バンドルに入るファイルは、送る前にバンドルへ読み込む。読み込んだ時点で、そのファイルのバイト数の 5 分の 1 だけバーが進む。バンドルを送り始めるまで、そのファイルは「まとめ中」と表示する。ZIP を開いている間は、ファイルを読み込んでいることを表示する。
-- 実行中のジョブは、段階とその件数を `{ stage, done, total }` の形で `progress_json` に書く。段階が変わったときはすぐに書き、同じ段階の間は多くても 2 秒に 1 回書く。scan は `read`（ファイルのハッシュ計算）、`analyze` の順に進む。準備は `store`（ファイルを blob として保存）、`convert`（音声と画像）、`video`、`bundle`、`bemuse`（各音声を、Ogg のバイト列を見つけるか変換したときと、チャンクに詰めたときの 2 回数える）、`manifest` の順に進み、することがない段階は飛ばす。draft のページは、ジョブの段階のうち何番目かと、件数のバーを表示し、5 秒ごとにページを読み直す。htmx が新しいページを表示中のページに morph するので、進捗は動き、Be-Music Play のプレビューのように変わらない要素はそのまま残る。登録内容はジョブが終わってから開く。クライアントスクリプトがなければ、ページ全体を再読み込みする。ページ上のフォーム（準備、ジョブの取り消しと再試行、登録内容、差分の受付方法、ファイルの削除、Package への収録の許可）、Package の編集画面のフォーム、楽曲ページの差分の承認と却下も同じ方法で送信し、スクリプトがなければ通常どおり送信する。別のタブで開くフォーム（試しにプレイ）と、ページを離れる削除・取り下げは、通常どおり送信する。`GET /v0/jobs/:id` は同じオブジェクトを `progress` で返す。`video` の段階は、終わった動画の本数に、変換中の各動画の進み具合（0〜1）を足して数える。このため `done` は小数になることがあり、1 本を変換している間もバーが進む。ページの件数には終わった本数を表示する。進み具合は、FFmpeg が書き出した時間（`-progress`）を元の動画の長さで割った値で、長さは変換を始める前にコンテナが読み取る。長さがわからない動画は、終わったときにだけ数える。終わったジョブの `progress` はその要約、失敗した試行の `progress` はそのエラーである。
+- 実行中のジョブは、段階とその件数を `{ stage, done, total }` の形で `progress_json` に書く。段階が変わったときはすぐに書き、同じ段階の間は多くても 2 秒に 1 回書く。scan は `read`（ファイルのハッシュ計算）、`analyze` の順に進む。準備は `store`（ファイルを blob として保存）、`convert`（音声と画像）、`bundle`、`archive`（ZIP）、`bemuse`（各音声を、Ogg のバイト列を見つけるか変換したときと、チャンクに詰めたときの 2 回数える）、`video`、`manifest` の順に進み、することがない段階は飛ばす。ZIP、Bemuse 向けの書き出し、動画の変換は同時に進め、表示はこの順に 1 つずつ切り替える。draft のページは、ジョブの段階のうち何番目かと、件数のバーを表示し、2 秒ごとにページを読み直す。htmx が新しいページを表示中のページに morph するので、進捗は動き、Be-Music Play のプレビューのように変わらない要素はそのまま残る。登録内容はジョブが終わってから開く。クライアントスクリプトがなければ、5 秒ごとにページ全体を再読み込みする。ページ上のフォーム（準備、ジョブの取り消しと再試行、登録内容、差分の受付方法、ファイルの削除、Package への収録の許可）、Package の編集画面のフォーム、楽曲ページの差分の承認と却下も同じ方法で送信し、スクリプトがなければ通常どおり送信する。別のタブで開くフォーム（試しにプレイ）と、ページを離れる削除・取り下げは、通常どおり送信する。`GET /v0/jobs/:id` は同じオブジェクトを `progress` で返す。`video` の段階は、終わった動画の本数に、変換中の各動画の進み具合（0〜1）を足して数える。このため `done` は小数になることがあり、1 本を変換している間もバーが進む。ページの件数には終わった本数を表示する。進み具合は、FFmpeg が書き出した時間（`-progress`）を元の動画の長さで割った値で、長さは変換を始める前にコンテナが読み取る。長さがわからない動画は、終わったときにだけ数える。終わったジョブの `progress` はその要約、失敗した試行の `progress` はそのエラーである。
 - 対応ブラウザで追加ソフトの導入を要求しない。エラーは日本語/英語のi18nキーと機械可読コードを用意する。Lit が描画する文言はバインディング経由でローカライズする。
 
 ### 3.3 権限と公開範囲
@@ -667,7 +667,7 @@ sequenceDiagram
   D->>R: 原本を読む
   D->>C: 入力を書き、FFmpegを切り離して起動
   D-->>J: running
-  loop 5秒ごと
+  loop 1〜5秒ごと
     J->>D: advance(原本)
     D->>C: 状態を確認
     D-->>J: running
@@ -718,13 +718,25 @@ sequenceDiagram
 - Container停止・timeout後は新規インスタンスで未完了工程を再実行する。最大再試行3回（指数backoff）、入力不正等は再試行しない。cancelは最終公開CASにも反映。
 - ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
 - D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
-- jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。同時に進めるR2の呼び出しは、Workerが応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換は変換インスタンスごとに2件ずつ渡し（`CONVERSIONS_IN_FLIGHT`）、インスタンスが変換している間に次の入力の読み込みと前の結果の保存を進める。
+- jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。job自身が同時に進めるR2の呼び出しは、1回の呼び出し（invocation）が応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換では入力を先読みする。読んでから結果が出るまでの入力を、`CONVERSIONS_IN_FLIGHT`件、合計`CONVERSION_BYTES_IN_FLIGHT`までメモリに持ち、変換インスタンスが空いたときに次のバッチがそろっているようにする。
+- 音声と画像はまとめて変換する。FFmpegはキー音1個を数ミリ秒で変換するが、起動にはその何倍もかかる。そこで1つのプロセスに最大`BATCH_SOURCES`個（合計`BATCH_BYTES`まで）のファイルを渡し、各ファイルに必要なrecipeをすべて適用する。入力は1つのtarにまとめてContainerに送り、出力も1つのtarで受け取るので、コマンドはファイルとrecipeの組ごとの5回から、バッチごとの3回に減る。インスタンスは一度に1バッチを変換し、その間に届いた呼び出しが次のバッチになる。バッチが埋まるのを待つことはない。FFmpegが失敗したときは、バッチを半分に分けてやり直し、FFmpegが受け付けない出力1つまで絞り込む。そのファイルだけを変換せずに残す（`conversion-failed`）。
+- prepareが保存したファイルは、1ファイルずつ取りに行かず、メモリかbundleから読む。ZIPとBemuse向けの書き出しはdraftの全ファイルをもう一度使うが、BMSのファイルは大半が小さい。動画を含まないprofileのbundleを先に作り、小さいファイルはメモリか、それを収めたbundleから取り出す。bundleなら1回のリクエストで数百ファイルが手に入る。原本のZIP、圧縮版のZIP、Bemuse向けの書き出しは、動画の変換中に同時に作る。変換結果のCRC-32は変換時に計算しておくので、圧縮版のZIPはそのためにファイルを読み直さない。
+- scanがprepareをキューに入れたときは、同じWorkflowインスタンスが次のステップとしてprepareを実行する（連続で最大`MAX_CHAINED_JOBS`件）。prepareは新しいインスタンスの起動を待たない。scanは、アップロード時にSHA-256がわかっているファイルではその値を使い、譜面だけを読む。upload bundleは中のファイルのハッシュを計算し（§5.1）、1パートで届くアップロードはR2に渡すときに計算する。複数パートのファイルはscanが計算する。
+- 小さいR2の呼び出しは中継（`BlobRelayObject`、`src/storage/relay.ts`）に分散する。Durable Objectの呼び出しは別のinvocationで、それぞれが6本の接続を持つ。そこでjobは、`RELAY_INSTANCES`個の中継にバッチを渡す。中継は、アップロードされたファイルを最大`RELAY_BATCH_ITEMS`個までblobにコピーしてそのバイト列を返すか、同じ数の変換結果を保存するか、保存済みオブジェクト`RELAY_BATCH_KEYS`個のサイズを返す。`RELAY_FILE_MAX_BYTES`を超えるファイル、bundle、ZIPはjob自身が扱う。バインディングがなければ、jobがすべての呼び出しを自分で行う。
+- 公開時には、releaseのblobがすべて保存されているかを、中継を通して、または`R2_CONCURRENCY`件ずつ同時に確かめる。prepareが自分で行う公開（§3.1）では確かめない。そのジョブが直前に保存したblobだからである。
+- 動画の変換は、1秒後に最初の確認をし、その後は間隔を5秒まで延ばしながら確認する（`videoPollDelayMs`）。短い動画を、変換にかかる時間より長く待たないためである。
 - prepareでは、アップロードされたファイルを1回だけ読む。読んだバイト列をそのままblobとして保存して変換に使い、blobがすでにあるかは事前に確かめない。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。画像を変換したprofileは別の組み合わせでbundleを作るので、原本のbundleは使われずに残る。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
 - prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、各ファイルを3回ではなく、SHA-256の計算と保存の2回だけ読む。どちらの読み込みでも、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
 - prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのBMSならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
 - 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
   - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。
   - 1,199ファイル（473 MiB。WAV 1,194個、WMV 1本、譜面4つ）の実際のBMSは、prepareが224秒から38秒に、R2の呼び出しが12,070回から3,754回に減った。このうち、各ファイルを1回だけ読むようにした変更で64秒から38秒になった。原本のbundleを読み込みと同時に作る変更で、bundleの作成は14秒から0.8秒になり、400 MBの読み直しがなくなった。ただし、移動するバイト数で速さが決まるMiniflareでは、保存の時間がその分延びて、全体は変わらなかった。
+- 2026-12-11に同じ方法で、ただし実際の時計を使って測った結果（テスト用の時計では、ファイルごとにleaseの更新と進捗の書き込みが起きていた）。対象は、キー音600個、BMP 20枚、譜面4つのdraftで、すべての利用を許可した（両方のZIPとBemuse向けの書き出しを含む）:
+  - prepareは26.8秒から4.5秒に縮んだ。保存したファイルの読み直しは3,746回から25回になり、残る2,509回の呼び出しのうち2,466回を中継が受け持った。遅延を加えなくても4.1秒かかるので、残りはR2の待ち時間ではなくMiniflare自体の処理時間である。中継がなければ10.9秒かかる。
+  - 公開は632件の確認にかかる時間が16.0秒から0.5秒に縮んだ。prepareが公開するときは確認そのものがない。
+  - 同じファイルを1つずつアップロードした場合のscanは、2.8秒から0.12秒に縮み、upload bundleの場合と同じになった。R2の呼び出しは625回から5回に減った。
+  - 変換用のイメージ（amd64、エミュレーション）で、265 KBのキー音40個をOpusとVorbisに変換する時間は、ファイルとrecipeの組ごとにプロセスを起動すると27.6秒、8個ずつのバッチでは8.1秒だった。出力のサイズは同じで、違いはOggのストリームのシリアル番号だけである。
+  - ローカルの開発サーバー（`cf dev`: workerd、中継のDurable Object、変換用のContainer、amd64はエミュレーション）では、0.4秒のキー音600個のdraft（すべての利用を許可）のprepareが116秒から25秒に縮み、公開は0.1秒だった。バッチが8個だと30秒、16個だと25秒、32個だと24秒だったので、`BATCH_SOURCES`は16とした。同時に進んだR2の呼び出しは、1回のinvocationの中では6件まで、中継全体では31件だった。1パートのアップロードが`DigestStream`で計算したSHA-256は、ファイルのSHA-256と一致した。この環境では25秒のうち23秒が変換で、マシンの6コアを使い切っているため、残りはインスタンス数で決まる。そこで変換は最大16インスタンスで動かす。`basic`インスタンスは1つあたり1/4 vCPUで、CPUは使った分だけ課金される。各Containerを`basic`と同じ1/4コアに制限すると、同じdraftのprepareは16インスタンスで36秒、8インスタンスで55秒だった。
 
 ## 6. Bemuse Music Server互換
 
@@ -1082,11 +1094,12 @@ stateDiagram-v2
 - 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
 - Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
 - Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。テストプレイセッションは Registry が発行した短命トークンで検査する。
-- Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大4インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
+- Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大16インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
 - preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開 release のファイル。Delivery Worker が公開状態を検査する）
   - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）version preview URL や workers.dev で Access を迂回させない。
+- 中継（`BLOB_RELAY`、Durable Objectの`BlobRelayObject`）: Containerも状態も持たず、Workerの2つのbucketだけを使う（§5.4）。
 - Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
 
 ### 9.2 配信と停止

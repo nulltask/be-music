@@ -1,5 +1,5 @@
 import type { Rights } from '@be-music/registry-schema';
-import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS, type VideoSize } from '../convert/converter.ts';
+import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS, videoPollDelayMs, type VideoSize } from '../convert/converter.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
@@ -158,7 +158,7 @@ export async function convertWebVideos(
       return stored;
     }
     let pointer: DerivedPointer;
-    for (;;) {
+    for (let look = 1; ; look += 1) {
       await keepLease();
       const conversion = await converter.advance({
         recipeId: recipe.recipeId,
@@ -177,7 +177,7 @@ export async function convertWebVideos(
       }
       running.set(item.sha256, conversion.fraction ?? 0);
       await report();
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
+      await new Promise((resolve) => setTimeout(resolve, videoPollDelayMs(look, pollMs)));
     }
     running.delete(item.sha256);
     const writer = derivedPointerWriter(runner.env.DB, runner.now);

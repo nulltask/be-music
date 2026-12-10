@@ -1,3 +1,4 @@
+import { namespaceRelays, relayedStore } from '../storage/relay.ts';
 import {
   computeManifestDigest,
   isHTTPSOrigin,
@@ -5,6 +6,7 @@ import {
   type BMSReleaseManifestV0,
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import * as v from 'valibot';
 import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
@@ -17,6 +19,7 @@ import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-mod
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { bemuseExportPrefix } from '../prepare/bemuse-run.ts';
+import { R2_CONCURRENCY } from '../jobs/runner.ts';
 import { blobKey } from '../prepare/run.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
@@ -121,19 +124,60 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   return { job, prepared: (await object.json()) as BMSReleaseManifestV0 };
 }
 
-/** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
+/**
+ * Checks that every object the Release names is in the artifacts bucket, with the size the manifest says:
+ * `R2_CONCURRENCY` at a time, or in batches over the relays (`src/storage/relay.ts`), as a Release of a thousand
+ * files names a thousand blobs.
+ */
 async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
   const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
-  for (const [sha256, size] of sizes) {
-    const head = await bucket.head(blobKey(sha256));
-    if (head === null || head.size !== size) {
-      throw new Problem(409, 'artifact-missing', 'A prepared file is missing; prepare the draft again.');
-    }
-  }
-  if (bemusePrefix !== null && (await bucket.head(`${bemusePrefix}bemuse-song.json`)) === null) {
-    throw new Problem(409, 'artifact-missing', 'The Bemuse export is missing; prepare the draft again.');
-  }
+  const song = bemusePrefix === null ? [] : [`${bemusePrefix}bemuse-song.json`];
+  const checks = [
+    ...[...sizes].map(([sha256, size]) => ({ key: blobKey(sha256), size })),
+    ...song.map((key) => ({ key })),
+  ];
+  let missing: { key: string } | undefined;
+  // Over the relays where they are bound, each of which asks R2 with connections of its own.
+  const relay = c.env.BLOB_RELAY === undefined ? undefined : relayedStore(namespaceRelays(c.env.BLOB_RELAY));
+  const sizeOf = async (key: string) =>
+    relay === undefined ? ((await bucket.head(key))?.size ?? null) : relay.size(key);
+  await runWithConcurrency(checks, relay === undefined ? R2_CONCURRENCY : checks.length, async (check) => {
+    if (missing !== undefined) return;
+    const size = await sizeOf(check.key);
+    if (size === null || ('size' in check && size !== check.size)) missing ??= check;
+  });
+  if (missing === undefined) return;
+  throw new Problem(
+    409,
+    'artifact-missing',
+    song.includes(missing.key)
+      ? 'The Bemuse export is missing; prepare the draft again.'
+      : 'A prepared file is missing; prepare the draft again.',
+  );
+}
+
+/** How a Release is committed when it is not an author's own request. */
+export interface CommitOptions {
+  /** The registration's own publication: its guards are repeated at the write. */
+  automatic?: boolean;
+  /**
+   * The preparation that stored or found every object of its manifest moments ago, in this run: a Release made of
+   * that preparation's manifest is committed without asking R2 for each object again.
+   */
+  storedByJobId?: string;
+}
+
+/** Runs `tasks` at once and returns their results; when several fail, throws the failure of the first in order. */
+async function allInOrder<T extends readonly (() => Promise<unknown>)[]>(
+  tasks: T,
+): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const settled = await Promise.allSettled(tasks.map((task) => task()));
+  const failed = settled.find((result) => result.status === 'rejected');
+  if (failed !== undefined) throw failed.reason;
+  return settled.map((result) => (result as PromiseFulfilledResult<unknown>).value) as {
+    [K in keyof T]: Awaited<ReturnType<T[K]>>;
+  };
 }
 
 /**
@@ -158,33 +202,42 @@ export async function commitRelease(
   draftId: string,
   generation: number,
   visibility: ReleaseVisibility,
-  automatic = false,
+  options: CommitOptions = {},
 ): Promise<ReleaseRow> {
+  const automatic = options.automatic === true;
   if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
   const { draft, publisher } = await loadDraftFor(c, actor, draftId, 'publish');
   if (draft.generation !== generation) throw generationMismatch();
   if (draft.state !== 'READY') {
     throw new Problem(409, 'invalid-state', `Only a prepared draft can be published, not ${draft.state}.`);
   }
-  if (automatic && draft.packageId !== null) {
-    await checkDraftPackage(c, draft.publisherId, draft.packageId, visibility);
-  }
-  const addOn = await publicationBase(c, draftId, draft.addOnReleaseId);
-  const { job, prepared } = await preparedRelease(c, draftId, generation);
-  const declaration = await latestRightsDeclaration(c, draftId);
+  const db = c.get('db');
+  const newDistribution = draft.distributionId === null;
+  // What the Release is made of, read at once: each is a round trip to D1 or R2 of its own.
+  const [, addOn, { job, prepared }, declaration, existing] = await allInOrder([
+    async () => {
+      if (automatic && draft.packageId !== null) {
+        await checkDraftPackage(c, draft.publisherId, draft.packageId, visibility);
+      }
+    },
+    () => publicationBase(c, draftId, draft.addOnReleaseId),
+    () => preparedRelease(c, draftId, generation),
+    () => latestRightsDeclaration(c, draftId),
+    async () =>
+      newDistribution
+        ? undefined
+        : db.query.distributions.findFirst({ where: eq(distributions.id, draft.distributionId!) }),
+  ] as const);
   const missing = missingRightsUses(declaration, prepared.rights);
   if (declaration === null || missing.length > 0) {
     throw new Problem(409, 'rights-undeclared', 'The rights declaration no longer covers this release.');
   }
 
-  const db = c.get('db');
   let distributionId = prepared.distributionId;
   let trackId = addOn?.track_id ?? prepared.trackId;
   let revision = 1;
   let chartIds: Map<string, string> | undefined;
-  const newDistribution = draft.distributionId === null;
   if (!newDistribution) {
-    const existing = await db.query.distributions.findFirst({ where: eq(distributions.id, draft.distributionId!) });
     if (existing === undefined || existing.publisherId !== draft.publisherId) throw notFound('The distribution');
     distributionId = existing.id;
     trackId = existing.trackId;
@@ -214,7 +267,7 @@ export async function commitRelease(
   }
   const bemusePrefix =
     manifest.distributions?.bemuse === undefined ? null : bemuseExportPrefix(draftId, job.generation, job.id);
-  await requireArtifacts(c, manifest, bemusePrefix);
+  if (options.storedByJobId !== job.id) await requireArtifacts(c, manifest, bemusePrefix);
   const manifestKey = releaseManifestKey(releaseId);
   const manifestDigest = computeManifestDigest(manifest);
   await c.env.ARTIFACTS.put(manifestKey, JSON.stringify(manifest), {

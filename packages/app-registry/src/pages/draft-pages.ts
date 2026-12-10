@@ -1164,8 +1164,14 @@ function draftPoll(draftId: string) {
   ></div>`;
 }
 
-/** Seconds between reads of a draft page that waits for a job. */
-export const DRAFT_POLL_SECONDS = 5;
+/**
+ * Seconds between reads of a draft page that waits for a job: what a job that ended waits to be seen, and as often
+ * as a job writes its progress (`PROGRESS_WRITE_MS`).
+ */
+export const DRAFT_POLL_SECONDS = 2;
+
+/** Seconds between reloads of the same page without the client script: a whole page, so less often. */
+export const DRAFT_RELOAD_SECONDS = 5;
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
 export function draftPageRefreshes(

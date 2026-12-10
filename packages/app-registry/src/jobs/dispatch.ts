@@ -8,6 +8,7 @@ import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { publishWaitingRegistrations } from '../releases/automatic.ts';
 import { queueWaitingRegistrations } from '../prepare/auto.ts';
+import { namespaceRelays, relayedStore } from '../storage/relay.ts';
 import { readIntake } from '../operations/intake.ts';
 import { runPendingJobs, runQueuedJob } from './handlers.ts';
 import { JOBS_PER_RUN, sweepJobs, type JobRunner } from './runner.ts';
@@ -27,12 +28,14 @@ export function runnerOf(env: Env, deps: RunnerDependencies): JobRunner {
     deps.videoConverter ??
     (env.VIDEO_CONVERTER === undefined ? undefined : containerVideoConverter(env.VIDEO_CONVERTER));
   const workflow = env.JOB_WORKFLOW;
+  const relay = env.BLOB_RELAY === undefined ? undefined : relayedStore(namespaceRelays(env.BLOB_RELAY));
   const runner: JobRunner = {
     env,
     now: deps.now,
     randomBytes: deps.randomBytes,
     ...(converter === undefined ? {} : { converter }),
     ...(videoConverter === undefined ? {} : { videoConverter }),
+    ...(relay === undefined ? {} : { relay }),
     // As `dispatchJob` starts one: a Workflow instance where it is bound, otherwise in this run.
     startJob: (jobId) =>
       workflow === undefined ? runQueuedJob(runner, jobId) : workflow.create({ params: { jobId } }),
@@ -68,4 +71,26 @@ export async function sweepAndDispatch(env: Env, deps: RunnerDependencies): Prom
     return;
   }
   for (const jobId of await sweepJobs(runner, JOBS_PER_RUN)) await workflow.create({ params: { jobId } });
+}
+
+/** Jobs one Workflow instance runs in a row before the next one gets an instance of its own. */
+export const MAX_CHAINED_JOBS = 4;
+
+/**
+ * Runs one queued job as a Workflow step: the job's outcome, and the jobs it queued, which it does not start itself
+ * so the instance can run them next.
+ */
+export async function runJobStep(
+  env: Env,
+  jobId: string,
+  deps: RunnerDependencies,
+): Promise<{ outcome: string; queued: string[] }> {
+  const queued: string[] = [];
+  const runner = {
+    ...runnerOf(env, deps),
+    startJob: async (id: string) => {
+      queued.push(id);
+    },
+  };
+  return { outcome: String(await runQueuedJob(runner, jobId)), queued };
 }

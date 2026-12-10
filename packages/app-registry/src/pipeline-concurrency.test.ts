@@ -9,8 +9,8 @@ import { createTestRegistry, startTestBindings, wavText } from './test-support/s
 
 // The scan and the preparation read and copy a draft's files several at a time, as a Worker waits on R2. Staging is
 // read only by the scan and, in the preparation, by the copy into the artifacts bucket.
-const staging = { inFlight: 0, maxInFlight: 0, gets: 0 };
-const artifacts = { inFlight: 0, maxInFlight: 0, gets: 0 };
+const staging = { inFlight: 0, maxInFlight: 0, gets: 0, heads: 0 };
+const artifacts = { inFlight: 0, maxInFlight: 0, gets: 0, heads: 0 };
 function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
   return new Proxy(bucket, {
     get(target, name) {
@@ -20,6 +20,7 @@ function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
       return async (...args: unknown[]) => {
         if (calls !== undefined) {
           if (name === 'get') calls.gets += 1;
+          if (name === 'head') calls.heads += 1;
           calls.inFlight += 1;
           calls.maxInFlight = Math.max(calls.maxInFlight, calls.inFlight);
         }
@@ -66,8 +67,10 @@ test('the scan and the preparation read and copy several files at once and keep 
   const steps = draftSteps(registry);
 
   Object.assign(staging, { inFlight: 0, maxInFlight: 0 });
+  Object.assign(staging, { gets: 0 });
   const draft = await steps.scannedDraft('fan', { files, rights });
-  expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
+  // Each file came in one part and was hashed as it arrived, so the scan reads the chart alone.
+  expect(staging.gets).toBe(1);
   const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'fan' }));
   const paths = (report.files as { path: string }[]).map((file) => file.path);
   expect(paths).toHaveLength(SOUNDS + 2);
@@ -80,6 +83,7 @@ test('the scan and the preparation read and copy several files at once and keep 
     json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
   });
   Object.assign(staging, { inFlight: 0, maxInFlight: 0, gets: 0 });
+  Object.assign(artifacts, { gets: 0 });
   const started = await registry.request(`/v0/drafts/${draft.id}/prepare`, {
     method: 'POST',
     as: 'fan',
@@ -91,6 +95,8 @@ test('the scan and the preparation read and copy several files at once and keep 
   expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
   // Each file is read from staging once, converted from those bytes, and the scan report once.
   expect(staging.gets).toBe(SOUNDS + 3);
+  // What the preparation stored is read back from memory or a bundle at a time, never a request a file.
+  expect(artifacts.gets).toBeLessThan(SOUNDS / 2);
   const { summary } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'fan' }));
   expect(summary).toMatchObject({ blobs: SOUNDS + 2, converted: { sounds: SOUNDS + 1 }, bemuse: { charts: 1 } });
   const recorded = await env.DB.prepare(`select count(*) as count from derived_files where kept is null`).first();
@@ -116,6 +122,20 @@ test('the scan and the preparation read and copy several files at once and keep 
   const prepared = await steps.json(await registry.request(`/v0/drafts/${again.id}/prepared`, { as: 'fan' }));
   expect(prepared.summary).toMatchObject({ converted: { sounds: SOUNDS + 1 } });
   expect(registry.state.conversions).toHaveLength(conversions);
+
+  // Publishing checks that every blob of the release is stored, all of them at once up to the R2 limit.
+  Object.assign(artifacts, { inFlight: 0, maxInFlight: 0, heads: 0 });
+  const published = await registry.request(`/v0/drafts/${again.id}/publish`, {
+    method: 'POST',
+    as: 'fan',
+    key: steps.key(),
+    headers: { 'if-match': `"${again.generation}"` },
+    json: { visibility: 'public' },
+  });
+  expect(published.status).toBe(201);
+  // The small files are in bundles, so the release has a few blobs to check.
+  expect(artifacts.heads).toBeGreaterThan(1);
+  expect(artifacts.maxInFlight).toBe(Math.min(artifacts.heads, R2_CONCURRENCY));
 });
 
 test('the scan reads only the charts of files an upload bundle sent, whose SHA-256 the upload computed', async () => {
@@ -205,4 +225,50 @@ test('the preparation makes the bundles from the files it read, without reading 
     }
   }
   expect(slices).toBe(2 * (SOUNDS + 1));
+});
+
+test('the scan reads the files that arrived without a SHA-256 several at a time', async () => {
+  const steps = draftSteps(registry);
+  const publisherId = await registry.artistOf('parts');
+  const draft = await steps.json(
+    await registry.request('/v0/drafts', { method: 'POST', as: 'parts', key: steps.key(), json: { publisherId } }),
+  );
+  const files: Record<string, string> = { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(200, 'kick') };
+  for (let n = 0; n < 12; n += 1) files[`song/extra${n}.ogg`] = `OggS:${n}`;
+  for (const [path, text] of Object.entries(files)) {
+    const bytes = new TextEncoder().encode(text);
+    const session = await steps.json(
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as: 'parts',
+        key: steps.key(),
+        json: { path, size: bytes.length },
+      }),
+    );
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as: 'parts',
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'parts', key: steps.key() });
+  }
+  const hashed = await env.DB.prepare(`select sha256 from upload_sessions where draft_id = ? and path = ?`)
+    .bind(draft.id, 'song/kick.wav')
+    .first<{ sha256: string }>();
+  expect(hashed?.sha256).toBe(await sha256HexAsync(new TextEncoder().encode(files['song/kick.wav']!)));
+  // As a file of several parts arrives: no part is the whole file, so none gives its SHA-256.
+  await env.DB.prepare(`update upload_sessions set sha256 = null where draft_id = ?`).bind(draft.id).run();
+  Object.assign(staging, { inFlight: 0, maxInFlight: 0, gets: 0 });
+  await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+    method: 'POST',
+    as: 'parts',
+    key: steps.key(),
+    headers: { 'if-match': '"1"' },
+  });
+  await registry.runBackground();
+  expect(staging.gets).toBe(Object.keys(files).length);
+  expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
+  const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'parts' }));
+  expect((report.files as { sha256: string }[]).every((file) => /^[0-9a-f]{64}$/.test(file.sha256))).toBe(true);
 });

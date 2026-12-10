@@ -114,21 +114,45 @@ export function inputExtensionOf(path: string): string {
   return SAFE_EXTENSION.test(extension) ? extension : 'bin';
 }
 
+/** One source of an FFmpeg run: the file it reads, and the file each recipe writes of it. */
+export interface ConversionJob {
+  input: string;
+  outputs: readonly { recipe: ConversionRecipe; output: string }[];
+}
+
 /**
  * The FFmpeg arguments of `recipe` reading `input` and writing `output`. Only local files may be opened
  * (`-protocol_whitelist file`), metadata and every stream but the first audio one (the first image or video one for
  * an image or video recipe) are dropped, and one thread keeps a small instance responsive.
  */
 export function conversionArgs(recipe: ConversionRecipe, input: string, output: string): string[] {
-  const common = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-threads', '1'];
+  return conversionBatchArgs([{ input, outputs: [{ recipe, output }] }]);
+}
+
+/**
+ * The FFmpeg arguments of one run over several sources, each written by its recipes: every input and then every
+ * output, which names its input by its index. One process then decodes a source once for all of its recipes and
+ * starts once for all the sources, and starting is most of what a keysound costs. An output has the arguments it has
+ * in a run of its own.
+ */
+export function conversionBatchArgs(jobs: readonly ConversionJob[]): string[] {
+  const args = ['-hide_banner', '-nostdin', '-loglevel', 'error'];
+  for (const job of jobs) args.push('-protocol_whitelist', 'file', '-threads', '1', '-i', job.input);
+  for (const [index, job] of jobs.entries()) {
+    for (const { recipe, output } of job.outputs) args.push(...outputArgs(recipe, index), output);
+  }
+  return args;
+}
+
+/** What `recipe` makes of the input at `index`, up to the path it writes. */
+function outputArgs(recipe: ConversionRecipe, index: number): string[] {
+  const audio = `${index}:a:0`;
+  const video = `${index}:v:0`;
   switch (recipe.recipeId) {
     case BEMUSE_OGG_RECIPE.recipeId:
       return [
-        ...common,
-        '-i',
-        input,
         '-map',
-        '0:a:0',
+        audio,
         '-map_metadata',
         '-1',
         '-c:a',
@@ -138,15 +162,11 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         '-f',
         'ogg',
         '-y',
-        output,
       ];
     case WEB_OPUS_RECIPE.recipeId:
       return [
-        ...common,
-        '-i',
-        input,
         '-map',
-        '0:a:0',
+        audio,
         '-map_metadata',
         '-1',
         '-c:a',
@@ -156,15 +176,11 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         '-f',
         'ogg',
         '-y',
-        output,
       ];
     case WEB_PNG_RECIPE.recipeId:
       return [
-        ...common,
-        '-i',
-        input,
         '-map',
-        '0:v:0',
+        video,
         '-map_metadata',
         '-1',
         '-frames:v',
@@ -178,15 +194,11 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         '-update',
         '1',
         '-y',
-        output,
       ];
     case WEB_WEBP_RECIPE.recipeId:
       return [
-        ...common,
-        '-i',
-        input,
         '-map',
-        '0:v:0',
+        video,
         '-map_metadata',
         '-1',
         '-frames:v',
@@ -202,15 +214,11 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         '-f',
         'webp',
         '-y',
-        output,
       ];
     case WEB_VP9_RECIPE.recipeId:
       return [
-        ...common,
-        '-i',
-        input,
         '-map',
-        '0:v:0',
+        video,
         '-an',
         '-sn',
         '-dn',
@@ -236,7 +244,6 @@ export function conversionArgs(recipe: ConversionRecipe, input: string, output: 
         '-f',
         'webm',
         '-y',
-        output,
       ];
     default:
       throw new Error(`No such recipe: ${recipe.recipeId}`);

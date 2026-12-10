@@ -38,7 +38,7 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
  * The app with a test clock, counting randomness and a fake Accounts: `x-test-sub` names the signed-in Account,
  * `x-test-guest: 1` makes it a guest, and `profiles` holds what Accounts answers for each `sub`.
  */
-export function createTestRegistry(env: Env) {
+export function createTestRegistry(env: Env, options: { now?: () => number } = {}) {
   const profiles = new Map<string, AccountProfile>();
   const state = {
     clock: Date.UTC(2026, 11, 7),
@@ -52,7 +52,8 @@ export function createTestRegistry(env: Env) {
     videoProbes: [] as { inputExtension: string; input: string }[],
   };
   const app = createApp({
-    now: () => (state.clock += 1000),
+    // A second a call, so every time read is later than the last; a measurement passes the real clock.
+    now: options.now ?? (() => (state.clock += 1000)),
     randomBytes: (length) => {
       state.counter += 1;
       const bytes = new Uint8Array(length);

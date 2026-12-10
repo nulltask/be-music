@@ -8,7 +8,8 @@ export const JOB_HANDLERS: JobHandlers = {
   scan: runScanJob,
   prepare: async (runner, job) => {
     const outcome = await runPrepareJob(runner, job);
-    if (outcome === 'succeeded') await publishRegistration(runner, job.draft_id, job.generation, job.id);
+    // The preparation stored every object of its manifest in this run, so the publication does not ask for them again.
+    if (outcome === 'succeeded') await publishRegistration(runner, job.draft_id, job.generation, job.id, job.id);
     return outcome;
   },
 };
