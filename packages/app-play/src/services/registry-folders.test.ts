@@ -1,6 +1,18 @@
-import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import {
+  browseCursor,
+  browseEntries,
+  restoreBrowse,
+  type LibraryChart,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { registryFolder, releaseFolderOf, routeOf, type RegistryRoute } from './registry-folders.ts';
+import {
+  linkedReleaseNavigation,
+  registryFolder,
+  releaseFolderOf,
+  routeOf,
+  type RegistryRoute,
+} from './registry-folders.ts';
 
 const chart = (id: string, directoryLabel: string) => ({ id, directoryLabel }) as LibraryChart;
 const publisher = { id: '00000000-0000-4000-8000-000000000001', kind: 'artist' as const, name: 'Label' };
@@ -77,5 +89,27 @@ describe('registryFolder', () => {
     const folder = registryFolder({ charts: [one], routes: new Map(), tables: [], courses: [] });
     expect(folder).toEqual({ label: 'Be-Music Registry', charts: [], folders: [], disabled: true });
     expect(registryFolder({ charts: [local], routes: new Map(), tables: [], courses: [] })).toBeUndefined();
+  });
+});
+
+describe('linkedReleaseNavigation', () => {
+  test("opens the release's artist folder in the Registry folder, on its chart", () => {
+    const listed = chart('registry:a', 'Be-Music Registry/Ann - Old [00000001]');
+    const linked = [
+      chart('registry:b1', 'Be-Music Registry/Ann - New [00000002]'),
+      chart('registry:b2', 'Be-Music Registry/Ann - New [00000002]'),
+    ];
+    const charts = [chart('pack:x', 'Pack/Song'), listed, ...linked];
+    const routes = new Map<string, RegistryRoute[]>([
+      ['Ann - Old [00000001]', [{ group: 'artist', name: 'Ann' }]],
+      ['Ann - New [00000002]', [{ group: 'artist', name: 'Ann' }]],
+    ]);
+    const registry = registryFolder({ charts, routes, tables: [], courses: [] })!;
+    const library = { charts, courseFolders: [registry] };
+    const { state, restoredDepth } = restoreBrowse(library, linkedReleaseNavigation('Ann', linked[1]!));
+    expect(restoredDepth).toBe(3);
+    expect(state.path.map((folder) => folder.label)).toEqual(['Be-Music Registry', 'Artist', 'Ann']);
+    const focused = browseEntries(library, state)[browseCursor(state)];
+    expect(focused?.kind === 'chart' ? focused.chart.id : undefined).toBe('registry:b2');
   });
 });
