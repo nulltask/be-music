@@ -78,7 +78,8 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
                 t.teams,
                 publishers.teams.map((team) =>
                   compactRow({
-                    title: html`<a href=${publisherPath(team)}>${team.displayName}</a>`,
+                    title: team.displayName,
+                    href: publisherPath(team),
                     titleHint: team.displayName,
                     details: [t.roles[team.role]],
                     end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${`/teams/${team.id}/manage`}
@@ -131,10 +132,8 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
   const removable = self || (can(role, 'inviteMembers') && (role === 'owner' || member.role === 'editor'));
   const editable = can(role, 'changeRoles');
   return compactRow({
-    title:
-      member.artist === null
-        ? t.noArtist
-        : html`<a href=${publisherPath(member.artist)}>${member.artist.displayName}</a>`,
+    title: member.artist === null ? t.noArtist : member.artist.displayName,
+    href: member.artist === null ? undefined : publisherPath(member.artist),
     titleHint: member.artist?.displayName,
     details: [self ? t.you : nothing, t.roles[member.role], formatDate(member.joinedAt, locale)],
     extra:

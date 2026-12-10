@@ -112,7 +112,7 @@ describe('Difficulty table pages', () => {
     expect(reader).toContain('/tables/page-table/</code>');
     expect(reader).toContain('Outside');
     expect(reader).toMatch(
-      /href="\/tracks\/[0-9a-f-]+"\s*><span[^>]*data-entity="track"[\s\S]*?<span[^>]*>(<!--[^>]*-->)*Song/,
+      /data-row-link\s+href="\/tracks\/[0-9a-f-]+"\s*>(?:(?!<\/a>)[\s\S])*?data-entity="track"(?:(?!<\/a>)[\s\S])*?Song/,
     );
     expect(reader).toMatch(/href="https:\/\/play[^"]*release=[^"]*"\s+data-try/);
     expect(reader).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));

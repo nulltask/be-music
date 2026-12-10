@@ -19,17 +19,40 @@ export function compactList(
   </ol>`;
 }
 
+/**
+ * Interactive elements in a linked row sit above the row's link, so a button, a form or another link keeps its own
+ * action while the rest of the row opens the detail.
+ */
+const ABOVE_ROW_LINK =
+  '[&_:is(a,button,input,select,textarea,label,summary):not([data-row-link])]:relative [&_:is(a,button,input,select,textarea,label,summary):not([data-row-link])]:z-10';
+
+/**
+ * One row. With `href`, the whole row opens that detail: the title becomes a link stretched over the row, and the
+ * row's other controls stay above it (a link inside a link is not valid HTML).
+ */
 export function compactRow(input: {
   title: RowContent;
+  /** The row's detail page. */
+  href?: string;
   titleHint?: string;
   details?: readonly RowContent[];
   end?: RowContent;
   extra?: RowContent;
 }): TemplateResult {
   const details = input.details?.filter((detail) => detail != null && detail !== '' && detail !== nothing) ?? [];
-  return html`<li class="hover:bg-muted/50 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5">
+  const title =
+    input.href === undefined
+      ? input.title
+      : html`<a class="outline-none after:absolute after:inset-0 after:content-['']" data-row-link href=${input.href}
+          >${input.title}</a
+        >`;
+  const rowClass =
+    input.href === undefined
+      ? 'hover:bg-muted/50 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5'
+      : `hover:bg-muted/50 relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 has-[[data-row-link]:focus-visible]:ring-3 has-[[data-row-link]:focus-visible]:ring-ring/50 has-[[data-row-link]:focus-visible]:ring-inset ${ABOVE_ROW_LINK}`;
+  return html`<li class=${rowClass}>
     <div class="min-w-0">
-      <div class="truncate text-sm leading-5 font-medium" title=${input.titleHint ?? nothing}>${input.title}</div>
+      <div class="truncate text-sm leading-5 font-medium" title=${input.titleHint ?? nothing}>${title}</div>
       ${
         details.length === 0
           ? nothing

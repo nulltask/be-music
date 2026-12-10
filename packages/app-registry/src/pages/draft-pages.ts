@@ -104,7 +104,8 @@ export function draftsBody(
             t.drafts,
             input.drafts.map((draft) =>
               compactRow({
-                title: entityLink('track', `/drafts/${draft.id}`, draft.title ?? t.untitled),
+                title: entityLabel('track', draft.title ?? t.untitled),
+                href: `/drafts/${draft.id}`,
                 titleHint: draft.title ?? t.untitled,
                 details: [
                   entityLabel(draft.publisher.kind, draft.publisher.displayName),
@@ -410,6 +411,9 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
             report.charts.map((chart) =>
               compactRow({
                 title: chart.title,
+                // The chart's detail is its Scoreboard page.
+                href:
+                  scoreboardOrigin === undefined ? undefined : `${scoreboardOrigin}charts/${chart.chartFingerprint}`,
                 titleHint: chart.path,
                 details: [
                   chart.subtitle,
@@ -418,16 +422,6 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
                   chart.stats === undefined ? `${t.notes} —` : `${t.notes} ${chart.stats.notes}`,
                   chart.stats === undefined ? '—' : lengthLabel(chart.stats.durationSeconds),
                 ],
-                end:
-                  scoreboardOrigin === undefined
-                    ? nothing
-                    : html`<a
-                        class="btn"
-                        data-size="sm"
-                        data-variant="ghost"
-                        href=${`${scoreboardOrigin}charts/${chart.chartFingerprint}`}
-                        >${t.openScoreboard}</a
-                      >`,
                 extra: html`<details>
                   <summary class="text-muted-foreground cursor-pointer">MD5</summary>
                   <code class="break-all">${chart.md5}</code>

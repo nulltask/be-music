@@ -20,3 +20,21 @@ test('renders compact rows as a named list and omits absent details', () => {
   expect(list.match(/>·</g)).toHaveLength(1);
   expect(list).toContain('href="/try"');
 });
+
+test('a row with a detail page opens it from anywhere on the row, and keeps its own controls', () => {
+  const row = renderHTML(
+    compactRow({
+      title: 'Song',
+      href: '/tracks/1',
+      end: html`<a href="/try">Try</a>`,
+      extra: html`<button>Remove</button>`,
+    }),
+  );
+  // One link, stretched over the row; never a link inside a link.
+  expect(row).toMatch(/<a[^>]*after:absolute after:inset-0[^>]*data-row-link[^>]*href="\/tracks\/1"/);
+  expect(row.match(/<a /g)).toHaveLength(2);
+  expect(row).toMatch(/<li class="[^"]*relative[^"]*cursor-pointer/);
+  // The row's other links and buttons sit above the stretched link.
+  expect(row).toContain(':not([data-row-link])]:z-10');
+  expect(renderHTML(compactRow({ title: 'Plain' }))).not.toContain('data-row-link');
+});
