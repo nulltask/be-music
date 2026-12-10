@@ -74,49 +74,74 @@ export function escapeHTML(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/** The Registry card: a link, and an empty root the page's script fills with the summary of `accountId`. */
-function registryCard(locale: Locale, links: { registry: string; play: string }, accountId: string | undefined) {
-  const ja = locale === 'ja';
-  return html`<section class="card" data-size="sm" aria-labelledby="registry-heading">
-    <header><h3 id="registry-heading" class="font-medium">Registry</h3></header>
-    <section class="grid gap-3">
-      <p class="text-muted-foreground text-sm">
-        ${ja ? '譜面の登録と公開、コース、難易度表。' : 'Register and publish charts, courses and difficulty tables.'}
-      </p>
-      ${
-        accountId === undefined
-          ? nothing
-          : html`<div
-              data-registry-summary
-              data-registry-origin=${links.registry}
-              data-play-origin=${links.play}
-              data-account-id=${accountId}
-            ></div>`
-      }
-      <a class="font-medium" href=${links.registry}
-        >${ja ? 'Registry を開く' : 'Open the Registry'} <span aria-hidden="true">→</span></a
+/**
+ * One service's card. The whole card opens the service: its link stretches over the card (`data-card-link`), and a
+ * summary sits above that link so its own links stay clickable. A link inside a link is not valid HTML.
+ */
+function serviceCard(input: {
+  id: string;
+  href: string;
+  title: string;
+  description: string;
+  open: string;
+  summary?: unknown;
+}) {
+  return html`<section
+    class="card relative hover:bg-accent has-[[data-card-link]:focus-visible]:ring-3 has-[[data-card-link]:focus-visible]:ring-ring/50"
+    data-size="sm"
+    aria-labelledby=${`${input.id}-heading`}
+  >
+    <header><h3 id=${`${input.id}-heading`} class="font-medium">${input.title}</h3></header>
+    <section class="flex flex-1 flex-col gap-3">
+      <p class="text-muted-foreground text-sm">${input.description}</p>
+      ${input.summary === undefined ? nothing : html`<div class="relative z-10">${input.summary}</div>`}
+      <a
+        class="mt-auto font-medium no-underline outline-none after:absolute after:inset-0 after:content-['']"
+        data-card-link
+        href=${input.href}
+        >${input.open} <span aria-hidden="true">→</span></a
       >
     </section>
   </section>`;
 }
 
-/** The Scoreboard card: a link, and an empty root the page's script fills with the summary of `accountId`. */
+/** The Registry card, with an empty root the page's script fills with the summary of `accountId`. */
+function registryCard(locale: Locale, links: { registry: string; play: string }, accountId: string | undefined) {
+  const ja = locale === 'ja';
+  return serviceCard({
+    id: 'registry',
+    href: links.registry,
+    title: 'Registry',
+    description: ja
+      ? '譜面の登録と公開、コース、難易度表。'
+      : 'Register and publish charts, courses and difficulty tables.',
+    open: ja ? 'Registry を開く' : 'Open the Registry',
+    summary:
+      accountId === undefined
+        ? undefined
+        : html`<div
+            data-registry-summary
+            data-registry-origin=${links.registry}
+            data-play-origin=${links.play}
+            data-account-id=${accountId}
+          ></div>`,
+  });
+}
+
+/** The Scoreboard card, with an empty root the page's script fills with the summary of `accountId`. */
 function scoreboardCard(locale: Locale, scoreboard: string, accountId: string | undefined, open: string) {
   const ja = locale === 'ja';
-  return html`<section class="card" data-size="sm" aria-labelledby="scoreboard-heading">
-    <header><h3 id="scoreboard-heading" class="font-medium">Scoreboard</h3></header>
-    <section class="flex flex-1 flex-col gap-3">
-      <p class="text-muted-foreground text-sm">
-        ${ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.'}
-      </p>
-      ${
-        accountId === undefined
-          ? nothing
-          : html`<div data-scoreboard-summary data-scoreboard-origin=${scoreboard} data-account-id=${accountId}></div>`
-      }
-      <a class="mt-auto font-medium" href=${scoreboard}>${open} <span aria-hidden="true">→</span></a>
-    </section>
-  </section>`;
+  return serviceCard({
+    id: 'scoreboard',
+    href: scoreboard,
+    title: 'Scoreboard',
+    description: ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.',
+    open,
+    summary:
+      accountId === undefined
+        ? undefined
+        : html`<div data-scoreboard-summary data-scoreboard-origin=${scoreboard} data-account-id=${accountId}></div>`,
+  });
 }
 
 export function renderDashboard(input: {
@@ -162,18 +187,6 @@ export function renderDashboard(input: {
       : input.locale === 'ja'
         ? 'アカウント管理'
         : 'Manage account';
-  const serviceCard = (href: string, title: string, description: string, open: string) =>
-    html` <a
-      class="card hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-3 no-underline outline-none"
-      data-size="sm"
-      href=${href}
-    >
-      <header><h3 class="font-medium">${title}</h3></header>
-      <section class="flex flex-1 flex-col gap-3">
-        <p class="text-muted-foreground flex-1">${description}</p>
-        <span class="font-medium">${open} <span aria-hidden="true">→</span></span>
-      </section>
-    </a>`;
   return renderHTML(
     html`<!doctype html>
       <html lang=${input.locale}>
@@ -223,11 +236,20 @@ export function renderDashboard(input: {
               <h2 class="mb-4 text-lg font-semibold tracking-tight" id="services-heading">
                 ${input.locale === 'ja' ? 'サービス' : 'Services'}
               </h2>
-              <nav class="grid gap-4 sm:grid-cols-2" aria-label=${input.locale === 'ja' ? 'サービス' : 'Services'}>
-                ${serviceCard(links.play, 'Play', input.locale === 'ja' ? 'BMS・bmson の譜面をブラウザでプレイ。' : 'Play BMS and bmson charts in your browser.', t.play)}
+              <nav class="grid gap-4" aria-label=${input.locale === 'ja' ? 'サービス' : 'Services'}>
+                ${serviceCard({
+                  id: 'play',
+                  href: links.play,
+                  title: 'Play',
+                  description:
+                    input.locale === 'ja'
+                      ? 'BMS・bmson の譜面をブラウザでプレイ。'
+                      : 'Play BMS and bmson charts in your browser.',
+                  open: t.play,
+                })}
                 ${scoreboardCard(input.locale, links.scoreboard, input.accountId, t.scoreboard)}
+                ${registryCard(input.locale, { registry, play: links.play }, input.accountId)}
               </nav>
-              <div class="mt-4">${registryCard(input.locale, { registry, play: links.play }, input.accountId)}</div>
             </section>
           </main>
           ${footer}
