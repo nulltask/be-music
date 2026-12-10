@@ -237,6 +237,26 @@ describe('resolveBeatorajaSelectNumber', () => {
     expect(read(BEATORAJA_NUM.HISPEED)).toBeUndefined();
   });
 
+  it('uses catalog numbers and leaves missing values unset', () => {
+    const numbers = [
+      BEATORAJA_NUM.TOTALNOTES,
+      BEATORAJA_NUM.MAINBPM,
+      BEATORAJA_NUM.NOWBPM,
+      BEATORAJA_NUM.MINBPM,
+      BEATORAJA_NUM.MAXBPM,
+      BEATORAJA_NUM.SONGLENGTH_MINUTE,
+      BEATORAJA_NUM.SONGLENGTH_SECOND,
+    ];
+    const read = (catalogStats: NonNullable<typeof SONG.catalogStats>) =>
+      numbers.map((id) =>
+        resolveBeatorajaSelectNumber(id, input({ kind: 'chart', chart: { ...SONG, catalogStats } }, { chart: FACTS })),
+      );
+    expect(read({ noteCount: 0, durationMs: 98_913, bpm: { initial: 138, min: 120, max: 160 } })).toEqual([
+      0, 138, 138, 120, 160, 1, 38,
+    ]);
+    expect(read({})).toEqual(Array(7).fill(undefined));
+  });
+
   it('reads the main BPM a play shows on 92, the header BPM without one', () => {
     const read = (facts: BeatorajaSelectChartFacts, id: number): number | undefined =>
       resolveBeatorajaSelectNumber(id, input(SONG_BAR, { chart: facts }));

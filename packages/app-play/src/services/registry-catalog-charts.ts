@@ -26,6 +26,10 @@ interface CatalogChartLoad {
   load: () => Promise<LoadedCatalogChart>;
 }
 
+function catalogStatsOf(summary: CatalogChart): NonNullable<LibraryChart['catalogStats']> {
+  return { noteCount: summary.noteCount?.value, durationMs: summary.durationMs, bpm: summary.bpm };
+}
+
 /** The listed charts and the sources opened by activating them. Unlisted rows and their sources leave the collection. */
 export class RegistryCatalogCharts {
   private listed = new Map<string, CatalogChartLoad>();
@@ -43,12 +47,27 @@ export class RegistryCatalogCharts {
 
   public replace(entries: readonly { issuer: string; entry: CatalogEntry }[]): boolean {
     const listed = new Map<string, CatalogChartLoad>();
+    let changed = false;
     for (const { issuer, entry } of entries) {
       for (const summary of entry.charts ?? []) {
         const id = `registry:${issuer}:${entry.releaseId}:${entry.manifestDigest}:${summary.chartId}`;
         if (listed.has(id)) continue;
         const found = this.listed.get(id);
         if (found !== undefined) {
+          const previous = found.row.catalogStats;
+          const stats = catalogStatsOf(summary);
+          if (
+            previous?.noteCount !== stats.noteCount ||
+            previous?.durationMs !== stats.durationMs ||
+            previous?.bpm?.initial !== stats.bpm?.initial ||
+            previous?.bpm?.min !== stats.bpm?.min ||
+            previous?.bpm?.max !== stats.bpm?.max
+          ) {
+            found.row.catalogStats = stats;
+            found.row.bpm = stats.bpm?.initial;
+            if (found.source === undefined) found.row.totalNotes = stats.noteCount ?? 0;
+            changed = true;
+          }
           listed.set(id, found);
           continue;
         }
@@ -59,10 +78,11 @@ export class RegistryCatalogCharts {
           load: () => this.open(row, summary, issuer, entry),
         };
         listed.set(id, load);
+        changed = true;
         this.pending.set(row, load);
       }
     }
-    const changed = this.listed.size !== listed.size || [...listed.keys()].some((id) => !this.listed.has(id));
+    changed ||= this.listed.size !== listed.size;
     this.listed = listed;
     return changed;
   }
@@ -128,6 +148,7 @@ export class RegistryCatalogCharts {
       playLevel: summary.level,
       bpm: summary.bpm?.initial,
       totalNotes: summary.noteCount?.value ?? 0,
+      catalogStats: catalogStatsOf(summary),
       chart,
     };
     const variant = summary.mode.startsWith('9-') ? '9' : summary.mode;
