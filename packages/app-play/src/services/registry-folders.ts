@@ -19,6 +19,9 @@ export const REGISTRY_FOLDER_LABELS = {
 export interface RegistryRoute {
   group: 'artist' | 'compilation';
   name: string;
+  scope?: string;
+  paths?: readonly string[];
+  position?: number;
 }
 
 /** The catalog a route comes from: a followed target, or an external catalog of the same shape. */
@@ -56,16 +59,26 @@ function routeFolders(
   routes: ReadonlyMap<string, readonly RegistryRoute[]>,
   group: RegistryRoute['group'],
 ): LibraryFolder[] {
-  const byName = new Map<string, LibraryChart[]>();
+  const byName = new Map<string, Map<LibraryChart, number>>();
   for (const chart of charts) {
     const release = releaseFolderOf(chart);
     if (release === undefined) continue;
-    const names = new Set((routes.get(release) ?? []).filter((route) => route.group === group).map(({ name }) => name));
-    for (const name of names) byName.set(name, [...(byName.get(name) ?? []), chart]);
+    for (const route of routes.get(release) ?? []) {
+      if (route.group !== group || (route.scope !== undefined && !chart.id.startsWith(`registry:${route.scope}:`))) {
+        continue;
+      }
+      if (route.paths !== undefined && !route.paths.some((path) => chart.chartPath.endsWith(`/${path}`))) continue;
+      const listed = byName.get(route.name) ?? new Map();
+      if (!listed.has(chart)) listed.set(chart, route.position ?? 0);
+      byName.set(route.name, listed);
+    }
   }
   return [...byName.entries()]
     .sort(([left], [right]) => JAPANESE_COLLATOR.compare(left, right))
-    .map(([label, entries]) => ({ label, charts: entries }));
+    .map(([label, entries]) => ({
+      label,
+      charts: [...entries].sort(([, a], [, b]) => a - b).map(([chart]) => chart),
+    }));
 }
 
 /** What the Registry folder is built from. */

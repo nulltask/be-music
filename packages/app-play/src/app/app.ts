@@ -521,7 +521,9 @@ export class PlayApp {
       rememberHiSpeed: (value, source) => this.playRoute.rememberHiSpeed(value, source),
       showDecide: (chartEntry, overrides) => this.decideRoute.showDecide(chartEntry, overrides),
       preloadOnLaunch: (chartEntry, overrides) => this.decideRoute.preloadOnLaunch(chartEntry, overrides),
-      pickPracticeBars: (chartEntry) => {
+      pickPracticeBars: async (chartEntry) => {
+        if (this.library.needsRegistryChart(chartEntry) && !(await this.library.loadRegistryChart(chartEntry)))
+          return false;
         this.practiceBarsDialog ??= new PracticeBarsDialog({
           audio: this.audio,
           memory: this.practiceBars,

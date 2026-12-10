@@ -1,4 +1,5 @@
 import {
+  MANIFEST_SCHEMA_VERSION,
   validateBMSPackageManifest,
   type AssetMapping,
   type BlobDescriptor,
@@ -10,9 +11,6 @@ import {
   type SourceFile,
 } from '@be-music/registry-schema';
 import type { ScanReport } from '../scan/analyze.ts';
-
-/** The manifest version the Registry writes. */
-export const MANIFEST_SCHEMA_VERSION = '0.0.0';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
@@ -191,11 +189,27 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     throw new ManifestProblem('Allow playing in the browser: a release without it can be played nowhere.');
   }
   const byPath = new Map(report.files.map((file) => [file.path, file]));
+  const plans = input.profiles ?? [defaultProfilePlan(rights)];
+  const media = (path: string | undefined, type: 'audio' | 'image'): BlobDescriptor | undefined => {
+    if (path === undefined) return undefined;
+    const source = byPath.get(path);
+    if (source === undefined) return undefined;
+    const plan = plans.find((plan) => type === 'image' || !plan.capabilities?.includes('audio-opus'));
+    if (plan === undefined) return undefined;
+    const file = plan.converted?.get(source.sha256) ?? {
+      sha256: source.sha256,
+      size: source.size,
+      mediaType: mediaTypeOf(path),
+    };
+    return file.mediaType.startsWith(`${type}/`) ? { ...file, url: blobURL(file.sha256) } : undefined;
+  };
   const charts: Chart[] = [];
   const excludedCharts: PreparedManifest['excludedCharts'] = [];
   for (const chart of report.charts) {
     const chartId = input.chartIds.get(chart.path);
     if (chartId === undefined) continue;
+    const preview = chart.resolutionComplete ? media(chart.previewPath, 'audio') : undefined;
+    const banner = chart.resolutionComplete ? media(chart.bannerPath, 'image') : undefined;
     charts.push({
       chartId,
       format: chart.format,
@@ -208,10 +222,35 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       title: chart.title,
       ...(chart.subtitle === undefined ? {} : { subtitle: chart.subtitle }),
       ...(chart.artist === undefined ? {} : { artist: chart.artist }),
+      ...(chart.difficulty === undefined ? {} : { difficulty: chart.difficulty }),
+      ...(chart.level === undefined ? {} : { level: chart.level }),
+      ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
+        ? {
+            bpm: {
+              initial: Math.abs(chart.bpm),
+              min: chart.stats !== undefined && chart.stats.bpmMin > 0 ? chart.stats.bpmMin : Math.abs(chart.bpm),
+              max: chart.stats !== undefined && chart.stats.bpmMax > 0 ? chart.stats.bpmMax : Math.abs(chart.bpm),
+            },
+          }
+        : {}),
+      ...(chart.stats === undefined
+        ? {}
+        : {
+            durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
+            noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+          }),
       features: chart.features,
       requiredCapabilities: chart.requiredCapabilities,
       assetRefs: chart.assetRefs,
       resolutionComplete: chart.resolutionComplete,
+      ...(preview === undefined && banner === undefined
+        ? {}
+        : {
+            presentation: {
+              ...(preview === undefined ? {} : { preview }),
+              ...(banner === undefined ? {} : { banner }),
+            },
+          }),
     });
     if (!chart.resolutionComplete) excludedCharts.push({ path: chart.path, reason: 'unresolved-assets' });
   }
@@ -251,6 +290,26 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       kind: plan.kind,
       chartIds: delivered.map((chart) => chart.chartId),
       requiredCapabilities: [...new Set([...chartCapabilities, ...(plan.capabilities ?? [])])].sort(),
+      chartCapabilities: Object.fromEntries(
+        delivered.map((chart) => {
+          const required = new Set(plan.capabilities);
+          // Opus is declared for this chart only when one of its files used the Opus plan's conversion.
+          if (
+            !chart.assetRefs.some((path) => {
+              const file = plan.converted?.get(byPath.get(path)!.sha256);
+              return file?.mediaType === 'audio/ogg';
+            })
+          )
+            required.delete('audio-opus');
+          for (const path of chart.assetRefs) {
+            const source = byPath.get(path)!;
+            const mediaType = plan.converted?.get(source.sha256)?.mediaType ?? mediaTypeOf(path);
+            if (mediaType === 'video/webm') required.add('video-webm');
+            if (mediaType === 'video/mp4') required.add('video-mp4');
+          }
+          return [chart.chartId, [...required].sort()];
+        }),
+      ),
       assets: assetPaths.map(asset),
       ...(bundles.length === 0
         ? {}
@@ -263,7 +322,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       ...(plan.conversion === undefined ? {} : { conversion: plan.conversion }),
     };
   };
-  const profiles = (input.profiles ?? [defaultProfilePlan(rights)]).map(profileOf);
+  const profiles = plans.map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
   const bemuse =
     input.bemuse === undefined || input.bemuse.chartIds.length === 0

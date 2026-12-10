@@ -6,6 +6,7 @@ import {
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
@@ -132,12 +133,6 @@ async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV0, b
   }
 }
 
-/** What a chart revision records beside its hashes, for search results and resolution. */
-function chartMetadata(chart: BMSPackageManifestV0['charts'][number]) {
-  const { title, subtitle, artist, mode, difficulty, level, bpm, durationMs } = chart;
-  return { title, subtitle, artist, mode, difficulty, level, bpm, durationMs };
-}
-
 /**
  * Publishes a READY draft as a new Release (docs/registry-spec.md section 8). The manifest and every object it names
  * are checked in R2 first; then one D1 batch inserts the Release only if the draft is still READY at the generation
@@ -221,6 +216,7 @@ export async function publishDraft(
     format: chart.format,
     metadata: JSON.stringify(chartMetadata(chart)),
   }));
+  const catalogCharts = catalogChartsOf(manifest);
   const blobRows = releaseBlobsOf(manifest).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
@@ -252,8 +248,8 @@ export async function publishDraft(
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11 where ${draftReady}
+         state, visibility, rights_json, published_at, catalog_charts_json)
+       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13 where ${draftReady}
          and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
     ).bind(
       draftId,
@@ -268,6 +264,7 @@ export async function publishDraft(
       JSON.stringify(manifest.rights),
       now,
       publisher.id,
+      JSON.stringify(catalogCharts),
     ),
     DB.prepare(
       `insert or ignore into charts (id, track_id, owner_publisher_id, logical_label)

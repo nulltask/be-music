@@ -251,6 +251,7 @@ describe('Compilations', () => {
     expect((await publishEdition('bcomp-ann', compilation.id, 2)).status).toBe(201);
     const native = await json(await registry.request(`/v0/catalogs/compilation/${compilation.id}`));
     expect(native.entries[0].chartIds).toEqual([chart.chartId]);
+    expect(native.entries[0].charts).toEqual([expect.objectContaining({ chartId: chart.chartId })]);
     const bemuse = await json(await registry.request(`/bemuse/compilations/${compilation.id}/index.json`));
     expect(bemuse.songs).toHaveLength(1);
     expect(bemuse.songs[0].charts.map((entry: { md5: string }) => entry.md5)).toEqual([chart.md5]);

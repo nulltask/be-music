@@ -31,6 +31,29 @@ describe('validateBMSLibraryCatalog', () => {
     expect(parseBMSLibraryCatalog(JSON.stringify(sampleCatalog())).ok).toBe(true);
   });
 
+  it('checks the paths and selection of chart summaries', () => {
+    const catalog = sampleCatalog();
+    const entry = catalog.entries[0]!;
+    entry.chartIds = [entry.releaseId];
+    entry.charts = [
+      {
+        chartId: entry.trackId,
+        format: 'bms',
+        sourcePath: '../chart.bms',
+        sha256: 'b'.repeat(64),
+        md5: 'c'.repeat(32),
+        chartFingerprint: 'bmfp0:' + 'd'.repeat(64),
+        mode: '7',
+        title: 'Example',
+        requiredCapabilities: ['bms'],
+      },
+    ];
+    expect(validateBMSLibraryCatalog(catalog)).toMatchObject({
+      ok: false,
+      issues: [{ code: 'INVALID_PATH' }, { code: 'UNKNOWN_REFERENCE' }],
+    });
+  });
+
   it('refuses another major version', () => {
     expect(validateBMSLibraryCatalog({ schemaVersion: '2.0.0' }).ok).toBe(false);
     expect(validateBMSLibraryCatalog({ schemaVersion: '2.0.0' })).toMatchObject({

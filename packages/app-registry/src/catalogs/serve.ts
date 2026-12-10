@@ -55,13 +55,22 @@ async function serveNativeCatalog(c: AppContext, target: CatalogTarget): Promise
     return new Response(null, { status: 304, headers: catalogHeaders(etag) });
   }
   const snapshot = (await object.json()) as NativeSnapshot;
-  const end = offset + CATALOG_PAGE_SIZE;
-  const page = {
-    ...snapshot,
-    entries: snapshot.entries.slice(offset, end),
-    ...(end < snapshot.entries.length ? { nextCursor: `${generation}.${end}` } : {}),
-  };
-  return new Response(JSON.stringify(page), { headers: catalogHeaders(etag) });
+  // Summaries vary in size. Keep pages below the document limit used by external clients.
+  const { entries, ...info } = snapshot;
+  const encoder = new TextEncoder();
+  const pageEntries: string[] = [];
+  const metadata = JSON.stringify(info).slice(0, -1);
+  let size = encoder.encode(metadata).byteLength;
+  let end = offset;
+  while (end < entries.length && end - offset < CATALOG_PAGE_SIZE) {
+    const entry = JSON.stringify(entries[end]);
+    size += encoder.encode(entry).byteLength + 1;
+    if (pageEntries.length > 0 && size > 3 * 1024 * 1024) break;
+    pageEntries.push(entry);
+    end += 1;
+  }
+  const next = end < entries.length ? `,"nextCursor":"${generation}.${end}"` : '';
+  return new Response(`${metadata},"entries":[${pageEntries.join(',')}]${next}}`, { headers: catalogHeaders(etag) });
 }
 
 /** A Bemuse music server index (section 6.2): one document, rebuilt when what it lists changes. */

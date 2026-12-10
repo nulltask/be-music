@@ -65,6 +65,11 @@ export const blobDescriptorSchema = v.object({
   url: uriSchema,
 });
 
+const chartPresentationSchema = v.object({
+  preview: v.optional(blobDescriptorSchema),
+  banner: v.optional(blobDescriptorSchema),
+});
+
 export const sourceFileSchema = v.object({
   path: pathSchema,
   role: v.picklist(['chart', 'audio', 'image', 'video', 'readme', 'other']),
@@ -96,6 +101,7 @@ export const chartSchema = v.object({
   requiredCapabilities: capabilityListSchema,
   assetRefs: v.pipe(v.array(pathSchema), v.maxLength(REGISTRY_LIMITS.assets)),
   resolutionComplete: v.boolean(),
+  presentation: v.optional(chartPresentationSchema),
 });
 
 export const creditSchema = v.object({
@@ -133,6 +139,7 @@ export const profileSchema = v.object({
   kind: v.picklist(['original', 'optimized']),
   chartIds: chartIdListSchema,
   requiredCapabilities: capabilityListSchema,
+  chartCapabilities: v.optional(v.record(uuidSchema, capabilityListSchema)),
   assets: v.pipe(v.array(assetMappingSchema), v.maxLength(REGISTRY_LIMITS.assets)),
   bundles: v.optional(
     v.pipe(v.array(v.object({ id: slugSchema, blob: blobDescriptorSchema })), v.maxLength(REGISTRY_LIMITS.bundles)),

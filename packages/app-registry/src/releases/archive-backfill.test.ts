@@ -1,3 +1,4 @@
+import { computeManifestDigest, type BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
@@ -40,8 +41,16 @@ async function releaseWithoutArchive(as: string) {
   await env.DB.prepare(`delete from release_blobs where release_id = ? and role = 'original-archive'`)
     .bind(release.id)
     .run();
+  const row = await env.DB.prepare('select manifest_key from releases where id = ?')
+    .bind(release.id)
+    .first<{ manifest_key: string }>();
+  const manifest = await (await env.ARTIFACTS!.get(row!.manifest_key))!.json<BMSPackageManifestV0>();
+  if (manifest.distributions !== undefined) delete manifest.distributions.originalArchive;
+  const digest = computeManifestDigest(manifest);
+  await env.ARTIFACTS!.put(row!.manifest_key, JSON.stringify(manifest));
+  await env.DB.prepare('update releases set manifest_digest = ? where id = ?').bind(digest, release.id).run();
   await env.ARTIFACTS!.delete(blobKey(archive!.sha256));
-  return { releaseId: release.id, sha256: archive!.sha256 };
+  return { releaseId: release.id, sha256: archive!.sha256, digest };
 }
 
 const archiveOf = (releaseId: string) =>
@@ -65,6 +74,14 @@ describe('the original archive backfill', () => {
     await sweepOriginalArchives(env, now);
     expect((await archiveOf(first.releaseId))?.sha256).toBe(first.sha256);
     expect(await archiveOf(second.releaseId)).toBeNull();
+    const detail = await registry.request(`/v0/releases/${first.releaseId}`);
+    expect(await detail.json()).toMatchObject({
+      manifestDigest: first.digest,
+      originalArchive: { sha256: first.sha256, mediaType: 'application/zip', size: expect.any(Number) },
+    });
+    const manifest = await registry.request(`/v0/releases/${first.releaseId}/manifest`);
+    expect(manifest.headers.get('etag')).toBe(`"${first.digest}"`);
+    expect(((await manifest.json()) as BMSPackageManifestV0).distributions?.originalArchive).toBeUndefined();
     const download = await registry.request(`/releases/${first.releaseId}/files/${first.sha256}`);
     expect(download.headers.get('content-disposition')).toContain('attachment');
     expect(Object.keys(unzipSync(new Uint8Array(await download.arrayBuffer()))).sort()).toEqual([

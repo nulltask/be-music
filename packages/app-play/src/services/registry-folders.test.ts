@@ -57,6 +57,22 @@ describe('registryFolder', () => {
     expect(tables!.folders).toEqual([table]);
   });
 
+  test('uses the Compilation position and only lists charts named by its entry', () => {
+    const a = { ...one, chartPath: 'prefix/song/a.bms' };
+    const b = { ...one, id: 'sibling', chartPath: 'prefix/song/b.bms' };
+    const later = { ...two, chartPath: 'prefix/song/c.bms' };
+    const folder = registryFolder({
+      charts: [a, b, later],
+      routes: new Map([
+        [releaseFolderOf(a)!, [{ group: 'compilation', name: 'Pack', paths: ['song/b.bms'], position: 3 }]],
+        [releaseFolderOf(later)!, [{ group: 'compilation', name: 'Pack', position: 1 }]],
+      ]),
+      tables: [],
+      courses: [],
+    });
+    expect(folder?.folders?.[0]?.folders?.[0]?.charts).toEqual([later, b]);
+  });
+
   test('leaves out a release no longer followed, and is disabled while only such releases are loaded', () => {
     const folder = registryFolder({ charts: [one], routes: new Map(), tables: [], courses: [] });
     expect(folder).toEqual({ label: 'Be-Music Registry', charts: [], folders: [], disabled: true });

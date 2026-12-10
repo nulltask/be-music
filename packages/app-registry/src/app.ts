@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
 import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts';
 import type { AppEnv, RegistryDependencies } from './context.ts';
@@ -104,7 +105,9 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     await next();
   });
 
+  app.use('*', publicReadCORS);
   app.use('*', rateLimit);
+  mountPublicReadDocs(app);
 
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
   app.get('/preview/compilations/:token/catalog.json', (c) => serveCompilationPreviewCatalog(c, c.req.param('token')));

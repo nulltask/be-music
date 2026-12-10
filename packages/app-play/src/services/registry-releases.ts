@@ -81,6 +81,8 @@ export interface RegistryReleaseReadOptions {
   pageHref?: string;
   /** The capabilities to pick a profile with; by default what this browser decodes (`playerReleaseCapabilities`). */
   capabilities?: ReadonlySet<string>;
+  chartIds?: readonly string[];
+  expectedRelease?: Pick<BMSPackageManifestV0, 'issuer' | 'releaseId'> & { manifestDigest: string };
   signal?: AbortSignal;
 }
 
@@ -109,7 +111,10 @@ function pathSegment(name: string): string {
 }
 
 /** The library folder of a release: one per release, named after its track. */
-export function registryReleaseFolder(manifest: BMSPackageManifestV0): string {
+export function registryReleaseFolder(manifest: {
+  releaseId: string;
+  track: { artist: string; title: string };
+}): string {
   const name = `${manifest.track.artist} - ${manifest.track.title}`;
   return `${REGISTRY_RELEASES_FOLDER}/${pathSegment(name)} [${manifest.releaseId.slice(-8)}]`;
 }
@@ -194,7 +199,19 @@ export async function readRegistryReleaseFiles(
     throw new Error(`the release manifest is not valid: ${issues.join(', ')}`);
   }
   const { manifest, manifestDigest } = parsed;
-  const selection = selectManifestProfile(manifest, options.capabilities ?? (await playerReleaseCapabilities()));
+  const expected = options.expectedRelease;
+  if (
+    expected !== undefined &&
+    (expected.issuer !== manifest.issuer ||
+      expected.releaseId !== manifest.releaseId ||
+      expected.manifestDigest !== manifestDigest)
+  )
+    throw new Error('The manifest does not match the catalog release.');
+  const selection = selectManifestProfile(
+    manifest,
+    options.capabilities ?? (await playerReleaseCapabilities()),
+    options.chartIds?.length === 1 ? options.chartIds[0] : undefined,
+  );
   if (selection.profile === undefined) {
     const reasons = selection.unsupported.map(
       ({ profileId, missingCapabilities }) => `${profileId} needs ${missingCapabilities.join(', ')}`,
@@ -203,15 +220,36 @@ export async function readRegistryReleaseFiles(
   }
   const profile = selection.profile;
   const folder = registryReleaseFolder(manifest);
-  const resolved = resolveProfileFiles(manifest, profile, manifestURL);
+  const resolved = resolveProfileFiles(manifest, profile, manifestURL, options.chartIds);
   // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
   const downloaded = (count: number): void => remoteDownloads.add(count);
   const bundles = new BundleReader((url) => fetcher.bytes(url, undefined, downloaded));
+  const ranges = new Map<string, number>();
+  if (options.chartIds?.length === 1) {
+    for (const file of resolved) {
+      if (file.range !== undefined) ranges.set(file.url, (ranges.get(file.url) ?? 0) + 1);
+    }
+  }
+  const bundleSizes = new Map(
+    (profile.bundles ?? []).map(({ blob }) => [new URL(blob.url, manifestURL).href, blob.size]),
+  );
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
-    const bytes =
-      file.range === undefined
-        ? await fetcher.bytes(file.url, undefined, file.role === 'asset' ? downloaded : undefined)
-        : await bundles.slice(file.url, file.range.offset, file.range.length);
+    const { range, url } = file;
+    let bytes: Uint8Array;
+    if (range === undefined) {
+      bytes = await fetcher.bytes(
+        url,
+        file.role === 'chart' && signal !== undefined ? { signal } : undefined,
+        file.role === 'asset' ? downloaded : undefined,
+      );
+    } else if (ranges.get(url) === 1 && range.length * 4 <= (bundleSizes.get(url) ?? 0)) {
+      // One small slice costs one request whether we read that slice or the entire bundle.
+      const end = range.offset + range.length;
+      const body = await fetcher.bytes(url, { headers: { range: `bytes=${range.offset}-${end - 1}` } }, downloaded);
+      bytes = body.byteLength === bundleSizes.get(url) ? body.subarray(range.offset, end) : body;
+    } else {
+      bytes = await bundles.slice(url, range.offset, range.length);
+    }
     await verifyReleaseFileBytes(file, bytes);
     return bytes;
   };

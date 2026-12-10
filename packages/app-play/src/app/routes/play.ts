@@ -104,7 +104,7 @@ export interface PlayRouteDeps {
   /** The page: the shell's `playing` class. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
-  readonly library: Pick<LibraryService, 'collection'>;
+  readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The chart hashes the play's log records, and the record keys of the play in flight. */
   readonly records: Pick<
     RecordsService,
@@ -749,6 +749,16 @@ export class PlayRoute {
     // The select screen goes off the stage (kept) while the play is made. A decide splash goes before the play shows —
     // a live one would keep taking its keys and clicks — and so does a play being restarted (F5).
     if (!(await this.router.leave({ token }))) return;
+    if (this.library.needsRegistryChart(chartEntry)) {
+      const loaded = await this.library.loadRegistryChart(chartEntry);
+      if (!this.router.isCurrent(token)) return;
+      if (!loaded) {
+        this.courses.abandonRun();
+        this.selectRoute.endAutoPlaylist();
+        await this.showSelect();
+        return;
+      }
+    }
     // Refresh the recording filename base for the upcoming play — each session writes to a unique file in the user's
     // downloads folder rather than overwriting the previous one.
     this.setRecordingFilenameBase(sanitizeFilenameStem(chartEntry.title) || `gameplay-${Date.now()}`);
