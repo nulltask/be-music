@@ -2,14 +2,14 @@ import { accountIdentityTemplate } from './account-identity-template.ts';
 import { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
 import { languageMenuTemplate } from './popover-template.ts';
 import type { Locale } from './locale.ts';
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { resolveServiceHeader, type HeaderAction, type ServiceHeaderInput } from './header-model.ts';
 
-/** Header markup for clients. Only the model's fixed icon constants enter through unsafeHTML. */
-export function serviceHeaderTemplate(input: ServiceHeaderInput): TemplateResult {
+/** Header markup for clients. A caller can also provide a second row of already-rendered markup. */
+export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTML?: string): TemplateResult {
   const view = resolveServiceHeader(input);
   const { account, language } = view;
   return html`<header class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur">
@@ -44,6 +44,7 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput): TemplateResult
         ${languageMenuTemplate({ label: language.label, choices: language.choices, buttonSize: 'icon-sm' })}
       </nav>
     </div>
+    ${secondaryRowHTML === undefined ? nothing : unsafeHTML(secondaryRowHTML)}
   </header>`;
 }
 
