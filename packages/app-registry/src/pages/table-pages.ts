@@ -12,7 +12,7 @@ import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
-import { compilationText } from './compilation-text.ts';
+import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
 
@@ -26,7 +26,7 @@ const visibilityOptions = (locale: Locale, selected: string) =>
   (['public', 'unlisted'] as const).map(
     (visibility) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>
-        ${compilationText(locale).visibilities[visibility]}
+        ${packageText(locale).visibilities[visibility]}
       </option>`,
   );
 
@@ -36,7 +36,7 @@ export function tablesBody(
   input: { context: PublisherContext | undefined; tables: TableView[] },
 ): TemplateResult {
   const t = tableText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   return html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h1>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
@@ -99,7 +99,7 @@ export interface TableEditInput {
 /** Editing a difficulty table: its details, charts, publishing, revisions and taking it down (section 3.7). */
 export function tableEditBody(locale: Locale, input: TableEditInput): PageContent {
   const t = tableText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   const { table, draft } = input;
   const revision = table.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
@@ -282,7 +282,7 @@ export function tablePublicBody(
       </p>
       <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
       <p class="text-muted-foreground text-sm">${t.addLead}</p>
-      <p><a class="btn no-underline" href=${input.followURL}>${compilationText(locale).follow}</a></p>
+      <p><a class="btn no-underline" href=${input.followURL}>${packageText(locale).follow}</a></p>
     </div>
     ${levels.map((level) => {
       const charts = input.entries.filter((entry) => entry.level === level);

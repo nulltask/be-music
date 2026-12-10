@@ -2,7 +2,7 @@
 
 # Registry の文書規則を @be-music/registry-schema で共有する
 
-Be-Music Registry は 2 つの JSON 文書、BMS Package Manifest と BMS Library Catalog を公開します（[Registry 実装仕様](../registry-spec.ja.md) §3.6、§4）。これを読み書きするのは 3 つの実行環境です。Registry Worker が組み立てて配信し、scan Container が展開した内容を検査し、Player がダウンロードの前に読みます。それぞれが規則を持つと、ある環境が受け付けた manifest を別の環境が拒否しかねず、manifestDigest もシリアライザーによって変わります。
+Be-Music Registry は 2 つの JSON 文書、BMS Release Manifest と BMS Library Catalog を公開します（[Registry 実装仕様](../registry-spec.ja.md) §3.6、§4）。これを読み書きするのは 3 つの実行環境です。Registry Worker が組み立てて配信し、scan Container が展開した内容を検査し、Player がダウンロードの前に読みます。それぞれが規則を持つと、ある環境が受け付けた manifest を別の環境が拒否しかねず、manifestDigest もシリアライザーによって変わります。
 
 型、検証器、JSON Schema、RFC 8785 の正規化と manifestDigest、UUID v7 の生成器は、実行環境に依存しない 1 つのパッケージ `@be-music/registry-schema` に置きます。
 

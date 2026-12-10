@@ -4,25 +4,15 @@ import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
 import { containsPattern } from '../publishers/publishers.ts';
 import { trackSearchText } from '../releases/stamp.ts';
-import {
-  COMPILATION_SELECT,
-  compilationView,
-  isPubliclyReadable,
-  type CompilationRow,
-  type CompilationView,
-} from './compilations.ts';
+import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
 
 /**
- * Every Compilation of the Publishers the Account may author for, newest first (the author pages); only those of
+ * Every Package of the Publishers the Account may author for, newest first (the author pages); only those of
  * `publisherId` when given.
  */
-export async function listMyCompilations(
-  c: AppContext,
-  actor: Actor,
-  publisherId?: string,
-): Promise<CompilationView[]> {
+export async function listMyPackages(c: AppContext, actor: Actor, publisherId?: string): Promise<PackageView[]> {
   const rows = await c.env.DB.prepare(
-    `${COMPILATION_SELECT}
+    `${PACKAGE_SELECT}
      where p.status = 'active' and (
        exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
        or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
@@ -31,17 +21,17 @@ export async function listMyCompilations(
      order by c.updated_at desc, c.id desc limit 200`,
   )
     .bind(actor.sub, publisherId ?? null)
-    .all<CompilationRow>();
-  return rows.results.map((row) => compilationView(c, row));
+    .all<PackageRow>();
+  return rows.results.map((row) => packageView(c, row));
 }
 
-/** A Compilation by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */
-export async function loadCompilationBySlug(c: AppContext, actor: Actor | null, slug: string) {
-  const row = await c.env.DB.prepare(`${COMPILATION_SELECT} where c.slug = ?`).bind(slug).first<CompilationRow>();
+/** A Package by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */
+export async function loadPackageBySlug(c: AppContext, actor: Actor | null, slug: string) {
+  const row = await c.env.DB.prepare(`${PACKAGE_SELECT} where c.slug = ?`).bind(slug).first<PackageRow>();
   const editable =
     row !== null && actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined;
-  if (row === null || !(isPubliclyReadable(row) || editable)) throw notFound('The Compilation');
-  return { compilation: compilationView(c, row), editable };
+  if (row === null || !(isPubliclyReadable(row) || editable)) throw notFound('The Package');
+  return { package: packageView(c, row), editable };
 }
 
 /** What the author pages show of a Release: its Track, revision, Publisher and state. */
@@ -105,7 +95,7 @@ export async function ownReleaseCandidates(c: AppContext, publisherId: string): 
 }
 
 /**
- * Releases to suggest for a Compilation's entries as an author types: the current Release of the tracks anyone can
+ * Releases to suggest for a Package's entries as an author types: the current Release of the tracks anyone can
  * find whose title or artist holds `q`, newest first. Nothing for an empty search.
  */
 export async function suggestReleases(c: AppContext, q: string, limit = 8): Promise<ReleaseSummary[]> {

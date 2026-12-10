@@ -56,7 +56,7 @@ export interface EmbedArchive extends EmbedOptions {
 }
 
 /**
- * A Be-Music Registry release an embed previews (`?release=`): its BMS Package Manifest, fetched from the Registry
+ * A Be-Music Registry release an embed previews (`?release=`): its BMS Release Manifest, fetched from the Registry
  * directly, which lets any page read a public release.
  */
 export interface EmbedRelease extends EmbedOptions {
@@ -65,7 +65,7 @@ export interface EmbedRelease extends EmbedOptions {
 }
 
 /**
- * The releases of a Be-Music Registry catalog an embed previews (`?catalog=`, or `?compilation=` for a Compilation):
+ * The releases of a Be-Music Registry catalog an embed previews (`?catalog=`, or `?package=` for a Package):
  * a BMS Library Catalog, read page by page from the Registry, whose releases it lists together.
  */
 export interface EmbedCatalog extends EmbedOptions {
@@ -101,22 +101,20 @@ export function resolveEmbedReleaseURL(value: string, href: string, registry: st
 }
 
 /**
- * The catalog URL an embed reads: `?catalog=` names one (HTTPS or on the page's origin), and `?compilation=` names a
- * Compilation by its ID on `registry`. `undefined` without either, or for a value the embed cannot read.
+ * The catalog URL an embed reads: `?catalog=` names one (HTTPS or on the page's origin), and `?package=` names a
+ * Package by its ID on `registry` (`?compilation=`, its name before, still does). `undefined` without either, or for a value the embed cannot read.
  */
 export function resolveEmbedCatalogURL(params: URLSearchParams, href: string, registry: string): string | undefined {
   const catalog = params.get('catalog');
   if (catalog) return fetchableURL(catalog, href);
-  const compilation = params.get('compilation')?.trim() ?? '';
-  return RELEASE_ID.test(compilation)
-    ? new URL(`/v0/catalogs/compilation/${compilation.toLowerCase()}`, registry).href
-    : undefined;
+  const pkg = (params.get('package') ?? params.get('compilation'))?.trim() ?? '';
+  return RELEASE_ID.test(pkg) ? new URL(`/v0/catalogs/package/${pkg.toLowerCase()}`, registry).href : undefined;
 }
 
 /**
- * Reads `?track=` (or else `?release=`, or else `?catalog=` / `?compilation=`), `?mode=`, `?chart=` and the course
+ * Reads `?track=` (or else `?release=`, or else `?catalog=` / `?package=`), `?mode=`, `?chart=` and the course
  * selectors from `href`; `undefined` without any, or when the URL is not one the embed can fetch. `registry` is the
- * origin a release or Compilation ID resolves against.
+ * origin a release or Package ID resolves against.
  */
 export function parseEmbedTrack(href: string, registry = 'https://registry.be-music.app'): EmbedTrack | undefined {
   const params = new URL(href).searchParams;

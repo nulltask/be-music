@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { bmsLibraryCatalogJSONSchema, bmsPackageManifestJSONSchema } from './json-schema.ts';
+import { bmsLibraryCatalogJSONSchema, bmsReleaseManifestJSONSchema } from './json-schema.ts';
 
 const ORIGIN = 'https://registry.be-music.app';
 
-describe('bmsPackageManifestJSONSchema', () => {
-  const schema = bmsPackageManifestJSONSchema(ORIGIN) as {
+describe('bmsReleaseManifestJSONSchema', () => {
+  const schema = bmsReleaseManifestJSONSchema(ORIGIN) as {
     $schema: string;
     $id: string;
     required: string[];
@@ -13,7 +13,7 @@ describe('bmsPackageManifestJSONSchema', () => {
 
   it('is a Draft 2020-12 schema with the published $id', () => {
     expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
-    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-package/0.0.0.json`);
+    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-release/0.0.0.json`);
   });
 
   it('requires the fields the data model requires', () => {

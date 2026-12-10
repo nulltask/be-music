@@ -72,8 +72,8 @@ describe('isPrivateHost', () => {
 describe('registryRequestOf', () => {
   test('reads the target of a Registry URL from its path', () => {
     expect(registryRequestOf(`${REGISTRY}tracks/${ID}`, REGISTRY)).toEqual({ type: 'track', id: ID });
-    expect(registryRequestOf(`${REGISTRY}v0/catalogs/compilation/${ID}`, REGISTRY)).toEqual({
-      type: 'compilation',
+    expect(registryRequestOf(`${REGISTRY}v0/catalogs/package/${ID}`, REGISTRY)).toEqual({
+      type: 'package',
       id: ID,
     });
     expect(registryRequestOf(`${REGISTRY}v0/courses/${ID}`, REGISTRY)).toEqual({ type: 'course', id: ID });

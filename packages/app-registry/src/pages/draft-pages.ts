@@ -17,7 +17,7 @@ import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { formatBytes } from './format.ts';
-import { grantControl } from './compilation-pages.ts';
+import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
@@ -162,7 +162,7 @@ export function draftFormError(problem: {
         (field) => field !== '',
       );
       if (fields.length === 0) return { kind: 'other', fields: [] };
-      // The only rule across fields: an add-on author names the main package.
+      // The only rule across fields: an add-on author names the main BMS.
       if (
         fields.length === 1 &&
         fields[0] === 'sourceURL' &&
@@ -189,7 +189,7 @@ export interface DraftPageInput {
   prepared: PrepareSummary | null;
   /** The Release the draft became, once published. */
   release?: ReleaseView | null;
-  /** Whether every public Compilation may list the Release; `undefined` when the actor cannot manage that. */
+  /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
   share?: DraftShareLinks;
@@ -216,7 +216,7 @@ export function uploadControls(
   t: PageText,
   target:
     | { draftId: string }
-    | { publisherId: string; termsVersion: string; compilationId?: string; addOnTrackId?: string },
+    | { publisherId: string; termsVersion: string; packageId?: string; addOnTrackId?: string },
 ) {
   return html`<div
     class="grid gap-3"
@@ -224,7 +224,7 @@ export function uploadControls(
     data-draft-id=${'draftId' in target ? target.draftId : nothing}
     data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
     data-terms-version=${'termsVersion' in target ? target.termsVersion : nothing}
-    data-compilation-id=${'compilationId' in target && target.compilationId !== undefined ? target.compilationId : nothing}
+    data-package-id=${'packageId' in target && target.packageId !== undefined ? target.packageId : nothing}
     data-add-on-track-id=${'addOnTrackId' in target ? (target.addOnTrackId ?? nothing) : nothing}
   >
     <div data-upload-picker>
@@ -478,7 +478,7 @@ function fieldLabels(t: PageText): Record<string, string> {
     genre: t.genre,
     role: t.role,
     sourceURL: t.sourceURL,
-    publicCompilationAllowed: t.settings.compilationAllowed,
+    publicPackageAllowed: t.settings.packageAllowed,
     releaseVisibility: t.publish.visibility,
     webPlayback: t.uses.webPlayback,
   };
@@ -560,10 +560,10 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         aria-invalid=${invalid(name)}
       />
     </label>`;
-  const publicCompilationAllowed =
+  const publicPackageAllowed =
     form?.section === 'settings'
-      ? form.values.publicCompilationAllowed === 'yes'
-      : draft.config.publicCompilationAllowed === true;
+      ? form.values.publicPackageAllowed === 'yes'
+      : draft.config.publicPackageAllowed === true;
   const visibility = form?.section === 'settings' ? form.values.releaseVisibility : draft.config.releaseVisibility;
   return section(
     'settings',
@@ -651,11 +651,11 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
               <input
                 class="input"
                 type="checkbox"
-                name="publicCompilationAllowed"
+                name="publicPackageAllowed"
                 value="yes"
-                ?checked=${publicCompilationAllowed}
+                ?checked=${publicPackageAllowed}
               />
-              ${t.settings.compilationAllowed}
+              ${t.settings.packageAllowed}
             </label>
           </fieldset>
           ${
@@ -932,13 +932,13 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
   const crumbs: PageContent['crumbs'] = [
     { label: t.drafts, href: REGISTRATIONS_PATH },
-    ...(draft.compilation === null
+    ...(draft.package === null
       ? []
       : [
           {
-            label: draft.compilation.title,
-            href: `/compilations/${draft.compilation.id}/edit`,
-            kind: 'compilation' as const,
+            label: draft.package.title,
+            href: `/packages/${draft.package.id}/edit`,
+            kind: 'package' as const,
           },
         ]),
     { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
@@ -954,11 +954,11 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
           : html`<p class="text-sm" data-update-of>${t.update.draftLead}</p>`
       }
       ${
-        draft.compilation === null
+        draft.package === null
           ? nothing
-          : html`<p class="text-sm" data-compilation>
-              ${t.forCompilation}
-              <a href=${`/compilations/${draft.compilation.id}/edit`}>${draft.compilation.title}</a>
+          : html`<p class="text-sm" data-package>
+              ${t.forPackage}
+              <a href=${`/packages/${draft.package.id}/edit`}>${draft.package.title}</a>
             </p>`
       }
       ${

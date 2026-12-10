@@ -1,7 +1,7 @@
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMSBytes } from '@be-music/chart-parser/core';
 import { md5HexOfBytes } from '@be-music/player-browser/collection';
-import type { BMSPackageManifestV0, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { expect, test, vi } from 'vite-plus/test';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
@@ -37,7 +37,7 @@ test('lists chart summaries without downloading and loads only the activated cha
   const file = new File([bytes], 'a.bms');
   Object.defineProperty(file, 'webkitRelativePath', { value: `${folder}/${summary.sourcePath}` });
   const read = vi.fn(async () => ({
-    manifest: { charts: [summary] } as BMSPackageManifestV0,
+    manifest: { charts: [summary] } as BMSReleaseManifestV0,
     manifestDigest: entry.manifestDigest,
     folder,
     files: [file],
@@ -105,7 +105,7 @@ test('does not install a download from a removed catalog row that was later list
   store.replace([]);
   store.replace([{ issuer, entry }]);
   resolve({
-    manifest: { charts: [summary] } as BMSPackageManifestV0,
+    manifest: { charts: [summary] } as BMSReleaseManifestV0,
     manifestDigest: entry.manifestDigest,
     folder,
     files: [file],

@@ -1,9 +1,9 @@
 import {
   MANIFEST_SCHEMA_VERSION,
-  validateBMSPackageManifest,
+  validateBMSReleaseManifest,
   type AssetMapping,
   type BlobDescriptor,
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   type Chart,
   type FileRole,
   type Profile,
@@ -166,7 +166,7 @@ export function planBundles(
 export const bundleId = (index: number) => `bundle-${String(index + 1).padStart(4, '0')}`;
 
 export interface PreparedManifest {
-  manifest: BMSPackageManifestV0;
+  manifest: BMSReleaseManifestV0;
   /** Charts no profile delivers, and why (section 4.4). */
   excludedCharts: { path: string; reason: 'unresolved-assets' }[];
 }
@@ -369,7 +369,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
           ...(input.compactArchive === undefined ? {} : { compactArchive: input.compactArchive }),
           ...(bemuse === undefined ? {} : { bemuse }),
         };
-  const manifest: BMSPackageManifestV0 = {
+  const manifest: BMSReleaseManifestV0 = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     issuer: input.issuer,
     distributionId: input.distributionId,
@@ -391,7 +391,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     ...(distributions === undefined ? {} : { distributions }),
     ...(readme === undefined ? {} : { presentation: { readmePath: readme.path } }),
   };
-  const result = validateBMSPackageManifest(manifest);
+  const result = validateBMSReleaseManifest(manifest);
   if (!result.ok) {
     throw new ManifestProblem(
       'The prepared manifest does not validate.',

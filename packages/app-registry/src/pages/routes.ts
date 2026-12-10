@@ -30,11 +30,11 @@ import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
-import { listCompilationGrants } from '../compilations/grants.ts';
+import { listPackageGrants } from '../packages/grants.ts';
 import { browseTracks, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
-import { mountCompilationPages } from './compilation-routes.ts';
+import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { landingBody } from './landing-pages.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
@@ -162,7 +162,7 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
 
 /** The page groups that live in modules or functions of their own, mounted after the drafts' pages. */
 const PAGE_GROUPS = [
-  mountCompilationPages,
+  mountPackagePages,
   mountCoursePages,
   mountTablePages,
   mountBrowsePages,
@@ -201,9 +201,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const { publication } = JSON.parse(draft.configJSON) as StoredDraftConfig;
   // Only the Release's owners, admins and Artist manage its permissions; for anyone else the control stays hidden.
   const grants =
-    release?.state === 'published'
-      ? await listCompilationGrants(c, actor, release.id).catch(() => undefined)
-      : undefined;
+    release?.state === 'published' ? await listPackageGrants(c, actor, release.id).catch(() => undefined) : undefined;
   const share =
     release === null || release === undefined ? undefined : await releaseShareLinks(c, release, view.publisher);
   return {
@@ -227,7 +225,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     prepared,
     release,
     ...(share === undefined ? {} : { share }),
-    ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_compilations') }),
+    ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
     ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
     scoreboardOrigin: serviceOrigins(new URL(c.req.url).hostname).scoreboard,
   };
@@ -294,16 +292,16 @@ function trackFromForm(form: FormData): NonNullable<DraftConfig['track']> {
   return track;
 }
 
-function rightsFromForm(form: FormData, selected: readonly string[], mainPackageURL?: string) {
+function rightsFromForm(form: FormData, selected: readonly string[], mainBmsURL?: string) {
   const ticked = new Set(selected);
   const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
     (typeof RIGHTS_USES)[number],
     boolean
   >;
-  if (mainPackageURL !== undefined) uses.bemuseDistribution = false;
-  const sourceURL = mainPackageURL ?? text(form, 'sourceURL');
+  if (mainBmsURL !== undefined) uses.bemuseDistribution = false;
+  const sourceURL = mainBmsURL ?? text(form, 'sourceURL');
   return parse(rightsDeclarationSchema, {
-    role: mainPackageURL === undefined ? (text(form, 'role') ?? '') : 'addon-author',
+    role: mainBmsURL === undefined ? (text(form, 'role') ?? '') : 'addon-author',
     uses,
     termsVersion: text(form, 'termsVersion') ?? '',
     ...(sourceURL === undefined ? {} : { sourceURL }),
@@ -318,7 +316,7 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
     const form = await c.req.formData();
     const sent = {
       section: 'settings',
-      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'publicCompilationAllowed', 'releaseVisibility']),
+      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'publicPackageAllowed', 'releaseVisibility']),
       uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
     } as const;
     return draftSettingsForm(c, author.actor, draftId, sent, async () => {
@@ -326,14 +324,14 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
       const old = JSON.parse(draft.configJSON) as DraftConfig;
       const base = draft.addOnReleaseId === null ? null : await addOnBaseForRelease(c.env.DB, draft.addOnReleaseId);
       if (draft.addOnReleaseId !== null && (base === null || base.add_on_policy === 'closed')) {
-        throw new Problem(409, 'invalid-state', 'The main package is not accepting add-ons.');
+        throw new Problem(409, 'invalid-state', 'The main BMS is not accepting add-ons.');
       }
       const declaration = rightsFromForm(
         form,
         sent.uses,
         base === null ? undefined : `${issuerOf(c.env.PUBLIC_ORIGIN)}/tracks/${base.track_id}`,
       );
-      const compilationId = draft.compilationId;
+      const packageId = draft.packageId;
       const intent = text(form, 'intent');
       const process = intent === 'process';
       const publishAfterPrepare =
@@ -345,13 +343,13 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
         ]);
       }
       const settings: RegistrationSettings = {
-        compilationId,
+        packageId,
         publishAfterPrepare,
         config: parse(draftConfigSchema, {
           track: trackFromForm(form),
           rights: { ...old.rights, ...declaration.uses },
           releaseVisibility: text(form, 'releaseVisibility') ?? '',
-          publicCompilationAllowed: text(form, 'publicCompilationAllowed') === 'yes',
+          publicPackageAllowed: text(form, 'publicPackageAllowed') === 'yes',
         }),
         declaration,
       };

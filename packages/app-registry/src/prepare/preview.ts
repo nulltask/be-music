@@ -1,6 +1,6 @@
 import { addOnBaseForRelease, requireAddOnReviewer } from '../drafts/add-ons.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
-import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import type { Actor, AppContext } from '../context.ts';
 import { drafts } from '../db/schema.ts';
@@ -29,10 +29,10 @@ interface PreviewClaims {
 const encoder = new TextEncoder();
 
 /**
- * What a preview token opens: a draft's preparation (`registry-preview`) or a Compilation's draft
- * (`registry-compilation-preview`). Each signs with its own key, so a token of one is never valid for the other.
+ * What a preview token opens: a draft's preparation (`registry-preview`) or a Package's draft
+ * (`registry-package-preview`). Each signs with its own key, so a token of one is never valid for the other.
  */
-export type PreviewPurpose = 'registry-preview' | 'registry-compilation-preview';
+export type PreviewPurpose = 'registry-preview' | 'registry-package-preview';
 
 async function hmacKey(c: AppContext, purpose: PreviewPurpose): Promise<CryptoKey> {
   const secret = c.env.SESSION_SECRET;
@@ -139,7 +139,7 @@ async function previewLinks(
 }
 
 /** The manifest a live preview serves: its preparation must still be the draft's latest, and the draft READY. */
-async function previewManifest(c: AppContext, token: string): Promise<BMSPackageManifestV0> {
+async function previewManifest(c: AppContext, token: string): Promise<BMSReleaseManifestV0> {
   return (await livePreview(c, token)).manifest;
 }
 
@@ -147,7 +147,7 @@ async function previewManifest(c: AppContext, token: string): Promise<BMSPackage
 async function livePreview(
   c: AppContext,
   token: string,
-): Promise<{ manifest: BMSPackageManifestV0; draftId: string; generation: number; jobId: string }> {
+): Promise<{ manifest: BMSReleaseManifestV0; draftId: string; generation: number; jobId: string }> {
   const claims = await verifyPreview(c, token);
   const draft = await c.get('db').query.drafts.findFirst({ where: eq(drafts.id, claims.d) });
   const job = draft === undefined ? undefined : await latestPrepareJob(c, draft.id, draft.generation);
@@ -155,12 +155,12 @@ async function livePreview(
     throw new Problem(410, 'preview-expired', 'The draft changed since this preview; open a new one.');
   }
   if (draft.addOnReleaseId !== null && (await addOnBaseForRelease(c.env.DB, draft.addOnReleaseId)) === null) {
-    throw new Problem(410, 'preview-expired', 'The main package is no longer available.');
+    throw new Problem(410, 'preview-expired', 'The main BMS is no longer available.');
   }
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
   return {
-    manifest: (await object.json()) as BMSPackageManifestV0,
+    manifest: (await object.json()) as BMSReleaseManifestV0,
     draftId: draft.id,
     generation: draft.generation,
     jobId: job.id,

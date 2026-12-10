@@ -15,10 +15,10 @@ const BINDINGS = {
   retry: 'RETRY_LIMITER',
 } as const satisfies Record<LimitClass, keyof Env>;
 
-const SEARCHED = /^\/v0\/(?:artists|teams|compilations|courses|tables|tracks|charts\/resolve)$/;
+const SEARCHED = /^\/v0\/(?:artists|teams|packages|courses|tables|tracks|charts\/resolve)$/;
 /** The public lists of the pages, which run the same searches. */
-const SEARCHED_PAGES = /^\/(?:artists|tracks|compilations|courses|difficulty-tables)$/;
-const PUBLISHED = /^(?:\/v0)?\/(?:drafts|compilations|courses|tables)\/[^/]+\/(?:publish|editions)$/;
+const SEARCHED_PAGES = /^\/(?:artists|tracks|packages|courses|difficulty-tables)$/;
+const PUBLISHED = /^(?:\/v0)?\/(?:drafts|packages|courses|tables)\/[^/]+\/(?:publish|editions)$/;
 
 /** Which limit a request counts against, if any. */
 export function limitClassOf(method: string, path: string): LimitClass | undefined {

@@ -19,7 +19,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       rights?: TestUses;
       files?: Record<string, string>;
       distributionId?: string;
-      compilationId?: string;
+      packageId?: string;
       config?: object;
     } = {},
   ) {
@@ -32,7 +32,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       json: {
         publisherId,
         ...(options.distributionId === undefined ? {} : { distributionId: options.distributionId }),
-        ...(options.compilationId === undefined ? {} : { compilationId: options.compilationId }),
+        ...(options.packageId === undefined ? {} : { packageId: options.packageId }),
         config: { rights: options.rights ?? WEB_ONLY, ...options.config },
       },
     });

@@ -112,23 +112,30 @@ describe('parseEmbedTrack', () => {
     expect(parseEmbedTrack(`${PAGE}?release=`)).toBeUndefined();
   });
 
-  it('reads a Registry catalog from ?catalog=, or a Compilation by its ID from ?compilation=', () => {
+  it('reads a Registry catalog from ?catalog=, or a Package by its ID from ?package=', () => {
     const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
-    expect(parseEmbedTrack(`${PAGE}?compilation=${id.toUpperCase()}`, 'https://registry.preview.be-music.app')).toEqual(
-      {
-        kind: 'catalog',
-        catalogURL: `https://registry.preview.be-music.app/v0/catalogs/compilation/${id}`,
-        mode: 'preview',
-      },
-    );
-    const catalog = 'https://registry.be-music.app/preview/compilations/token/catalog.json';
-    expect(parseEmbedTrack(`${PAGE}?catalog=${encodeURIComponent(catalog)}&compilation=${id}&mode=play`)).toEqual({
+    expect(parseEmbedTrack(`${PAGE}?package=${id.toUpperCase()}`, 'https://registry.preview.be-music.app')).toEqual({
+      kind: 'catalog',
+      catalogURL: `https://registry.preview.be-music.app/v0/catalogs/package/${id}`,
+      mode: 'preview',
+    });
+    const catalog = 'https://registry.be-music.app/preview/packages/token/catalog.json';
+    expect(parseEmbedTrack(`${PAGE}?catalog=${encodeURIComponent(catalog)}&package=${id}&mode=play`)).toEqual({
       kind: 'catalog',
       catalogURL: catalog,
       mode: 'play',
     });
-    expect(parseEmbedTrack(`${PAGE}?release=${id}&compilation=${id}`)?.kind).toBe('release');
-    expect(parseEmbedTrack(`${PAGE}?compilation=not-an-id`)).toBeUndefined();
+    expect(parseEmbedTrack(`${PAGE}?release=${id}&package=${id}`)?.kind).toBe('release');
+    expect(parseEmbedTrack(`${PAGE}?package=not-an-id`)).toBeUndefined();
+  });
+
+  it('reads a Package from ?compilation=, its name before', () => {
+    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
+    expect(parseEmbedTrack(`${PAGE}?compilation=${id}`, 'https://registry.example')).toEqual({
+      kind: 'catalog',
+      catalogURL: `https://registry.example/v0/catalogs/package/${id}`,
+      mode: 'preview',
+    });
     expect(parseEmbedTrack(`${PAGE}?catalog=http://example.com/catalog.json`)).toBeUndefined();
   });
 

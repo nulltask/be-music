@@ -22,7 +22,7 @@ export {
   CATALOG_JSON_SCHEMA_PATH,
   MANIFEST_JSON_SCHEMA_PATH,
   bmsLibraryCatalogJSONSchema,
-  bmsPackageManifestJSONSchema,
+  bmsReleaseManifestJSONSchema,
   type JSONSchemaDocument,
 } from './json-schema.ts';
 export {
@@ -31,7 +31,7 @@ export {
   REQUIRED_CAPABILITIES,
   assetMappingSchema,
   blobDescriptorSchema,
-  bmsPackageManifestSchema,
+  bmsReleaseManifestSchema,
   bundleSliceSchema,
   chartSchema,
   creditSchema,
@@ -40,7 +40,7 @@ export {
   rightsSchema,
   sourceFileSchema,
   type AssetMapping,
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   type BlobDescriptor,
   type BundleSlice,
   type Chart,
@@ -56,17 +56,17 @@ export {
 export { checkManifestURL, isHTTPSOrigin, type ManifestURLProblem } from './manifest-url.ts';
 export {
   checkManifestReferences,
-  parseBMSPackageManifest,
-  validateBMSPackageManifest,
+  parseBMSReleaseManifest,
+  validateBMSReleaseManifest,
   type ManifestParseResult,
   type ManifestValidationResult,
 } from './manifest-validate.ts';
 export {
-  PACKAGE_PATH_MAX_BYTES,
-  checkPackagePath,
-  packagePathCollisionKey,
-  type PackagePathProblem,
-} from './package-path.ts';
+  DISTRIBUTION_PATH_MAX_BYTES,
+  checkDistributionPath,
+  distributionPathCollisionKey,
+  type DistributionPathProblem,
+} from './distribution-path.ts';
 export {
   resolveProfileFiles,
   selectManifestProfile,

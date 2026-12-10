@@ -1,4 +1,4 @@
-import { computeManifestDigest, type BMSPackageManifestV0 } from '@be-music/registry-schema';
+import { computeManifestDigest, type BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
@@ -44,7 +44,7 @@ async function releaseWithoutArchive(as: string) {
   const row = await env.DB.prepare('select manifest_key from releases where id = ?')
     .bind(release.id)
     .first<{ manifest_key: string }>();
-  const manifest = await (await env.ARTIFACTS!.get(row!.manifest_key))!.json<BMSPackageManifestV0>();
+  const manifest = await (await env.ARTIFACTS!.get(row!.manifest_key))!.json<BMSReleaseManifestV0>();
   if (manifest.distributions !== undefined) delete manifest.distributions.originalArchive;
   const digest = computeManifestDigest(manifest);
   await env.ARTIFACTS!.put(row!.manifest_key, JSON.stringify(manifest));
@@ -81,7 +81,7 @@ describe('the original archive backfill', () => {
     });
     const manifest = await registry.request(`/v0/releases/${first.releaseId}/manifest`);
     expect(manifest.headers.get('etag')).toBe(`"${first.digest}"`);
-    expect(((await manifest.json()) as BMSPackageManifestV0).distributions?.originalArchive).toBeUndefined();
+    expect(((await manifest.json()) as BMSReleaseManifestV0).distributions?.originalArchive).toBeUndefined();
     const download = await registry.request(`/releases/${first.releaseId}/files/${first.sha256}`);
     expect(download.headers.get('content-disposition')).toContain('attachment');
     expect(Object.keys(unzipSync(new Uint8Array(await download.arrayBuffer()))).sort()).toEqual([

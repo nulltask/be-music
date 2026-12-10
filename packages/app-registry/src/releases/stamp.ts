@@ -1,4 +1,4 @@
-import type { BMSPackageManifestV0, BlobDescriptor } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0, BlobDescriptor } from '@be-music/registry-schema';
 
 /** What publishing fixes in a prepared manifest (docs/registry-spec.md sections 4.2 and 4.6). */
 export interface ReleaseStamp {
@@ -27,7 +27,7 @@ const isDocumentRelative = (url: string) => !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(ur
  * the ID it had in the Distribution's earlier Releases, and every URL relative to the preparation rebased onto the
  * Release's own delivery path, so the manifest can be served from any URL (section 4.4).
  */
-export function stampReleaseManifest(prepared: BMSPackageManifestV0, stamp: ReleaseStamp): BMSPackageManifestV0 {
+export function stampReleaseManifest(prepared: BMSReleaseManifestV0, stamp: ReleaseStamp): BMSReleaseManifestV0 {
   const base = `${stamp.contentOrigin}${releaseContentPath(stamp.releaseId)}`;
   const url = (value: string) => (isDocumentRelative(value) ? `${base}${value}` : value);
   const blob = (descriptor: BlobDescriptor): BlobDescriptor => ({ ...descriptor, url: url(descriptor.url) });
@@ -122,7 +122,7 @@ export interface ReleaseBlob {
  * Every blob a manifest gives a URL for: the Delivery Worker serves a Release's blob only if it is listed here
  * (section 9.2). A blob with several roles is listed once per role.
  */
-export function releaseBlobsOf(manifest: BMSPackageManifestV0, ownOnly = false): ReleaseBlob[] {
+export function releaseBlobsOf(manifest: BMSReleaseManifestV0, ownOnly = false): ReleaseBlob[] {
   const blobs = new Map<string, ReleaseBlob>();
   const add = (role: string, descriptor: { sha256: string; size: number; mediaType: string; url?: string }) => {
     if (ownOnly && !descriptor.url?.replace(/^https:\/\/[^/]+/, '').startsWith(releaseContentPath(manifest.releaseId)))

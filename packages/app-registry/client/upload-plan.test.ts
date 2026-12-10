@@ -5,7 +5,7 @@ import {
   BUNDLE_FILES,
   bytesInParts,
   PACK_SHARE,
-  packagePathOf,
+  distributionPathOf,
   partRange,
   planSends,
   planUploads,
@@ -87,11 +87,11 @@ describe('planUploads', () => {
   });
 });
 
-describe('packagePathOf', () => {
+describe('distributionPathOf', () => {
   test('keeps the folder-relative path and turns backslashes into slashes', () => {
-    expect(packagePathOf('a.bms', 'song/a.bms')).toBe('song/a.bms');
-    expect(packagePathOf('a.bms', '')).toBe('a.bms');
-    expect(packagePathOf('x', 'song\\sub\\x')).toBe('song/sub/x');
+    expect(distributionPathOf('a.bms', 'song/a.bms')).toBe('song/a.bms');
+    expect(distributionPathOf('a.bms', '')).toBe('a.bms');
+    expect(distributionPathOf('x', 'song\\sub\\x')).toBe('song/sub/x');
   });
 });
 

@@ -112,7 +112,7 @@ function courseView(row: CourseRow): CourseView {
 }
 
 /**
- * The Course, if the actor may `action` it (docs/registry-spec.md sections 3.4 and 3.7, as for Compilations): every
+ * The Course, if the actor may `action` it (docs/registry-spec.md sections 3.4 and 3.7, as for Packages): every
  * member edits, owners, admins and the Artist publish and take down. 404 for a Course they cannot read, else 403.
  */
 async function courseFor(c: AppContext, actor: Actor, courseId: string, action: 'author' | 'publish') {

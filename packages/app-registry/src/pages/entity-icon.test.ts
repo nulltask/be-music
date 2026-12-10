@@ -2,7 +2,7 @@ import { renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
 import { entityIcon, entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 
-const KINDS: EntityKind[] = ['artist', 'team', 'track', 'compilation', 'course', 'table'];
+const KINDS: EntityKind[] = ['artist', 'team', 'track', 'package', 'course', 'table'];
 
 describe('entity icons', () => {
   test('each kind has its own icon and colour, hidden from screen readers', () => {

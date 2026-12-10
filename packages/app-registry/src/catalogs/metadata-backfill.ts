@@ -2,8 +2,8 @@ import {
   computeManifestDigest,
   createUUIDv7,
   UUID_V7_RANDOM_BYTES,
-  validateBMSPackageManifest,
-  type BMSPackageManifestV0,
+  validateBMSReleaseManifest,
+  type BMSReleaseManifestV0,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import type { Env } from '../env.ts';
@@ -14,7 +14,7 @@ import { releaseManifestKey } from '../releases/manifest-path.ts';
 import { chartStatsOf, MAX_CHART_BYTES, parseChartBytes } from '../scan/analyze.ts';
 import { catalogChartsOf } from './chart-summaries.ts';
 
-type Chart = BMSPackageManifestV0['charts'][number];
+type Chart = BMSReleaseManifestV0['charts'][number];
 
 const LEASE_MS = 40 * 60 * 1000;
 const randomId = (now: number) => createUUIDv7(now, crypto.getRandomValues(new Uint8Array(UUID_V7_RANDOM_BYTES)));
@@ -91,7 +91,7 @@ export async function backfillCatalogMetadata(
   if (row === null) return 'skipped';
   const object = await bucket.get(row.manifest_key);
   if (object === null) throw new Error(`The manifest of ${releaseId} is missing.`);
-  const original = await object.json<BMSPackageManifestV0>();
+  const original = await object.json<BMSReleaseManifestV0>();
   const playable = new Set(original.profiles.flatMap(({ chartIds }) => chartIds));
   const charts: Chart[] = [];
   for (const chart of original.charts) {
@@ -115,8 +115,8 @@ export async function backfillCatalogMetadata(
   return 'refreshed';
 }
 
-async function writeRegeneratedManifest(bucket: R2Bucket, manifest: BMSPackageManifestV0): Promise<string> {
-  const validation = validateBMSPackageManifest(manifest);
+async function writeRegeneratedManifest(bucket: R2Bucket, manifest: BMSReleaseManifestV0): Promise<string> {
+  const validation = validateBMSReleaseManifest(manifest);
   if (!validation.ok) {
     throw new Error(`Regenerated manifest of ${manifest.releaseId} is invalid: ${JSON.stringify(validation.issues)}`);
   }

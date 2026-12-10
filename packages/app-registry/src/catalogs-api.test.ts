@@ -1,8 +1,8 @@
 import {
   computeManifestDigest,
   validateBMSLibraryCatalog,
-  validateBMSPackageManifest,
-  type BMSPackageManifestV0,
+  validateBMSReleaseManifest,
+  type BMSReleaseManifestV0,
 } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
@@ -63,7 +63,7 @@ describe('public reading contract', () => {
       spec.paths['/v0/releases/{id}'].get.responses['200'].content['application/json'].schema.properties,
     ).toHaveProperty('originalArchive');
     expect(spec.info.version).toBe('0.0.0');
-    for (const format of ['package', 'catalog']) {
+    for (const format of ['release', 'catalog']) {
       const path = `/schemas/bms-${format}/0.0.0.json`;
       const response = await registry.request(path);
       expect(response.status).toBe(200);
@@ -78,6 +78,13 @@ describe('public reading contract', () => {
         expect(schema.properties.profiles.items.properties).toHaveProperty('chartCapabilities');
       }
     }
+  });
+
+  test('redirects the BMS Package Manifest schema URL to the BMS Release Manifest schema', async () => {
+    const response = await registry.request('/schemas/bms-package/0.0.0.json');
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe('/schemas/bms-release/0.0.0.json');
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });
 
   test('allows cross-origin conditional reads and exposes headers on 304 and errors', async () => {
@@ -144,7 +151,7 @@ describe('native catalogs', () => {
     const changed = await registry.request(`/v0/catalogs/artist/${publisherId}?cursor=${generation}.0`);
     expect(changed.status).toBe(409);
     expect((await json(changed)).code).toBe('catalog-changed');
-    expect((await registry.request(`/v0/catalogs/compilation/${publisherId}`)).status).toBe(404);
+    expect((await registry.request(`/v0/catalogs/package/${publisherId}`)).status).toBe(404);
     expect(
       (await registry.request(`/v0/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
     ).toBe(404);
@@ -192,7 +199,7 @@ describe('native catalogs', () => {
       },
     });
     const originalPath = new URL(release.manifestURL).pathname;
-    const publishedManifest = (await (await registry.request(originalPath)).json()) as BMSPackageManifestV0;
+    const publishedManifest = (await (await registry.request(originalPath)).json()) as BMSReleaseManifestV0;
     const legacy = {
       ...publishedManifest,
       charts: publishedManifest.charts.map(
@@ -237,8 +244,8 @@ describe('native catalogs', () => {
     const regeneratedPath = new URL(entry.manifestURL, release.manifestURL);
     expect(regeneratedPath.searchParams.get('metadata')).toBe(entry.manifestDigest);
     const regenerated = await registry.request(regeneratedPath.pathname + regeneratedPath.search);
-    const newManifest = (await regenerated.json()) as BMSPackageManifestV0;
-    expect(validateBMSPackageManifest(newManifest).ok).toBe(true);
+    const newManifest = (await regenerated.json()) as BMSReleaseManifestV0;
+    expect(validateBMSReleaseManifest(newManifest).ok).toBe(true);
     expect(newManifest).toEqual(publishedManifest);
     expect(regenerated.headers.get('x-manifest-digest')).toBe(computeManifestDigest(newManifest));
     expect(await json(await registry.request(`/v0/releases/${release.id}`))).toMatchObject({
@@ -489,6 +496,9 @@ describe('garbage collection', () => {
     const target = { kind: 'artist' as const, id: publisherId };
     const current = (await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).revision as number;
     await env.ARTIFACTS!.put(catalogSnapshotKey(target, current - 1 || 1000), '{}');
+    // A Package's snapshot from when Packages were Compilations: no catalog generation names its kind now.
+    const legacy = `catalogs/compilation/${'2'.repeat(8)}-2222-7222-8222-${'2'.repeat(12)}/1.json`;
+    await env.ARTIFACTS!.put(legacy, '{}');
     // A preparation of a draft that was prepared again since.
     const draft = await steps.readyDraft('gc-ben');
     await registry.request(`/v0/drafts/${draft.id}/prepare`, {
@@ -506,6 +516,7 @@ describe('garbage collection', () => {
     expect(await env.ARTIFACTS!.head(orphan)).toBeNull();
     expect(await env.ARTIFACTS!.head(`releases/${release.id}/manifest.json`)).not.toBeNull();
     expect(await env.ARTIFACTS!.head(catalogSnapshotKey(target, current))).not.toBeNull();
+    expect(await env.ARTIFACTS!.head(legacy)).toBeNull();
     const left = await env.ARTIFACTS!.list({ prefix: `drafts/${draft.id}/prepared/` });
     expect(new Set(left.objects.map((object) => object.key.split('/')[4])).size).toBe(1);
     // The published Release's Bemuse export is served, so it stays.

@@ -66,7 +66,7 @@ export const TERMS_PATH = '/terms';
 export const SECTIONS = [
   ['artists', '/artists'],
   ['tracks', '/tracks'],
-  ['compilations', '/compilations'],
+  ['packages', '/packages'],
   ['courses', '/courses'],
   ['tables', '/difficulty-tables'],
 ] as const;
@@ -77,7 +77,7 @@ export type Section = (typeof SECTIONS)[number][0];
 const SECTION_KINDS: Record<Section, EntityKind> = {
   artists: 'artist',
   tracks: 'track',
-  compilations: 'compilation',
+  packages: 'package',
   courses: 'course',
   tables: 'table',
 };
@@ -85,7 +85,7 @@ const SECTION_KINDS: Record<Section, EntityKind> = {
 /** The sections of the author pages' navigation, in order: what an Account registers, then its settings. */
 export const AUTHOR_SECTIONS = [
   ['tracks', REGISTRATIONS_PATH],
-  ['compilations', `${REGISTRATIONS_PATH}/compilations`],
+  ['packages', `${REGISTRATIONS_PATH}/packages`],
   ['courses', `${REGISTRATIONS_PATH}/courses`],
   ['tables', `${REGISTRATIONS_PATH}/tables`],
   ['settings', '/settings'],
@@ -95,14 +95,14 @@ export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
 
 /**
  * The section of the author pages a path belongs to, or `undefined` for a public page. The lists live under
- * `/registrations`; a draft, the edit page of a Compilation, a Course or a table, the profile, managing a Team and
+ * `/registrations`; a draft, the edit page of a Package, a Course or a table, the profile, managing a Team and
  * an invitation are author pages at their own paths.
  */
 export function authorSectionOf(path: string): AuthorSection | undefined {
   if (path === REGISTRATIONS_PATH || path.startsWith('/drafts/')) return 'tracks';
   const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
   if (list !== undefined) return list[0];
-  const edit = /^\/(compilations|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);
+  const edit = /^\/(packages|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);
   if (edit !== null) return edit[1] as AuthorSection;
   if (/^\/teams\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'settings';
   return undefined;
