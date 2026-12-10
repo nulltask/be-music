@@ -8,7 +8,7 @@ import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
-import { entityLink } from './entity-icon.ts';
+import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
@@ -83,7 +83,8 @@ export function compilationsBody(
             browseText(locale).mine.compilations,
             input.compilations.map((compilation) =>
               compactRow({
-                title: entityLink('compilation', `/compilations/${compilation.id}/edit`, compilation.title),
+                title: entityLabel('compilation', compilation.title),
+                href: `/compilations/${compilation.id}/edit`,
                 titleHint: compilation.title,
                 details: [compilation.owner.name, t.visibilities[compilation.visibility]],
                 end: html`<span class="badge" data-variant="secondary">${t.states[compilation.state]}</span>`,
