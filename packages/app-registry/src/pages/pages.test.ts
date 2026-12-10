@@ -787,7 +787,18 @@ describe('author pages', () => {
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
       'http-equiv="refresh"',
     );
+    // With the client script the page polls itself in place; only without it does it reload itself.
+    const watched = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(watched).toContain('<noscript><meta http-equiv="refresh" content="5" /></noscript>');
+    expect(watched).toMatch(
+      new RegExp(
+        `data-poll\\s+hx-get="/drafts/${draft.id}"\\s+hx-trigger="every 5s"\\s+hx-target="#main"\\s+hx-select="#main"\\s+hx-swap="outerMorph"`,
+      ),
+    );
+    // A form that acts on the page sends itself in place too, and still posts the plain way without the script.
+    expect(watched).toMatch(/action="\/jobs\/[^"]+\/cancel"\s+hx-post="\/jobs\/[^"]+\/cancel"\s+hx-target="#main"/);
     // A running scan shows the stage it reported and how far it is.
+
     await env.DB.prepare(`update jobs set state = 'running', progress_json = ? where draft_id = ?`)
       .bind(JSON.stringify({ stage: 'read', done: 3, total: 8 }), draft.id)
       .run();
@@ -803,6 +814,7 @@ describe('author pages', () => {
     await registry.runBackground();
     const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
     expect(page).not.toContain('http-equiv="refresh"');
+    expect(page).not.toContain('data-poll');
     expect(page).toContain('Scanned');
     // Once scanned, the registration starts from the title the charts carry.
     expect(page).toContain('id="settings-dialog"');
