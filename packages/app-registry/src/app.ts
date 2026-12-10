@@ -1,3 +1,4 @@
+import { SERVICE_CSS, SERVICE_STYLESHEET_HEADERS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import { Hono } from 'hono';
 import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
@@ -97,6 +98,9 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   });
 
   app.notFound((c) => answer(c, new Problem(404, 'not-found', 'No such resource.')));
+
+  // The pages' stylesheet, before the sign-in checks: it is the same for everyone.
+  app.get(SERVICE_STYLESHEET_PATH, (c) => c.body(SERVICE_CSS, 200, SERVICE_STYLESHEET_HEADERS));
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await oidcRoutes(c.req.raw, c.env);
