@@ -96,10 +96,10 @@ describe('Course pages', () => {
     expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
     // A stage the Registry hosts links to its track and can be tried; one it does not host is only named.
     expect(publicPage).toMatch(
-      /href="\/tracks\/[0-9a-f-]+"><span[^>]*data-entity="track"[\s\S]*?<span>(<!--[^>]*-->)*Song/,
+      /href="\/tracks\/[0-9a-f-]+"\s*><span[^>]*data-entity="track"[\s\S]*?<span[^>]*>(<!--[^>]*-->)*Song/,
     );
     expect(publicPage.match(/data-try/g)).toHaveLength(1);
-    expect(publicPage).toMatch(/href="\/artists\/[^"]+"><span[^>]*data-entity="artist"/);
+    expect(publicPage).toMatch(/href="\/artists\/[^"]+"\s*><span[^>]*data-entity="artist"/);
     // The Course's ID leads to the same page.
     const byId = await registry.request(`/courses/${id}`, { redirect: 'manual' });
     expect([byId.status, byId.headers.get('location')]).toEqual([302, '/courses/page-dan']);

@@ -3,16 +3,14 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
-/** The entry point shared by the four author lists. Its POST takes the author to the new item's edit page. */
-export function createRegistrationDialog(
+/** The dialog on an author list. The browser opens it from the New button. */
+export function registrationDialog(
   locale: Locale,
-  input: { id: string; title: string; action: string; fields: TemplateResult; lead?: string },
+  input: { id: string; title: string; body: TemplateResult; submit?: TemplateResult; closeLabel: string },
 ): TemplateResult {
-  const t = pageText(locale);
-  const { id, title, action, fields, lead } = input;
-  const formId = `${id}-form`;
+  const { id, title, body, submit, closeLabel } = input;
   const headingId = `${id}-title`;
-  return html` <button
+  return html`<button
       class="btn w-fit"
       type="button"
       aria-haspopup="dialog"
@@ -20,23 +18,34 @@ export function createRegistrationDialog(
       commandfor=${id}
       data-dialog-open=${id}
     >
-      ${t.createNew}
+      ${pageText(locale).createNew}
     </button>
     <dialog class="dialog" id=${id} aria-labelledby=${headingId}>
-      <div class="max-w-md">
-        <header>
-          <h2 id=${headingId}>${title}</h2>
-          ${lead === undefined ? nothing : html`<p>${lead}</p>`}
-        </header>
-        <section>
-          <form class="grid gap-3" method="post" action=${action} id=${formId}>${fields}</form>
-        </section>
+      <div class="max-w-md overflow-y-auto">
+        <header><h2 id=${headingId}>${title}</h2></header>
+        <section>${body}</section>
         <footer>
           <form method="dialog">
-            <button class="btn" data-variant="outline">${publisherText(locale).cancel}</button>
+            <button class="btn" data-variant="outline">${closeLabel}</button>
           </form>
-          <button class="btn" type="submit" form=${formId}>${t.create}</button>
+          ${submit ?? nothing}
         </footer>
       </div>
     </dialog>`;
+}
+
+/** Submitting the creation form takes the author to the new item's edit page. */
+export function createRegistrationDialog(
+  locale: Locale,
+  input: { id: string; title: string; action: string; fields: TemplateResult },
+): TemplateResult {
+  const { id, title, action, fields } = input;
+  const formId = `${id}-form`;
+  return registrationDialog(locale, {
+    id,
+    title,
+    body: html`<form class="grid gap-3" method="post" action=${action} id=${formId}>${fields}</form>`,
+    submit: html`<button class="btn" type="submit" form=${formId}>${pageText(locale).create}</button>`,
+    closeLabel: publisherText(locale).cancel,
+  });
 }

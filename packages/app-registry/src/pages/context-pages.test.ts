@@ -27,7 +27,7 @@ const text = async (path: string, as: string, cookie?: string) =>
   (await registry.request(path, { as, ...(cookie === undefined ? {} : { headers: { cookie } }) })).text();
 
 /** The Publisher the BMS creation dialog starts its registration under. */
-const registersAs = (page: string) => sent(page, 'publisherId');
+const registersAs = (page: string) => /data-publisher-id="([0-9a-f-]+)"/.exec(page)?.[1];
 
 /** The hidden Publisher a create form on `page` sends as `name`. */
 const sent = (page: string, name: string) => new RegExp(`name="${name}" value="([0-9a-f-]+)"`).exec(page)?.[1];

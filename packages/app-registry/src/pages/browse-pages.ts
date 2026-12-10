@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { ADD_ON_POLICIES, type AddOnPolicy } from '../db/schema.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
@@ -48,7 +49,7 @@ interface ListPage extends ListState {
   heading: string;
   lead: string;
   searchLabel: string;
-  /** The table of results, or `undefined` when there are none. */
+  /** The list of results, or `undefined` when there are none. */
   results: TemplateResult | undefined;
   /** The author page where a signed-in Account registers one of these itself. */
   registerPath: string;
@@ -104,27 +105,17 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
     results:
       input.items.length === 0
         ? undefined
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.name}</th>
-                  <th></th>
-                  <th>${t.trackCount}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.items.map(
-                  (artist) =>
-                    html`<tr>
-                      <td>${publisherAnchor(artist)}</td>
-                      <td class="text-muted-foreground text-sm">@${artist.slug}</td>
-                      <td>${artist.tracks}</td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`,
+        : compactList(
+            t.artists,
+            input.items.map((artist) =>
+              compactRow({
+                title: publisherAnchor(artist),
+                titleHint: artist.name,
+                details: [`@${artist.slug}`],
+                end: html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
+              }),
+            ),
+          ),
   });
 }
 
@@ -145,31 +136,17 @@ export function tracksBody(
     results:
       input.items.length === 0
         ? undefined
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.title}</th>
-                  <th>${t.artist}</th>
-                  <th>${t.genre}</th>
-                  <th>${t.publisher}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.items.map(
-                  (track) =>
-                    html`<tr>
-                      <td>${entityLink('track', trackPath(track.publisher, track.id), track.title)}</td>
-                      <td>${track.artist}</td>
-                      <td>${track.genre ?? ''}</td>
-                      <td>${publisherAnchor(track.publisher)}</td>
-                      <td><a class="text-sm" href=${track.tryURL}>${t.try}</a></td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`,
+        : compactList(
+            t.tracks,
+            input.items.map((track) =>
+              compactRow({
+                title: entityLink('track', trackPath(track.publisher, track.id), track.title),
+                titleHint: track.title,
+                details: [track.artist, track.genre, publisherAnchor(track.publisher)],
+                end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${track.tryURL}>${t.try}</a>`,
+              }),
+            ),
+          ),
   });
 }
 
@@ -188,29 +165,19 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
     results:
       input.items.length === 0
         ? undefined
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.title}</th>
-                  <th>${t.owner}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.items.map(
-                  (compilation) =>
-                    html`<tr>
-                      <td>${entityLink('compilation', `/compilations/${compilation.slug}`, compilation.title)}</td>
-                      <td>${publisherAnchor(compilation.owner)}</td>
-                      <td class="text-muted-foreground text-sm">
-                        ${compilation.currentEdition === null ? '' : shared.edition(compilation.currentEdition.revision)}
-                      </td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`,
+        : compactList(
+            shared.compilations,
+            input.items.map((compilation) =>
+              compactRow({
+                title: entityLink('compilation', `/compilations/${compilation.slug}`, compilation.title),
+                titleHint: compilation.title,
+                details: [
+                  publisherAnchor(compilation.owner),
+                  compilation.currentEdition === null ? null : shared.edition(compilation.currentEdition.revision),
+                ],
+              }),
+            ),
+          ),
   });
 }
 
@@ -229,29 +196,22 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
     results:
       input.items.length === 0
         ? undefined
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.name}</th>
-                  <th>${t.kind}</th>
-                  <th>${t.owner}</th>
-                  <th>${t.stages}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.items.map(
-                  (course) =>
-                    html`<tr>
-                      <td>${entityLink('course', `/courses/${course.slug}`, course.name)}</td>
-                      <td>${text.kinds[course.kind]}</td>
-                      <td>${publisherAnchor(course.owner)}</td>
-                      <td>${course.currentRevision?.definition.stages.length ?? ''}</td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`,
+        : compactList(
+            text.courses,
+            input.items.map((course) =>
+              compactRow({
+                title: entityLink('course', `/courses/${course.slug}`, course.name),
+                titleHint: course.name,
+                details: [text.kinds[course.kind], publisherAnchor(course.owner)],
+                end:
+                  course.currentRevision === null
+                    ? nothing
+                    : html`<span class="text-muted-foreground"
+                        >${t.count.stages(course.currentRevision.definition.stages.length)}</span
+                      >`,
+              }),
+            ),
+          ),
   });
 }
 
@@ -270,29 +230,20 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
     results:
       input.items.length === 0
         ? undefined
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.symbol}</th>
-                  <th>${t.name}</th>
-                  <th>${t.owner}</th>
-                  <th>${t.charts}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.items.map(
-                  (table) =>
-                    html`<tr>
-                      <td>${table.symbol}</td>
-                      <td>${entityLink('table', `/difficulty-tables/${table.slug}`, table.name)}</td>
-                      <td>${publisherAnchor(table.owner)}</td>
-                      <td>${table.currentRevision?.entries ?? ''}</td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`,
+        : compactList(
+            text.tables,
+            input.items.map((table) =>
+              compactRow({
+                title: entityLink('table', `/difficulty-tables/${table.slug}`, `${table.symbol} ${table.name}`),
+                titleHint: `${table.symbol} ${table.name}`,
+                details: [publisherAnchor(table.owner)],
+                end:
+                  table.currentRevision === null
+                    ? nothing
+                    : html`<span class="text-muted-foreground">${text.charts(table.currentRevision.entries)}</span>`,
+              }),
+            ),
+          ),
   });
 }
 
@@ -387,31 +338,18 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     ${
       input.entries.length === 0
         ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
-        : html`<div class="table-container">
-            <table class="table" id="tracks">
-              <thead>
-                <tr>
-                  ${compilation ? html`<th>${t.position}</th>` : nothing}
-                  <th>${t.title}</th>
-                  <th>${t.trackArtist}</th>
-                  <th>${t.publisher}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.entries.map(
-                  (entry) =>
-                    html`<tr>
-                      ${compilation ? html`<td>${(entry.position ?? 0) + 1}</td>` : nothing}
-                      <td>${entityLink('track', entry.href, entry.title)}</td>
-                      <td>${entry.artist}</td>
-                      <td>${entry.publisherName}</td>
-                      <td><a class="text-sm" href=${entry.tryURL}>${browse.try}</a></td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            browse.tracks,
+            input.entries.map((entry) =>
+              compactRow({
+                title: entityLink('track', entry.href, entry.title),
+                titleHint: entry.title,
+                details: [compilation ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
+                end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${entry.tryURL}>${browse.try}</a>`,
+              }),
+            ),
+            { id: 'tracks' },
+          )
     }`;
   return { crumbs, body };
 }
@@ -606,37 +544,26 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
             ${t.releaseId} <code data-release-id>${release.id}</code> ·
             <a href=${`/report/${release.id}`}>${t.report}</a>
           </p>
-          <div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.chart}</th>
-                  <th>${t.mode}</th>
-                  <th>${t.level}</th>
-                  <th>${t.bpm}</th>
-                  <th>${t.file}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${release.charts.map(
-                  (chart) =>
-                    html`<tr>
-                      <td>
-                        ${chart.title ?? track.title}
-                        ${chart.subtitle === null ? nothing : html`<span class="text-muted-foreground">${chart.subtitle}</span>`}
-                      </td>
-                      <td>${chart.mode ?? ''}</td>
-                      <td>${chart.level ?? ''}</td>
-                      <td>${chart.bpm ?? ''}</td>
-                      <td class="text-xs">
-                        <code class="break-all">${chart.sourcePath}</code>
-                        <div class="text-muted-foreground"><code>${t.md5} ${chart.md5}</code></div>
-                      </td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>
+          ${compactList(
+            t.charts,
+            release.charts.map((chart) =>
+              compactRow({
+                title: chart.title ?? track.title,
+                titleHint: chart.title ?? track.title,
+                details: [
+                  chart.subtitle,
+                  chart.mode,
+                  chart.level === null ? null : `${t.level} ${chart.level}`,
+                  chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
+                ],
+                extra: html`<details>
+                  <summary class="text-muted-foreground cursor-pointer">${t.file}</summary>
+                  <div><code class="break-all">${chart.sourcePath}</code></div>
+                  <div><code class="break-all">${t.md5} ${chart.md5}</code></div>
+                </details>`,
+              }),
+            ),
+          )}
         </section>`,
     )}`;
   return { crumbs, body };
