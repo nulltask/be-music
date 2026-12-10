@@ -94,6 +94,9 @@ export function stampReleaseManifest(prepared: BMSPackageManifestV0, stamp: Rele
             ...(distributions.originalArchive === undefined
               ? {}
               : { originalArchive: blob(distributions.originalArchive) }),
+            ...(distributions.compactArchive === undefined
+              ? {}
+              : { compactArchive: blob(distributions.compactArchive) }),
             ...(distributions.bemuse === undefined
               ? {}
               : {
@@ -145,6 +148,7 @@ export function releaseBlobsOf(manifest: BMSPackageManifestV0, ownOnly = false):
   if (presentation?.artwork !== undefined) add('artwork', presentation.artwork);
   if (presentation?.banner !== undefined) add('banner', presentation.banner);
   if (distributions?.originalArchive !== undefined) add('original-archive', distributions.originalArchive);
+  if (distributions?.compactArchive !== undefined) add('compact-archive', distributions.compactArchive);
   return [...blobs.values()];
 }
 

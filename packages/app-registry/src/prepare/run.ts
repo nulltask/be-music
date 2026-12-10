@@ -17,6 +17,7 @@ import {
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
+import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
@@ -65,6 +66,7 @@ export interface PrepareSummary {
   excludedCharts: { path: string; reason: string }[];
   /** The ZIP of the original files, when they may be downloaded. */
   originalArchive?: { bytes: number };
+  compactArchive?: { bytes: number };
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
     charts: number;
@@ -515,10 +517,22 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           ...(crc32s === undefined ? {} : { crc32s }),
         })
       : undefined;
+    // The download profile's files under their new extensions, where the originals may be downloaded too.
+    const download = plans.find((plan) => plan.id === 'native-web')?.converted;
+    const compactArchive =
+      rights.originalDownload && rights.derivatives && download !== undefined && download.size > 0
+        ? await storeCompactArchive(runner, job, {
+            sourceFiles: uploaded.files,
+            converted: download,
+            blobKey,
+            progress,
+          })
+        : undefined;
     const bundled = {
       ...manifestInput,
       profiles: bundledPlans,
       ...(originalArchive === undefined ? {} : { originalArchive }),
+      ...(compactArchive === undefined ? {} : { compactArchive }),
     };
     prepared = buildManifest(bundled);
     const bemuse: BemuseExportResult | undefined =
@@ -564,6 +578,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           }),
       excludedCharts: prepared.excludedCharts,
       ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
+      ...(compactArchive === undefined ? {} : { compactArchive: { bytes: compactArchive.size } }),
       ...(bemuse === undefined
         ? {}
         : {
