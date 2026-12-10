@@ -125,14 +125,14 @@ describe('conversionArgs', () => {
       '-compression_level',
       '6',
       '-quality',
-      '100',
+      '90',
       '-f',
       'webp',
       '-y',
       '/tmp/a/out.webp',
     ]);
     expect(args.some((arg) => /^-(vf|s|pix_fmt|filter)/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-webp-1']).toBe(WEB_WEBP_RECIPE);
+    expect(CONVERSION_RECIPES['web-webp-2']).toBe(WEB_WEBP_RECIPE);
     expect(WEB_WEBP_RECIPE).toMatchObject({ outputExtension: 'webp', mediaType: 'image/webp' });
   });
 

@@ -592,7 +592,7 @@ Folder input is a file inventory with relative paths plus per-file uploads (smal
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Native keysounds | The originals when allowed. Ogg Opus (`web-opus-1`) for the browser profile, Ogg Vorbis (`bemuse-ogg-1`) for the download profile (§5.3.1)                     |
 | Bemuse keysounds | Ogg Vorbis, the download profile's conversion. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                  |
-| Images           | From a BMP without alpha, lossless WebP (`web-webp-1`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are   |
+| Images           | From a BMP without alpha, lossless WebP (`web-webp-2`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are   |
 | Video            | VP9 in WebM (`web-vp9-1`) for the browser, from the largest of a video's uploaded formats or from one no browser plays; the download keeps the upload (§5.3.2) |
 | Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                                |
 | Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                                      |
@@ -606,11 +606,11 @@ With the `derivatives` right, the prepare job converts the assets its charts use
 | Recipe         | Input                                  | Output     | Parameters                                                                    |
 | -------------- | -------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
 | `web-opus-1`   | WAV or FLAC, 50 ms or longer, ≤ 32 MiB | Ogg Opus   | libopus, 128 kbit/s VBR, no filter; FFmpeg resamples to the nearest Opus rate |
-| `web-webp-1`   | BMP of 1, 4, 8 or 24 bits per pixel    | WebP       | lossless, `-compression_level 6 -quality 100`, no scaling                     |
+| `web-webp-2`   | BMP of 1, 4, 8 or 24 bits per pixel    | WebP       | lossless, `-compression_level 6 -quality 90`, no scaling                      |
 | `bemuse-ogg-1` | WAV or FLAC, ≤ 32 MiB                  | Ogg Vorbis | libvorbis, quality 3, no filter; the sample rate stays                        |
 | `web-png-1`    | BMP of 1, 4, 8 or 24 bits per pixel    | PNG        | lossless, `-pred mixed`, no scaling                                           |
 
-The browser profile takes the first two, the download profile the last two.
+The browser profile takes the first two, the download profile the last two. `web-webp-2` replaced `web-webp-1` (`-quality 100`), whose encoder tried every way to encode: on four images of 640x480 it took 6 to 18 times as long for files at most 1.5% smaller, and the pixels are the same.
 
 - A sound that is already lossy (Ogg, MP3, AAC, …) stays as it is: converting it again only loses more.
 - A file stays as it is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. So a profile maps each path to its converted file or to the original.
