@@ -129,8 +129,20 @@ export interface ChartRowFacts {
   tags: string[];
 }
 
-export function resolveChartRowFacts(chartEntry: Pick<LibraryChart, 'chart' | 'bpm' | 'totalNotes'>): ChartRowFacts {
+export function resolveChartRowFacts(
+  chartEntry: Pick<LibraryChart, 'chart' | 'bpm' | 'totalNotes' | 'catalogStats'>,
+): ChartRowFacts {
   const stats = resolveChartStats(chartEntry);
+  const catalog = chartEntry.catalogStats;
+  if (catalog !== undefined) {
+    const { bpm, durationMs, noteCount } = catalog;
+    return {
+      notes: noteCount === undefined ? '—' : String(noteCount),
+      length: durationMs === undefined ? '—' : formatChartLength(durationMs / 1000),
+      bpm: bpm === undefined ? '—' : formatBPMRange(bpm.min, bpm.max),
+      tags: resolveChartTags({ ...stats, minBPM: bpm?.min ?? 0, maxBPM: bpm?.max ?? 0 }),
+    };
+  }
   return {
     notes: String(Math.max(0, chartEntry.totalNotes)),
     length: formatChartLength(stats.lengthSeconds),

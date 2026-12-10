@@ -207,6 +207,20 @@ describe('resolveLR2SelectState numbers', () => {
     expect(state.number(LR2_NUM.IR_RANK)).toBeUndefined();
   });
 
+  it('uses a catalog’s note count and BPM without exposing the placeholder numbers', () => {
+    const read = (catalogStats: NonNullable<ReturnType<typeof makeChart>['catalogStats']>) =>
+      resolveLR2SelectState({
+        focused: { kind: 'chart', chart: makeChart({ totalNotes: 0, bpm: 130, catalogStats }) },
+        options: DEFAULT_PLAY_OPTIONS,
+        bpmRange: { min: 130, max: 130 },
+      }).number;
+    const numbers = [LR2_NUM.TOTAL_NOTES, LR2_NUM.EXSCORE_MAX, LR2_NUM.BPM, LR2_NUM.MIN_BPM, LR2_NUM.MAX_BPM];
+    expect(numbers.map(read({ noteCount: 444, bpm: { initial: 138, min: 120, max: 160 } }))).toEqual([
+      444, 888, 138, 120, 160,
+    ]);
+    expect(numbers.map(read({}))).toEqual(Array(5).fill(undefined));
+  });
+
   it('reads a course bar’s stage levels', () => {
     const course = makeCourse({ stages: [{ title: 'a', chart: makeChart({ playLevel: 12 }) }] });
     const state = resolveLR2SelectState({ focused: { kind: 'course', course }, options: DEFAULT_PLAY_OPTIONS });
