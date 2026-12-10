@@ -166,6 +166,7 @@ describe('validateBMSPackageManifest', () => {
       m.rights.originalDownload = false;
       m.distributions = {
         originalArchive: { sha256: '1'.repeat(64), size: 1, mediaType: 'application/zip', url: 'original.zip' },
+        compactArchive: { sha256: '2'.repeat(64), size: 1, mediaType: 'application/zip', url: 'compact.zip' },
         bemuse: {
           manifestURL: 'bemuse/bemuse-song.json',
           chartIds: [CHART_ID, '018bcfe5-6800-7000-8000-0000000000ff'],
@@ -175,9 +176,26 @@ describe('validateBMSPackageManifest', () => {
     expect(codesOf(manifest)).toEqual([
       'RIGHTS_VIOLATION /profiles/0/kind',
       'RIGHTS_VIOLATION /distributions/originalArchive',
+      'RIGHTS_VIOLATION /distributions/compactArchive',
       'RIGHTS_VIOLATION /distributions/bemuse',
       'UNKNOWN_REFERENCE /distributions/bemuse/chartIds/1',
     ]);
+  });
+
+  it('offers a compact archive only where the originals may be downloaded and derivatives made', () => {
+    const compactArchive = { sha256: '2'.repeat(64), size: 1, mediaType: 'application/zip', url: 'compact.zip' };
+    const allowed = edit((m) => {
+      m.rights.originalDownload = true;
+      m.rights.derivatives = true;
+      m.distributions = { compactArchive };
+    });
+    expect(codesOf(allowed)).toEqual([]);
+    const noDerivatives = edit((m) => {
+      m.rights.originalDownload = true;
+      m.rights.derivatives = false;
+      m.distributions = { compactArchive };
+    });
+    expect(codesOf(noDerivatives)).toEqual(['RIGHTS_VIOLATION /distributions/compactArchive']);
   });
 
   it('checks presentation references', () => {

@@ -291,6 +291,18 @@ function checkDistributions(
       issue('RIGHTS_VIOLATION', '/distributions/originalArchive', 'an original archive needs originalDownload'),
     );
   }
+  if (
+    distributions?.compactArchive !== undefined &&
+    !(manifest.rights.originalDownload && manifest.rights.derivatives)
+  ) {
+    issues.push(
+      issue(
+        'RIGHTS_VIOLATION',
+        '/distributions/compactArchive',
+        'a compact archive needs originalDownload and derivatives',
+      ),
+    );
+  }
   const bemuse = distributions?.bemuse;
   if (bemuse === undefined) {
     return;

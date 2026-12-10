@@ -201,6 +201,8 @@ export const bmsPackageManifestSchema = v.object({
   distributions: v.optional(
     v.object({
       originalArchive: v.optional(blobDescriptorSchema),
+      /** The ZIP of the files the download profile (`native-web`) delivers, under the extensions of what they are. */
+      compactArchive: v.optional(blobDescriptorSchema),
       bemuse: v.optional(v.object({ manifestURL: uriSchema, chartIds: chartIdListSchema })),
       ipfs: v.optional(v.object({ cid: v.pipe(v.string(), v.minLength(1), v.maxLength(256)) })),
     }),

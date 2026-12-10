@@ -50,6 +50,7 @@ const releaseDetails = {
     held: { const: false },
     yankedAt: { type: 'null' },
     originalArchive: ref('BlobDescriptor'),
+    compactArchive: ref('BlobDescriptor'),
   },
 };
 const chartCandidate = {
