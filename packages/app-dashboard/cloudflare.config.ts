@@ -49,6 +49,9 @@ export default defineConfig(({ mode }) => {
         BLOBS: bindings.r2({ name: `accounts${suffix}` }),
         AUTH_ORIGIN: bindings.text(`https://${hosts.dashboard}`),
         PASSKEY_RP_ID: bindings.text(hosts.dashboard),
+        // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev
+        // hosts are separate sites, so they keep each host's own sign-in.
+        ...(customDomains ? { SHARED_SIGN_IN_DOMAIN: bindings.text(hosts.dashboard) } : {}),
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
         // The Registry's own audience: `API_AUDIENCE` in packages/app-registry/cloudflare.config.ts.
         REGISTRY_API_AUDIENCE: bindings.text(`https://${hosts.registry}`),

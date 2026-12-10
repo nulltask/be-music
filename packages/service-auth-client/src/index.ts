@@ -1,5 +1,12 @@
 import * as oauth from 'oauth4webapi';
 import { EncryptJWT, jwtDecrypt, jwtVerify, createRemoteJWKSet, customFetch } from 'jose';
+import {
+  isSharedSignInDomain,
+  readSharedSignIn,
+  SIGNED_OUT,
+  sharedSignInSetCookie,
+  type SharedSignIn,
+} from './shared-sign-in.ts';
 import { applySocialSignInMethod } from './social-sign-in.ts';
 
 /** One relying party. Cookies never leave PUBLIC_ORIGIN; the issuer may be on an unrelated domain. */
@@ -17,6 +24,11 @@ export interface OIDCEnv {
    * issuer's host is behind Cloudflare Access (docs/services.md section 2). Without it they use `fetch`.
    */
   ACCOUNTS?: IssuerFetcher;
+  /**
+   * The site domain whose cookie carries the sign-in state Accounts and the services share
+   * (`shared-sign-in.ts`), such as `be-music.app`. Unset, this service keeps only its own session.
+   */
+  SHARED_SIGN_IN_DOMAIN?: string;
 }
 
 /** The part of a Service Binding (`Fetcher`) the relying party uses. */
@@ -58,6 +70,10 @@ function validateEnv(env: OIDCEnv): void {
   if (new URL(env.PUBLIC_ORIGIN).origin !== env.PUBLIC_ORIGIN || env.SESSION_SECRET.length < 32) {
     throw new Error('Invalid relying-party configuration');
   }
+  const domain = env.SHARED_SIGN_IN_DOMAIN;
+  const host = new URL(env.PUBLIC_ORIGIN).hostname;
+  if (domain && (!isSharedSignInDomain(domain) || (host !== domain && !host.endsWith(`.${domain}`))))
+    throw new Error('SHARED_SIGN_IN_DOMAIN must be the domain PUBLIC_ORIGIN is on');
 }
 /** Fetch requests to the issuer's origin through `ACCOUNTS` when it is bound; anything else uses `fetch`. */
 function issuerFetch(env: Pick<OIDCEnv, 'AUTH_ISSUER' | 'ACCOUNTS'>) {
@@ -143,15 +159,42 @@ export function returnPath(value: string | null): string {
   if (target.origin !== 'https://return.invalid') return '/';
   return target.pathname + target.search + target.hash;
 }
-/** Read only the relying party's encrypted, host-only session. Invalid or expired cookies are signed out. */
+/**
+ * The pause a failed silent sign-in leaves: tied to the shared sign-in it was tried under, so a sign-in on another
+ * host is picked up at once instead of after the pause.
+ */
+function failedCheck(shared: SharedSignIn): string {
+  return shared?.state === 'signed-in' ? `checked.${shared.fingerprint}` : 'checked';
+}
+/**
+ * Whether silent sign-ins are paused. A sign-in on another host ends the pause an explicit sign-out or an attempt
+ * under an earlier sign-in set.
+ */
+function silentSignInPaused(request: Request, shared: SharedSignIn): boolean {
+  const check = cookieValue(request, SSO_CHECK_COOKIE);
+  if (!check) return false;
+  return shared?.state !== 'signed-in' || check === failedCheck(shared);
+}
+/** What the site's shared cookie says about the sign-in, if this service shares one. */
+function sharedSignIn(request: Request, env: OIDCEnv): SharedSignIn {
+  return readSharedSignIn(request.headers.get('cookie'), env.SHARED_SIGN_IN_DOMAIN);
+}
+/**
+ * Read only the relying party's encrypted, host-only session. Invalid or expired cookies are signed out, and so is a
+ * session the shared sign-in state has moved past: someone signed out on another host, or signed in again.
+ */
 export async function readSession(request: Request, env: OIDCEnv): Promise<LoginSession | null> {
   if (new URL(request.url).origin !== env.PUBLIC_ORIGIN) return null;
   const token = cookieValue(request, SESSION_COOKIE);
   if (!token) return null;
+  const shared = sharedSignIn(request, env);
+  if (shared?.state === 'signed-out') return null;
   try {
     const data = await unseal(env, token);
     if (typeof data.subject !== 'string' || typeof data.accessToken !== 'string' || typeof data.exp !== 'number')
       return null;
+    // A session made under another sign-in, or before the shared cookie existed, is replaced by a silent sign-in.
+    if (shared !== undefined && data.signIn !== shared.fingerprint) return null;
     return {
       identity: {
         issuer: env.AUTH_ISSUER,
@@ -205,6 +248,7 @@ export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Iden
 export async function handleAuth(request: Request, env: OIDCEnv): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/auth/')) {
+    const shared = sharedSignIn(request, env);
     // Only top-level browser documents can start SSO; never redirect APIs, embeds, assets or prefetches.
     if (
       url.origin !== env.PUBLIC_ORIGIN ||
@@ -215,7 +259,9 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       !request.headers.get('accept')?.includes('text/html') ||
       request.headers.has('purpose') ||
       request.headers.has('sec-purpose') ||
-      cookieValue(request, SSO_CHECK_COOKIE) ||
+      // Signed out on some host: nothing to pick up until someone signs in again.
+      shared?.state === 'signed-out' ||
+      silentSignInPaused(request, shared) ||
       (await readSession(request, env))
     )
       return null;
@@ -255,6 +301,9 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       if (name !== LEGACY_TRANSACTION_COOKIE) headers.append('set-cookie', cookie(name, '', 0));
     // Respect an explicit app sign-out until the user starts sign-in again.
     headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'signed-out', 86400));
+    // Sign out of every host: Accounts ends its session on the next request, and the services stop counting theirs.
+    if (env.SHARED_SIGN_IN_DOMAIN)
+      headers.append('set-cookie', sharedSignInSetCookie(env.SHARED_SIGN_IN_DOMAIN, SIGNED_OUT));
     // Native forms can return to a local page without requiring browser JavaScript.
     if (url.searchParams.has('returnTo')) {
       headers.set('location', returnPath(url.searchParams.get('returnTo')));
@@ -310,6 +359,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     return new Response(null, { status: 302, headers });
   }
   if (url.pathname === '/api/auth/callback' && request.method === 'GET') {
+    const shared = sharedSignIn(request, env);
     const name = transactionCookie(url.searchParams.get('state') ?? '');
     if (name !== undefined) headers.append('set-cookie', cookie(name, '', 0));
     // A sign-in started before transactions had their own cookies still finishes; its state is checked below.
@@ -344,7 +394,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
           )
         ) {
           // No Accounts session: pause silent attempts for a minute instead of trying on every page.
-          headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'checked', 60));
+          headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, failedCheck(shared), 60));
           headers.set('location', returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null));
           return new Response(null, { status: 302, headers });
         }
@@ -394,6 +444,8 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
               linkedGuests: identity.linkedGuests,
               passkeys: identity.passkeys,
               accessToken: tokens.access_token,
+              // The Accounts sign-in this session belongs to, as the shared cookie told it on the way back.
+              signIn: shared?.state === 'signed-in' ? shared.fingerprint : undefined,
             },
             lifetime,
           ),
@@ -406,7 +458,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     } catch {
       // Keep an unavailable provider or a lost transaction from sending every page through another attempt.
       if (!cookieValue(request, SSO_CHECK_COOKIE))
-        headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'checked', 60));
+        headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, failedCheck(shared), 60));
       return reply({ error: 'sign-in-failed', message: 'Sign-in could not be verified. Start again.' }, 400);
     }
   }

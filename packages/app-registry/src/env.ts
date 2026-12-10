@@ -16,6 +16,8 @@ export interface Env {
    */
   USER_CONTENT_ORIGIN?: string;
   OIDC_CLIENT_ID?: string;
+  /** The site domain of the shared sign-in state (`@be-music/service-auth-client/shared-sign-in`). */
+  SHARED_SIGN_IN_DOMAIN?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;
   /** The conversion Container's Durable Objects (`src/convert/container.ts`); without it nothing is converted. */
