@@ -56,7 +56,7 @@ export interface EmbedArchive extends EmbedOptions {
 }
 
 /**
- * A Be-Music Registry release an embed previews (`?release=`): its BMS Package Manifest, fetched from the Registry
+ * A Be-Music Registry release an embed previews (`?release=`): its BMS Release Manifest, fetched from the Registry
  * directly, which lets any page read a public release.
  */
 export interface EmbedRelease extends EmbedOptions {

@@ -10,7 +10,7 @@ import { holdRegistrationWhileUploading, insertRegistrationForm, isRegistrationF
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
-  packagePathOf,
+  distributionPathOf,
   partRange,
   planSends,
   planUploads,
@@ -35,13 +35,13 @@ const CONCURRENT_SENDS = 8;
 /**
  * Parts of one large file in flight at once. The requests share the page's connection, so this does not add
  * bandwidth; it fills the pause while the Registry stores each part in R2, which leaves the last large file of a
- * package alone on the connection otherwise.
+ * BMS alone on the connection otherwise.
  */
 const PARTS_IN_FLIGHT = 3;
 /** How long to wait after the Registry's rate limit (a minute's window) refused a request. */
 const RATE_LIMITED_WAIT_MS = 15_000;
 
-interface PackageFile {
+interface DistributionFile {
   path: string;
   file: Blob;
   /** When the file last changed: a picked file's own date, a ZIP entry's the ZIP's. */
@@ -151,10 +151,10 @@ const postJSON = (path: string, body: unknown, headers: Record<string, string> =
   });
 
 /** A file the author picked or dropped, dated so that one changed since its upload is sent again. */
-const pickedFile = (path: string, file: File): PackageFile => ({ path, file, lastModified: file.lastModified });
+const pickedFile = (path: string, file: File): DistributionFile => ({ path, file, lastModified: file.lastModified });
 
 /** Every file under a dropped folder: `readEntries` answers in batches until it returns none. */
-async function walkEntry(entry: FileSystemEntry, prefix: string, out: PackageFile[]): Promise<void> {
+async function walkEntry(entry: FileSystemEntry, prefix: string, out: DistributionFile[]): Promise<void> {
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
     out.push(pickedFile(`${prefix}${entry.name}`, file));
@@ -169,7 +169,7 @@ async function walkEntry(entry: FileSystemEntry, prefix: string, out: PackageFil
 }
 
 /** The files of a ZIP, without folders and the macOS resource forks archivers add. */
-async function unzipFile(file: File): Promise<PackageFile[]> {
+async function unzipFile(file: File): Promise<DistributionFile[]> {
   if (file.size > MAX_ZIP_BYTES) throw new Error(messages().zipTooLarge);
   const worker = new Worker('/assets/upload-zip.js');
   try {
@@ -184,7 +184,7 @@ async function unzipFile(file: File): Promise<PackageFile[]> {
     if ('error' in result) throw new Error(result.error);
     // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
     return result.files.map(([path, entry]) => ({
-      path: packagePathOf(path, path),
+      path: distributionPathOf(path, path),
       file: entry,
       lastModified: file.lastModified,
     }));
@@ -229,8 +229,8 @@ function watchRegistration(busy: () => boolean, changed: () => void) {
   return { sent: () => sent, typing: () => typing };
 }
 
-/** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
-async function packageFiles(files: readonly PackageFile[]): Promise<PackageFile[]> {
+/** The files of a BMS from a pick or a drop: a single ZIP is opened, other archives are refused. */
+async function distributionFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
   const archive = files.find((entry) => UNSUPPORTED_ARCHIVES.test(entry.path));
   if (archive !== undefined) throw new Error(messages().unsupportedArchive(archive.path));
   if (files.length === 1 && /\.zip$/i.test(files[0]!.path)) return unzipFile(files[0]!.file as File);
@@ -264,7 +264,7 @@ export function mountUpload(root: HTMLElement): void {
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
-  let picked: PackageFile[] = [];
+  let picked: DistributionFile[] = [];
   let controller: AbortController | undefined;
   const state: UploadState = { files: [], running: false, committing: false };
   let choosing = false;
@@ -380,7 +380,7 @@ export function mountUpload(root: HTMLElement): void {
     }
   }
 
-  async function sendFile(step: UploadStep, entry: PackageFile, progress: FileProgress) {
+  async function sendFile(step: UploadStep, entry: DistributionFile, progress: FileProgress) {
     if (step.kind === 'skip') {
       progress.sent = progress.size;
       progress.state = 'done';
@@ -520,7 +520,7 @@ export function mountUpload(root: HTMLElement): void {
     location.reload();
   }
 
-  async function choose(read: () => PackageFile[] | Promise<PackageFile[]>) {
+  async function choose(read: () => DistributionFile[] | Promise<DistributionFile[]>) {
     if (isBusy()) return;
     choosing = true;
     // The page's resume hint gives way to the upload's own progress and controls.
@@ -529,7 +529,7 @@ export function mountUpload(root: HTMLElement): void {
       state.notice = messages().readingFiles;
       state.error = undefined;
       renderNow();
-      picked = await packageFiles(await read());
+      picked = await distributionFiles(await read());
       state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
@@ -546,7 +546,7 @@ export function mountUpload(root: HTMLElement): void {
     const files = [...(input.files ?? [])];
     input.value = '';
     if (files.length === 0) return;
-    return choose(() => files.map((file) => pickedFile(packagePathOf(file.name, file.webkitRelativePath), file)));
+    return choose(() => files.map((file) => pickedFile(distributionPathOf(file.name, file.webkitRelativePath), file)));
   };
 
   for (const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')) {
@@ -565,7 +565,7 @@ export function mountUpload(root: HTMLElement): void {
     const files = [...(event.dataTransfer?.files ?? [])];
     void choose(async () => {
       if (entries.length === 0) return files.map((file) => pickedFile(file.name, file));
-      const out: PackageFile[] = [];
+      const out: DistributionFile[] = [];
       for (const entry of entries) await walkEntry(entry, '', out);
       return out;
     });

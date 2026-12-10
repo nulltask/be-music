@@ -1,5 +1,5 @@
 // Reading a Be-Music Registry release into the library (docs/registry-spec.md §4, §12 step 2). The release's BMS
-// Package Manifest is validated with `@be-music/registry-schema`, the player picks the profile it supports, and the
+// Release Manifest is validated with `@be-music/registry-schema`, the player picks the profile it supports, and the
 // profile's files become a dropped folder of deferred files: the charts are fetched as the release lists, the assets as
 // a play opens them. Every file's bytes are checked against the manifest's SHA-256 (and a chart's against its MD5)
 // before the player uses them, so a release never plays bytes other than the ones it published.
@@ -11,10 +11,10 @@ import {
   type BrowserDroppedFile,
 } from '@be-music/player-browser/collection';
 import {
-  parseBMSPackageManifest,
+  parseBMSReleaseManifest,
   resolveProfileFiles,
   selectManifestProfile,
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   type ResolvedReleaseFile,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -61,7 +61,7 @@ export function playerReleaseCapabilities(decode?: AudioProbeDecoder): Promise<R
 export const REGISTRY_RELEASES_FOLDER = 'Be-Music Registry';
 
 export interface RegistryReleaseFiles {
-  manifest: BMSPackageManifestV0;
+  manifest: BMSReleaseManifestV0;
   manifestDigest: string;
   /** The profile the player plays. */
   profileId: string;
@@ -82,7 +82,7 @@ export interface RegistryReleaseReadOptions {
   /** The capabilities to pick a profile with; by default what this browser decodes (`playerReleaseCapabilities`). */
   capabilities?: ReadonlySet<string>;
   chartIds?: readonly string[];
-  expectedRelease?: Pick<BMSPackageManifestV0, 'issuer' | 'releaseId'> & { manifestDigest: string };
+  expectedRelease?: Pick<BMSReleaseManifestV0, 'issuer' | 'releaseId'> & { manifestDigest: string };
   signal?: AbortSignal;
 }
 
@@ -191,7 +191,7 @@ export async function readRegistryReleaseFiles(
     // release's megabytes through the player's proxy from then on, as it does for a server without CORS headers.
     proxiedOrigins: { has: () => false, add: () => undefined },
   });
-  const parsed = parseBMSPackageManifest(
+  const parsed = parseBMSReleaseManifest(
     await fetcher.bytes(manifestURL, { cache: 'no-cache', ...(signal === undefined ? {} : { signal }) }),
   );
   if (!parsed.ok) {

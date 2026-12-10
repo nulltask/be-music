@@ -160,7 +160,7 @@ export const drafts = sqliteTable(
       .references(() => publishers.id),
     distributionId: text('distribution_id'),
     compilationId: text('compilation_id').references(() => compilations.id),
-    /** The published main package whose assets this add-on can use. */
+    /** The published main BMS whose assets this add-on can use. */
     addOnReleaseId: text('add_on_release_id'),
     addOnReviewGeneration: integer('add_on_review_generation'),
     addOnReview: text('add_on_review', { enum: ['approved', 'rejected'] }),
@@ -193,7 +193,7 @@ export const uploadSessions = sqliteTable(
       .notNull()
       .references(() => drafts.id),
     path: text('path').notNull(),
-    /** `packagePathCollisionKey(path)`: paths that differ only in case or normalization collide. */
+    /** `distributionPathCollisionKey(path)`: paths that differ only in case or normalization collide. */
     pathKey: text('path_key').notNull(),
     r2Key: text('r2_key').notNull().unique(),
     uploadId: text('upload_id').notNull(),

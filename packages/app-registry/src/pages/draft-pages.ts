@@ -162,7 +162,7 @@ export function draftFormError(problem: {
         (field) => field !== '',
       );
       if (fields.length === 0) return { kind: 'other', fields: [] };
-      // The only rule across fields: an add-on author names the main package.
+      // The only rule across fields: an add-on author names the main BMS.
       if (
         fields.length === 1 &&
         fields[0] === 'sourceURL' &&

@@ -1,4 +1,4 @@
-import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import { readIntake } from '../operations/intake.ts';
 import { buildOriginalArchive } from '../prepare/archive-run.ts';
@@ -113,7 +113,7 @@ export async function attachOriginalArchive(env: Env, releaseId: string, now: nu
   if (release !== null) {
     const object = await bucket.get(release.manifest_key);
     if (object === null) throw new Error(`The manifest of ${releaseId} is missing.`);
-    const manifest = (await object.json()) as BMSPackageManifestV0;
+    const manifest = (await object.json()) as BMSReleaseManifestV0;
     const archive = await buildOriginalArchive(bucket, blobKey, manifest.sourceFiles);
     await env.DB.batch([
       env.DB.prepare('insert or ignore into blobs (sha256, size, r2_key, created_at) values (?1, ?2, ?3, ?4)').bind(

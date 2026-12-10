@@ -1,6 +1,6 @@
 import { zipSync, unzipSync } from 'fflate';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
-import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { processOutbox } from '../catalogs/outbox.ts';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
@@ -47,7 +47,7 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
     const { pathname, search } = new URL(url, 'http://localhost');
     const response = await registry.request(pathname + search);
     expect(response.status).toBe(200);
-    return (await response.json()) as BMSPackageManifestV0;
+    return (await response.json()) as BMSReleaseManifestV0;
   };
   const mainManifest = await readManifest(mainRelease.manifestURL);
   const { trackId } = mainManifest;
@@ -110,7 +110,7 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   };
   const requested = await register('An add-on');
   const pending = await (await registry.request(`/drafts/${requested.id}`, { as: guest })).text();
-  expect(pending).toContain('Waiting for the main package’s publisher to approve this add-on.');
+  expect(pending).toContain('Waiting for the publisher of the main BMS to approve this add-on.');
   const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
   expect(await (await registry.request(trackPage, { as: main })).text()).toContain(reviewPath);
   const previewPath = `/tracks/${trackId}/add-ons/${requested.id}/try`;

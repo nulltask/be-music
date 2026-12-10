@@ -32,7 +32,7 @@ export const rightsDeclarationSchema = v.pipe(
     uses: v.strictObject(
       Object.fromEntries(RIGHTS_USES.map((use) => [use, v.boolean()])) as Record<RightsUse, v.BooleanSchema<undefined>>,
     ),
-    /** Where the main package of an add-on is distributed; required for an add-on chart author. */
+    /** Where the main BMS of an add-on is distributed; required for an add-on chart author. */
     sourceURL: v.optional(httpsURLSchema),
     /** The terms version the uploader read; it must be the current one. */
     termsVersion: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
@@ -40,7 +40,7 @@ export const rightsDeclarationSchema = v.pipe(
   v.forward(
     v.check(
       (input) => input.role !== 'addon-author' || input.sourceURL !== undefined,
-      'An add-on chart needs the URL of the main package.',
+      'An add-on chart needs the URL of the main BMS.',
     ),
     ['sourceURL'],
   ),

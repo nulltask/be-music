@@ -1,8 +1,8 @@
 import {
   computeManifestDigest,
   isHTTPSOrigin,
-  validateBMSPackageManifest,
-  type BMSPackageManifestV0,
+  validateBMSReleaseManifest,
+  type BMSReleaseManifestV0,
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -84,7 +84,7 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
 async function carriedChartIds(
   c: RegistryData,
   distributionId: string,
-  charts: BMSPackageManifestV0['charts'],
+  charts: BMSReleaseManifestV0['charts'],
 ): Promise<Map<string, string>> {
   const rows = await c.env.DB.prepare(
     `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
@@ -118,11 +118,11 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: (await object.json()) as BMSPackageManifestV0 };
+  return { job, prepared: (await object.json()) as BMSReleaseManifestV0 };
 }
 
 /** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
-async function requireArtifacts(c: RegistryData, manifest: BMSPackageManifestV0, bemusePrefix: string | null) {
+async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
   const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
   for (const [sha256, size] of sizes) {
@@ -203,7 +203,7 @@ export async function commitRelease(
     contentOrigin: contentOriginOf(c.env),
     ...(chartIds === undefined ? {} : { chartIds }),
   });
-  const validation = validateBMSPackageManifest(manifest);
+  const validation = validateBMSReleaseManifest(manifest);
   if (!validation.ok) {
     throw new Problem(
       422,
@@ -355,7 +355,7 @@ export async function commitRelease(
   return row;
 }
 
-/** The main package for an add-on whose reviewed generation and intake policy allow publication. */
+/** The main BMS for an add-on whose reviewed generation and intake policy allow publication. */
 async function publicationBase(c: RegistryData, draftId: string, baseReleaseId: string | null) {
   if (baseReleaseId === null) return null;
   const base = await addOnBaseForRelease(c.env.DB, baseReleaseId);
@@ -363,7 +363,7 @@ async function publicationBase(c: RegistryData, draftId: string, baseReleaseId: 
     .bind(draftId)
     .first();
   if (base === null || approved === null) {
-    throw new Problem(409, 'invalid-state', 'The main package has not approved this add-on.');
+    throw new Problem(409, 'invalid-state', 'The main BMS has not approved this add-on.');
   }
   return base;
 }
