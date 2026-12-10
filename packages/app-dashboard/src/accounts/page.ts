@@ -1,7 +1,6 @@
 import {
   html,
   nothing,
-  unsafeHTML,
   renderHTML,
   serviceHeaderTemplate,
   serviceFooterTemplate,
@@ -11,7 +10,7 @@ import {
 } from '@be-music/service-web-theme/server';
 import {
   configuredServiceOrigins,
-  SERVICE_CSS,
+  SERVICE_STYLESHEET_PATH,
   SERVICE_FOOTER_LINK_CLASS,
   type BuildInfo,
   type Locale,
@@ -332,7 +331,7 @@ function accountsDocument(
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <meta name="robots" content="noindex" />
           <title>Be-Music Accounts</title>
-          ${unsafeHTML(`<style>${SERVICE_CSS}</style>`)}
+          <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
         </head>
         <body class="bg-background text-foreground min-h-svh antialiased">
           ${serviceSkipLinkTemplate(locale)}

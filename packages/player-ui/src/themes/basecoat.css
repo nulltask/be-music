@@ -2,7 +2,8 @@
 @import 'tailwindcss' source(none);
 @source '../components';
 @source '../styles';
-@import 'basecoat-css';
+/* Only the Basecoat components the elements use: scripts/build-css.ts writes this file. */
+@import './basecoat-components.generated.css';
 
 /* The system faces: Basecoat names Geist, which the player does not load. */
 @theme {

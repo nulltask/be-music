@@ -346,6 +346,7 @@ export default defineConfig({
             'scripts/bench/**/*.test.ts',
             'scripts/cloudflare/**/*.test.ts',
             'scripts/course-checklist/**/*.test.ts',
+            'scripts/css/**/*.test.ts',
             'scripts/lint/**/*.test.ts',
             'scripts/release/**/*.test.ts',
           ],

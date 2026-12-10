@@ -349,7 +349,13 @@ describe('the content host', () => {
     expect(song.status).toBe(200);
     expect(song.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect((await hosted.app.request(`${base}bemuse/../manifest.json`, {}, contentEnv)).status).toBe(404);
-    expect((await hosted.app.request('https://files.example/v0/tracks', {}, contentEnv)).status).toBe(404);
+    // The content host answers a miss in one line of plain text, not a Registry page.
+    for (const url of ['https://files.example/', 'https://files.example/v0/tracks', `${base}files/${'0'.repeat(64)}`]) {
+      const missing = await hosted.app.request(url, {}, contentEnv);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+      expect(await missing.text()).toMatch(/^No such (resource|file)\.\n$/);
+    }
     expect((await hosted.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
     await bindings.dispose();
   }, 60_000);
