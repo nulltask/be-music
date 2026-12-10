@@ -15,10 +15,10 @@ import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
 import { formatBytes } from './format.ts';
 import { grantControl } from './compilation-pages.ts';
-import { REGISTRATIONS_PATH, TERMS_PATH } from './layout.ts';
+import { createRegistrationDialog } from './create-registration-dialog.ts';
+import { contextPublisherField, REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -74,7 +74,7 @@ export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): Temp
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; termsVersion: string; notice?: 'deleted' },
+  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
   const { context } = input;
@@ -86,13 +86,21 @@ export function draftsBody(
     ${
       context === undefined
         ? nothing
-        : section(
-            'new',
-            t.newDraft,
-            html`<p class="text-sm">${t.publisher} <span class="font-medium">${context.current.displayName}</span></p>
-              ${uploadControls(t, { publisherId: context.current.id, termsVersion: input.termsVersion })}
-              ${termsNote(t, t.termsNote)}`,
-          )
+        : createRegistrationDialog(locale, {
+            id: 'new-track-dialog',
+            title: t.newTrack,
+            lead: t.newTrackLead,
+            action: REGISTRATIONS_PATH,
+            fields: html`
+              ${contextPublisherField(t.publisher, 'publisherId', context)}
+              ${(['title', 'artist', 'genre'] as const).map(
+                (field) =>
+                  html`<label class="grid gap-1 text-sm">
+                    ${t[field]} <input class="input" name=${field} maxlength="256" autocomplete="off" />
+                  </label>`,
+              )}
+            `,
+          })
     }
     ${
       input.drafts.length === 0
@@ -257,7 +265,7 @@ function uploadSection(t: PageText, input: DraftPageInput) {
   return section(
     'files',
     t.upload,
-    html`${uploadControls(t, { draftId: input.draft.id })}
+    html`${uploadControls(t, { draftId: input.draft.id })} ${termsNote(t, t.termsNote)}
       <p class="text-sm">${t.uploadedFiles(completed)}</p>
       ${uploadNext(t, input)} ${fileList(t, input)}`,
   );
@@ -966,25 +974,25 @@ function progressSection(t: PageText, input: DraftPageInput) {
 }
 
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
-export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult {
+export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
   const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: t.drafts, href: REGISTRATIONS_PATH },
-        ...(draft.compilation === null
-          ? []
-          : [
-              {
-                label: draft.compilation.title,
-                href: `/compilations/${draft.compilation.id}/edit`,
-                kind: 'compilation' as const,
-              },
-            ]),
-        { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: t.drafts, href: REGISTRATIONS_PATH },
+    ...(draft.compilation === null
+      ? []
+      : [
+          {
+            label: draft.compilation.title,
+            href: `/compilations/${draft.compilation.id}/edit`,
+            kind: 'compilation' as const,
+          },
+        ]),
+    { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
@@ -1016,6 +1024,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
     ${!early && input.form === undefined ? registrationSettings(t, locale, input) : nothing}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
     ${deleteSection(t, draft)}`;
+  return { crumbs, body };
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

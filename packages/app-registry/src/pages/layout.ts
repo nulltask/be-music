@@ -18,6 +18,7 @@ import {
 } from '@be-music/service-web-theme/server';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import type { PublisherContext } from '../publishers/context.ts';
+import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, type EntityKind } from './entity-icon.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
@@ -233,8 +234,14 @@ export function contextPublisherField(label: string, name: string, context: Publ
 /** A navigation link's classes: the one for where the reader is stands out from the rest, on both rows. */
 const navLinkClass = (current: boolean) => (current ? 'font-medium' : 'text-muted-foreground');
 
+export interface PageContent {
+  crumbs: readonly Crumb[];
+  body: TemplateResult;
+}
+
 /** A Registry page in the shared service frame (header, footer, theme), rendered on the server. */
-export function renderPage(frame: PageFrame, title: string, body: TemplateResult): string {
+export function renderPage(frame: PageFrame, title: string, content: TemplateResult | PageContent): string {
+  const { body, crumbs } = 'body' in content ? content : { body: content, crumbs: [] };
   const t = pageText(frame.locale);
   const hostname = new URL(frame.requestURL).hostname;
   const origins = serviceOrigins(hostname);
@@ -263,15 +270,24 @@ export function renderPage(frame: PageFrame, title: string, body: TemplateResult
         </head>
         <body class="bg-background text-foreground min-h-svh antialiased">
           ${serviceSkipLinkTemplate(frame.locale)}
-          ${serviceHeaderTemplate({
-            locale: frame.locale,
-            title: t.service,
-            homeHref: '/',
-            playHref: origins.play,
-            accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
-            account: frame.account,
-            requestURL: frame.requestURL,
-          })}
+          ${serviceHeaderTemplate(
+            {
+              locale: frame.locale,
+              title: t.service,
+              homeHref: '/',
+              playHref: origins.play,
+              accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
+              account: frame.account,
+              requestURL: frame.requestURL,
+            },
+            crumbs.length === 0
+              ? undefined
+              : renderHTML(
+                  html`<div class="bg-muted/60 border-t">
+                    <div class="mx-auto max-w-5xl px-4 py-2">${breadcrumbs(frame.locale, crumbs)}</div>
+                  </div>`,
+                ),
+          )}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
             <div class="grid gap-3">
               <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

@@ -1,14 +1,14 @@
+import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { CompilationDraftView, CompilationView } from '../compilations/compilations.ts';
 import type { ReleaseSummary } from '../compilations/listing.ts';
 import type { CompilationDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { entityLink } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { compilationText, type CompilationText } from './compilation-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -43,34 +43,38 @@ export function compilationsBody(
       <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.compilations}</h1>
       <p class="text-muted-foreground text-sm">${t.compilationsLead}</p>
     </div>
-    ${card(
-      'new-compilation',
-      t.newCompilation,
-      html`<form class="flex flex-wrap items-end gap-2" method="post" action="/compilations">
-        ${contextPublisherField(t.owner, 'ownerPublisherId', input.context)}
-        <label class="grid gap-1 text-sm"
-          >${t.slug}
-          <input
-            class="input"
-            name="slug"
-            required
-            minlength="3"
-            maxlength="40"
-            pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-            autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.title} <input class="input" name="title" required maxlength="200" autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.visibility}
-          <select class="select" name="visibility">
-            ${visibilityOptions(t, 'public')}
-          </select></label
-        >
-        <button class="btn" type="submit">${t.create}</button>
-      </form>`,
-    )}
+    ${
+      input.context === undefined
+        ? nothing
+        : createRegistrationDialog(locale, {
+            id: 'new-compilation-dialog',
+            title: t.newCompilation,
+            action: '/compilations',
+            fields: html`
+              ${contextPublisherField(t.owner, 'ownerPublisherId', input.context)}
+              <label class="grid gap-1 text-sm"
+                >${t.slug}
+                <input
+                  class="input"
+                  name="slug"
+                  required
+                  minlength="3"
+                  maxlength="40"
+                  pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+                  autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.title} <input class="input" name="title" required maxlength="200" autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.visibility}
+                <select class="select" name="visibility">
+                  ${visibilityOptions(t, 'public')}
+                </select></label
+              >
+            `,
+          })
+    }
     ${
       input.compilations.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
@@ -267,21 +271,21 @@ function previewSection(t: CompilationText, input: CompilationEditInput) {
   );
 }
 
-export function compilationEditBody(locale: Locale, input: CompilationEditInput): TemplateResult {
+export function compilationEditBody(locale: Locale, input: CompilationEditInput): PageContent {
   const t = compilationText(locale);
   const { compilation, draft } = input;
   const revision = compilation.currentEdition?.revision;
   const nextRevision = (revision ?? 0) + 1;
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
-        {
-          label: browseText(locale).mine.compilations,
-          href: `${REGISTRATIONS_PATH}/compilations`,
-          kind: 'compilation',
-        },
-        { label: draft.title, kind: 'compilation' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+    {
+      label: browseText(locale).mine.compilations,
+      href: `${REGISTRATIONS_PATH}/compilations`,
+      kind: 'compilation',
+    },
+    { label: draft.title, kind: 'compilation' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.title}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${compilation.owner.name}
@@ -338,6 +342,7 @@ export function compilationEditBody(locale: Locale, input: CompilationEditInput)
             : nothing
         }`,
     )}`;
+  return { crumbs, body };
 }
 
 /** The draft page's control over which other Compilations may list a published Release (section 3.4). */

@@ -231,13 +231,67 @@ describe('author pages', () => {
     }
   });
 
-  test('start a registration from its upload, under the terms shown beside it', async () => {
+  test.each([
+    ['/registrations', 'new-track-dialog', '/registrations', { title: 'My track' }, /^\/drafts\/[^/]+$/],
+    [
+      '/registrations/compilations',
+      'new-compilation-dialog',
+      '/compilations',
+      { title: 'My Compilation', slug: 'my-dialog-compilation' },
+      /^\/compilations\/[^/]+\/edit$/,
+    ],
+    [
+      '/registrations/courses',
+      'new-course-dialog',
+      '/courses',
+      { name: 'My Course', kind: 'grade', slug: 'my-dialog-course' },
+      /^\/courses\/[^/]+\/edit$/,
+    ],
+    [
+      '/registrations/tables',
+      'new-table-dialog',
+      '/tables',
+      { name: 'My Table', symbol: 'T', slug: 'my-dialog-table' },
+      /^\/tables\/[^/]+\/edit$/,
+    ],
+  ] as const)('creates from a dialog on %s and opens its edit page', async (listPath, id, action, fields, editPath) => {
+    const as = 'page-create-dialog';
+    const publisherId = await registry.artistOf(as);
+    const list = await (await registry.request(listPath, { as, headers: { 'accept-language': 'ja' } })).text();
+    expect(list).toContain(`commandfor="${id}"`);
+    expect(list).toContain(`data-dialog-open="${id}"`);
+    const start = list.indexOf(`id="${id}"`);
+    const dialog = list.slice(start, list.indexOf('</dialog>', start));
+    expect(dialog).toContain(`action="${action}"`);
+    expect(dialog).toContain('method="dialog"');
+    expect(dialog).toContain(`form="${id}-form"`);
+
+    const publisherField = action === '/registrations' ? 'publisherId' : 'ownerPublisherId';
+    const created = await post(action, as, { ...fields, [publisherField]: publisherId });
+    expect(created.status).toBe(303);
+    const editURL = created.headers.get('location')!;
+    expect(editURL).toMatch(editPath);
+    const editor = await registry.request(editURL, { as });
+    expect(editor.status).toBe(200);
+    const editorHTML = await editor.text();
+    const header = editorHTML.slice(editorHTML.indexOf('<header'), editorHTML.indexOf('</header>'));
+    expect(header).toContain('sticky top-0');
+    expect(header).toContain('bg-muted/60 border-t');
+    expect(header).toContain('data-breadcrumbs');
+    expect(header).toContain(`href="${listPath}"`);
+    expect(header).toContain('aria-current="page"');
+    expect(editorHTML.match(/data-breadcrumbs/g)).toHaveLength(1);
+    if (action === '/registrations') {
+      expect(editorHTML).toContain('data-upload');
+      expect(editorHTML).toContain('href="/terms"');
+      expect(editorHTML).toContain('value="My track"');
+      const draft = await registry.request(`/v0${editURL}`, { as });
+      expect(await draft.json()).toMatchObject({ state: 'DRAFT', config: { track: { title: 'My track' } } });
+    }
+  });
+
+  test('accepts uploads started with the registration API under the displayed terms', async () => {
     const publisherId = await registry.artistOf('page-up');
-    const list = await (await registry.request('/registrations', { as: 'page-up' })).text();
-    expect(list).toContain(`data-publisher-id="${publisherId}"`);
-    expect(list).toContain(`data-terms-version="${DEFAULT_TERMS_VERSION}"`);
-    expect(list).toContain('href="/terms"');
-    expect(list).not.toContain('data-draft-id');
     const terms = await registry.request('/terms', { headers: { 'accept-language': 'ja' } });
     expect(terms.status).toBe(200);
     const termsPage = await terms.text();
