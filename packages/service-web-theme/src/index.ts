@@ -1,3 +1,4 @@
+import { SERVICE_CSS_HASH } from './styles.generated.ts';
 export type { BuildInfo } from './build-info.ts';
 export {
   configuredServiceOrigins,
@@ -27,8 +28,18 @@ export {
   withLocale,
   type Locale,
 } from './locale.ts';
-/** Compiled Tailwind CSS v4 and Basecoat. `prepare` regenerates it; see scripts/build-css.ts. */
+/**
+ * Compiled Tailwind CSS v4 and Basecoat. `prepare` regenerates it; see scripts/build-css.ts. A page links it from
+ * `SERVICE_STYLESHEET_PATH` rather than inlining it: about 240 KB that browsers then keep instead of reading it again.
+ */
 export { SERVICE_CSS } from './styles.generated.ts';
+/** Where a service serves `SERVICE_CSS`: its name carries a content hash, so browsers and caches may keep it forever. */
+export const SERVICE_STYLESHEET_PATH = `/assets/service.${SERVICE_CSS_HASH}.css`;
+/** The response headers of `SERVICE_STYLESHEET_PATH`. */
+export const SERVICE_STYLESHEET_HEADERS = {
+  'content-type': 'text/css; charset=utf-8',
+  'cache-control': 'public, max-age=31536000, immutable',
+} as const;
 export {
   resolveSkeleton,
   skeletonLabel,
