@@ -35,5 +35,7 @@ export function entityLabel(kind: EntityKind, name: unknown): TemplateResult {
 
 /** A link to an entity's page: its kind's icon, then its name. */
 export function entityLink(kind: EntityKind, href: string, name: unknown): TemplateResult {
-  return html`<a class="inline-flex items-center gap-1.5" href=${href}>${entityIcon(kind)}<span>${name}</span></a>`;
+  return html`<a class="inline-flex max-w-full min-w-0 items-center gap-1.5 align-bottom" href=${href}
+    >${entityIcon(kind)}<span class="truncate">${name}</span></a
+  >`;
 }

@@ -253,7 +253,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const authorNav = { ...nav, settings: publisherText(frame.locale).settings };
   return renderHTML(
     html`<!doctype html>
-      <html lang=${frame.locale}>
+      <html lang=${frame.locale} class="scroll-pt-32">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -280,58 +280,82 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               account: frame.account,
               requestURL: frame.requestURL,
             },
-            crumbs.length === 0
-              ? undefined
-              : renderHTML(
-                  html`<div class="bg-muted/60 border-t">
-                    <div class="mx-auto max-w-5xl px-4 py-2">${breadcrumbs(frame.locale, crumbs)}</div>
-                  </div>`,
-                ),
-          )}
-          <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            <div class="grid gap-3">
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.label}>
-                  ${SECTIONS.map(
-                    ([name, href]) =>
-                      html`<a
-                        class=${navLinkClass(name === section)}
-                        href=${href}
-                        aria-current=${name === section ? 'page' : nothing}
-                        >${entityLabel(SECTION_KINDS[name], nav[name])}</a
-                      >`,
-                  )}
-                </nav>
-                <a
-                  class="text-sm ${navLinkClass(authorSection !== undefined)}"
-                  href=${REGISTRATIONS_PATH}
-                  aria-current=${authorSection === undefined ? nothing : 'true'}
-                  data-registrations-link
-                  >${nav.register}</a
-                >
-              </div>
-              ${
-                authorSection === undefined
-                  ? nothing
-                  : html`<div
-                      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3"
-                      data-author-nav
-                    >
-                      <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
-                        ${AUTHOR_SECTIONS.map(
+            renderHTML(
+              html`<div class="border-t">
+                  <div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-1">
+                    <nav class="hidden min-w-0 items-center gap-4 text-sm md:flex" aria-label=${nav.label}>
+                      ${SECTIONS.map(
+                        ([name, href]) =>
+                          html`<a
+                            class="hover:text-foreground whitespace-nowrap ${navLinkClass(name === section)}"
+                            href=${href}
+                            aria-current=${name === section ? 'page' : nothing}
+                            >${entityLabel(SECTION_KINDS[name], nav[name])}</a
+                          >`,
+                      )}
+                    </nav>
+                    ${popoverTemplate({
+                      id: 'registry-navigation',
+                      label: nav.browse,
+                      className: 'relative md:hidden',
+                      trigger: html`<span
+                          >${section === undefined ? nav.browse : entityLabel(SECTION_KINDS[section], nav[section])}</span
+                        >
+                        <span aria-hidden="true">▾</span>`,
+                      content: html`<nav class="grid" aria-label=${nav.label}>
+                        ${SECTIONS.map(
                           ([name, href]) =>
                             html`<a
-                              class=${navLinkClass(name === authorSection)}
+                              class="hover:bg-muted rounded-md px-2 py-1.5 ${navLinkClass(name === section)}"
                               href=${href}
-                              aria-current=${name === authorSection ? 'page' : nothing}
-                              >${name === 'settings' ? authorNav[name] : entityLabel(SECTION_KINDS[name], authorNav[name])}</a
+                              aria-current=${name === section ? 'page' : nothing}
+                              >${entityLabel(SECTION_KINDS[name], nav[name])}</a
                             >`,
                         )}
-                      </nav>
-                      ${contextSwitcher(frame.locale, frame.context, requestPath)}
-                    </div>`
-              }
-            </div>
+                      </nav>`,
+                    })}
+                    <a
+                      class="btn shrink-0"
+                      data-size="sm"
+                      data-variant=${authorSection === undefined ? 'ghost' : 'secondary'}
+                      href=${REGISTRATIONS_PATH}
+                      aria-current=${pathname === REGISTRATIONS_PATH ? 'page' : nothing}
+                      data-registrations-link
+                      >${nav.register}</a
+                    >
+                  </div>
+                </div>
+                ${
+                  crumbs.length === 0
+                    ? nothing
+                    : html`<div class="bg-muted/60 border-t">
+                        <div class="mx-auto max-w-5xl px-4 py-2">${breadcrumbs(frame.locale, crumbs)}</div>
+                      </div>`
+                }`,
+            ),
+          )}
+          <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
+            ${
+              authorSection === undefined
+                ? nothing
+                : html`<div
+                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-3"
+                    data-author-nav
+                  >
+                    <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
+                      ${AUTHOR_SECTIONS.map(
+                        ([name, href]) =>
+                          html`<a
+                            class=${navLinkClass(name === authorSection)}
+                            href=${href}
+                            aria-current=${name === authorSection ? 'page' : nothing}
+                            >${name === 'settings' ? authorNav[name] : entityLabel(SECTION_KINDS[name], authorNav[name])}</a
+                          >`,
+                      )}
+                    </nav>
+                    ${contextSwitcher(frame.locale, frame.context, requestPath)}
+                  </div>`
+            }
             ${body}
           </main>
           ${serviceFooterTemplate({

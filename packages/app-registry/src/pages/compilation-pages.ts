@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -78,29 +79,17 @@ export function compilationsBody(
     ${
       input.compilations.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.title}</th>
-                  <th>${t.owner}</th>
-                  <th>${t.visibility}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.compilations.map(
-                  (compilation) =>
-                    html`<tr>
-                      <td><a href=${`/compilations/${compilation.id}/edit`}>${compilation.title}</a></td>
-                      <td>${compilation.owner.name}</td>
-                      <td>${t.visibilities[compilation.visibility]}</td>
-                      <td><span class="badge" data-variant="secondary">${t.states[compilation.state]}</span></td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            browseText(locale).mine.compilations,
+            input.compilations.map((compilation) =>
+              compactRow({
+                title: entityLink('compilation', `/compilations/${compilation.id}/edit`, compilation.title),
+                titleHint: compilation.title,
+                details: [compilation.owner.name, t.visibilities[compilation.visibility]],
+                end: html`<span class="badge" data-variant="secondary">${t.states[compilation.state]}</span>`,
+              }),
+            ),
+          )
     }`;
 }
 
@@ -142,37 +131,27 @@ function entriesSection(t: CompilationText, input: CompilationEditInput) {
       ${
         draft.entries.length === 0
           ? html`<p class="text-sm">${t.noEntries}</p>`
-          : html`<div class="table-container">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>${t.position}</th>
-                    <th>${t.release}</th>
-                    <th></th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${draft.entries.map((entry, index) => {
-                    const release = input.releases.get(entry.releaseId);
-                    const available = release !== undefined && release.state === 'published' && !release.held;
-                    return html`<tr>
-                      <td>${index + 1}</td>
-                      <td>
-                        ${releaseLabel(release, entry.releaseId)}
-                        ${available ? nothing : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`}
-                      </td>
-                      <td class="text-sm">${t.charts(entry.chartIds === null ? null : entry.chartIds.length)}</td>
-                      <td class="flex flex-wrap gap-1">
-                        ${entryButton('up', entry.releaseId, t.up, index === 0)}
-                        ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
-                        ${entryButton('remove', entry.releaseId, t.remove)}
-                      </td>
-                    </tr>`;
-                  })}
-                </tbody>
-              </table>
-            </div>`
+          : compactList(
+              t.entries,
+              draft.entries.map((entry, index) => {
+                const release = input.releases.get(entry.releaseId);
+                const available = release !== undefined && release.state === 'published' && !release.held;
+                const title = releaseLabel(release, entry.releaseId);
+                return compactRow({
+                  title: `${index + 1}. ${title}`,
+                  titleHint: title,
+                  details: [t.charts(entry.chartIds === null ? null : entry.chartIds.length)],
+                  end: available
+                    ? nothing
+                    : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`,
+                  extra: html`<div class="flex flex-wrap gap-1">
+                    ${entryButton('up', entry.releaseId, t.up, index === 0)}
+                    ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
+                    ${entryButton('remove', entry.releaseId, t.remove)}
+                  </div>`,
+                });
+              }),
+            )
       }
       <details class="grid gap-2 text-sm" data-add-registered>
         <summary class="cursor-pointer underline">${t.addRegistered}</summary>
