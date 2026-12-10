@@ -28,7 +28,7 @@ export const RESERVED_TEAM_SLUGS: ReadonlySet<string> = new Set([
   'artists',
   'be-music',
   'bemuse',
-  'compilations',
+  'packages',
   'files',
   'me',
   'new',

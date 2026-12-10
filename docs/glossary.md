@@ -32,10 +32,14 @@ Use these terms in documentation, source comments, and user-facing text. Code id
 | Product name                                                    | Be-Music             | Be-Music              | `be-music` only in identifiers; `BeMusic` / `beMusic` in code names |
 | Code-based browser-player skin                                  | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
 | Opening a release in Be-Music Play to try it, without adding it | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
+| Files of one BMS uploaded to the Registry                       | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
+| Curated collection of Registry releases                         | Package              | Package               | `package` (`packageId`); `pkg` for a variable                       |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
 
 Use **replay** for recorded playback data: `BeMusicReplay` for its type, `replay` for data, and verbs such as `parseReplay`, `serializeReplay` and `simulateReplay` for operations. Reserve **log** for diagnostic or execution logs.
+
+In the Be-Music Registry, a **Package** is a collection of releases that an Artist or a Team curates and publishes in Editions; it was called a Compilation before. The files uploaded for one work are a **BMS**, and a Distribution in code and the data model. Qualify other packages: an npm package, a Bemuse asset package. The manifest of one release is the **BMS Release Manifest**.
 
 Use **chart** in code names for playable arrangements and **track** for musical works. Keep external names such as beatoraja’s `song` table and `BMSONDecoder` unchanged.
 

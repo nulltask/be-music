@@ -2,7 +2,7 @@
 
 # Share the Registry's document rules in @be-music/registry-schema
 
-The Be-Music Registry publishes two JSON documents, the BMS Package Manifest and the BMS Library Catalog ([Registry specification](../registry-spec.md) §3.6, §4). Three runtimes read or write them: the Registry Worker assembles and serves them, the scan Container checks what it extracts, and the player reads them before it downloads anything. If each kept its own rules, a manifest one accepts could fail in another, and the manifestDigest would differ with the serializer.
+The Be-Music Registry publishes two JSON documents, the BMS Release Manifest and the BMS Library Catalog ([Registry specification](../registry-spec.md) §3.6, §4). Three runtimes read or write them: the Registry Worker assembles and serves them, the scan Container checks what it extracts, and the player reads them before it downloads anything. If each kept its own rules, a manifest one accepts could fail in another, and the manifestDigest would differ with the serializer.
 
 The types, the validator, the JSON Schemas, the RFC 8785 canonicalization with the manifestDigest, and a UUID v7 generator live in one runtime-neutral package, `@be-music/registry-schema`:
 

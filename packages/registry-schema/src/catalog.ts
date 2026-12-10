@@ -1,5 +1,5 @@
 /**
- * The BMS Library Catalog v0 (registry spec §3.6): one page of the releases an Artist, Team, Compilation or
+ * The BMS Library Catalog v0 (registry spec §3.6): one page of the releases an Artist, Team, Package or
  * Track publishes. Subscribers page through it and fetch each manifest from `manifestURL`.
  */
 import * as v from 'valibot';
@@ -13,7 +13,7 @@ import {
   schemaIssues,
 } from './issues.ts';
 import { chartSchema } from './manifest-schema.ts';
-import { checkPackagePath } from './package-path.ts';
+import { checkDistributionPath } from './distribution-path.ts';
 import {
   REGISTRY_LIMITS,
   countSchema,
@@ -74,7 +74,7 @@ export const bmsLibraryCatalogSchema = v.object({
   ),
   issuer: httpsOriginSchema,
   target: v.object({
-    type: v.picklist(['artist', 'team', 'compilation', 'track']),
+    type: v.picklist(['artist', 'team', 'package', 'track']),
     id: uuidSchema,
     name: textSchema,
   }),
@@ -102,8 +102,21 @@ export function parseBMSLibraryCatalog(
 }
 
 /**
+ * A Package catalog's target type was `compilation` before the rename (registry spec §3.6); a page published then reads
+ * as a Package's. The JSON Schema names only `package`.
+ */
+function withRenamedTargetType(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || !('target' in value)) return value;
+  const { target } = value;
+  if (typeof target !== 'object' || target === null || !('type' in target) || target.type !== 'compilation') {
+    return value;
+  }
+  return { ...value, target: { ...target, type: 'package' } };
+}
+
+/**
  * Validates a catalog page that is already a JSON value. Besides the schema: release ids are unique within the page,
- * and only a Compilation catalog carries an `editionId` and entry `position`s.
+ * and only a Package catalog carries an `editionId` and entry `position`s.
  */
 export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResult {
   const major = majorVersionOf(value);
@@ -115,15 +128,15 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
       ],
     };
   }
-  const parsed = v.safeParse(bmsLibraryCatalogSchema, value);
+  const parsed = v.safeParse(bmsLibraryCatalogSchema, withRenamedTargetType(value));
   if (!parsed.success) {
     return { ok: false, issues: schemaIssues(parsed.issues) };
   }
   const catalog = parsed.output;
   const issues: RegistryIssue[] = [];
-  const compilation = catalog.target.type === 'compilation';
-  if (!compilation && catalog.editionId !== undefined) {
-    issues.push(issue('SCHEMA_VIOLATION', '/editionId', 'only a compilation catalog has an editionId'));
+  const pkg = catalog.target.type === 'package';
+  if (!pkg && catalog.editionId !== undefined) {
+    issues.push(issue('SCHEMA_VIOLATION', '/editionId', 'only a package catalog has an editionId'));
   }
   const releases = new Set<string>();
   catalog.entries.forEach((entry, index) => {
@@ -134,7 +147,7 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
     const chartIds = new Set<string>();
     const selected = entry.chartIds === undefined ? undefined : new Set(entry.chartIds);
     entry.charts?.forEach(({ chartId, sourcePath }, chartIndex) => {
-      if (checkPackagePath(sourcePath) !== undefined) {
+      if (checkDistributionPath(sourcePath) !== undefined) {
         issues.push(
           issue(
             'INVALID_PATH',
@@ -150,9 +163,9 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
       }
       chartIds.add(chartId);
     });
-    if (!compilation && entry.position !== undefined) {
+    if (!pkg && entry.position !== undefined) {
       issues.push(
-        issue('SCHEMA_VIOLATION', jsonPointer(['entries', index, 'position']), 'only a compilation orders entries'),
+        issue('SCHEMA_VIOLATION', jsonPointer(['entries', index, 'position']), 'only a package orders entries'),
       );
     }
   });

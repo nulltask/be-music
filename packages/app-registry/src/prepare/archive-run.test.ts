@@ -36,7 +36,7 @@ function fakeBucket(blobs: Map<string, Uint8Array>) {
   return { bucket: bucket as unknown as R2Bucket, stats, stored };
 }
 
-async function packageOf(files: Record<string, Uint8Array>) {
+async function distributionOf(files: Record<string, Uint8Array>) {
   const blobs = new Map<string, Uint8Array>();
   const sources = [];
   for (const [path, bytes] of Object.entries(files)) {
@@ -57,7 +57,7 @@ const files: Record<string, Uint8Array> = {
 
 describe('buildOriginalArchive', () => {
   test('stores the ZIP of the files, the same with or without the CRC-32s given', async () => {
-    const { blobs, sources } = await packageOf(files);
+    const { blobs, sources } = await distributionOf(files);
     const read = fakeBucket(blobs);
     const archive = await buildOriginalArchive(read.bucket, (sha256) => sha256, sources);
     expect(unzipSync(read.stored.get(archive.sha256)!)).toEqual(files);
@@ -68,7 +68,7 @@ describe('buildOriginalArchive', () => {
   });
 
   test('reads a file whose CRC-32 is given twice instead of three times, and a shared content once for its CRC', async () => {
-    const { blobs, sources } = await packageOf(files);
+    const { blobs, sources } = await distributionOf(files);
     const without = fakeBucket(blobs);
     await buildOriginalArchive(without.bucket, (sha256) => sha256, sources);
     const kick = sources.find((file) => file.path === 'song/kick.wav')!.sha256;
@@ -87,7 +87,7 @@ describe('buildOriginalArchive', () => {
     const many: Record<string, Uint8Array> = {};
     for (let index = 0; index < 20; index += 1)
       many[`song/${String(index).padStart(2, '0')}.wav`] = encoder.encode(`${index}`);
-    const { blobs, sources } = await packageOf(many);
+    const { blobs, sources } = await distributionOf(many);
     const read = fakeBucket(blobs);
     const archive = await buildOriginalArchive(read.bucket, (sha256) => sha256, sources);
     expect(read.stats.maxInFlight).toBeGreaterThan(1);
@@ -95,7 +95,7 @@ describe('buildOriginalArchive', () => {
   });
 
   test('reports its steps up to the total', async () => {
-    const { blobs, sources } = await packageOf(files);
+    const { blobs, sources } = await distributionOf(files);
     const crc32s = new Map([[sources[0]!.sha256, crc32Update(0, blobs.get(sources[0]!.sha256)!)]]);
     const steps: [number, number][] = [];
     await buildOriginalArchive(

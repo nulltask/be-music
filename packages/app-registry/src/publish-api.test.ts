@@ -4,7 +4,7 @@ import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
-import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -156,6 +156,30 @@ describe('publish', () => {
     expect(closedManifest.distributions?.originalArchive).toBeUndefined();
     expect((await json(await registry.request(`/v0/releases/${closed.id}`))).originalArchive).toBeUndefined();
     expect(await trackPage(closedManifest.trackId)).not.toContain('data-original-archive');
+  });
+
+  test('serves the compact version as a ZIP named after the track, linked from the track page', async () => {
+    const { release } = await published('pub-compact', {
+      rights: { ...WEB_ONLY, originalDownload: true, derivatives: true },
+      files: { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(202, 'c') },
+    });
+    const manifest = await json(await registry.request(pathOf(release.manifestURL)));
+    const compact = manifest.distributions.compactArchive;
+    expect(compact.url).toBe(`/releases/${release.id}/files/${compact.sha256}`);
+    expect(await json(await registry.request(`/v0/releases/${release.id}`))).toMatchObject({ compactArchive: compact });
+    const download = await registry.request(compact.url);
+    expect(download.headers.get('content-type')).toBe('application/zip');
+    expect(download.headers.get('content-disposition')).toBe(
+      `attachment; filename="Song (compact).zip"; filename*=UTF-8''Song%20%28compact%29.zip`,
+    );
+    expect(Object.keys(unzipSync(new Uint8Array(await download.arrayBuffer()))).sort()).toEqual([
+      'song/a.bms',
+      'song/kick.ogg',
+    ]);
+    const moved = await registry.request(`/tracks/${manifest.trackId}`, { redirect: 'manual' });
+    const page = await (await registry.request(moved.headers.get('location')!)).text();
+    expect(page).toMatch(new RegExp(`href="[^"]*${compact.url}"[^>]*download`));
+    expect(page).toContain('data-compact-archive');
   });
 
   test('keeps a private Release to its authors', async () => {
@@ -325,7 +349,13 @@ describe('the content host', () => {
     expect(song.status).toBe(200);
     expect(song.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect((await hosted.app.request(`${base}bemuse/../manifest.json`, {}, contentEnv)).status).toBe(404);
-    expect((await hosted.app.request('https://files.example/v0/tracks', {}, contentEnv)).status).toBe(404);
+    // The content host answers a miss in one line of plain text, not a Registry page.
+    for (const url of ['https://files.example/', 'https://files.example/v0/tracks', `${base}files/${'0'.repeat(64)}`]) {
+      const missing = await hosted.app.request(url, {}, contentEnv);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+      expect(await missing.text()).toMatch(/^No such (resource|file)\.\n$/);
+    }
     expect((await hosted.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
     await bindings.dispose();
   }, 60_000);

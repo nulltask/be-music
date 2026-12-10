@@ -1,4 +1,4 @@
-import { checkPackagePath, packagePathCollisionKey } from '@be-music/registry-schema';
+import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { unzipSync } from 'fflate';
 import { and, eq, ne } from 'drizzle-orm';
@@ -59,14 +59,14 @@ function readBundle(bytes: Uint8Array): Map<string, Uint8Array> {
   const problems: { path: string; message: string }[] = [];
   const keys = new Map<string, string>();
   for (const path of files.keys()) {
-    const problem = checkPackagePath(path);
+    const problem = checkDistributionPath(path);
     if (problem !== undefined) problems.push({ path, message: problem });
-    const key = packagePathCollisionKey(path);
+    const key = distributionPathCollisionKey(path);
     const other = keys.get(key);
     if (other !== undefined) problems.push({ path, message: `collides with ${JSON.stringify(other)}` });
     keys.set(key, path);
   }
-  if (problems.length > 0) throw invalid('The bundle names files a package cannot hold.', problems.slice(0, 20));
+  if (problems.length > 0) throw invalid('The bundle names files a BMS cannot hold.', problems.slice(0, 20));
   return files;
 }
 
@@ -103,7 +103,7 @@ export async function createUploadBundle(
     .from(uploadSessions)
     .where(and(eq(uploadSessions.draftId, draftId), ne(uploadSessions.state, 'aborted')));
   const replaced = existing.filter((session) => files.has(session.path));
-  const keys = new Map([...files.keys()].map((path) => [packagePathCollisionKey(path), path]));
+  const keys = new Map([...files.keys()].map((path) => [distributionPathCollisionKey(path), path]));
   const clashes = existing
     .filter((session) => keys.has(session.pathKey) && keys.get(session.pathKey) !== session.path)
     .map((session) => ({ path: keys.get(session.pathKey)!, message: `collides with ${JSON.stringify(session.path)}` }));
@@ -124,7 +124,14 @@ export async function createUploadBundle(
     [...files].map(async ([path, bytes]) => {
       const id = newId(c);
       const r2Key = `drafts/${draftId}/uploads/${id}`;
-      return { id, path, pathKey: packagePathCollisionKey(path), r2Key, bytes, sha256: await sha256HexAsync(bytes) };
+      return {
+        id,
+        path,
+        pathKey: distributionPathCollisionKey(path),
+        r2Key,
+        bytes,
+        sha256: await sha256HexAsync(bytes),
+      };
     }),
   );
   await Promise.all(rows.map((row) => bucket.put(row.r2Key, row.bytes, { sha256: row.sha256 })));

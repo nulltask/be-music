@@ -21,7 +21,7 @@ describe('routeOf', () => {
   test('lists a followed target by its kind, and a Track under its publisher', () => {
     expect(routeOf({ type: 'artist', name: 'A' }, { publisher })).toEqual({ group: 'artist', name: 'A' });
     expect(routeOf({ type: 'team', name: 'O' }, { publisher })).toEqual({ group: 'artist', name: 'O' });
-    expect(routeOf({ type: 'compilation', name: 'C' }, { publisher })).toEqual({ group: 'compilation', name: 'C' });
+    expect(routeOf({ type: 'package', name: 'C' }, { publisher })).toEqual({ group: 'package', name: 'C' });
     expect(routeOf({ type: 'track', name: 'T' }, { publisher })).toEqual({ group: 'artist', name: 'Label' });
   });
 });
@@ -43,7 +43,7 @@ describe('registryFolder', () => {
       'A - One [00000001]',
       [
         { group: 'artist', name: 'Zed' },
-        { group: 'compilation', name: 'Pack Vol.1' },
+        { group: 'package', name: 'Pack Vol.1' },
       ],
     ],
     ['B - Two [00000002]', [{ group: 'artist', name: 'Alpha' }]],
@@ -51,7 +51,7 @@ describe('registryFolder', () => {
   const table: LibraryFolder = { label: 'Insane', kind: 'difficulty-table', charts: [], courses: [] };
   const dan: LibraryFolder = { label: 'Dan', charts: [], courses: [{ id: 'd' } as never] };
 
-  test('lists Artist, Compilation, Difficulty Table, then the course kinds, each with something in it', () => {
+  test('lists Artist, Package, Difficulty Table, then the course kinds, each with something in it', () => {
     const folder = registryFolder({
       charts: [one, local, two],
       routes,
@@ -59,25 +59,25 @@ describe('registryFolder', () => {
       courses: [{ label: 'Course', charts: [], courses: [] }, dan],
     })!;
     expect(folder.label).toBe('Be-Music Registry');
-    expect(folder.folders!.map(({ label }) => label)).toEqual(['Artist', 'Compilation', 'Difficulty Table', 'Dan']);
-    const [artist, compilation, tables] = folder.folders!;
+    expect(folder.folders!.map(({ label }) => label)).toEqual(['Artist', 'Package', 'Difficulty Table', 'Dan']);
+    const [artist, pkg, tables] = folder.folders!;
     expect(artist!.folders!.map(({ label, charts }) => [label, charts.map(({ id }) => id)])).toEqual([
       ['Alpha', ['two']],
       ['Zed', ['one']],
     ]);
-    expect(compilation!.folders).toEqual([{ label: 'Pack Vol.1', charts: [one] }]);
+    expect(pkg!.folders).toEqual([{ label: 'Pack Vol.1', charts: [one] }]);
     expect(tables!.folders).toEqual([table]);
   });
 
-  test('uses the Compilation position and only lists charts named by its entry', () => {
+  test('uses the Package position and only lists charts named by its entry', () => {
     const a = { ...one, chartPath: 'prefix/song/a.bms' };
     const b = { ...one, id: 'sibling', chartPath: 'prefix/song/b.bms' };
     const later = { ...two, chartPath: 'prefix/song/c.bms' };
     const folder = registryFolder({
       charts: [a, b, later],
       routes: new Map([
-        [releaseFolderOf(a)!, [{ group: 'compilation', name: 'Pack', paths: ['song/b.bms'], position: 3 }]],
-        [releaseFolderOf(later)!, [{ group: 'compilation', name: 'Pack', position: 1 }]],
+        [releaseFolderOf(a)!, [{ group: 'package', name: 'Pack', paths: ['song/b.bms'], position: 3 }]],
+        [releaseFolderOf(later)!, [{ group: 'package', name: 'Pack', position: 1 }]],
       ]),
       tables: [],
       courses: [],

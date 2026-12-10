@@ -23,7 +23,7 @@ const entry = (releaseId: string, position?: number): CatalogEntry => ({
 const chart = (chartPath: string) => ({ id: chartPath, chartPath }) as LibraryChart;
 
 describe('catalogReleaseEntries', () => {
-  it("reads each release once, in a Compilation's order, up to the most an embed reads", () => {
+  it("reads each release once, in a Package's order, up to the most an embed reads", () => {
     expect(catalogReleaseEntries([entry('b', 1), entry('a', 0), entry('b', 2)]).map((e) => e.releaseId)).toEqual([
       'a',
       'b',

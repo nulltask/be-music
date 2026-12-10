@@ -1,9 +1,9 @@
 import {
   MANIFEST_SCHEMA_VERSION,
-  validateBMSPackageManifest,
+  validateBMSReleaseManifest,
   type AssetMapping,
   type BlobDescriptor,
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   type Chart,
   type FileRole,
   type Profile,
@@ -80,6 +80,8 @@ export interface ManifestInput {
   bemuse?: { manifestURL: string; chartIds: string[] };
   /** The ZIP of the original files, when they may be downloaded (`distributions.originalArchive`). */
   originalArchive?: BlobDescriptor;
+  /** The ZIP of the download profile's files (`distributions.compactArchive`). */
+  compactArchive?: BlobDescriptor;
   /** The profiles to write, in the order a player tries them; without any, the one `defaultProfilePlan` gives. */
   profiles?: readonly ProfilePlan[];
 }
@@ -164,7 +166,7 @@ export function planBundles(
 export const bundleId = (index: number) => `bundle-${String(index + 1).padStart(4, '0')}`;
 
 export interface PreparedManifest {
-  manifest: BMSPackageManifestV0;
+  manifest: BMSReleaseManifestV0;
   /** Charts no profile delivers, and why (section 4.4). */
   excludedCharts: { path: string; reason: 'unresolved-assets' }[];
 }
@@ -360,13 +362,14 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       ? undefined
       : { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds };
   const distributions =
-    bemuse === undefined && input.originalArchive === undefined
+    bemuse === undefined && input.originalArchive === undefined && input.compactArchive === undefined
       ? undefined
       : {
           ...(input.originalArchive === undefined ? {} : { originalArchive: input.originalArchive }),
+          ...(input.compactArchive === undefined ? {} : { compactArchive: input.compactArchive }),
           ...(bemuse === undefined ? {} : { bemuse }),
         };
-  const manifest: BMSPackageManifestV0 = {
+  const manifest: BMSReleaseManifestV0 = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     issuer: input.issuer,
     distributionId: input.distributionId,
@@ -388,7 +391,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     ...(distributions === undefined ? {} : { distributions }),
     ...(readme === undefined ? {} : { presentation: { readmePath: readme.path } }),
   };
-  const result = validateBMSPackageManifest(manifest);
+  const result = validateBMSReleaseManifest(manifest);
   if (!result.ok) {
     throw new ManifestProblem(
       'The prepared manifest does not validate.',

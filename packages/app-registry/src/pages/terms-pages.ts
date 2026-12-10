@@ -13,7 +13,7 @@ const TEXT = {
     lead: 'Uploading to Be-Music Registry means you agree to these terms. The registration form records your Account, the Publisher you upload as and the time with the version above.',
     rulesHeading: 'What you may upload',
     rules: [
-      'Upload only works you made yourself, or works whose redistribution their rights holders permit. That covers every file in the package: charts, sounds, images and videos.',
+      'Upload only works you made yourself, or works whose redistribution their rights holders permit. That covers every file you upload: charts, sounds, images and videos.',
       'Do not upload ripped BMS: charts, sounds or images extracted or converted from commercial games or other commercial releases. Uploading one gets your Account suspended.',
     ],
     usesHeading: 'What Be-Music does with an upload',
@@ -29,7 +29,7 @@ const TEXT = {
     lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。登録フォームの送信時に、アカウント、公開元、日時、規約のバージョンを記録します。',
     rulesHeading: 'アップロードできるもの',
     rules: [
-      'アップロードできるのは、自分の著作物か、権利者が再配布を許可しているものだけです。譜面・音声・画像・動画など、パッケージに含まれるすべてのファイルが対象です。',
+      'アップロードできるのは、自分の著作物か、権利者が再配布を許可しているものだけです。譜面・音声・画像・動画など、アップロードするすべてのファイルが対象です。',
       '解析系 BMS（商用のゲームや作品から抽出・変換した譜面、音声、画像）はアップロードしないでください。アップロードした場合、アカウント停止の対象になります。',
     ],
     usesHeading: 'アップロードされたものの扱い',

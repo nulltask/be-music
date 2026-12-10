@@ -1,39 +1,39 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { computeManifestDigest } from './canonical-json.ts';
 import type { RegistryIssue } from './issues.ts';
-import type { BMSPackageManifestV0 } from './manifest-schema.ts';
-import { parseBMSPackageManifest, validateBMSPackageManifest } from './manifest-validate.ts';
+import type { BMSReleaseManifestV0 } from './manifest-schema.ts';
+import { parseBMSReleaseManifest, validateBMSReleaseManifest } from './manifest-validate.ts';
 import { CHART_ID, sampleManifest } from './test-fixture.ts';
 
 function issuesOf(manifest: unknown): RegistryIssue[] {
-  return validateBMSPackageManifest(manifest).issues;
+  return validateBMSReleaseManifest(manifest).issues;
 }
 
 function codesOf(manifest: unknown): string[] {
   return issuesOf(manifest).map((found) => `${found.code} ${found.path}`);
 }
 
-function edit(change: (manifest: BMSPackageManifestV0) => void): BMSPackageManifestV0 {
+function edit(change: (manifest: BMSReleaseManifestV0) => void): BMSReleaseManifestV0 {
   const manifest = sampleManifest();
   change(manifest);
   return manifest;
 }
 
-describe('validateBMSPackageManifest', () => {
+describe('validateBMSReleaseManifest', () => {
   it('accepts the sample manifest without issues', () => {
-    const result = validateBMSPackageManifest(sampleManifest());
+    const result = validateBMSReleaseManifest(sampleManifest());
     expect(result).toEqual({ ok: true, manifest: sampleManifest(), issues: [] });
   });
 
   it('ignores unknown fields of a later 0.x and leaves them out of the output', () => {
     const value = { ...sampleManifest(), schemaVersion: '0.4.0', futureField: { x: 1 } };
-    const result = validateBMSPackageManifest(value);
+    const result = validateBMSReleaseManifest(value);
     expect(result.ok).toBe(true);
     expect(result.ok && 'futureField' in result.manifest).toBe(false);
   });
 
   it('refuses another major version before reading the rest', () => {
-    expect(validateBMSPackageManifest({ schemaVersion: '2.0.0' })).toEqual({
+    expect(validateBMSReleaseManifest({ schemaVersion: '2.0.0' })).toEqual({
       ok: false,
       issues: [expect.objectContaining({ code: 'UNSUPPORTED_MANIFEST_VERSION', path: '/schemaVersion' })],
     });
@@ -70,7 +70,7 @@ describe('validateBMSPackageManifest', () => {
       const slice = m.profiles[1]!.assets[0]!;
       m.profiles[0]!.assets[0] = { ...original, ...slice } as never;
     });
-    expect(validateBMSPackageManifest(manifest).ok).toBe(false);
+    expect(validateBMSReleaseManifest(manifest).ok).toBe(false);
   });
 
   it('checks source paths, duplicates and collisions', () => {
@@ -118,7 +118,7 @@ describe('validateBMSPackageManifest', () => {
     const manifest = edit((m) => {
       m.charts[0]!.assetRefs.push('example/bga.mp4');
     });
-    const result = validateBMSPackageManifest(manifest);
+    const result = validateBMSReleaseManifest(manifest);
     expect(result.ok).toBe(true);
     expect(result.issues.map((found) => `${found.severity} ${found.code}`)).toEqual([
       'warning UNRESOLVED_ASSET',
@@ -166,6 +166,7 @@ describe('validateBMSPackageManifest', () => {
       m.rights.originalDownload = false;
       m.distributions = {
         originalArchive: { sha256: '1'.repeat(64), size: 1, mediaType: 'application/zip', url: 'original.zip' },
+        compactArchive: { sha256: '2'.repeat(64), size: 1, mediaType: 'application/zip', url: 'compact.zip' },
         bemuse: {
           manifestURL: 'bemuse/bemuse-song.json',
           chartIds: [CHART_ID, '018bcfe5-6800-7000-8000-0000000000ff'],
@@ -175,9 +176,26 @@ describe('validateBMSPackageManifest', () => {
     expect(codesOf(manifest)).toEqual([
       'RIGHTS_VIOLATION /profiles/0/kind',
       'RIGHTS_VIOLATION /distributions/originalArchive',
+      'RIGHTS_VIOLATION /distributions/compactArchive',
       'RIGHTS_VIOLATION /distributions/bemuse',
       'UNKNOWN_REFERENCE /distributions/bemuse/chartIds/1',
     ]);
+  });
+
+  it('offers a compact archive only where the originals may be downloaded and derivatives made', () => {
+    const compactArchive = { sha256: '2'.repeat(64), size: 1, mediaType: 'application/zip', url: 'compact.zip' };
+    const allowed = edit((m) => {
+      m.rights.originalDownload = true;
+      m.rights.derivatives = true;
+      m.distributions = { compactArchive };
+    });
+    expect(codesOf(allowed)).toEqual([]);
+    const noDerivatives = edit((m) => {
+      m.rights.originalDownload = true;
+      m.rights.derivatives = false;
+      m.distributions = { compactArchive };
+    });
+    expect(codesOf(noDerivatives)).toEqual(['RIGHTS_VIOLATION /distributions/compactArchive']);
   });
 
   it('checks presentation references', () => {
@@ -199,31 +217,31 @@ describe('validateBMSPackageManifest', () => {
   });
 });
 
-describe('parseBMSPackageManifest', () => {
+describe('parseBMSReleaseManifest', () => {
   const text = JSON.stringify(sampleManifest(), null, 2);
 
   it('validates text and bytes and returns the JCS digest', () => {
-    const fromText = parseBMSPackageManifest(text);
-    const fromBytes = parseBMSPackageManifest(new TextEncoder().encode(text));
+    const fromText = parseBMSReleaseManifest(text);
+    const fromBytes = parseBMSReleaseManifest(new TextEncoder().encode(text));
     expect(fromText).toEqual(fromBytes);
     expect(fromText.ok && fromText.manifestDigest).toBe(computeManifestDigest(sampleManifest()));
   });
 
   it('digests unknown fields too', () => {
-    const withExtra = parseBMSPackageManifest(JSON.stringify({ ...sampleManifest(), futureField: 1 }));
-    const plain = parseBMSPackageManifest(text);
+    const withExtra = parseBMSReleaseManifest(JSON.stringify({ ...sampleManifest(), futureField: 1 }));
+    const plain = parseBMSReleaseManifest(text);
     expect(withExtra.ok && plain.ok && withExtra.manifestDigest !== plain.manifestDigest).toBe(true);
   });
 
   it('refuses duplicate keys, broken UTF-8, a BOM and oversized documents', () => {
-    expect(parseBMSPackageManifest('{"schemaVersion":"0.0.0","schemaVersion":"0.0.0"}')).toEqual({
+    expect(parseBMSReleaseManifest('{"schemaVersion":"0.0.0","schemaVersion":"0.0.0"}')).toEqual({
       ok: false,
       issues: [expect.objectContaining({ code: 'DUPLICATE_KEY' })],
     });
-    expect(parseBMSPackageManifest(Uint8Array.of(0x7b, 0xff, 0x7d)).issues[0]?.code).toBe('INVALID_JSON');
-    expect(parseBMSPackageManifest(`﻿${text}`).issues[0]?.code).toBe('INVALID_JSON');
-    expect(parseBMSPackageManifest(text, { maxBytes: 100 }).issues[0]?.code).toBe('DOCUMENT_TOO_LARGE');
-    expect(parseBMSPackageManifest(new TextEncoder().encode(text), { maxBytes: 100 }).issues[0]?.code).toBe(
+    expect(parseBMSReleaseManifest(Uint8Array.of(0x7b, 0xff, 0x7d)).issues[0]?.code).toBe('INVALID_JSON');
+    expect(parseBMSReleaseManifest(`﻿${text}`).issues[0]?.code).toBe('INVALID_JSON');
+    expect(parseBMSReleaseManifest(text, { maxBytes: 100 }).issues[0]?.code).toBe('DOCUMENT_TOO_LARGE');
+    expect(parseBMSReleaseManifest(new TextEncoder().encode(text), { maxBytes: 100 }).issues[0]?.code).toBe(
       'DOCUMENT_TOO_LARGE',
     );
   });
@@ -231,7 +249,7 @@ describe('parseBMSPackageManifest', () => {
   it('counts the size limit in UTF-8 bytes', () => {
     // 40 three-byte characters: 40 UTF-16 code units, 122 bytes with the quotes.
     const wide = JSON.stringify('音'.repeat(40));
-    expect(parseBMSPackageManifest(wide, { maxBytes: 121 }).issues[0]?.code).toBe('DOCUMENT_TOO_LARGE');
-    expect(parseBMSPackageManifest(wide, { maxBytes: 122 }).issues[0]?.code).toBe('SCHEMA_VIOLATION');
+    expect(parseBMSReleaseManifest(wide, { maxBytes: 121 }).issues[0]?.code).toBe('DOCUMENT_TOO_LARGE');
+    expect(parseBMSReleaseManifest(wide, { maxBytes: 122 }).issues[0]?.code).toBe('SCHEMA_VIOLATION');
   });
 });

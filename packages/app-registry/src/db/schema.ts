@@ -148,7 +148,7 @@ export type DraftState = (typeof DRAFT_STATES)[number];
 /**
  * A registration in progress under one Publisher, fixed when it is created. `generation` advances with every edit, so
  * a stale job or upload never moves a newer draft on. `distribution_id` stays empty for a new registration until it is
- * first published. `compilation_id` names the Compilation of the same Publisher that a draft started from it joins
+ * first published. `package_id` names the Package of the same Publisher that a draft started from it joins
  * once published (section 3.4).
  */
 export const drafts = sqliteTable(
@@ -159,8 +159,8 @@ export const drafts = sqliteTable(
       .notNull()
       .references(() => publishers.id),
     distributionId: text('distribution_id'),
-    compilationId: text('compilation_id').references(() => compilations.id),
-    /** The published main package whose assets this add-on can use. */
+    packageId: text('package_id').references(() => packages.id),
+    /** The published main BMS whose assets this add-on can use. */
     addOnReleaseId: text('add_on_release_id'),
     addOnReviewGeneration: integer('add_on_review_generation'),
     addOnReview: text('add_on_review', { enum: ['approved', 'rejected'] }),
@@ -174,7 +174,7 @@ export const drafts = sqliteTable(
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
     index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
-    index('drafts_compilation_idx').on(table.compilationId),
+    index('drafts_package_idx').on(table.packageId),
     index('drafts_add_on_release_idx').on(table.addOnReleaseId),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
@@ -193,7 +193,7 @@ export const uploadSessions = sqliteTable(
       .notNull()
       .references(() => drafts.id),
     path: text('path').notNull(),
-    /** `packagePathCollisionKey(path)`: paths that differ only in case or normalization collide. */
+    /** `distributionPathCollisionKey(path)`: paths that differ only in case or normalization collide. */
     pathKey: text('path_key').notNull(),
     r2Key: text('r2_key').notNull().unique(),
     uploadId: text('upload_id').notNull(),
@@ -552,8 +552,8 @@ export const CATALOG_KINDS = [
   'bemuse',
   'bemuse-artist',
   'bemuse-team',
-  'compilation',
-  'bemuse-compilation',
+  'package',
+  'bemuse-package',
 ] as const;
 export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
@@ -577,20 +577,20 @@ export const catalogGenerations = sqliteTable(
   ],
 );
 
-/** Who may see a Compilation: listed and searchable, or reachable only by its URL (section 3.4). */
-export const COMPILATION_VISIBILITIES = ['public', 'unlisted'] as const;
-export type CompilationVisibility = (typeof COMPILATION_VISIBILITIES)[number];
+/** Who may see a Package: listed and searchable, or reachable only by its URL (section 3.4). */
+export const PACKAGE_VISIBILITIES = ['public', 'unlisted'] as const;
+export type PackageVisibility = (typeof PACKAGE_VISIBILITIES)[number];
 
-/** A Compilation is a draft until its first Edition, and taken down by its Publisher. */
-export const COMPILATION_STATES = ['draft', 'published', 'yanked'] as const;
-export type CompilationState = (typeof COMPILATION_STATES)[number];
+/** A Package is a draft until its first Edition, and taken down by its Publisher. */
+export const PACKAGE_STATES = ['draft', 'published', 'yanked'] as const;
+export type PackageState = (typeof PACKAGE_STATES)[number];
 
 /**
  * A collection of Releases a Publisher owns (section 3.4). The row holds what its latest Edition published; edits wait
- * in `compilation_drafts` until the next Edition. `next_revision` is the revision the next Edition takes.
+ * in `package_drafts` until the next Edition. `next_revision` is the revision the next Edition takes.
  */
-export const compilations = sqliteTable(
-  'compilations',
+export const packages = sqliteTable(
+  'packages',
   {
     id: text('id').primaryKey(),
     ownerPublisherId: text('owner_publisher_id')
@@ -599,8 +599,8 @@ export const compilations = sqliteTable(
     slug: text('slug').notNull().unique(),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
-    visibility: text('visibility', { enum: COMPILATION_VISIBILITIES }).notNull(),
-    state: text('state', { enum: COMPILATION_STATES }).notNull().default('draft'),
+    visibility: text('visibility', { enum: PACKAGE_VISIBILITIES }).notNull(),
+    state: text('state', { enum: PACKAGE_STATES }).notNull().default('draft'),
     currentEditionId: text('current_edition_id'),
     nextRevision: integer('next_revision').notNull().default(1),
     searchText: text('search_text').notNull(),
@@ -608,20 +608,20 @@ export const compilations = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
   },
   (table) => [
-    index('compilations_owner_idx').on(table.ownerPublisherId),
-    check('compilations_visibility_check', sql`${table.visibility} in (${inList(COMPILATION_VISIBILITIES)})`),
-    check('compilations_state_check', sql`${table.state} in (${inList(COMPILATION_STATES)})`),
+    index('packages_owner_idx').on(table.ownerPublisherId),
+    check('packages_visibility_check', sql`${table.visibility} in (${inList(PACKAGE_VISIBILITIES)})`),
+    check('packages_state_check', sql`${table.state} in (${inList(PACKAGE_STATES)})`),
   ],
 );
 
-/** A published, fixed version of a Compilation: its entries never change (section 3.4). */
-export const compilationEditions = sqliteTable(
-  'compilation_editions',
+/** A published, fixed version of a Package: its entries never change (section 3.4). */
+export const packageEditions = sqliteTable(
+  'package_editions',
   {
     id: text('id').primaryKey(),
-    compilationId: text('compilation_id')
+    packageId: text('package_id')
       .notNull()
-      .references(() => compilations.id),
+      .references(() => packages.id),
     revision: integer('revision').notNull(),
     title: text('title').notNull(),
     /** The SHA-256 of the Edition's canonical entries, so a client can tell two Editions apart. */
@@ -629,16 +629,16 @@ export const compilationEditions = sqliteTable(
     publishedByAccountSub: text('published_by_account_sub').notNull(),
     publishedAt: integer('published_at').notNull(),
   },
-  (table) => [uniqueIndex('compilation_editions_revision_idx').on(table.compilationId, table.revision)],
+  (table) => [uniqueIndex('package_editions_revision_idx').on(table.packageId, table.revision)],
 );
 
 /** The Releases of an Edition in order, with the charts it selects (`null`: all of them). */
-export const compilationEntries = sqliteTable(
-  'compilation_entries',
+export const packageEntries = sqliteTable(
+  'package_entries',
   {
     editionId: text('edition_id')
       .notNull()
-      .references(() => compilationEditions.id),
+      .references(() => packageEditions.id),
     position: integer('position').notNull(),
     releaseId: text('release_id')
       .notNull()
@@ -647,28 +647,28 @@ export const compilationEntries = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.editionId, table.position] }),
-    uniqueIndex('compilation_entries_release_unique').on(table.editionId, table.releaseId),
-    index('compilation_entries_release_idx').on(table.releaseId),
+    uniqueIndex('package_entries_release_unique').on(table.editionId, table.releaseId),
+    index('package_entries_release_idx').on(table.releaseId),
   ],
 );
 
 /** The edits waiting for the next Edition; `generation` advances on every edit (`If-Match`). */
-export const compilationDrafts = sqliteTable('compilation_drafts', {
-  compilationId: text('compilation_id')
+export const packageDrafts = sqliteTable('package_drafts', {
+  packageId: text('package_id')
     .primaryKey()
-    .references(() => compilations.id),
+    .references(() => packages.id),
   generation: integer('generation').notNull(),
   metadataJSON: text('metadata_json').notNull(),
   updatedByAccountSub: text('updated_by_account_sub').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
 
-export const compilationDraftEntries = sqliteTable(
-  'compilation_draft_entries',
+export const packageDraftEntries = sqliteTable(
+  'package_draft_entries',
   {
-    compilationId: text('compilation_id')
+    packageId: text('package_id')
       .notNull()
-      .references(() => compilations.id),
+      .references(() => packages.id),
     position: integer('position').notNull(),
     releaseId: text('release_id')
       .notNull()
@@ -676,43 +676,40 @@ export const compilationDraftEntries = sqliteTable(
     selectedChartIdsJSON: text('selected_chart_ids_json'),
   },
   (table) => [
-    primaryKey({ columns: [table.compilationId, table.position] }),
-    uniqueIndex('compilation_draft_entries_release_unique').on(table.compilationId, table.releaseId),
+    primaryKey({ columns: [table.packageId, table.position] }),
+    uniqueIndex('package_draft_entries_release_unique').on(table.packageId, table.releaseId),
   ],
 );
 
-/** Permission scopes a distributor gives other Publishers' Compilations: all public ones, or one by ID. */
-export const COMPILATION_GRANT_SCOPES = ['public_compilations', 'specific_compilation'] as const;
-export type CompilationGrantScope = (typeof COMPILATION_GRANT_SCOPES)[number];
+/** Permission scopes a distributor gives other Publishers' Packages: all public ones, or one by ID. */
+export const PACKAGE_GRANT_SCOPES = ['public_packages', 'specific_package'] as const;
+export type PackageGrantScope = (typeof PACKAGE_GRANT_SCOPES)[number];
 
 /**
- * A distributor's permission for other Publishers' Compilations to list a Release (section 3.4). Revoking keeps the
- * row with `revoked_at`, and granting again clears it; the empty `compilation_id` is the scope of all public ones.
+ * A distributor's permission for other Publishers' Packages to list a Release (section 3.4). Revoking keeps the
+ * row with `revoked_at`, and granting again clears it; the empty `package_id` is the scope of all public ones.
  */
-export const releaseCompilationGrants = sqliteTable(
-  'release_compilation_grants',
+export const releasePackageGrants = sqliteTable(
+  'release_package_grants',
   {
     releaseId: text('release_id')
       .notNull()
       .references(() => releases.id),
-    scope: text('scope', { enum: COMPILATION_GRANT_SCOPES }).notNull(),
-    compilationId: text('compilation_id').notNull(),
+    scope: text('scope', { enum: PACKAGE_GRANT_SCOPES }).notNull(),
+    packageId: text('package_id').notNull(),
     grantedByAccountSub: text('granted_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
     revokedAt: integer('revoked_at'),
   },
   (table) => [
-    primaryKey({ columns: [table.releaseId, table.scope, table.compilationId] }),
-    check('release_compilation_grants_scope_check', sql`${table.scope} in (${inList(COMPILATION_GRANT_SCOPES)})`),
-    check(
-      'release_compilation_grants_target_check',
-      sql`(${table.scope} = 'public_compilations') = (${table.compilationId} = '')`,
-    ),
+    primaryKey({ columns: [table.releaseId, table.scope, table.packageId] }),
+    check('release_package_grants_scope_check', sql`${table.scope} in (${inList(PACKAGE_GRANT_SCOPES)})`),
+    check('release_package_grants_target_check', sql`(${table.scope} = 'public_packages') = (${table.packageId} = '')`),
   ],
 );
 
 /** What an Account can subscribe to (section 3.5). */
-export const SUBSCRIPTION_KINDS = ['artist', 'team', 'compilation', 'track'] as const;
+export const SUBSCRIPTION_KINDS = ['artist', 'team', 'package', 'track'] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
 
 /** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */

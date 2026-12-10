@@ -5,7 +5,7 @@ import { listMyPublishers, type MyPublishers } from './teams.ts';
 
 /**
  * The Publisher an Account acts as on the author pages (its context): its own Artist or one of its Teams. The pages
- * start registrations, Compilations, Courses and tables under it and list what it owns. The cookie only remembers the
+ * start registrations, Packages, Courses and tables under it and list what it owns. The cookie only remembers the
  * choice; what the Account may do under a Publisher is checked on every operation.
  */
 export const PUBLISHER_CONTEXT_COOKIE = 'registry-publisher';

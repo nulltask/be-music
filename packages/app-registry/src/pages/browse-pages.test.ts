@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
+import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -23,8 +23,9 @@ afterAll(async () => {
 });
 
 /** A published Release of `as` with the given title; returns its IDs and its track's. */
-async function published(as: string, title: string, visibility = 'public') {
+async function published(as: string, title: string, visibility = 'public', publisherId?: string) {
   const draft = await steps.readyDraft(as, {
+    ...(publisherId === undefined ? {} : { publisherId }),
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
   });
@@ -78,7 +79,7 @@ describe('sectionOf', () => {
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
     expect(sectionOf('/teams/team/tracks/x')).toBe('tracks');
     expect(sectionOf('/tracks')).toBe('tracks');
-    expect(sectionOf('/compilations/pack')).toBe('compilations');
+    expect(sectionOf('/packages/pack')).toBe('packages');
     expect(sectionOf('/courses/x')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
@@ -94,9 +95,9 @@ describe('sectionOf', () => {
   test('names the author section of each author page, and none for a public page', () => {
     expect(authorSectionOf('/registrations')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
-    expect(authorSectionOf('/registrations/compilations')).toBe('compilations');
-    expect(authorSectionOf('/compilations/x/edit')).toBe('compilations');
-    expect(authorSectionOf('/compilations/x/preview-embed')).toBe('compilations');
+    expect(authorSectionOf('/registrations/packages')).toBe('packages');
+    expect(authorSectionOf('/packages/x/edit')).toBe('packages');
+    expect(authorSectionOf('/packages/x/preview-embed')).toBe('packages');
     expect(authorSectionOf('/registrations/courses')).toBe('courses');
     expect(authorSectionOf('/courses/x/edit')).toBe('courses');
     expect(authorSectionOf('/registrations/tables')).toBe('tables');
@@ -104,7 +105,7 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/settings')).toBe('settings');
     expect(authorSectionOf('/teams/x/manage')).toBe('settings');
     expect(authorSectionOf('/invitations/x')).toBe('settings');
-    for (const path of ['/', '/tracks', '/compilations', '/compilations/pack', '/courses/x', '/tables/x/', '/admin']) {
+    for (const path of ['/', '/tracks', '/packages', '/packages/pack', '/courses/x', '/tables/x/', '/admin']) {
       expect(authorSectionOf(path)).toBeUndefined();
     }
   });
@@ -127,7 +128,65 @@ describe('paths and labels', () => {
   });
 });
 
+describe('artistAvatarURL', () => {
+  test('names the avatar Accounts serves for the handle, and none without Accounts', () => {
+    expect(artistAvatarURL('https://accounts.example/', 'ann_1')).toBe(
+      'https://accounts.example/profiles/ann_1/avatar',
+    );
+    expect(artistAvatarURL(undefined, 'ann')).toBeUndefined();
+    expect(artistAvatarURL('', 'ann')).toBeUndefined();
+  });
+});
+
 describe('public pages', () => {
+  test('list Teams beside Artists with their members, and link each member from the Team page', async () => {
+    const ownerArtist = await registry.artistOf('crew-ann');
+    const team = (await (
+      await registry.request('/v0/teams', {
+        method: 'POST',
+        as: 'crew-ann',
+        key: `crew-team-${(keys += 1)}`,
+        json: { slug: 'crew-team', displayName: 'Crew' },
+      })
+    ).json()) as { id: string };
+    const member = await registry.artistOf('crew-ben');
+    const invitation = (await (
+      await registry.request(`/v0/teams/${team.id}/invitations`, {
+        method: 'POST',
+        as: 'crew-ann',
+        key: `crew-invite-${(keys += 1)}`,
+        json: { artistId: member, role: 'editor' },
+      })
+    ).json()) as { id: string; token: string };
+    expect(
+      (
+        await registry.request(`/v0/invitations/${invitation.id}/accept`, {
+          method: 'POST',
+          as: 'crew-ben',
+          json: { token: invitation.token },
+        })
+      ).status,
+    ).toBe(200);
+    await published('crew-ann', 'Crew Track', 'public', team.id);
+    expect(ownerArtist).not.toBe(member);
+
+    const list = await text('/artists?q=crew');
+    expect(list).toContain('href="/teams/crew-team"');
+    const row = list.slice(list.indexOf('href="/teams/crew-team"'));
+    const avatars = row.slice(row.indexOf('data-team-members'), row.indexOf('</li>'));
+    // The owner joined first; without Accounts each avatar is the name's first letter.
+    expect(avatars.indexOf('href="/artists/crew-ann"')).toBeLessThan(avatars.indexOf('href="/artists/crew-ben"'));
+    expect(avatars).toMatch(/aria-label="CREW-ANN"/);
+    // An Artist of the team that published nothing itself is still not listed on its own.
+    expect(list).not.toContain('href="/artists/crew-ben" data-row-link');
+
+    const page = await text('/teams/crew-team');
+    const members = page.slice(page.indexOf('id="members-heading"'));
+    expect(members).toContain('href="/artists/crew-ann"');
+    expect(members).toContain('href="/artists/crew-ben"');
+    expect(page).toMatch(/href="\/artists"[^>]*>/);
+  });
+
   test('list and search Artists and tracks, and show an Artist, its tracks and their charts', async () => {
     const alpha = await published('browse-ann', 'Browse Alpha');
     const beta = await published('browse-ann', 'Browse Beta');
@@ -146,7 +205,7 @@ describe('public pages', () => {
     expect(header).toContain('popovertarget="registry-navigation"');
     expect(header).toMatch(/href="\/artists"\s+aria-current="page"/);
     expect(header).toContain('href="/registrations"');
-    for (const href of ['/tracks', '/compilations', '/courses', '/difficulty-tables']) {
+    for (const href of ['/tracks', '/packages', '/courses', '/difficulty-tables']) {
       expect(header).toContain(`href="${href}"`);
     }
     expect(artistList).toContain('href="/artists/browse-ann"');
@@ -257,7 +316,7 @@ describe('the draft page of a published release', () => {
     const page = await draftPage('share-ada', shown.draftId);
     expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
     expect(page).toContain('?release=');
-    // A Compilation or a difficulty table names a release by its ID, so the pages show it.
+    // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
     expect(await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId))).toContain(
       `<code data-release-id>${shown.release.id}</code>`,

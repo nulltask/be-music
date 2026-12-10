@@ -4,7 +4,7 @@
 
 Be-Music のサービス用の非公開スタイルと共通の Lit ビューです。ルートエントリーは、コンパイル済みのスタイル、言語のヘルパー、サービスのオリジン、表示用の型を公開します。サーバーの描画関数とテンプレートは `@be-music/service-web-theme/server`、ブラウザーのコンポーネントとテンプレートは `@be-music/service-web-theme/client` から読み込みます。サーバーエントリーはブラウザーのバンドルに含めません。`defineServiceUI()` が共通のステータス要素を明示的に登録し、Shadow DOM が Lit のメッセージを htmx のモーフィングから隔離します。認証パネル、アカウントの表示とアバター、ヘッダーのポップオーバー、言語選択はサービス間でテンプレートを共有します。
 
-`src/theme.css` は Tailwind CSS v4 と [Basecoat](https://basecoatui.com) を読みます。`pnpm --filter @be-music/service-web-theme run build:css` が `src/styles.generated.ts` を書き、`build:server` が Workers 用のサーバーエントリーをバンドルします。`prepare` はインストール時に両方を再生成します。Accounts と Dashboard はコンパイル済みのスタイルシートを使い、ページは Basecoat の class（`btn`、`card`、`input`）と Tailwind のユーティリティを使います。
+`src/theme.css` は Tailwind CSS v4 と、ページが使う [Basecoat](https://basecoatui.com) のコンポーネントを読みます。使うコンポーネントは `scripts/build-css.ts` の `BASECOAT_COMPONENTS` に並べ、ビルドがその構造と Basecoat の既定スタイルの該当部分を `src/basecoat.generated.css` に書きます。Basecoat 全体を読むとコンパイル後に約 240 KB になります。一覧にないコンポーネントのクラスはスタイルが付かないので、ページで新しく使うときは一覧に足します。`pnpm --filter @be-music/service-web-theme run build:css` が `src/styles.generated.ts` を書き、`build:server` が Workers 用のサーバーエントリーをバンドルします。`prepare` はインストール時に両方を再生成します。Accounts、Dashboard、Registry はコンパイル済みのスタイルシートを使い、ページは Basecoat の class（`btn`、`card`、`input`）と Tailwind のユーティリティを使います。Worker は `SERVICE_CSS` を `SERVICE_STYLESHEET_PATH` で `SERVICE_STYLESHEET_HEADERS` を付けて配信し、ページはインラインで埋め込まずにそこへリンクします。パスに内容のハッシュが入るので、ブラウザーはファイルを 1 年間保持し、ビルドで内容が変わったときだけ新しいファイルを取りに行きます。
 
 暗い配色はシステムの配色に従います。Scoreboard はスクリプトで `.dark` を付けますが、これらのページはコンテンツセキュリティポリシーがインラインスクリプトを拒むため、ビルドが Basecoat の暗いトークンを `prefers-color-scheme` の下に繰り返します。
 

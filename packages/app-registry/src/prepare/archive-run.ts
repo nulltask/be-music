@@ -78,7 +78,7 @@ export interface ArchiveSourceFile {
 export const ARCHIVE_READ_AHEAD_FILE_BYTES = 1024 * 1024;
 
 /**
- * A reader of `files` in their order that keeps the next `window` small files in flight, so a package of many small
+ * A reader of `files` in their order that keeps the next `window` small files in flight, so a BMS of many small
  * files is read `window` at a time instead of one after another. Larger files are streamed when their turn comes, so
  * at most `window` small files wait in memory.
  */

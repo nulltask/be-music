@@ -4,14 +4,14 @@ import { changesPreparation } from './drafts.ts';
 describe('changesPreparation', () => {
   const rights = { webPlayback: true, originalDownload: false, derivatives: false, bemuseDistribution: false };
 
-  test('ignores what applies at publishing: the visibility and the Compilation permission', () => {
+  test('ignores what applies at publishing: the visibility and the Package permission', () => {
     const before = { track: { title: 'A', artist: 'B' }, rights, releaseVisibility: 'private' as const };
     expect(
       changesPreparation(before, {
         track: { artist: 'B', title: 'A' },
         rights: { ...rights },
         releaseVisibility: 'public',
-        publicCompilationAllowed: true,
+        publicPackageAllowed: true,
       }),
     ).toBe(false);
   });

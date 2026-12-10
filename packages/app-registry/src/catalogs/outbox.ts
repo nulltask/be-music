@@ -1,6 +1,6 @@
 import {
   advanceCatalogs,
-  catalogsOfCompilation,
+  catalogsOfPackage,
   catalogsOfRelease,
   currentCatalog,
   type CatalogContext,
@@ -22,7 +22,7 @@ const RELEASE_EVENTS = new Set([
   'release.restored',
   'release.grants-changed',
 ]);
-const COMPILATION_EVENTS = new Set(['compilation.published', 'compilation.yanked']);
+const PACKAGE_EVENTS = new Set(['package.published', 'package.yanked']);
 
 /** The wait before retrying an event: 30 seconds, doubling each attempt. */
 export const outboxBackoffMs = (attempts: number) => 30_000 * 2 ** Math.max(0, attempts - 1);
@@ -68,8 +68,8 @@ export async function processOutbox(ctx: CatalogContext): Promise<number> {
 }
 
 async function handleEvent(ctx: CatalogContext, type: string, payload: Record<string, unknown>): Promise<void> {
-  if (COMPILATION_EVENTS.has(type) && typeof payload.compilationId === 'string') {
-    await refreshCatalogs(ctx, catalogsOfCompilation(payload.compilationId));
+  if (PACKAGE_EVENTS.has(type) && typeof payload.packageId === 'string') {
+    await refreshCatalogs(ctx, catalogsOfPackage(payload.packageId));
     return;
   }
   if (typeof payload.releaseId !== 'string') return;

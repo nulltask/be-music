@@ -21,7 +21,7 @@ describe('missingRightsUses', () => {
 });
 
 describe('rightsDeclarationSchema', () => {
-  test('asks an add-on chart author for the main package', () => {
+  test('asks an add-on chart author for the main BMS', () => {
     const input = { role: 'addon-author', uses, termsVersion: 'draft-1' };
     expect(v.safeParse(rightsDeclarationSchema, input).success).toBe(false);
     expect(v.safeParse(rightsDeclarationSchema, { ...input, sourceURL: 'https://example.com/pack' }).success).toBe(

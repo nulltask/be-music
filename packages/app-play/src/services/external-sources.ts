@@ -2,7 +2,7 @@
 // hosts, kept like the Bemuse servers and difficulty tables in the Options settings document, which syncs them per
 // account. The Registry never fetches them and keeps no record of them. The player fetches them directly, and through
 // its proxy only when CORS blocks it, without credentials and within size and time limits.
-import { parseBMSLibraryCatalog, parseBMSPackageManifest } from '@be-music/registry-schema';
+import { parseBMSLibraryCatalog, parseBMSReleaseManifest } from '@be-music/registry-schema';
 import { bemuseServerIndexURL } from '../bemuse-server.ts';
 import { PLAYER_STORAGE_PREFIX } from '../player-storage.ts';
 import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
@@ -210,7 +210,7 @@ export type DetectedSource =
   | { kind: 'unknown' };
 
 /**
- * Reads `url` once and tells what it is: a BMS Library Catalog or BMS Package Manifest (validated as the Registry's
+ * Reads `url` once and tells what it is: a BMS Library Catalog or BMS Release Manifest (validated as the Registry's
  * are), a Bemuse server's `index.json` or a song's `bemuse-song.json`, or an unknown format. Throws when it cannot be
  * read.
  */
@@ -242,7 +242,7 @@ export async function detectExternalSource(
   if (bytes !== undefined) {
     const catalog = parseBMSLibraryCatalog(bytes, { maxBytes: EXTERNAL_DOCUMENT_MAX_BYTES });
     if (catalog.ok) return { kind: 'catalog', url, name: catalog.catalog.target.name };
-    const manifest = parseBMSPackageManifest(bytes, { maxBytes: EXTERNAL_DOCUMENT_MAX_BYTES });
+    const manifest = parseBMSReleaseManifest(bytes, { maxBytes: EXTERNAL_DOCUMENT_MAX_BYTES });
     if (manifest.ok) return { kind: 'manifest', url, name: manifest.manifest.track.title };
     if (isBemuse(bytes)) return { kind: 'bemuse', indexURL: bemuseServerIndexURL(url) ?? url };
   }

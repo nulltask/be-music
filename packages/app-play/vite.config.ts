@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { acknowledgementsPlugins } from './scripts/acknowledgements.ts';
+import { buildBasecoat } from './scripts/build-basecoat.ts';
 import { serviceWorkerPlugin } from './scripts/service-worker-plugin.ts';
 import { retitleHTML, retitleManifest } from './src/app-title.ts';
 import { createRequire } from 'node:module';
@@ -39,6 +40,9 @@ const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
 // The same User-Agent the deployed proxy sends (`packages/worker-play/src/url-load-proxy.ts`), so the dev server meets
 // a host that refuses a request without one, or keys on it, the way production does.
 const URL_LOAD_PROXY_USER_AGENT = 'Be-Music URL proxy (+https://play.be-music.app)';
+
+// src/theme.css imports the Basecoat subset; write it before Tailwind reads the stylesheet.
+buildBasecoat();
 
 const appPackageJSON = resolve(import.meta.dirname, 'package.json');
 const playerBrowserPackageJSON = resolve(repositoryDir, 'packages/player-browser/package.json');

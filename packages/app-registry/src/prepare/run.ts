@@ -17,6 +17,7 @@ import {
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
+import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
 import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
@@ -34,7 +35,7 @@ import {
   type ProfilePlan,
 } from './manifest.ts';
 import { planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
-import { convertWebVideos, isWebVideoSource, type WebVideoConversions } from './web-videos.ts';
+import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
@@ -65,6 +66,7 @@ export interface PrepareSummary {
   excludedCharts: { path: string; reason: string }[];
   /** The ZIP of the original files, when they may be downloaded. */
   originalArchive?: { bytes: number };
+  compactArchive?: { bytes: number };
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
     charts: number;
@@ -223,8 +225,8 @@ async function storeAndConvert(
       await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
       const grouped = await addToGroup(file.sha256, bytes);
       if (toConvert) {
-        const result = await converting(() => web!.convert(file.sha256, bytes));
-        if (result !== undefined) keep(result.sha256, result.bytes);
+        const results = await converting(() => web!.convert(file.sha256, bytes));
+        for (const result of results) keep(result.sha256, result.bytes);
       } else if (!grouped) {
         keep(file.sha256, bytes);
       }
@@ -240,15 +242,18 @@ async function storeAndConvert(
     }
     stored += 1;
   };
-  await runWithConcurrency(
-    unique.filter((file) => isWebVideoSource(file.path)),
-    R2_CONCURRENCY,
-    storeOne,
-  );
+  // Every video first, so the video Container can measure and convert them while the rest is stored.
+  const videos = unique.filter((file) => isBGAVideoSource(file.path));
+  await runWithConcurrency(videos, R2_CONCURRENCY, storeOne);
   input.onVideosStored();
+  const storedFirst = new Set(videos.map((file) => file.sha256));
   const bySha256 = new Map(unique.map((file) => [file.sha256, file]));
-  const grouped = input.groups.flat().flatMap((file) => bySha256.get(file.sha256) ?? []);
-  const rest = unique.filter((file) => !isWebVideoSource(file.path) && !groupOf.has(file.sha256));
+  // A small video is in a group too, which it was added to as it was stored.
+  const grouped = input.groups
+    .flat()
+    .flatMap((file) => bySha256.get(file.sha256) ?? [])
+    .filter((file) => !storedFirst.has(file.sha256));
+  const rest = unique.filter((file) => !storedFirst.has(file.sha256) && !groupOf.has(file.sha256));
   await Promise.all([
     // In the groups' order, so a group's bytes wait in memory only for the few files still in flight.
     runWithConcurrency(grouped, CONVERSIONS_IN_FLIGHT, storeOne),
@@ -374,7 +379,7 @@ export function issuerOf(publicOrigin: string | undefined): string {
   return publicOrigin?.startsWith('https://') ? new URL(publicOrigin).origin : 'https://registry.localhost';
 }
 
-/** Borrowed files already live under the main package; only the new upload is stored and zipped. */
+/** Borrowed files already live under the main BMS; only the new upload is stored and zipped. */
 function uploadedFilesOf(report: ScanReport): ScanReport {
   const { inherited } = report;
   if (inherited === undefined) return report;
@@ -414,7 +419,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const base =
       context.addOnReleaseId === null ? null : await addOnBaseForRelease(runner.env.DB, context.addOnReleaseId);
     if (context.addOnReleaseId !== null && base === null)
-      throw new PermanentJobError('The main package is no longer available.');
+      throw new PermanentJobError('The main BMS is no longer available.');
     const track =
       base === null
         ? (context.config.track ?? {})
@@ -512,10 +517,22 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           ...(crc32s === undefined ? {} : { crc32s }),
         })
       : undefined;
+    // The download profile's files under their new extensions, where the originals may be downloaded too.
+    const download = plans.find((plan) => plan.id === 'native-web')?.converted;
+    const compactArchive =
+      rights.originalDownload && rights.derivatives && download !== undefined && download.size > 0
+        ? await storeCompactArchive(runner, job, {
+            sourceFiles: uploaded.files,
+            converted: download,
+            blobKey,
+            progress,
+          })
+        : undefined;
     const bundled = {
       ...manifestInput,
       profiles: bundledPlans,
       ...(originalArchive === undefined ? {} : { originalArchive }),
+      ...(compactArchive === undefined ? {} : { compactArchive }),
     };
     prepared = buildManifest(bundled);
     const bemuse: BemuseExportResult | undefined =
@@ -527,6 +544,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
             track: trackNames,
             blobKey,
             progress,
+            ...(web === undefined ? {} : { vorbisSounds: web.vorbisSounds }),
           })
         : undefined;
     if (bemuse !== undefined && bemuse.chartIds.length > 0) {
@@ -550,8 +568,8 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         ? {}
         : {
             converted: {
-              sounds: web?.sounds.size ?? 0,
-              images: web?.images.size ?? 0,
+              sounds: new Set([...(web?.sounds.keys() ?? []), ...(web?.vorbisSounds.keys() ?? [])]).size,
+              images: new Set([...(web?.images.keys() ?? []), ...(web?.pngImages.keys() ?? [])]).size,
               videos: webVideos?.videos.size ?? 0,
               kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0),
               sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0),
@@ -560,6 +578,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           }),
       excludedCharts: prepared.excludedCharts,
       ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
+      ...(compactArchive === undefined ? {} : { compactArchive: { bytes: compactArchive.size } }),
       ...(bemuse === undefined
         ? {}
         : {

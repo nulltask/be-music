@@ -8,6 +8,7 @@ import { distributions, releases, tracks } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/publishers.ts';
+import { ARCHIVE_ALLOWED } from './archive-rights.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
 import { releaseManifestKey } from './manifest-path.ts';
 import { contentOriginOf, releaseManifestURL, releaseView, type ReleaseView } from './publish.ts';
@@ -106,29 +107,43 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   return new Response(object.body, { headers });
 }
 
-/** The original ZIPs currently available to an anonymous reader, including those added after publication. */
-export async function originalArchives(
+/** The ZIPs of a Release a reader may download. */
+export interface ReleaseArchives {
+  /** The original files, where the rights let them be downloaded. */
+  originalArchive?: BlobDescriptor;
+  /** The download profile's files, where the rights also let derivatives be made. */
+  compactArchive?: BlobDescriptor;
+}
+
+/** The ZIPs currently available to an anonymous reader, including those added after publication, by Release. */
+export async function releaseArchives(
   c: AppContext,
   releaseIds: readonly string[],
-): Promise<Map<string, BlobDescriptor>> {
+): Promise<Map<string, ReleaseArchives>> {
   if (releaseIds.length === 0) return new Map();
   const rows = await c.env.DB.prepare(
-    `select rb.release_id, rb.sha256, b.size, rb.media_type
-     from release_blobs rb join blobs b on b.sha256 = rb.sha256 join releases r on r.id = rb.release_id
-     where rb.role = 'original-archive' and rb.release_id in (select value from json_each(?))
-       and r.state = 'published' and r.held_at is null and r.visibility != 'private'
-       and json_extract(r.rights_json, '$.originalDownload') = 1
-     order by rb.sha256`,
+    `select b.release_id, b.role, b.sha256, blobs.size, b.media_type
+     from release_blobs b join blobs on blobs.sha256 = b.sha256 join releases r on r.id = b.release_id
+     where b.role in ('original-archive', 'compact-archive') and b.release_id in (select value from json_each(?))
+       and r.state = 'published' and r.held_at is null and r.visibility != 'private' and ${ARCHIVE_ALLOWED}
+     order by b.sha256`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ release_id: string; sha256: string; size: number; media_type: string }>();
+    .all<{ release_id: string; role: string; sha256: string; size: number; media_type: string }>();
   const origin = contentOriginOf(c.env);
-  return new Map(
-    rows.results.map(({ release_id, sha256, size, media_type }) => [
-      release_id,
-      { sha256, size, mediaType: media_type, url: `${origin}${releaseContentPath(release_id)}files/${sha256}` },
-    ]),
-  );
+  const archives = new Map<string, ReleaseArchives>();
+  for (const { release_id, role, sha256, size, media_type } of rows.results) {
+    const archive = {
+      sha256,
+      size,
+      mediaType: media_type,
+      url: `${origin}${releaseContentPath(release_id)}files/${sha256}`,
+    };
+    const entry = archives.get(release_id) ?? {};
+    entry[role === 'original-archive' ? 'originalArchive' : 'compactArchive'] = archive;
+    archives.set(release_id, entry);
+  }
+  return archives;
 }
 
 /** The manifest pointer and the downloads available now for a Release a visitor can open by ID. */
@@ -138,11 +153,7 @@ export async function publicReleaseView(c: AppContext, releaseId: string) {
   if (row.state !== 'published' || row.heldAt !== null || !(await sourceAvailable(c, row.id))) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
-  const archive = (await originalArchives(c, [releaseId])).get(releaseId);
-  return {
-    ...releaseView(c, row),
-    ...(archive === undefined ? {} : { originalArchive: archive }),
-  };
+  return { ...releaseView(c, row), ...(await releaseArchives(c, [releaseId])).get(releaseId) };
 }
 
 const resolveSchema = v.union([

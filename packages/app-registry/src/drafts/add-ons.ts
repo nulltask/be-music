@@ -25,7 +25,7 @@ const BASE_SELECT = `select r.id as release_id, d.id as distribution_id, r.revis
 
 const BASE_AVAILABLE = `root.add_on_release_id is null and r.state = 'published' and r.held_at is null and r.visibility = 'public' and p.status = 'active'`;
 
-/** The current primary package, as offered on its track page. */
+/** The current primary BMS, as offered on its track page. */
 export async function addOnBaseForTrack(db: D1Database, trackId: string): Promise<AddOnBase | null> {
   return db
     .prepare(`${BASE_SELECT} where t.id = ? and d.current_release_id = r.id and ${BASE_AVAILABLE}
@@ -34,7 +34,7 @@ export async function addOnBaseForTrack(db: D1Database, trackId: string): Promis
     .first<AddOnBase>();
 }
 
-/** The immutable main package selected when this upload started. */
+/** The immutable main BMS selected when this upload started. */
 export async function addOnBaseForRelease(db: D1Database, releaseId: string): Promise<AddOnBase | null> {
   return db.prepare(`${BASE_SELECT} where r.id = ? and ${BASE_AVAILABLE}`).bind(releaseId).first<AddOnBase>();
 }
@@ -141,7 +141,7 @@ export async function reviewAddOn(
   if (result!.meta.changes === 0) throw notFound('The pending add-on registration');
 }
 
-/** The pending generation's main-package owner may try it before making a decision. */
+/** The pending generation's main BMS owner may try it before making a decision. */
 export async function requireAddOnReviewer(
   c: AppContext,
   actor: Actor,
@@ -163,7 +163,7 @@ export async function requireAddOnReviewer(
   }
 }
 
-/** An add-on's main package must stay available to read any of its published content. */
+/** An add-on's main BMS must stay available to read any of its published content. */
 export function addOnSourceAvailable(releaseAlias: string): string {
   return `not exists (select 1 from drafts ad where ad.id = ${releaseAlias}.draft_id and ad.add_on_release_id is not null
     and not exists (select 1 from releases base join distributions bd on bd.id = base.distribution_id

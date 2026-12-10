@@ -6,6 +6,7 @@ import {
   sharedSignInCookieName,
   sharedSignInFingerprint,
 } from '@be-music/service-auth-client/shared-sign-in';
+import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import worker, { type Env } from './index.ts';
 
 let env: Env;
@@ -115,6 +116,13 @@ describe('Dashboard host', () => {
     );
     const script = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/dashboard.js`), env);
     expect(script.headers.get('content-type')).toBe('text/javascript');
+    // The stylesheet is a file of its own that browsers keep, not 240 KB inlined into every page.
+    expect(html).toContain(`<link rel="stylesheet" href="${SERVICE_STYLESHEET_PATH}" />`);
+    expect(html).not.toContain('<style>');
+    const stylesheet = await worker.fetch(new Request(`${env.AUTH_ORIGIN}${SERVICE_STYLESHEET_PATH}`), env);
+    expect(stylesheet.headers.get('content-type')).toBe('text/css; charset=utf-8');
+    expect(stylesheet.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await stylesheet.text()).toBe(SERVICE_CSS);
   });
 
   test('sets only host-only Accounts cookies', async () => {

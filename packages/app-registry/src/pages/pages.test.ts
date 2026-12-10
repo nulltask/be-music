@@ -5,6 +5,7 @@ import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
+import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -110,8 +111,8 @@ describe('draftFormError', () => {
     expect(draftFormError({ code: 'invalid-body', issues: [] })).toEqual({ kind: 'other', fields: [] });
   });
 
-  test('explains the main package an add-on chart needs', () => {
-    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main package.' }];
+  test('explains the main BMS an add-on chart needs', () => {
+    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main BMS.' }];
     expect(draftFormError({ code: 'invalid-body', issues })).toEqual({ kind: 'addon-source', fields: ['sourceURL'] });
     expect(draftFormError({ code: 'invalid-body', issues: [{ path: 'sourceURL', message: 'Invalid URL' }] })).toEqual({
       kind: 'invalid',
@@ -144,6 +145,13 @@ describe('author pages', () => {
     expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
     const page = await signedOut.text();
     expect(page).toContain('<html lang="ja"');
+    // The stylesheet is a file of its own that browsers keep, not 240 KB inlined into every page.
+    expect(page).toContain(`<link rel="stylesheet" href="${SERVICE_STYLESHEET_PATH}" />`);
+    expect(page).not.toContain('<style>');
+    const stylesheet = await registry.request(SERVICE_STYLESHEET_PATH);
+    expect(stylesheet.headers.get('content-type')).toBe('text/css; charset=utf-8');
+    expect(stylesheet.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await stylesheet.text()).toBe(SERVICE_CSS);
     // A visitor sees what the Registry holds, with the way in for an author.
     expect(page).toContain('data-landing');
     expect(page).toContain('href="/tracks"');
@@ -155,7 +163,7 @@ describe('author pages', () => {
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
-    for (const path of ['/registrations', '/registrations/compilations', '/registrations/courses']) {
+    for (const path of ['/registrations', '/registrations/packages', '/registrations/courses']) {
       const asked = await (await registry.request(path)).text();
       expect(asked).toContain(encodeURIComponent(path));
       expect(asked).not.toContain('action="/drafts"');
@@ -175,7 +183,7 @@ describe('author pages', () => {
     expect(mine).toContain('data-author-nav');
     expect(mine).toContain('data-compact-list');
     expect(mine).not.toContain('<table');
-    expect(mine).toContain('href="/registrations/compilations"');
+    expect(mine).toContain('href="/registrations/packages"');
     expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
   });
 
@@ -227,13 +235,13 @@ describe('author pages', () => {
 
   test('give every signed-in page the client script that keeps its forms signed in, and none to a visitor', async () => {
     const script = /<script src="\/assets\/client\.js\?v=[0-9a-f]{12}" defer><\/script>/;
-    for (const path of ['/', '/courses', '/compilations', '/difficulty-tables']) {
+    for (const path of ['/', '/courses', '/packages', '/difficulty-tables']) {
       expect(await (await registry.request(path, { as: 'page-script' })).text()).toMatch(script);
       expect(await (await registry.request(path)).text()).not.toMatch(script);
     }
   });
 
-  test('starts BMS registration with a package upload in the New dialog', async () => {
+  test('starts BMS registration with a BMS upload in the New dialog', async () => {
     const as = 'page-bms-upload-dialog';
     const publisherId = await registry.artistOf(as);
     const list = await (await registry.request('/registrations', { as })).text();
@@ -249,11 +257,11 @@ describe('author pages', () => {
 
   test.each([
     [
-      '/registrations/compilations',
-      'new-compilation-dialog',
-      '/compilations',
-      { title: 'My Compilation', slug: 'my-dialog-compilation' },
-      /^\/compilations\/[^/]+\/edit$/,
+      '/registrations/packages',
+      'new-package-dialog',
+      '/packages',
+      { title: 'My Package', slug: 'my-dialog-package' },
+      /^\/packages\/[^/]+\/edit$/,
     ],
     [
       '/registrations/courses',
@@ -388,7 +396,7 @@ describe('author pages', () => {
     });
     expect(addOn.status).toBe(400);
     const refused = await addOn.text();
-    expect(refused).toContain('An add-on chart needs the URL where its main package is distributed.');
+    expect(refused).toContain('An add-on chart needs the URL where its main BMS is distributed.');
     expect(refused).not.toContain('name="sourceURL"');
     expect(refused).not.toContain('value="addon-author"');
     expect(refused).toMatch(/value="derivatives"[^>]*checked/);
@@ -432,8 +440,8 @@ describe('author pages', () => {
   test('collects the registration in one form, publishes while away, and includes the release', async () => {
     const as = 'page-jay';
     const publisherId = await registry.artistOf(as);
-    const compilation = (await (
-      await registry.request('/v0/compilations', {
+    const pkg = (await (
+      await registry.request('/v0/packages', {
         method: 'POST',
         as,
         key: key(),
@@ -447,7 +455,7 @@ describe('author pages', () => {
         key: key(),
         json: {
           publisherId,
-          compilationId: compilation.id,
+          packageId: pkg.id,
           declareAfterUpload: true,
           termsVersion: DEFAULT_TERMS_VERSION,
         },
@@ -482,8 +490,8 @@ describe('author pages', () => {
     await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     const arrived = await page();
     expect(arrived).toContain(`action="/drafts/${draft.id}/settings"`);
-    expect(arrived).not.toContain('name="compilationId"');
-    expect(arrived).toContain('name="publicCompilationAllowed"');
+    expect(arrived).not.toContain('name="packageId"');
+    expect(arrived).toContain('name="publicPackageAllowed"');
     expect(arrived).toMatch(/value="originalDownload"[^>]*checked/);
     expect(arrived).toMatch(/<option value="public" selected/);
     expect(arrived).toContain('Register and apply visibility');
@@ -495,7 +503,7 @@ describe('author pages', () => {
       role: 'licensed-distributor',
       uses: ['webPlayback'],
       termsVersion: DEFAULT_TERMS_VERSION,
-      publicCompilationAllowed: 'yes',
+      publicPackageAllowed: 'yes',
       releaseVisibility: 'public',
     };
     const submit = (patch: Record<string, string> = {}) =>
@@ -511,7 +519,7 @@ describe('author pages', () => {
     expect(await incompatible.text()).toMatch(/name="releaseVisibility"[^>]*aria-invalid="true"/);
     expect(await read()).toMatchObject({
       latestJob: null,
-      compilation: { id: compilation.id },
+      package: { id: pkg.id },
       rights: { declaration: null },
     });
 
@@ -538,7 +546,7 @@ describe('author pages', () => {
     expect(await read()).toMatchObject({
       state: 'PUBLISHED',
       config: { track: { title: 'One submission', artist: 'Ann' }, releaseVisibility: 'public' },
-      compilation: { id: compilation.id },
+      package: { id: pkg.id },
       rights: { declaration: { role: 'licensed-distributor', uses: { webPlayback: true, derivatives: false } } },
     });
 
@@ -548,13 +556,13 @@ describe('author pages', () => {
       .bind(draft.id)
       .first<{ id: string; visibility: string }>();
     expect(release?.visibility).toBe('public');
-    const permission = await env.DB.prepare('select scope from release_compilation_grants where release_id = ?')
+    const permission = await env.DB.prepare('select scope from release_package_grants where release_id = ?')
       .bind(release!.id)
       .first();
-    expect(permission).toEqual({ scope: 'public_compilations' });
+    expect(permission).toEqual({ scope: 'public_packages' });
     expect(await read()).not.toHaveProperty('config.publication');
-    const entry = await env.DB.prepare('select release_id from compilation_draft_entries where compilation_id = ?')
-      .bind(compilation.id)
+    const entry = await env.DB.prepare('select release_id from package_draft_entries where package_id = ?')
+      .bind(pkg.id)
       .first();
     expect(entry).toEqual({ release_id: release!.id });
   });

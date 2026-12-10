@@ -1,6 +1,6 @@
 import {
   bmsLibraryCatalogJSONSchema,
-  bmsPackageManifestJSONSchema,
+  bmsReleaseManifestJSONSchema,
   CATALOG_JSON_SCHEMA_PATH,
   MANIFEST_JSON_SCHEMA_PATH,
 } from '@be-music/registry-schema';
@@ -9,7 +9,7 @@ import type { AppContext, AppEnv } from '../context.ts';
 import { registryOpenAPI } from './openapi.ts';
 
 const PUBLIC_READ_PATH =
-  /^(?:\/schemas\/bms-(?:catalog|package)\/[^/]+\.json|\/v0\/(?:openapi\.json|tracks(?:\/[^/]+)?|charts\/resolve|catalogs\/[^/]+\/[^/]+|releases\/[^/]+(?:\/manifest)?|distributions\/[^/]+\/releases\/[^/]+\/manifest))$/u;
+  /^(?:\/schemas\/bms-(?:catalog|release|package)\/[^/]+\.json|\/v0\/(?:openapi\.json|tracks(?:\/[^/]+)?|charts\/resolve|catalogs\/[^/]+\/[^/]+|releases\/[^/]+(?:\/manifest)?|distributions\/[^/]+\/releases\/[^/]+\/manifest))$/u;
 
 /** Allow anonymous browser clients to revalidate public Registry reads and inspect their response headers. */
 export const publicReadCORS: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -37,7 +37,9 @@ export function mountPublicReadDocs(app: Hono<AppEnv>): void {
       'content-type': 'application/schema+json; charset=utf-8',
       'cache-control': 'public, max-age=60',
     });
-  app.get(MANIFEST_JSON_SCHEMA_PATH, (c) => schema(c, bmsPackageManifestJSONSchema(originOf(c))));
+  app.get(MANIFEST_JSON_SCHEMA_PATH, (c) => schema(c, bmsReleaseManifestJSONSchema(originOf(c))));
   app.get(CATALOG_JSON_SCHEMA_PATH, (c) => schema(c, bmsLibraryCatalogJSONSchema(originOf(c))));
+  // The BMS Release Manifest was first published as the BMS Package Manifest: its schema URL still resolves.
+  app.get('/schemas/bms-package/:file', (c) => c.redirect(`/schemas/bms-release/${c.req.param('file')}`, 308));
   app.get('/v0/openapi.json', (c) => c.json(registryOpenAPI(originOf(c))));
 }
