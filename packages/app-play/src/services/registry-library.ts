@@ -12,7 +12,7 @@ import {
 } from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
-export const SUBSCRIPTION_TYPES = ['artist', 'team', 'compilation', 'track'] as const;
+export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track'] as const;
 export type SubscriptionType = (typeof SUBSCRIPTION_TYPES)[number];
 
 /** A subscription as the Scoreboard passes it on from the Registry. */
@@ -51,7 +51,9 @@ export const isSubscriptionRequest = (request: LibraryAddRequest): request is Su
 export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined {
   const url = new URL(href);
   if (url.pathname !== '/library/add') return undefined;
-  const type = url.searchParams.get('type') ?? '';
+  const named = url.searchParams.get('type') ?? '';
+  // A Package was called a Compilation when the first add links were written.
+  const type = named === 'compilation' ? 'package' : named;
   const id = url.searchParams.get('id') ?? '';
   const types: readonly string[] = [...SUBSCRIPTION_TYPES, ...LIST_TYPES];
   if (!types.includes(type) || !UUID.test(id)) return undefined;
@@ -224,7 +226,7 @@ export interface LibraryRelease {
 
 /**
  * The releases of every catalog, each once: the same release reached through several subscriptions is loaded once
- * and remembers all of them (§3.5). Different releases of one track stay apart: a Compilation's fixed release and the
+ * and remembers all of them (§3.5). Different releases of one track stay apart: a Package's fixed release and the
  * Artist's latest are both listed.
  */
 export function libraryReleases(

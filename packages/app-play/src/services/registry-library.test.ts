@@ -47,8 +47,13 @@ const json = (body: unknown, status = 200) =>
 
 describe('parseLibraryAddURL', () => {
   test('reads an add link and nothing else', () => {
+    expect(parseLibraryAddURL(`https://play.example/library/add?type=package&id=${ID}`)).toEqual({
+      type: 'package',
+      id: ID,
+    });
+    // A Package's add link from before it was renamed from Compilation.
     expect(parseLibraryAddURL(`https://play.example/library/add?type=compilation&id=${ID}`)).toEqual({
-      type: 'compilation',
+      type: 'package',
       id: ID,
     });
     expect(parseLibraryAddURL(`https://play.example/library/add?type=course&id=${ID}`)).toEqual({

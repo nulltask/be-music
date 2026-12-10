@@ -64,23 +64,23 @@ export async function listMyDrafts(
   }));
 }
 
-/** A draft started from a Compilation and not yet published, as the Compilation's edit page lists it. */
-export interface CompilationDraftSummary {
+/** A draft started from a Package and not yet published, as the Package's edit page lists it. */
+export interface PackageDraftSummary {
   id: string;
   state: DraftState;
   title: string | null;
 }
 
 /**
- * The drafts started from a Compilation that are still in progress, newest first (docs/registry-spec.md section
- * 3.4). Published ones are entries of the Compilation's draft by then, and taken-down ones are gone.
+ * The drafts started from a Package that are still in progress, newest first (docs/registry-spec.md section
+ * 3.4). Published ones are entries of the Package's draft by then, and taken-down ones are gone.
  */
-export async function listCompilationDrafts(c: AppContext, compilationId: string): Promise<CompilationDraftSummary[]> {
+export async function listPackageDrafts(c: AppContext, packageId: string): Promise<PackageDraftSummary[]> {
   const rows = await c
     .get('db')
     .select({ id: drafts.id, state: drafts.state, configJSON: drafts.configJSON })
     .from(drafts)
-    .where(and(eq(drafts.compilationId, compilationId), notInArray(drafts.state, ['PUBLISHED', 'YANKED'])))
+    .where(and(eq(drafts.packageId, packageId), notInArray(drafts.state, ['PUBLISHED', 'YANKED'])))
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(MAX_LISTED_DRAFTS);
   return rows.map((row) => ({

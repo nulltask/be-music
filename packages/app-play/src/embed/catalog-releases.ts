@@ -20,7 +20,7 @@ export interface CatalogReleaseReaders {
 }
 
 export interface CatalogReleases {
-  /** The catalog's subject: the Compilation's title, the Artist's name. */
+  /** The catalog's subject: the Package's title, the Artist's name. */
   name: string;
   /** The files of every release read, each release in its own folder. */
   files: BrowserDroppedFile[];
@@ -33,7 +33,7 @@ export interface CatalogReleases {
 }
 
 /**
- * The catalog's entries to read: each release once, a Compilation's in its order (`position`), at most
+ * The catalog's entries to read: each release once, a Package's in its order (`position`), at most
  * `EMBED_CATALOG_MAX_RELEASES`.
  */
 export function catalogReleaseEntries(entries: readonly CatalogEntry[]): CatalogEntry[] {

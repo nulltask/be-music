@@ -5,7 +5,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { drafts, jobs, uploadSessions, type JobState } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import {
-  checkDraftCompilation,
+  checkDraftPackage,
   draftView,
   generationMismatch,
   loadDraftFor,
@@ -81,8 +81,8 @@ export async function commitInventory(
     );
   }
   if (sessions.length === 0) throw new Problem(409, 'upload-incomplete', 'The draft has no files.');
-  if (settings?.compilationId != null)
-    await checkDraftCompilation(c, draft.publisherId, settings.compilationId, settings.config.releaseVisibility);
+  if (settings?.packageId != null)
+    await checkDraftPackage(c, draft.publisherId, settings.packageId, settings.config.releaseVisibility);
   const declaration = settings === undefined ? undefined : makeRightsDeclaration(c, actor, draft, settings.declaration);
   const config: StoredDraftConfig | undefined =
     settings === undefined ? undefined : { ...(JSON.parse(draft.configJSON) as DraftConfig), ...settings.config };
@@ -95,7 +95,7 @@ export async function commitInventory(
     c.env.DB.prepare(
       `update drafts set state = 'UPLOADED', updated_at = ?3,
          config_json = coalesce(?4, config_json),
-         compilation_id = case when ?4 is null then compilation_id else ?5 end
+         package_id = case when ?4 is null then package_id else ?5 end
        where id = ?1 and generation = ?2 and state = 'UPLOADING'
          and exists (select 1 from upload_sessions where draft_id = ?1 and state = 'completed')
          and not exists (select 1 from upload_sessions where draft_id = ?1 and state = 'open')`,
@@ -104,7 +104,7 @@ export async function commitInventory(
       expectedGeneration,
       now,
       config === undefined ? null : JSON.stringify(config),
-      settings?.compilationId ?? null,
+      settings?.packageId ?? null,
     ),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,

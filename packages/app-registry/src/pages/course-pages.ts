@@ -12,7 +12,7 @@ import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
-import { compilationText } from './compilation-text.ts';
+import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
 
@@ -42,7 +42,7 @@ export function coursesBody(
   input: { context: PublisherContext | undefined; courses: CourseView[] },
 ): TemplateResult {
   const t = courseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   return html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.courses}</h1>
       <p class="text-muted-foreground text-sm">${t.coursesLead}</p>
@@ -108,7 +108,7 @@ export interface CourseEditInput {
 /** Editing a Course: its definition, publishing a revision and taking it down (section 3.7). */
 export function courseEditBody(locale: Locale, input: CourseEditInput): PageContent {
   const t = courseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   const { course, draft } = input;
   const definition = draft.definition;
   const revision = course.currentRevision?.revision;
@@ -257,7 +257,7 @@ export function coursePublicBody(
 ): PageContent {
   const browse = browseText(locale);
   const t = courseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   const { course } = input;
   const revision = course.currentRevision!;
   const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;

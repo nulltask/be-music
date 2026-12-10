@@ -1,6 +1,6 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
 // The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release, or every release of a
-// `?catalog=` / `?compilation=` Registry catalog), lists its charts when it has several, and plays the one
+// `?catalog=` / `?package=` Registry catalog), lists its charts when it has several, and plays the one
 // picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared
 // (before or during the play). `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart

@@ -26,7 +26,7 @@ export function settingsSectionOf(pageHTML: string): HTMLElement | null {
 
 /**
  * Puts the new draft's registration form below `after`, from the draft's page, for an upload started where the page
- * has none (the registrations, Compilation and track pages). Nothing happens when the form is already there or the
+ * has none (the registrations, Package and track pages). Nothing happens when the form is already there or the
  * draft page cannot be read or the upload has already stopped. The author can fill in the form on the draft page.
  */
 export async function insertRegistrationForm(after: Element, draftId: string, uploading: () => boolean): Promise<void> {

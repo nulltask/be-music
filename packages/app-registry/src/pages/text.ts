@@ -76,7 +76,7 @@ const TEXT = {
     settings: {
       heading: 'Registration details',
       trackLead: 'Leave fields blank to fill them from the charts.',
-      compilationAllowed: 'Allow this release in public Compilations',
+      packageAllowed: 'Allow this release in public Packages',
       addOnAwaiting: 'Waiting for the publisher of the main BMS to approve this add-on.',
       addOnRejected: 'The publisher of the main BMS declined this add-on.',
       addOnUses:
@@ -86,7 +86,7 @@ const TEXT = {
       prepare: 'Save and start processing',
       publishing: 'The Registry is applying the visibility you chose.',
       publishBlocked:
-        'The release could not be created. Check your publishing permissions and Compilation, then submit the registration again.',
+        'The release could not be created. Check your publishing permissions and Package, then submit the registration again.',
       awaitingPublisher: 'Preparation is complete. An owner or admin can set the release visibility.',
       sendToPublish: 'Preparation is complete. Send the registration to publish it with the visibility chosen in it.',
       waiting: 'The Registry will start preparation when capacity is available.',
@@ -145,7 +145,7 @@ const TEXT = {
       held: 'A report holds this release for review: nothing serves it until a moderator decides.',
       yanked: (date: string) => `Taken down${date ? ` on ${date}` : ''}.`,
       manifest: 'Manifest',
-      releaseId: 'Release ID (to add it to a Compilation or a difficulty table)',
+      releaseId: 'Release ID (to add it to a Package or a difficulty table)',
       share: 'Share',
       shareLead: {
         public: 'Anyone can find this release in the Registry and play it in Be-Music Play.',
@@ -201,7 +201,7 @@ const TEXT = {
       lead: 'To change this release, register an update: a new draft that publishes the next revision of the same track. Its information and rights start from this one.',
       draftLead: 'This registration publishes the next revision of a track that is already published.',
     },
-    forCompilation: 'Joins this Compilation once published:',
+    forPackage: 'Joins this Package once published:',
     saved: 'Saved.',
     stale: 'The registration changed since you opened it. Check it and try again.',
     formError: {
@@ -316,7 +316,7 @@ const TEXT = {
     settings: {
       heading: '登録内容',
       trackLead: '空欄にした項目は譜面の情報から補います。',
-      compilationAllowed: '公開 Compilation への収録を許可する',
+      packageAllowed: '公開 Package への収録を許可する',
       addOnAwaiting: '本体の公開元による差分譜面の承認を待っています。',
       addOnRejected: '本体の公開元が差分譜面の登録を見送りました。',
       addOnUses:
@@ -380,7 +380,7 @@ const TEXT = {
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
       manifest: 'manifest',
-      releaseId: 'release ID（Compilation や難易度表に加えるときに使います）',
+      releaseId: 'release ID（Package や難易度表に加えるときに使います）',
       share: '共有',
       shareLead: {
         public: 'Registry で誰でも見つけられ、Be-Music Play で遊べます。',
@@ -435,7 +435,7 @@ const TEXT = {
       lead: 'この release を変えるには、更新を登録してください。同じ曲の次の revision として公開する新しい下書きを作ります。情報と権利はこの登録から引き継ぎます。',
       draftLead: 'この登録は、公開済みの曲の次の revision として公開します。',
     },
-    forCompilation: '公開すると次の Compilation に加わります：',
+    forPackage: '公開すると次の Package に加わります：',
     saved: '保存しました。',
     stale: 'ページを開いたあとに登録が変わりました。内容を確かめて、もう一度試してください。',
     formError: {
