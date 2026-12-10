@@ -11,6 +11,7 @@ import {
 } from '../convert/recipes.ts';
 import { bmpBitsPerPixel, soundDurationMs } from '../convert/source-probe.ts';
 import { R2_CONCURRENCY, type JobRunner } from '../jobs/runner.ts';
+import { RELAY_FILE_MAX_BYTES, type RelayedStore } from '../storage/relay.ts';
 import { EXWAV_FREQUENCY_FEATURE, type ScanReport } from '../scan/analyze.ts';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { derivedPointerWriter, loadDerivedPointers, type DerivedPointer } from './derived.ts';
@@ -103,6 +104,8 @@ export async function startWebConversions(
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     /** Filled with each result's CRC-32 by its SHA-256 as it is converted, when the compact ZIP is made. */
     crc32s?: Map<string, number>;
+    /** The relays of R2 calls, where they are bound: the results are stored and looked for through them. */
+    relay?: RelayedStore;
   },
 ): Promise<WebConversionRun | undefined> {
   const converter = runner.converter;
@@ -110,6 +113,9 @@ export async function startWebConversions(
   const { ARTIFACTS: artifacts, DB } = runner.env;
   if (artifacts === undefined) throw new Error('Storage is not configured.');
   const files = new Map(input.report.files.map((file) => [file.path, file]));
+  const relay = input.relay;
+  const sizeOf = async (key: string) =>
+    relay === undefined ? ((await input.r2(() => artifacts.head(key)))?.size ?? null) : relay.size(key);
   const result: WebConversions = {
     sounds: new Map(),
     images: new Map(),
@@ -157,16 +163,18 @@ export async function startWebConversions(
   for (const recipe of target.keys()) {
     const sources = [...items.values()].filter((item) => item.recipes.includes(recipe)).map((item) => item.sha256);
     const known = await loadDerivedPointers(DB, recipe.recipeId, sources);
-    await runWithConcurrency([...known], R2_CONCURRENCY, async ([sha256, pointer]) => {
-      // A converted blob no release holds may have been collected since: convert it again.
-      if (!('kept' in pointer) && (await input.r2(() => artifacts.head(input.blobKey(pointer.sha256)))) === null) {
-        return;
-      }
-      const item = items.get(sha256)!;
-      record(item, recipe, pointer);
-      item.recipes = item.recipes.filter((left) => left !== recipe);
-      if (item.recipes.length === 0) items.delete(sha256);
-    });
+    await runWithConcurrency(
+      [...known],
+      relay === undefined ? R2_CONCURRENCY : known.size,
+      async ([sha256, pointer]) => {
+        // A converted blob no release holds may have been collected since: convert it again.
+        if (!('kept' in pointer) && (await sizeOf(input.blobKey(pointer.sha256))) === null) return;
+        const item = items.get(sha256)!;
+        record(item, recipe, pointer);
+        item.recipes = item.recipes.filter((left) => left !== recipe);
+        if (item.recipes.length === 0) items.delete(sha256);
+      },
+    );
   }
   const writer = derivedPointerWriter(DB, runner.now);
   const convertBy = async (
@@ -195,12 +203,14 @@ export async function startWebConversions(
         const converted = output;
         const sha256Out = await sha256HexAsync(converted);
         input.crc32s?.set(sha256Out, crc32Update(0, converted));
-        await input.r2(() =>
-          artifacts.put(input.blobKey(sha256Out), converted, {
-            sha256: sha256Out,
-            httpMetadata: { contentType: recipe.mediaType },
-          }),
-        );
+        const key = input.blobKey(sha256Out);
+        if (relay !== undefined && converted.length <= RELAY_FILE_MAX_BYTES) {
+          await relay.put({ key, bytes: converted, sha256: sha256Out, contentType: recipe.mediaType });
+        } else {
+          await input.r2(() =>
+            artifacts.put(key, converted, { sha256: sha256Out, httpMetadata: { contentType: recipe.mediaType } }),
+          );
+        }
         pointer = { sha256: sha256Out, size: converted.length };
       }
     }

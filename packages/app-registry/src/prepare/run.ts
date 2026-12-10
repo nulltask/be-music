@@ -35,6 +35,7 @@ import {
   type ProfilePlan,
 } from './manifest.ts';
 import { BROWSER_PROFILE_ID, planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
+import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { storedBlobReader } from './stored-blobs.ts';
@@ -149,6 +150,9 @@ async function storeAndConvert(
   const { STAGING, ARTIFACTS, DB } = runner.env;
   if (STAGING === undefined || ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const { report, web, r2, cache, progress } = input;
+  const relay = runner.relay;
+  // Files that are neither converted nor bundled wait only for R2: six at once, or as many as the relays take.
+  const others = relay === undefined ? R2_CONCURRENCY : RELAY_FILES_IN_FLIGHT;
   const rows = await DB.prepare(
     `select i.path as path, s.r2_key as r2_key from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ?`,
@@ -222,13 +226,21 @@ async function storeAndConvert(
     const options = { sha256: file.sha256, httpMetadata: { contentType: 'application/octet-stream' } };
     const toConvert = web?.wants(file.sha256) ?? false;
     if (toConvert || file.size <= BUNDLE_FILE_MAX_BYTES) {
-      const bytes = await r2(async () => {
-        const object = await STAGING.get(key);
-        return object === null ? null : new Uint8Array(await object.arrayBuffer());
-      });
-      if (bytes === null) throw missing();
-      input.crc32s?.set(file.sha256, crc32Update(0, bytes));
-      await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
+      let bytes: Uint8Array;
+      if (relay !== undefined && file.size <= RELAY_FILE_MAX_BYTES) {
+        // A relay reads the upload and stores the blob with its own connections, and hands the bytes back.
+        bytes = await relay.copy({ from: key, to: blobKey(file.sha256), sha256: file.sha256, size: file.size });
+        input.crc32s?.set(file.sha256, crc32Update(0, bytes));
+      } else {
+        const read = await r2(async () => {
+          const object = await STAGING.get(key);
+          return object === null ? null : new Uint8Array(await object.arrayBuffer());
+        });
+        if (read === null) throw missing();
+        bytes = read;
+        input.crc32s?.set(file.sha256, crc32Update(0, bytes));
+        await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
+      }
       const grouped = await addToGroup(file.sha256, bytes);
       if (toConvert) {
         const results = await web!.convert(file.sha256, bytes);
@@ -262,7 +274,7 @@ async function storeAndConvert(
   const rest = unique.filter((file) => !storedFirst.has(file.sha256) && !groupOf.has(file.sha256));
   await Promise.all([
     // In the groups' order, so a group's bytes wait in memory only for the few files still in flight.
-    runWithConcurrency(grouped, CONVERSIONS_IN_FLIGHT, storeOne),
+    runWithConcurrency(grouped, Math.max(CONVERSIONS_IN_FLIGHT, others), storeOne),
     runWithConcurrency(
       rest.filter((file) => web?.wants(file.sha256) ?? false),
       CONVERSIONS_IN_FLIGHT,
@@ -270,7 +282,7 @@ async function storeAndConvert(
     ),
     runWithConcurrency(
       rest.filter((file) => !(web?.wants(file.sha256) ?? false)),
-      R2_CONCURRENCY,
+      others,
       storeOne,
     ),
   ]);
@@ -479,6 +491,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       blobKey,
       r2,
       ...(crc32s === undefined ? {} : { crc32s }),
+      ...(runner.relay === undefined ? {} : { relay: runner.relay }),
     });
     // What runs at once after the files are stored shows as one stage after another, in this order.
     const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video']);

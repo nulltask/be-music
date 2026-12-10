@@ -67,8 +67,10 @@ test('the scan and the preparation read and copy several files at once and keep 
   const steps = draftSteps(registry);
 
   Object.assign(staging, { inFlight: 0, maxInFlight: 0 });
+  Object.assign(staging, { gets: 0 });
   const draft = await steps.scannedDraft('fan', { files, rights });
-  expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
+  // Each file came in one part and was hashed as it arrived, so the scan reads the chart alone.
+  expect(staging.gets).toBe(1);
   const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'fan' }));
   const paths = (report.files as { path: string }[]).map((file) => file.path);
   expect(paths).toHaveLength(SOUNDS + 2);
@@ -223,4 +225,50 @@ test('the preparation makes the bundles from the files it read, without reading 
     }
   }
   expect(slices).toBe(2 * (SOUNDS + 1));
+});
+
+test('the scan reads the files that arrived without a SHA-256 several at a time', async () => {
+  const steps = draftSteps(registry);
+  const publisherId = await registry.artistOf('parts');
+  const draft = await steps.json(
+    await registry.request('/v0/drafts', { method: 'POST', as: 'parts', key: steps.key(), json: { publisherId } }),
+  );
+  const files: Record<string, string> = { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(200, 'kick') };
+  for (let n = 0; n < 12; n += 1) files[`song/extra${n}.ogg`] = `OggS:${n}`;
+  for (const [path, text] of Object.entries(files)) {
+    const bytes = new TextEncoder().encode(text);
+    const session = await steps.json(
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as: 'parts',
+        key: steps.key(),
+        json: { path, size: bytes.length },
+      }),
+    );
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as: 'parts',
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'parts', key: steps.key() });
+  }
+  const hashed = await env.DB.prepare(`select sha256 from upload_sessions where draft_id = ? and path = ?`)
+    .bind(draft.id, 'song/kick.wav')
+    .first<{ sha256: string }>();
+  expect(hashed?.sha256).toBe(await sha256HexAsync(new TextEncoder().encode(files['song/kick.wav']!)));
+  // As a file of several parts arrives: no part is the whole file, so none gives its SHA-256.
+  await env.DB.prepare(`update upload_sessions set sha256 = null where draft_id = ?`).bind(draft.id).run();
+  Object.assign(staging, { inFlight: 0, maxInFlight: 0, gets: 0 });
+  await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+    method: 'POST',
+    as: 'parts',
+    key: steps.key(),
+    headers: { 'if-match': '"1"' },
+  });
+  await registry.runBackground();
+  expect(staging.gets).toBe(Object.keys(files).length);
+  expect(staging.maxInFlight).toBe(R2_CONCURRENCY);
+  const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'parts' }));
+  expect((report.files as { sha256: string }[]).every((file) => /^[0-9a-f]{64}$/.test(file.sha256))).toBe(true);
 });

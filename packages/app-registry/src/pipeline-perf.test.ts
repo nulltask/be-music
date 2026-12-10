@@ -3,6 +3,7 @@ import { zipSync, type Zippable } from 'fflate';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
+import { relayOver } from './storage/relay.ts';
 import { draftSteps } from './test-support/drafts.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
@@ -13,6 +14,12 @@ const ENABLED = process.env['REGISTRY_PERF'] === '1';
 const R2_DELAY_MS = Number(process.env['REGISTRY_PERF_R2_MS'] ?? 20);
 const SOUNDS = Number(process.env['REGISTRY_PERF_SOUNDS'] ?? 600);
 const IMAGES = 20;
+// `REGISTRY_PERF_RELAY=1` spreads the R2 calls over relays (src/storage/relay.ts), each a fake Durable Object over the
+// same delayed buckets. `REGISTRY_PERF_UPLOAD=single` sends each file as an upload of its own instead of in upload
+// bundles, and `REGISTRY_PERF_UPLOAD=unhashed` does so without the SHA-256 the upload computes, as a file of several
+// parts arrives.
+const RELAYED = process.env['REGISTRY_PERF_RELAY'] === '1';
+const UPLOAD = process.env['REGISTRY_PERF_UPLOAD'] ?? 'bundles';
 
 const calls: Record<string, number> = {};
 function delayed(bucket: R2Bucket, label: string): R2Bucket {
@@ -43,7 +50,15 @@ beforeAll(async () => {
     STAGING: delayed(started.env.STAGING!, 'staging'),
     ARTIFACTS: delayed(started.env.ARTIFACTS!, 'artifacts'),
   };
-  registry = createTestRegistry(env);
+  if (RELAYED) {
+    const relay = relayOver(
+      delayed(started.env.STAGING!, 'relay.staging'),
+      delayed(started.env.ARTIFACTS!, 'relay.artifacts'),
+    );
+    env.BLOB_RELAY = { idFromName: (name) => name as unknown as DurableObjectId, get: () => relay };
+  }
+  // The real clock: the test clock's second a call would renew the lease and write the progress at every file.
+  registry = createTestRegistry(env, { now: Date.now });
 }, 60_000);
 afterAll(() => dispose?.());
 
@@ -77,19 +92,41 @@ test.skipIf(!ENABLED)(
       }),
     );
     const entries = Object.entries(files);
-    for (let start = 0; start < entries.length; start += 200) {
-      const zip: Zippable = {};
-      for (const [path, text] of entries.slice(start, start + 200)) {
-        zip[path] = [new TextEncoder().encode(text), { level: 0 }];
+    if (UPLOAD === 'bundles') {
+      for (let start = 0; start < entries.length; start += 200) {
+        const zip: Zippable = {};
+        for (const [path, text] of entries.slice(start, start + 200)) {
+          zip[path] = [new TextEncoder().encode(text), { level: 0 }];
+        }
+        const body = zipSync(zip);
+        const sent = await registry.request(`/v0/drafts/${draft.id}/upload-bundles`, {
+          method: 'POST',
+          as: 'perf',
+          headers: { 'content-type': 'application/zip', 'content-length': String(body.length) },
+          body,
+        });
+        expect(sent.status).toBe(201);
       }
-      const body = zipSync(zip);
-      const sent = await registry.request(`/v0/drafts/${draft.id}/upload-bundles`, {
-        method: 'POST',
-        as: 'perf',
-        headers: { 'content-type': 'application/zip', 'content-length': String(body.length) },
-        body,
-      });
-      expect(sent.status).toBe(201);
+    } else {
+      for (const [path, text] of entries) {
+        const bytes = new TextEncoder().encode(text);
+        const session = await steps.json(
+          await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+            method: 'POST',
+            as: 'perf',
+            key: steps.key(),
+            json: { path, size: bytes.length },
+          }),
+        );
+        await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+          method: 'PUT',
+          as: 'perf',
+          headers: { 'content-length': String(bytes.length) },
+          body: bytes,
+        });
+        await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'perf', key: steps.key() });
+      }
+      if (UPLOAD === 'unhashed') await env.DB.prepare(`update upload_sessions set sha256 = null`).run();
     }
     const convert = registry.state.conversions;
     const original = convert.push.bind(convert);
@@ -103,10 +140,21 @@ test.skipIf(!ENABLED)(
       for (const key of Object.keys(calls)) delete calls[key];
       conversions = 0;
       const started = performance.now();
+      // When each stage of the job was first seen, sampled from the job's row while it runs.
+      const stages: Record<string, number> = {};
+      const sampler = setInterval(() => {
+        void env.DB.prepare(`select progress_json from jobs where state = 'running' limit 1`)
+          .first<{ progress_json: string }>()
+          .then((row) => {
+            const stage = (JSON.parse(row?.progress_json ?? '{}') as { stage?: string }).stage;
+            if (stage !== undefined) stages[stage] ??= Math.round(performance.now() - started);
+          });
+      }, 50);
       await run();
+      clearInterval(sampler);
       const ms = Math.round(performance.now() - started);
       const total = Object.values(calls).reduce((sum, count) => sum + count, 0);
-      const line = `PERF ${name}: ${ms} ms, ${total} R2 calls ${JSON.stringify(calls)}, ${conversions} conversions`;
+      const line = `PERF ${name}: ${ms} ms, ${total} R2 calls ${JSON.stringify(calls)}, ${conversions} conversions, stages from ${JSON.stringify(stages)}`;
       if (process.env['REGISTRY_PERF_OUT']) appendFileSync(process.env['REGISTRY_PERF_OUT'], `${line}\n`);
       else console.log(line);
     };
