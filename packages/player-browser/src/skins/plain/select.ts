@@ -416,13 +416,19 @@ function drawRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 12, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY, { size: 12, weight: 700, maxWidth: w - 300, nowMs });
-  text(ctx, `${facts.notes} NOTES   ${facts.length}   ${facts.bpm} BPM`, x + w - 12, midY, {
-    size: 11,
-    color: dim,
-    align: 'right',
-    maxWidth: 236,
-    nowMs,
-  });
+  text(
+    ctx,
+    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`,
+    x + w - 12,
+    midY,
+    {
+      size: 11,
+      color: dim,
+      align: 'right',
+      maxWidth: 236,
+      nowMs,
+    },
+  );
 }
 
 /**
@@ -453,12 +459,18 @@ function drawPortraitRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 13, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY - 8, { size: 13, weight: 700, maxWidth: textW, nowMs });
-  text(ctx, `${facts.notes} NOTES   ${facts.length}   ${facts.bpm} BPM`, x + 44, midY + 9, {
-    size: 10,
-    color: dim,
-    maxWidth: textW,
-    nowMs,
-  });
+  text(
+    ctx,
+    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`,
+    x + 44,
+    midY + 9,
+    {
+      size: 10,
+      color: dim,
+      maxWidth: textW,
+      nowMs,
+    },
+  );
 }
 
 /** The player's best lamp on a bar's chart or course, when the host keeps one. */
