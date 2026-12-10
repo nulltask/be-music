@@ -357,10 +357,18 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
         declaration,
       };
       const generation = generationOf(form);
-      if (process) {
-        const committed = await commitInventory(c, author.actor, draftId, generation, settings);
-        dispatchJob(c, committed.job.id);
-      } else await updateDraftConfig(c, author.actor, draftId, generation, settings.config, settings);
+      // Sent once every file has arrived, the registration commits them; sent while they are still uploading, it is
+      // saved, and the upload commits them when it finishes, so the author may close the page from then on.
+      if (process && draft.state === 'UPLOADING') {
+        try {
+          const committed = await commitInventory(c, author.actor, draftId, generation, settings);
+          dispatchJob(c, committed.job.id);
+          return;
+        } catch (error) {
+          if (!(error instanceof Problem && error.code === 'upload-incomplete')) throw error;
+        }
+      }
+      await updateDraftConfig(c, author.actor, draftId, generation, settings.config, settings);
     });
   });
 
