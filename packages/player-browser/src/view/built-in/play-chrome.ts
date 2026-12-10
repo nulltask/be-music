@@ -306,7 +306,10 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     impulseAtMs: ctx.play.lastImpulseAt,
     impulseKind: ctx.play.lastImpulseKind,
     effects: ctx.options.beMusicEffects ?? 'full',
-    audio: ctx.audioFrame,
+    // Analysed only when the skin reads it (`PlayLayers.audioFrame`).
+    get audio() {
+      return ctx.audioFrame;
+    },
     chart: ctx.play.chart,
     lastJudgeDeltaMs: play.lastJudgeDeltaMs,
     judgeTimings: recentJudgeTimings(play),

@@ -1,4 +1,4 @@
-import { Container, RendererType } from 'pixi.js';
+import { Container, RendererType, UPDATE_PRIORITY } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { PixiSceneHost, resolveRendererPreference, resolveRenderResolution, type PixiScene } from './scene-host.ts';
 
@@ -193,16 +193,33 @@ describe('PixiSceneHost scene lifecycle', () => {
     children.push(canvas, domLayer);
     const placed = (): string[] => children.map((node) => (node === canvas ? 'canvas' : 'dom'));
     Object.defineProperty(host.app, 'canvas', { value: canvas });
+    // The ticker renders the stage only while the canvas is in the page (Pixi starts with it rendering).
+    let rendering = true;
+    const ticker = {
+      add: vi.fn(() => {
+        rendering = true;
+      }),
+      remove: vi.fn(() => {
+        rendering = false;
+      }),
+    };
+    Object.defineProperty(host.app, 'ticker', { value: ticker });
     Object.assign(host as unknown as { domParent: object }, { domParent: parent });
 
     await host.setScene(makeScene({ drawsOnCanvas: false }));
     expect(placed()).toEqual(['dom']);
+    expect(rendering).toBe(false);
+    expect(ticker.remove).toHaveBeenCalledWith(host.app.render, host.app);
     await host.setScene(makeScene({ drawsOnCanvas: false }));
     expect(placed()).toEqual(['dom']);
+    expect(ticker.remove).toHaveBeenCalledTimes(1);
     await host.setScene(makeScene());
     expect(placed()).toEqual(['canvas', 'dom']);
+    expect(rendering).toBe(true);
+    expect(ticker.add).toHaveBeenCalledWith(host.app.render, host.app, UPDATE_PRIORITY.LOW);
     await host.setScene(undefined);
     expect(placed()).toEqual(['dom']);
+    expect(rendering).toBe(false);
   });
 
   it('exits the previous scene and takes its root off the stage before the next one enters and goes on', async () => {
