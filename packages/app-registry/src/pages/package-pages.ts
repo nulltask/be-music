@@ -7,6 +7,7 @@ import type { ReleaseSummary } from '../packages/listing.ts';
 import type { PackageDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
+import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
@@ -117,7 +118,15 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
   const action = `/packages/${pkg.id}/entries`;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   const entryButton = (op: string, releaseId: string, label: string, disabled = false) =>
-    html`<form method="post" action=${action} class="inline">
+    html`<form
+      method="post"
+      action=${action}
+      class="inline"
+      hx-post=${action}
+      hx-target=${IN_PLACE_TARGET}
+      hx-select=${IN_PLACE_TARGET}
+      hx-swap=${IN_PLACE_SWAP}
+    >
       ${generation}<input type="hidden" name="releaseId" value=${releaseId} />
       <button class="btn" data-size="sm" data-variant="outline" name="op" value=${op} ?disabled=${disabled}>
         ${label}
@@ -157,7 +166,15 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
       <details class="grid gap-2 text-sm" data-add-registered>
         <summary class="cursor-pointer underline">${t.addRegistered}</summary>
         <p class="text-muted-foreground mt-2 text-sm">${t.addRegisteredLead}</p>
-        <form class="mt-2 flex flex-wrap items-end gap-2" method="post" action=${action}>
+        <form
+          class="mt-2 flex flex-wrap items-end gap-2"
+          method="post"
+          action=${action}
+          hx-post=${action}
+          hx-target=${IN_PLACE_TARGET}
+          hx-select=${IN_PLACE_TARGET}
+          hx-swap=${IN_PLACE_SWAP}
+        >
           ${generation}<input type="hidden" name="op" value="add" />
           ${
             candidates.length === 0
@@ -278,7 +295,15 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
     ${card(
       'details',
       t.details,
-      html`<form class="grid gap-3" method="post" action=${`/packages/${pkg.id}/draft`}>
+      html`<form
+        class="grid gap-3"
+        method="post"
+        action=${`/packages/${pkg.id}/draft`}
+        hx-post=${`/packages/${pkg.id}/draft`}
+        hx-target=${IN_PLACE_TARGET}
+        hx-select=${IN_PLACE_TARGET}
+        hx-swap=${IN_PLACE_SWAP}
+      >
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <label class="grid gap-1 text-sm"
           >${t.title} <input class="input" name="title" required maxlength="200" value=${draft.title}
@@ -304,7 +329,14 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
         </p>
         <p class="text-muted-foreground text-sm">${t.publishLead(nextRevision)}</p>
         <div class="flex flex-wrap gap-2">
-          <form method="post" action=${`/packages/${pkg.id}/publish`}>
+          <form
+            method="post"
+            action=${`/packages/${pkg.id}/publish`}
+            hx-post=${`/packages/${pkg.id}/publish`}
+            hx-target=${IN_PLACE_TARGET}
+            hx-select=${IN_PLACE_TARGET}
+            hx-swap=${IN_PLACE_SWAP}
+          >
             <input type="hidden" name="generation" value=${String(draft.generation)} />
             <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${t.publish}</button>
           </form>
@@ -324,7 +356,15 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
 /** The draft page's control over which other Packages may list a published Release (section 3.4). */
 export function grantControl(locale: Locale, input: { draftId: string; releaseId: string; publicGranted: boolean }) {
   const t = packageText(locale);
-  return html`<form class="grid gap-2" method="post" action=${`/drafts/${input.draftId}/package-grant`}>
+  return html`<form
+    class="grid gap-2"
+    method="post"
+    action=${`/drafts/${input.draftId}/package-grant`}
+    hx-post=${`/drafts/${input.draftId}/package-grant`}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  >
     <input type="hidden" name="releaseId" value=${input.releaseId} />
     ${input.publicGranted ? html`<p class="text-sm">${t.grantedPublic}</p>` : nothing}
     <p>

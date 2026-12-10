@@ -1,5 +1,6 @@
 import htmx from 'htmx.org';
 import { POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
+import { opensElsewhere } from './submit-target.ts';
 
 /**
  * Wires htmx's in-place updates (src/pages/in-place.ts). `updated` runs after each update, for what the page sets up
@@ -8,6 +9,16 @@ import { POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
 export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): void {
   htmx.config.morphIgnore = [...htmx.config.morphIgnore, 'open'];
   htmx.config.morphSkip = `${htmx.config.morphSkip}, [data-upload]`;
+  // A form sent to another window (a "Try it" button's `formtarget`) opens there the plain way, outside htmx.
+  document.addEventListener(
+    'submit',
+    (event) => {
+      const { submitter, target } = event as SubmitEvent;
+      if (!(target instanceof HTMLFormElement)) return;
+      if (opensElsewhere(submitter?.getAttribute('formtarget') ?? null, target.target)) event.stopPropagation();
+    },
+    true,
+  );
   let sentFrom: HTMLDialogElement | null = null;
   let markedOpen = false;
   document.addEventListener('htmx:before:request', (event) => {
