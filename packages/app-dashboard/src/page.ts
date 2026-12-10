@@ -166,7 +166,12 @@ export function renderDashboard(input: {
     current: 'dashboard',
     hostname: input.hostname,
     // The Worker's own origin and its configured siblings: a workers.dev deployment shares no parent domain.
-    origins: configuredServiceOrigins({ dashboard: input.requestURL, play: links.play, scoreboard: links.scoreboard }),
+    origins: configuredServiceOrigins({
+      dashboard: input.requestURL,
+      play: links.play,
+      scoreboard: links.scoreboard,
+      registry,
+    }),
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
     siteHTML: renderHTML(html`Be-Music${donate}`),
     buildInfo: input.buildInfo,

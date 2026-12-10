@@ -38,7 +38,8 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer).toContain('aria-current="page">Play</span>');
   expect(footer).not.toContain('>Play</a>');
   expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
-  expect(footer).toContain('href="https://be-music.app/account">Accounts</a>');
+  expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
+  expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
   expect(footer).toContain('© 2026 nulltask · MIT License');
   // Build line on the left, service links in the centre, copyright on the right.
