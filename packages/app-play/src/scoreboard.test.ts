@@ -154,6 +154,46 @@ describe('submitToScoreboard', () => {
     expect(calls.map((call) => call.url)).toEqual(['/api/auth/get-session']);
   });
 
+  test('renews a session that ended while the player stayed open, then sends the play', async () => {
+    const ended = () => new Response('null', { headers: { 'be-music-sign-in': 'available' } });
+    let renewals = 0;
+    const { calls, fetchImpl } = fakeFetch([ended, () => json({ user: { id: 'u' } }), () => json(accepted, 201)]);
+    const result = await submitToScoreboard(submission, {
+      fetch: fetchImpl,
+      renewSession: async () => void (renewals += 1),
+    });
+    expect(result).toMatchObject({ status: 'accepted' });
+    expect(renewals).toBe(1);
+    expect(calls.map((call) => call.url)).toEqual(['/api/auth/get-session', '/api/auth/get-session', '/api/v0/scores']);
+  });
+
+  test('renews and sends again when the session ends between the check and the post', async () => {
+    let renewals = 0;
+    const { calls, fetchImpl } = fakeFetch([
+      () => json({ user: { id: 'u' } }),
+      () => json({ error: 'sign-in-required' }, 401),
+      () => new Response('null', { headers: { 'be-music-sign-in': 'available' } }),
+      () => json({ user: { id: 'u' } }),
+      () => json(accepted, 201),
+    ]);
+    const result = await submitToScoreboard(submission, {
+      fetch: fetchImpl,
+      renewSession: async () => void (renewals += 1),
+    });
+    expect(result).toMatchObject({ status: 'accepted' });
+    expect(renewals).toBe(1);
+    expect(calls.filter((call) => call.url === '/api/v0/scores')).toHaveLength(2);
+  });
+
+  test('does not try to renew when nobody is signed in to Accounts', async () => {
+    let renewals = 0;
+    const { fetchImpl } = fakeFetch([() => json(null)]);
+    expect(
+      await submitToScoreboard(submission, { fetch: fetchImpl, renewSession: async () => void (renewals += 1) }),
+    ).toMatchObject({ status: 'failed', error: 'sign-in-required' });
+    expect(renewals).toBe(0);
+  });
+
   test('reuses an existing session and reports failures', async () => {
     const { calls, fetchImpl } = fakeFetch([
       () => json({ user: { id: 'u' } }),
