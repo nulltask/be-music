@@ -94,6 +94,9 @@ export default defineConfig(({ mode }) => {
         PUBLIC_ORIGIN: bindings.text(publicOrigin),
         ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),
         OIDC_CLIENT_ID: bindings.text('registry'),
+        // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev
+        // hosts are separate sites, so they keep each host's own sign-in.
+        ...(customDomains ? { SHARED_SIGN_IN_DOMAIN: bindings.text(hosts.dashboard) } : {}),
         API_AUDIENCE: bindings.text(publicOrigin),
         SESSION_SECRET: bindings.secret(),
         // Rate limits per Account or address (docs/registry-spec.md section 10, src/http/rate-limit.ts). A draft opens

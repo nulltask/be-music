@@ -1,5 +1,12 @@
 import { Bench } from 'tinybench';
 import { handleAuth, readSession, returnPath, verifyAccess, type OIDCEnv } from '../src/index.ts';
+import {
+  isSharedSignInDomain,
+  readSharedSignIn,
+  sharedSignInCookieName,
+  sharedSignInFingerprint,
+  sharedSignInSetCookie,
+} from '../src/shared-sign-in.ts';
 import { socialSignInMethod } from '../src/social-sign-in.ts';
 const env: OIDCEnv = {
   AUTH_ISSUER: 'https://accounts.example/api/auth',
@@ -41,6 +48,24 @@ bench.add('handleAuth: browser visit suppressed after explicit sign-out', async 
 });
 bench.add('socialSignInMethod: google', () => {
   sink = socialSignInMethod('google');
+});
+bench.add('sharedSignInCookieName', () => {
+  sink = sharedSignInCookieName('be-music.app');
+});
+bench.add('isSharedSignInDomain', () => {
+  sink = isSharedSignInDomain('preview.be-music.app');
+});
+bench.add('readSharedSignIn: fingerprint among other cookies', () => {
+  sink = readSharedSignIn(
+    'a=1; __Secure-be-music.signed-in.be-music.app=s.AAAAAAAAAAAAAAAAAAAAAA; b=2',
+    'be-music.app',
+  );
+});
+bench.add('sharedSignInSetCookie', () => {
+  sink = sharedSignInSetCookie('be-music.app', 'signed-out');
+});
+bench.add('sharedSignInFingerprint', async () => {
+  sink = await sharedSignInFingerprint('token.signature');
 });
 await bench.run();
 console.table(bench.table());
