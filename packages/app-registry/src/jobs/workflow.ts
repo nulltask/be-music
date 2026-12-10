@@ -4,6 +4,9 @@ import type { Env } from '../env.ts';
 import { attachOriginalArchive } from '../releases/archive-backfill.ts';
 import { MAX_CHAINED_JOBS, runJobStep } from './dispatch.ts';
 
+/** How long a job whose attempt failed waits before it is run again, the first time. */
+const RETRY_DELAY_MS = 10_000;
+
 /** A job to run, or a published Release whose archive or chart metadata needs updating. */
 export type JobWorkflowParams =
   | { jobId: string }
@@ -34,6 +37,7 @@ export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
     // the preparation then starts when the scan ends and does not wait for an instance of its own to start. So does
     // a job whose attempt failed, which is run again here.
     let jobId = payload.jobId;
+    let retries = 0;
     for (let hop = 0; ; hop += 1) {
       const current = jobId;
       const result = await step.do(
@@ -52,6 +56,12 @@ export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
       if (next === undefined || hop + 1 >= MAX_CHAINED_JOBS) {
         if (next !== undefined) await this.env.JOB_WORKFLOW?.create({ params: { jobId: next } });
         return result.outcome;
+      }
+      // A failed attempt waits before the next, longer each time: what failed it (no Container to be had in the
+      // minutes after a deployment) is seldom over at once, and the job has only `MAX_JOB_ATTEMPTS`.
+      if (result.outcome === 'retry') {
+        await step.sleep(`wait before run ${hop + 2}`, RETRY_DELAY_MS * 2 ** Math.min(retries, 3));
+        retries += 1;
       }
       jobId = next;
     }
