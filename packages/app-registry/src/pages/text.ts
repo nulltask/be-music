@@ -88,6 +88,7 @@ const TEXT = {
       publishBlocked:
         'The release could not be created. Check your publishing permissions and Compilation, then submit the registration again.',
       awaitingPublisher: 'Preparation is complete. An owner or admin can set the release visibility.',
+      sendToPublish: 'Preparation is complete. Send the registration to publish it with the visibility chosen in it.',
       waiting: 'The Registry will start preparation when capacity is available.',
       background:
         'You can close this tab after submitting. The Registry scans and prepares the files, then applies the visibility you selected.',
@@ -135,13 +136,11 @@ const TEXT = {
     },
     publish: {
       heading: 'Publish',
-      lead: 'Publishing makes this preparation a release. A release never changes: to change it later, register an update from this page.',
       visibility: 'Visibility',
       visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
         'public' | 'unlisted' | 'private',
         string
       >,
-      start: 'Publish',
       published: (revision: number, visibility: string) => `Published as revision ${revision} (${visibility}).`,
       held: 'A report holds this release for review: nothing serves it until a moderator decides.',
       yanked: (date: string) => `Taken down${date ? ` on ${date}` : ''}.`,
@@ -328,6 +327,7 @@ const TEXT = {
       publishing: '選んだ公開範囲を反映しています。',
       publishBlocked: '公開範囲を反映できませんでした。公開権限と収録先を確認し、もう一度登録してください。',
       awaitingPublisher: '配信準備が完了しました。公開範囲はチームのオーナーまたは管理者が確定できます。',
+      sendToPublish: '配信準備が完了しました。登録内容を送信すると、そこで選んだ公開範囲で公開します。',
       waiting: '配信準備の順番が来ると、Registry が自動で処理を始めます。',
       background: '送信後はタブを閉じても、Registry が解析と配信準備を進め、選んだ公開範囲を反映します。',
       backgroundEditor:
@@ -374,10 +374,8 @@ const TEXT = {
     },
     publish: {
       heading: '公開',
-      lead: '公開すると、この配信準備の内容が release になります。release は変更できません。あとで変えるときは、このページから更新を登録してください。',
       visibility: '公開範囲',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
-      start: '公開する',
       published: (revision: number, visibility: string) => `revision ${revision} として公開しました（${visibility}）。`,
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
