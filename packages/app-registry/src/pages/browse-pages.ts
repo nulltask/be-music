@@ -386,19 +386,6 @@ function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackP
   return html`<section id="add-ons" aria-labelledby="add-ons-heading" class="grid gap-3">
     <h2 id="add-ons-heading" class="text-lg font-semibold">${t.heading}</h2>
     ${
-      input.manage
-        ? html`<form class="flex flex-wrap items-end gap-2" method="post" action=${`${base}/add-on-policy`}>
-            <label class="grid gap-1 text-sm">
-              ${t.policy}
-              <select name="policy" class="select">
-                ${ADD_ON_POLICIES.map((policy) => html`<option value=${policy} ?selected=${input.policy === policy}>${t.policies[policy]}</option>`)}
-              </select>
-            </label>
-            <button class="btn" type="submit">${author.save}</button>
-          </form>`
-        : nothing
-    }
-    ${
       input.pending.length === 0
         ? nothing
         : html`<ul class="grid gap-2">
