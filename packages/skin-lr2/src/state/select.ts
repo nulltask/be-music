@@ -267,15 +267,18 @@ const BEST_RECORD_NUMBERS: ReadonlySet<number> = new Set([
 
 function chartNumber(num: number, chart: LibraryChart, input: LR2SelectInput): number | undefined {
   if (BEST_RECORD_NUMBERS.has(num)) return 0;
+  const catalog = chart.catalogStats;
+  const notes = catalog === undefined ? chart.totalNotes : catalog.noteCount;
+  const bpmRange = catalog === undefined ? input.bpmRange : catalog.bpm;
   switch (num) {
     case LR2_NUM.EXSCORE_MAX:
-      return chart.totalNotes * 2;
+      return notes === undefined ? undefined : notes * 2;
     case LR2_NUM.TOTAL_NOTES:
-      return chart.totalNotes;
+      return notes;
     case LR2_NUM.MAX_BPM:
-      return input.bpmRange !== undefined ? Math.round(input.bpmRange.max) : undefined;
+      return bpmRange === undefined ? undefined : Math.round(bpmRange.max);
     case LR2_NUM.MIN_BPM:
-      return input.bpmRange !== undefined ? Math.round(input.bpmRange.min) : undefined;
+      return bpmRange === undefined ? undefined : Math.round(bpmRange.min);
     case LR2_NUM.FOLDER_LEVEL_BEGINNER:
     case LR2_NUM.FOLDER_LEVEL_NORMAL:
     case LR2_NUM.FOLDER_LEVEL_HYPER:
@@ -287,7 +290,7 @@ function chartNumber(num: number, chart: LibraryChart, input: LR2SelectInput): n
         : undefined;
     case LR2_NUM.BPM:
       // The chart is not playing: its start BPM.
-      return chart.bpm;
+      return catalog === undefined ? chart.bpm : catalog.bpm?.initial;
     default:
       // The internet ranking (92-94) and the rest: not bound.
       return undefined;

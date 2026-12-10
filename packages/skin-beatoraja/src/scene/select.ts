@@ -317,6 +317,7 @@ export function resolveBeatorajaSelectNumber(id: number, input: BeatorajaSelectI
   if (entry?.kind !== 'chart') return undefined;
   const chartEntry = entry.chart;
   const chart = input.chart;
+  const catalog = chartEntry.catalogStats;
   switch (id) {
     case BEATORAJA_NUM.BMS_TOTAL:
       return chart?.total !== undefined && Number.isFinite(chart.total) ? Math.floor(chart.total) : undefined;
@@ -342,25 +343,50 @@ export function resolveBeatorajaSelectNumber(id: number, input: BeatorajaSelectI
       return chart?.density.average.afterDot;
     case BEATORAJA_NUM.TOTALNOTES:
     case BEATORAJA_NUM.TOTALNOTES_LIVE:
-      return chartEntry.totalNotes;
+      return catalog === undefined ? chartEntry.totalNotes : catalog.noteCount;
     case BEATORAJA_NUM.MAINBPM: {
-      const main = chart?.mainBPM !== undefined && chart.mainBPM > 0 ? chart.mainBPM : chartEntry.bpm;
+      const main =
+        catalog !== undefined
+          ? catalog.bpm?.initial
+          : chart?.mainBPM !== undefined && chart.mainBPM > 0
+            ? chart.mainBPM
+            : chartEntry.bpm;
       return main !== undefined ? Math.round(main) : undefined;
     }
-    case BEATORAJA_NUM.NOWBPM:
-      return chartEntry.bpm !== undefined ? Math.round(chartEntry.bpm) : undefined;
+    case BEATORAJA_NUM.NOWBPM: {
+      const initial = catalog === undefined ? chartEntry.bpm : catalog.bpm?.initial;
+      return initial === undefined ? undefined : Math.round(initial);
+    }
     case BEATORAJA_NUM.MAXBPM:
-      return chart?.bpmRange?.max;
+      return catalog === undefined
+        ? chart?.bpmRange?.max
+        : catalog.bpm === undefined
+          ? undefined
+          : Math.round(catalog.bpm.max);
     case BEATORAJA_NUM.MINBPM:
-      return chart?.bpmRange?.min;
+      return catalog === undefined
+        ? chart?.bpmRange?.min
+        : catalog.bpm === undefined
+          ? undefined
+          : Math.round(catalog.bpm.min);
     case BEATORAJA_NUM.PLAYLEVEL:
       return playLevelNumber(chartEntry.playLevel);
     case BEATORAJA_NUM.JUDGETIMING:
       return input.judgeTiming;
     case BEATORAJA_NUM.SONGLENGTH_MINUTE:
-      return chart !== undefined ? Math.floor(chart.lengthSeconds / 60) : undefined;
-    case BEATORAJA_NUM.SONGLENGTH_SECOND:
-      return chart !== undefined ? Math.floor(chart.lengthSeconds) % 60 : undefined;
+    case BEATORAJA_NUM.SONGLENGTH_SECOND: {
+      const duration =
+        catalog === undefined
+          ? chart?.lengthSeconds
+          : catalog.durationMs === undefined
+            ? undefined
+            : catalog.durationMs / 1000;
+      return duration === undefined
+        ? undefined
+        : id === BEATORAJA_NUM.SONGLENGTH_MINUTE
+          ? Math.floor(duration / 60)
+          : Math.floor(duration) % 60;
+    }
     case BEATORAJA_NUM.POINT:
     case BEATORAJA_NUM.SCORE2:
     case BEATORAJA_NUM.SCORE_RATE:

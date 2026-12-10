@@ -108,6 +108,31 @@ describe('resolveChartRowFacts', () => {
     const facts = resolveChartRowFacts({ ...chartEntry(PLAIN), totalNotes: 5 });
     expect(facts).toEqual({ notes: '5', length: '0:04', bpm: '120', tags: [] });
   });
+
+  it('prefers catalog values to the placeholder chart, including tempo changes', () => {
+    const facts = resolveChartRowFacts({
+      ...chartEntry(PLAIN),
+      totalNotes: 0,
+      catalogStats: { noteCount: 444, durationMs: 98_913, bpm: { initial: 138, min: 120, max: 160 } },
+    });
+    expect(facts).toEqual({ notes: '444', length: '1:39', bpm: '120-160', tags: ['SOFLAN'] });
+  });
+
+  it('prints a dash for each missing value and keeps an explicit zero', () => {
+    const entry = { ...chartEntry(PLAIN), totalNotes: 0 };
+    expect(resolveChartRowFacts({ ...entry, catalogStats: {} })).toEqual({
+      notes: '—',
+      length: '—',
+      bpm: '—',
+      tags: [],
+    });
+    expect(resolveChartRowFacts({ ...entry, catalogStats: { noteCount: 0, durationMs: 0 } })).toEqual({
+      notes: '0',
+      length: '0:00',
+      bpm: '—',
+      tags: [],
+    });
+  });
 });
 
 describe('formatPlayVariantLabel', () => {

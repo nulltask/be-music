@@ -670,7 +670,12 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const chartTitle = chartEntry?.title ?? course?.title ?? 'No chart selected';
     const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
-    const chartBPM = chartEntry?.bpm !== undefined ? String(Math.round(chartEntry.bpm)) : '-';
+    const chartBPM =
+      chartEntry?.catalogStats !== undefined
+        ? resolveChartRowFacts(chartEntry).bpm
+        : chartEntry?.bpm !== undefined
+          ? String(Math.round(chartEntry.bpm))
+          : '-';
     const modeLabel = chartEntry ? formatPlayVariantLabel(chartEntry) : '- KEYS';
     const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery);
     const position =
@@ -941,7 +946,15 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const chipW = (innerW - 2 * chipGap) / 3;
     const stats: ReadonlyArray<readonly [label: string, value: string, fill: number]> = [
       ['MODE', chartEntry ? formatPlayVariantLabel(chartEntry) : '- KEYS', SYN_WHITE],
-      ['BPM', chartEntry?.bpm !== undefined ? String(Math.round(chartEntry.bpm)) : '-', SYN_WHITE],
+      [
+        'BPM',
+        chartEntry?.catalogStats !== undefined
+          ? resolveChartRowFacts(chartEntry).bpm
+          : chartEntry?.bpm !== undefined
+            ? String(Math.round(chartEntry.bpm))
+            : '-',
+        SYN_WHITE,
+      ],
       ['LEVEL', playLevel, SYN_AMBER],
     ];
     stats.forEach(([name, value, fill], index) => {
@@ -1136,7 +1149,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         maxWidth: 22,
       });
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
-    let factsW = 84;
+    let factsW = chartEntry?.catalogStats === undefined ? 84 : 104;
     if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 12, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 26 : 10);
     const factStyle = (fill: number, maxWidth: number = factsW): SkinTextOptions => ({
@@ -1153,12 +1166,19 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (facts) {
       addSynesthesiaText(
         frame.layer,
-        `${facts.bpm} BPM`,
+        facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`,
         factsRight,
         midY - 7,
         factStyle(active ? SYN_WHITE : SYN_MIST),
       );
-      addSynesthesiaText(frame.layer, `${facts.notes} NOTES`, factsRight, midY + 8, factStyle(SYN_DIM));
+      const notes = facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`;
+      addSynesthesiaText(
+        frame.layer,
+        chartEntry?.catalogStats === undefined ? notes : `${notes}  ${facts.length}`,
+        factsRight,
+        midY + 8,
+        factStyle(SYN_DIM),
+      );
     } else {
       // A folder or course count takes what it needs (`4 stages · 1 missing`), up to ROW_COUNT_MAX_W.
       const count = browseEntryCount(entry) ?? '';
@@ -1272,7 +1292,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // On the right, the facts a player checks before picking — gimmick tags, note count, length and tempo range — in
     // fixed columns so they line up down the list. Folders show their size instead.
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
-    const meta = facts ? `${facts.bpm} BPM` : (browseEntryCount(entry) ?? '');
+    const meta =
+      facts === undefined ? (browseEntryCount(entry) ?? '') : facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`;
     if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
     const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {

@@ -67,6 +67,29 @@ test('lists chart summaries without downloading and loads only the activated cha
   await expect(store.load(chart)).rejects.toThrow('no longer listed');
 });
 
+test('keeps optional selection metadata and refreshes it without downloading the chart', () => {
+  const read = vi.fn<typeof import('./registry-releases.ts').readRegistryReleaseFiles>();
+  const store = new RegistryCatalogCharts(read);
+  store.replace([{ issuer, entry }]);
+  const row = store.charts[0]!;
+  expect(row.catalogStats).toEqual({ noteCount: undefined, durationMs: undefined, bpm: undefined });
+
+  const bpm = { initial: 138, min: 120, max: 160 };
+  const updated = {
+    issuer,
+    entry: {
+      ...entry,
+      charts: [{ ...summary, durationMs: 98_913, noteCount: { value: 444, algorithm: 'test' }, bpm }],
+    },
+  };
+  expect(store.replace([updated])).toBe(true);
+  expect(store.charts[0]).toBe(row);
+  expect(row.catalogStats).toEqual({ noteCount: 444, durationMs: 98_913, bpm });
+  expect(row).toMatchObject({ totalNotes: 444, bpm: 138 });
+  expect(store.replace([updated])).toBe(false);
+  expect(read).not.toHaveBeenCalled();
+});
+
 test('does not install a download from a removed catalog row that was later listed again', async () => {
   const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
   const file = new File([bytes], 'a.bms');

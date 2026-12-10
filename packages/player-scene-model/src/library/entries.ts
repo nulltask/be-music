@@ -28,6 +28,12 @@ export interface LibraryChart {
   bpm?: number;
   /** The notes a play scores: judged notes without FREE ZONE tails; mines and invisible objects are not notes. */
   totalNotes: number;
+  /** Selection metadata supplied by a catalog. An omitted field is unknown, even on a placeholder chart. */
+  catalogStats?: {
+    noteCount?: number;
+    durationMs?: number;
+    bpm?: { initial: number; min: number; max: number };
+  };
   chart: BeMusicJSON;
 }
 
