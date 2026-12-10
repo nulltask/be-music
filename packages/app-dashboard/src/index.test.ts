@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { readdir, readFile } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import {
+  SIGNED_OUT,
+  sharedSignInCookieName,
+  sharedSignInFingerprint,
+} from '@be-music/service-auth-client/shared-sign-in';
 import worker, { type Env } from './index.ts';
 
 let env: Env;
@@ -159,5 +164,74 @@ describe('Dashboard host', () => {
 
   test('rejects unknown hosts', async () => {
     expect((await worker.fetch(new Request('https://other.example/'), env)).status).toBe(400);
+  });
+});
+
+describe('shared sign-in state', () => {
+  const SHARED = sharedSignInCookieName('dashboard.example');
+  const shared = () => ({ ...env, SHARED_SIGN_IN_DOMAIN: 'dashboard.example' });
+  const guest = async () => {
+    const response = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      shared(),
+    );
+    expect(response.status).toBe(200);
+    return response;
+  };
+  const sessionOf = async (cookie: string) =>
+    (await (
+      await worker.fetch(new Request(`${env.AUTH_ORIGIN}/api/auth/get-session`, { headers: { cookie } }), env)
+    ).json()) as { user: { id: string } } | null;
+
+  test('tells the services about a sign-in here', async () => {
+    const response = await guest();
+    const session = cookieNamed(response, SESSION_COOKIE)!.slice(SESSION_COOKIE.length + 1);
+    const written = response.headers.getSetCookie().find((cookie) => cookie.startsWith(`${SHARED}=`))!;
+    expect(written).toContain(`${SHARED}=${await sharedSignInFingerprint(session)};`);
+    expect(written).toContain('Domain=dashboard.example');
+  });
+
+  test('tells the services about a session from before the shared cookie, or one they lost track of', async () => {
+    const cookie = cookies(await signInAsGuest());
+    const session = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))![1]!;
+    const response = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), shared());
+    expect(cookieNamed(response, SHARED)).toBe(`${SHARED}=${await sharedSignInFingerprint(session)}`);
+  });
+
+  test('tells the services about a sign-out here', async () => {
+    const cookie = cookies(await guest());
+    const response = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/sign-out`, { method: 'POST', headers: { cookie, origin: env.AUTH_ORIGIN } }),
+      shared(),
+    );
+    expect(cookieNamed(response, SHARED)).toBe(`${SHARED}=${SIGNED_OUT}`);
+  });
+
+  test('ends its own session after a sign-out on a service', async () => {
+    const signedIn = cookies(await guest());
+    expect(await sessionOf(signedIn)).not.toBeNull();
+    const accountsCookies = signedIn
+      .split('; ')
+      .filter((pair) => !pair.startsWith(`${SHARED}=`))
+      .join('; ');
+    const response = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/get-session`, {
+        headers: { cookie: `${accountsCookies}; ${SHARED}=${SIGNED_OUT}` },
+      }),
+      shared(),
+    );
+    expect(await response.json()).toBeNull();
+    expect(cookieNamed(response, SESSION_COOKIE)).toBe(`${SESSION_COOKIE}=`);
+    // The session is gone, not only its cookie.
+    expect(await sessionOf(accountsCookies)).toBeNull();
+  });
+
+  test('writes nothing for a visitor who never signed in', async () => {
+    const response = await worker.fetch(new Request(env.AUTH_ORIGIN), shared());
+    expect(cookieNamed(response, SHARED)).toBeUndefined();
   });
 });

@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./social-sign-in": "./src/social-sign-in.ts"
+    "./social-sign-in": "./src/social-sign-in.ts",
+    "./shared-sign-in": "./src/shared-sign-in.ts"
   },
   "scripts": {
     "bench": "node scripts/bench.ts"

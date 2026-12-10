@@ -19,6 +19,11 @@ export interface Env {
   BUILD_REVISION?: string;
   SHOW_DONATE_LINK?: string;
   PASSKEY_RP_ID: string;
+  /**
+   * The site domain whose cookie carries the sign-in state Accounts shares with the services
+   * (`@be-music/service-auth-client/shared-sign-in`). Unset, signing in or out stays on each host.
+   */
+  SHARED_SIGN_IN_DOMAIN?: string;
   /** JSON map of first-party client IDs to exact origins. */
   OIDC_CLIENTS: string;
   /** The Scoreboard's API audience. */

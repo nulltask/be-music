@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { isLocale, localeFromCookie, localeSetCookie, resolveLocale } from '@be-music/service-web-theme';
 import { createAuth, provisionClients, type Env as AccountsEnv } from './accounts/auth.ts';
+import { withSharedSignIn } from './accounts/shared-sign-in.ts';
 import { handleAccounts } from './accounts/handler.ts';
 import { publicProfile } from './accounts/profile-http.ts';
 import { createProfile, needsOnboarding } from './accounts/profiles.ts';
@@ -86,34 +87,50 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
   );
 }
 
-/** The Dashboard's sign-out form: ends the Accounts session through Better Auth and returns to the Dashboard. */
-async function signOut(request: Request, env: Env): Promise<Response> {
-  if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Invalid origin', { status: 403 });
-  const response = await createAuth(env).handler(
+/** End the Accounts session `request` carries through Better Auth; the response clears its cookies. */
+function endAccountsSession(request: Request, env: Env): Promise<Response> {
+  return createAuth(env).handler(
     new Request(new URL('/api/auth/sign-out', env.AUTH_ORIGIN), {
       method: 'POST',
       headers: { cookie: request.headers.get('cookie') ?? '', origin: env.AUTH_ORIGIN },
     }),
   );
+}
+
+/** The Dashboard's sign-out form: ends the Accounts session through Better Auth and returns to the Dashboard. */
+async function signOut(request: Request, env: Env): Promise<Response> {
+  if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Invalid origin', { status: 403 });
+  const response = await endAccountsSession(request, env);
   const headers = new Headers({ location: '/', 'cache-control': 'no-store' });
   for (const cookie of response.headers.getSetCookie()) headers.append('set-cookie', cookie);
   return new Response(null, { status: 303, headers });
 }
 
+/** The Dashboard host's routes: the Dashboard itself, then Accounts. */
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === '/' && request.method === 'GET') {
+    await provisionClients(env);
+    return dashboard(request, env);
+  }
+  if (url.pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
+  if (url.pathname === '/assets/dashboard.js' && request.method === 'GET') {
+    return new Response(DASHBOARD_JS, {
+      headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
+    });
+  }
+  return handleAccounts(request, env);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.origin !== env.AUTH_ORIGIN) return new Response('Unknown origin', { status: 400 });
-    if (url.pathname === '/' && request.method === 'GET') {
-      await provisionClients(env);
-      return dashboard(request, env);
-    }
-    if (url.pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
-    if (url.pathname === '/assets/dashboard.js' && request.method === 'GET') {
-      return new Response(DASHBOARD_JS, {
-        headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
-      });
-    }
-    return handleAccounts(request, env);
+    if (new URL(request.url).origin !== env.AUTH_ORIGIN) return new Response('Unknown origin', { status: 400 });
+    // Sign-ins and sign-outs here reach the services, and a sign-out on a service ends the session here.
+    return withSharedSignIn(
+      request,
+      env,
+      (request) => route(request, env),
+      (request) => endAccountsSession(request, env),
+    );
   },
 } satisfies ExportedHandler<Env>;
