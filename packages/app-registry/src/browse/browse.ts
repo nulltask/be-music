@@ -7,7 +7,7 @@ import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
 import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
 import { trackSearchText } from '../releases/stamp.ts';
-import { originalArchives } from '../releases/read.ts';
+import { releaseArchives } from '../releases/read.ts';
 
 /**
  * What the public pages list (docs/registry-spec.md section 3.5): Artists that publish something, public tracks, and
@@ -247,6 +247,8 @@ export interface TrackRelease {
   charts: TrackChart[];
   /** The ZIP of the original files, when the Release lets them be downloaded. */
   originalArchive?: { url: string; size: number };
+  /** The ZIP of the download profile's files, smaller than the originals', when the Release lets it be downloaded. */
+  compactArchive?: { url: string; size: number };
 }
 
 export interface PublicTrack {
@@ -291,14 +293,11 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   )
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
     .all<{ release_id: string; chart_id: string; md5: string; metadata_json: string; source_path: string }>();
-  const archives = await originalArchives(
+  const archives = await releaseArchives(
     c,
     rows.results.map((row) => row.release_id),
   );
-  const archiveOf = (releaseId: string) => {
-    const archive = archives.get(releaseId);
-    return archive === undefined ? {} : { originalArchive: archive };
-  };
+  const archiveOf = (releaseId: string) => archives.get(releaseId) ?? {};
   const chartsOf = (releaseId: string): TrackChart[] =>
     charts.results
       .filter((chart) => chart.release_id === releaseId)

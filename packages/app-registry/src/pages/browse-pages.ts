@@ -515,11 +515,25 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${t.downloadOriginals(formatBytes(main.originalArchive.size))}</a
               >`
         }
+        ${
+          main?.compactArchive === undefined
+            ? nothing
+            : html`<a
+                class="btn no-underline"
+                data-variant="outline"
+                href=${main.compactArchive.url}
+                download
+                data-compact-archive
+                >${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
+              >`
+        }
         <a class="btn no-underline" data-variant="outline" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
-      <p class="text-muted-foreground text-sm">${t.tryLead} ${shared.followLead}</p>
+      <p class="text-muted-foreground text-sm">
+        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : html`${t.compactLead} `}${shared.followLead}
+      </p>
     </div>
     ${
       input.addOns === undefined || (!input.addOns.manage && input.addOns.policy === 'closed')
@@ -543,6 +557,13 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 ? nothing
                 : html`<a class="text-sm font-normal" href=${release.originalArchive.url} download data-original-archive
                     >${t.originals}</a
+                  >`
+            }
+            ${
+              index === 0 || release.compactArchive === undefined
+                ? nothing
+                : html`<a class="text-sm font-normal" href=${release.compactArchive.url} download data-compact-archive
+                    >${t.compact}</a
                   >`
             }
           </h2>
