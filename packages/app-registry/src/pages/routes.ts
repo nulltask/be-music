@@ -13,7 +13,14 @@ import {
   type RegistrationSettings,
   type StoredDraftConfig,
 } from '../drafts/drafts.ts';
-import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
+import {
+  ADD_ON_MAY_PUBLISH,
+  addOnBaseForRelease,
+  addOnPolicyOf,
+  setAddOnPolicy,
+  trackOfDistribution,
+} from '../drafts/add-ons.ts';
+import { ADD_ON_POLICIES } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
@@ -31,7 +38,7 @@ import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
-import { browseTracks, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
+import { browseTracks, embedReleaseURL, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
@@ -204,6 +211,9 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     release?.state === 'published' ? await listPackageGrants(c, actor, release.id).catch(() => undefined) : undefined;
   const share =
     release === null || release === undefined ? undefined : await releaseShareLinks(c, release, view.publisher);
+  // The registration's add-on policy starts from the track's, for an update or a published registration.
+  const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
+  const trackAddOnPolicy = trackId === null ? null : await addOnPolicyOf(c.env.DB, trackId);
   return {
     draft: view,
     uploads,
@@ -225,6 +235,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     prepared,
     release,
     ...(share === undefined ? {} : { share }),
+    ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
+    // Be-Music Play opens only a Release it can link to: a private one is previewed before it is published.
+    ...(release !== null && release !== undefined && share?.playURL != null
+      ? { embedURL: embedReleaseURL(c, release.manifestURL) }
+      : {}),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
     ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
     scoreboardOrigin: serviceOrigins(new URL(c.req.url).hostname).scoreboard,
@@ -316,7 +331,15 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
     const form = await c.req.formData();
     const sent = {
       section: 'settings',
-      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'publicPackageAllowed', 'releaseVisibility']),
+      values: sentValues(form, [
+        'title',
+        'artist',
+        'genre',
+        'role',
+        'publicPackageAllowed',
+        'releaseVisibility',
+        'addOnPolicy',
+      ]),
       uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
     } as const;
     return draftSettingsForm(c, author.actor, draftId, sent, async () => {
@@ -350,6 +373,10 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
           rights: { ...old.rights, ...declaration.uses },
           releaseVisibility: text(form, 'releaseVisibility') ?? '',
           publicPackageAllowed: text(form, 'publicPackageAllowed') === 'yes',
+          // An add-on's track is the main package's, whose policy is not the add-on author's to set.
+          ...(base === null && text(form, 'addOnPolicy') !== undefined
+            ? { addOnPolicy: text(form, 'addOnPolicy') }
+            : {}),
         }),
         declaration,
       };
@@ -373,6 +400,21 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
         deliverOutbox(c);
       }
     });
+  });
+
+  // A published registration's add-on policy, changed on the track it became.
+  pages.post('/drafts/:id/add-on-policy', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const value = text(await c.req.formData(), 'addOnPolicy');
+    const policy = ADD_ON_POLICIES.find((item) => item === value);
+    if (policy === undefined) throw new Problem(400, 'invalid-body', 'Choose an add-on policy.');
+    const { draft } = await loadDraftFor(c, author.actor, draftId);
+    const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
+    if (trackId === null) throw new Problem(409, 'invalid-state', 'Only a published registration has a track.');
+    await setAddOnPolicy(c, author.actor, trackId, policy);
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });
 
   pages.post('/drafts/:id/information', async (c) => {
