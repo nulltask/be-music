@@ -26,8 +26,8 @@ const post = (path: string, as: string, fields: Record<string, string>, cookie?:
 const text = async (path: string, as: string, cookie?: string) =>
   (await registry.request(path, { as, ...(cookie === undefined ? {} : { headers: { cookie } }) })).text();
 
-/** The Publisher an upload on the registrations page starts its draft under. */
-const uploadsAs = (page: string) => /data-publisher-id="([0-9a-f-]+)"/.exec(page)?.[1];
+/** The Publisher the BMS creation dialog starts its registration under. */
+const registersAs = (page: string) => sent(page, 'publisherId');
 
 /** The hidden Publisher a create form on `page` sends as `name`. */
 const sent = (page: string, name: string) => new RegExp(`name="${name}" value="([0-9a-f-]+)"`).exec(page)?.[1];
@@ -38,7 +38,7 @@ describe('the Publisher context', () => {
     const page = await text('/registrations', 'ctx-solo');
     expect(page).not.toContain('action="/context"');
     expect(page).not.toContain('<select class="select" name="publisherId"');
-    expect(uploadsAs(page)).toBe(artist);
+    expect(registersAs(page)).toBe(artist);
     // The switcher is still there, to make a Team from: its button opens the form in a dialog.
     expect(page).toMatch(/<button[^>]*commandfor="new-team-dialog"[^>]*data-dialog-open="new-team-dialog"/);
     expect(page).toMatch(
@@ -96,7 +96,7 @@ describe('the Publisher context', () => {
     expect(sent(compilations, 'ownerPublisherId')).toBe(team);
     expect(compilations).not.toContain('Ctx Own');
     const drafts = await text('/registrations', 'ctx-amy', cookie);
-    expect(uploadsAs(drafts)).toBe(team);
+    expect(registersAs(drafts)).toBe(team);
     expect(drafts).not.toContain('Ctx own draft');
     for (const path of ['/registrations/courses', '/registrations/tables']) {
       expect(sent(await text(path, 'ctx-amy', cookie), 'ownerPublisherId')).toBe(team);
@@ -115,7 +115,7 @@ describe('the Publisher context', () => {
     expect((await post('/context', 'ctx-ben', { publisherId: other })).status).toBe(403);
     expect((await post('/context', 'ctx-ben', {})).status).toBe(403);
     const page = await text('/registrations', 'ctx-ben', `registry-publisher=${other}`);
-    expect(uploadsAs(page)).toBe(artist);
+    expect(registersAs(page)).toBe(artist);
     // A return path of another site goes to the front page.
     const back = await post('/context', 'ctx-ben', { publisherId: artist, returnTo: '//evil.example/' });
     expect(back.headers.get('location')).toBe('/');

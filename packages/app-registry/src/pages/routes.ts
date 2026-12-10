@@ -461,8 +461,21 @@ export function createPages() {
     const context = frame.context;
     const drafts = await listMyDrafts(c, author.actor, context?.current.id);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
-    const input = { context, drafts, termsVersion: termsVersionOf(c), ...notice };
+    const input = { context, drafts, ...notice };
     return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, input));
+  });
+
+  pages.post(REGISTRATIONS_PATH, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const form = await c.req.formData();
+    const publisherId = text(form, 'publisherId') ?? '';
+    if (!UUID.test(publisherId)) throw new Problem(400, 'invalid-body', 'Choose a publisher.');
+    const draft = await createDraft(c, author.actor, {
+      publisherId,
+      config: parse(draftConfigSchema, { track: trackFromForm(form) }),
+    });
+    return seeOther(c, `/drafts/${draft.id}`);
   });
 
   // What an upload agrees to; public, so it can be read before signing in.

@@ -5,7 +5,7 @@ import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
 import type { ArtistView } from '../publishers/artists.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
 import { TEAM_PERMISSIONS, type MemberView, type MyPublishers, type TeamView } from '../publishers/teams.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
+import type { PageContent } from './layout.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult) =>
@@ -171,15 +171,15 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
 }
 
 /** A Team's settings, members and invitations, for its members (docs/registry-spec.md section 3.4). */
-export function teamManageBody(locale: Locale, input: TeamManageInput): TemplateResult {
+export function teamManageBody(locale: Locale, input: TeamManageInput): PageContent {
   const t = publisherText(locale);
   const { team, role } = input;
   const action = `/teams/${team.id}`;
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: t.settings, href: '/settings' },
-        { label: team.displayName, kind: 'team' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: t.settings, href: '/settings' },
+    { label: team.displayName, kind: 'team' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
       <p class="text-muted-foreground text-sm">
         @${team.slug} · ${t.role}: ${t.roles[role]} ·
@@ -233,6 +233,7 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): Template
         </div>`,
     )}
     ${input.invitations === null ? nothing : invitationsCard(t, locale, input, input.invitations)}`;
+  return { crumbs, body };
 }
 
 function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInput, invitations: InvitationView[]) {
