@@ -56,6 +56,16 @@ const TRANSACTION_PREFIX = `${LEGACY_TRANSACTION_COOKIE}.`;
 /** Sign-ins a browser may have in flight at once; more than this and the stale ones are dropped. */
 const MAX_TRANSACTIONS = 4;
 const SSO_CHECK_COOKIE = '__Host-be-music.sso-check';
+/**
+ * The header `GET /api/auth/get-session` sets, to `available`, when it answers `null` but someone is signed in on
+ * another host and a silent sign-in has not failed under that sign-in. A page then navigates to
+ * {@link silentSignInPath} to pick the sign-in up.
+ */
+export const SILENT_SIGN_IN_HEADER = 'be-music-sign-in';
+/** The path that starts a silent sign-in and comes back to `returnTo`, a local path. */
+export function silentSignInPath(returnTo: string): string {
+  return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo: returnPath(returnTo) })}`;
+}
 const CLAIM = 'https://be-music.app/anonymous';
 const servers = new Map<string, oauth.AuthorizationServer>();
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -284,6 +294,11 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
   };
   if (url.pathname === '/api/auth/get-session' && request.method === 'GET') {
     const session = await readSession(request, env);
+    // A page that did not come through the Worker (a service worker's cached shell, a page restored from the
+    // back-forward cache) missed the silent sign-in a navigation starts; tell it one would succeed.
+    const shared = sharedSignIn(request, env);
+    if (!session && shared?.state === 'signed-in' && !silentSignInPaused(request, shared))
+      headers.set(SILENT_SIGN_IN_HEADER, 'available');
     return reply(
       session
         ? {

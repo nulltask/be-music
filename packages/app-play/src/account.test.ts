@@ -13,6 +13,7 @@ import {
   shouldTurnOnSubmitting,
   loadScoreboardAccount,
   readScoreboardAccount,
+  silentSignInPath,
   readStartAccountState,
   rememberStartAccountState,
   START_ACCOUNT_STATE_KEY,
@@ -65,6 +66,14 @@ describe('loadScoreboardAccount', () => {
     expect(await loadScoreboardAccount(signedOut)).toBeUndefined();
     expect(requested.splice(0)).toEqual(['/api/auth/get-session']);
     expect(await loadScoreboardAccount(offline)).toBeUndefined();
+  });
+
+  test('says when a silent sign-in would pick up a sign-in on another host', async () => {
+    const hinted = (async () => new Response('null', { headers: { 'be-music-sign-in': 'available' } })) as typeof fetch;
+    expect(await readScoreboardAccount(hinted)).toEqual({ account: undefined, reached: true, silentSignIn: true });
+    const plain = (async () => new Response('null')) as typeof fetch;
+    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true });
+    expect(silentSignInPath('/?music=a#x')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F%3Fmusic%3Da%23x');
   });
 });
 

@@ -16,6 +16,7 @@ import {
   keepScoreboardAccount,
   describeAccountChip,
   readScoreboardAccount,
+  silentSignInPath,
   readStartAccountState,
   rememberStartAccountState,
   startAccountPlaceholder,
@@ -203,7 +204,11 @@ export class ScoreboardPanel {
       startCheckbox.checked = settings.submitToScoreboard;
       startCheckbox.addEventListener('change', () => this.setSubmitting(startCheckbox.checked));
     }
-    void this.refreshAccount();
+    void this.refreshAccount({ signInSilently: true });
+    // A page restored from the back-forward cache missed what happened on other hosts meanwhile.
+    addEventListener('pageshow', (event) => {
+      if (event.persisted) void this.refreshAccount({ signInSilently: true });
+    });
   }
   /** Runs an account action, reporting it in the status line and under the start card's account row. */
   private async runAccountAction(
@@ -307,9 +312,17 @@ export class ScoreboardPanel {
         this.host.setStatus(playerText().lb.courseNetwork);
       });
   }
-  /** Re-reads the account into the Options dialog's "Account" row and the shared header. */
-  async refreshAccount(): Promise<void> {
-    const { account, reached } = await readScoreboardAccount();
+  /**
+   * Re-reads the account into the Options dialog's "Account" row and the shared header. With `signInSilently`, a page
+   * that is signed out while someone signed in on another host goes to pick that sign-in up, as a page load through
+   * the Worker does; the service worker's cached shell and the back-forward cache skip the Worker.
+   */
+  async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
+    const { account, reached, silentSignIn } = await readScoreboardAccount();
+    if (signInSilently && silentSignIn === true && window.top === window) {
+      location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
+      return;
+    }
     this.shownAccount = account;
     this.accountReady = true;
     this.signedInName = account !== undefined && !account.anonymous ? account.displayName : undefined;
