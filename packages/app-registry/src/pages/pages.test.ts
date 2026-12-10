@@ -792,7 +792,7 @@ describe('author pages', () => {
     expect(watched).toContain('<noscript><meta http-equiv="refresh" content="5" /></noscript>');
     expect(watched).toMatch(
       new RegExp(
-        `data-poll\\s+hx-get="/drafts/${draft.id}"\\s+hx-trigger="every 5s"\\s+hx-target="#main"\\s+hx-select="#main"\\s+hx-swap="outerMorph"`,
+        `data-poll\\s+hx-get="/drafts/${draft.id}"\\s+hx-trigger="every 2s"\\s+hx-target="#main"\\s+hx-select="#main"\\s+hx-swap="outerMorph"`,
       ),
     );
     // A form that acts on the page sends itself in place too, and still posts the plain way without the script.

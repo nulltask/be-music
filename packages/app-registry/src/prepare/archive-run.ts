@@ -11,6 +11,7 @@ import {
   originalArchiveSize,
   type ArchiveEntryWithCRC,
 } from './original-archive.ts';
+import type { StoredBlobReader } from './stored-blobs.ts';
 
 interface FixedLengthStreamConstructor {
   new (length: number): { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
@@ -80,12 +81,14 @@ export const ARCHIVE_READ_AHEAD_FILE_BYTES = 1024 * 1024;
 /**
  * A reader of `files` in their order that keeps the next `window` small files in flight, so a BMS of many small
  * files is read `window` at a time instead of one after another. Larger files are streamed when their turn comes, so
- * at most `window` small files wait in memory.
+ * at most `window` small files wait in memory. A small file `stored` has in memory or in a bundle comes from there,
+ * without a request of its own.
  */
 function readingAhead(
   files: readonly ArchiveSourceFile[],
   blobOf: (sha256: string) => Promise<R2ObjectBody>,
   window: number,
+  stored?: Pick<StoredBlobReader, 'small'>,
 ): (index: number) => AsyncIterable<Uint8Array> {
   const pending = new Map<number, Promise<Uint8Array>>();
   let next = 0;
@@ -94,7 +97,9 @@ function readingAhead(
     for (; next < files.length && next < from + window; next += 1) {
       const file = files[next]!;
       if (file.size > ARCHIVE_READ_AHEAD_FILE_BYTES) continue;
-      const bytes = blobOf(file.sha256).then(async (object) => new Uint8Array(await object.arrayBuffer()));
+      const bytes =
+        stored?.small(file.sha256, file.size) ??
+        blobOf(file.sha256).then(async (object) => new Uint8Array(await object.arrayBuffer()));
       // Awaited when its turn comes; a failure before then must not go unhandled.
       bytes.catch(() => undefined);
       pending.set(next, bytes);
@@ -116,8 +121,8 @@ function readingAhead(
  * Makes the ZIP of `files` from their blobs in `bucket` and stores it as a blob (docs/registry-spec.md section 4.4):
  * one read for each file's CRC-32 (none for a file `crc32s` gives, which the preparation computed as it stored the
  * file), one for the archive's SHA-256, and one to store it under that SHA-256 (none when the same archive is stored
- * already). Each read keeps the next small files in flight. `onStep` is called before each file of each read, with how
- * many of all those steps came before.
+ * already). Each read keeps the next small files in flight, and takes a small file from `stored` when it has it.
+ * `onStep` is called before each file of each read, with how many of all those steps came before.
  */
 export async function buildOriginalArchive(
   bucket: R2Bucket,
@@ -125,6 +130,7 @@ export async function buildOriginalArchive(
   sourceFiles: readonly ArchiveSourceFile[],
   onStep: (done: number, total: number) => Promise<void> = async () => undefined,
   crc32s: ReadonlyMap<string, number> = new Map(),
+  stored?: Pick<StoredBlobReader, 'small'>,
 ): Promise<BlobDescriptor> {
   const files = [...sourceFiles].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const blobOf = async (sha256: string) => {
@@ -138,7 +144,7 @@ export async function buildOriginalArchive(
   ];
   const total = unknown.length + files.length * 2;
   const crcs = new Map(crc32s);
-  const readUnknown = readingAhead(unknown, blobOf, R2_CONCURRENCY);
+  const readUnknown = readingAhead(unknown, blobOf, R2_CONCURRENCY, stored);
   for (const [index, file] of unknown.entries()) {
     await onStep(index, total);
     let crc = 0;
@@ -153,7 +159,7 @@ export async function buildOriginalArchive(
   }));
   const size = originalArchiveSize(entries);
   const chunks = (pass: number) => {
-    const read = readingAhead(files, blobOf, R2_CONCURRENCY);
+    const read = readingAhead(files, blobOf, R2_CONCURRENCY, stored);
     return originalArchiveChunks(
       entries,
       (entry) => read((entry as (typeof entries)[number]).index),
@@ -198,6 +204,7 @@ export async function storeOriginalArchive(
     blobKey: (sha256: string) => string;
     progress: ProgressReporter;
     crc32s?: ReadonlyMap<string, number>;
+    stored?: Pick<StoredBlobReader, 'small'>;
   },
 ): Promise<BlobDescriptor> {
   const { ARTIFACTS } = runner.env;
@@ -212,5 +219,6 @@ export async function storeOriginalArchive(
       await input.progress('archive', done, total);
     },
     input.crc32s,
+    input.stored,
   );
 }

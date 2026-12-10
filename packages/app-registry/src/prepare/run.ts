@@ -14,7 +14,7 @@ import {
   type JobOutcome,
   type JobRunner,
 } from '../jobs/runner.ts';
-import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
+import { progressReporter, sequencedProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
@@ -34,9 +34,10 @@ import {
   type PreparedBundle,
   type ProfilePlan,
 } from './manifest.ts';
-import { planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
+import { BROWSER_PROFILE_ID, planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
-import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
+import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
+import { storedBlobReader } from './stored-blobs.ts';
 
 /** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
@@ -121,8 +122,8 @@ export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
  * Stores every file the scan read in the artifacts bucket under its SHA-256, from staging, and converts the ones the
  * web recipes take from the bytes it read (docs/registry-spec.md section 5.4): the inventory of the scan's generation,
  * which settings edits since then kept. R2 checks the SHA-256 on the way in, so a blob never holds other bytes than
- * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert and `R2_CONCURRENCY` others are in
- * flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
+ * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert, of `CONVERSION_BYTES_IN_FLIGHT`
+ * together, and `R2_CONCURRENCY` others are in flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
  * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest.
  *
  * The originals of `groups` (`planBundles` of the original assets) are read in that order and each group is stored as
@@ -205,9 +206,14 @@ async function storeAndConvert(
     }
     return true;
   };
-  const converting = concurrencyLimit(CONVERSIONS_IN_FLIGHT);
+  // A file to convert is held from its read to its results: the budget bounds what is in memory meanwhile.
+  const holding = byteBudget(CONVERSION_BYTES_IN_FLIGHT);
   let stored = 0;
   const storeOne = async (file: ScanReport['files'][number]) => {
+    if (web?.wants(file.sha256) ?? false) await holding(file.size, () => storeHeld(file));
+    else await storeHeld(file);
+  };
+  const storeHeld = async (file: ScanReport['files'][number]) => {
     await keepLease();
     await progress(stage, stored, unique.length);
     const key = keys.get(file.path);
@@ -225,7 +231,7 @@ async function storeAndConvert(
       await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
       const grouped = await addToGroup(file.sha256, bytes);
       if (toConvert) {
-        const results = await converting(() => web!.convert(file.sha256, bytes));
+        const results = await web!.convert(file.sha256, bytes);
         for (const result of results) keep(result.sha256, result.bytes);
       } else if (!grouped) {
         keep(file.sha256, bytes);
@@ -277,11 +283,15 @@ type StoredBundle = Omit<PreparedBundle, 'id'>;
 /** What names a bundle's files, in their order. */
 const bundleKey = (files: readonly { sha256: string }[]) => files.map((file) => file.sha256).join(',');
 
+/** Bundles of one profile put together and stored at once: each is held whole in memory meanwhile. */
+export const BUNDLES_IN_FLIGHT = 2;
+
 /**
  * Stores the bundles of a profile's small assets (docs/registry-spec.md section 4.5): each is the files' bytes one
- * after another, under its own SHA-256 like any blob. `onBundle` is called before each bundle is made. A bundle of the
- * same files as one in `stored` is that one; otherwise a file comes from `cache` when it is there, and from the
- * artifacts bucket otherwise, through `r2`.
+ * after another, under its own SHA-256 like any blob, `BUNDLES_IN_FLIGHT` at a time. `onBundle` is called before each
+ * bundle is made. A bundle of the same files as one in `stored` is that one, and a bundle made here is added to
+ * `stored`; otherwise a file comes from `cache` when it is there, and from the artifacts bucket otherwise, through
+ * `r2`.
  */
 async function storeBundles(
   runner: JobRunner,
@@ -289,7 +299,7 @@ async function storeBundles(
   assets: readonly { sha256: string; size: number }[],
   input: {
     cache: ReadonlyMap<string, Uint8Array>;
-    stored: ReadonlyMap<string, StoredBundle>;
+    stored: Map<string, StoredBundle>;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     onBundle: () => Promise<void>;
   },
@@ -297,13 +307,15 @@ async function storeBundles(
   const { ARTIFACTS } = runner.env;
   if (ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const keepLease = leaseKeeper(runner, job);
-  const bundles: PreparedBundle[] = [];
-  for (const files of planBundles(assets)) {
+  const groups = planBundles(assets);
+  const bundles: PreparedBundle[] = Array.from({ length: groups.length });
+  await runWithConcurrency(groups, BUNDLES_IN_FLIGHT, async (files, index) => {
     await input.onBundle();
-    const made = input.stored.get(bundleKey(files));
+    const key = bundleKey(files);
+    const made = input.stored.get(key);
     if (made !== undefined) {
-      bundles.push({ id: bundleId(bundles.length), ...made });
-      continue;
+      bundles[index] = { id: bundleId(index), ...made };
+      return;
     }
     const bytes = new Uint8Array(files.reduce((total, file) => total + file.size, 0));
     const offsets = new Map<string, number>();
@@ -327,8 +339,10 @@ async function storeBundles(
     await input.r2(() =>
       ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } }),
     );
-    bundles.push({ id: bundleId(bundles.length), sha256, size: bytes.length, offsets });
-  }
+    const bundle = { sha256, size: bytes.length, offsets };
+    input.stored.set(key, bundle);
+    bundles[index] = { id: bundleId(index), ...bundle };
+  });
   return bundles;
 }
 
@@ -455,7 +469,19 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     );
     const r2 = concurrencyLimit(R2_CONCURRENCY);
     const cache = new Map<string, Uint8Array>();
-    const conversions = await startWebConversions(runner, { report: uploaded, assetPaths, rights, blobKey, r2 });
+    // The CRC-32 of each original and each converted file for the ZIPs, computed as the files are read and converted
+    // here so the ZIPs read them once less.
+    const crc32s = rights.originalDownload ? new Map<string, number>() : undefined;
+    const conversions = await startWebConversions(runner, {
+      report: uploaded,
+      assetPaths,
+      rights,
+      blobKey,
+      r2,
+      ...(crc32s === undefined ? {} : { crc32s }),
+    });
+    // What runs at once after the files are stored shows as one stage after another, in this order.
+    const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video']);
     // The videos convert while the other files are stored and converted, and show their progress once those are.
     let storing = true;
     let videoRun: Promise<WebVideoConversions | undefined> = Promise.resolve(undefined);
@@ -465,7 +491,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         assetPaths,
         rights,
         blobKey,
-        progress: (stage, done, total) => (storing ? Promise.resolve() : progress(stage, done, total)),
+        progress: (stage, done, total) => (storing ? Promise.resolve() : stages.report(stage, done, total)),
       });
       // Awaited below; a failure of the other files first must not leave it unhandled.
       videoRun.catch(() => undefined);
@@ -473,8 +499,6 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
     // read.
     const groups = planBundles(prepared.manifest.profiles[0]!.assets.filter(ownBlob).flatMap((a) => a.blob ?? []));
-    // The CRC-32 of each original for the ZIP, computed as the files are read here so the ZIP reads them once less.
-    const crc32s = rights.originalDownload ? new Map<string, number>() : undefined;
     const stored = await storeAndConvert(runner, job, {
       ...(crc32s === undefined ? {} : { crc32s }),
       report: uploaded,
@@ -487,72 +511,104 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     });
     storing = false;
     const web = await conversions?.finish();
-    const webVideos = await videoRun;
-    const plans = planWebProfiles(rights, web, webVideos?.videos);
-    prepared = buildManifest({ ...manifestInput, profiles: plans });
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
-    const standalone = prepared.manifest.profiles.map((profile) =>
-      profile.assets.filter(ownBlob).flatMap((a) => a.blob ?? []),
-    );
-    const bundleTotal = standalone.reduce((total, assets) => total + planBundles(assets).length, 0);
-    let bundlesMade = 0;
-    const onBundle = async () => {
-      await progress('bundle', bundlesMade, bundleTotal);
-      bundlesMade += 1;
+    const bundlesOf = async (plans: readonly ProfilePlan[], onBundle: (total: number) => Promise<void>) => {
+      const standalone = buildManifest({ ...manifestInput, profiles: plans }).manifest.profiles.map((profile) =>
+        profile.assets.filter(ownBlob).flatMap((a) => a.blob ?? []),
+      );
+      const total = standalone.reduce((sum, assets) => sum + planBundles(assets).length, 0);
+      const bundled: ProfilePlan[] = [];
+      for (const [index, plan] of plans.entries()) {
+        bundled.push({
+          ...plan,
+          bundles: await storeBundles(runner, job, standalone[index]!, {
+            cache,
+            stored,
+            r2,
+            onBundle: () => onBundle(total),
+          }),
+        });
+      }
+      return bundled;
     };
-    const bundledPlans: ProfilePlan[] = [];
-    for (const [index, plan] of plans.entries()) {
-      bundledPlans.push({
-        ...plan,
-        bundles: await storeBundles(runner, job, standalone[index]!, { cache, stored, r2, onBundle }),
-      });
-    }
-    const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
-    // The originals' ZIP, from the blobs stored above (docs/registry-spec.md section 4.4).
-    const originalArchive = rights.originalDownload
-      ? await storeOriginalArchive(runner, job, {
-          report: uploaded,
-          blobKey,
-          progress,
-          ...(crc32s === undefined ? {} : { crc32s }),
-        })
-      : undefined;
+    // The profiles no video is part of are bundled now, so the ZIPs read their small files from the bundles; the
+    // browser profile, which delivers the converted videos, once the videos are.
+    const settled = planWebProfiles(rights, web).filter((plan) => plan.id !== BROWSER_PROFILE_ID);
+    let bundlesMade = 0;
+    await bundlesOf(settled, async (total) => {
+      await progress('bundle', bundlesMade, total);
+      bundlesMade += 1;
+    });
+    const blobs = storedBlobReader({ bucket: runner.env.ARTIFACTS!, blobKey, r2, cache });
+    blobs.add(stored.values());
+    // The ZIPs and the Bemuse export take the blobs stored above and nothing of each other, so they are made at once,
+    // while the videos still convert (docs/registry-spec.md sections 4.4 and 6).
+    const archiveSteps = [
+      { done: 0, total: 0 },
+      { done: 0, total: 0 },
+    ];
+    const archiveProgress =
+      (index: number): ProgressReporter =>
+      (_stage, done, total) => {
+        archiveSteps[index] = { done, total };
+        return stages.report(
+          'archive',
+          archiveSteps.reduce((sum, steps) => sum + steps.done, 0),
+          archiveSteps.reduce((sum, steps) => sum + steps.total, 0),
+        );
+      };
     // The download profile's files under their new extensions, where the originals may be downloaded too.
-    const download = plans.find((plan) => plan.id === 'native-web')?.converted;
-    const compactArchive =
+    const download = settled.find((plan) => plan.id === 'native-web')?.converted;
+    const archives = Promise.all([
+      rights.originalDownload
+        ? storeOriginalArchive(runner, job, {
+            report: uploaded,
+            blobKey,
+            progress: archiveProgress(0),
+            stored: blobs,
+            ...(crc32s === undefined ? {} : { crc32s }),
+          })
+        : undefined,
       rights.originalDownload && rights.derivatives && download !== undefined && download.size > 0
-        ? await storeCompactArchive(runner, job, {
+        ? storeCompactArchive(runner, job, {
             sourceFiles: uploaded.files,
             converted: download,
             blobKey,
-            progress,
+            progress: archiveProgress(1),
+            stored: blobs,
+            ...(crc32s === undefined ? {} : { crc32s }),
           })
-        : undefined;
-    const bundled = {
-      ...manifestInput,
-      profiles: bundledPlans,
-      ...(originalArchive === undefined ? {} : { originalArchive }),
-      ...(compactArchive === undefined ? {} : { compactArchive }),
-    };
-    prepared = buildManifest(bundled);
-    const bemuse: BemuseExportResult | undefined =
+        : undefined,
+    ]).finally(() => stages.finish('archive'));
+    const bemuseRun: Promise<BemuseExportResult | undefined> = (
       report.inherited === undefined
-        ? await exportBemuse(runner, job, {
+        ? exportBemuse(runner, job, {
             report,
             chartIds: manifestInput.chartIds,
             rights,
             track: trackNames,
             blobKey,
-            progress,
+            progress: stages.report,
+            stored: blobs,
             ...(web === undefined ? {} : { vorbisSounds: web.vorbisSounds }),
           })
-        : undefined;
-    if (bemuse !== undefined && bemuse.chartIds.length > 0) {
-      prepared = buildManifest({
-        ...bundled,
-        bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds },
-      });
-    }
+        : Promise.resolve(undefined)
+    ).finally(() => stages.finish('bemuse'));
+    const [[originalArchive, compactArchive], bemuse, webVideos] = await Promise.all([archives, bemuseRun, videoRun]);
+    blobs.clear();
+    const plans = planWebProfiles(rights, web, webVideos?.videos);
+    // The bundles made above are taken as they are; only the browser profile's are new, from the files in memory.
+    const bundledPlans = await bundlesOf(plans, async () => undefined);
+    const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
+    prepared = buildManifest({
+      ...manifestInput,
+      profiles: bundledPlans,
+      ...(originalArchive === undefined ? {} : { originalArchive }),
+      ...(compactArchive === undefined ? {} : { compactArchive }),
+      ...(bemuse !== undefined && bemuse.chartIds.length > 0
+        ? { bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds } }
+        : {}),
+    });
     await progress('manifest', 0, 1);
     key = preparedManifestKey(job.draft_id, job.generation, job.id);
     await runner.env.ARTIFACTS!.put(key, JSON.stringify(prepared.manifest), {
