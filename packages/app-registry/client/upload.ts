@@ -192,6 +192,7 @@ export function mountUpload(root: HTMLElement): void {
     const draft = (await (
       await postJSON('/v0/registrations', {
         publisherId: root.dataset['publisherId'] ?? '',
+        declareAfterUpload: true,
         termsVersion: root.dataset['termsVersion'] ?? '',
         ...(compilationId === undefined ? {} : { compilationId }),
       })
@@ -218,7 +219,7 @@ export function mountUpload(root: HTMLElement): void {
   };
   const renderNow = () =>
     render(
-      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
+      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => commit() }),
       status,
     );
 
@@ -418,28 +419,16 @@ export function mountUpload(root: HTMLElement): void {
       }
       update();
     }
-    // Every file is sent: the scan and the preparation follow without another step.
-    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) await commit();
+    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) commit();
   }
 
-  async function commit() {
+  function commit() {
     state.committing = true;
-    state.error = undefined;
-    state.notice = messages().startingScan;
+    state.notice = messages().openingSettings;
     update();
-    try {
-      const draft = await call(`/v0/drafts/${draftId}`);
-      await call(`/v0/drafts/${draftId}/inventory/commit`, {
-        method: 'POST',
-        headers: { 'if-match': draft.headers.get('etag') ?? '', 'idempotency-key': crypto.randomUUID() },
-      });
-      location.assign(`/drafts/${draftId}`);
-    } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
-      state.notice = undefined;
-      state.committing = false;
-      update();
-    }
+    // A new draft already has this path after replaceState. Reload even when only the fragment changed.
+    history.replaceState(null, '', `/drafts/${draftId}#settings`);
+    location.reload();
   }
 
   async function choose(files: readonly PackageFile[]) {

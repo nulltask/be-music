@@ -4,7 +4,17 @@ import { auditIfChangedStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { drafts, jobs, uploadSessions, type JobState } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { draftView, generationMismatch, loadDraftFor, type DraftView } from './drafts.ts';
+import {
+  checkDraftCompilation,
+  draftView,
+  generationMismatch,
+  loadDraftFor,
+  type DraftConfig,
+  type DraftView,
+  type RegistrationSettings,
+  type StoredDraftConfig,
+} from './drafts.ts';
+import { draftRightsStatements, makeRightsDeclaration } from './rights-model.ts';
 
 export interface JobView {
   id: string;
@@ -48,6 +58,7 @@ export async function commitInventory(
   actor: Actor,
   draftId: string,
   expectedGeneration: number,
+  settings?: RegistrationSettings,
 ): Promise<{ draft: DraftView; job: JobView }> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   if (draft.generation !== expectedGeneration) throw generationMismatch();
@@ -70,14 +81,31 @@ export async function commitInventory(
     );
   }
   if (sessions.length === 0) throw new Problem(409, 'upload-incomplete', 'The draft has no files.');
+  if (settings?.compilationId != null)
+    await checkDraftCompilation(c, draft.publisherId, settings.compilationId, settings.config.releaseVisibility);
+  const declaration = settings === undefined ? undefined : makeRightsDeclaration(c, actor, draft, settings.declaration);
+  const config: StoredDraftConfig | undefined =
+    settings === undefined ? undefined : { ...(JSON.parse(draft.configJSON) as DraftConfig), ...settings.config };
+  if (config !== undefined && settings?.publishAfterPrepare) {
+    config.publication = { accountSub: actor.sub, generation: expectedGeneration };
+  }
   const now = c.get('deps').now();
   const jobId = newId(c);
   const [moved] = await c.env.DB.batch([
     c.env.DB.prepare(
-      `update drafts set state = 'UPLOADED', updated_at = ?3
+      `update drafts set state = 'UPLOADED', updated_at = ?3,
+         config_json = coalesce(?4, config_json),
+         compilation_id = case when ?4 is null then compilation_id else ?5 end
        where id = ?1 and generation = ?2 and state = 'UPLOADING'
+         and exists (select 1 from upload_sessions where draft_id = ?1 and state = 'completed')
          and not exists (select 1 from upload_sessions where draft_id = ?1 and state = 'open')`,
-    ).bind(draftId, expectedGeneration, now),
+    ).bind(
+      draftId,
+      expectedGeneration,
+      now,
+      config === undefined ? null : JSON.stringify(config),
+      settings?.compilationId ?? null,
+    ),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
       publisherId: draft.publisherId,
@@ -85,6 +113,7 @@ export async function commitInventory(
       targetId: draftId,
       detail: { generation: expectedGeneration, files: sessions.length, jobId },
     }),
+    ...(declaration === undefined ? [] : draftRightsStatements(c, declaration)),
     c.env.DB.prepare(
       `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
        select ?1, ?2, ?3, 'scan', 'queued', 0, '{}', ?4, ?4 where changes() > 0`,
