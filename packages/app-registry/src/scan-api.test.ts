@@ -112,21 +112,57 @@ describe('scan', () => {
     expect(await readDraft('scan-cid', draftId)).toMatchObject({ state: 'UPLOADING', generation: 2 });
   });
 
-  test('holds the settings while it is queued or running, so an edit cannot strand the draft', async () => {
-    const { draftId } = await committedDraft('scan-gus', { 'a.bms': '#TITLE A' });
-    const edit = (generation: number) =>
+  test('takes the settings while it is queued or running, at the same generation, and keeps them', async () => {
+    const { draftId } = await committedDraft('scan-gus', { 'a.bms': '#TITLE A\n#ARTIST Gus' });
+    const edit = (generation: number, title: string) =>
       registry.request(`/v0/drafts/${draftId}`, {
         method: 'PATCH',
         as: 'scan-gus',
         headers: { 'if-match': `"${generation}"` },
-        json: { track: { title: 'Changed' } },
+        json: { track: { title } },
       });
-    const held = await edit(1);
-    expect(held.status).toBe(409);
-    expect(await json(held)).toMatchObject({ code: 'invalid-state' });
+    expect(await json(await edit(1, 'Changed'))).toMatchObject({ state: 'UPLOADED', generation: 1 });
     await registry.runBackground();
-    expect(await readDraft('scan-gus', draftId)).toMatchObject({ state: 'SCANNED', generation: 1 });
-    expect(await json(await edit(1))).toMatchObject({ state: 'SCANNED', generation: 2 });
+    // The scan fills in what was left empty and keeps the title saved while it ran.
+    expect(await readDraft('scan-gus', draftId)).toMatchObject({
+      state: 'SCANNED',
+      generation: 1,
+      config: { track: { title: 'Changed', artist: 'Gus' } },
+    });
+    expect(await json(await edit(1, 'Again'))).toMatchObject({ state: 'SCANNED', generation: 2 });
+  });
+
+  test('does not overwrite settings saved while its result was on its way', async () => {
+    const { draftId, jobId } = await committedDraft('scan-kay', { 'a.bms': '#TITLE A\n#ARTIST Kay' });
+    registry.state.background.splice(0);
+    // Another request saves the settings as the scan finishes: the first write of its result finds them changed.
+    const db = registry.scanRunner.env.DB;
+    let saved = false;
+    const racing = new Proxy(db, {
+      get(target, property) {
+        if (property === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            if (!saved && statements.length === 3) {
+              saved = true;
+              await target
+                .prepare(`update drafts set config_json = json_set(config_json, '$.track.title', 'Saved') where id = ?`)
+                .bind(draftId)
+                .run();
+            }
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, property) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const runner = { ...registry.scanRunner, env: { ...registry.scanRunner.env, DB: racing } };
+    expect(await runPendingJobs(runner, 100)).toContain(jobId);
+    expect(saved).toBe(true);
+    expect(await readDraft('scan-kay', draftId)).toMatchObject({
+      state: 'SCANNED',
+      config: { track: { title: 'Saved', artist: 'Kay' } },
+    });
   });
 
   test('stays retryable when the settings change after it was cancelled', async () => {
