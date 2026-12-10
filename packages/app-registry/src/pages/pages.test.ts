@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
+import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -405,7 +406,8 @@ describe('author pages', () => {
     const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
     const partly = await page();
     expect(partly).toContain('1 file is partly sent.');
-    expect(partly).not.toContain('Register and apply visibility');
+    // The registration can go out while the files still upload.
+    expect(partly).toContain('Register and apply visibility');
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
@@ -489,6 +491,129 @@ describe('author pages', () => {
     expect(entry).toEqual({ release_id: release!.id });
   });
 
+  test('takes the registration while the files upload, and carries on once they are committed', async () => {
+    const as = 'page-kim';
+    const publisherId = await registry.artistOf(as);
+    const draft = (await (
+      await registry.request('/v0/registrations', {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { publisherId, declareAfterUpload: true, termsVersion: DEFAULT_TERMS_VERSION },
+      })
+    ).json()) as { id: string };
+    const bytes = new TextEncoder().encode('#TITLE Sent early\n#ARTIST Kim\n#00111:01');
+    const session = (await (
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path: 'song.bms', size: bytes.length },
+      })
+    ).json()) as { id: string };
+    const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
+    const sent = await post(`/drafts/${draft.id}/settings`, as, {
+      generation: '1',
+      intent: 'process',
+      title: 'Sent early',
+      role: 'author',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      releaseVisibility: 'unlisted',
+    });
+    expect(sent.status).toBe(303);
+    // Saved, not committed: the file is still on its way.
+    expect(await read()).toMatchObject({
+      state: 'UPLOADING',
+      generation: 2,
+      latestJob: null,
+      rights: { declaration: { role: 'author' } },
+    });
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    // The upload commits the files when it finishes; the page is no longer needed after that.
+    const committed = await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as,
+      key: key(),
+      headers: { 'if-match': '"2"' },
+    });
+    expect(committed.status).toBe(202);
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+    expect(await read()).toMatchObject({
+      state: 'PUBLISHED',
+      config: { track: { title: 'Sent early', artist: 'Kim' }, releaseVisibility: 'unlisted' },
+    });
+  });
+
+  test('takes the registration while the scan runs, and keeps the page still until it is sent', async () => {
+    const as = 'page-lou';
+    const publisherId = await registry.artistOf(as);
+    const draft = (await (
+      await registry.request('/v0/registrations', {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { publisherId, declareAfterUpload: true, termsVersion: DEFAULT_TERMS_VERSION },
+      })
+    ).json()) as { id: string };
+    const bytes = new TextEncoder().encode('#TITLE Sent later\n#ARTIST Lou\n#00111:01');
+    const session = (await (
+      await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path: 'song.bms', size: bytes.length },
+      })
+    ).json()) as { id: string };
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    await registry.request(`/v0/drafts/${draft.id}/inventory/commit`, {
+      method: 'POST',
+      as,
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    const page = async () => (await registry.request(`/drafts/${draft.id}`, { as })).text();
+    const waiting = await page();
+    expect(waiting).not.toContain('http-equiv="refresh"');
+    expect(waiting).not.toMatch(/<fieldset[^>]*disabled/);
+    expect(waiting).toContain('Register and apply visibility');
+    const sent = await post(`/drafts/${draft.id}/settings`, as, {
+      generation: '1',
+      intent: 'process',
+      title: 'Sent later',
+      role: 'author',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      releaseVisibility: 'public',
+    });
+    expect(sent.status).toBe(303);
+    // The scan's generation holds, so it goes on and keeps what was sent.
+    const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
+    expect(await read()).toMatchObject({ state: 'UPLOADED', generation: 1 });
+    const scanning = await page();
+    expect(scanning).toContain('http-equiv="refresh"');
+    expect(scanning).toMatch(/<fieldset[^>]*disabled/);
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+    expect(await read()).toMatchObject({
+      state: 'PUBLISHED',
+      config: { track: { title: 'Sent later', artist: 'Lou' }, releaseVisibility: 'public' },
+    });
+  });
+
   test.each([
     ['private', true],
     ['unlisted', true],
@@ -570,6 +695,16 @@ describe('author pages', () => {
       as: 'page-gus',
       key: key(),
       headers: { 'if-match': '"1"' },
+    });
+    // Until the rights are declared the page stays still, so the registration being typed is not lost.
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).not.toContain(
+      'http-equiv="refresh"',
+    );
+    await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
+      method: 'POST',
+      as: 'page-gus',
+      key: key(),
+      json: { role: 'author', uses: UPLOAD_RIGHTS_USES, termsVersion: DEFAULT_TERMS_VERSION },
     });
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
       'http-equiv="refresh"',

@@ -16,6 +16,11 @@ const MESSAGES = {
     fileState: { waiting: 'waiting', packing: 'bundling', sending: 'sending', done: 'done', failed: 'failed' },
     readingFiles: 'Reading the files…',
     openingSettings: 'Files uploaded. Opening registration details…',
+    startingScan: 'Files uploaded. Starting the scan…',
+    scanStarted:
+      'Files uploaded, and the scan has started; you can close this page. Send the registration below to go on to delivery preparation.',
+    registrationSaved:
+      'Registration saved. Keep this page open until the upload finishes; after that the Registry carries on even if you close it.',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
@@ -34,6 +39,11 @@ const MESSAGES = {
     fileState: { waiting: '待機中', packing: 'まとめ中', sending: '送信中', done: '完了', failed: '失敗' },
     readingFiles: 'ファイルを読み込んでいます…',
     openingSettings: 'アップロードが完了しました。登録内容の入力画面を開きます…',
+    startingScan: 'アップロードが完了しました。スキャンを始めています…',
+    scanStarted:
+      'アップロードが完了し、スキャンを始めました。このページは閉じても大丈夫です。下の登録内容を送信すると、配信準備に進みます。',
+    registrationSaved:
+      '登録内容を受け付けました。アップロードが終わるまではこのページを開いたままにしてください。その後はページを閉じても処理が進みます。',
     zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>
