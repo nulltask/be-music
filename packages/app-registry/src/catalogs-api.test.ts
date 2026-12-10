@@ -11,7 +11,9 @@ import { sweepCatalogMetadata } from './catalogs/metadata-backfill.ts';
 import { outboxBackoffMs, processOutbox } from './catalogs/outbox.ts';
 import { releaseManifestKey } from './releases/manifest-path.ts';
 import type { Env } from './env.ts';
+import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
+import { sweepAndDispatch } from './jobs/dispatch.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
@@ -402,14 +404,31 @@ describe('moderation', () => {
 });
 
 describe('author pages', () => {
-  test('publish a prepared draft and take it down', async () => {
+  test('publish a prepared draft from its registration and take it down', async () => {
     const draft = await steps.readyDraft('page-ann');
     const view = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
-    expect(await view.text()).toContain(`action="/drafts/${draft.id}/publish"`);
-    const form = new FormData();
-    form.set('generation', String(draft.generation));
-    form.set('visibility', 'unlisted');
-    const sent = await registry.request(`/drafts/${draft.id}/publish`, { method: 'POST', as: 'page-ann', body: form });
+    const ready = await view.text();
+    expect(ready).not.toContain(`action="/drafts/${draft.id}/publish"`);
+    expect(ready).toContain('Send the registration to publish it');
+    const { config, generation } = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-ann' }));
+    const registration = (visibility: string) => {
+      const form = new FormData();
+      form.set('generation', String(generation));
+      form.set('intent', 'publish');
+      for (const name of ['title', 'artist', 'genre'] as const) form.set(name, config.track?.[name] ?? '');
+      form.set('role', 'author');
+      form.set('uses', 'webPlayback');
+      form.set('termsVersion', DEFAULT_TERMS_VERSION);
+      form.set('releaseVisibility', visibility);
+      return form;
+    };
+    // The visibility alone does not change what was prepared, so the release is made at once.
+    const sent = await registry.request(`/drafts/${draft.id}/settings`, {
+      method: 'POST',
+      as: 'page-ann',
+      body: registration('unlisted'),
+      redirect: 'manual',
+    });
     expect(sent.status).toBe(303);
     const published = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
     const text = await published.text();
@@ -426,6 +445,38 @@ describe('author pages', () => {
     takeDown.set('confirm', 'yes');
     await registry.request(`/drafts/${draft.id}/take-down`, { method: 'POST', as: 'page-ann', body: takeDown });
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain('Taken down');
+  });
+});
+
+describe('publishing from the registration', () => {
+  test('prepares again before publishing when the track information changed', async () => {
+    const draft = await steps.readyDraft('page-bea');
+    const { config, generation } = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-bea' }));
+    const form = new FormData();
+    form.set('generation', String(generation));
+    form.set('intent', 'publish');
+    form.set('title', 'Renamed');
+    form.set('artist', config.track?.artist ?? 'Bea');
+    form.set('role', 'author');
+    form.set('uses', 'webPlayback');
+    form.set('termsVersion', DEFAULT_TERMS_VERSION);
+    form.set('releaseVisibility', 'public');
+    const sent = await registry.request(`/drafts/${draft.id}/settings`, {
+      method: 'POST',
+      as: 'page-bea',
+      body: form,
+      redirect: 'manual',
+    });
+    expect(sent.status).toBe(303);
+    expect(await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-bea' }))).toMatchObject({
+      generation: generation + 1,
+    });
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+    expect(await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-bea' }))).toMatchObject({
+      state: 'PUBLISHED',
+      config: { track: { title: 'Renamed' }, releaseVisibility: 'public' },
+    });
   });
 });
 

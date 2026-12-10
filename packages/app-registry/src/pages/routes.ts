@@ -4,7 +4,6 @@ import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
-  checkDraftCompilation,
   createDraft,
   draftConfigSchema,
   draftView,
@@ -30,7 +29,7 @@ import { issuerOf } from '../prepare/run.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
-import { publishDraft, publishSchema, releaseOfDraft, yankRelease } from '../releases/publish.ts';
+import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listCompilationGrants } from '../compilations/grants.ts';
 import { browseTracks, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { adminBody } from './admin-pages.ts';
@@ -368,7 +367,13 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
           if (!(error instanceof Problem && error.code === 'upload-incomplete')) throw error;
         }
       }
-      await updateDraftConfig(c, author.actor, draftId, generation, settings.config, settings);
+      const saved = await updateDraftConfig(c, author.actor, draftId, generation, settings.config, settings);
+      // A prepared draft whose preparation still holds is published now, with the visibility just sent; otherwise it
+      // is prepared again and published once that finishes.
+      if (publishAfterPrepare && saved.state === 'READY' && settings.config.releaseVisibility !== undefined) {
+        await publishDraft(c, author.actor, draftId, saved.generation, settings.config.releaseVisibility);
+        deliverOutbox(c);
+      }
     });
   });
 
@@ -503,25 +508,6 @@ export function createPages() {
     const preview = await createPreview(c, actor, idParam(c));
     c.header('cache-control', 'private, no-store');
     return c.redirect(preview.embedURL, 302);
-  });
-
-  pages.post('/drafts/:id/publish', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const draftId = idParam(c);
-    const form = await c.req.formData();
-    const { visibility } = parse(publishSchema, { visibility: text(form, 'visibility') ?? '' });
-    return draftForm(c, draftId, async () => {
-      const { draft } = await loadDraftFor(c, author.actor, draftId, 'publish');
-      if (
-        draft.compilationId !== null &&
-        (JSON.parse(draft.configJSON) as DraftConfig).releaseVisibility !== undefined
-      ) {
-        await checkDraftCompilation(c, draft.publisherId, draft.compilationId, visibility);
-      }
-      await publishDraft(c, author.actor, draftId, generationOf(form), visibility);
-      deliverOutbox(c);
-    });
   });
 
   pages.post('/drafts/:id/take-down', async (c) => {
