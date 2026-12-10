@@ -136,10 +136,10 @@ flowchart LR
   F -->|失敗| E
 ```
 
-アップロード後に、楽曲情報・権利・公開範囲・収録先を一つのフォームで入力する。「この公開範囲で登録」を押すと、Registry が解析と配信準備を行い、選んだ公開範囲を反映する。
+アップロード後に、楽曲情報・権利・公開範囲・公開 Compilation への収録許可を一つのフォームで入力する。公開範囲の初期値は「公開」で、BMS のダウンロードは初期状態で許可する。「この公開範囲で登録」を押すと、Registry が解析と配信準備を行い、選んだ公開範囲を反映する。
 
 - アップロードを始めると、一覧の画面が `POST /v0/registrations` で下書きを作る。アップロードは、画面にリンクした利用規約（`/terms`）への同意を伴う。ブラウザは `declareAfterUpload: true` を送り、用途の許諾は登録フォームの送信時に記録する。
-- 同じ公開元が管理する Compilation を収録先に選べる。Compilation の編集画面からアップロードした場合は、その Compilation を初期選択する。公開時に収録可能なリリースを Compilation の下書きに追加する。既存リリースは、Compilation の編集画面で曲名やアーティスト名から検索して追加できる。
+- 登録フォームのチェックボックスで、ほかの公開元が管理する公開 Compilation への収録を許可できる。Compilation の編集画面からアップロードした場合は、その Compilation に収録される。公開時に収録可能なリリースを Compilation の下書きに追加する。既存リリースは、Compilation の編集画面で曲名やアーティスト名から検索して追加できる。
 - フォームを受け付けると、設定と権利宣言を保存し、ファイル一覧を確定して解析を予約する。タイトル・アーティスト・ジャンルの空欄は、譜面に共通する情報で補う。たとえば `Song [NORMAL]` と `Song [HYPER]` なら、曲名は `Song` になる。
 - 解析が成功し、権利がブラウザでのプレイを許可していれば、Registry が配信準備を進める。受付停止中や同じ公開元の別の準備が実行中なら待機し、処理枠が空いた後の定期実行で開始する。準備済みの下書きの設定を保存すると、もう一度準備する。
 - Artist 本人かチームのオーナー・管理者がフォームを送信すると、配信準備が終わり次第、選んだ公開範囲が適用される。Registry はリリースの作成時にも送信者の公開権限を確かめる。チームの編集者が送信した場合は配信準備まで進み、公開範囲はオーナーか管理者が確定する。
@@ -193,20 +193,22 @@ erDiagram
 
 PublisherはArtistとTeamの排他的な共通ID。Artist IDとAccountの `sub` の値が同じである必要はない。表示名・スラッグ変更でIDや購読を変更しない。譜面の `#ARTIST` / `#SUBARTIST` / credits はクレジットであり所有権やArtistページへの自動紐付けに使わない。Team名義で公開した曲はTeamのカタログに入り、メンバー全員のArtistカタログへは自動転載しない。本人名義での公開も許諾の範囲内で選択できる。
 
-Trackは最初に登録したPublisherが所有する。別のPublisherが差分（外部差分）のDistributionを既存のTrackに関連付ける方式は、Trackの所有Publisher（owner/adminまたはArtist本人）がTrackごとに選ぶ。`approval`（既定値）は所有者の承認後に関連付け、`open` は申請と同時に関連付ける。どちらの方式でも、所有者は後から関連付けを外せる。承認されない差分や外された差分は、差分作者のPublisherが所有する別のTrackとして残り、関連は表示上のリンクにとどめる。関連付けはDistributionの公開権・停止権を移さない。
+最初に楽曲を登録した公開元が、その楽曲ページで差分譜面の受付方法を選ぶ。初期値は `closed`（受け付けない）で、`approval`（承認後に公開）と `open`（自動で公開）も選べる。承認が必要な場合、公開元は楽曲ページから準備済みの譜面を試し、登録内容を承認するか見送る。承認は確認した世代に適用する。
+
+差分譜面の登録は楽曲ページから始める。差分譜面は同じ楽曲の別 Distribution として公開し、本体の配信素材は本体の URL から取得する。差分のダウンロードに含めるのは差分の登録者がアップロードしたファイルだけとし、Bemuse Server への配信は行わない。本体の配信が停止されると、差分のマニフェストと素材も取得できなくなる。
 
 Registryの作者画面に発行主体の切替（Personal Artist / 所属Team）、メンバー招待・脱退・権限変更、Compilation管理を設ける。切替からTeamも作れる。最後の項目がフォームをダイアログで開き、作ったTeamは、作成したページでそのままコンテキストになる。切替はフォームごとの項目ではなく、作者画面全体のコンテキストを切り替える。どの作者画面にも現在の発行主体を表示し、新しい下書き・Compilation・コース・難易度表はそのPublisherのもとで作成し、自分の一覧にはそのPublisherが所有するものを表示する。作者画面は公開ページと分ける。自分の一覧と登録を始めるフォームは `/registrations` 以下に置き、専用のナビゲーションと発行主体の切替を持たせる。トップページと公開の一覧には公開済みのものだけを表示し、未ログインの訪問者にもログイン済みのAccountにも同じ内容を見せる。両者は互いへのリンクを持つ。選択はcookieに保存する既定値にすぎず、各操作では指定されたPublisherに対するAccountの権限をそのつど確認する。BMSのアップロード時にPublisherを確定する。Teamに直接登録する場合もCompilationは必須ではない。Compilationには既存の公開Releaseを追加でき、新規BMS登録後に追加してもよい。作品の作者がRegistryを使っていないときは、Compilationの作者がそのCompilationのためにBMSを登録できる。draftはCompilationの所有者の下に作り、通常のアップロード、scan、権利宣言、公開を経る（登録者は権利者から受けた許諾を宣言する）。公開したReleaseは、Compilationが収録できるもの（非公開のReleaseや、公開Compilationでの限定公開のReleaseを除く）であれば、Compilationのdraftのエントリー末尾に加わる。同じReleaseを複数Compilationから参照し、ファイルを複製しない。別Publisherの公開ReleaseをCompilationに収録する場合は、配信者が明示的に許可した収録範囲（全公開Compilationまたは特定Compilationへのgrant）を確認する。Compilationへの追加は再ホスト・楽曲編集・公開停止権を与えない。許諾の撤回時は収録を非表示にする。
 
-| 操作                                              | Artist本人 | Org owner | Org admin | Org editor |
-| ------------------------------------------------- | ---------- | --------- | --------- | ---------- |
-| 所有主体のRegistry固有プロフィール・設定編集      | 可         | 可        | 可        | 不可       |
-| BMS下書き作成・アップロード・テストプレイ         | 可         | 可        | 可        | 可         |
-| BMS公開・更新版公開・停止                         | 可         | 可        | 可        | 不可       |
-| 他Publisherの差分の関連付け方式の設定・承認・解除 | 可         | 可        | 可        | 不可       |
-| Compilation作成・収録編集・並べ替え               | 可         | 可        | 可        | 可         |
-| Compilation公開・停止                             | 可         | 可        | 可        | 不可       |
-| メンバー招待・editor管理                          | —          | 可        | 可        | 不可       |
-| admin/ownerの変更・Team削除                       | —          | 可        | 不可      | 不可       |
+| 操作                                         | Artist本人 | Org owner | Org admin | Org editor |
+| -------------------------------------------- | ---------- | --------- | --------- | ---------- |
+| 所有主体のRegistry固有プロフィール・設定編集 | 可         | 可        | 可        | 不可       |
+| BMS下書き作成・アップロード・テストプレイ    | 可         | 可        | 可        | 可         |
+| BMS公開・更新版公開・停止                    | 可         | 可        | 可        | 不可       |
+| 差分譜面の受付設定・承認・見送り             | 可         | 可        | 可        | 不可       |
+| Compilation作成・収録編集・並べ替え          | 可         | 可        | 可        | 可         |
+| Compilation公開・停止                        | 可         | 可        | 可        | 不可       |
+| メンバー招待・editor管理                     | —          | 可        | 可        | 不可       |
+| admin/ownerの変更・Team削除                  | —          | 可        | 不可      | 不可       |
 
 最後のownerの脱退・降格は拒否。招待は期限付き・対象Account限定・本人承認。権限は全APIで現在の所属を照合し、退会・降格後は発行済み操作権を取り消す。Team所有のBMS/Compilationは登録担当者の退会で消えない。個人Artistの所有物はチーム加入だけでは移管されない。v0は所有主体の移管を管理者審査の対象とし、自動移管しない。操作主体Account（`sub`）と発行主体Publisherを監査に保存。Compilation共同管理はTeamの権限を利用し、個人所有Compilationに直接コラボレーターを招待する機能はv0対象外。Accountsでアカウントが削除・統合された場合（guestの統合を含む）の扱いはAccountsの通知方式に合わせてADRで決める。
 
@@ -288,7 +290,7 @@ interface BMSLibraryCatalogV0 {
 }
 ```
 
-`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。Registry は、旧リリースの要約もカタログ生成時にマニフェストから作成できる。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
+`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。Registry は、旧リリースの配信対象譜面をバックグラウンドで再解析し、欠けているノート数、長さ、BPM、難易度情報を補う。アーティスト、チーム、楽曲、Compilation のうち、該当するカタログを更新する。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
 
 カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Compilationでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 
@@ -527,6 +529,8 @@ https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
 ```
 
 `{USER_CONTENT_ORIGIN}` は公式の環境では `usercontent.be-music.app`（preview は `usercontent.preview.be-music.app`）。セルフホストでは設定で変えられる（[サービスと環境](./services.ja.md) §5）。公開ポインタ（latest）は可変、revision manifestは不変。ただし公開停止時はアクセス拒否。永続的にアクセス可能という意味でのimmutableではない。
+
+再解析した譜面情報がある場合、カタログとリリース詳細は `?metadata={digest}` 付きのマニフェスト URL と、それに対応するダイジェストを返す。この URL では、同じリリースの補完版マニフェストを取得できる。クエリのない URL は、公開時のマニフェストとダイジェストを引き続き返す。どちらにもリリースの公開範囲と公開停止が適用される。クライアントは Registry が返す `manifestURL` をそのまま使う。
 
 ## 5. 登録・変換パイプライン
 
@@ -836,10 +840,8 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/compilations/:id/index.json` | 主体・CompilationごとのBemuse互換カタログ                                                                                                                                        |
 | GET            | `/v0/tracks?q=&cursor=&limit=`                                                                            | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                                     |
 | GET            | `/v0/tracks/:trackId`                                                                                     | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                       |
-| POST           | `/v0/tracks/:trackId/link-requests`                                                                       | 他Publisherの差分Distributionを関連付ける申請（§3.4）                                                                                                                            |
-| POST           | `/v0/link-requests/:id/approve` / `/reject`                                                               | Track所有Publisherによる承認・拒否                                                                                                                                               |
-| PUT            | `/v0/tracks/:trackId/add-on-policy`                                                                       | 差分の関連付け方式（`approval` / `open`）の設定                                                                                                                                  |
-| DELETE         | `/v0/tracks/:trackId/distributions/:distributionId`                                                       | 関連付けた差分の解除（Track 所有者）                                                                                                                                             |
+| POST           | `/tracks/:trackId/add-on-policy`                                                                          | 作者画面で差分の受付方法を設定する（`closed` / `approval` / `open`）                                                                                                             |
+| POST           | `/tracks/:trackId/add-ons/:draftId/review`                                                                | 作者画面で準備済みの差分を承認するか見送る                                                                                                                                       |
 | GET            | `/v0/courses?q=&cursor=` / `/v0/courses/:id`                                                              | コース検索・詳細（kind、stages、course fingerprint）                                                                                                                             |
 | POST/PATCH     | `/v0/courses` / `/v0/courses/:id/draft`                                                                   | コース作成・下書き編集（If-Match）                                                                                                                                               |
 | POST           | `/v0/chart-identities`                                                                                    | Registry にない譜面ファイル（multipart の `files`、32 個まで）を特定し、sha256、md5、chart fingerprint を返して記録する。ファイルは残さない                                      |

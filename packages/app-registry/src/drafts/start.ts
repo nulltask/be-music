@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import type { Actor, AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { createDraft, draftView, loadDraftFor, type DraftView } from './drafts.ts';
+import { addOnBaseForTrack } from './add-ons.ts';
 import { declareRights } from './rights.ts';
 import { termsVersionOf, type RightsUse } from './rights-model.ts';
 
@@ -21,6 +22,7 @@ export const registrationStartSchema = v.strictObject({
   /** The Compilation of the same Publisher that the Release joins once the draft is published. */
   compilationId: v.optional(v.pipe(v.string(), v.uuid())),
   declareAfterUpload: v.optional(v.boolean()),
+  addOnTrackId: v.optional(v.pipe(v.string(), v.uuid())),
   /** The terms of use the author saw beside the upload. */
   termsVersion: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
 });
@@ -38,11 +40,23 @@ export async function startRegistration(
   if (input.termsVersion !== current) {
     throw new Problem(409, 'terms-changed', `The terms changed; read version ${current} and upload again.`);
   }
-  const created = await createDraft(c, actor, {
-    publisherId: input.publisherId,
-    ...(input.compilationId === undefined ? {} : { compilationId: input.compilationId }),
-    ...(input.declareAfterUpload ? {} : { config: { rights: UPLOAD_RIGHTS_USES } }),
-  });
+  const base = input.addOnTrackId === undefined ? null : await addOnBaseForTrack(c.env.DB, input.addOnTrackId);
+  if (
+    input.addOnTrackId !== undefined &&
+    (base === null || base.add_on_policy === 'closed' || !input.declareAfterUpload)
+  ) {
+    throw new Problem(409, 'invalid-state', 'This track is not accepting add-on uploads.');
+  }
+  const created = await createDraft(
+    c,
+    actor,
+    {
+      publisherId: input.publisherId,
+      ...(input.compilationId === undefined ? {} : { compilationId: input.compilationId }),
+      ...(input.declareAfterUpload ? {} : { config: { rights: UPLOAD_RIGHTS_USES } }),
+    },
+    base?.release_id ?? null,
+  );
   if (input.declareAfterUpload) return created;
   await declareRights(c, actor, created.id, { role: 'author', uses: UPLOAD_RIGHTS_USES, termsVersion: current });
   const { draft, publisher } = await loadDraftFor(c, actor, created.id);

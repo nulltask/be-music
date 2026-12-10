@@ -1,3 +1,4 @@
+import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -119,11 +120,19 @@ async function servableRelease(c: AppContext, releaseId: string): Promise<{ bemu
     throw new Problem(404, 'not-found', 'No such file.');
   }
   // Read on every request, never from a cache, so a takedown takes effect at once (section 9.2).
-  const row = await c.env.DB.prepare('select state, visibility, bemuse_prefix, held_at from releases where id = ?')
+  const row = await c.env.DB.prepare(
+    `select state, visibility, bemuse_prefix, held_at, (${addOnSourceAvailable('r')}) as source_available from releases r where id = ?`,
+  )
     .bind(releaseId)
-    .first<{ state: string; visibility: string; bemuse_prefix: string | null; held_at: number | null }>();
+    .first<{
+      state: string;
+      visibility: string;
+      bemuse_prefix: string | null;
+      held_at: number | null;
+      source_available: number;
+    }>();
   if (row === null || row.visibility === 'private') throw new Problem(404, 'not-found', 'No such file.');
-  if (row.state !== 'published' || row.held_at !== null) {
+  if (row.state !== 'published' || row.held_at !== null || row.source_available !== 1) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
   return { bemusePrefix: row.bemuse_prefix };

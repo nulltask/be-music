@@ -1,8 +1,10 @@
-import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing, render } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
+import { waitingStatus } from '../src/pages/waiting-status.ts';
+import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
@@ -162,15 +164,26 @@ async function walkEntry(entry: FileSystemEntry, prefix: string, out: PackageFil
 /** The files of a ZIP, without folders and the macOS resource forks archivers add. */
 async function unzipFile(file: File): Promise<PackageFile[]> {
   if (file.size > MAX_ZIP_BYTES) throw new Error(messages().zipTooLarge);
-  const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-    filter: (entry) => !entry.name.endsWith('/') && !entry.name.startsWith('__MACOSX/'),
-  });
-  // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
-  return Object.entries(entries).map(([path, bytes]) => ({
-    path: packagePathOf(path, path),
-    file: new Blob([bytes]),
-    lastModified: file.lastModified,
-  }));
+  const worker = new Worker('/assets/upload-zip.js');
+  try {
+    const result = await new Promise<UnpackedZIP>((resolve, reject) => {
+      worker.addEventListener('message', (event: MessageEvent<UnpackedZIP>) => resolve(event.data), { once: true });
+      worker.addEventListener('error', (event) => reject(new Error(event.message || messages().zipReadFailed)), {
+        once: true,
+      });
+      worker.addEventListener('messageerror', () => reject(new Error(messages().zipReadFailed)), { once: true });
+      worker.postMessage(file);
+    });
+    if ('error' in result) throw new Error(result.error);
+    // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
+    return result.files.map(([path, entry]) => ({
+      path: packagePathOf(path, path),
+      file: entry,
+      lastModified: file.lastModified,
+    }));
+  } finally {
+    worker.terminate();
+  }
 }
 
 /** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
@@ -189,12 +202,14 @@ export function mountUpload(root: HTMLElement): void {
   async function ensureDraft() {
     if (draftId !== '') return;
     const compilationId = root.dataset['compilationId'];
+    const addOnTrackId = root.dataset['addOnTrackId'];
     const draft = (await (
       await postJSON('/v0/registrations', {
         publisherId: root.dataset['publisherId'] ?? '',
         declareAfterUpload: true,
         termsVersion: root.dataset['termsVersion'] ?? '',
         ...(compilationId === undefined ? {} : { compilationId }),
+        ...(addOnTrackId === undefined ? {} : { addOnTrackId }),
       })
     ).json()) as { id: string };
     draftId = draft.id;
@@ -202,10 +217,13 @@ export function mountUpload(root: HTMLElement): void {
     history.replaceState(null, '', `/drafts/${draftId}`);
   }
 
+  const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
   let picked: PackageFile[] = [];
   let controller: AbortController | undefined;
   const state: UploadState = { files: [], running: false, committing: false };
+  let choosing = false;
+  const isBusy = () => choosing || state.running || state.committing;
 
   /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
   let scheduled = false;
@@ -217,11 +235,13 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
     });
   };
-  const renderNow = () =>
+  const renderNow = () => {
+    picker.hidden = isBusy();
     render(
       statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => commit() }),
       status,
     );
+  };
 
   /**
    * `send` until it succeeds: a refused request (4xx) will be refused again, but a lost connection, a 5xx or the rate
@@ -357,15 +377,18 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   async function start() {
-    if (state.running || picked.length === 0) return;
+    if (isBusy() || picked.length === 0) return;
     controller = new AbortController();
     state.running = true;
     state.error = undefined;
     state.signedOut = false;
-    update();
+    renderNow();
     try {
       await ensureDraft();
-      const existing = (await (await call(`/v0/drafts/${draftId}/uploads`)).json()) as { items: ExistingUpload[] };
+      controller.signal.throwIfAborted();
+      const uploads = await call(`/v0/drafts/${draftId}/uploads`, { signal: controller.signal });
+      const existing = (await uploads.json()) as { items: ExistingUpload[] };
+      controller.signal.throwIfAborted();
       const steps = planUploads(
         picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
         existing.items,
@@ -425,35 +448,40 @@ export function mountUpload(root: HTMLElement): void {
   function commit() {
     state.committing = true;
     state.notice = messages().openingSettings;
-    update();
+    renderNow();
     // A new draft already has this path after replaceState. Reload even when only the fragment changed.
     history.replaceState(null, '', `/drafts/${draftId}#settings`);
     location.reload();
   }
 
-  async function choose(files: readonly PackageFile[]) {
-    // The page's own next step (finish, or pick again) gives way to the upload's progress and controls.
+  async function choose(read: () => PackageFile[] | Promise<PackageFile[]>) {
+    if (isBusy()) return;
+    choosing = true;
+    // The page's resume hint gives way to the upload's own progress and controls.
     for (const element of root.closest('section')?.querySelectorAll('[data-upload-next]') ?? []) element.remove();
     try {
-      // Opening a large ZIP holds the page for a while: say so, and let the page draw it first.
       state.notice = messages().readingFiles;
-      renderNow();
-      await new Promise((resolve) => setTimeout(resolve));
-      picked = await packageFiles(files);
-      state.notice = undefined;
-      state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
       state.error = undefined;
-      update();
-      await start();
+      renderNow();
+      picked = await packageFiles(await read());
+      state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
     } catch (error) {
-      state.notice = undefined;
       state.error = error instanceof Error ? error.message : String(error);
+      return;
+    } finally {
+      choosing = false;
+      state.notice = undefined;
       update();
     }
+    await start();
   }
 
-  const fromInput = (input: HTMLInputElement) =>
-    choose([...(input.files ?? [])].map((file) => pickedFile(packagePathOf(file.name, file.webkitRelativePath), file)));
+  const fromInput = (input: HTMLInputElement) => {
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (files.length === 0) return;
+    return choose(() => files.map((file) => pickedFile(packagePathOf(file.name, file.webkitRelativePath), file)));
+  };
 
   for (const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')) {
     input.addEventListener('change', () => void fromInput(input));
@@ -468,15 +496,13 @@ export function mountUpload(root: HTMLElement): void {
     event.preventDefault();
     const items = [...(event.dataTransfer?.items ?? [])];
     const entries = items.map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
-    void (async () => {
-      if (entries.length === 0) {
-        await choose([...(event.dataTransfer?.files ?? [])].map((file) => pickedFile(file.name, file)));
-        return;
-      }
+    const files = [...(event.dataTransfer?.files ?? [])];
+    void choose(async () => {
+      if (entries.length === 0) return files.map((file) => pickedFile(file.name, file));
       const out: PackageFile[] = [];
       for (const entry of entries) await walkEntry(entry, '', out);
-      await choose(out);
-    })();
+      return out;
+    });
   });
 }
 
@@ -514,17 +540,17 @@ function statusView(state: UploadState, actions: StatusActions) {
           </div>`
         : nothing
     }
-    ${
-      state.notice === undefined
-        ? nothing
-        : html`<p class="text-muted-foreground text-sm" aria-live="polite">${state.notice}</p>`
-    }
+    ${state.notice === undefined ? nothing : waitingStatus(state.notice, true)}
     ${
       state.files.length === 0
         ? nothing
         : html`<div class="grid gap-2">
             ${progressTemplate({ value: bar.value, max: bar.max, label: summary })}
-            <p class="text-muted-foreground text-sm" aria-live="polite">${summary}</p>
+            ${
+              state.running
+                ? waitingStatus(summary, true)
+                : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
+            }
             <div class="flex flex-wrap gap-2">
               ${
                 state.running

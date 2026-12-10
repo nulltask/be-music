@@ -10,20 +10,19 @@ import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
+import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
-import { checkDraftCompilation, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
+import { checkDraftCompilation, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { bemuseExportPrefix } from '../prepare/bemuse-run.ts';
 import { blobKey } from '../prepare/run.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
+import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
-
-/** The R2 key of a Release's manifest: written once, never overwritten. */
-export const releaseManifestKey = (releaseId: string) => `releases/${releaseId}/manifest.json`;
 
 /** The HTTPS origin the Delivery Worker answers on, or `''` where the Registry's own host serves the files. */
 export function contentOriginOf(env: Env): string {
@@ -34,8 +33,12 @@ export function contentOriginOf(env: Env): string {
 const registryOrigin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
 /** The URL of a Release's immutable manifest (docs/registry-spec.md section 4.6). */
-export const releaseManifestURL = (c: AppContext, distributionId: string, revision: number) =>
-  `${registryOrigin(c)}/v0/distributions/${distributionId}/releases/${revision}/manifest`;
+export const releaseManifestURL = (
+  c: AppContext,
+  distributionId: string,
+  revision: number,
+  metadataDigest?: string | null,
+) => `${registryOrigin(c)}${releaseManifestPath(distributionId, revision, metadataDigest)}`;
 
 export interface ReleaseView {
   id: string;
@@ -60,8 +63,8 @@ export function releaseView(c: AppContext, row: ReleaseRow): ReleaseView {
     revision: row.revision,
     state: row.state,
     visibility: row.visibility,
-    manifestURL: releaseManifestURL(c, row.distributionId, row.revision),
-    manifestDigest: row.manifestDigest,
+    manifestURL: releaseManifestURL(c, row.distributionId, row.revision, row.metadataManifestDigest),
+    manifestDigest: row.metadataManifestDigest ?? row.manifestDigest,
     publishedAt: new Date(row.publishedAt).toISOString(),
     yankedAt: row.yankedAt === null ? null : new Date(row.yankedAt).toISOString(),
     held: row.heldAt !== null,
@@ -166,6 +169,7 @@ export async function commitRelease(
   if (automatic && draft.compilationId !== null) {
     await checkDraftCompilation(c, draft.publisherId, draft.compilationId, visibility);
   }
+  const addOn = await publicationBase(c, draftId, draft.addOnReleaseId);
   const { job, prepared } = await preparedRelease(c, draftId, generation);
   const declaration = await latestRightsDeclaration(c, draftId);
   const missing = missingRightsUses(declaration, prepared.rights);
@@ -175,7 +179,7 @@ export async function commitRelease(
 
   const db = c.get('db');
   let distributionId = prepared.distributionId;
-  let trackId = prepared.trackId;
+  let trackId = addOn?.track_id ?? prepared.trackId;
   let revision = 1;
   let chartIds: Map<string, string> | undefined;
   const newDistribution = draft.distributionId === null;
@@ -235,7 +239,7 @@ export async function commitRelease(
           and (select count(*) from compilation_draft_entries e where e.compilation_id = c.id) < ${MAX_COMPILATION_ENTRIES}))`
     : '';
   const draftReady = `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
-    and d.state = 'READY' ${autoGuard})`;
+    and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH} ${autoGuard})`;
   const released = `exists (select 1 from releases where id = ?1)`;
   const chartRows = manifest.charts.map((chart) => ({
     chartId: chart.chartId,
@@ -248,27 +252,31 @@ export async function commitRelease(
     metadata: JSON.stringify(chartMetadata(chart)),
   }));
   const catalogCharts = catalogChartsOf(manifest);
-  const blobRows = releaseBlobsOf(manifest).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
+  const blobRows = releaseBlobsOf(manifest, true).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
   if (newDistribution) {
     statements.push(
-      DB.prepare(
-        `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at)
+      ...(addOn !== null
+        ? []
+        : [
+            DB.prepare(
+              `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at)
          select ?3, ?4, ?5, ?6, ?7, ?8, ?9 where ${draftReady}
            and not exists (select 1 from distributions where id = ?10)`,
-      ).bind(
-        draftId,
-        generation,
-        trackId,
-        publisher.id,
-        manifest.track.title,
-        manifest.track.artist,
-        manifest.track.genre ?? null,
-        trackSearchText(manifest.track),
-        now,
-        distributionId,
-      ),
+            ).bind(
+              draftId,
+              generation,
+              trackId,
+              publisher.id,
+              manifest.track.title,
+              manifest.track.artist,
+              manifest.track.genre ?? null,
+              trackSearchText(manifest.track),
+              now,
+              distributionId,
+            ),
+          ]),
       DB.prepare(
         `insert into distributions (id, track_id, publisher_id, next_revision, current_release_id, created_at)
          select ?3, ?4, ?5, 1, null, ?6 where ${draftReady} and not exists (select 1 from distributions where id = ?3)`,
@@ -279,8 +287,8 @@ export async function commitRelease(
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at, catalog_charts_json)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13 where ${draftReady}
+         state, visibility, rights_json, published_at, catalog_charts_json, catalog_metadata_due_at)
+       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13, null where ${draftReady}
          and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
     ).bind(
       draftId,
@@ -326,6 +334,7 @@ export async function commitRelease(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
     ...joinCompilationStatements(c, actor, draftId, releaseId),
+    ...compilationGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
     outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
@@ -344,6 +353,36 @@ export async function commitRelease(
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (row === undefined) throw generationMismatch();
   return row;
+}
+
+/** The main package for an add-on whose reviewed generation and intake policy allow publication. */
+async function publicationBase(c: RegistryData, draftId: string, baseReleaseId: string | null) {
+  if (baseReleaseId === null) return null;
+  const base = await addOnBaseForRelease(c.env.DB, baseReleaseId);
+  const approved = await c.env.DB.prepare(`select 1 from drafts d where d.id = ? and ${ADD_ON_MAY_PUBLISH}`)
+    .bind(draftId)
+    .first();
+  if (base === null || approved === null) {
+    throw new Problem(409, 'invalid-state', 'The main package has not approved this add-on.');
+  }
+  return base;
+}
+
+function compilationGrantStatements(
+  c: RegistryData,
+  configJSON: string,
+  accountSub: string,
+  releaseId: string,
+  visibility: ReleaseVisibility,
+) {
+  const { publicCompilationAllowed } = JSON.parse(configJSON) as DraftConfig;
+  if (publicCompilationAllowed !== true || visibility !== 'public') return [];
+  return [
+    c.env.DB.prepare(
+      `insert into release_compilation_grants (release_id, scope, compilation_id, granted_by_account_sub, created_at)
+     select ?1, 'public_compilations', '', ?2, ?3 where exists (select 1 from releases where id = ?1)`,
+    ).bind(releaseId, accountSub, c.get('deps').now()),
+  ];
 }
 
 /**

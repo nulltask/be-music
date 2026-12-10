@@ -50,6 +50,20 @@
       "when": 1796844244301,
       "tag": "0006_catalog_chart_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796874685779,
+      "tag": "0007_catalog_metadata_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796875486097,
+      "tag": "0008_track_add_on_registration",
+      "breakpoints": true
     }
   ]
 }

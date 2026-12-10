@@ -82,7 +82,12 @@ export async function loadPrepared(
   draftId: string,
 ): Promise<{ job: JobView; manifest: BMSPackageManifestV0; summary: PrepareSummary }> {
   const { draft } = await loadDraftFor(c, actor, draftId);
-  const job = await latestPrepareJob(c, draftId, draft.generation);
+  return loadPreparedGeneration(c, draftId, draft.generation);
+}
+
+/** Reads a preparation after the caller has authorized this draft and generation. */
+export async function loadPreparedGeneration(c: AppContext, draftId: string, generation: number) {
+  const job = await latestPrepareJob(c, draftId, generation);
   const object = job?.reportKey === null || job === undefined ? null : await c.env.ARTIFACTS?.get(job.reportKey);
   if (job === undefined || object === null || object === undefined) {
     throw notFound('A preparation of this generation');

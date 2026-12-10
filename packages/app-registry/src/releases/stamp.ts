@@ -119,9 +119,11 @@ export interface ReleaseBlob {
  * Every blob a manifest gives a URL for: the Delivery Worker serves a Release's blob only if it is listed here
  * (section 9.2). A blob with several roles is listed once per role.
  */
-export function releaseBlobsOf(manifest: BMSPackageManifestV0): ReleaseBlob[] {
+export function releaseBlobsOf(manifest: BMSPackageManifestV0, ownOnly = false): ReleaseBlob[] {
   const blobs = new Map<string, ReleaseBlob>();
-  const add = (role: string, descriptor: { sha256: string; size: number; mediaType: string }) => {
+  const add = (role: string, descriptor: { sha256: string; size: number; mediaType: string; url?: string }) => {
+    if (ownOnly && !descriptor.url?.replace(/^https:\/\/[^/]+/, '').startsWith(releaseContentPath(manifest.releaseId)))
+      return;
     blobs.set(`${descriptor.sha256} ${role}`, {
       sha256: descriptor.sha256,
       size: descriptor.size,

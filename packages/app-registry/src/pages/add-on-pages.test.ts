@@ -1,0 +1,178 @@
+import { zipSync, unzipSync } from 'fflate';
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
+import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import { processOutbox } from '../catalogs/outbox.ts';
+import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
+import type { Env } from '../env.ts';
+import { sweepAndDispatch } from '../jobs/dispatch.ts';
+import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+afterAll(async () => dispose());
+
+const main = 'add-on-main';
+const guest = 'add-on-author';
+const post = (path: string, as: string, data: Record<string, string>) =>
+  registry.request(path, { method: 'POST', as, body: new URLSearchParams(data), redirect: 'manual' });
+
+test('accepts chart-only add-ons on the track page and honors approval and automatic publication', async () => {
+  const mainDraft = await steps.readyDraft(main, {
+    rights: WEB_ONLY,
+    files: {
+      'main/song.bms': `${TEST_CHART}\n#WAV02 snare.wav\n#00212:02`,
+      'main/kick.wav': 'RIFFkick',
+      'main/snare.wav': 'RIFFsnare',
+    },
+  });
+  const published = await registry.request(`/v0/drafts/${mainDraft.id}/publish`, {
+    method: 'POST',
+    as: main,
+    key: steps.key(),
+    headers: { 'if-match': `"${mainDraft.generation}"` },
+    json: { visibility: 'public' },
+  });
+  expect(published.status).toBe(201);
+  const mainRelease = (await published.json()) as { id: string; manifestURL: string };
+  await registry.runBackground();
+  const readManifest = async (url: string) => {
+    const { pathname, search } = new URL(url, 'http://localhost');
+    const response = await registry.request(pathname + search);
+    expect(response.status).toBe(200);
+    return (await response.json()) as BMSPackageManifestV0;
+  };
+  const mainManifest = await readManifest(mainRelease.manifestURL);
+  const { trackId } = mainManifest;
+  const trackPage = `/artists/${main}/tracks/${trackId}`;
+  const policy = (name: string, as = main) => post(`/tracks/${trackId}/add-on-policy`, as, { policy: name });
+  const guestPublisher = await registry.artistOf(guest);
+  const start = () =>
+    registry.request('/v0/registrations', {
+      method: 'POST',
+      as: guest,
+      key: steps.key(),
+      json: {
+        publisherId: guestPublisher,
+        addOnTrackId: trackId,
+        declareAfterUpload: true,
+        termsVersion: DEFAULT_TERMS_VERSION,
+      },
+    });
+  expect((await start()).status).toBe(409);
+  expect((await policy('open', guest)).status).toBe(404);
+  expect((await policy('approval')).status).toBe(303);
+  expect(await (await registry.request(trackPage, { as: guest })).text()).toContain(
+    `data-add-on-track-id="${trackId}"`,
+  );
+
+  const register = async (title: string) => {
+    const created = await start();
+    expect(created.status).toBe(201);
+    const { id, generation } = (await created.json()) as { id: string; generation: number };
+    const zip = zipSync(
+      { 'my-diff.bms': new TextEncoder().encode(`#TITLE ${title}\n#WAV01 kick.wav\n#00111:01`) },
+      { level: 0 },
+    );
+    const uploaded = await registry.request(`/v0/drafts/${id}/upload-bundles`, {
+      method: 'POST',
+      as: guest,
+      body: zip,
+      headers: { 'content-type': 'application/zip', 'content-length': String(zip.length) },
+    });
+    expect(uploaded.status).toBe(201);
+    const form = await (await registry.request(`/drafts/${id}`, { as: guest })).text();
+    expect(form).not.toContain('name="sourceURL"');
+    expect(form).toContain(mainManifest.track.title);
+    const settings = await registry.request(`/drafts/${id}/settings`, {
+      method: 'POST',
+      as: guest,
+      body: new URLSearchParams([
+        ['generation', String(generation)],
+        ['intent', 'process'],
+        ['termsVersion', DEFAULT_TERMS_VERSION],
+        ['uses', 'webPlayback'],
+        ['uses', 'originalDownload'],
+        ['releaseVisibility', 'public'],
+      ]),
+      redirect: 'manual',
+    });
+    expect(settings.status).toBe(303);
+    await registry.runBackground();
+    return { id, generation };
+  };
+  const requested = await register('An add-on');
+  const pending = await (await registry.request(`/drafts/${requested.id}`, { as: guest })).text();
+  expect(pending).toContain('Waiting for the main package’s publisher to approve this add-on.');
+  const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
+  expect(await (await registry.request(trackPage, { as: main })).text()).toContain(reviewPath);
+  const previewPath = `/tracks/${trackId}/add-ons/${requested.id}/try`;
+  const ownerPreview = await post(previewPath, main, { generation: String(requested.generation) });
+  expect(ownerPreview.status).toBe(303);
+  expect(new URL(ownerPreview.headers.get('location')!).searchParams.get('release')).toContain('/preview/');
+  expect((await post(previewPath, guest, { generation: String(requested.generation) })).status).toBe(404);
+  expect(
+    (await post(reviewPath, guest, { generation: String(requested.generation), decision: 'approved' })).status,
+  ).toBe(404);
+  expect((await post(reviewPath, main, { generation: '99', decision: 'approved' })).status).toBe(404);
+  expect(
+    (await post(reviewPath, main, { generation: String(requested.generation), decision: 'approved' })).status,
+  ).toBe(303);
+  await sweepAndDispatch(env, registry.scanRunner);
+  await processOutbox({ env, now: registry.scanRunner.now });
+
+  const approved = await env.DB.prepare('select id, distribution_id, revision from releases where draft_id = ?')
+    .bind(requested.id)
+    .first<{ id: string; distribution_id: string; revision: number }>();
+  expect(approved).not.toBeNull();
+  const manifest = await readManifest(
+    `/v0/distributions/${approved!.distribution_id}/releases/${approved!.revision}/manifest`,
+  );
+  expect(manifest.trackId).toBe(trackId);
+  expect(manifest.track).toEqual(mainManifest.track);
+  expect(manifest.distributionId).not.toBe(mainManifest.distributionId);
+  expect(manifest.charts[0]).toMatchObject({
+    sourcePath: 'my-diff.bms',
+    assetRefs: ['kick.wav'],
+    resolutionComplete: true,
+  });
+  expect(manifest.sourceFiles.find(({ path }) => path === 'kick.wav')).not.toHaveProperty('url');
+  const profile = manifest.profiles[0]!;
+  const originalBundle = profile.bundles?.find(({ blob }) => blob.url.includes(mainRelease.id));
+  expect(originalBundle).toBeDefined();
+  const inherited = await registry.request(new URL(originalBundle!.blob.url, 'http://localhost').pathname);
+  expect(inherited.status).toBe(200);
+  const forbiddenCopy = await registry.request(`/releases/${approved!.id}/files/${originalBundle!.blob.sha256}`);
+  expect(forbiddenCopy.status).toBe(404);
+  const archiveURL = new URL(manifest.distributions!.originalArchive!.url, 'http://localhost').pathname;
+  const archive = await registry.request(archiveURL);
+  expect(Object.keys(unzipSync(new Uint8Array(await archive.arrayBuffer())))).toEqual(['my-diff.bms']);
+
+  const rejected = await register('Rejected add-on');
+  expect(
+    (
+      await post(`/tracks/${trackId}/add-ons/${rejected.id}/review`, main, {
+        generation: String(rejected.generation),
+        decision: 'rejected',
+      })
+    ).status,
+  ).toBe(303);
+  expect((await policy('open')).status).toBe(303);
+  const automatic = await register('Automatic add-on');
+  await sweepAndDispatch(env, registry.scanRunner);
+  expect(await env.DB.prepare('select id from releases where draft_id = ?').bind(rejected.id).first()).toBeNull();
+  expect(await env.DB.prepare('select id from releases where draft_id = ?').bind(automatic.id).first()).not.toBeNull();
+
+  await registry.request(`/v0/releases/${mainRelease.id}/yank`, { method: 'POST', as: main, json: {} });
+  await registry.runBackground();
+  expect((await registry.request(`/v0/releases/${approved!.id}/manifest`)).status).toBe(410);
+  const catalog = (await (await registry.request(`/v0/catalogs/track/${trackId}`)).json()) as { entries: unknown[] };
+  expect(catalog.entries).toEqual([]);
+});
