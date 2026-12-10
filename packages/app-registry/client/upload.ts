@@ -3,7 +3,7 @@ import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing, render } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
-import { waitingStatus } from '../src/pages/waiting-status.ts';
+import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { messages } from './messages.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
@@ -20,6 +20,13 @@ import {
 } from './upload-plan.ts';
 
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
+/** A live status with a visual indicator, as the server pages draw it (src/pages/draft-pages.ts). */
+const waitingStatus = (message: string, muted = false) =>
+  html`<p class=${waitingStatusClass(muted)} role="status">
+    <span class=${WAITING_RING_CLASS} aria-hidden="true"></span>
+    ${message}
+  </p>`;
+
 const MAX_ZIP_BYTES = 512 * 1024 * 1024;
 const SEND_ATTEMPTS = 4;
 /** Requests in flight at once: bundles of small files, and large files. */
