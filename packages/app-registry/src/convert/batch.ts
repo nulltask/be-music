@@ -23,7 +23,7 @@ export type ContainerExec = (
   },
 ) => Promise<Uint8Array>;
 
-/** How long one FFmpeg run may take. */
+/** How long one FFmpeg run may take for each file it converts. */
 export const CONVERSION_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** Whether an error says FFmpeg ran and refused, which is final, and not that the Container did not answer. */
@@ -143,7 +143,10 @@ export async function runConversionBatch(
         jobs.set(output.input, job);
       }
       try {
-        await exec(['ffmpeg', ...conversionBatchArgs([...jobs.values()])], { timeoutMs: CONVERSION_TIMEOUT_MS });
+        // As long as its files would have had one by one: a batch must not run out of time where they would not.
+        await exec(['ffmpeg', ...conversionBatchArgs([...jobs.values()])], {
+          timeoutMs: CONVERSION_TIMEOUT_MS * jobs.size,
+        });
         done.push(...group);
       } catch (error) {
         if (group.length === 1) {

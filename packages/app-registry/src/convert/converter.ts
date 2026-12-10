@@ -12,8 +12,13 @@ export const CONVERTER_INSTANCES = 16;
 /** Files one FFmpeg process converts: past a few, a longer batch saves little and holds more back when it fails. */
 export const BATCH_SOURCES = 16;
 
-/** The bytes of the files in one batch, unless a single file is larger: half of what one RPC call carries. */
-export const BATCH_BYTES = MAX_CONVERSION_INPUT_BYTES / 2;
+/**
+ * The bytes of the files in one batch, unless a single file is larger. The work grows with the bytes, so many short
+ * keysounds leave together while a BMP of a megabyte, whose lossless WebP takes a quarter of a vCPU many seconds,
+ * leaves nearly alone: a batch then ends well within `CONVERSION_TIMEOUT_MS` a file, and the progress moves as often
+ * as it did with a process a file.
+ */
+export const BATCH_BYTES = 2 * 1024 * 1024;
 
 /**
  * Files a job has read for conversion at once: two batches an instance, so the next batch of each is read from R2
