@@ -89,8 +89,9 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
     });
     expect(uploaded.status).toBe(201);
     const form = await (await registry.request(`/drafts/${id}`, { as: guest })).text();
+    // The registration waits for the scan to read the chart's title and genre.
+    expect(form).not.toContain('id="settings-dialog"');
     expect(form).not.toContain('name="sourceURL"');
-    expect(form).toContain(mainManifest.track.title);
     const settings = await registry.request(`/drafts/${id}/settings`, {
       method: 'POST',
       as: guest,
