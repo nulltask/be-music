@@ -38,12 +38,6 @@ const TEXT = {
     uploadedFiles: (count: number) => `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
     unfinishedUploads: (count: number) =>
       `${count} ${count === 1 ? 'file is' : 'files are'} partly sent. Choose the same files again to send the rest.`,
-    uploadLocked: {
-      scanning: 'Files cannot change while the scan runs.',
-      prepared:
-        'Files cannot change while the draft is prepared. Saving its information or rights lets you change them again.',
-      published: 'A published release keeps its files.',
-    },
     scan: 'Scan',
     scanning: 'Scanning… This page refreshes on its own.',
     jobStage: {
@@ -285,11 +279,6 @@ const TEXT = {
     uploadedFiles: (count: number) => `${count} ファイルをアップロード済みです。`,
     unfinishedUploads: (count: number) =>
       `${count} ファイルが送信の途中です。同じファイルを選び直すと、続きから送ります。`,
-    uploadLocked: {
-      scanning: 'スキャンの実行中はファイルを変更できません。',
-      prepared: '配信準備しているあいだはファイルを変更できません。情報か権利を保存すると、また変更できます。',
-      published: '公開した release のファイルは変わりません。',
-    },
     scan: 'スキャン',
     scanning: 'スキャンしています。このページは自動で更新されます。',
     jobStage: {
