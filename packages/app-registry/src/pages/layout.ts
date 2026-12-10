@@ -53,7 +53,7 @@ export interface PageFrame {
  * A track page frames Be-Music Play's embed (`playOrigin`) to preview its newest Release.
  */
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
-  `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
+  `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
 /** Where the author pages start: the list of the signed-in Account's own registrations. */
 export const REGISTRATIONS_PATH = '/registrations';

@@ -1,5 +1,6 @@
 import type { RegistryData } from '../context.ts';
 import { openDatabase } from '../db/client.ts';
+import { ADD_ON_MAY_PUBLISH } from '../drafts/add-ons.ts';
 import type { StoredDraftConfig } from '../drafts/drafts.ts';
 import { Problem } from '../http/problem.ts';
 import type { JobRunner } from '../jobs/runner.ts';
@@ -17,7 +18,7 @@ export async function publishRegistration(
 ): Promise<void> {
   const { env } = runner;
   const row = await env.DB.prepare(
-    `select config_json from drafts where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING}`,
+    `select config_json from drafts d where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING} and ${ADD_ON_MAY_PUBLISH}`,
   )
     .bind(draftId, generation)
     .first<{ config_json: string }>();
@@ -62,7 +63,7 @@ export async function publishWaitingRegistrations(runner: JobRunner, limit: numb
   const { results } = await runner.env.DB.prepare(
     `select d.id, d.generation, (select j.id from jobs j where j.draft_id = d.id and j.generation = d.generation
         and j.kind = 'prepare' and j.state = 'succeeded' order by j.created_at desc, j.id desc limit 1) as job_id
-     from drafts d where d.state = 'READY' and ${PUBLICATION_PENDING}
+     from drafts d where d.state = 'READY' and ${PUBLICATION_PENDING} and ${ADD_ON_MAY_PUBLISH}
      order by d.updated_at, d.id limit ?`,
   )
     .bind(limit)

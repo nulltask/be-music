@@ -5,7 +5,6 @@ import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
   checkDraftCompilation,
-  compilationChoices,
   createDraft,
   draftConfigSchema,
   draftView,
@@ -15,6 +14,7 @@ import {
   type RegistrationSettings,
   type StoredDraftConfig,
 } from '../drafts/drafts.ts';
+import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
@@ -26,6 +26,7 @@ import { Problem } from '../http/problem.ts';
 import { problemText, problemTitle } from '../http/problem-text.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
+import { issuerOf } from '../prepare/run.ts';
 import { loadPrepared, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
@@ -40,7 +41,7 @@ import { landingBody } from './landing-pages.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
-import { CLIENT_JS, CLIENT_JS_HASH } from './client.generated.ts';
+import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_ZIP_JS } from './client.generated.ts';
 import {
   draftBody,
   draftFormError,
@@ -130,11 +131,16 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     }
     // The information and the rights settings carry over; the rights are declared again under the current terms.
     const { track, rights } = JSON.parse(draft.configJSON) as DraftConfig;
-    const next = await createDraft(c, author.actor, {
-      publisherId: publisher.id,
-      distributionId: draft.distributionId,
-      config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
-    });
+    const next = await createDraft(
+      c,
+      author.actor,
+      {
+        publisherId: publisher.id,
+        distributionId: draft.distributionId,
+        config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
+      },
+      draft.addOnReleaseId,
+    );
     return seeOther(c, `/drafts/${next.id}`);
   });
 }
@@ -172,7 +178,7 @@ const PAGE_GROUPS = [
 async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Promise<DraftPageInput> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   const view = await draftView(c, draft, publisher);
-  const [uploads, job, report, prepared, release, choices, mayPublish] = await Promise.all([
+  const [uploads, job, report, prepared, release, mayPublish, addOnBase, addOnCanPublish] = await Promise.all([
     listDraftUploads(c, actor, draft.id),
     view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
     loadScanReport(c, actor, draft.id).then(
@@ -186,8 +192,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
         )
       : null,
     view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
-    view.state === 'PUBLISHED' || view.state === 'YANKED' ? [] : compilationChoices(c, publisher.id),
     publisherAllows(c, actor, publisher.id, 'publish'),
+    draft.addOnReleaseId === null ? null : addOnBaseForRelease(c.env.DB, draft.addOnReleaseId),
+    draft.addOnReleaseId === null
+      ? null
+      : c.env.DB.prepare(`select 1 from drafts d where d.id = ? and ${ADD_ON_MAY_PUBLISH}`).bind(draftId).first(),
   ]);
   const notice = c.req.query('notice');
   const { publication } = JSON.parse(draft.configJSON) as StoredDraftConfig;
@@ -201,7 +210,15 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   return {
     draft: view,
     uploads,
-    compilationChoices: choices,
+    ...(draft.addOnReleaseId === null
+      ? {}
+      : {
+          addOn: {
+            base: addOnBase,
+            rejected: draft.addOnReview === 'rejected' && draft.addOnReviewGeneration === draft.generation,
+            allowed: addOnCanPublish !== null,
+          },
+        }),
     mayPublish: mayPublish !== undefined,
     ...(publication?.generation === view.generation
       ? { autoPublication: publication.blocked === undefined ? ('pending' as const) : ('blocked' as const) }
@@ -278,15 +295,16 @@ function trackFromForm(form: FormData): NonNullable<DraftConfig['track']> {
   return track;
 }
 
-function rightsFromForm(form: FormData, selected: readonly string[]) {
+function rightsFromForm(form: FormData, selected: readonly string[], mainPackageURL?: string) {
   const ticked = new Set(selected);
   const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
     (typeof RIGHTS_USES)[number],
     boolean
   >;
-  const sourceURL = text(form, 'sourceURL');
+  if (mainPackageURL !== undefined) uses.bemuseDistribution = false;
+  const sourceURL = mainPackageURL ?? text(form, 'sourceURL');
   return parse(rightsDeclarationSchema, {
-    role: text(form, 'role') ?? '',
+    role: mainPackageURL === undefined ? (text(form, 'role') ?? '') : 'addon-author',
     uses,
     termsVersion: text(form, 'termsVersion') ?? '',
     ...(sourceURL === undefined ? {} : { sourceURL }),
@@ -301,19 +319,22 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
     const form = await c.req.formData();
     const sent = {
       section: 'settings',
-      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'sourceURL', 'compilationId', 'releaseVisibility']),
+      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'publicCompilationAllowed', 'releaseVisibility']),
       uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
     } as const;
     return draftSettingsForm(c, author.actor, draftId, sent, async () => {
       const { draft } = await loadDraftFor(c, author.actor, draftId);
       const old = JSON.parse(draft.configJSON) as DraftConfig;
-      const declaration = rightsFromForm(form, sent.uses);
-      const compilationId = text(form, 'compilationId') ?? null;
-      if (compilationId !== null && !UUID.test(compilationId)) {
-        throw new Problem(422, 'invalid-body', 'Choose a Compilation.', [
-          { path: 'compilationId', message: 'Invalid ID.' },
-        ]);
+      const base = draft.addOnReleaseId === null ? null : await addOnBaseForRelease(c.env.DB, draft.addOnReleaseId);
+      if (draft.addOnReleaseId !== null && (base === null || base.add_on_policy === 'closed')) {
+        throw new Problem(409, 'invalid-state', 'The main package is not accepting add-ons.');
       }
+      const declaration = rightsFromForm(
+        form,
+        sent.uses,
+        base === null ? undefined : `${issuerOf(c.env.PUBLIC_ORIGIN)}/tracks/${base.track_id}`,
+      );
+      const compilationId = draft.compilationId;
       const intent = text(form, 'intent');
       const process = intent === 'process';
       const publishAfterPrepare =
@@ -331,6 +352,7 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
           track: trackFromForm(form),
           rights: { ...old.rights, ...declaration.uses },
           releaseVisibility: text(form, 'releaseVisibility') ?? '',
+          publicCompilationAllowed: text(form, 'publicCompilationAllowed') === 'yes',
         }),
         declaration,
       };
@@ -390,6 +412,14 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
  */
 export function createPages() {
   const pages = new Hono<AppEnv>();
+
+  pages.get('/assets/upload-zip.js', (c) =>
+    c.body(UPLOAD_ZIP_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
 
   pages.get('/assets/client.js', (c) =>
     c.body(CLIENT_JS, 200, {

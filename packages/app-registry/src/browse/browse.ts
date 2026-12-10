@@ -188,7 +188,11 @@ export async function browseTracks(
   limit = DEFAULT_PAGE_SIZE,
 ): Promise<{ items: TrackListing[]; nextCursor: string | null }> {
   const { q, cursor } = parseQuery(trackQuerySchema, query);
-  const conditions = [LISTED_RELEASE, `p.status = 'active'`];
+  const conditions = [
+    LISTED_RELEASE,
+    'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
+    `p.status = 'active'`,
+  ];
   const params: (string | number)[] = [];
   const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
   if (normalized !== '') {
@@ -272,7 +276,9 @@ export function metadataLabel(value: unknown): string | null {
 /** A public track with its charts (section 3.5); 404 when nothing of it is listed or its Publisher is suspended. */
 export async function loadPublicTrack(c: AppContext, trackId: string): Promise<PublicTrack> {
   const rows = await c.env.DB.prepare(
-    `${TRACK_SELECT} where t.id = ? and p.status = 'active' and ${LISTED_RELEASE} order by r.published_at, r.id`,
+    `${TRACK_SELECT} where t.id = ? and p.status = 'active' and ${LISTED_RELEASE}
+      order by exists(select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null),
+        r.published_at, r.id`,
   )
     .bind(trackId)
     .all<TrackRow>();

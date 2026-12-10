@@ -323,8 +323,8 @@ describe('author pages', () => {
     expect(addOn.status).toBe(400);
     const refused = await addOn.text();
     expect(refused).toContain('An add-on chart needs the URL where its main package is distributed.');
-    expect(refused).toMatch(/name="sourceURL"[^>]*aria-invalid="true"/);
-    expect(refused).toMatch(/value="addon-author"[^>]*checked/);
+    expect(refused).not.toContain('name="sourceURL"');
+    expect(refused).not.toContain('value="addon-author"');
     expect(refused).toMatch(/value="derivatives"[^>]*checked/);
     expect(refused).not.toMatch(/value="webPlayback"[^>]*checked/);
     const declared = await post(`/drafts/${id}/rights`, 'page-eli', {
@@ -379,7 +379,12 @@ describe('author pages', () => {
         method: 'POST',
         as,
         key: key(),
-        json: { publisherId, declareAfterUpload: true, termsVersion: DEFAULT_TERMS_VERSION },
+        json: {
+          publisherId,
+          compilationId: compilation.id,
+          declareAfterUpload: true,
+          termsVersion: DEFAULT_TERMS_VERSION,
+        },
       })
     ).json()) as { id: string; rights: { declaration: unknown } };
     expect(draft.rights.declaration).toBeNull();
@@ -406,7 +411,10 @@ describe('author pages', () => {
     await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     const arrived = await page();
     expect(arrived).toContain(`action="/drafts/${draft.id}/settings"`);
-    expect(arrived).toContain(`value="${compilation.id}"`);
+    expect(arrived).not.toContain('name="compilationId"');
+    expect(arrived).toContain('name="publicCompilationAllowed"');
+    expect(arrived).toMatch(/value="originalDownload"[^>]*checked/);
+    expect(arrived).toMatch(/<option value="public" selected/);
     expect(arrived).toContain('Register and apply visibility');
     expect(await read()).toMatchObject({ state: 'UPLOADING', latestJob: null, rights: { declaration: null } });
     const values = {
@@ -416,7 +424,7 @@ describe('author pages', () => {
       role: 'licensed-distributor',
       uses: ['webPlayback'],
       termsVersion: DEFAULT_TERMS_VERSION,
-      compilationId: compilation.id,
+      publicCompilationAllowed: 'yes',
       releaseVisibility: 'public',
     };
     const submit = (patch: Record<string, string> = {}) =>
@@ -427,7 +435,11 @@ describe('author pages', () => {
     const incompatible = await submit({ releaseVisibility: 'private' });
     expect(incompatible.status).toBe(422);
     expect(await incompatible.text()).toMatch(/name="releaseVisibility"[^>]*aria-invalid="true"/);
-    expect(await read()).toMatchObject({ latestJob: null, compilation: null, rights: { declaration: null } });
+    expect(await read()).toMatchObject({
+      latestJob: null,
+      compilation: { id: compilation.id },
+      rights: { declaration: null },
+    });
 
     // Another preparation can hold the publisher slot until after the scan's workflow has finished.
     const other = await draftThroughPage(as);
@@ -442,6 +454,7 @@ describe('author pages', () => {
     const scanning = await page();
     expect(scanning).not.toContain('Register and apply visibility');
     expect(scanning).toContain('http-equiv="refresh"');
+    expect(scanning).toContain('class="registry-waiting-ring" aria-hidden="true"');
     expect(scanning).toMatch(/<fieldset[^>]*disabled/);
 
     await registry.runBackground();
@@ -461,6 +474,10 @@ describe('author pages', () => {
       .bind(draft.id)
       .first<{ id: string; visibility: string }>();
     expect(release?.visibility).toBe('public');
+    const permission = await env.DB.prepare('select scope from release_compilation_grants where release_id = ?')
+      .bind(release!.id)
+      .first();
+    expect(permission).toEqual({ scope: 'public_compilations' });
     expect(await read()).not.toHaveProperty('config.publication');
     const entry = await env.DB.prepare('select release_id from compilation_draft_entries where compilation_id = ?')
       .bind(compilation.id)
@@ -620,8 +637,8 @@ describe('author pages', () => {
     expect(preparing).toContain('http-equiv="refresh"');
     expect(preparing).toMatch(/data-step="prepare"\s+data-step-state="current"/);
     await registry.runBackground();
-    // Ready: the publish form starts as private, and the preparation can be run again by hand.
-    expect(await pageOf()).toMatch(/<option value="private" selected/);
+    // Ready: the publish form starts as public, and the preparation can be run again by hand.
+    expect(await pageOf()).toMatch(/<option value="public" selected/);
     expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
     const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
     expect(prepared.status).toBe(303);
@@ -718,7 +735,7 @@ describe('author pages', () => {
     expect(again).toMatchObject({ state: 'READY', generation: 2, config: { track: { title: 'Mine' } } });
   });
 
-  test('serve the client script, cached for good under its hash', async () => {
+  test('serves the versioned client script and the ZIP worker', async () => {
     const page = await (
       await registry.request(`/drafts/${await draftThroughPage('page-hal')}`, { as: 'page-hal' })
     ).text();
@@ -727,6 +744,11 @@ describe('author pages', () => {
     expect(script.headers.get('content-type')).toContain('text/javascript');
     expect(script.headers.get('cache-control')).toContain('immutable');
     expect((await script.text()).length).toBeGreaterThan(1000);
+    const worker = await registry.request('/assets/upload-zip.js');
+    expect(worker.status).toBe(200);
+    expect(worker.headers.get('content-type')).toMatch(/^text\/javascript/);
+    expect(worker.headers.get('cache-control')).toBe('no-cache');
+    expect(await worker.text()).toContain('postMessage');
   });
 });
 

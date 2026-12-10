@@ -1,0 +1,154 @@
+import { auditIfChangedStatement } from '../audit.ts';
+import type { Actor, AppContext } from '../context.ts';
+import type { AddOnPolicy } from '../db/schema.ts';
+import { publisherAllows } from './access.ts';
+import { notFound } from '../http/problem.ts';
+
+export interface AddOnBase {
+  release_id: string;
+  distribution_id: string;
+  revision: number;
+  manifest_key: string;
+  track_id: string;
+  title: string;
+  artist: string;
+  genre: string | null;
+  publisher_id: string;
+  add_on_policy: AddOnPolicy;
+}
+
+const BASE_SELECT = `select r.id as release_id, d.id as distribution_id, r.revision, r.manifest_key,
+  t.id as track_id, t.title, t.artist, t.genre, t.publisher_id, t.add_on_policy
+  from tracks t join distributions d on d.track_id = t.id and d.publisher_id = t.publisher_id
+  join releases r on r.distribution_id = d.id join drafts root on root.id = r.draft_id
+  join publishers p on p.id = t.publisher_id`;
+
+const BASE_AVAILABLE = `root.add_on_release_id is null and r.state = 'published' and r.held_at is null and r.visibility = 'public' and p.status = 'active'`;
+
+/** The current primary package, as offered on its track page. */
+export async function addOnBaseForTrack(db: D1Database, trackId: string): Promise<AddOnBase | null> {
+  return db
+    .prepare(`${BASE_SELECT} where t.id = ? and d.current_release_id = r.id and ${BASE_AVAILABLE}
+    order by r.published_at, r.id limit 1`)
+    .bind(trackId)
+    .first<AddOnBase>();
+}
+
+/** The immutable main package selected when this upload started. */
+export async function addOnBaseForRelease(db: D1Database, releaseId: string): Promise<AddOnBase | null> {
+  return db.prepare(`${BASE_SELECT} where r.id = ? and ${BASE_AVAILABLE}`).bind(releaseId).first<AddOnBase>();
+}
+
+/** The publication gate, also checked inside the release's compare-and-set. */
+export const ADD_ON_MAY_PUBLISH = `(d.add_on_release_id is null or exists (
+  select 1 from releases base join distributions bd on bd.id = base.distribution_id
+    join tracks bt on bt.id = bd.track_id join publishers bp on bp.id = bt.publisher_id
+  where base.id = d.add_on_release_id and base.state = 'published' and base.held_at is null
+    and base.visibility = 'public' and bd.publisher_id = bt.publisher_id and bp.status = 'active'
+    and not (d.add_on_review_generation is d.generation and d.add_on_review is 'rejected')
+    and (bt.add_on_policy = 'open' or (bt.add_on_policy = 'approval'
+      and d.add_on_review_generation = d.generation and d.add_on_review = 'approved'))
+))`;
+
+/** Changes intake for a track owned by the actor's Publisher. */
+export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
+  const track = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
+    .bind(trackId)
+    .first<{ publisher_id: string }>();
+  if (track === null || (await publisherAllows(c, actor, track.publisher_id, 'publish')) === undefined) {
+    throw notFound('The track');
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1').bind(
+      policy,
+      trackId,
+    ),
+    auditIfChangedStatement(c, {
+      actorSub: actor.sub,
+      publisherId: track.publisher_id,
+      action: 'track.add-on-policy',
+      targetId: trackId,
+      detail: { policy },
+    }),
+  ]);
+}
+
+export async function pendingAddOns(db: D1Database, trackId: string) {
+  const rows = await db
+    .prepare(
+      `select d.id, d.generation, p.display_name as author,
+       coalesce(json_extract(d.config_json, '$.track.title'), t.title) as title
+     from drafts d join releases r on r.id = d.add_on_release_id
+     join distributions bd on bd.id = r.distribution_id join tracks t on t.id = bd.track_id
+     join publishers p on p.id = d.publisher_id
+     where t.id = ? and t.add_on_policy = 'approval' and d.state = 'READY'
+       and d.add_on_review_generation is not d.generation and p.status = 'active'
+     order by d.updated_at, d.id limit 50`,
+    )
+    .bind(trackId)
+    .all<{ id: string; generation: number; author: string; title: string }>();
+  return rows.results;
+}
+
+export async function reviewAddOn(
+  c: AppContext,
+  actor: Actor,
+  trackId: string,
+  draftId: string,
+  generation: number,
+  decision: 'approved' | 'rejected',
+) {
+  const owner = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
+    .bind(trackId)
+    .first<{ publisher_id: string }>();
+  if (owner === null || (await publisherAllows(c, actor, owner.publisher_id, 'publish')) === undefined) {
+    throw notFound('The track');
+  }
+  const [result] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `update drafts set add_on_review_generation = generation, add_on_review = ?4, updated_at = ?5
+     where id = ?1 and generation = ?2 and state = 'READY' and add_on_review_generation is not generation
+       and exists (select 1 from releases r join distributions bd on bd.id = r.distribution_id
+         join tracks t on t.id = bd.track_id where r.id = drafts.add_on_release_id and t.id = ?3
+           and t.add_on_policy = 'approval' and r.state = 'published' and r.held_at is null and r.visibility = 'public')`,
+    ).bind(draftId, generation, trackId, decision, c.get('deps').now()),
+    auditIfChangedStatement(c, {
+      actorSub: actor.sub,
+      publisherId: owner.publisher_id,
+      action: 'draft.add-on-review',
+      targetId: draftId,
+      detail: { trackId, generation, decision },
+    }),
+  ]);
+  if (result!.meta.changes === 0) throw notFound('The pending add-on registration');
+}
+
+/** The pending generation's main-package owner may try it before making a decision. */
+export async function requireAddOnReviewer(
+  c: AppContext,
+  actor: Actor,
+  trackId: string,
+  draftId: string,
+  generation: number,
+) {
+  const row = await c.env.DB.prepare(
+    `select t.publisher_id from drafts d join releases base on base.id = d.add_on_release_id
+     join distributions bd on bd.id = base.distribution_id join tracks t on t.id = bd.track_id
+     where t.id = ?1 and d.id = ?2 and d.generation = ?3 and d.state = 'READY'
+       and d.add_on_review_generation is not d.generation and t.add_on_policy = 'approval'
+       and base.state = 'published' and base.held_at is null and base.visibility = 'public'`,
+  )
+    .bind(trackId, draftId, generation)
+    .first<{ publisher_id: string }>();
+  if (row === null || (await publisherAllows(c, actor, row.publisher_id, 'publish')) === undefined) {
+    throw notFound('The pending add-on registration');
+  }
+}
+
+/** An add-on's main package must stay available to read any of its published content. */
+export function addOnSourceAvailable(releaseAlias: string): string {
+  return `not exists (select 1 from drafts ad where ad.id = ${releaseAlias}.draft_id and ad.add_on_release_id is not null
+    and not exists (select 1 from releases base join distributions bd on bd.id = base.distribution_id
+      join publishers bp on bp.id = bd.publisher_id where base.id = ad.add_on_release_id
+        and base.state = 'published' and base.visibility = 'public' and base.held_at is null and bp.status = 'active'))`;
+}
