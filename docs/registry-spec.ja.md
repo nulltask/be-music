@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 0.1.0 と BMS Library Catalog 0.1.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
+> ステータス: 草案（0.0-draft.3、2026-12-07）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Package Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
@@ -260,13 +260,13 @@ sequenceDiagram
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
 - Playerのテストプレイと「Play now」は購読不要。Artist/Team/Compilationの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
-### 3.6 カタログ仕様（BMS Library Catalog v0.1.0）
+### 3.6 カタログ仕様（BMS Library Catalog v0.0.0）
 
-BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.1.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
+BMS Package Manifest（§4）は個別Release用。購読対象のカタログは別の公開JSON Schema `/schemas/bms-catalog/0.0.0.json` で定義する。catalogIdは購読対象ID、revisionは公開カタログの単調増加整数、CompilationではEdition番号に対応する。停止等で同一Editionの表示可否が変わった場合はHTTP ETagを更新し、edition内容は改変しない。
 
 ```ts
 interface BMSLibraryCatalogV0 {
-  schemaVersion: '0.0.0' | '0.1.0';
+  schemaVersion: '0.0.0';
   issuer: string; // HTTPS origin
   target: { type: 'artist' | 'team' | 'compilation' | 'track'; id: UUID; name: string };
   revision: number;
@@ -312,13 +312,13 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
 - **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player のコース一覧に取り込み、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5）。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
 
-## 4. BMS Package Manifest Specification v0.1.0
+## 4. BMS Package Manifest Specification v0.0.0
 
 ### 4.1 基本原則
 
 一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.1.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。草案の 0.0.0 では、同じバージョンのまま形式とスキーマを更新できる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
 型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 

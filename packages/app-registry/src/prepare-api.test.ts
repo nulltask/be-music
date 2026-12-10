@@ -109,7 +109,7 @@ describe('prepare', () => {
     expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'prep-ben' }))).state).toBe('READY');
     const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'prep-ben' }));
     expect(manifest).toMatchObject({
-      schemaVersion: '0.1.0',
+      schemaVersion: '0.0.0',
       issuer: 'https://registry.localhost',
       publisher: { name: 'PREP-BEN' },
       track: { title: 'Song', artist: 'Ann' },

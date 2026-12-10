@@ -13,7 +13,7 @@ describe('bmsPackageManifestJSONSchema', () => {
 
   it('is a Draft 2020-12 schema with the published $id', () => {
     expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
-    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-package/0.1.0.json`);
+    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-package/0.0.0.json`);
   });
 
   it('requires the fields the data model requires', () => {
@@ -50,7 +50,7 @@ describe('bmsLibraryCatalogJSONSchema', () => {
   it('is a Draft 2020-12 schema with the published $id', () => {
     const schema = bmsLibraryCatalogJSONSchema(ORIGIN);
     expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
-    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-catalog/0.1.0.json`);
+    expect(schema.$id).toBe(`${ORIGIN}/schemas/bms-catalog/0.0.0.json`);
     expect(schema.title).toBe('BMS Library Catalog');
   });
 });

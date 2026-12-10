@@ -53,14 +53,20 @@ describe('public reading contract', () => {
     expect(
       spec.paths['/v0/releases/{id}'].get.responses['200'].content['application/json'].schema.properties,
     ).toHaveProperty('originalArchive');
+    expect(spec.info.version).toBe('0.0.0');
     for (const format of ['package', 'catalog']) {
-      for (const version of ['0.0.0', '0.1.0']) {
-        const path = `/schemas/bms-${format}/${version}.json`;
-        const response = await registry.request(path);
-        expect(response.status).toBe(200);
-        expect(response.headers.get('content-type')).toContain('application/schema+json');
-        expect(response.headers.get('access-control-allow-origin')).toBe('*');
-        expect(new URL((await json(response)).$id).pathname).toBe(path);
+      const path = `/schemas/bms-${format}/0.0.0.json`;
+      const response = await registry.request(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('application/schema+json');
+      expect(response.headers.get('access-control-allow-origin')).toBe('*');
+      const schema = await json(response);
+      expect(new URL(schema.$id).pathname).toBe(path);
+      if (format === 'catalog') {
+        expect(schema.properties.entries.items.properties).toHaveProperty('charts');
+      } else {
+        expect(schema.properties.charts.items.properties).toHaveProperty('presentation');
+        expect(schema.properties.profiles.items.properties).toHaveProperty('chartCapabilities');
       }
     }
   });
