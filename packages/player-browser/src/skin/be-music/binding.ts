@@ -344,7 +344,10 @@ export class BeMusicGameplayBinding {
       bga: undefined,
       beatPhase: runtime.beatPhase ?? 0,
       effects: runtime.effects ?? 'full',
-      audio: runtime.audio,
+      // Read through, so the mix is analysed only for a skin that reads `frame.audio`.
+      get audio() {
+        return runtime.audio;
+      },
       settings: this.settings,
       chartImage: this.chartImage,
     };

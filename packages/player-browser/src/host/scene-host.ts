@@ -316,10 +316,15 @@ export class PixiSceneHost {
     this.placeCanvas(placed);
   }
 
-  /** Puts the canvas in the page, or takes it out while the active scene draws only on DOM. */
+  /**
+   * Puts the canvas in the page, or takes it out while the active scene draws only on DOM. Out of the page it is not
+   * rendered either: the ticker goes on running the scene, but nothing fills a canvas no one sees, which would otherwise
+   * cost the GPU a full screen of pixels every frame.
+   */
   private placeCanvas(placed: boolean): void {
     // Before `mount` there is no canvas yet.
     if (!this.domParent) return;
+    this.setRendering(placed);
     const canvas = this.app.canvas;
     if (placed) {
       const slot = this.canvasSlot;
@@ -332,6 +337,17 @@ export class PixiSceneHost {
     if (this.canvasSlot || !parent) return;
     this.canvasSlot = { parent, next: canvas.nextSibling };
     canvas.remove();
+  }
+
+  /** Whether the ticker renders the stage (Pixi's `TickerPlugin` adds `app.render` at `UPDATE_PRIORITY.LOW`). */
+  private rendering = true;
+
+  private setRendering(on: boolean): void {
+    const ticker = this.app.ticker as Application['ticker'] | undefined;
+    if (ticker === undefined || on === this.rendering) return;
+    this.rendering = on;
+    if (on) ticker.add(this.app.render, this.app, UPDATE_PRIORITY.LOW);
+    else ticker.remove(this.app.render, this.app);
   }
 
   /** Called by the active scene with the orientation of the stage it draws on (see {@link getStageOrientation}). */
