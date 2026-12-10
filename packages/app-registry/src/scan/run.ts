@@ -85,11 +85,14 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
   return { files, chartBytes };
 }
 
+/** How many times the scan reads the settings again when they changed under its result. */
+const SETTLE_ATTEMPTS = 4;
+
 /**
  * Runs one claimed scan. The result lands in one batch whose draft update is guarded by the generation and the job
  * still running, so a cancelled or superseded job never moves the draft. The same update fills in the track
- * information the author left empty with what the charts agree on (the settings cannot change while the draft is
- * SCANNING, so nothing of theirs is overwritten), and a draft that scanned clean goes on to its preparation.
+ * information the author left empty with what the charts agree on, guarded by the settings it read so an edit saved
+ * during the scan is never overwritten, and a draft that scanned clean goes on to its preparation.
  */
 export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<JobOutcome> {
   const { DB } = runner.env;
@@ -117,31 +120,59 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   });
   const finished = runner.now();
   const nextState = report.summary.errors > 0 ? 'NEEDS_FIX' : 'SCANNED';
-  const draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
-    .bind(job.draft_id)
-    .first<{ config_json: string; publisher_id: string }>();
-  if (draft === null) return 'superseded';
-  const saved = JSON.parse(draft.config_json) as DraftConfig;
-  const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
-  const config: DraftConfig = track === undefined ? saved : { ...saved, track };
-  await DB.batch([
-    DB.prepare(
-      `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
-       where id = ?1 and state = 'running' and attempts = ?5`,
-    ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
-    DB.prepare(
-      `update drafts set state = ?3, config_json = ?5, updated_at = ?4
-       where id = ?1 and generation = ?2 and state = 'SCANNING' and changes() > 0`,
-    ).bind(job.draft_id, job.generation, nextState, finished, JSON.stringify(config)),
-    systemAudit(runner, job, 'draft.scan.finish', {
-      generation: job.generation,
-      state: nextState,
-      ...report.summary,
-      ...(track === undefined ? {} : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
-    }),
-  ]);
+  // The author may save the settings while the scan runs, so the update only lands on the settings it read: when they
+  // changed meanwhile it reads them again.
+  let draft: { config_json: string; publisher_id: string } | null = null;
+  let config: DraftConfig | undefined;
+  for (let attempt = 0; config === undefined; attempt += 1) {
+    draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
+      .bind(job.draft_id)
+      .first<{ config_json: string; publisher_id: string }>();
+    if (draft === null) return 'superseded';
+    const saved = JSON.parse(draft.config_json) as DraftConfig;
+    const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
+    const next: DraftConfig = track === undefined ? saved : { ...saved, track };
+    const [moved] = await DB.batch([
+      DB.prepare(
+        `update drafts set state = ?3, config_json = ?5, updated_at = ?4
+         where id = ?1 and generation = ?2 and state = 'SCANNING' and config_json = ?6
+           and exists (select 1 from jobs where id = ?7 and state = 'running' and attempts = ?8)`,
+      ).bind(
+        job.draft_id,
+        job.generation,
+        nextState,
+        finished,
+        JSON.stringify(next),
+        draft.config_json,
+        job.id,
+        job.attempts,
+      ),
+      DB.prepare(
+        `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
+         where id = ?1 and state = 'running' and attempts = ?5 and changes() > 0`,
+      ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
+      systemAudit(runner, job, 'draft.scan.finish', {
+        generation: job.generation,
+        state: nextState,
+        ...report.summary,
+        ...(track === undefined ? {} : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
+      }),
+    ]);
+    if (moved!.meta.changes > 0) {
+      config = next;
+      break;
+    }
+    const current = await DB.prepare(
+      `select 1 from drafts d join jobs j on j.id = ?3
+       where d.id = ?1 and d.generation = ?2 and d.state = 'SCANNING' and j.state = 'running' and j.attempts = ?4`,
+    )
+      .bind(job.draft_id, job.generation, job.id, job.attempts)
+      .first();
+    // Cancelled or superseded; or the settings keep changing, and the lease runs out for another attempt.
+    if (current === null || attempt >= SETTLE_ATTEMPTS) return 'superseded';
+  }
   if (nextState === 'SCANNED') {
-    const prepareId = await queuePrepareAfterScan(runner, job, draft.publisher_id, config);
+    const prepareId = await queuePrepareAfterScan(runner, job, draft!.publisher_id, config);
     // Started now where the runner can; a start that fails leaves the job queued for the sweep.
     if (prepareId !== undefined) await runner.startJob?.(prepareId).catch(() => undefined);
   }

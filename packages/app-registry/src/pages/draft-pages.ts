@@ -2,7 +2,7 @@ import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
-import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
+import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
@@ -470,9 +470,25 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
     }`;
 }
 
-/** Whether the draft refuses a settings edit now: a job holds it, or it is published. Its save buttons are off. */
-const settingsLocked = (draft: DraftView) =>
-  JOB_HELD_DRAFT_STATES.has(draft.state) || FINAL_DRAFT_STATES.has(draft.state);
+/** States the registration can be sent in: before the files are scanned, so the scan goes on to the rest. */
+const REGISTERING_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING']);
+
+/**
+ * Whether the scan runs while the author has yet to send the registration. The page then stays put, since a reload
+ * would lose what they are typing, and the form stays open.
+ */
+export const awaitsRegistration = (draft: Pick<DraftView, 'state' | 'rights'>) =>
+  SCANNING_DRAFT_STATES.has(draft.state) && draft.rights.declaration === null;
+
+/**
+ * Whether a job keeps the settings form off: a preparation reads the settings, and a scan whose registration was
+ * sent reloads the page every few seconds, where text typed into the form would be lost.
+ */
+const settingsWaitForJob = (draft: DraftView) =>
+  draft.state === 'PREPARING' || (SCANNING_DRAFT_STATES.has(draft.state) && !awaitsRegistration(draft));
+
+/** Whether the draft's settings form is off: a job keeps it so, or the draft is published. */
+const settingsLocked = (draft: DraftView) => settingsWaitForJob(draft) || FINAL_DRAFT_STATES.has(draft.state);
 
 /** The labels of a settings form's fields, to name the ones a refused form asks to check. */
 function fieldLabels(t: PageText): Record<string, string> {
@@ -518,9 +534,7 @@ function formErrorAlert(t: PageText, error: DraftFormError) {
  */
 function settingsFields(t: PageText, draft: DraftView, content: unknown) {
   return html`${
-      JOB_HELD_DRAFT_STATES.has(draft.state)
-        ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>`
-        : nothing
+      settingsWaitForJob(draft) ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>` : nothing
     }
     <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
 }
@@ -535,12 +549,10 @@ function visibilityOptions(t: PageText, selected: string) {
 }
 
 function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput) {
-  const { draft, form, uploads } = input;
+  const { draft, form } = input;
   const finalized = FINAL_DRAFT_STATES.has(draft.state);
-  const process =
-    draft.state === 'UPLOADING' &&
-    uploads.some((upload) => upload.state === 'completed') &&
-    uploads.every((upload) => upload.state !== 'open');
+  // Sent before the scan finishes, the registration carries the draft on to its release without another step.
+  const process = REGISTERING_STATES.has(draft.state) && !settingsWaitForJob(draft);
   const resubmit =
     input.mayPublish === true &&
     draft.config.releaseVisibility !== undefined &&
@@ -1008,7 +1020,9 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
 export function draftPageRefreshes(
-  input: Pick<DraftPageInput, 'draft' | 'job' | 'autoPublication' | 'addOn'>,
+  input: Pick<DraftPageInput, 'job' | 'autoPublication' | 'addOn'> & {
+    draft: Pick<DraftView, 'state' | 'rights' | 'generation'>;
+  },
 ): boolean {
   return (
     (input.autoPublication === 'pending' &&
@@ -1018,6 +1032,7 @@ export function draftPageRefreshes(
             (!input.addOn.rejected && input.addOn.base !== null && input.addOn.base.add_on_policy !== 'closed'))))) ||
     (input.job !== null &&
       input.job.generation === input.draft.generation &&
-      (input.job.state === 'queued' || input.job.state === 'running'))
+      (input.job.state === 'queued' || input.job.state === 'running') &&
+      !awaitsRegistration(input.draft))
   );
 }

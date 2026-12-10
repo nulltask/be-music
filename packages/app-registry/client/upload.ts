@@ -6,6 +6,7 @@ import { problemText } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { messages } from './messages.ts';
+import { holdRegistrationWhileUploading, insertRegistrationForm, isRegistrationForm } from './registration.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
@@ -193,6 +194,42 @@ async function unzipFile(file: File): Promise<PackageFile[]> {
   }
 }
 
+/**
+ * Commits a draft's uploaded files at its current generation, which queues the scan. Returns why it failed, or
+ * nothing; a draft committed already (another tab, or the registration sent with every file in) is not a failure.
+ */
+async function commitFiles(draftId: string): Promise<string | undefined> {
+  try {
+    const draft = (await (await call(`/v0/drafts/${draftId}`)).json()) as { generation: number };
+    await postJSON(`/v0/drafts/${draftId}/inventory/commit`, {}, { 'if-match': `"${draft.generation}"` });
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 409) return undefined;
+    return error instanceof Error ? error.message : String(error);
+  }
+  return undefined;
+}
+
+/**
+ * The registration form beside the upload: sent in place while `busy()` holds, so the upload goes on, and watched for
+ * text the author is typing but has not sent.
+ */
+function watchRegistration(busy: () => boolean, changed: () => void) {
+  let sent = false;
+  let typing = false;
+  document.addEventListener('input', (event) => {
+    const form = (event.target as Element | null)?.closest('form');
+    if (form instanceof HTMLFormElement && isRegistrationForm(form)) typing = true;
+  });
+  holdRegistrationWhileUploading(document, busy, (saved) => {
+    if (saved) {
+      sent = true;
+      typing = false;
+    }
+    changed();
+  });
+  return { sent: () => sent, typing: () => typing };
+}
+
 /** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
 async function packageFiles(files: readonly PackageFile[]): Promise<PackageFile[]> {
   const archive = files.find((entry) => UNSUPPORTED_ARCHIVES.test(entry.path));
@@ -222,6 +259,8 @@ export function mountUpload(root: HTMLElement): void {
     draftId = draft.id;
     // A reload now opens the draft, where the same files resume.
     history.replaceState(null, '', `/drafts/${draftId}`);
+    // The author can fill in the registration while the files go out.
+    void insertRegistrationForm(root.closest('section') ?? root, draftId);
   }
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
@@ -231,6 +270,7 @@ export function mountUpload(root: HTMLElement): void {
   const state: UploadState = { files: [], running: false, committing: false };
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
+  const registration = watchRegistration(isBusy, () => update());
 
   /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
   let scheduled = false;
@@ -245,7 +285,7 @@ export function mountUpload(root: HTMLElement): void {
   const renderNow = () => {
     picker.hidden = isBusy();
     render(
-      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => commit() }),
+      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
       status,
     );
   };
@@ -449,15 +489,37 @@ export function mountUpload(root: HTMLElement): void {
       }
       update();
     }
-    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) commit();
+    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) void commit();
   }
 
-  function commit() {
+  /**
+   * Commits the uploaded files, which starts the scan: from here the Registry carries on without the page, to the
+   * preparation and the visibility once the registration is sent. The page then opens the draft, unless the author is
+   * still typing the registration, which a reload would lose.
+   */
+  async function commit() {
     state.committing = true;
+    state.error = undefined;
+    state.notice = messages().startingScan;
+    renderNow();
+    const error = await commitFiles(draftId);
+    if (error !== undefined) {
+      state.committing = false;
+      state.notice = undefined;
+      state.error = error;
+      renderNow();
+      return;
+    }
+    if (registration.typing()) {
+      state.committing = false;
+      state.notice = messages().scanStarted;
+      renderNow();
+      return;
+    }
     state.notice = messages().openingSettings;
     renderNow();
     // A new draft already has this path after replaceState. Reload even when only the fragment changed.
-    history.replaceState(null, '', `/drafts/${draftId}#settings`);
+    history.replaceState(null, '', `/drafts/${draftId}${registration.sent() ? '' : '#settings'}`);
     location.reload();
   }
 

@@ -283,15 +283,22 @@ export function requireIfMatch(header: string | undefined): number {
   return Number(match[1]);
 }
 
-/** States a queued or running job holds the draft in: its settings wait for the job to finish or be cancelled. */
+/** States a queued or running job holds the draft in: its files cannot change until the job finishes or is cancelled. */
 export const JOB_HELD_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED', 'SCANNING', 'PREPARING']);
+
+/** States a queued or running scan holds the draft in: its settings can change, at the same generation. */
+export const SCANNING_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED', 'SCANNING']);
 
 /**
  * Replaces the given parts of the draft's settings. The edit is checked against the generation in `If-Match` and
  * advances it, so what was prepared from the old settings goes stale: a READY draft goes back to SCANNED, and so does
  * one whose preparation failed or was cancelled, since its scan still describes its files. A scan that failed or was
- * cancelled moves to the new generation with the files it reads, so it can still be retried. While a job is queued or
- * running the settings cannot change (409): the edit would leave the draft in the job's state with no job to move it.
+ * cancelled moves to the new generation with the files it reads, so it can still be retried.
+ *
+ * While the files are scanned (UPLOADED or SCANNING) the edit keeps the generation and the state: a scan reads only the
+ * files, so its result still holds, and the author can send the registration without waiting for it. The scan merges
+ * its track information into the settings as they are when it finishes. While a preparation is queued or running the
+ * settings cannot change (409): it reads them, and the edit would leave the draft PREPARING with no job to move it.
  */
 export async function updateDraftConfig(
   c: AppContext,
@@ -300,19 +307,21 @@ export async function updateDraftConfig(
   expectedGeneration: number,
   patch: DraftConfig,
   registration?: Omit<RegistrationSettings, 'config'>,
+  retriesWhileScanning = 2,
 ): Promise<DraftView> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   if (FINAL_DRAFT_STATES.has(draft.state)) {
     throw new Problem(409, 'invalid-state', `A ${draft.state} draft cannot change; start a new draft.`);
   }
   if (draft.generation !== expectedGeneration) throw generationMismatch();
-  if (JOB_HELD_DRAFT_STATES.has(draft.state)) {
+  if (draft.state === 'PREPARING') {
     throw new Problem(
       409,
       'invalid-state',
       `The settings cannot change while the draft is ${draft.state}; wait for the job to finish, or cancel it.`,
     );
   }
+  const scanning = SCANNING_DRAFT_STATES.has(draft.state);
   if (registration?.compilationId != null) {
     await checkDraftCompilation(c, draft.publisherId, registration.compilationId, patch.releaseVisibility);
   }
@@ -332,13 +341,13 @@ export async function updateDraftConfig(
   const config: StoredDraftConfig = { ...(JSON.parse(draft.configJSON) as StoredDraftConfig), ...patch };
   delete config.publication;
   if (registration?.publishAfterPrepare) {
-    config.publication = { accountSub: actor.sub, generation: draft.generation + 1 };
+    config.publication = { accountSub: actor.sub, generation: scanning ? draft.generation : draft.generation + 1 };
   }
   const next: DraftRow = {
     ...draft,
     compilationId: registration === undefined ? draft.compilationId : registration.compilationId,
     configJSON: JSON.stringify(config),
-    generation: draft.generation + 1,
+    generation: scanning ? draft.generation : draft.generation + 1,
     state: draft.state === 'READY' || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
     updatedAt: c.get('deps').now(),
   };
@@ -382,7 +391,14 @@ export async function updateDraftConfig(
         ]
       : []),
   ]);
-  if (updated!.meta.changes === 0) throw generationMismatch();
+  if (updated!.meta.changes === 0) {
+    // The scan started or finished between the read and the update: the draft is at the same generation in its next
+    // state, so the edit is read again from there.
+    if (scanning && retriesWhileScanning > 0) {
+      return updateDraftConfig(c, actor, draftId, expectedGeneration, patch, registration, retriesWhileScanning - 1);
+    }
+    throw generationMismatch();
+  }
   return draftView(c, next, publisher);
 }
 
