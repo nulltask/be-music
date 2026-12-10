@@ -77,7 +77,8 @@ export function tablesBody(
             browseText(locale).mine.tables,
             input.tables.map((table) =>
               compactRow({
-                title: entityLink('table', `/tables/${table.id}/edit`, `${table.symbol} ${table.name}`),
+                title: entityLabel('table', `${table.symbol} ${table.name}`),
+                href: `/tables/${table.id}/edit`,
                 titleHint: `${table.symbol} ${table.name}`,
                 details: [table.owner.name],
                 end: html`<span class="badge" data-variant="secondary">${shared.states[table.state]}</span>`,
@@ -232,9 +233,8 @@ ${tableTSV(draft.entries)}</textarea>
                 t.revisions,
                 input.revisions.map((item) =>
                   compactRow({
-                    title: html`<a href=${`/v0/tables/${table.id}/revisions/${item.revision}/data.json`}
-                      >${t.revision(item.revision)}</a
-                    >`,
+                    title: t.revision(item.revision),
+                    href: `/v0/tables/${table.id}/revisions/${item.revision}/data.json`,
                     details: [t.charts(item.entries), item.publishedAt.slice(0, 10)],
                   }),
                 ),
@@ -294,7 +294,8 @@ export function tablePublicBody(
             const link = input.chartLinks?.of(entry);
             const title = entry.title ?? link?.trackTitle ?? entry.md5;
             return compactRow({
-              title: link === undefined ? title : entityLink('track', link.href, title),
+              title: link === undefined ? title : entityLabel('track', title),
+              href: link?.href,
               titleHint: title,
               details: [entry.artist, entry.comment],
               end:
