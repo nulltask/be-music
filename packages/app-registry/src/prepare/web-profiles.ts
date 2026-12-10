@@ -16,6 +16,7 @@ import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { derivedPointerWriter, loadDerivedPointers, type DerivedPointer } from './derived.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { defaultProfilePlan, PASSTHROUGH_RECIPE, type DeliveredFile, type ProfilePlan } from './manifest.ts';
+import { crc32Update } from './original-archive.ts';
 
 /**
  * The shortest sound converted to Opus. A stream that fits one Opus packet came back longer than its source in one
@@ -100,6 +101,8 @@ export async function startWebConversions(
     rights: Rights;
     blobKey: (sha256: string) => string;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
+    /** Filled with each result's CRC-32 by its SHA-256 as it is converted, when the compact ZIP is made. */
+    crc32s?: Map<string, number>;
   },
 ): Promise<WebConversionRun | undefined> {
   const converter = runner.converter;
@@ -191,6 +194,7 @@ export async function startWebConversions(
       } else {
         const converted = output;
         const sha256Out = await sha256HexAsync(converted);
+        input.crc32s?.set(sha256Out, crc32Update(0, converted));
         await input.r2(() =>
           artifacts.put(input.blobKey(sha256Out), converted, {
             sha256: sha256Out,
@@ -237,6 +241,9 @@ export async function startWebConversions(
  * A browser that does not decode Ogg Opus takes the download profile. A converted video needs no capability: a
  * browser that does not play WebM transcodes it as it would the original.
  */
+/** The ID of the browser profile, the one that delivers the converted videos. */
+export const BROWSER_PROFILE_ID = 'native-web-opus';
+
 export function planWebProfiles(
   rights: Pick<Rights, 'originalDownload'>,
   converted: Partial<Pick<WebConversions, 'sounds' | 'images' | 'vorbisSounds' | 'pngImages'>> | undefined,
@@ -256,7 +263,7 @@ export function planWebProfiles(
     // The recipe of the files it has most of names the profile's conversion; the others are its parameters.
     const main = sounds.size > 0 ? WEB_OPUS_RECIPE : images.size > 0 ? WEB_WEBP_RECIPE : WEB_VP9_RECIPE;
     plans.push({
-      id: 'native-web-opus',
+      id: BROWSER_PROFILE_ID,
       kind: 'optimized',
       ...(sounds.size > 0 ? { capabilities: ['audio-opus'] } : {}),
       conversion: {

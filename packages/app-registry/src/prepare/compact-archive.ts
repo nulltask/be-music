@@ -9,6 +9,7 @@ import type { ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { buildOriginalArchive, type ArchiveSourceFile } from './archive-run.ts';
 import type { DeliveredFile } from './manifest.ts';
+import type { StoredBlobReader } from './stored-blobs.ts';
 
 /** The extension a converted file is named with in the compact ZIP, by its media type. */
 const EXTENSION_OF_MEDIA_TYPE: Readonly<Record<string, string>> = {
@@ -42,7 +43,8 @@ export function compactArchiveFiles(
 
 /**
  * Stores the compact ZIP from the blobs the preparation stored, as the job's `archive` stage, and returns it; undefined
- * when the download profile converted nothing, as the ZIP would then be the originals' one.
+ * when the download profile converted nothing, as the ZIP would then be the originals' one. `crc32s` holds the CRC-32
+ * of the files the preparation computed as it stored or converted them, by SHA-256.
  */
 export async function storeCompactArchive(
   runner: JobRunner,
@@ -52,6 +54,8 @@ export async function storeCompactArchive(
     converted: ReadonlyMap<string, DeliveredFile>;
     blobKey: (sha256: string) => string;
     progress: ProgressReporter;
+    crc32s?: ReadonlyMap<string, number>;
+    stored?: Pick<StoredBlobReader, 'small'>;
   },
 ): Promise<BlobDescriptor | undefined> {
   const { ARTIFACTS } = runner.env;
@@ -59,8 +63,15 @@ export async function storeCompactArchive(
   const files = compactArchiveFiles(input.sourceFiles, input.converted);
   if (files.every((file, index) => file === input.sourceFiles[index])) return undefined;
   const keepLease = leaseKeeper(runner, job);
-  return buildOriginalArchive(ARTIFACTS, input.blobKey, files, async (done, total) => {
-    await keepLease();
-    await input.progress('archive', done, total);
-  });
+  return buildOriginalArchive(
+    ARTIFACTS,
+    input.blobKey,
+    files,
+    async (done, total) => {
+      await keepLease();
+      await input.progress('archive', done, total);
+    },
+    input.crc32s,
+    input.stored,
+  );
 }

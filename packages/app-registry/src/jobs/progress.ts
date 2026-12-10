@@ -1,13 +1,14 @@
 import type { ClaimedJob, JobRunner } from './runner.ts';
 
 /**
- * The stages a job reports while it runs, in the order it goes through them. A scan reads the files and analyzes
- * them; a preparation stores them, converts what the web profiles deliver, bundles the small ones, packs the originals
- * into a ZIP and exports for Bemuse. A stage with nothing to do is skipped.
+ * The stages a job reports while it runs, in the order it shows them. A scan reads the files and analyzes them; a
+ * preparation stores them, converts what the web profiles deliver, bundles the small ones, packs the originals into a
+ * ZIP, exports for Bemuse and waits for the videos, which convert beside all of that. A stage with nothing to do is
+ * skipped.
  */
 export const JOB_STAGES = {
   scan: ['read', 'analyze'],
-  prepare: ['store', 'convert', 'video', 'bundle', 'archive', 'bemuse', 'manifest'],
+  prepare: ['store', 'convert', 'bundle', 'archive', 'bemuse', 'video', 'manifest'],
 } as const;
 
 export type JobStage = (typeof JOB_STAGES)['scan' | 'prepare'][number];
@@ -24,6 +25,27 @@ export type ProgressReporter = (stage: JobStage, done: number, total: number) =>
 
 /** A reporter for callers that have none: a job step run on its own, as in a test. */
 export const noProgress: ProgressReporter = async () => undefined;
+
+/**
+ * A reporter for the stages in `order` that run at once: only the first of them that has not finished is written, so
+ * the job shows one stage after another instead of jumping between them. `finish` says a stage ended, or had nothing
+ * to do. A stage outside `order` is written as it is reported.
+ */
+export function sequencedProgress(
+  progress: ProgressReporter,
+  order: readonly JobStage[],
+): { report: ProgressReporter; finish(stage: JobStage): void } {
+  const finished = new Set<JobStage>();
+  return {
+    report: (stage, done, total) => {
+      const showing = order.find((candidate) => !finished.has(candidate));
+      return order.includes(stage) && stage !== showing ? Promise.resolve() : progress(stage, done, total);
+    },
+    finish: (stage) => {
+      finished.add(stage);
+    },
+  };
+}
 
 /** A stage's reports are written at most this often, so a job of thousands of files writes a handful of rows. */
 export const PROGRESS_WRITE_MS = 2000;
