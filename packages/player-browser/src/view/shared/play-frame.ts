@@ -58,7 +58,8 @@ export interface PlayFrameContext extends PlayfieldContext, BGARendererContext {
   cachedScreenHeight: number;
   enteredAt: number | undefined;
   readonly paintsThroughBeMusicSkin: boolean;
-  audioFrame: AudioFeatures | undefined;
+  audioSource: (() => AudioFeatures) | undefined;
+  readonly audioFrame: AudioFeatures | undefined;
   readonly perf: PerfTracker;
 }
 
@@ -177,10 +178,11 @@ function applyExitFadeAlpha(ctx: PlayFrameContext): void {
 }
 
 /**
- * Draws one frame of the play at chart time `seconds`. `audioFrame` is the mix analysed for this frame, for an
- * audio-reactive skin; the view passes none when nothing it draws reacts to the audio, so the analysis is skipped.
+ * Draws one frame of the play at chart time `seconds`. `readAudio` analyses the mix for this frame, for an
+ * audio-reactive skin: it runs only when something drawn reads `ctx.audioFrame`. The view passes none when nothing it
+ * draws reacts to the audio.
  */
-export function render(ctx: PlayFrameContext, seconds: number, audioFrame: AudioFeatures | undefined): void {
+export function render(ctx: PlayFrameContext, seconds: number, readAudio: (() => AudioFeatures) | undefined): void {
   const screenWidth = ctx.app.screen.width;
   const screenHeight = ctx.app.screen.height;
   const stage = ctx.playfieldSkin.stage;
@@ -218,7 +220,8 @@ export function render(ctx: PlayFrameContext, seconds: number, audioFrame: Audio
   stampDesignRect(ctx, stage);
   ctx.host?.setStageOrientation(resolveStageOrientation(stage));
   applyExitFadeAlpha(ctx);
-  ctx.audioFrame = audioFrame;
+  // A new function each frame, so the features sampled last frame are not reused.
+  ctx.audioSource = readAudio === undefined ? undefined : () => readAudio();
   ctx.perf.time('renderSkin', () => ctx.chrome.draw(designWidth, designHeight));
   // LR2 negative-BPM reversal: the event pump stops firing BGA cues there, so the cue clock is clamped (freeze, not
   // rewind) while an already-playing movie keeps running on the true clock. All other `seconds` readers here

@@ -133,8 +133,19 @@ export class PlayLayers {
     | undefined;
   /** Notes and mines gone under LR2's rules, so the mirrored scroll past a negative-BPM reversal does not redraw them. */
   readonly goneDrawObjects: GoneDrawObjects = new GoneDrawObjects();
-  /** This frame's audio features (sampled once per render, on the play clock). */
-  audioFrame: AudioFeatures | undefined;
+  /**
+   * Reads this frame's audio features: set by each render, run only when something reads {@link audioFrame}, so a skin
+   * that never looks at the audio costs no analysis (an FFT and the waveform) at all.
+   */
+  audioSource: (() => AudioFeatures) | undefined;
+  private sampledAudio: { readonly source: () => AudioFeatures; readonly features: AudioFeatures } | undefined;
+  /** This frame's audio features (sampled on the play clock, once per render, when first read). */
+  get audioFrame(): AudioFeatures | undefined {
+    const source = this.audioSource;
+    if (source === undefined) return undefined;
+    if (this.sampledAudio?.source !== source) this.sampledAudio = { source, features: source() };
+    return this.sampledAudio.features;
+  }
   /**
    * Lane runs measure lines cross for a skin that draws them (`drawsMeasureLines`), with the lane geometry they were
    * worked out from; rebuilt only when the lanes move.
