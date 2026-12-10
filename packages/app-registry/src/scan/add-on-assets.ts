@@ -1,4 +1,4 @@
-import { checkPackagePath, type BMSPackageManifestV0, type Profile } from '@be-music/registry-schema';
+import { checkDistributionPath, type BMSReleaseManifestV0, type Profile } from '@be-music/registry-schema';
 import type { ScanFileInput } from './analyze.ts';
 
 type Asset = Profile['assets'][number];
@@ -11,11 +11,11 @@ export interface InheritedAssets {
 }
 
 /**
- * Makes the main package's playable assets available under the paths used by the add-on chart. Exact paths take
- * precedence. A shorter path can match a unique suffix so a chart uploaded alone can use a packaged sound folder.
- * The mappings keep the main package's delivery URLs, including bundle ranges.
+ * Makes the main BMS's playable assets available under the paths used by the add-on chart. Exact paths take
+ * precedence. A shorter path can match a unique suffix so a chart uploaded alone can use a sound folder of the main BMS.
+ * The mappings keep the main BMS's delivery URLs, including bundle ranges.
  */
-export function addOnAssetLookup(manifest: Pick<BMSPackageManifestV0, 'profiles'>) {
+export function addOnAssetLookup(manifest: Pick<BMSReleaseManifestV0, 'profiles'>) {
   const profile = manifest.profiles.find(({ kind }) => kind === 'original') ?? manifest.profiles[0];
   if (profile === undefined) return undefined;
   const exact = new Map<string, Asset>();
@@ -35,7 +35,7 @@ export function addOnAssetLookup(manifest: Pick<BMSPackageManifestV0, 'profiles'
   return {
     lookup(candidate: string): string | undefined {
       const path = candidate.replaceAll('\\', '/');
-      if (checkPackagePath(path) !== undefined) return undefined;
+      if (checkDistributionPath(path) !== undefined) return undefined;
       const key = path.toLowerCase();
       const existing = used.get(key);
       if (existing !== undefined) return existing.file.path;

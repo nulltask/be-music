@@ -19,8 +19,8 @@ export const UPLOAD_RIGHTS_USES: Record<RightsUse, boolean> = {
 
 export const registrationStartSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
-  /** The Compilation of the same Publisher that the Release joins once the draft is published. */
-  compilationId: v.optional(v.pipe(v.string(), v.uuid())),
+  /** The Package of the same Publisher that the Release joins once the draft is published. */
+  packageId: v.optional(v.pipe(v.string(), v.uuid())),
   declareAfterUpload: v.optional(v.boolean()),
   addOnTrackId: v.optional(v.pipe(v.string(), v.uuid())),
   /** The terms of use the author saw beside the upload. */
@@ -52,7 +52,7 @@ export async function startRegistration(
     actor,
     {
       publisherId: input.publisherId,
-      ...(input.compilationId === undefined ? {} : { compilationId: input.compilationId }),
+      ...(input.packageId === undefined ? {} : { packageId: input.packageId }),
       ...(input.declareAfterUpload ? {} : { config: { rights: UPLOAD_RIGHTS_USES } }),
     },
     base?.release_id ?? null,

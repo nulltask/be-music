@@ -3,7 +3,7 @@
  * supports; the profile it gets maps every source path it needs to an absolute URL and the hash its bytes must have.
  * Pure: fetching and hashing are the reader's.
  */
-import type { BMSPackageManifestV0, Profile } from './manifest-schema.ts';
+import type { BMSReleaseManifestV0, Profile } from './manifest-schema.ts';
 
 /** Why a profile was passed over: the capabilities its charts or the profile need that the reader lacks. */
 export interface UnsupportedProfile {
@@ -40,7 +40,7 @@ export interface ResolvedReleaseFile {
  * profile without loss after it, so a reader that lacks a codec lands on the next one it can decode (spec §4.5).
  */
 export function selectManifestProfile(
-  manifest: BMSPackageManifestV0,
+  manifest: BMSReleaseManifestV0,
   capabilities: ReadonlySet<string>,
   selectedChartId?: string,
 ): ProfileSelection {
@@ -73,7 +73,7 @@ export function selectManifestProfile(
  * or bundle throws, as a validated manifest never does.
  */
 export function resolveProfileFiles(
-  manifest: BMSPackageManifestV0,
+  manifest: BMSReleaseManifestV0,
   profile: Profile,
   manifestURL: string,
   selectedChartIds?: readonly string[],

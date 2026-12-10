@@ -12,10 +12,14 @@ export interface LibraryContext extends CatalogContext {
   origin: string;
 }
 
-/** A subscription's target from the path, or `undefined` when the kind or ID is not one. */
+/**
+ * A subscription's target from the path, or `undefined` when the kind or ID is not one. `compilation`, a Package's
+ * kind before it was renamed, still names one, as players that predate the rename send it.
+ */
 export function parseSubscriptionTarget(type: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
-  if (!(SUBSCRIPTION_KINDS as readonly string[]).includes(type) || !UUID.test(id)) return undefined;
-  return { kind: type as SubscriptionKind, id };
+  const kind = type === 'compilation' ? 'package' : type;
+  if (!(SUBSCRIPTION_KINDS as readonly string[]).includes(kind) || !UUID.test(id)) return undefined;
+  return { kind: kind as SubscriptionKind, id };
 }
 
 export interface SubscriptionView {
@@ -32,12 +36,12 @@ const catalogURL = (ctx: LibraryContext, kind: SubscriptionKind, id: string) =>
 
 /**
  * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Team,
- * a Track, or a published public Compilation. `undefined` for anything else.
+ * a Track, or a published public Package. `undefined` for anything else.
  */
 async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id: string): Promise<string | undefined> {
   const name = await catalogTargetName(ctx, { kind, id });
-  if (name === undefined || kind !== 'compilation') return name;
-  const row = await ctx.env.DB.prepare(`select 1 from compilations where id = ? and visibility = 'public'`)
+  if (name === undefined || kind !== 'package') return name;
+  const row = await ctx.env.DB.prepare(`select 1 from packages where id = ? and visibility = 'public'`)
     .bind(id)
     .first();
   return row === null ? undefined : name;

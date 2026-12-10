@@ -1,4 +1,4 @@
-/** A file the author picked, by its path inside the package. */
+/** A file the author picked, by its path inside the BMS. */
 export interface PickedFile {
   path: string;
   size: number;
@@ -55,10 +55,10 @@ export function planUploads(
 }
 
 /**
- * The package path of a picked file: its folder-relative path for a folder pick or a drop, its name otherwise.
- * Backslashes from other systems' archives become slashes; the Registry checks the rest (`checkPackagePath`).
+ * The distribution path of a picked file: its folder-relative path for a folder pick or a drop, its name otherwise.
+ * Backslashes from other systems' archives become slashes; the Registry checks the rest (`checkDistributionPath`).
  */
-export function packagePathOf(name: string, relativePath: string | undefined): string {
+export function distributionPathOf(name: string, relativePath: string | undefined): string {
   const path = relativePath !== undefined && relativePath.length > 0 ? relativePath : name;
   return path.replaceAll('\\', '/');
 }

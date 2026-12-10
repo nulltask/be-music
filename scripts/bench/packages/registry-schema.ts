@@ -27,14 +27,14 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         },
       ],
     });
-    define('registry-schema.parseBMSPackageManifest', {
+    define('registry-schema.parseBMSReleaseManifest', {
       run: () => {
-        api.parseBMSPackageManifest(text);
+        api.parseBMSReleaseManifest(text);
       },
     });
-    define('registry-schema.validateBMSPackageManifest', {
+    define('registry-schema.validateBMSReleaseManifest', {
       run: () => {
-        api.validateBMSPackageManifest(manifest);
+        api.validateBMSReleaseManifest(manifest);
       },
     });
     define('registry-schema.checkManifestReferences', {
@@ -72,14 +72,14 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.isWellFormedUTF16(text);
       },
     });
-    define('registry-schema.checkPackagePath', {
+    define('registry-schema.checkDistributionPath', {
       run: () => {
-        api.checkPackagePath('example/sounds/kick.wav');
+        api.checkDistributionPath('example/sounds/kick.wav');
       },
     });
-    define('registry-schema.packagePathCollisionKey', {
+    define('registry-schema.distributionPathCollisionKey', {
       run: () => {
-        api.packagePathCollisionKey('Example/Sounds/Kick.WAV');
+        api.distributionPathCollisionKey('Example/Sounds/Kick.WAV');
       },
     });
     define('registry-schema.checkManifestURL', {
@@ -117,9 +117,9 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         );
       },
     });
-    define('registry-schema.bmsPackageManifestJSONSchema', {
+    define('registry-schema.bmsReleaseManifestJSONSchema', {
       run: () => {
-        api.bmsPackageManifestJSONSchema('https://registry.be-music.app');
+        api.bmsReleaseManifestJSONSchema('https://registry.be-music.app');
       },
     });
     define('registry-schema.bmsLibraryCatalogJSONSchema', {

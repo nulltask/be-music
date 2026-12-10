@@ -304,7 +304,7 @@ A `?release=<manifest URL>` link loads one Be-Music Registry release ([Registry 
 
 A `?release=` link loads its release for that visit only. The Library loads, on every start, the releases of the catalogs the account follows on the Registry and of the external sources in Options → Library & records → Catalogs (spec §3.5, `services/external-sources.ts`):
 
-- The Catalogs field reads a URL once to tell what it is: a BMS Library Catalog or a BMS Package Manifest is kept as a source, a Bemuse server joins the Bemuse servers, and a Registry Track page, catalog, Course or table URL opens the follow dialog instead. Anything else is reported as an unknown format.
+- The Catalogs field reads a URL once to tell what it is: a BMS Library Catalog or a BMS Release Manifest is kept as a source, a Bemuse server joins the Bemuse servers, and a Registry Track page, catalog, Course or table URL opens the follow dialog instead. Anything else is reported as an unknown format.
 - Only public HTTPS URLs are kept: no user name or password, no host on this computer or a private network, and no query parameter that carries a token or key, since the list syncs to every browser the account signs in to.
 - External documents are fetched without credentials, at most 4 MiB and 15 seconds each, directly or through the player's proxy when CORS blocks it. The Registry never fetches them.
 - The list is part of the Options settings document (`externalSources`), at most 50 sources. A removed source's releases stay listed until the player opens again.

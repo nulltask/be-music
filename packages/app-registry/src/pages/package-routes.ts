@@ -2,36 +2,31 @@ import type { Hono } from 'hono';
 import * as v from 'valibot';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import {
-  compilationCreateSchema,
-  compilationDraftPatchSchema,
-  createCompilation,
-  loadCompilation,
-  loadCompilationDraft,
-  publishCompilation,
-  searchCompilations,
-  updateCompilationDraft,
-  yankCompilation,
-} from '../compilations/compilations.ts';
-import {
-  listMyCompilations,
-  ownReleaseCandidates,
-  releaseSummaries,
-  suggestReleases,
-} from '../compilations/listing.ts';
-import { grantCompilation, revokeCompilationGrant } from '../compilations/grants.ts';
-import { createCompilationPreview } from '../compilations/preview.ts';
-import type { CompilationEntryInput } from '../compilations/rules.ts';
-import { listCompilationDrafts } from '../drafts/list.ts';
+  packageCreateSchema,
+  packageDraftPatchSchema,
+  createPackage,
+  loadPackage,
+  loadPackageDraft,
+  publishPackage,
+  searchPackages,
+  updatePackageDraft,
+  yankPackage,
+} from '../packages/packages.ts';
+import { listMyPackages, ownReleaseCandidates, releaseSummaries, suggestReleases } from '../packages/listing.ts';
+import { grantPackage, revokePackageGrant } from '../packages/grants.ts';
+import { createPackagePreview } from '../packages/preview.ts';
+import type { PackageEntryInput } from '../packages/rules.ts';
+import { listPackageDrafts } from '../drafts/list.ts';
 import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { compilationListBody } from './browse-pages.ts';
+import { packageListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
-import { compilationEditBody, compilationsBody, releaseLabel } from './compilation-pages.ts';
-import { compilationText } from './compilation-text.ts';
+import { packageEditBody, packagesBody, releaseLabel } from './package-pages.ts';
+import { packageText } from './package-text.ts';
 import { pageText } from './text.ts';
 import {
   authorOrSignIn,
@@ -46,25 +41,25 @@ import {
   UUID,
 } from './page-kit.ts';
 
-/** Runs a form's change and returns to the Compilation; one that changed meanwhile says so instead of failing. */
-async function compilationForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
+/** Runs a form's change and returns to the Package; one that changed meanwhile says so instead of failing. */
+async function packageForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
   try {
     await change();
   } catch (error) {
     if (error instanceof Problem && error.code === 'generation-mismatch') {
-      return seeOther(c, `/compilations/${id}/edit?notice=stale`);
+      return seeOther(c, `/packages/${id}/edit?notice=stale`);
     }
     throw error;
   }
-  return seeOther(c, `/compilations/${id}/edit?notice=saved`);
+  return seeOther(c, `/packages/${id}/edit?notice=saved`);
 }
 
 /** The draft's entries after one change from the edit page: add, remove, or move one place up or down. */
 export function changeEntries(
-  entries: readonly CompilationEntryInput[],
+  entries: readonly PackageEntryInput[],
   op: string,
   releaseId: string,
-): CompilationEntryInput[] {
+): PackageEntryInput[] {
   const next = entries.map((entry) => ({ releaseId: entry.releaseId, chartIds: entry.chartIds }));
   const index = next.findIndex((entry) => entry.releaseId === releaseId);
   if (op === 'add') {
@@ -78,18 +73,18 @@ export function changeEntries(
   return next;
 }
 
-const toPatchEntries = (entries: readonly CompilationEntryInput[]) =>
+const toPatchEntries = (entries: readonly PackageEntryInput[]) =>
   entries.map((entry) => ({
     releaseId: entry.releaseId,
     ...(entry.chartIds === null ? {} : { chartIds: [...entry.chartIds] }),
   }));
 
 /**
- * The Compilation pages (docs/registry-spec.md sections 3.4 and 3.5), on the same operations as the API: the public
+ * The Package pages (docs/registry-spec.md sections 3.4 and 3.5), on the same operations as the API: the public
  * list, and the author pages with the signed-in Account's own list.
  */
-export function mountCompilationPages(pages: Hono<AppEnv>): void {
-  pages.post('/drafts/:id/compilation-grant', async (c) => {
+export function mountPackagePages(pages: Hono<AppEnv>): void {
+  pages.post('/drafts/:id/package-grant', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const draftId = idParam(c);
@@ -98,68 +93,68 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     if (release === null || release.id !== text(form, 'releaseId')) {
       throw new Problem(404, 'not-found', 'No such page.');
     }
-    const target = { scope: 'public_compilations' } as const;
-    if (text(form, 'allow') === '1') await grantCompilation(c, author.actor, release.id, target);
-    else await revokeCompilationGrant(c, author.actor, release.id, target);
+    const target = { scope: 'public_packages' } as const;
+    if (text(form, 'allow') === '1') await grantPackage(c, author.actor, release.id, target);
+    else await revokePackageGrant(c, author.actor, release.id, target);
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });
 
-  pages.get('/compilations', async (c) => {
+  pages.get('/packages', async (c) => {
     const frame = await frameFor(c, await visitor(c));
-    const result = await searchCompilations(c, parseList(c));
+    const result = await searchPackages(c, parseList(c));
     return page(
       c,
       frame,
-      compilationText(frame.locale).compilations,
-      compilationListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+      packageText(frame.locale).packages,
+      packageListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
     );
   });
 
   // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
-  pages.get(`${REGISTRATIONS_PATH}/compilations`, async (c) => {
+  pages.get(`${REGISTRATIONS_PATH}/packages`, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     return page(
       c,
       frame,
-      browseText(frame.locale).mine.compilations,
-      compilationsBody(frame.locale, {
+      browseText(frame.locale).mine.packages,
+      packagesBody(frame.locale, {
         context: frame.context,
-        compilations: await listMyCompilations(c, author.actor, frame.context?.current.id),
+        packages: await listMyPackages(c, author.actor, frame.context?.current.id),
       }),
     );
   });
 
-  pages.post('/compilations', async (c) => {
+  pages.post('/packages', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const form = await c.req.formData();
-    const input = parse(compilationCreateSchema, {
+    const input = parse(packageCreateSchema, {
       ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
       slug: text(form, 'slug') ?? '',
       title: text(form, 'title') ?? '',
       ...(text(form, 'visibility') === undefined ? {} : { visibility: text(form, 'visibility') }),
     });
-    const compilation = await createCompilation(c, author.actor, input);
-    return seeOther(c, `/compilations/${compilation.id}/edit`);
+    const pkg = await createPackage(c, author.actor, input);
+    return seeOther(c, `/packages/${pkg.id}/edit`);
   });
 
-  pages.get('/compilations/:id/edit', async (c) => {
+  pages.get('/packages/:id/edit', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const { actor } = author;
     const id = idParam(c);
-    const draft = await loadCompilationDraft(c, actor, id);
-    const compilation = await loadCompilation(c, actor, id);
+    const draft = await loadPackageDraft(c, actor, id);
+    const pkg = await loadPackage(c, actor, id);
     const [releases, candidates, uploads] = await Promise.all([
       releaseSummaries(
         c,
         draft.entries.map((entry) => entry.releaseId),
       ),
-      ownReleaseCandidates(c, compilation.owner.id),
-      listCompilationDrafts(c, id),
+      ownReleaseCandidates(c, pkg.owner.id),
+      listPackageDrafts(c, id),
     ]);
     const notice = c.req.query('notice');
     const frame = await frameFor(c, actor);
@@ -167,8 +162,8 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
       c,
       frame,
       draft.title,
-      compilationEditBody(frame.locale, {
-        compilation,
+      packageEditBody(frame.locale, {
+        package: pkg,
         draft,
         releases,
         candidates,
@@ -183,38 +178,38 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
 
   // The edit page's frame of Be-Music Play's embed: a fresh preview link each time the frame loads, as the draft page's
   // does. Signed out, the frame answers 404 rather than framing Accounts.
-  pages.get('/compilations/:id/preview-embed', async (c) => {
+  pages.get('/packages/:id/preview-embed', async (c) => {
     const actor = await currentActor(c);
-    if (actor === null) throw new Problem(404, 'not-found', 'No such Compilation.');
-    const preview = await createCompilationPreview(c, actor, idParam(c));
+    if (actor === null) throw new Problem(404, 'not-found', 'No such Package.');
+    const preview = await createPackagePreview(c, actor, idParam(c));
     c.header('cache-control', 'private, no-store');
     return c.redirect(preview.embedURL, 302);
   });
 
   // What the entries' field suggests as its author types a title or an artist (client/suggest.ts).
-  pages.get('/compilations/:id/release-suggestions', async (c) => {
+  pages.get('/packages/:id/release-suggestions', async (c) => {
     const actor = await currentActor(c);
-    if (actor === null) throw new Problem(404, 'not-found', 'No such Compilation.');
-    await loadCompilationDraft(c, actor, idParam(c));
+    if (actor === null) throw new Problem(404, 'not-found', 'No such Package.');
+    await loadPackageDraft(c, actor, idParam(c));
     const releases = await suggestReleases(c, c.req.query('q') ?? '');
     c.header('cache-control', 'private, no-store');
     return c.json({ items: releases.map((release) => ({ id: release.id, label: releaseLabel(release, release.id) })) });
   });
 
-  pages.post('/compilations/:id/draft', async (c) => {
+  pages.post('/packages/:id/draft', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     const form = await c.req.formData();
-    const patch = parse(compilationDraftPatchSchema, {
+    const patch = parse(packageDraftPatchSchema, {
       title: text(form, 'title') ?? '',
       description: text(form, 'description') ?? '',
       visibility: text(form, 'visibility') ?? '',
     });
-    return compilationForm(c, id, () => updateCompilationDraft(c, author.actor, id, generationOf(form), patch));
+    return packageForm(c, id, () => updatePackageDraft(c, author.actor, id, generationOf(form), patch));
   });
 
-  pages.post('/compilations/:id/entries', async (c) => {
+  pages.post('/packages/:id/entries', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
@@ -226,31 +221,31 @@ export function mountCompilationPages(pages: Hono<AppEnv>): void {
     const found = op === 'add' && !UUID.test(named) ? await suggestReleases(c, named, 2) : [];
     const releaseId = parse(v.pipe(v.string(), v.uuid()), found.length === 1 ? found[0]!.id : named);
     const generation = generationOf(form);
-    return compilationForm(c, id, async () => {
-      const draft = await loadCompilationDraft(c, author.actor, id);
+    return packageForm(c, id, async () => {
+      const draft = await loadPackageDraft(c, author.actor, id);
       const entries = changeEntries(draft.entries, op, releaseId);
-      await updateCompilationDraft(c, author.actor, id, generation, { entries: toPatchEntries(entries) });
+      await updatePackageDraft(c, author.actor, id, generation, { entries: toPatchEntries(entries) });
     });
   });
 
-  pages.post('/compilations/:id/publish', async (c) => {
+  pages.post('/packages/:id/publish', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     const form = await c.req.formData();
-    return compilationForm(c, id, async () => {
-      await publishCompilation(c, author.actor, id, generationOf(form));
+    return packageForm(c, id, async () => {
+      await publishPackage(c, author.actor, id, generationOf(form));
       deliverOutbox(c);
     });
   });
 
-  pages.post('/compilations/:id/take-down', async (c) => {
+  pages.post('/packages/:id/take-down', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const id = idParam(c);
     confirmTakeDown(await c.req.formData());
-    return compilationForm(c, id, async () => {
-      await yankCompilation(c, author.actor, id);
+    return packageForm(c, id, async () => {
+      await yankPackage(c, author.actor, id);
       deliverOutbox(c);
     });
   });

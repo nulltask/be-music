@@ -78,7 +78,7 @@ describe('sectionOf', () => {
     expect(sectionOf('/artists/ann/tracks/x')).toBe('tracks');
     expect(sectionOf('/teams/team/tracks/x')).toBe('tracks');
     expect(sectionOf('/tracks')).toBe('tracks');
-    expect(sectionOf('/compilations/pack')).toBe('compilations');
+    expect(sectionOf('/packages/pack')).toBe('packages');
     expect(sectionOf('/courses/x')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
@@ -94,9 +94,9 @@ describe('sectionOf', () => {
   test('names the author section of each author page, and none for a public page', () => {
     expect(authorSectionOf('/registrations')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
-    expect(authorSectionOf('/registrations/compilations')).toBe('compilations');
-    expect(authorSectionOf('/compilations/x/edit')).toBe('compilations');
-    expect(authorSectionOf('/compilations/x/preview-embed')).toBe('compilations');
+    expect(authorSectionOf('/registrations/packages')).toBe('packages');
+    expect(authorSectionOf('/packages/x/edit')).toBe('packages');
+    expect(authorSectionOf('/packages/x/preview-embed')).toBe('packages');
     expect(authorSectionOf('/registrations/courses')).toBe('courses');
     expect(authorSectionOf('/courses/x/edit')).toBe('courses');
     expect(authorSectionOf('/registrations/tables')).toBe('tables');
@@ -104,7 +104,7 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/settings')).toBe('settings');
     expect(authorSectionOf('/teams/x/manage')).toBe('settings');
     expect(authorSectionOf('/invitations/x')).toBe('settings');
-    for (const path of ['/', '/tracks', '/compilations', '/compilations/pack', '/courses/x', '/tables/x/', '/admin']) {
+    for (const path of ['/', '/tracks', '/packages', '/packages/pack', '/courses/x', '/tables/x/', '/admin']) {
       expect(authorSectionOf(path)).toBeUndefined();
     }
   });
@@ -146,7 +146,7 @@ describe('public pages', () => {
     expect(header).toContain('popovertarget="registry-navigation"');
     expect(header).toMatch(/href="\/artists"\s+aria-current="page"/);
     expect(header).toContain('href="/registrations"');
-    for (const href of ['/tracks', '/compilations', '/courses', '/difficulty-tables']) {
+    for (const href of ['/tracks', '/packages', '/courses', '/difficulty-tables']) {
       expect(header).toContain(`href="${href}"`);
     }
     expect(artistList).toContain('href="/artists/browse-ann"');
@@ -257,7 +257,7 @@ describe('the draft page of a published release', () => {
     const page = await draftPage('share-ada', shown.draftId);
     expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
     expect(page).toContain('?release=');
-    // A Compilation or a difficulty table names a release by its ID, so the pages show it.
+    // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
     expect(await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId))).toContain(
       `<code data-release-id>${shown.release.id}</code>`,

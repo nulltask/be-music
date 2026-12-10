@@ -7,10 +7,11 @@ import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
 import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
-import { serveCompilationPreviewCatalog } from './compilations/preview.ts';
+import { servePackagePreviewCatalog } from './packages/preview.ts';
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
+import { renamedPackagePath } from './http/legacy-paths.ts';
 import { rateLimit } from './http/rate-limit.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -64,6 +65,15 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     await next();
   });
 
+  // Packages were Compilations: their old URLs move to the new ones, keeping the method (308) and the query. A
+  // cross-origin reader follows the redirect only when it carries CORS; a preflight is answered where it stands.
+  app.use('*', async (c, next) => {
+    const renamed = c.req.method === 'OPTIONS' ? undefined : renamedPackagePath(c.req.path);
+    if (renamed === undefined) return next();
+    c.header('access-control-allow-origin', '*');
+    return c.redirect(`${renamed}${new URL(c.req.url).search}`, 308);
+  });
+
   app.onError((error, c) => {
     if (!(error instanceof Problem)) console.error(error);
     const problem = error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.');
@@ -110,7 +120,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   mountPublicReadDocs(app);
 
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
-  app.get('/preview/compilations/:token/catalog.json', (c) => serveCompilationPreviewCatalog(c, c.req.param('token')));
+  app.get('/preview/packages/:token/catalog.json', (c) => servePackagePreviewCatalog(c, c.req.param('token')));
   app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
   app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
   app.get('/preview/:token/bemuse/*', (c) => {

@@ -1,5 +1,5 @@
 // The Be-Music Registry folder of the select screen: what the player added from the Registry's links, by kind. It lists
-// the releases of the Artists, Teams, Tracks and Compilations the Account follows, the difficulty tables, and
+// the releases of the Artists, Teams, Tracks and Packages the Account follows, the difficulty tables, and
 // the Registry Courses, dan certifications and NONSTOP courses, each in a folder of its own.
 import {
   libraryEntryKey,
@@ -13,16 +13,16 @@ import { REGISTRY_RELEASES_FOLDER } from './registry-releases.ts';
 /** The folders inside the Registry folder, in the order the select screen lists them. */
 export const REGISTRY_FOLDER_LABELS = {
   artist: 'Artist',
-  compilation: 'Compilation',
+  package: 'Package',
   table: 'Difficulty Table',
   expert: 'Course',
   grade: 'Dan',
   nonstop: 'Non Stop',
 } as const;
 
-/** Where a release is listed: in the Artist folder or the Compilation folder, under `name`. */
+/** Where a release is listed: in the Artist folder or the Package folder, under `name`. */
 export interface RegistryRoute {
-  group: 'artist' | 'compilation';
+  group: 'artist' | 'package';
   name: string;
   scope?: string;
   paths?: readonly string[];
@@ -31,18 +31,18 @@ export interface RegistryRoute {
 
 /** The catalog a route comes from: a followed target, or an external catalog of the same shape. */
 export interface RouteSource {
-  type: 'artist' | 'team' | 'compilation' | 'track';
+  type: 'artist' | 'team' | 'package' | 'track';
   name: string;
 }
 
 /**
- * The route a catalog entry is listed by: an Artist or Team under its name, a Compilation under its name, and a
+ * The route a catalog entry is listed by: an Artist or Team under its name, a Package under its name, and a
  * followed Track under the publisher that distributes it (so it sits with that publisher's other releases).
  */
 export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publisher'>): RegistryRoute {
   switch (source.type) {
-    case 'compilation':
-      return { group: 'compilation', name: source.name };
+    case 'package':
+      return { group: 'package', name: source.name };
     case 'track':
       return { group: 'artist', name: entry.publisher.name };
     default:
@@ -98,7 +98,7 @@ export interface RegistryFolderInput {
 }
 
 /**
- * The Be-Music Registry folder: Artist, Compilation, Difficulty Table, Course, Dan and Non Stop, each a folder of what
+ * The Be-Music Registry folder: Artist, Package, Difficulty Table, Course, Dan and Non Stop, each a folder of what
  * the player added through it, and only those with something in them. It takes the place of the chart folder the
  * Registry's releases are loaded in, so a release no longer followed is not listed; with nothing to list it is a
  * disabled bar while such releases are loaded, and `undefined` otherwise.
@@ -107,9 +107,9 @@ export function registryFolder(input: RegistryFolderInput): LibraryFolder | unde
   const groups: LibraryFolder[] = [
     { label: REGISTRY_FOLDER_LABELS.artist, charts: [], folders: routeFolders(input.charts, input.routes, 'artist') },
     {
-      label: REGISTRY_FOLDER_LABELS.compilation,
+      label: REGISTRY_FOLDER_LABELS.package,
       charts: [],
-      folders: routeFolders(input.charts, input.routes, 'compilation'),
+      folders: routeFolders(input.charts, input.routes, 'package'),
     },
     { label: REGISTRY_FOLDER_LABELS.table, charts: [], folders: input.tables },
   ];

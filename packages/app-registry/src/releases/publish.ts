@@ -1,18 +1,18 @@
 import {
   computeManifestDigest,
   isHTTPSOrigin,
-  validateBMSPackageManifest,
-  type BMSPackageManifestV0,
+  validateBMSReleaseManifest,
+  type BMSReleaseManifestV0,
 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
-import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
+import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
 import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
-import { checkDraftCompilation, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
+import { checkDraftPackage, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -84,7 +84,7 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
 async function carriedChartIds(
   c: RegistryData,
   distributionId: string,
-  charts: BMSPackageManifestV0['charts'],
+  charts: BMSReleaseManifestV0['charts'],
 ): Promise<Map<string, string>> {
   const rows = await c.env.DB.prepare(
     `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
@@ -118,11 +118,11 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: (await object.json()) as BMSPackageManifestV0 };
+  return { job, prepared: (await object.json()) as BMSReleaseManifestV0 };
 }
 
 /** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
-async function requireArtifacts(c: RegistryData, manifest: BMSPackageManifestV0, bemusePrefix: string | null) {
+async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
   const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
   for (const [sha256, size] of sizes) {
@@ -166,8 +166,8 @@ export async function commitRelease(
   if (draft.state !== 'READY') {
     throw new Problem(409, 'invalid-state', `Only a prepared draft can be published, not ${draft.state}.`);
   }
-  if (automatic && draft.compilationId !== null) {
-    await checkDraftCompilation(c, draft.publisherId, draft.compilationId, visibility);
+  if (automatic && draft.packageId !== null) {
+    await checkDraftPackage(c, draft.publisherId, draft.packageId, visibility);
   }
   const addOn = await publicationBase(c, draftId, draft.addOnReleaseId);
   const { job, prepared } = await preparedRelease(c, draftId, generation);
@@ -203,7 +203,7 @@ export async function commitRelease(
     contentOrigin: contentOriginOf(c.env),
     ...(chartIds === undefined ? {} : { chartIds }),
   });
-  const validation = validateBMSPackageManifest(manifest);
+  const validation = validateBMSReleaseManifest(manifest);
   if (!validation.ok) {
     throw new Problem(
       422,
@@ -222,7 +222,7 @@ export async function commitRelease(
   });
 
   const DB = c.env.DB;
-  // Repeat the automatic publication guards at the write, since roles and the Compilation can change
+  // Repeat the automatic publication guards at the write, since roles and the Package can change
   // while R2 artifacts are being checked.
   const autoGuard = automatic
     ? `and exists (select 1 from publishers p where p.id = d.publisher_id and p.status = 'active'
@@ -230,13 +230,13 @@ export async function commitRelease(
                      and a.account_sub = json_extract(d.config_json, '$.publication.accountSub'))
           or exists (select 1 from team_members m where m.team_id = p.id and m.role in ('owner', 'admin')
                      and m.account_sub = json_extract(d.config_json, '$.publication.accountSub'))))
-      and (d.compilation_id is null or exists (
-        select 1 from compilations c join compilation_drafts cd on cd.compilation_id = c.id
-        where c.id = d.compilation_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
+      and (d.package_id is null or exists (
+        select 1 from packages c join package_drafts cd on cd.package_id = c.id
+        where c.id = d.package_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
           and (json_extract(d.config_json, '$.releaseVisibility') = 'public'
             or (json_extract(d.config_json, '$.releaseVisibility') = 'unlisted'
               and json_extract(cd.metadata_json, '$.visibility') = 'unlisted'))
-          and (select count(*) from compilation_draft_entries e where e.compilation_id = c.id) < ${MAX_COMPILATION_ENTRIES}))`
+          and (select count(*) from package_draft_entries e where e.package_id = c.id) < ${MAX_PACKAGE_ENTRIES}))`
     : '';
   const draftReady = `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
     and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH} ${autoGuard})`;
@@ -333,8 +333,8 @@ export async function commitRelease(
     DB.prepare(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
-    ...joinCompilationStatements(c, actor, draftId, releaseId),
-    ...compilationGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
+    ...joinPackageStatements(c, actor, draftId, releaseId),
+    ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
     outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
@@ -355,7 +355,7 @@ export async function commitRelease(
   return row;
 }
 
-/** The main package for an add-on whose reviewed generation and intake policy allow publication. */
+/** The main BMS for an add-on whose reviewed generation and intake policy allow publication. */
 async function publicationBase(c: RegistryData, draftId: string, baseReleaseId: string | null) {
   if (baseReleaseId === null) return null;
   const base = await addOnBaseForRelease(c.env.DB, baseReleaseId);
@@ -363,61 +363,61 @@ async function publicationBase(c: RegistryData, draftId: string, baseReleaseId: 
     .bind(draftId)
     .first();
   if (base === null || approved === null) {
-    throw new Problem(409, 'invalid-state', 'The main package has not approved this add-on.');
+    throw new Problem(409, 'invalid-state', 'The main BMS has not approved this add-on.');
   }
   return base;
 }
 
-function compilationGrantStatements(
+function packageGrantStatements(
   c: RegistryData,
   configJSON: string,
   accountSub: string,
   releaseId: string,
   visibility: ReleaseVisibility,
 ) {
-  const { publicCompilationAllowed } = JSON.parse(configJSON) as DraftConfig;
-  if (publicCompilationAllowed !== true || visibility !== 'public') return [];
+  const { publicPackageAllowed } = JSON.parse(configJSON) as DraftConfig;
+  if (publicPackageAllowed !== true || visibility !== 'public') return [];
   return [
     c.env.DB.prepare(
-      `insert into release_compilation_grants (release_id, scope, compilation_id, granted_by_account_sub, created_at)
-     select ?1, 'public_compilations', '', ?2, ?3 where exists (select 1 from releases where id = ?1)`,
+      `insert into release_package_grants (release_id, scope, package_id, granted_by_account_sub, created_at)
+     select ?1, 'public_packages', '', ?2, ?3 where exists (select 1 from releases where id = ?1)`,
     ).bind(releaseId, accountSub, c.get('deps').now()),
   ];
 }
 
 /**
- * The statements that add a new Release to the end of the draft of the Compilation its draft was started from (section
- * 3.4), for the batch that publishes it. The entry is added only if the Release exists, the Compilation is not taken
+ * The statements that add a new Release to the end of the draft of the Package its draft was started from (section
+ * 3.4), for the batch that publishes it. The entry is added only if the Release exists, the Package is not taken
  * down and has room, and its draft may list the Release as the edit page would: a private Release, or an unlisted one
- * in a public Compilation, stays out. The Compilation's draft generation advances only when the entry was added.
+ * in a public Package, stays out. The Package's draft generation advances only when the entry was added.
  */
-function joinCompilationStatements(c: RegistryData, actor: Actor, draftId: string, releaseId: string) {
+function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, releaseId: string) {
   const DB = c.env.DB;
   const now = c.get('deps').now();
   const allowed = entryAllowed({
     release: 'r',
-    compilationId: 'cd.compilation_id',
+    packageId: 'cd.package_id',
     visibility: `json_extract(cd.metadata_json, '$.visibility')`,
     ownerPublisherId: 'co.owner_publisher_id',
   });
   return [
     DB.prepare(
-      `insert or ignore into compilation_draft_entries (compilation_id, position, release_id, selected_chart_ids_json)
-       select cd.compilation_id, coalesce((select max(position) + 1 from compilation_draft_entries e
-           where e.compilation_id = cd.compilation_id), 0), r.id, null
-       from drafts d join compilations co on co.id = d.compilation_id
-         join compilation_drafts cd on cd.compilation_id = co.id join releases r on r.id = ?2
+      `insert or ignore into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
+       select cd.package_id, coalesce((select max(position) + 1 from package_draft_entries e
+           where e.package_id = cd.package_id), 0), r.id, null
+       from drafts d join packages co on co.id = d.package_id
+         join package_drafts cd on cd.package_id = co.id join releases r on r.id = ?2
        where d.id = ?1 and co.state <> 'yanked' and ${allowed}
-         and (select count(*) from compilation_draft_entries e where e.compilation_id = cd.compilation_id) < ?3`,
-    ).bind(draftId, releaseId, MAX_COMPILATION_ENTRIES),
+         and (select count(*) from package_draft_entries e where e.package_id = cd.package_id) < ?3`,
+    ).bind(draftId, releaseId, MAX_PACKAGE_ENTRIES),
     DB.prepare(
-      `update compilation_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
-       where compilation_id = (select compilation_id from drafts where id = ?1) and changes() > 0`,
+      `update package_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
+       where package_id = (select package_id from drafts where id = ?1) and changes() > 0`,
     ).bind(draftId, actor.sub, now),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-       select ?2, ?3, co.owner_publisher_id, 'compilation.draft.update', co.id, ?4, ?5, ?6
-       from drafts d join compilations co on co.id = d.compilation_id where d.id = ?1 and changes() > 0`,
+       select ?2, ?3, co.owner_publisher_id, 'package.draft.update', co.id, ?4, ?5, ?6
+       from drafts d join packages co on co.id = d.package_id where d.id = ?1 and changes() > 0`,
     ).bind(draftId, newId(c), actor.sub, c.get('requestId'), now, JSON.stringify({ addedReleaseId: releaseId })),
   ];
 }

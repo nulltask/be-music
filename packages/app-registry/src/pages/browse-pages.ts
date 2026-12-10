@@ -13,7 +13,7 @@ import {
   type PublisherLink,
   type TrackListing,
 } from '../browse/browse.ts';
-import type { CompilationView } from '../compilations/compilations.ts';
+import type { PackageView } from '../packages/packages.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { formatBytes } from './format.ts';
@@ -21,7 +21,7 @@ import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
 import { REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
-import { compilationText } from './compilation-text.ts';
+import { packageText } from './package-text.ts';
 import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
 
@@ -152,31 +152,31 @@ export function tracksBody(
   });
 }
 
-/** `/compilations`: the public Compilations, with a search; an author's own follow below. */
-export function compilationListBody(locale: Locale, input: ListState & { items: CompilationView[] }): TemplateResult {
+/** `/packages`: the public Packages, with a search; an author's own follow below. */
+export function packageListBody(locale: Locale, input: ListState & { items: PackageView[] }): TemplateResult {
   const t = browseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   return listBody(t, {
     ...input,
-    path: '/compilations',
-    kind: 'compilation',
-    registerPath: `${REGISTRATIONS_PATH}/compilations`,
-    heading: shared.compilations,
-    lead: t.compilationsLead,
-    searchLabel: t.searchLabel.compilations,
+    path: '/packages',
+    kind: 'package',
+    registerPath: `${REGISTRATIONS_PATH}/packages`,
+    heading: shared.packages,
+    lead: t.packagesLead,
+    searchLabel: t.searchLabel.packages,
     results:
       input.items.length === 0
         ? undefined
         : compactList(
-            shared.compilations,
-            input.items.map((compilation) =>
+            shared.packages,
+            input.items.map((pkg) =>
               compactRow({
-                title: entityLabel('compilation', compilation.title),
-                href: `/compilations/${compilation.slug}`,
-                titleHint: compilation.title,
+                title: entityLabel('package', pkg.title),
+                href: `/packages/${pkg.slug}`,
+                titleHint: pkg.title,
                 details: [
-                  publisherAnchor(compilation.owner),
-                  compilation.currentEdition === null ? null : shared.edition(compilation.currentEdition.revision),
+                  publisherAnchor(pkg.owner),
+                  pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
                 ],
               }),
             ),
@@ -255,7 +255,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
 /** The link that adds a subject to Be-Music Play, and whether the signed-in Account follows it already. */
 const followControl = (locale: Locale, followURL: string, following: boolean) =>
   html`<a class="btn no-underline" data-variant=${following ? 'outline' : nothing} href=${followURL}
-      >${compilationText(locale).follow}</a
+      >${packageText(locale).follow}</a
     >
     ${following ? html`<span class="badge" data-variant="secondary">${browseText(locale).following}</span>` : nothing}`;
 
@@ -272,15 +272,15 @@ export interface PublicEntry {
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
 export interface PublicPageInput {
-  kind: 'artist' | 'team' | 'compilation';
+  kind: 'artist' | 'team' | 'package';
   id: string;
   name: string;
   description?: string;
   /** An Artist's links, as it gave them. */
   links?: readonly string[];
-  /** The Compilation's owner. */
+  /** The Package's owner. */
   owner?: PublisherLink;
-  /** The Compilation's latest Edition, shown beside its name. */
+  /** The Package's latest Edition, shown beside its name. */
   edition?: number;
   /** `https://play…/library/add?type=…&id=…` (section 3.5). */
   followURL: string;
@@ -288,25 +288,25 @@ export interface PublicPageInput {
   following: boolean;
   catalogURL: string;
   bemuseURL?: string;
-  /** A Compilation's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
+  /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
   embedURL?: string;
   entries: PublicEntry[];
 }
 
 /**
- * A public page of an Artist, Team or Compilation (section 3.5): what it publishes now, a link that tries
+ * A public page of an Artist, Team or Package (section 3.5): what it publishes now, a link that tries
  * each track, and a link that adds the subject to Be-Music Play. That link only opens the player's confirmation, which
  * asks a visitor to sign in; it subscribes nothing by itself.
  */
 export function publicBody(locale: Locale, input: PublicPageInput): PageContent {
-  const t = compilationText(locale);
+  const t = packageText(locale);
   const browse = browseText(locale);
-  const compilation = input.kind === 'compilation';
+  const pkg = input.kind === 'package';
   const crumbs: PageContent['crumbs'] = [
     input.kind === 'team'
       ? { label: t.team }
       : {
-          label: compilation ? browse.nav.compilations : browse.nav.artists,
+          label: pkg ? browse.nav.packages : browse.nav.artists,
           href: `/${input.kind}s`,
           kind: input.kind,
         },
@@ -350,7 +350,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 title: entityLabel('track', entry.title),
                 href: entry.href,
                 titleHint: entry.title,
-                details: [compilation ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
+                details: [pkg ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
                 end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${entry.tryURL}>${browse.try}</a>`,
               }),
             ),
@@ -484,7 +484,7 @@ ${embedCode(src, t.previewTitle(title))}</textarea>
  */
 export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
   const t = browseText(locale);
-  const shared = compilationText(locale);
+  const shared = packageText(locale);
   const { track } = input;
   const [main] = track.releases;
   const crumbs: PageContent['crumbs'] = [

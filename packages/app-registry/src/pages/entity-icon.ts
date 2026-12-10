@@ -3,16 +3,16 @@ import { Library, ListMusic, Music, Table2, UserRound, UsersRound } from 'lucide
 
 /**
  * Icons that tell the Registry's kinds of thing apart wherever one is named or linked: an Artist, a Team, a track, a
- * Compilation, a Course and a difficulty table. Each kind keeps one Lucide icon and one colour, as the Scoreboard's
+ * Package, a Course and a difficulty table. Each kind keeps one Lucide icon and one colour, as the Scoreboard's
  * entities do (`EntityIcon` in app-scoreboard). The SVGs are inlined: no font to load, drawn at the text's size.
  */
-export type EntityKind = 'artist' | 'team' | 'track' | 'compilation' | 'course' | 'table';
+export type EntityKind = 'artist' | 'team' | 'track' | 'package' | 'course' | 'table';
 
 const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string }>> = {
   artist: { svg: UserRound, color: 'text-violet-600 dark:text-violet-400' },
   team: { svg: UsersRound, color: 'text-fuchsia-600 dark:text-fuchsia-400' },
   track: { svg: Music, color: 'text-sky-600 dark:text-sky-400' },
-  compilation: { svg: Library, color: 'text-amber-600 dark:text-amber-400' },
+  package: { svg: Library, color: 'text-amber-600 dark:text-amber-400' },
   course: { svg: ListMusic, color: 'text-rose-600 dark:text-rose-400' },
   table: { svg: Table2, color: 'text-emerald-600 dark:text-emerald-400' },
 };

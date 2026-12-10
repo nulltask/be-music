@@ -478,7 +478,7 @@ const en = {
   },
   embed: {
     needTrack:
-      'Add ?track= with the URL of a chart archive (.zip), ?release= with a Be-Music Registry release, or ?compilation= with a Be-Music Registry Compilation, to preview it.',
+      'Add ?track= with the URL of a chart archive (.zip), ?release= with a Be-Music Registry release, or ?package= with a Be-Music Registry Package, to preview it.',
     registryRelease: 'Be-Music Registry release',
     registryCatalog: 'Be-Music Registry catalog',
     loadFailed: (message: string) => `Could not load the track: ${message}`,
@@ -955,7 +955,7 @@ const ja: typeof en = {
   },
   embed: {
     needTrack:
-      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、Be-Music Registry のリリースを ?release= に、またはコンピレーションを ?compilation= に指定してください。',
+      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、Be-Music Registry のリリースを ?release= に、またはPackageを ?package= に指定してください。',
     registryRelease: 'Be-Music Registry のリリース',
     registryCatalog: 'Be-Music Registry のカタログ',
     loadFailed: (message) => `楽曲を読み込めませんでした: ${message}`,

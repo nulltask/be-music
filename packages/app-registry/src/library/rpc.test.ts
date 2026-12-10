@@ -19,7 +19,7 @@ describe('run', () => {
   });
 
   test('target accepts the subscribable kinds', () => {
-    expect(target('compilation', ID)).toEqual(['compilation', ID]);
+    expect(target('package', ID)).toEqual(['package', ID]);
     expect(() => target('artist', 'nope')).toThrow(Problem);
   });
 });

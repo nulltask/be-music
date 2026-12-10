@@ -36,7 +36,7 @@ import { mountDraftRoutes } from './v0-drafts.ts';
 import { mountReleaseRoutes } from './v0-releases.ts';
 import { mountCatalogRoutes } from '../catalogs/serve.ts';
 import { mountAdminRoutes } from './v0-admin.ts';
-import { mountCompilationRoutes } from './v0-compilations.ts';
+import { mountPackageRoutes } from './v0-packages.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountTableRoutes } from './v0-tables.ts';
 import { accountSummary, dashboardCORS } from '../summary.ts';
@@ -169,7 +169,7 @@ export function createV0API() {
   mountDraftRoutes(v0);
   mountReleaseRoutes(v0);
   mountCatalogRoutes(v0);
-  mountCompilationRoutes(v0);
+  mountPackageRoutes(v0);
   mountCourseRoutes(v0);
   mountTableRoutes(v0);
   mountAdminRoutes(v0);

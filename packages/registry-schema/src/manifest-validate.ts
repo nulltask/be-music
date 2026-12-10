@@ -1,5 +1,5 @@
 /**
- * Validates BMS Package Manifests: the schema, then the referential rules a schema cannot express (registry spec §4.4).
+ * Validates BMS Release Manifests: the schema, then the referential rules a schema cannot express (registry spec §4.4).
  * The Registry Worker, the scan Container and the player all run this, so a manifest one accepts the others accept.
  */
 import * as v from 'valibot';
@@ -15,19 +15,19 @@ import {
   warning,
 } from './issues.ts';
 import {
-  type BMSPackageManifestV0,
+  type BMSReleaseManifestV0,
   MANIFEST_MAJOR_VERSION,
   REQUIRED_CAPABILITIES,
-  bmsPackageManifestSchema,
+  bmsReleaseManifestSchema,
 } from './manifest-schema.ts';
-import { checkPackagePath, packagePathCollisionKey } from './package-path.ts';
+import { checkDistributionPath, distributionPathCollisionKey } from './distribution-path.ts';
 
 export type ManifestValidationResult =
-  | { ok: true; manifest: BMSPackageManifestV0; issues: RegistryIssue[] }
+  | { ok: true; manifest: BMSReleaseManifestV0; issues: RegistryIssue[] }
   | { ok: false; issues: RegistryIssue[] };
 
 export type ManifestParseResult =
-  | { ok: true; manifest: BMSPackageManifestV0; manifestDigest: string; issues: RegistryIssue[] }
+  | { ok: true; manifest: BMSReleaseManifestV0; manifestDigest: string; issues: RegistryIssue[] }
   | { ok: false; issues: RegistryIssue[] };
 
 const KNOWN_CAPABILITIES: ReadonlySet<string> = new Set(REQUIRED_CAPABILITIES);
@@ -36,7 +36,7 @@ const KNOWN_CAPABILITIES: ReadonlySet<string> = new Set(REQUIRED_CAPABILITIES);
  * Parses and validates a manifest's bytes or text and computes its manifestDigest. Duplicate keys, lone surrogates and
  * documents over the size limit are refused. `issues` of a success holds only warnings.
  */
-export function parseBMSPackageManifest(
+export function parseBMSReleaseManifest(
   input: string | Uint8Array,
   options: ParseDocumentOptions = {},
 ): ManifestParseResult {
@@ -44,7 +44,7 @@ export function parseBMSPackageManifest(
   if (!document.ok) {
     return document;
   }
-  const result = validateBMSPackageManifest(document.value);
+  const result = validateBMSReleaseManifest(document.value);
   if (!result.ok) {
     return result;
   }
@@ -55,7 +55,7 @@ export function parseBMSPackageManifest(
  * Validates a manifest that is already a JSON value, such as one the Registry assembled before publishing. Its output
  * drops unknown fields; compute the digest from the value itself.
  */
-export function validateBMSPackageManifest(value: unknown): ManifestValidationResult {
+export function validateBMSReleaseManifest(value: unknown): ManifestValidationResult {
   const major = majorVersionOf(value);
   if (major !== undefined && major !== MANIFEST_MAJOR_VERSION) {
     return {
@@ -65,7 +65,7 @@ export function validateBMSPackageManifest(value: unknown): ManifestValidationRe
       ],
     };
   }
-  const parsed = v.safeParse(bmsPackageManifestSchema, value);
+  const parsed = v.safeParse(bmsReleaseManifestSchema, value);
   if (!parsed.success) {
     return { ok: false, issues: schemaIssues(parsed.issues) };
   }
@@ -78,10 +78,10 @@ export function validateBMSPackageManifest(value: unknown): ManifestValidationRe
 }
 
 /** The referential rules of spec §4.4 over a schema-valid manifest. */
-export function checkManifestReferences(manifest: BMSPackageManifestV0): RegistryIssue[] {
+export function checkManifestReferences(manifest: BMSReleaseManifestV0): RegistryIssue[] {
   const issues: RegistryIssue[] = [];
   const sourceFiles = checkSourceFiles(manifest, issues);
-  const charts = new Map<string, BMSPackageManifestV0['charts'][number]>();
+  const charts = new Map<string, BMSReleaseManifestV0['charts'][number]>();
 
   manifest.charts.forEach((chart, index) => {
     const at = ['charts', index];
@@ -128,7 +128,7 @@ export function checkManifestReferences(manifest: BMSPackageManifestV0): Registr
     }
     checkCapabilities(chart.requiredCapabilities, [...at, 'requiredCapabilities'], issues, chart.chartId);
     chart.assetRefs.forEach((ref, refIndex) => {
-      if (checkPackagePath(ref) !== undefined) {
+      if (checkDistributionPath(ref) !== undefined) {
         issues.push(
           issue('INVALID_PATH', jsonPointer([...at, 'assetRefs', refIndex]), 'invalid asset path', chart.chartId),
         );
@@ -222,14 +222,14 @@ export function checkManifestReferences(manifest: BMSPackageManifestV0): Registr
 }
 
 function checkSourceFiles(
-  manifest: BMSPackageManifestV0,
+  manifest: BMSReleaseManifestV0,
   issues: RegistryIssue[],
-): Map<string, BMSPackageManifestV0['sourceFiles'][number]> {
-  const byPath = new Map<string, BMSPackageManifestV0['sourceFiles'][number]>();
+): Map<string, BMSReleaseManifestV0['sourceFiles'][number]> {
+  const byPath = new Map<string, BMSReleaseManifestV0['sourceFiles'][number]>();
   const byCollisionKey = new Map<string, string>();
   manifest.sourceFiles.forEach((file, index) => {
     const at = jsonPointer(['sourceFiles', index, 'path']);
-    const problem = checkPackagePath(file.path);
+    const problem = checkDistributionPath(file.path);
     if (problem !== undefined) {
       issues.push(issue('INVALID_PATH', at, `invalid path (${problem})`));
       return;
@@ -238,7 +238,7 @@ function checkSourceFiles(
       issues.push(issue('DUPLICATE_ID', at, 'duplicate path'));
       return;
     }
-    const key = packagePathCollisionKey(file.path);
+    const key = distributionPathCollisionKey(file.path);
     const other = byCollisionKey.get(key);
     if (other !== undefined) {
       issues.push(issue('PATH_COLLISION', at, `the path collides with ${other} under NFC or case folding`));
@@ -265,7 +265,7 @@ function checkCapabilities(
 }
 
 function checkPresentation(
-  manifest: BMSPackageManifestV0,
+  manifest: BMSReleaseManifestV0,
   sourceFiles: ReadonlyMap<string, unknown>,
   charts: ReadonlyMap<string, unknown>,
   issues: RegistryIssue[],
@@ -281,7 +281,7 @@ function checkPresentation(
 }
 
 function checkDistributions(
-  manifest: BMSPackageManifestV0,
+  manifest: BMSReleaseManifestV0,
   charts: ReadonlyMap<string, unknown>,
   issues: RegistryIssue[],
 ): void {

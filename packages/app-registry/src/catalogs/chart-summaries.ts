@@ -1,9 +1,9 @@
-import type { BMSPackageManifestV0, CatalogChart } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0, CatalogChart } from '@be-music/registry-schema';
 
 /** What a chart revision records beside its hashes, for search results and resolution. */
 export function chartMetadata(
   chart: Pick<
-    BMSPackageManifestV0['charts'][number],
+    BMSReleaseManifestV0['charts'][number],
     'title' | 'subtitle' | 'artist' | 'mode' | 'difficulty' | 'level' | 'bpm' | 'durationMs'
   >,
 ) {
@@ -12,7 +12,7 @@ export function chartMetadata(
 }
 
 /** Selects playable chart metadata from a fixed release manifest for catalog entries. */
-export function catalogChartsOf(manifest: BMSPackageManifestV0): CatalogChart[] {
+export function catalogChartsOf(manifest: BMSReleaseManifestV0): CatalogChart[] {
   const deliverable = new Set(manifest.profiles.flatMap(({ chartIds }) => chartIds));
   return manifest.charts
     .filter(({ chartId }) => deliverable.has(chartId))

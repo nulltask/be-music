@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  PACKAGE_PATH_MAX_BYTES,
-  checkPackagePath,
+  DISTRIBUTION_PATH_MAX_BYTES,
+  checkDistributionPath,
   hasControlCharacter,
-  packagePathCollisionKey,
-} from './package-path.ts';
+  distributionPathCollisionKey,
+} from './distribution-path.ts';
 
-describe('checkPackagePath', () => {
+describe('checkDistributionPath', () => {
   it.each(['song.bms', 'dir/sub/音.wav', 'a b/c.ogg', '.hidden/x', 'x..y/z'])('accepts %j', (path) => {
-    expect(checkPackagePath(path)).toBeUndefined();
+    expect(checkDistributionPath(path)).toBeUndefined();
   });
 
   it.each([
@@ -26,22 +26,22 @@ describe('checkPackagePath', () => {
     ['e\u0301.wav', 'not-nfc'],
     ['a\ud800', 'lone-surrogate'],
   ])('refuses %j as %s', (path, problem) => {
-    expect(checkPackagePath(path)).toBe(problem);
+    expect(checkDistributionPath(path)).toBe(problem);
   });
 
   it('counts the limit in UTF-8 bytes', () => {
-    expect(checkPackagePath('a'.repeat(PACKAGE_PATH_MAX_BYTES))).toBeUndefined();
+    expect(checkDistributionPath('a'.repeat(DISTRIBUTION_PATH_MAX_BYTES))).toBeUndefined();
     // 342 three-byte characters are 1026 bytes.
-    expect(checkPackagePath('音'.repeat(342))).toBe('too-long');
+    expect(checkDistributionPath('音'.repeat(342))).toBe('too-long');
   });
 });
 
-describe('packagePathCollisionKey', () => {
+describe('distributionPathCollisionKey', () => {
   it('meets under case folding and NFC', () => {
-    expect(packagePathCollisionKey('Kick.WAV')).toBe(packagePathCollisionKey('kick.wav'));
-    expect(packagePathCollisionKey('Straße')).toBe(packagePathCollisionKey('STRASSE'));
-    expect(packagePathCollisionKey('e\u0301')).toBe(packagePathCollisionKey('\u00e9'));
-    expect(packagePathCollisionKey('a.wav')).not.toBe(packagePathCollisionKey('b.wav'));
+    expect(distributionPathCollisionKey('Kick.WAV')).toBe(distributionPathCollisionKey('kick.wav'));
+    expect(distributionPathCollisionKey('Straße')).toBe(distributionPathCollisionKey('STRASSE'));
+    expect(distributionPathCollisionKey('e\u0301')).toBe(distributionPathCollisionKey('\u00e9'));
+    expect(distributionPathCollisionKey('a.wav')).not.toBe(distributionPathCollisionKey('b.wav'));
   });
 });
 

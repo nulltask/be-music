@@ -6,7 +6,7 @@ export interface RegistrySummary {
   accountId: string;
   drafts: { inProgress: number; needsAttention: number };
   failedJobs: number;
-  published: { releases: number; compilations: number; courses: number; tables: number };
+  published: { releases: number; packages: number; courses: number; tables: number };
   openReports: number;
   subscriptions: { total: number; updated: number };
 }
@@ -30,7 +30,8 @@ export function parseRegistrySummary(body: unknown): RegistrySummary | undefined
     count(value.drafts?.needsAttention),
     count(value.failedJobs),
     count(value.published?.releases),
-    count(value.published?.compilations),
+    // `compilations` until the Registry renamed Compilations to Packages; the Dashboard deploys before the Registry.
+    count(value.published?.packages ?? value.published?.compilations),
     count(value.published?.courses),
     count(value.published?.tables),
     count(value.openReports),
@@ -38,13 +39,13 @@ export function parseRegistrySummary(body: unknown): RegistrySummary | undefined
     count(value.subscriptions?.updated),
   ];
   if (numbers.some((number) => number === undefined)) return undefined;
-  const [inProgress, needsAttention, failedJobs, releases, compilations, courses, tables, openReports, total, updated] =
+  const [inProgress, needsAttention, failedJobs, releases, packages, courses, tables, openReports, total, updated] =
     numbers as number[];
   return {
     accountId: value.accountId,
     drafts: { inProgress: inProgress!, needsAttention: needsAttention! },
     failedJobs: failedJobs!,
-    published: { releases: releases!, compilations: compilations!, courses: courses!, tables: tables! },
+    published: { releases: releases!, packages: packages!, courses: courses!, tables: tables! },
     openReports: openReports!,
     subscriptions: { total: total!, updated: updated! },
   };
@@ -71,7 +72,7 @@ const TEXT = {
     needsAttention: 'Drafts to fix',
     failedJobs: 'Failed jobs',
     releases: 'Releases',
-    compilations: 'Compilations',
+    packages: 'Packages',
     courses: 'Courses',
     tables: 'Difficulty tables',
     openReports: 'Open reports',
@@ -86,7 +87,7 @@ const TEXT = {
     needsAttention: '修正が必要なドラフト',
     failedJobs: '失敗したジョブ',
     releases: 'Release',
-    compilations: 'Compilation',
+    packages: 'Package',
     courses: 'コース',
     tables: '難易度表',
     openReports: '未対応の報告',
@@ -117,7 +118,7 @@ export function registrySummaryItems(
     { label: t.failedJobs, value: summary.failedJobs, href: registry('/'), attention: true },
     { label: t.openReports, value: summary.openReports, href: registry('/'), attention: true },
     { label: t.releases, value: summary.published.releases, href: registry('/'), attention: false },
-    { label: t.compilations, value: summary.published.compilations, href: registry('/compilations'), attention: false },
+    { label: t.packages, value: summary.published.packages, href: registry('/packages'), attention: false },
     { label: t.courses, value: summary.published.courses, href: registry('/courses'), attention: false },
     { label: t.tables, value: summary.published.tables, href: registry('/tables'), attention: false },
     { label: t.subscriptions, value: summary.subscriptions.total, href: origins.play, attention: false },

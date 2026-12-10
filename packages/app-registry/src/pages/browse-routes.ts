@@ -13,7 +13,7 @@ import {
   trackPath,
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
-import { loadCompilationBySlug, loadPublisherBySlug } from '../compilations/listing.ts';
+import { loadPackageBySlug, loadPublisherBySlug } from '../packages/listing.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
 import { addOnBaseForTrack, pendingAddOns, reviewAddOn, setAddOnPolicy } from '../drafts/add-ons.ts';
@@ -30,7 +30,7 @@ import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * A slug from the path. Compilation and Team slugs are narrower, but an Artist's is its Accounts handle: up
+ * A slug from the path. Package and Team slugs are narrower, but an Artist's is its Accounts handle: up
  * to 64 characters without spaces or slashes, kept lowercase.
  */
 export function slugParam(c: AppContext): string {
@@ -93,8 +93,8 @@ async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageI
 
 /**
  * The public pages (docs/registry-spec.md section 3.5): the lists of Artists and tracks, and the pages of an Artist,
- * a Team, a Compilation and a track. Anyone reads them; a signed-in Account also sees what it follows
- * already. The lists of Compilations, Courses and difficulty tables are mounted with their own routes; none of them
+ * a Team, a Package and a track. Anyone reads them; a signed-in Account also sees what it follows
+ * already. The lists of Packages, Courses and difficulty tables are mounted with their own routes; none of them
  * shows what the visitor registered, which the author pages under `/registrations` list.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
@@ -162,26 +162,26 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
     return seeOther(c, preview.playURL);
   });
 
-  pages.get('/compilations/:slug', async (c) => {
+  pages.get('/packages/:slug', async (c) => {
     const actor = await visitor(c);
-    const { compilation } = await loadCompilationBySlug(c, actor, slugParam(c));
-    if (compilation.state !== 'published' || compilation.currentEdition === null) {
-      // An editor reaches an unpublished Compilation's page; send them to where it can be published.
-      return seeOther(c, `/compilations/${compilation.id}/edit`);
+    const { package: pkg } = await loadPackageBySlug(c, actor, slugParam(c));
+    if (pkg.state !== 'published' || pkg.currentEdition === null) {
+      // An editor reaches an unpublished Package's page; send them to where it can be published.
+      return seeOther(c, `/packages/${pkg.id}/edit`);
     }
-    const entries = await catalogEntries(c, { kind: 'compilation', id: compilation.id });
+    const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
     return publicPage(c, actor, {
-      kind: 'compilation',
-      id: compilation.id,
-      name: compilation.title,
-      description: compilation.description,
-      owner: compilation.owner,
-      edition: compilation.currentEdition.revision,
-      followURL: followURL(c, 'compilation', compilation.id),
-      following: await isSubscribed(c, actor, 'compilation', compilation.id),
-      catalogURL: compilation.catalogURL!,
-      bemuseURL: compilation.bemuseURL!,
-      ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, compilation.catalogURL!) }),
+      kind: 'package',
+      id: pkg.id,
+      name: pkg.title,
+      description: pkg.description,
+      owner: pkg.owner,
+      edition: pkg.currentEdition.revision,
+      followURL: followURL(c, 'package', pkg.id),
+      following: await isSubscribed(c, actor, 'package', pkg.id),
+      catalogURL: pkg.catalogURL!,
+      bemuseURL: pkg.bemuseURL!,
+      ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
       entries: entries.map((entry): PublicEntry => ({
         trackId: entry.trackId,
         title: entry.title,
