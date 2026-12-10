@@ -66,7 +66,7 @@ const FONT_STYLESHEET_HOST = 'fonts.googleapis.com';
 const FONT_FILE_HOST = 'fonts.gstatic.com';
 /** Same-origin paths that are dynamic: the Worker's routes and the embed page, which stays outside the app. */
 const NETWORK_ONLY_PREFIXES = ['/api/', '/__url-load-proxy', '/embed/'];
-const NETWORK_ONLY_PATHS = new Set(['/api', '/embed', '/sw.js']);
+const NETWORK_ONLY_PATHS = new Set(['/api', '/embed', '/sw.js', '/session-renewed']);
 
 /** The cache of one deploy's shell. */
 export function shellCacheName(version: string): string {
