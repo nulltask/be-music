@@ -61,7 +61,8 @@ const BGA_CANVAS_SIZE = 256;
 /**
  * The BGA as BMS players composite it: the POOR image in place of the base and layer while a POOR shows, the base
  * opaque over black, the layer over it. A still image whose long edge fits the 256x256 BGA canvas keeps its size there,
- * centered horizontally against the top edge; a larger image or a video fills the rect.
+ * centered horizontally against the top edge; a larger image fills the rect. A video keeps its aspect, centered in the
+ * rect over black, as the built-in view draws it (`preserveVideoAspect`): a 16:9 or 4:3 video is not squeezed square.
  */
 export function paintBGA(ctx: BeMusicPlayfieldPaintContext, data: BeMusicBGAData, rect: BeMusicRect): void {
   if (!data.shown) return;
@@ -112,7 +113,14 @@ export function placeBGAImage(
     const h = (height * scale * rect.h) / BGA_CANVAS_SIZE;
     return { x: rect.x + (rect.w - w) / 2, y: rect.y, w, h };
   }
-  if (isVideo || !(width > 0) || !(height > 0) || Math.max(width, height) > BGA_CANVAS_SIZE) return { ...rect };
+  if (!(width > 0) || !(height > 0)) return { ...rect };
+  if (isVideo) {
+    const scale = Math.min(rect.w / width, rect.h / height);
+    const w = width * scale;
+    const h = height * scale;
+    return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
+  }
+  if (Math.max(width, height) > BGA_CANVAS_SIZE) return { ...rect };
   const scaleX = rect.w / BGA_CANVAS_SIZE;
   const scaleY = rect.h / BGA_CANVAS_SIZE;
   return {
