@@ -34,3 +34,36 @@
 header nav :is(a, button).btn:active {
   translate: none;
 }
+
+/* Determinate bars ease toward the updated value. Keep the numeric accessibility state immediate. */
+.progress[aria-valuenow] > span {
+  transition: width 240ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress[aria-valuenow] > span {
+    transition: none;
+  }
+}
+
+.registry-waiting-ring {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .registry-waiting-ring {
+    animation: registry-waiting-turn 750ms linear infinite;
+  }
+}
+
+@keyframes registry-waiting-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
