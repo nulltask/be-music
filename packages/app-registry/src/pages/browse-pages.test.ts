@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
+import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -23,8 +23,9 @@ afterAll(async () => {
 });
 
 /** A published Release of `as` with the given title; returns its IDs and its track's. */
-async function published(as: string, title: string, visibility = 'public') {
+async function published(as: string, title: string, visibility = 'public', publisherId?: string) {
   const draft = await steps.readyDraft(as, {
+    ...(publisherId === undefined ? {} : { publisherId }),
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
   });
@@ -127,7 +128,65 @@ describe('paths and labels', () => {
   });
 });
 
+describe('artistAvatarURL', () => {
+  test('names the avatar Accounts serves for the handle, and none without Accounts', () => {
+    expect(artistAvatarURL('https://accounts.example/', 'ann_1')).toBe(
+      'https://accounts.example/profiles/ann_1/avatar',
+    );
+    expect(artistAvatarURL(undefined, 'ann')).toBeUndefined();
+    expect(artistAvatarURL('', 'ann')).toBeUndefined();
+  });
+});
+
 describe('public pages', () => {
+  test('list Teams beside Artists with their members, and link each member from the Team page', async () => {
+    const ownerArtist = await registry.artistOf('crew-ann');
+    const team = (await (
+      await registry.request('/v0/teams', {
+        method: 'POST',
+        as: 'crew-ann',
+        key: `crew-team-${(keys += 1)}`,
+        json: { slug: 'crew-team', displayName: 'Crew' },
+      })
+    ).json()) as { id: string };
+    const member = await registry.artistOf('crew-ben');
+    const invitation = (await (
+      await registry.request(`/v0/teams/${team.id}/invitations`, {
+        method: 'POST',
+        as: 'crew-ann',
+        key: `crew-invite-${(keys += 1)}`,
+        json: { artistId: member, role: 'editor' },
+      })
+    ).json()) as { id: string; token: string };
+    expect(
+      (
+        await registry.request(`/v0/invitations/${invitation.id}/accept`, {
+          method: 'POST',
+          as: 'crew-ben',
+          json: { token: invitation.token },
+        })
+      ).status,
+    ).toBe(200);
+    await published('crew-ann', 'Crew Track', 'public', team.id);
+    expect(ownerArtist).not.toBe(member);
+
+    const list = await text('/artists?q=crew');
+    expect(list).toContain('href="/teams/crew-team"');
+    const row = list.slice(list.indexOf('href="/teams/crew-team"'));
+    const avatars = row.slice(row.indexOf('data-team-members'), row.indexOf('</li>'));
+    // The owner joined first; without Accounts each avatar is the name's first letter.
+    expect(avatars.indexOf('href="/artists/crew-ann"')).toBeLessThan(avatars.indexOf('href="/artists/crew-ben"'));
+    expect(avatars).toMatch(/aria-label="CREW-ANN"/);
+    // An Artist of the team that published nothing itself is still not listed on its own.
+    expect(list).not.toContain('href="/artists/crew-ben" data-row-link');
+
+    const page = await text('/teams/crew-team');
+    const members = page.slice(page.indexOf('id="members-heading"'));
+    expect(members).toContain('href="/artists/crew-ann"');
+    expect(members).toContain('href="/artists/crew-ben"');
+    expect(page).toMatch(/href="\/artists"[^>]*>/);
+  });
+
   test('list and search Artists and tracks, and show an Artist, its tracks and their charts', async () => {
     const alpha = await published('browse-ann', 'Browse Alpha');
     const beta = await published('browse-ann', 'Browse Beta');

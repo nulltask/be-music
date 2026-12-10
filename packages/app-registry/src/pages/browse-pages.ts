@@ -4,11 +4,12 @@ import { ADD_ON_POLICIES, type AddOnPolicy } from '../db/schema.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { avatarTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
   publisherPath,
   trackPath,
-  type ArtistListing,
+  type ArtistLink,
+  type PublisherListing,
   type PublicTrack,
   type PublisherLink,
   type TrackListing,
@@ -92,7 +93,43 @@ export const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' |
   entityLink(publisher.kind, publisherPath(publisher), publisher.name);
 
 /** `/artists`: the Artists that publish something, with a search (section 3.5). */
-export function artistsBody(locale: Locale, input: ListState & { items: ArtistListing[] }): TemplateResult {
+/** An Artist's avatar; without one (no Accounts to serve it), the first letter of its name in the same circle. */
+function artistAvatar(artist: ArtistLink, size: number, className = ''): TemplateResult {
+  if (artist.avatarURL !== undefined) return avatarTemplate({ src: artist.avatarURL, size, className });
+  return html`<span
+    class=${`avatar bg-muted text-muted-foreground inline-flex items-center justify-center text-xs font-medium ${className}`}
+    style=${`inline-size:${size}px;block-size:${size}px`}
+    aria-hidden="true"
+    >${[...artist.name.trim()][0]?.toUpperCase() ?? '?'}</span
+  >`;
+}
+
+/** How many members a Team's row in a list shows before it counts the rest. */
+export const LISTED_MEMBER_AVATARS = 5;
+
+/** A Team's members in a list row: their avatars, overlapping, each a link to the Artist's page. */
+function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateResult {
+  const shown = members.slice(0, LISTED_MEMBER_AVATARS);
+  const rest = members.length - shown.length;
+  return html`<span class="flex items-center" role="list" aria-label=${t.members} data-team-members>
+    <span class="flex -space-x-1.5">
+      ${shown.map(
+        (artist) =>
+          html`<a
+            role="listitem"
+            class="ring-background rounded-full ring-2"
+            href=${publisherPath(artist)}
+            title=${artist.name}
+            aria-label=${artist.name}
+            >${artistAvatar(artist, 20)}</a
+          >`,
+      )}
+    </span>
+    ${rest > 0 ? html`<span class="text-muted-foreground ms-1.5">${t.moreMembers(rest)}</span>` : nothing}
+  </span>`;
+}
+
+export function artistsBody(locale: Locale, input: ListState & { items: PublisherListing[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
     ...input,
@@ -113,7 +150,11 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
                 href: publisherPath(artist),
                 titleHint: artist.name,
                 details: [`@${artist.slug}`],
-                end: html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
+                end: html`${
+                    artist.members === undefined || artist.members.length === 0
+                      ? nothing
+                      : memberAvatars(t, artist.members)
+                  }<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
               }),
             ),
           ),
@@ -278,6 +319,8 @@ export interface PublicPageInput {
   description?: string;
   /** An Artist's links, as it gave them. */
   links?: readonly string[];
+  /** A Team's members, as their Artists. */
+  members?: readonly ArtistLink[];
   /** The Package's owner. */
   owner?: PublisherLink;
   /** The Package's latest Edition, shown beside its name. */
@@ -304,7 +347,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
   const pkg = input.kind === 'package';
   const crumbs: PageContent['crumbs'] = [
     input.kind === 'team'
-      ? { label: t.team }
+      ? { label: browse.nav.artists, href: '/artists', kind: 'artist' }
       : {
           label: pkg ? browse.nav.packages : browse.nav.artists,
           href: `/${input.kind}s`,
@@ -331,6 +374,24 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
               )}
             </ul>`
+      }
+      ${
+        input.members === undefined || input.members.length === 0
+          ? nothing
+          : html`<section aria-labelledby="members-heading" class="grid gap-1.5" data-team-members>
+              <h2 id="members-heading" class="text-muted-foreground text-sm font-medium">${browse.members}</h2>
+              <ul class="flex flex-wrap gap-x-4 gap-y-2">
+                ${input.members.map(
+                  (artist) =>
+                    html`<li>
+                      <a class="flex items-center gap-2 text-sm" href=${publisherPath(artist)}
+                        >${artistAvatar(artist, 28)}<span>${artist.name}</span
+                        ><span class="text-muted-foreground">@${artist.slug}</span></a
+                      >
+                    </li>`,
+                )}
+              </ul>
+            </section>`
       }
       <p class="flex flex-wrap items-center gap-3">
         ${followControl(locale, input.followURL, input.following)}
