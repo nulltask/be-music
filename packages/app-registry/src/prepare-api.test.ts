@@ -236,7 +236,7 @@ describe('the web profiles', () => {
     return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
   }
 
-  test('converts lossless sounds to Opus and BMP images to PNG, keeping a profile without loss', async () => {
+  test('converts lossless sounds and BMP images for the browser profile and for the download profile', async () => {
     const before = registry.state.conversions.length;
     const { id, manifest, summary } = await prepared('web-ann');
     const ran = registry.state.conversions.slice(before).map(({ recipeId, input }) => `${recipeId} ${input.length}`);
@@ -244,12 +244,17 @@ describe('the web profiles', () => {
       [
         `web-opus-1 ${files['song/kick.wav'].length}`,
         `web-opus-1 ${files['song/snare.wav'].length}`,
+        `web-webp-1 ${files['song/bg.bmp'].length}`,
+        // Vorbis converts a sound too short for Opus.
+        `bemuse-ogg-1 ${files['song/kick.wav'].length}`,
+        `bemuse-ogg-1 ${files['song/snare.wav'].length}`,
+        `bemuse-ogg-1 ${files['song/tick.wav'].length}`,
         `web-png-1 ${files['song/bg.bmp'].length}`,
       ].sort(),
     );
     expect(summary).toMatchObject({
       profiles: ['native-web-opus', 'native-web'],
-      converted: { sounds: 2, images: 1, kept: 1 },
+      converted: { sounds: 3, images: 1, kept: 1 },
     });
     const [opus, fallback] = manifest.profiles;
     expect(opus).toMatchObject({
@@ -257,19 +262,22 @@ describe('the web profiles', () => {
       requiredCapabilities: ['audio-opus', 'bms', 'event-bga'],
       conversion: {
         recipeId: 'web-opus-1',
-        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-png-1' },
+        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-1' },
       },
     });
     expect(fallback).toMatchObject({
       kind: 'optimized',
-      requiredCapabilities: ['bms', 'event-bga'],
-      conversion: { recipeId: 'web-png-1' },
+      requiredCapabilities: ['audio-ogg-vorbis', 'bms', 'event-bga'],
+      conversion: {
+        recipeId: 'bemuse-ogg-1',
+        parameters: { codec: 'libvorbis', quality: 3, imageRecipe: 'web-png-1' },
+      },
     });
 
-    // Each profile bundles the files it delivers: the converted ones in the Opus profile, the original sounds in the other.
+    // Each profile bundles the files it delivers: Opus and WebP in the browser profile, Vorbis and PNG in the other.
     const kick = tag('web-opus-1', files['song/kick.wav']);
     const snare = tag('web-opus-1', files['song/snare.wav']);
-    const png = tag('web-png-1', files['song/bg.bmp']);
+    const webp = tag('web-webp-1', files['song/bg.bmp']);
     const sliceOf = (profile: any, path: string) =>
       profile.assets.find((asset: any) => asset.sourcePath === path).bundleSlice;
     expect(sliceOf(opus, 'song/kick.wav')).toMatchObject({
@@ -278,17 +286,25 @@ describe('the web profiles', () => {
       mediaType: 'audio/ogg',
     });
     expect(sliceOf(opus, 'song/snare.wav')).toMatchObject({ sha256: sha256Hex(snare), mediaType: 'audio/ogg' });
-    expect(sliceOf(opus, 'song/bg.bmp')).toMatchObject({ sha256: sha256Hex(png), mediaType: 'image/png' });
+    expect(sliceOf(opus, 'song/bg.bmp')).toMatchObject({ sha256: sha256Hex(webp), mediaType: 'image/webp' });
     expect(sliceOf(opus, 'song/hat.ogg')).toMatchObject({ sha256: sha256Hex('OggS:hat'), mediaType: 'audio/ogg' });
     expect(sliceOf(opus, 'song/tick.wav')).toMatchObject({
       sha256: sha256Hex(files['song/tick.wav']),
       mediaType: 'audio/wav',
     });
     expect(sliceOf(fallback, 'song/kick.wav')).toMatchObject({
-      sha256: sha256Hex(files['song/kick.wav']),
-      mediaType: 'audio/wav',
+      sha256: sha256Hex(tag('bemuse-ogg-1', files['song/kick.wav'])),
+      mediaType: 'audio/ogg',
     });
-    expect(sliceOf(fallback, 'song/bg.bmp')).toMatchObject({ sha256: sha256Hex(png), mediaType: 'image/png' });
+    expect(sliceOf(fallback, 'song/tick.wav')).toMatchObject({
+      sha256: sha256Hex(tag('bemuse-ogg-1', files['song/tick.wav'])),
+      mediaType: 'audio/ogg',
+    });
+    expect(sliceOf(fallback, 'song/hat.ogg')).toMatchObject({ sha256: sha256Hex('OggS:hat'), mediaType: 'audio/ogg' });
+    expect(sliceOf(fallback, 'song/bg.bmp')).toMatchObject({
+      sha256: sha256Hex(tag('web-png-1', files['song/bg.bmp'])),
+      mediaType: 'image/png',
+    });
     expect(opus.bundles).toHaveLength(1);
     expect(fallback.bundles).toHaveLength(1);
     expect(opus.bundles[0].blob.sha256).not.toBe(fallback.bundles[0].blob.sha256);
@@ -321,11 +337,13 @@ describe('the web profiles', () => {
   test('falls back to the originals when they may be downloaded', async () => {
     const rights = { ...web, originalDownload: true };
     const { manifest } = await prepared('web-cat', rights, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'c') });
+    // The download profile stays beside the originals: it is the smaller download.
     expect(manifest.profiles.map((profile: any) => [profile.id, profile.kind])).toEqual([
       ['native-web-opus', 'optimized'],
+      ['native-web', 'optimized'],
       ['native-original', 'original'],
     ]);
-    expect(manifest.profiles[1].assets[0].blob.sha256).toBe(sha256Hex(wavText(202, 'c')));
+    expect(manifest.profiles[2].assets[0].blob.sha256).toBe(sha256Hex(wavText(202, 'c')));
   });
 
   test('packs the originals into a ZIP when they may be downloaded, and none when they may not', async () => {
@@ -358,12 +376,14 @@ describe('the web profiles', () => {
   test('keeps a file FFmpeg cannot read and the sounds of an EXWAV frequency, and converts nothing without the derivatives right', async () => {
     const broken = { 'song/a.bms': CHART, 'song/kick.wav': wavText(200, 'corrupt') };
     const kept = await prepared('web-dan', web, broken);
-    expect(kept.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 0, images: 0, kept: 1 } });
+    expect(kept.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 0, images: 0, kept: 2 } });
     expect(kept.manifest.profiles[0]).toMatchObject({ conversion: { recipeId: 'passthrough-1' } });
 
     const pitched = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#EXWAV01 f 22050 kick.wav\n#00111:01';
     const exwav = await prepared('web-fay', web, { 'song/a.bms': pitched, 'song/kick.wav': wavText(200, 'f') });
-    expect(exwav.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 0, kept: 1 } });
+    // Opus resamples, so the sound stays out of the browser profile; Vorbis keeps the rate the frequency is played against.
+    expect(exwav.summary).toMatchObject({ profiles: ['native-web'], converted: { sounds: 1, kept: 1 } });
+    expect(exwav.manifest.profiles[0]).toMatchObject({ conversion: { recipeId: 'bemuse-ogg-1' } });
 
     const before = registry.state.conversions.length;
     const plain = await prepared('web-eve', uses, { 'song/a.bms': CHART, 'song/kick.wav': wavText(200, 'e') });
@@ -407,7 +427,7 @@ describe('the web videos', () => {
     const { id, generation, manifest, summary } = await prepared('video-ann', web, files);
     expect(callsSince(before).sort()).toEqual(['mpg done', 'mpg running', 'wmv done', 'wmv running']);
     expect(summary).toMatchObject({
-      profiles: ['native-web'],
+      profiles: ['native-web-opus', 'native-web'],
       converted: {
         sounds: 0,
         images: 0,
@@ -417,9 +437,15 @@ describe('the web videos', () => {
         convertedBytes: tag(files['song/bga.mpg']).length * 2,
       },
     });
-    const [profile] = manifest.profiles;
+    const [profile, download] = manifest.profiles;
     expect(profile.conversion).toMatchObject({ recipeId: 'web-vp9-1', parameters: { codec: 'libvpx-vp9' } });
     expect(profile.requiredCapabilities).not.toContain('audio-opus');
+    // The download profile keeps the videos LR2 and beatoraja play.
+    expect(download.conversion).toMatchObject({ recipeId: 'passthrough-1' });
+    expect(blobOf(download, 'song/bga.mpg')).toMatchObject({
+      sha256: sha256Hex(files['song/bga.mpg']),
+      mediaType: 'video/mpeg',
+    });
     // The converted video keeps the path the chart names, with the type of what it now is.
     const mpg = tag(files['song/bga.mpg']);
     expect(blobOf(profile, 'song/bga.mpg')).toMatchObject({ sha256: sha256Hex(mpg), mediaType: 'video/webm' });
@@ -437,18 +463,88 @@ describe('the web videos', () => {
     expect(registry.state.videoCalls.length).toBe(again);
   });
 
-  test('delivers the converted videos in the Opus profile and in the one after it, and the originals as they are', async () => {
+  test('delivers the converted videos in the browser profile only, and the originals as they are', async () => {
     const rights = { ...web, originalDownload: true };
     const draft = { ...files, 'song/a.bms': chart.replace('hat.ogg', 'kick.wav'), 'song/kick.wav': wavText(202, 'v') };
     const { manifest } = await prepared('video-bob', rights, draft);
-    expect(manifest.profiles.map((profile: any) => profile.id)).toEqual(['native-web-opus', 'native-original']);
-    const [opus, original] = manifest.profiles;
+    expect(manifest.profiles.map((profile: any) => profile.id)).toEqual([
+      'native-web-opus',
+      'native-web',
+      'native-original',
+    ]);
+    const [opus, download, original] = manifest.profiles;
     expect(opus.conversion.parameters).toMatchObject({ codec: 'libopus', videoRecipe: 'web-vp9-1' });
     expect(blobOf(opus, 'song/bga.mpg')).toMatchObject({ mediaType: 'video/webm' });
+    expect(blobOf(download, 'song/bga.mpg')).toMatchObject({ mediaType: 'video/mpeg' });
+    expect(blobOf(download, 'song/kick.wav')).toMatchObject({ mediaType: 'audio/ogg' });
     expect(blobOf(original, 'song/bga.mpg')).toMatchObject({
       sha256: sha256Hex(files['song/bga.mpg']),
       mediaType: 'video/mpeg',
     });
+  });
+
+  test('converts the largest of the formats a video was uploaded in, under the path the chart names', async () => {
+    const draft = {
+      'song/a.bms': '#TITLE Song\n#ARTIST Ann\n#WAV01 hat.ogg\n#BMP01 bga.mpg\n#00111:01\n#00104:01',
+      'song/hat.ogg': 'OggS:hat',
+      'song/bga.mpg': 'mpeg 352x240 '.repeat(40),
+      'song/BGA.avi': 'avi 320x240 '.repeat(40),
+      'song/bga.wmv': 'wmv 640x480 '.repeat(40),
+    };
+    const probes = registry.state.videoProbes.length;
+    const calls = registry.state.videoCalls.length;
+    const { manifest, summary } = await prepared('video-eve', web, draft);
+    expect(registry.state.videoProbes.slice(probes).map((probe) => probe.inputExtension)).toEqual([
+      'mpg',
+      'avi',
+      'wmv',
+    ]);
+    // Only the WMV is converted: it has the largest frame.
+    expect(callsSince(calls)).toEqual(['wmv running', 'wmv done']);
+    expect(summary.converted).toMatchObject({ videos: 1, sourceBytes: draft['song/bga.wmv'].length });
+    const [browser, download] = manifest.profiles;
+    expect(blobOf(browser, 'song/bga.mpg')).toMatchObject({
+      sha256: sha256Hex(tag(draft['song/bga.wmv'])),
+      mediaType: 'video/webm',
+    });
+    // The download profile keeps the file the chart names, which LR2 plays.
+    expect(blobOf(download, 'song/bga.mpg')).toMatchObject({
+      sha256: sha256Hex(draft['song/bga.mpg']),
+      mediaType: 'video/mpeg',
+    });
+  });
+
+  test('converts an MP4 the chart resolves to when it is the largest, and keeps the named video on a tie', async () => {
+    const larger = {
+      'song/a.bms': '#TITLE Song\n#ARTIST Ann\n#WAV01 hat.ogg\n#BMP01 bga.mpg\n#00111:01\n#00104:01',
+      'song/hat.ogg': 'OggS:hat',
+      'song/bga.mpg': 'mpeg 352x240 '.repeat(40),
+      'song/bga.mp4': 'mp4 1280x720 '.repeat(40),
+    };
+    const before = registry.state.videoCalls.length;
+    const resolved = await prepared('video-gus', web, larger);
+    // The player plays the MP4 a chart naming the MPEG finds, so that is the path it is delivered under.
+    expect(callsSince(before)).toEqual(['mp4 running', 'mp4 done']);
+    expect(blobOf(resolved.manifest.profiles[0], 'song/bga.mp4')).toMatchObject({ mediaType: 'video/webm' });
+  });
+
+  test('keeps the named video on a tie, and an MP4 with no other format as it is', async () => {
+    const draft = {
+      'song/a.bms': '#TITLE Song\n#ARTIST Ann\n#WAV01 hat.ogg\n#BMP01 bga.mpg\n#BMP02 clip.mp4\n#00111:01\n#00104:0102',
+      'song/hat.ogg': 'OggS:hat',
+      'song/bga.mpg': 'mpeg 640x480 '.repeat(40),
+      'song/bga.avi': 'avi 480x640 '.repeat(40),
+      'song/clip.mp4': 'mp4 1920x1080 '.repeat(40),
+    };
+    const probes = registry.state.videoProbes.length;
+    const calls = registry.state.videoCalls.length;
+    const { manifest } = await prepared('video-fay', web, draft);
+    // A video uploaded in one format needs no measuring.
+    expect(registry.state.videoProbes.slice(probes).map((probe) => probe.inputExtension)).toEqual(['mpg', 'avi']);
+    expect(callsSince(calls)).toEqual(['mpg running', 'mpg done']);
+    const [browser] = manifest.profiles;
+    expect(blobOf(browser, 'song/bga.mpg')).toMatchObject({ sha256: sha256Hex(tag(draft['song/bga.mpg'])) });
+    expect(blobOf(browser, 'song/clip.mp4')).toMatchObject({ sha256: sha256Hex(draft['song/clip.mp4']) });
   });
 
   test('keeps a video FFmpeg cannot convert, and converts none without the derivatives right', async () => {
@@ -538,6 +634,29 @@ describe('the Bemuse export', () => {
     expect(
       (await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'bem-cid' }))).summary.bemuse.charts,
     ).toBe(2);
+  });
+
+  test('packs the Vorbis the download profile made, converting each sound once', async () => {
+    const before = registry.state.conversions.length;
+    const kick = wavText(200, 'b');
+    const { id, generation } = await scannedDraft('bem-eve', bemuse, { ...files, 'song/kick.wav': kick });
+    await declare('bem-eve', id, bemuse);
+    await prepare('bem-eve', id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'bem-eve' }));
+    const vorbis = registry.state.conversions.slice(before).filter((call) => call.recipeId === 'bemuse-ogg-1');
+    expect(vorbis).toHaveLength(1);
+    expect(summary.bemuse).toMatchObject({ charts: 2 });
+    const download = manifest.profiles.find((profile: any) => profile.id === 'native-web');
+    const slice = download.assets.find((asset: any) => asset.sourcePath === 'song/kick.wav').bundleSlice;
+    // The chunk holds the same Vorbis the download profile delivers.
+    const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'bem-eve' }));
+    const base = new URL(preview.bemuseSongURL).pathname.replace('bemuse-song.json', '');
+    const metadata = await json(await registry.request(`${base}assets/metadata.json`));
+    const chunk = await (await registry.request(`${base}assets/${metadata.refs[0].path}`)).text();
+    const converted = `bemuse-ogg-1:${sha256Hex(kick).slice(0, 8)}`;
+    expect(slice.sha256).toBe(sha256Hex(converted));
+    expect(chunk).toContain(converted);
   });
 
   test('leaves the export out when converting is not allowed', async () => {
