@@ -107,6 +107,53 @@ test.each(['bmp', 'jpg'])(
   },
 );
 
+/** A WebP header of the given first chunk, enough for the alpha check; the decoder is stubbed. */
+function webP(chunk: 'VP8 ' | 'VP8L' | 'VP8X', alpha: boolean): Uint8Array {
+  const bytes = new Uint8Array(30);
+  bytes.set([...'RIFF'].map((c) => c.charCodeAt(0)));
+  bytes.set(
+    [...'WEBP'].map((c) => c.charCodeAt(0)),
+    8,
+  );
+  bytes.set(
+    [...chunk].map((c) => c.charCodeAt(0)),
+    12,
+  );
+  if (chunk === 'VP8L') {
+    bytes[20] = 0x2f;
+    // alpha_is_used is bit 28 of the 32 bits after the signature.
+    if (alpha) bytes[24] = 0x10;
+  }
+  if (chunk === 'VP8X' && alpha) bytes[20] = 0x10;
+  return bytes;
+}
+
+test.each([
+  ['lossy', webP('VP8 ', false)],
+  ['lossless', webP('VP8L', false)],
+  ['extended', webP('VP8X', false)],
+])('keys an alpha-less %s WebP as the BMP it was converted from', async (_, bytes) => {
+  // The Registry delivers a converted BMP under its own path.
+  const texture = await loadTextureFromBytes('colors.bmp', bytes, {
+    keyOutBlack: true,
+    bmsColorKey: { a: 0, r: 127, g: 127, b: 127 },
+  });
+  expect([...uploaded[0]!.data]).toEqual([127, 127, 127, 0, 0, 0, 0, 255]);
+  texture!.destroy(true);
+});
+
+test.each([
+  ['lossless', webP('VP8L', true)],
+  ['extended', webP('VP8X', true)],
+])('matches the alpha of a %s WebP that declares it', async (_, bytes) => {
+  const texture = await loadTextureFromBytes('colors.webp', bytes, {
+    bmsColorKey: { a: 0, r: 127, g: 127, b: 127 },
+  });
+  // The decoded pixels are opaque, so a key of alpha zero matches none of them.
+  expect([...uploaded[0]!.data]).toEqual([...nativePixels.data]);
+  texture!.destroy(true);
+});
+
 test('keys TGA source alpha before conversion while keeping the adjacent alpha value', async () => {
   const bytes = new Uint8Array(26);
   bytes[2] = 2;
