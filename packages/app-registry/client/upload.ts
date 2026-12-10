@@ -6,7 +6,7 @@ import { problemText } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { messages } from './messages.ts';
-import { holdRegistrationWhileUploading, insertRegistrationForm, isRegistrationForm } from './registration.ts';
+import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
@@ -213,20 +213,16 @@ async function commitFiles(draftId: string): Promise<string | undefined> {
  * text the author is typing but has not sent.
  */
 function watchRegistration(busy: () => boolean, changed: () => void) {
-  let sent = false;
   let typing = false;
   document.addEventListener('input', (event) => {
     const form = (event.target as Element | null)?.closest('form');
     if (form instanceof HTMLFormElement && isRegistrationForm(form)) typing = true;
   });
   holdRegistrationWhileUploading(document, busy, (saved) => {
-    if (saved) {
-      sent = true;
-      typing = false;
-    }
+    if (saved) typing = false;
     changed();
   });
-  return { sent: () => sent, typing: () => typing };
+  return { typing: () => typing };
 }
 
 /** The package's files from a pick or a drop: a single ZIP is opened, other archives are refused. */
@@ -256,10 +252,8 @@ export function mountUpload(root: HTMLElement): void {
       })
     ).json()) as { id: string };
     draftId = draft.id;
-    // A reload now opens the draft, where the same files resume.
+    // A reload now opens the draft, where the same files resume and the registration asks for its details.
     history.replaceState(null, '', `/drafts/${draftId}`);
-    // The author can fill in the registration while the files go out.
-    void insertRegistrationForm(root.closest('section') ?? root, draftId, () => state.running);
   }
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
@@ -515,8 +509,8 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
       return;
     }
-    // A new draft already has this path after replaceState. Reload even when only the fragment changed.
-    history.replaceState(null, '', `/drafts/${draftId}${registration.sent() ? '' : '#settings'}`);
+    // A new draft already has this path after replaceState. The draft page opens the registration while it waits.
+    history.replaceState(null, '', `/drafts/${draftId}`);
     location.reload();
   }
 

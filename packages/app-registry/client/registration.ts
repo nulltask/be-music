@@ -1,9 +1,9 @@
 import { messages } from './messages.ts';
 
 /**
- * The registration form beside an upload. The author may send it while the files are still on their way, so the
- * upload carries the draft on to its scan, its preparation and its visibility, and the page can be closed once the
- * files are sent. A form sent while the upload runs goes out with `fetch`, since a page navigation would stop the
+ * The draft page's registration form, in a dialog beside the upload. The author may send it while the files are still
+ * on their way, so the upload carries the draft on to its scan, its preparation and its visibility, and the page can
+ * be closed once the files are sent. A form sent while the upload runs goes out with `fetch`, since a page navigation would stop the
  * upload, and the section the server answers with takes its place: the saved form, or the form with what to fix.
  */
 
@@ -22,25 +22,6 @@ export function isRegistrationForm(form: HTMLFormElement): boolean {
 export function settingsSectionOf(pageHTML: string): HTMLElement | null {
   const page = new DOMParser().parseFromString(pageHTML, 'text/html');
   return page.querySelector<HTMLElement>('section#settings');
-}
-
-/**
- * Puts the new draft's registration form below `after`, from the draft's page, for an upload started where the page
- * has none (the registrations, Compilation and track pages). Nothing happens when the form is already there or the
- * draft page cannot be read or the upload has already stopped. The author can fill in the form on the draft page.
- */
-export async function insertRegistrationForm(after: Element, draftId: string, uploading: () => boolean): Promise<void> {
-  if (document.querySelector('section#settings') !== null) return;
-  try {
-    const response = await fetch(`/drafts/${draftId}`, { credentials: 'same-origin' });
-    if (!response.ok) return;
-    const pageHTML = await response.text();
-    if (!uploading() || document.querySelector('section#settings') !== null) return;
-    const section = settingsSectionOf(pageHTML);
-    if (section !== null) after.after(section);
-  } catch {
-    // The draft page offers the same form.
-  }
 }
 
 /**

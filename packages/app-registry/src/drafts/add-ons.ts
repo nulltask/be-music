@@ -50,6 +50,24 @@ export const ADD_ON_MAY_PUBLISH = `(d.add_on_release_id is null or exists (
       and d.add_on_review_generation = d.generation and d.add_on_review = 'approved'))
 ))`;
 
+/** The track a Distribution publishes, or null for a registration not published yet. */
+export async function trackOfDistribution(c: AppContext, distributionId: string | null): Promise<string | null> {
+  if (distributionId === null) return null;
+  const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
+    .bind(distributionId)
+    .first<{ track_id: string }>();
+  return row?.track_id ?? null;
+}
+
+/** A track's add-on policy, or null when there is no such track. */
+export async function addOnPolicyOf(db: D1Database, trackId: string): Promise<AddOnPolicy | null> {
+  const row = await db
+    .prepare('select add_on_policy from tracks where id = ?')
+    .bind(trackId)
+    .first<{ add_on_policy: AddOnPolicy }>();
+  return row?.add_on_policy ?? null;
+}
+
 /** Changes intake for a track owned by the actor's Publisher. */
 export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
   const track = await c.env.DB.prepare('select publisher_id from tracks where id = ?')

@@ -6,6 +6,7 @@ import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import {
+  ADD_ON_POLICIES,
   distributions,
   drafts,
   jobs,
@@ -48,6 +49,8 @@ export const draftConfigSchema = v.strictObject({
   rights: v.optional(v.strictObject(rightsSchema.entries)),
   releaseVisibility: v.optional(v.picklist(RELEASE_VISIBILITIES)),
   publicCompilationAllowed: v.optional(v.boolean()),
+  /** Whether the track takes add-on charts from others, applied to the track when the draft is published. */
+  addOnPolicy: v.optional(v.picklist(ADD_ON_POLICIES)),
 });
 export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 

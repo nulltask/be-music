@@ -2,7 +2,7 @@ import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
-import type { DraftState } from '../db/schema.ts';
+import { ADD_ON_POLICIES, type AddOnPolicy, type DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
@@ -16,6 +16,7 @@ import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
+import { browseText } from './browse-text.ts';
 import { formatBytes } from './format.ts';
 import { grantControl } from './compilation-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
@@ -199,6 +200,10 @@ export interface DraftPageInput {
   form?: DraftFormState;
   /** The Scoreboard's origin with its trailing slash, to link each chart's page there. */
   scoreboardOrigin?: string;
+  /** The add-on policy of the track an update or a published registration is of. */
+  trackAddOnPolicy?: AddOnPolicy;
+  /** The Be-Music Play embed previewing the published Release, when Be-Music Play can open it. */
+  embedURL?: string;
 }
 
 /** The link to the terms an upload or a declaration is made under. */
@@ -565,124 +570,218 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
       ? form.values.publicCompilationAllowed === 'yes'
       : draft.config.publicCompilationAllowed === true;
   const visibility = form?.section === 'settings' ? form.values.releaseVisibility : draft.config.releaseVisibility;
-  return section(
-    'settings',
-    t.settings.heading,
+  const addOnPolicy =
+    (form?.section === 'settings' ? form.values.addOnPolicy : draft.config.addOnPolicy) ??
+    input.trackAddOnPolicy ??
+    'closed';
+  return settingsDialog(
+    t,
+    registrationNeeded(input),
     html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/settings`}>
-      ${form === undefined ? nothing : formErrorAlert(t, form.error)}
-      <input type="hidden" name="generation" value=${String(draft.generation)} />
-      <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
-      ${settingsFields(
-        t,
-        draft,
-        html`<fieldset class="grid gap-2">
-            <legend class="font-medium">${t.information}</legend>
-            <p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>
-            <div class="grid gap-2 sm:grid-cols-3">
-              ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
-            </div>
-          </fieldset>
-          <fieldset class="grid gap-2">
-            <legend class="font-medium">${t.rights}</legend>
-            <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
-            <p class="text-sm" data-declaration>
-              ${
-                declaration === null
-                  ? t.notDeclared
-                  : t.declared(
-                      t.roles[declaration.role],
-                      formatDate(declaration.declaredAt, locale),
-                      declaration.termsVersion,
-                    )
-              }
-            </p>
-            ${
-              input.addOn === undefined
-                ? html`<fieldset class="grid gap-1 text-sm">
-                    <legend class="font-medium">${t.role}</legend>
-                    ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
-                      (role) =>
-                        html`<label class="flex items-center gap-2">
-                          <input
-                            class="input"
-                            type="radio"
-                            name="role"
-                            value=${role}
-                            ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
-                            required
-                          />${t.roles[role]}
-                        </label>`,
-                    )}
-                  </fieldset>`
-                : html`<p class="text-sm">
-                    ${t.roles['addon-author']}${
-                      input.addOn.base === null
-                        ? nothing
-                        : html` · <a href=${`/tracks/${input.addOn.base.track_id}`}>${input.addOn.base.title}</a>`
-                    }
-                  </p>`
-            }
-            ${input.addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
-            <fieldset class="grid gap-1 text-sm">
-              ${RIGHTS_USES.filter((use) => input.addOn === undefined || use !== 'bemuseDistribution').map(
-                (use) =>
-                  html`<label class="flex items-center gap-2">
-                    <input
-                      class="input"
-                      type="checkbox"
-                      name="uses"
-                      value=${use}
-                      ?checked=${used(use)}
-                      aria-invalid=${invalid(use)}
-                    />${t.uses[use]}
-                  </label>`,
-              )}
+        ${form === undefined ? nothing : formErrorAlert(t, form.error)}
+        <input type="hidden" name="generation" value=${String(draft.generation)} />
+        <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
+        ${settingsFields(
+          t,
+          draft,
+          html`<fieldset class="grid gap-2">
+              <legend class="font-medium">${t.information}</legend>
+              <p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>
+              <div class="grid gap-2 sm:grid-cols-3">
+                ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
+              </div>
             </fieldset>
-          </fieldset>
-          <fieldset class="grid gap-2">
-            <legend class="font-medium">${t.publish.heading}</legend>
-            <label class="grid gap-1 text-sm">
-              ${t.publish.visibility}
-              <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
-                ${visibilityOptions(t, visibility ?? 'public')}
-              </select>
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input
-                class="input"
-                type="checkbox"
-                name="publicCompilationAllowed"
-                value="yes"
-                ?checked=${publicCompilationAllowed}
-              />
-              ${t.settings.compilationAllowed}
-            </label>
-          </fieldset>
-          ${
-            finalized
-              ? nothing
-              : html`${termsNote(t, t.termsSaveNote)}
-                  ${
-                    publishes || process
-                      ? html`<p class="text-muted-foreground text-sm">
-                          ${publishes ? t.settings.background : t.settings.backgroundEditor}
-                        </p>`
-                      : nothing
-                  }
-                  <div>
-                    <button
-                      class="btn"
-                      name="intent"
-                      value=${process ? 'process' : resubmit ? 'publish' : 'save'}
-                      type="submit"
-                    >
-                      ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
-                    </button>
-                  </div>`
-          }`,
-      )}
-    </form>`,
+            <fieldset class="grid gap-2">
+              <legend class="font-medium">${t.rights}</legend>
+              <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
+              <p class="text-sm" data-declaration>
+                ${
+                  declaration === null
+                    ? t.notDeclared
+                    : t.declared(
+                        t.roles[declaration.role],
+                        formatDate(declaration.declaredAt, locale),
+                        declaration.termsVersion,
+                      )
+                }
+              </p>
+              ${
+                input.addOn === undefined
+                  ? html`<fieldset class="grid gap-1 text-sm">
+                      <legend class="font-medium">${t.role}</legend>
+                      ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
+                        (role) =>
+                          html`<label class="flex items-center gap-2">
+                            <input
+                              class="input"
+                              type="radio"
+                              name="role"
+                              value=${role}
+                              ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
+                              required
+                            />${t.roles[role]}
+                          </label>`,
+                      )}
+                    </fieldset>`
+                  : html`<p class="text-sm">
+                      ${t.roles['addon-author']}${
+                        input.addOn.base === null
+                          ? nothing
+                          : html` · <a href=${`/tracks/${input.addOn.base.track_id}`}>${input.addOn.base.title}</a>`
+                      }
+                    </p>`
+              }
+              ${input.addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
+              <fieldset class="grid gap-1 text-sm">
+                ${RIGHTS_USES.filter((use) => input.addOn === undefined || use !== 'bemuseDistribution').map(
+                  (use) =>
+                    html`<label class="flex items-center gap-2">
+                      <input
+                        class="input"
+                        type="checkbox"
+                        name="uses"
+                        value=${use}
+                        ?checked=${used(use)}
+                        aria-invalid=${invalid(use)}
+                      />${t.uses[use]}
+                    </label>`,
+                )}
+              </fieldset>
+            </fieldset>
+            <fieldset class="grid gap-2">
+              <legend class="font-medium">${t.publish.heading}</legend>
+              <label class="grid gap-1 text-sm">
+                ${t.publish.visibility}
+                <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
+                  ${visibilityOptions(t, visibility ?? 'public')}
+                </select>
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  class="input"
+                  type="checkbox"
+                  name="publicCompilationAllowed"
+                  value="yes"
+                  ?checked=${publicCompilationAllowed}
+                />
+                ${t.settings.compilationAllowed}
+              </label>
+              ${input.addOn === undefined ? addOnPolicyField(locale, addOnPolicy) : nothing}
+            </fieldset>
+            ${
+              finalized
+                ? nothing
+                : html`${termsNote(t, t.termsSaveNote)}
+                    ${
+                      publishes || process
+                        ? html`<p class="text-muted-foreground text-sm">
+                            ${publishes ? t.settings.background : t.settings.backgroundEditor}
+                          </p>`
+                        : nothing
+                    }
+                    <div>
+                      <button
+                        class="btn"
+                        name="intent"
+                        value=${process ? 'process' : resubmit ? 'publish' : 'save'}
+                        type="submit"
+                      >
+                        ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
+                      </button>
+                    </div>`
+            }`,
+        )}
+      </form>
+      ${finalized ? publishedAddOnPolicyForm(t, locale, input) : nothing}`,
   );
+}
+
+/** The add-on policy the track takes once the registration is published. */
+function addOnPolicyField(locale: Locale, selected: string) {
+  const b = browseText(locale).addOns;
+  return html`<label class="grid gap-1 text-sm">
+    ${b.policy}
+    <select class="select" name="addOnPolicy">
+      ${ADD_ON_POLICIES.map(
+        (policy) => html`<option value=${policy} ?selected=${policy === selected}>${b.policies[policy]}</option>`,
+      )}
+    </select>
+  </label>`;
+}
+
+/** A published registration's form is locked; its track's add-on policy still changes here. */
+function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageInput) {
+  if (input.addOn !== undefined || input.trackAddOnPolicy === undefined || input.mayPublish !== true) return nothing;
+  return html`<form class="grid gap-3" method="post" action=${`/drafts/${input.draft.id}/add-on-policy`}>
+    ${addOnPolicyField(locale, input.trackAddOnPolicy)}
+    <div><button class="btn" type="submit">${t.save}</button></div>
+  </form>`;
+}
+
+const SETTINGS_DIALOG_ID = 'settings-dialog';
+
+/**
+ * Whether the next step waits for the registration: the scan runs or ended without it, a prepared draft waits for
+ * someone who may publish to send it, or the server refused it. The page then opens the registration on its own.
+ */
+export function registrationNeeded(input: DraftPageInput): boolean {
+  const { draft } = input;
+  if (input.form !== undefined || awaitsRegistration(draft)) return true;
+  if ((draft.state === 'SCANNED' || draft.state === 'READY') && !registrationDeclared(draft)) return true;
+  return (
+    draft.state === 'READY' &&
+    input.prepared !== null &&
+    input.release == null &&
+    input.autoPublication === undefined &&
+    input.mayPublish === true &&
+    (input.addOn === undefined || input.addOn.allowed)
+  );
+}
+
+/** Whether the registration declares the rights a preparation needs. */
+const registrationDeclared = (draft: DraftView) =>
+  draft.rights.declaration !== null &&
+  draft.rights.missingUses.length === 0 &&
+  draft.config.rights?.webPlayback === true;
+
+/** A button that opens the registration dialog. */
+function settingsOpener(t: PageText, label: string = t.settings.open) {
+  return html`<button
+    class="btn w-fit"
+    data-variant="outline"
+    data-size="sm"
+    type="button"
+    aria-haspopup="dialog"
+    command="show-modal"
+    commandfor=${SETTINGS_DIALOG_ID}
+    data-dialog-open=${SETTINGS_DIALOG_ID}
+  >
+    ${label}
+  </button>`;
+}
+
+/**
+ * The registration, out of the page until it is needed: a dialog that opens on its own when the next step waits for
+ * it (`data-open-on-load`), and from its button otherwise. The client replaces `section#settings` with the section the
+ * server answers a sent form with (client/registration.ts).
+ */
+function settingsDialog(t: PageText, open: boolean, body: TemplateResult) {
+  return html`<dialog
+    class="dialog"
+    id=${SETTINGS_DIALOG_ID}
+    aria-labelledby="settings-heading"
+    data-open-on-load=${open ? '' : nothing}
+  >
+    <div class="max-w-2xl overflow-y-auto">
+      <header><h2 id="settings-heading">${t.settings.heading}</h2></header>
+      <section class="grid gap-4" id="settings">${body}</section>
+      <footer>
+        <form method="dialog">
+          <button class="btn" data-variant="outline">${t.close}</button>
+        </form>
+      </footer>
+    </div>
+  </dialog>`;
 }
 
 function prepareStatus(t: PageText, input: DraftPageInput) {
@@ -716,12 +815,10 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
   // The progress section shows any running or failed job. This section holds the actions after a scan.
   if (draft.state !== 'SCANNED' && draft.state !== 'READY') return nothing;
-  const declared =
-    draft.rights.declaration !== null &&
-    draft.rights.missingUses.length === 0 &&
-    draft.config.rights?.webPlayback === true;
+  const declared = registrationDeclared(draft);
   const start = !declared
-    ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>`
+    ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
+        ${settingsOpener(t)}`
     : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
@@ -808,6 +905,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
           release.state === 'yanked'
             ? nothing
             : html`${release.held ? nothing : shareView(t, release.visibility, input.share)}
+                ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
                 <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
                 <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
                 ${
@@ -856,8 +954,9 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
     'publish',
     t.publish.heading,
     html`<p class="text-sm" role="status">
-      ${input.mayPublish === false ? t.settings.awaitingPublisher : t.settings.sendToPublish}
-    </p>`,
+        ${input.mayPublish === false ? t.settings.awaitingPublisher : t.settings.sendToPublish}
+      </p>
+      ${input.mayPublish === false ? nothing : settingsOpener(t)}`,
   );
 }
 
@@ -929,7 +1028,6 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
-  const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
   const crumbs: PageContent['crumbs'] = [
     { label: t.drafts, href: REGISTRATIONS_PATH },
     ...(draft.compilation === null
@@ -948,6 +1046,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
       </p>
+      ${settingsOpener(t)}
       ${
         draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
           ? nothing
@@ -970,9 +1069,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
       }
     </div>
     ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
-    ${early || input.form !== undefined ? registrationSettings(t, locale, input) : nothing} ${prepareSection(t, input)}
-    ${publishSection(t, locale, input)}
-    ${!early && input.form === undefined ? registrationSettings(t, locale, input) : nothing}
+    ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
     ${deleteSection(t, draft)}`;
   return { crumbs, body };

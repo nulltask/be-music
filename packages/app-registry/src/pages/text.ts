@@ -75,8 +75,9 @@ const TEXT = {
     information: 'Track information',
     settings: {
       heading: 'Registration details',
+      open: 'Edit registration details',
       trackLead: 'Leave fields blank to fill them from the charts.',
-      compilationAllowed: 'Allow this release in public Compilations',
+      compilationAllowed: 'Allow this release in Packages',
       addOnAwaiting: 'Waiting for the main package’s publisher to approve this add-on.',
       addOnRejected: 'The main package’s publisher declined this add-on.',
       addOnUses:
@@ -136,6 +137,7 @@ const TEXT = {
     },
     publish: {
       heading: 'Publish',
+      previewTitle: 'Preview of the published release in Be-Music Play',
       visibility: 'Visibility',
       visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
         'public' | 'unlisted' | 'private',
@@ -315,8 +317,9 @@ const TEXT = {
     information: '楽曲情報',
     settings: {
       heading: '登録内容',
+      open: '登録内容を編集',
       trackLead: '空欄にした項目は譜面の情報から補います。',
-      compilationAllowed: '公開 Compilation への収録を許可する',
+      compilationAllowed: 'Package への収録を許可する',
       addOnAwaiting: '本体の公開元による差分譜面の承認を待っています。',
       addOnRejected: '本体の公開元が差分譜面の登録を見送りました。',
       addOnUses:
@@ -374,6 +377,7 @@ const TEXT = {
     },
     publish: {
       heading: '公開',
+      previewTitle: '公開した release の Be-Music Play でのプレビュー',
       visibility: '公開範囲',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
       published: (revision: number, visibility: string) => `revision ${revision} として公開しました（${visibility}）。`,
