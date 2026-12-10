@@ -78,7 +78,7 @@ export const MAX_CHAINED_JOBS = 4;
 
 /**
  * Runs one queued job as a Workflow step: the job's outcome, and the jobs it queued, which it does not start itself
- * so the instance can run them next.
+ * so the instance can run them next. A job whose attempt failed and has attempts left is the first of them.
  */
 export async function runJobStep(
   env: Env,
@@ -92,5 +92,9 @@ export async function runJobStep(
       queued.push(id);
     },
   };
-  return { outcome: String(await runQueuedJob(runner, jobId)), queued };
+  const outcome = String(await runQueuedJob(runner, jobId));
+  // An attempt that failed left the job queued: the instance runs it again as its next step, ahead of anything it
+  // queued, so the job does not wait for the Cron sweep to find it.
+  if (outcome === 'retry') queued.unshift(jobId);
+  return { outcome, queued };
 }

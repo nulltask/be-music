@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { isConversionRefusal, readTarArchive, runConversionBatch, tarArchive, type ContainerExec } from './batch.ts';
+import {
+  isConversionRefusal,
+  readTarArchive,
+  runConversionBatch,
+  tarArchive,
+  type ContainerExec,
+  CONVERSION_TIMEOUT_MS,
+} from './batch.ts';
 import { BEMUSE_OGG_RECIPE, WEB_OPUS_RECIPE } from './recipes.ts';
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
@@ -91,6 +98,21 @@ describe('runConversionBatch', () => {
     expect(ffmpeg).toContain('/tmp/c/in0.wav');
     expect(ffmpeg).toContain('/tmp/c/in1.flac');
     expect(container.files.size).toBe(0);
+  });
+
+  test('gives one FFmpeg run the time its files would have had one by one', async () => {
+    const container = fakeContainer();
+    const timeouts: (number | undefined)[] = [];
+    const exec: ContainerExec = (command, options) => {
+      if (command[0] === 'ffmpeg') timeouts.push(options?.timeoutMs);
+      return container.exec(command, options);
+    };
+    await runConversionBatch(exec, '/tmp/c', [
+      { inputExtension: 'bmp', bytes: bytesOf('a'), recipeIds: both },
+      { inputExtension: 'bmp', bytes: bytesOf('b'), recipeIds: both },
+      { inputExtension: 'bmp', bytes: bytesOf('c'), recipeIds: [BEMUSE_OGG_RECIPE.recipeId] },
+    ]);
+    expect(timeouts).toEqual([CONVERSION_TIMEOUT_MS * 3]);
   });
 
   test('reports the one source FFmpeg refuses and still converts the others', async () => {
