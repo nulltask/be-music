@@ -6,6 +6,7 @@ import {
   inputExtensionOf,
   WEB_OPUS_RECIPE,
   WEB_PNG_RECIPE,
+  WEB_WEBP_RECIPE,
   WEB_VP9_RECIPE,
 } from './recipes.ts';
 
@@ -105,7 +106,36 @@ describe('conversionArgs', () => {
     expect(WEB_OPUS_RECIPE).toMatchObject({ outputExtension: 'opus', mediaType: 'audio/ogg' });
   });
 
-  test('converts the first image of a web image to one PNG, without scaling it', () => {
+  test('converts the first image of a web image to one lossless WebP, without scaling it', () => {
+    const args = conversionArgs(WEB_WEBP_RECIPE, '/tmp/a/in.bmp', '/tmp/a/out.webp');
+    expect(args.slice(8)).toEqual([
+      '-i',
+      '/tmp/a/in.bmp',
+      '-map',
+      '0:v:0',
+      '-map_metadata',
+      '-1',
+      '-frames:v',
+      '1',
+      '-c:v',
+      'libwebp',
+      '-lossless',
+      '1',
+      '-compression_level',
+      '6',
+      '-quality',
+      '100',
+      '-f',
+      'webp',
+      '-y',
+      '/tmp/a/out.webp',
+    ]);
+    expect(args.some((arg) => /^-(vf|s|pix_fmt|filter)/.test(arg))).toBe(false);
+    expect(CONVERSION_RECIPES['web-webp-1']).toBe(WEB_WEBP_RECIPE);
+    expect(WEB_WEBP_RECIPE).toMatchObject({ outputExtension: 'webp', mediaType: 'image/webp' });
+  });
+
+  test('converts the first image of a download image to one PNG, without scaling it', () => {
     const args = conversionArgs(WEB_PNG_RECIPE, '/tmp/a/in.bmp', '/tmp/a/out.png');
     expect(args.slice(8)).toEqual([
       '-i',

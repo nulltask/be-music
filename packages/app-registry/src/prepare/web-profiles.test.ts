@@ -1,39 +1,52 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { WEB_OPUS_RECIPE, WEB_PNG_RECIPE, WEB_VP9_RECIPE } from '../convert/recipes.ts';
+import {
+  BEMUSE_OGG_RECIPE,
+  WEB_OPUS_RECIPE,
+  WEB_PNG_RECIPE,
+  WEB_VP9_RECIPE,
+  WEB_WEBP_RECIPE,
+} from '../convert/recipes.ts';
 import { bmpText, wavText } from '../test-support/support.ts';
 import { PASSTHROUGH_RECIPE } from './manifest.ts';
-import { planWebProfiles, webRecipeFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
+import { planWebProfiles, webRecipesFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
 
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 const sha = (n: number) => n.toString(16).padStart(64, '0');
 const file = (n: number, mediaType: string) => ({ sha256: sha(n), size: n, mediaType });
 
-describe('webRecipeFor', () => {
-  test('converts a lossless sound that is long enough to Opus', () => {
-    expect(webRecipeFor('song/Kick.WAV', bytesOf(wavText(WEB_SOUND_MIN_MS)))).toBe(WEB_OPUS_RECIPE);
-    expect(webRecipeFor('song/kick.wav', bytesOf(wavText(WEB_SOUND_MIN_MS - 1)))).toBeUndefined();
+describe('webRecipesFor', () => {
+  test('converts a lossless sound to Vorbis, and to Opus when it is long enough', () => {
+    expect(webRecipesFor('song/Kick.WAV', bytesOf(wavText(WEB_SOUND_MIN_MS)))).toEqual([
+      WEB_OPUS_RECIPE,
+      BEMUSE_OGG_RECIPE,
+    ]);
+    expect(webRecipesFor('song/kick.wav', bytesOf(wavText(WEB_SOUND_MIN_MS - 1)))).toEqual([BEMUSE_OGG_RECIPE]);
   });
 
   test('leaves a sound that is already lossy, or whose header it cannot read', () => {
-    expect(webRecipeFor('song/kick.ogg', bytesOf(wavText(200)))).toBeUndefined();
-    expect(webRecipeFor('song/kick.mp3', bytesOf(wavText(200)))).toBeUndefined();
-    expect(webRecipeFor('song/kick.wav', bytesOf('RIFFkick'))).toBeUndefined();
+    expect(webRecipesFor('song/kick.ogg', bytesOf(wavText(200)))).toEqual([]);
+    expect(webRecipesFor('song/kick.mp3', bytesOf(wavText(200)))).toEqual([]);
+    expect(webRecipesFor('song/kick.wav', bytesOf('RIFFkick'))).toEqual([]);
   });
 
-  test('converts a BMP without alpha to PNG, and leaves the other images', () => {
-    expect(webRecipeFor('song/bg.bmp', bytesOf(bmpText(24)))).toBe(WEB_PNG_RECIPE);
-    expect(webRecipeFor('song/bg.bmp', bytesOf(bmpText(8)))).toBe(WEB_PNG_RECIPE);
-    expect(webRecipeFor('song/bg.bmp', bytesOf(bmpText(32)))).toBeUndefined();
-    expect(webRecipeFor('song/bg.bmp', bytesOf(bmpText(16)))).toBeUndefined();
-    expect(webRecipeFor('song/bg.png', bytesOf(bmpText(24)))).toBeUndefined();
-    expect(webRecipeFor('song/bg.jpg', bytesOf(bmpText(24)))).toBeUndefined();
+  test('converts a BMP without alpha to WebP and to PNG, and leaves the other images', () => {
+    expect(webRecipesFor('song/bg.bmp', bytesOf(bmpText(24)))).toEqual([WEB_WEBP_RECIPE, WEB_PNG_RECIPE]);
+    expect(webRecipesFor('song/bg.bmp', bytesOf(bmpText(8)))).toEqual([WEB_WEBP_RECIPE, WEB_PNG_RECIPE]);
+    expect(webRecipesFor('song/bg.bmp', bytesOf(bmpText(32)))).toEqual([]);
+    expect(webRecipesFor('song/bg.bmp', bytesOf(bmpText(16)))).toEqual([]);
+    expect(webRecipesFor('song/bg.png', bytesOf(bmpText(24)))).toEqual([]);
+    expect(webRecipesFor('song/bg.jpg', bytesOf(bmpText(24)))).toEqual([]);
   });
 });
 
 describe('planWebProfiles', () => {
   const sounds = new Map([[sha(1), file(11, 'audio/ogg')]]);
-  const images = new Map([[sha(2), file(12, 'image/png')]]);
+  const images = new Map([[sha(2), file(12, 'image/webp')]]);
+  const vorbisSounds = new Map([[sha(1), file(21, 'audio/ogg')]]);
+  const pngImages = new Map([[sha(2), file(22, 'image/png')]]);
+  const videos = new Map([[sha(3), file(13, 'video/webm')]]);
   const none = new Map<string, never>();
+  const all = { sounds, images, vorbisSounds, pngImages };
 
   test('keeps the one profile of a draft nothing was converted for', () => {
     expect(planWebProfiles({ originalDownload: false }, undefined)).toMatchObject([
@@ -44,68 +57,60 @@ describe('planWebProfiles', () => {
     ]);
   });
 
-  test('puts the Opus profile first and a profile without loss after it', () => {
-    const plans = planWebProfiles({ originalDownload: false }, { sounds, images });
-    expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
+  test('puts the browser profile first, then the download profile, then the originals', () => {
+    const plans = planWebProfiles({ originalDownload: true }, all, videos);
+    expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web', 'native-original']);
     expect(plans[0]).toMatchObject({
       kind: 'optimized',
       capabilities: ['audio-opus'],
       conversion: {
         recipeId: 'web-opus-1',
         toolchain: WEB_OPUS_RECIPE.toolchain,
-        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-png-1' },
+        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-1', videoRecipe: 'web-vp9-1' },
       },
     });
-    expect([...plans[0]!.converted!.keys()]).toEqual([sha(1), sha(2)]);
-    // The fallback keeps the original sounds, and the PNG images, which lose nothing.
-    expect(plans[1]).toMatchObject({ kind: 'optimized', conversion: { recipeId: 'web-png-1' } });
-    expect(plans[1]!.capabilities).toBeUndefined();
-    expect([...plans[1]!.converted!.keys()]).toEqual([sha(2)]);
+    expect(plans[0]!.converted).toEqual(new Map([...sounds, ...images, ...videos]));
+    // The download profile reads in LR2 and beatoraja: Vorbis, PNG, and the videos as they were uploaded.
+    expect(plans[1]).toMatchObject({
+      kind: 'optimized',
+      capabilities: ['audio-ogg-vorbis'],
+      conversion: {
+        recipeId: 'bemuse-ogg-1',
+        toolchain: BEMUSE_OGG_RECIPE.toolchain,
+        parameters: { codec: 'libvorbis', quality: 3, imageRecipe: 'web-png-1' },
+      },
+    });
+    expect(plans[1]!.converted).toEqual(new Map([...vorbisSounds, ...pngImages]));
   });
 
-  test('falls back to the originals when they may be downloaded', () => {
-    const plans = planWebProfiles({ originalDownload: true }, { sounds, images: none });
-    expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-original']);
-    expect(plans[0]!.conversion!.parameters).toEqual({ codec: 'libopus', bitrate: 128000 });
-  });
-
-  test('offers the PNG images beside the originals when no sound was converted', () => {
-    const plans = planWebProfiles({ originalDownload: true }, { sounds: none, images });
-    expect(plans.map((plan) => plan.id)).toEqual(['native-web', 'native-original']);
+  test('names the recipe of what was converted, with no capability where no sound was', () => {
+    const plans = planWebProfiles({ originalDownload: true }, { images, pngImages });
+    expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web', 'native-original']);
+    expect(plans[0]!.capabilities).toBeUndefined();
     expect(plans[0]!.conversion).toEqual({
+      recipeId: 'web-webp-1',
+      toolchain: WEB_WEBP_RECIPE.toolchain,
+      parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 100 },
+    });
+    expect(plans[1]!.capabilities).toBeUndefined();
+    expect(plans[1]!.conversion).toEqual({
       recipeId: 'web-png-1',
       toolchain: WEB_PNG_RECIPE.toolchain,
       parameters: { codec: 'png', prediction: 'mixed' },
     });
-    const passthrough = planWebProfiles({ originalDownload: false }, { sounds, images: none });
-    expect(passthrough[1]).toMatchObject({ id: 'native-web', conversion: PASSTHROUGH_RECIPE });
   });
 
-  test('delivers the converted videos wherever a converted file is, with no capability of their own', () => {
-    const videos = new Map([[sha(3), file(13, 'video/webm')]]);
-    const all = planWebProfiles({ originalDownload: false }, { sounds, images }, videos);
-    expect(all.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
-    expect(all[0]!.capabilities).toEqual(['audio-opus']);
-    expect(all[0]!.conversion!.parameters).toMatchObject({ imageRecipe: 'web-png-1', videoRecipe: 'web-vp9-1' });
-    expect([...all[0]!.converted!.keys()]).toEqual([sha(1), sha(2), sha(3)]);
-    expect(all[1]!.conversion).toMatchObject({ recipeId: 'web-png-1', parameters: { videoRecipe: 'web-vp9-1' } });
-    expect([...all[1]!.converted!.keys()]).toEqual([sha(2), sha(3)]);
-
-    // Only videos converted: one profile names the video recipe, and the originals follow where they may be downloaded.
-    const only = planWebProfiles({ originalDownload: true }, undefined, videos);
-    expect(only.map((plan) => plan.id)).toEqual(['native-web', 'native-original']);
-    expect(only[0]!.conversion).toEqual({
+  test('passes the originals through in the download profile when only videos were converted', () => {
+    const shared = planWebProfiles({ originalDownload: false }, undefined, videos);
+    expect(shared.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
+    expect(shared[0]!.conversion).toEqual({
       recipeId: 'web-vp9-1',
       toolchain: WEB_VP9_RECIPE.toolchain,
       parameters: { codec: 'libvpx-vp9', crf: 32, speed: 5 },
     });
-    expect(only[0]!.capabilities).toBeUndefined();
-    const withSounds = planWebProfiles({ originalDownload: true }, { sounds, images: none }, videos);
-    expect(withSounds.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-original']);
-    expect(withSounds[0]!.conversion!.parameters).toEqual({
-      codec: 'libopus',
-      bitrate: 128000,
-      videoRecipe: 'web-vp9-1',
-    });
+    expect(shared[1]).toMatchObject({ conversion: PASSTHROUGH_RECIPE, converted: new Map() });
+    // Where the originals may be downloaded, they are what a download of the uploaded files is.
+    const downloadable = planWebProfiles({ originalDownload: true }, undefined, videos);
+    expect(downloadable.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-original']);
   });
 });
