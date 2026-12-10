@@ -1,3 +1,4 @@
+import { namespaceRelays, relayedStore } from '../storage/relay.ts';
 import {
   computeManifestDigest,
   isHTTPSOrigin,
@@ -125,7 +126,8 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
 
 /**
  * Checks that every object the Release names is in the artifacts bucket, with the size the manifest says:
- * `R2_CONCURRENCY` at a time, as a Release of a thousand files names a thousand blobs.
+ * `R2_CONCURRENCY` at a time, or in batches over the relays (`src/storage/relay.ts`), as a Release of a thousand
+ * files names a thousand blobs.
  */
 async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
@@ -136,10 +138,14 @@ async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0,
     ...song.map((key) => ({ key })),
   ];
   let missing: { key: string } | undefined;
-  await runWithConcurrency(checks, R2_CONCURRENCY, async (check) => {
+  // Over the relays where they are bound, each of which asks R2 with connections of its own.
+  const relay = c.env.BLOB_RELAY === undefined ? undefined : relayedStore(namespaceRelays(c.env.BLOB_RELAY));
+  const sizeOf = async (key: string) =>
+    relay === undefined ? ((await bucket.head(key))?.size ?? null) : relay.size(key);
+  await runWithConcurrency(checks, relay === undefined ? R2_CONCURRENCY : checks.length, async (check) => {
     if (missing !== undefined) return;
-    const head = await bucket.head(check.key);
-    if (head === null || ('size' in check && head.size !== check.size)) missing ??= check;
+    const size = await sizeOf(check.key);
+    if (size === null || ('size' in check && size !== check.size)) missing ??= check;
   });
   if (missing === undefined) return;
   throw new Problem(

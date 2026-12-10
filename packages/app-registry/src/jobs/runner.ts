@@ -1,3 +1,4 @@
+import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
 import type { Env } from '../env.ts';
@@ -47,6 +48,8 @@ export interface JobRunner {
   converter?: Converter;
   /** The video Container, where one is bound; without it videos are delivered as they are. */
   videoConverter?: VideoConverter;
+  /** The relays of R2 calls, where they are bound: a job then spreads its small reads and writes over them. */
+  relay?: RelayedStore;
   /**
    * Starts a job this run queued (the preparation after a scan) without waiting for the sweep. Without it the sweep
    * starts the job within its interval.
