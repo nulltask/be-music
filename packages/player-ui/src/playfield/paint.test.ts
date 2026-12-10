@@ -397,11 +397,20 @@ describe('playfield painters', () => {
     expect(line.calls).toEqual(['fillRect 0,90,50,2 #ffa8b3 1']);
   });
 
-  it('keeps a still image that fits the 256 canvas at its size, top-centered, and stretches anything larger', () => {
+  it('keeps a still image that fits the 256 canvas at its size, top-centered, and stretches a larger one', () => {
     const rect = { x: 100, y: 10, w: 128, h: 128 };
     expect(placeBGAImage(128, 64, false, rect)).toEqual({ x: 132, y: 10, w: 64, h: 32 });
     expect(placeBGAImage(512, 512, false, rect)).toEqual(rect);
-    expect(placeBGAImage(128, 64, true, rect)).toEqual(rect);
+    expect(placeBGAImage(1280, 256, false, rect)).toEqual(rect);
+  });
+
+  it('fits a video into the rect at its own aspect, centered', () => {
+    const rect = { x: 100, y: 10, w: 128, h: 128 };
+    expect(placeBGAImage(128, 64, true, rect)).toEqual({ x: 100, y: 42, w: 128, h: 64 });
+    expect(placeBGAImage(1280, 720, true, rect)).toEqual({ x: 100, y: 38, w: 128, h: 72 });
+    expect(placeBGAImage(480, 640, true, rect)).toEqual({ x: 116, y: 10, w: 96, h: 128 });
+    expect(placeBGAImage(256, 256, true, rect)).toEqual(rect);
+    expect(placeBGAImage(0, 0, true, rect)).toEqual(rect);
   });
 
   it('shows the POOR image in place of the base and layer, over black', () => {
