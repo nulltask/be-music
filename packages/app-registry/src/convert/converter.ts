@@ -61,10 +61,21 @@ export function containerConverter(namespace: ConverterNamespace): Converter {
  */
 export function batchingConverter(
   instances: readonly BatchConverter[],
-  limits: { sources?: number; bytes?: number } = {},
+  limits: {
+    sources?: number;
+    bytes?: number;
+    /** The clock and the wait of an instance that rests, for a test to replace. */
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
 ): Converter {
   const maxSources = limits.sources ?? BATCH_SOURCES;
   const maxBytes = limits.bytes ?? BATCH_BYTES;
+  const now = limits.now ?? Date.now;
+  const sleep = limits.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const rests = instances.map(() => 0);
+  /** When an instance was first found to have no Container, since a batch last ended. */
+  let unavailableSince: number | undefined;
   interface Call {
     recipeId: string;
     inputExtension: string;
@@ -79,6 +90,8 @@ export function batchingConverter(
   const run = async (slot: number, batch: { source: ConversionSource & { recipeIds: string[] }; calls: Call[] }[]) => {
     try {
       const outcomes = await instances[slot]!.convertBatch(batch.map((entry) => entry.source));
+      rests[slot] = 0;
+      unavailableSince = undefined;
       for (const [index, entry] of batch.entries()) {
         for (const [recipe, call] of entry.calls.entries()) {
           const outcome = outcomes[index]?.[recipe];
@@ -87,7 +100,18 @@ export function batchingConverter(
         }
       }
     } catch (error) {
-      for (const entry of batch) for (const call of entry.calls) call.reject(error);
+      const calls = batch.flatMap((entry) => entry.calls);
+      unavailableSince ??= isConverterUnavailable(error) ? now() : undefined;
+      if (!isConverterUnavailable(error) || now() - unavailableSince! >= CONVERTER_WAIT_MS) {
+        for (const call of calls) call.reject(error);
+        return;
+      }
+      // The platform had no Container for this instance (the minutes after a deployment, or every one in use): the
+      // batch goes to the instances that have one, and this one rests, longer each time, before it is asked again.
+      waiting = [...calls, ...waiting];
+      rests[slot] = Math.min(Math.max(rests[slot]! * 2, CONVERTER_REST_MS), CONVERTER_REST_MAX_MS);
+      pump();
+      await sleep(rests[slot]!);
     } finally {
       busy[slot] = false;
       pump();
@@ -141,6 +165,18 @@ export function batchingConverter(
       });
     },
   };
+}
+
+/** How long an instance that had no Container rests before it is asked again, at first and at most. */
+export const CONVERTER_REST_MS = 2000;
+export const CONVERTER_REST_MAX_MS = 30_000;
+
+/** How long the batches wait for a Container while no batch ends, before the conversion fails. */
+export const CONVERTER_WAIT_MS = 3 * 60 * 1000;
+
+/** Whether a conversion failed because the platform had no Container to give the instance, and says to try again. */
+export function isConverterUnavailable(error: unknown): boolean {
+  return error instanceof Error && /no container instance/i.test(error.message);
 }
 
 /**
