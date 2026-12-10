@@ -8,10 +8,10 @@ import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
+import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
-import { generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
+import { checkDraftCompilation, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -79,7 +79,7 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
  * path, or else of the one with the same bytes, so courses and scores keep pointing at it (section 4.2).
  */
 async function carriedChartIds(
-  c: AppContext,
+  c: RegistryData,
   distributionId: string,
   charts: BMSPackageManifestV0['charts'],
 ): Promise<Map<string, string>> {
@@ -109,7 +109,7 @@ async function carriedChartIds(
 }
 
 /** The prepared manifest of a READY draft at `generation`, and the preparation that wrote it. */
-async function preparedRelease(c: AppContext, draftId: string, generation: number) {
+async function preparedRelease(c: RegistryData, draftId: string, generation: number) {
   const job = await latestPrepareJob(c, draftId, generation);
   const object = job?.reportKey == null ? null : await c.env.ARTIFACTS?.get(job.reportKey);
   if (job === undefined || object === null || object === undefined) {
@@ -119,7 +119,7 @@ async function preparedRelease(c: AppContext, draftId: string, generation: numbe
 }
 
 /** Checks that every object the Release names is in the artifacts bucket, with the size the manifest says. */
-async function requireArtifacts(c: AppContext, manifest: BMSPackageManifestV0, bemusePrefix: string | null) {
+async function requireArtifacts(c: RegistryData, manifest: BMSPackageManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
   const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
   for (const [sha256, size] of sizes) {
@@ -146,11 +146,25 @@ export async function publishDraft(
   generation: number,
   visibility: ReleaseVisibility,
 ): Promise<ReleaseView> {
+  return releaseView(c, await commitRelease(c, actor, draftId, generation, visibility));
+}
+
+export async function commitRelease(
+  c: RegistryData,
+  actor: Actor,
+  draftId: string,
+  generation: number,
+  visibility: ReleaseVisibility,
+  automatic = false,
+): Promise<ReleaseRow> {
   if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
   const { draft, publisher } = await loadDraftFor(c, actor, draftId, 'publish');
   if (draft.generation !== generation) throw generationMismatch();
   if (draft.state !== 'READY') {
     throw new Problem(409, 'invalid-state', `Only a prepared draft can be published, not ${draft.state}.`);
+  }
+  if (automatic && draft.compilationId !== null) {
+    await checkDraftCompilation(c, draft.publisherId, draft.compilationId, visibility);
   }
   const { job, prepared } = await preparedRelease(c, draftId, generation);
   const declaration = await latestRightsDeclaration(c, draftId);
@@ -204,7 +218,24 @@ export async function publishDraft(
   });
 
   const DB = c.env.DB;
-  const draftReady = `exists (select 1 from drafts where id = ?1 and generation = ?2 and state = 'READY')`;
+  // Repeat the automatic publication guards at the write, since roles and the Compilation can change
+  // while R2 artifacts are being checked.
+  const autoGuard = automatic
+    ? `and exists (select 1 from publishers p where p.id = d.publisher_id and p.status = 'active'
+        and (exists (select 1 from artists a where a.publisher_id = p.id
+                     and a.account_sub = json_extract(d.config_json, '$.publication.accountSub'))
+          or exists (select 1 from team_members m where m.team_id = p.id and m.role in ('owner', 'admin')
+                     and m.account_sub = json_extract(d.config_json, '$.publication.accountSub'))))
+      and (d.compilation_id is null or exists (
+        select 1 from compilations c join compilation_drafts cd on cd.compilation_id = c.id
+        where c.id = d.compilation_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
+          and (json_extract(d.config_json, '$.releaseVisibility') = 'public'
+            or (json_extract(d.config_json, '$.releaseVisibility') = 'unlisted'
+              and json_extract(cd.metadata_json, '$.visibility') = 'unlisted'))
+          and (select count(*) from compilation_draft_entries e where e.compilation_id = c.id) < ${MAX_COMPILATION_ENTRIES}))`
+    : '';
+  const draftReady = `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
+    and d.state = 'READY' ${autoGuard})`;
   const released = `exists (select 1 from releases where id = ?1)`;
   const chartRows = manifest.charts.map((chart) => ({
     chartId: chart.chartId,
@@ -312,7 +343,7 @@ export async function publishDraft(
   await DB.batch(statements);
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (row === undefined) throw generationMismatch();
-  return releaseView(c, row);
+  return row;
 }
 
 /**
@@ -321,7 +352,7 @@ export async function publishDraft(
  * down and has room, and its draft may list the Release as the edit page would: a private Release, or an unlisted one
  * in a public Compilation, stays out. The Compilation's draft generation advances only when the entry was added.
  */
-function joinCompilationStatements(c: AppContext, actor: Actor, draftId: string, releaseId: string) {
+function joinCompilationStatements(c: RegistryData, actor: Actor, draftId: string, releaseId: string) {
   const DB = c.env.DB;
   const now = c.get('deps').now();
   const allowed = entryAllowed({
@@ -353,7 +384,7 @@ function joinCompilationStatements(c: AppContext, actor: Actor, draftId: string,
 }
 
 /** An outbox event, written only if the Release exists (the guard of the batch it runs in). */
-function outboxStatement(c: AppContext, releaseId: string, eventType: string, payload: Record<string, unknown>) {
+function outboxStatement(c: RegistryData, releaseId: string, eventType: string, payload: Record<string, unknown>) {
   const now = c.get('deps').now();
   return c.env.DB.prepare(
     `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)

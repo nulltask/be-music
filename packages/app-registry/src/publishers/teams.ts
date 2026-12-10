@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
+import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { artists, teamMembers, teams, publishers, type TeamRole } from '../db/schema.ts';
 import { displayNameSchema } from '../http/body.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
@@ -108,7 +108,7 @@ export async function searchTeams(c: AppContext, query: SearchQuery, limit: numb
 }
 
 /** The Account's current role in the Team, read on every call so leaving or demotion takes effect at once. */
-export async function membershipRole(c: AppContext, teamId: string, sub: string) {
+export async function membershipRole(c: RegistryData, teamId: string, sub: string) {
   const [row] = await c
     .get('db')
     .select({ role: teamMembers.role })

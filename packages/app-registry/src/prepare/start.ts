@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
 import { auditIfChangedStatement } from '../audit.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
+import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { jobs } from '../db/schema.ts';
 import { generationMismatch, loadDraftFor, type DraftConfig } from '../drafts/drafts.ts';
 import { jobView, type JobView } from '../drafts/inventory.ts';
@@ -95,7 +95,7 @@ export async function loadPrepared(
 }
 
 /** The draft's latest succeeded preparation at `generation`, if any. */
-export async function latestPrepareJob(c: AppContext, draftId: string, generation: number) {
+export async function latestPrepareJob(c: RegistryData, draftId: string, generation: number) {
   const [job] = await c
     .get('db')
     .select()

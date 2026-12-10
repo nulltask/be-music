@@ -98,7 +98,12 @@ export async function claimJob(runner: JobRunner, jobId: string): Promise<Claime
 }
 
 /** An audit event by the system, written only if the statement before it in the batch changed a row. */
-export function systemAudit(runner: JobRunner, job: ClaimedJob, action: string, detail: Record<string, unknown>) {
+export function systemAudit(
+  runner: JobRunner,
+  job: Pick<ClaimedJob, 'id' | 'draft_id' | 'kind'>,
+  action: string,
+  detail: Record<string, unknown>,
+) {
   return runner.env.DB.prepare(
     `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
      select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ? and changes() > 0`,

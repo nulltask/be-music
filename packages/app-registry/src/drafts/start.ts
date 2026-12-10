@@ -20,15 +20,14 @@ export const registrationStartSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
   /** The Compilation of the same Publisher that the Release joins once the draft is published. */
   compilationId: v.optional(v.pipe(v.string(), v.uuid())),
+  declareAfterUpload: v.optional(v.boolean()),
   /** The terms of use the author saw beside the upload. */
   termsVersion: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
 });
 
 /**
- * Starts a registration from its upload (docs/registry-spec.md section 3.1): a draft with no name yet, which the
- * scan fills in from the charts, and the uploader's declaration under the terms shown beside the upload. Uploading
- * is the agreement: the declaration says they are the author and grants {@link UPLOAD_RIGHTS_USES}, and the draft
- * page lets them say otherwise before anything is published.
+ * Starts a draft from an upload (docs/registry-spec.md section 3.1). The browser declares the rights in its
+ * registration form after upload. Other API callers can use the declaration they agreed to with the upload.
  */
 export async function startRegistration(
   c: AppContext,
@@ -42,8 +41,9 @@ export async function startRegistration(
   const created = await createDraft(c, actor, {
     publisherId: input.publisherId,
     ...(input.compilationId === undefined ? {} : { compilationId: input.compilationId }),
-    config: { rights: UPLOAD_RIGHTS_USES },
+    ...(input.declareAfterUpload ? {} : { config: { rights: UPLOAD_RIGHTS_USES } }),
   });
+  if (input.declareAfterUpload) return created;
   await declareRights(c, actor, created.id, { role: 'author', uses: UPLOAD_RIGHTS_USES, termsVersion: current });
   const { draft, publisher } = await loadDraftFor(c, actor, created.id);
   return draftView(c, draft, publisher);

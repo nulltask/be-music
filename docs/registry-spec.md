@@ -125,26 +125,25 @@ The pages are Registry server pages built with Lit and htmx and rendered through
 flowchart LR
   A[Sign in] --> B[ZIP or folder]
   B --> C[Chunked upload]
-  C --> D[Server scan]
+  C --> K[Enter registration details]
+  K --> D[Server scan]
   D --> F[Generate delivery data]
-  F --> G[Listen and try]
-  G --> E[Edit info, fix warnings]
-  E --> F
-  G --> H[Publish]
-  H --> I[Share URL]
+  F --> H[Apply visibility]
+  H --> I[Share if visible]
   I --> J[Update or take down]
-  D -->|needs fixes| E
+  D -->|needs fixes| E[Correct and resubmit]
+  E --> K
   F -->|failed| E
 ```
 
-A registration starts from its upload, and everything up to trying it runs without another step:
+After uploading, enter the track information, rights, release visibility and optional Compilation in one form. Choose **Register and apply visibility** to let the Registry scan, prepare and apply the selected release visibility.
 
-- The upload on the registrations page starts the draft (`POST /v0/registrations`). Uploading is agreeing to the terms of use linked beside it (`/terms`): the draft is created with the uploader's declaration as the author, under the terms version the page showed, granting web playback and conversion. The draft page lets them choose another role or other uses; saving that form is the new declaration.
-- A Compilation's edit page starts with the same upload: a registration started there (the same call with `compilationId`) belongs to the Compilation's owner, and its Release joins the Compilation's draft when it is published. Adding a Release that is already registered, by choosing one's own or finding one by its title or artist (the field suggests public Releases as the author types, and still takes an ID), is the secondary way and sits folded below the entries.
-- Once every file is sent, the client commits the inventory and the scan starts. When the scan finishes it fills in the title, artist and genre the author left empty with the part the charts agree on: the text they all share, or their common beginning without the marks that lead into the differing part (`Song [NORMAL]` and `Song [HYPER]` give `Song`). The author can replace any of them.
-- A draft that scanned without errors and whose declaration allows web playback goes on to its preparation. When the intake is paused or the Publisher is already preparing another draft, the draft stays scanned and its page offers the preparation. Saving the information or the rights of a prepared draft prepares it again.
-- The draft stops when it is ready to try. Nothing is published until the author publishes it, and the publish form starts as private.
-- The draft page shows the steps (upload, scan, prepare, test play and publish) with the running job's progress, and lists each chart with its title, keys, BPM (slowest and fastest when they differ), notes, length, MD5 and a link to its Scoreboard page.
+- The upload starts a draft through `POST /v0/registrations`. Uploading accepts the terms linked by the form. The browser sends `declareAfterUpload: true` and records the rights declaration when the author submits the registration details.
+- Authors can select a Compilation managed by the same publisher. Uploading from a Compilation's edit page selects it by default. Publishing an eligible release adds it to the Compilation draft. The Compilation edit page also lets authors find existing releases by title or artist.
+- The Registry saves the settings and rights declaration, commits the inventory, and queues the scan in one transaction. The scan fills blank title, artist and genre fields with information the charts share. For example, `Song [NORMAL]` and `Song [HYPER]` give the title `Song`.
+- A successful scan continues to preparation when the rights allow web playback. If the intake is paused or the publisher is preparing another draft, the scheduled sweep starts preparation when capacity opens. Saving changes to a prepared draft queues another preparation.
+- When an Artist, Team owner or Team admin submits the form, the Registry applies the selected visibility as soon as preparation succeeds. It checks the account's publishing permission again before creating the Release. A Team editor can submit the files for preparation. An owner or admin then confirms the visibility.
+- The draft page shows job progress and lists each chart's title, keys, BPM, note count, length, MD5 and its Scoreboard link.
 
 ### 3.2 Input and resuming
 
@@ -154,7 +153,7 @@ A registration starts from its upload, and everything up to trying it runs witho
 - Target the latest stable desktop Chrome / Edge, Safari and Firefox. On iOS and Android, ZIP upload is the minimum goal; say that folder selection is unsupported. Record the versions tested.
 - An upload outlives the ten-minute session ([Services and environments](./services.md) §3). A request refused with 401 renews the session in a hidden frame that signs in through Accounts without a prompt and lands on `/session-renewed`, the one page that may be framed (by the Registry only), and is sent again. When that fails, the upload pauses and asks the author to sign in again in another tab, then resumes from the parts already sent.
 - A form on the author pages also outlives the session. Before it posts, the client script asks `/api/auth/get-session` when the session ends; one that ends within a minute is renewed in the same hidden frame first, and the form posts once the session is good. When the renewal fails, the form keeps what was typed and asks the author to sign in again in another tab, then send it again. A page navigation needs none of this: it signs in again on its own.
-- After the upload completes, scanning and conversion continue even if the tab is closed. Background transfer is not guaranteed when the tab closes mid-upload.
+- Once the Registry accepts the registration form, the scan, preparation and application of the selected visibility continue even with the browser closed. If the browser closes during the file transfer, reopen the draft and choose the same files to resume from completed parts.
 - Poll by default; SSE is optional. Progress counts items actually processed; show indeterminate progress when it cannot be computed.
 - The upload's bar counts bytes. A request's body is watched as it goes out, so the bar moves within a 16 MiB part or bundle. A file that goes in a bundle is read into it before anything of it is sent, and reading it already moves the bar by a fifth of its bytes; such a file is listed as being bundled until its bundle goes out. Opening a ZIP says that the files are being read.
 - A running job writes its stage and the stage's count to `progress_json` as `{ stage, done, total }`: at once for a new stage, then at most every two seconds. A scan goes through `read` (files hashed) and `analyze`; a preparation through `store` (files stored as blobs), `convert` (sounds and images), `video`, `bundle`, `bemuse` (each sound counted when its Ogg bytes are found or converted and again when it is packed) and `manifest`, skipping a stage with nothing to do. The draft page shows the stage as a step among the job's stages, with a bar of its count, and reloads every five seconds; `GET /v0/jobs/:id` returns the same object in `progress`. The `video` stage counts the videos that ended plus the fraction of each running one, so `done` may be fractional and the bar moves while one video is converted; the page shows the whole videos as the count. The fraction is the time FFmpeg has written (`-progress`) over the source's duration, which the Container reads before it starts; a source without a duration counts only when it ends. A finished job's `progress` is its summary, and a failed attempt's is its error.
@@ -196,7 +195,7 @@ A Publisher ID is shared, exclusively, by Artists and Teams. An Artist ID need n
 
 The Publisher that registers a Track first owns it. The Track's owning Publisher (an owner or admin, or the Artist in person) chooses per Track how another Publisher's add-on chart Distribution is attached to it: `approval` (the default) attaches after the owner approves, `open` attaches as soon as it is requested. Under either policy the owner can detach an add-on later. An add-on that is not approved, or is detached, remains a separate Track owned by its author's Publisher, and the relation stays a displayed link. Attaching does not transfer the Distribution's publishing or takedown rights.
 
-The Registry's author pages provide switching the publisher (personal Artist or a Team one belongs to), inviting, leaving and changing member roles, and managing Compilations. The switch also makes a Team: its last item opens the form in a dialog, and the new Team becomes the context on the page it was made from. The switch sets the context of the author pages rather than a field of each form: every author page shows who the Account acts as, new drafts, Compilations, Courses and difficulty tables start under that Publisher, and the Account's own lists show what that Publisher owns. The author pages stand apart from the public pages: the Account's own lists and the forms that start a registration live under `/registrations` with their own navigation and the Publisher switch, while the front page and the public lists show only what is published and are the same for a visitor and a signed-in Account. Each side links to the other. The choice is remembered in a cookie and is only a default; every operation still checks the Account's role under the Publisher it names. The Publisher is fixed when the BMS is uploaded. Registering directly under a Team does not require a Compilation. Existing published Releases can be added to a Compilation, also after a new BMS is registered. A Compilation's authors can also register a BMS for it when the work's author does not use the Registry: the draft is created under the Compilation's owner, goes through the usual upload, scan, rights declaration and publication (the uploader declares the rights the rights holder gave them), and its Release joins the end of the Compilation's draft entries when it is published, if the Compilation may list it (not a private Release, nor an unlisted one in a public Compilation). Several Compilations reference the same Release without copying files. Adding another Publisher's published Release requires the scope its distributor explicitly allowed (all public Compilations, or a grant for a specific Compilation). Adding to a Compilation grants no right to rehost, edit the track or take it down. When the permission is revoked, the entry is hidden.
+The Registry's author pages provide switching the publisher (personal Artist or a Team one belongs to), inviting, leaving and changing member roles, and managing Compilations. The switch also makes a Team: its last item opens the form in a dialog, and the new Team becomes the context on the page it was made from. The switch sets the context of the author pages rather than a field of each form: every author page shows who the Account acts as, new drafts, Compilations, Courses and difficulty tables start under that Publisher, and the Account's own lists show what that Publisher owns. The author pages stand apart from the public pages: the Account's own lists and the forms that start a registration live under `/registrations` with their own navigation and the Publisher switch, while the front page and the public lists show only what is published and are the same for a visitor and a signed-in Account. Each side links to the other. The choice is remembered in a cookie and is only a default; every operation still checks the Account's role under the Publisher it names. The Publisher is fixed when the BMS is uploaded. Registering directly under a Team does not require a Compilation. Existing published Releases can be added to a Compilation, also after a new BMS is registered. A Compilation's authors can also register a BMS for it when the work's author does not use the Registry: the draft is created under the Compilation's owner, goes through the usual upload, rights declaration, scan, preparation and publication (the uploader declares the rights the rights holder gave them), and its Release joins the end of the Compilation's draft entries when it is published, if the Compilation may list it (not a private Release, nor an unlisted one in a public Compilation). Several Compilations reference the same Release without copying files. Adding another Publisher's published Release requires the scope its distributor explicitly allowed (all public Compilations, or a grant for a specific Compilation). Adding to a Compilation grants no right to rehost, edit the track or take it down. When the permission is revoked, the entry is hidden.
 
 | Action                                                              | Artist (self) | Org owner | Org admin | Org editor |
 | ------------------------------------------------------------------- | ------------- | --------- | --------- | ---------- |
@@ -547,22 +546,20 @@ sequenceDiagram
   end
   B->>A: complete upload
   A->>R: complete multipart + HEAD
-  B->>A: commit inventory
-  A->>D: state=UPLOADED + job/outbox
+  B->>A: submit registration details
+  A->>D: save settings, rights, inventory and scan job
   A->>W: start or reconcile job
-  W->>C: start scan (idempotent job id)
-  C->>R: read staging via scoped internal API
-  C->>C: extract, hash, parse, validate
-  C->>R: verified inventory + report
+  W->>R: read chart files
+  W->>W: analyze and validate
+  W->>R: store scan report
   W->>D: SCANNED / NEEDS_FIX
-  B->>A: edit metadata + prepare
-  A->>W: start preparation job
+  W->>D: queue preparation after a successful scan
+  W->>W: run preparation when capacity is available
   W->>C: convert, package, verify
   C->>R: immutable blobs + manifests
-  W->>D: READY
-  B->>A: preview + publish
-  A->>D: atomic public pointer switch
-  A-->>B: public URLs
+  W->>D: Apply the selected release visibility
+  B->>A: Check the result
+  A-->>B: Release details
 ```
 
 ### 5.1 Upload
@@ -571,7 +568,7 @@ MUST: use the R2 multipart API. The Upload Worker streams parts from the browser
 
 Start with the authenticated Upload Worker. Presigned PUT / UploadPart directly to R2 may come after load measurements. Signed URLs must then be short-lived, fixed to one key and part, with CORS limited to the exact origin and verification and quota after completion. Never give long-lived R2 credentials to the browser.
 
-Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. The Worker holds a bundle's files whole, so it computes each one's SHA-256 there, has R2 check it on the way in and records it with the upload; the scan then reads only the charts among them. A file sent on its own goes out in parts, three of a file at a time, so the pause while the Worker stores each part in R2 does not leave the connection idle. Each file's session belongs to the draft; once all complete, the inventory is committed and the scan starts. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
+Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. The Worker holds a bundle's files whole, so it computes each one's SHA-256 there, has R2 check it on the way in and records it with the upload; the scan then reads only the charts among them. A file sent on its own goes out in parts, three of a file at a time, so the pause while the Worker stores each part in R2 does not leave the connection idle. Each file's session belongs to the draft; after all files arrive, submitting the registration form commits the inventory and starts the scan. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
 
 ### 5.2 Validation and analysis
 

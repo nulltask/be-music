@@ -1,18 +1,29 @@
 import { rightsSchema, REGISTRY_LIMITS } from '@be-music/registry-schema';
 import { and, desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { MAX_COMPILATION_ENTRIES } from '../compilations/rules.ts';
 import { auditIfChangedStatement, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
-import { distributions, drafts, jobs, type DraftState } from '../db/schema.ts';
+import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import {
+  distributions,
+  drafts,
+  jobs,
+  RELEASE_VISIBILITIES,
+  type DraftState,
+  type ReleaseVisibility,
+} from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
 import {
+  draftRightsStatements,
   latestRightsDeclaration,
+  makeRightsDeclaration,
   missingRightsUses,
   termsVersionOf,
+  type RightsDeclarationInput,
   type RightsDeclarationView,
   type RightsUse,
 } from './rights-model.ts';
@@ -35,8 +46,14 @@ export const draftConfigSchema = v.strictObject({
     }),
   ),
   rights: v.optional(v.strictObject(rightsSchema.entries)),
+  releaseVisibility: v.optional(v.picklist(RELEASE_VISIBILITIES)),
 });
 export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
+
+/** Consent to publish this generation with the settings the account submitted. */
+export type StoredDraftConfig = DraftConfig & {
+  publication?: { accountSub: string; generation: number; blocked?: string };
+};
 
 export const draftCreateSchema = v.strictObject({
   publisherId: v.pipe(v.string(), v.uuid()),
@@ -79,10 +96,62 @@ export interface DraftCompilation {
   title: string;
 }
 
-async function draftCompilation(c: AppContext, compilationId: string) {
-  return c.env.DB.prepare('select id, slug, title, owner_publisher_id, state from compilations where id = ?')
+async function draftCompilation(c: RegistryData, compilationId: string) {
+  return c.env.DB.prepare(
+    `select c.id, c.slug, c.title, c.owner_publisher_id, c.state,
+      coalesce(json_extract(cd.metadata_json, '$.visibility'), c.visibility) as draft_visibility,
+      (select count(*) from compilation_draft_entries e where e.compilation_id = c.id) as entries
+     from compilations c left join compilation_drafts cd on cd.compilation_id = c.id where c.id = ?`,
+  )
     .bind(compilationId)
-    .first<DraftCompilation & { owner_publisher_id: string; state: string }>();
+    .first<
+      DraftCompilation & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }
+    >();
+}
+
+/** Compilations the draft can join at publication, including unpublished Compilations of the same publisher. */
+export async function compilationChoices(c: AppContext, publisherId: string): Promise<DraftCompilation[]> {
+  const rows = await c.env.DB.prepare(
+    `select id, slug, title from compilations where owner_publisher_id = ? and state != 'yanked'
+     order by title, id`,
+  )
+    .bind(publisherId)
+    .all<DraftCompilation>();
+  return rows.results;
+}
+
+export async function checkDraftCompilation(
+  c: RegistryData,
+  publisherId: string,
+  compilationId: string,
+  releaseVisibility?: ReleaseVisibility,
+): Promise<void> {
+  const compilation = await draftCompilation(c, compilationId);
+  if (compilation?.owner_publisher_id !== publisherId || compilation.state === 'yanked') {
+    throw new Problem(422, 'invalid-body', 'This draft cannot join that Compilation.', [
+      { path: 'compilationId', message: 'Choose a Compilation from this publisher.' },
+    ]);
+  }
+  if (releaseVisibility !== undefined && compilation.entries >= MAX_COMPILATION_ENTRIES) {
+    throw new Problem(422, 'invalid-body', 'The Compilation is full.', [
+      { path: 'compilationId', message: 'Choose a Compilation with room for another release.' },
+    ]);
+  }
+  if (
+    releaseVisibility === 'private' ||
+    (releaseVisibility === 'unlisted' && compilation.draft_visibility === 'public')
+  ) {
+    throw new Problem(422, 'invalid-body', 'The release visibility does not allow listing in this Compilation.', [
+      { path: 'releaseVisibility', message: 'Choose a visibility this Compilation can list.' },
+    ]);
+  }
+}
+
+export interface RegistrationSettings {
+  config: DraftConfig;
+  compilationId: string | null;
+  declaration: RightsDeclarationInput;
+  publishAfterPrepare: boolean;
 }
 
 /**
@@ -90,7 +159,7 @@ async function draftCompilation(c: AppContext, compilationId: string) {
  * existence never leaks (AC-13).
  */
 export async function loadDraftFor(
-  c: AppContext,
+  c: RegistryData,
   actor: Actor,
   draftId: string,
   action: DraftAction = 'author',
@@ -109,7 +178,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     .where(eq(jobs.draftId, draft.id))
     .orderBy(desc(jobs.createdAt), desc(jobs.id))
     .limit(1);
-  const config = JSON.parse(draft.configJSON) as DraftConfig;
+  const { publication: _publication, ...config } = JSON.parse(draft.configJSON) as StoredDraftConfig;
   const [declaration, compilation] = await Promise.all([
     latestRightsDeclaration(c, draft.id),
     draft.compilationId === null ? null : draftCompilation(c, draft.compilationId),
@@ -226,6 +295,7 @@ export async function updateDraftConfig(
   draftId: string,
   expectedGeneration: number,
   patch: DraftConfig,
+  registration?: Omit<RegistrationSettings, 'config'>,
 ): Promise<DraftView> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   if (FINAL_DRAFT_STATES.has(draft.state)) {
@@ -239,6 +309,11 @@ export async function updateDraftConfig(
       `The settings cannot change while the draft is ${draft.state}; wait for the job to finish, or cancel it.`,
     );
   }
+  if (registration?.compilationId != null) {
+    await checkDraftCompilation(c, draft.publisherId, registration.compilationId, patch.releaseVisibility);
+  }
+  const declaration =
+    registration === undefined ? undefined : makeRightsDeclaration(c, actor, draft, registration.declaration);
   const db = c.get('db');
   // FAILED and CANCELLED say a job stopped, not which: the latest job tells a preparation from a scan.
   const [stopped] =
@@ -250,9 +325,14 @@ export async function updateDraftConfig(
           .orderBy(desc(jobs.createdAt), desc(jobs.id))
           .limit(1)
       : [];
-  const config = { ...(JSON.parse(draft.configJSON) as DraftConfig), ...patch };
+  const config: StoredDraftConfig = { ...(JSON.parse(draft.configJSON) as StoredDraftConfig), ...patch };
+  delete config.publication;
+  if (registration?.publishAfterPrepare) {
+    config.publication = { accountSub: actor.sub, generation: draft.generation + 1 };
+  }
   const next: DraftRow = {
     ...draft,
+    compilationId: registration === undefined ? draft.compilationId : registration.compilationId,
     configJSON: JSON.stringify(config),
     generation: draft.generation + 1,
     state: draft.state === 'READY' || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
@@ -265,7 +345,13 @@ export async function updateDraftConfig(
       c,
       db
         .update(drafts)
-        .set({ configJSON: next.configJSON, generation: next.generation, state: next.state, updatedAt: next.updatedAt })
+        .set({
+          compilationId: next.compilationId,
+          configJSON: next.configJSON,
+          generation: next.generation,
+          state: next.state,
+          updatedAt: next.updatedAt,
+        })
         .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration), eq(drafts.state, draft.state))),
     ),
     auditIfChangedStatement(c, {
@@ -275,6 +361,7 @@ export async function updateDraftConfig(
       targetId: draftId,
       detail: { generation: next.generation, fields: Object.keys(patch) },
     }),
+    ...(declaration === undefined ? [] : draftRightsStatements(c, declaration)),
     // The stopped scan and the inventory it reads follow the draft to its new generation, or a retry would be refused
     // as a job of an older generation and the draft could only leave FAILED or CANCELLED by uploading again.
     ...(stopped?.kind === 'scan'
