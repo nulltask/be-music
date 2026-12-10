@@ -1,7 +1,12 @@
 // The Be-Music Registry folder of the select screen: what the player added from the Registry's links, by kind. It lists
 // the releases of the Artists, Teams, Tracks and Compilations the Account follows, the difficulty tables, and
 // the Registry Courses, dan certifications and NONSTOP courses, each in a folder of its own.
-import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import {
+  libraryEntryKey,
+  type BrowseSnapshot,
+  type LibraryChart,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { REGISTRY_RELEASES_FOLDER } from './registry-releases.ts';
 
@@ -116,4 +121,17 @@ export function registryFolder(input: RegistryFolderInput): LibraryFolder | unde
   return input.charts.some((chart) => releaseFolderOf(chart) !== undefined)
     ? { label: REGISTRY_RELEASES_FOLDER, charts: [], folders, disabled: true }
     : undefined;
+}
+
+/**
+ * Where the select screen opens on a release loaded by its own link (`?release=`): the Registry folder's Artist folder
+ * of `artist`, where the release is listed, with the cursor on its `chart`. The parent cursors follow the
+ * folders opened, wherever they are listed.
+ */
+export function linkedReleaseNavigation(artist: string, chart: LibraryChart): BrowseSnapshot {
+  return {
+    folderPath: [REGISTRY_RELEASES_FOLDER, REGISTRY_FOLDER_LABELS.artist, artist],
+    cursors: [0, 0, 0, 0],
+    focusKey: libraryEntryKey({ kind: 'chart', chart }),
+  };
 }
