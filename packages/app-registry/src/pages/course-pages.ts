@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -81,29 +82,17 @@ export function coursesBody(
     ${
       input.courses.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.name}</th>
-                  <th>${t.kind}</th>
-                  <th>${shared.owner}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.courses.map(
-                  (course) =>
-                    html`<tr>
-                      <td><a href=${`/courses/${course.id}/edit`}>${course.name}</a></td>
-                      <td>${t.kinds[course.kind]}</td>
-                      <td>${course.owner.name}</td>
-                      <td><span class="badge" data-variant="secondary">${shared.states[course.state]}</span></td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            browseText(locale).mine.courses,
+            input.courses.map((course) =>
+              compactRow({
+                title: entityLink('course', `/courses/${course.id}/edit`, course.name),
+                titleHint: course.name,
+                details: [t.kinds[course.kind], course.owner.name],
+                end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
+              }),
+            ),
+          )
     }`;
 }
 
@@ -298,39 +287,28 @@ export function coursePublicBody(
             </p>`
       }
     </div>
-    <div class="table-container">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>${t.stage}</th>
-            <th>${t.title}</th>
-            <th>${t.hashes}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${revision.definition.stages.map((stage, index) => {
-            const link = input.chartLinks?.of(stage);
-            const title = stage.title ?? link?.trackTitle ?? '';
-            return html`<tr>
-              <td>${index + 1}</td>
-              <td>
-                ${link === undefined ? title : entityLink('track', link.href, title)}${
-                  stage.artist === undefined ? nothing : html` — ${stage.artist}`
-                }
-              </td>
-              <td class="text-xs">
-                ${stage.md5 === undefined ? nothing : html`<div><code>md5 ${stage.md5}</code></div>`}
-                ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
-                <div><code class="break-all">${stage.chartFingerprint}</code></div>
-              </td>
-              <td>
-                ${link === undefined ? nothing : html`<a class="text-sm" href=${link.tryURL} data-try>${browse.try}</a>`}
-              </td>
-            </tr>`;
-          })}
-        </tbody>
-      </table>
-    </div>`;
+    ${compactList(
+      t.stages,
+      revision.definition.stages.map((stage, index) => {
+        const link = input.chartLinks?.of(stage);
+        const title = stage.title ?? link?.trackTitle ?? '';
+        return compactRow({
+          title: html`<span class="me-1 tabular-nums">${index + 1}.</span
+            >${link === undefined ? title : entityLink('track', link.href, title)}`,
+          titleHint: title,
+          details: [stage.artist],
+          end:
+            link === undefined
+              ? nothing
+              : html`<a class="btn" data-size="sm" data-variant="ghost" href=${link.tryURL} data-try>${browse.try}</a>`,
+          extra: html`<details>
+            <summary class="text-muted-foreground cursor-pointer">${t.hashes}</summary>
+            ${stage.md5 === undefined ? nothing : html`<div><code class="break-all">md5 ${stage.md5}</code></div>`}
+            ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
+            <div><code class="break-all">${stage.chartFingerprint}</code></div>
+          </details>`,
+        });
+      }),
+    )}`;
   return { crumbs, body };
 }

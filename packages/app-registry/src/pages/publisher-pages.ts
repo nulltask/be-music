@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath } from '../browse/browse.ts';
@@ -73,27 +74,19 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
       html`${
           publishers.teams.length === 0
             ? html`<p class="text-muted-foreground text-sm">${t.noTeams}</p>`
-            : html`<div class="table-container">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>${t.name}</th>
-                      <th>${t.role}</th>
-                      <th><span class="sr-only">${t.manage}</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${publishers.teams.map(
-                      (team) =>
-                        html`<tr>
-                          <td><a href=${publisherPath(team)}>${team.displayName}</a></td>
-                          <td>${t.roles[team.role]}</td>
-                          <td><a href=${`/teams/${team.id}/manage`}>${t.manage}</a></td>
-                        </tr>`,
-                    )}
-                  </tbody>
-                </table>
-              </div>`
+            : compactList(
+                t.teams,
+                publishers.teams.map((team) =>
+                  compactRow({
+                    title: html`<a href=${publisherPath(team)}>${team.displayName}</a>`,
+                    titleHint: team.displayName,
+                    details: [t.roles[team.role]],
+                    end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${`/teams/${team.id}/manage`}
+                      >${t.manage}</a
+                    >`,
+                  }),
+                ),
+              )
         }
         <h3 class="font-medium">${t.newTeam}</h3>
         <form class="flex flex-wrap items-end gap-2" method="post" action="/teams">
@@ -136,38 +129,42 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
   const base = `/teams/${team.id}/members/${encodeURIComponent(member.accountId)}`;
   // An owner removes anyone, an admin only editors; anyone may leave.
   const removable = self || (can(role, 'inviteMembers') && (role === 'owner' || member.role === 'editor'));
-  return html`<tr>
-    <td>
-      ${member.artist === null ? html`<span class="text-muted-foreground">${t.noArtist}</span>` : html`<a href=${publisherPath(member.artist)}>${member.artist.displayName}</a>`}
-      ${self ? html`<span class="text-muted-foreground">${t.you}</span>` : nothing}
-    </td>
-    <td>
-      ${
-        can(role, 'changeRoles')
-          ? html`<form class="flex items-center gap-2" method="post" action=${`${base}/role`}>
-              <select class="select" name="role" aria-label=${t.role}>
-                ${TEAM_ROLES.map(
-                  (value) => html`<option value=${value} ?selected=${value === member.role}>${t.roles[value]}</option>`,
-                )}
-              </select>
-              <button class="btn" data-size="sm" data-variant="outline" type="submit">${t.changeRole}</button>
-            </form>`
-          : t.roles[member.role]
-      }
-    </td>
-    <td>${formatDate(member.joinedAt, locale)}</td>
-    <td>
-      ${
-        removable
-          ? html`<form method="post" action=${`${base}/remove`}>
-              <button class="btn" data-size="sm" data-variant="outline" type="submit">
-                ${self ? t.leave : t.remove}
-              </button>
-            </form>`
-          : nothing
-      }
-    </td>
-  </tr>`;
+  const editable = can(role, 'changeRoles');
+  return compactRow({
+    title:
+      member.artist === null
+        ? t.noArtist
+        : html`<a href=${publisherPath(member.artist)}>${member.artist.displayName}</a>`,
+    titleHint: member.artist?.displayName,
+    details: [self ? t.you : nothing, t.roles[member.role], formatDate(member.joinedAt, locale)],
+    extra:
+      !editable && !removable
+        ? nothing
+        : html`<div class="flex flex-wrap items-center gap-2">
+            ${
+              editable
+                ? html`<form class="flex items-center gap-2" method="post" action=${`${base}/role`}>
+                    <select class="select" name="role" aria-label=${t.role}>
+                      ${TEAM_ROLES.map(
+                        (value) =>
+                          html`<option value=${value} ?selected=${value === member.role}>${t.roles[value]}</option>`,
+                      )}
+                    </select>
+                    <button class="btn" data-size="sm" data-variant="outline" type="submit">${t.changeRole}</button>
+                  </form>`
+                : nothing
+            }
+            ${
+              removable
+                ? html`<form method="post" action=${`${base}/remove`}>
+                    <button class="btn" data-size="sm" data-variant="outline" type="submit">
+                      ${self ? t.leave : t.remove}
+                    </button>
+                  </form>`
+                : nothing
+            }
+          </div>`,
+  });
 }
 
 /** A Team's settings, members and invitations, for its members (docs/registry-spec.md section 3.4). */
@@ -216,21 +213,10 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
       'members',
       t.members,
       html`<p class="text-muted-foreground text-sm">${t.roleLead}</p>
-        <div class="table-container">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>${t.member}</th>
-                <th>${t.role}</th>
-                <th>${t.joined}</th>
-                <th><span class="sr-only">${t.remove}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${input.members.map((member) => memberRow(t, locale, input, member))}
-            </tbody>
-          </table>
-        </div>`,
+        ${compactList(
+          t.members,
+          input.members.map((member) => memberRow(t, locale, input, member)),
+        )}`,
     )}
     ${input.invitations === null ? nothing : invitationsCard(t, locale, input, input.invitations)}`;
   return { crumbs, body };

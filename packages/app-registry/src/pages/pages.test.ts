@@ -173,6 +173,8 @@ describe('author pages', () => {
     expect(front).not.toContain('data-author-nav');
     const mine = await (await registry.request('/registrations', { as: 'page-front' })).text();
     expect(mine).toContain('data-author-nav');
+    expect(mine).toContain('data-compact-list');
+    expect(mine).not.toContain('<table');
     expect(mine).toContain('href="/registrations/compilations"');
     expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
   });
@@ -231,8 +233,21 @@ describe('author pages', () => {
     }
   });
 
+  test('starts BMS registration with a package upload in the New dialog', async () => {
+    const as = 'page-bms-upload-dialog';
+    const publisherId = await registry.artistOf(as);
+    const list = await (await registry.request('/registrations', { as })).text();
+    expect(list).toContain('commandfor="new-track-dialog"');
+    const dialog = /<dialog[^>]*id="new-track-dialog"[\s\S]*?<\/dialog>/.exec(list)?.[0] ?? '';
+    expect(dialog).toContain(`data-publisher-id="${publisherId}"`);
+    expect(dialog).toContain(`data-terms-version="${DEFAULT_TERMS_VERSION}"`);
+    expect(dialog).toContain('data-drop-zone');
+    expect(dialog).toContain('type="file"');
+    expect(dialog).toContain('href="/terms"');
+    expect(dialog).not.toContain('name="title"');
+  });
+
   test.each([
-    ['/registrations', 'new-track-dialog', '/registrations', { title: 'My track' }, /^\/drafts\/[^/]+$/],
     [
       '/registrations/compilations',
       'new-compilation-dialog',
@@ -266,8 +281,7 @@ describe('author pages', () => {
     expect(dialog).toContain('method="dialog"');
     expect(dialog).toContain(`form="${id}-form"`);
 
-    const publisherField = action === '/registrations' ? 'publisherId' : 'ownerPublisherId';
-    const created = await post(action, as, { ...fields, [publisherField]: publisherId });
+    const created = await post(action, as, { ...fields, ownerPublisherId: publisherId });
     expect(created.status).toBe(303);
     const editURL = created.headers.get('location')!;
     expect(editURL).toMatch(editPath);
@@ -281,13 +295,6 @@ describe('author pages', () => {
     expect(header).toContain(`href="${listPath}"`);
     expect(header).toContain('aria-current="page"');
     expect(editorHTML.match(/data-breadcrumbs/g)).toHaveLength(1);
-    if (action === '/registrations') {
-      expect(editorHTML).toContain('data-upload');
-      expect(editorHTML).toContain('href="/terms"');
-      expect(editorHTML).toContain('value="My track"');
-      const draft = await registry.request(`/v0${editURL}`, { as });
-      expect(await draft.json()).toMatchObject({ state: 'DRAFT', config: { track: { title: 'My track' } } });
-    }
   });
 
   test('accepts uploads started with the registration API under the displayed terms', async () => {
@@ -914,8 +921,8 @@ describe('author pages', () => {
     expect(page).toContain('2 playable charts');
     // The chart list: keys, tempo, notes, length and the chart's Scoreboard page.
     expect(page).toContain('data-chart-list');
-    expect(page).toMatch(/<td>\d+KEY<\/td>/);
-    expect(page).toContain('<td>150</td>');
+    expect(page).toMatch(/title="\d+KEY"/);
+    expect(page).toContain('150 BPM');
     expect(page).toMatch(/href="https:\/\/scoreboard\.[^"/]+\/charts\/[^"/]+"/);
     // A name the author sets stays; saving it prepares the draft again.
     const saved = await post(`/drafts/${draft.id}/information`, 'page-auto', { generation: '1', title: 'Mine' });
