@@ -155,7 +155,7 @@ Vue は detail を直接 emit するため、`@selection-change="({ index }) => 
 
 各要素は headless です。shadow 内のスタイルはレイアウト・寸法・スクロール・コンテナクエリだけで、色・枠線・背景・フォントファミリーは指定しません。見た目は次の 3 か所から与えます（範囲の広い順）。
 
-1. **テーマ**: 各要素が自身のスタイルの後に shadow root へ採用するスタイルシート。登録時に渡します: `defineBeMusicElements(registry, { theme })`。`@be-music/player-ui/themes/basecoat` は `basecoatTheme` を公開します。中身は Basecoat と、ページの Basecoat トークン（`--background`、`--foreground`、`--primary`、`--muted-foreground`、`--card`、`--border`、`--radius` など）から取る要素の色・枠線・背景です。独自のテーマは shadow root 内の part を選択できます（`[part~='panel']`）。テーマがなければ要素はブラウザ既定の見た目で描画されます。後から `theme` なしで呼んでも設定済みのテーマは保たれ、テーマは要素が初めて描画されるときに適用されます。
+1. **テーマ**: 各要素が自身のスタイルの後に shadow root へ採用するスタイルシート。登録時に渡します: `defineBeMusicElements(registry, { theme })`。`@be-music/player-ui/themes/basecoat` は `basecoatTheme` を公開します。中身は要素が使う Basecoat のコンポーネント（`scripts/build-css.ts` に一覧があります）と、ページの Basecoat トークン（`--background`、`--foreground`、`--primary`、`--muted-foreground`、`--card`、`--border`、`--radius` など）から取る要素の色・枠線・背景です。独自のテーマは shadow root 内の part を選択できます（`[part~='panel']`）。テーマがなければ要素はブラウザ既定の見た目で描画されます。後から `theme` なしで呼んでも設定済みのテーマは保たれ、テーマは要素が初めて描画されるときに適用されます。
 2. **カスタムプロパティ**: どの祖先からでも継承します（下表）。
 3. **part と slot**: 外側から装飾し、内容を差し込みます。
 

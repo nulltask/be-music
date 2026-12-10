@@ -7,7 +7,8 @@
 @source '../../../service-web-theme/src/auth-template.ts';
 @source '../../../service-web-theme/src/popover-template.ts';
 @source '../../../service-web-theme/src/account-identity-template.ts';
-@import 'basecoat-css';
+/* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
+@import './basecoat.generated.css';
 @import '../../../service-web-theme/src/skeleton.css';
 
 /* Figures line up everywhere: scores, counts, dates and percentages take tabular digits site-wide. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { SERVICE_CSS } from './index.ts';
+import { createHash } from 'node:crypto';
+import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from './index.ts';
 
 describe('SERVICE_CSS', () => {
   it('compiles Basecoat components and keeps dark colors on the system scheme', () => {
@@ -28,5 +29,12 @@ describe('SERVICE_CSS', () => {
     expect(SERVICE_CSS).not.toMatch(/--(?:bg|fg|soft|line|danger|primary-fg):/u);
     expect(SERVICE_CSS).toMatch(/header nav :is\(a, ?button\)\.btn:active\{[^}]*translate:none/);
     expect(SERVICE_CSS).toContain('.btn:focus-visible');
+  });
+});
+
+describe('SERVICE_STYLESHEET_PATH', () => {
+  it('names the stylesheet after its content, so a new build gets a new URL', () => {
+    const hash = createHash('sha256').update(SERVICE_CSS).digest('hex').slice(0, 12);
+    expect(SERVICE_STYLESHEET_PATH).toBe(`/assets/service.${hash}.css`);
   });
 });

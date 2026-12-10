@@ -5,6 +5,7 @@ import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
+import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -144,6 +145,13 @@ describe('author pages', () => {
     expect(signedOut.headers.get('cache-control')).toBe('private, no-store');
     const page = await signedOut.text();
     expect(page).toContain('<html lang="ja"');
+    // The stylesheet is a file of its own that browsers keep, not 240 KB inlined into every page.
+    expect(page).toContain(`<link rel="stylesheet" href="${SERVICE_STYLESHEET_PATH}" />`);
+    expect(page).not.toContain('<style>');
+    const stylesheet = await registry.request(SERVICE_STYLESHEET_PATH);
+    expect(stylesheet.headers.get('content-type')).toBe('text/css; charset=utf-8');
+    expect(stylesheet.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await stylesheet.text()).toBe(SERVICE_CSS);
     // A visitor sees what the Registry holds, with the way in for an author.
     expect(page).toContain('data-landing');
     expect(page).toContain('href="/tracks"');

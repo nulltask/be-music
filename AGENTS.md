@@ -120,6 +120,8 @@
 - Keep htmx for asynchronous requests, partial navigation, morphs and their fallbacks. Share presentation models where server responses and Lit client views render the same UI.
 - Give each renderer ownership of its children. Mount Lit into an empty root, or explicitly transfer a boot placeholder once; do not replace children or move labels out of an active Lit template. Isolate components from htmx with a supported boundary such as Shadow DOM.
 - Localize Lit-owned text and attributes through their bindings. Native DOM operations remain appropriate for host lifecycles, focus, dialogs, file pickers, downloads, canvas drawing, and runtime progress adapters.
+- Each stylesheet takes only the Basecoat components it lists, through `scripts/css/basecoat-subset.ts`: `BASECOAT_COMPONENTS` in `packages/service-web-theme/scripts/build-css.ts` (Registry, Dashboard, Accounts), `packages/app-scoreboard/scripts/build-css.ts`, `packages/app-play/scripts/build-basecoat.ts` and `packages/player-ui/scripts/build-css.ts`. A Basecoat class whose component is not listed renders unstyled, so add the component in the same change that starts to use it. Do not import all of Basecoat (`@import 'basecoat-css'`).
+- Serve a service's stylesheet as a file named after its content hash and cached as immutable (`SERVICE_STYLESHEET_PATH`, the Scoreboard's `/assets/app.<hash>.css`); do not inline it into pages.
 
 # Testing Rules
 
