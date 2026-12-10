@@ -13,6 +13,7 @@ import {
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
+import { ensureSession, renewSession } from './session-renewal.ts';
 import {
   checkCourseReplayEligibility,
   checkReplayEligibility,
@@ -119,6 +120,11 @@ export interface ScoreboardClientOptions {
   fetch?: typeof fetch;
   /** Sent as `Be-Music-Client` (docs/scoreboard.md section 5.1). */
   client?: string;
+  /**
+   * Renews a session that ended while the player stayed open (`session-renewal.ts`). Defaults to a hidden frame in a
+   * browser and to nothing elsewhere.
+   */
+  renewSession?: () => Promise<void>;
 }
 
 /**
@@ -213,9 +219,9 @@ async function postWithChartDocuments(
   body: (withChartDocuments: boolean) => unknown,
 ): Promise<Response | { status: 'failed'; httpStatus: number; error: string }> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
-  const signedIn = session.ok && (await session.json().catch(() => null)) !== null;
-  if (!signedIn) return { status: 'failed', httpStatus: 401, error: 'sign-in-required' };
+  const renew = options.renewSession ?? (typeof document === 'undefined' ? async () => undefined : renewSession);
+  // A session ends ten minutes after it began; a player left open renews it instead of losing the play.
+  if (!(await ensureSession(doFetch, renew))) return { status: 'failed', httpStatus: 401, error: 'sign-in-required' };
 
   const post = async (withChartDocuments: boolean): Promise<Response> =>
     doFetch(path, {
@@ -229,7 +235,9 @@ async function postWithChartDocuments(
       body: await gzipJSON(body(withChartDocuments)),
     });
 
-  const response = await post(false);
+  let response = await post(false);
+  // The session ended between the check and the post.
+  if (response.status === 401 && (await ensureSession(doFetch, renew))) response = await post(false);
   if (response.status === 409 && (await readError(response.clone())) === 'chart-document-required') {
     return await post(true);
   }
