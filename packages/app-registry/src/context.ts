@@ -43,7 +43,16 @@ interface Variables {
 export type AppEnv = { Bindings: Env; Variables: Variables };
 export type AppContext = Context<AppEnv>;
 
-export function newId(c: AppContext): string {
+type DataVariables = Pick<Variables, 'db' | 'requestId'> & {
+  deps: Pick<RegistryDependencies, 'now' | 'randomBytes'>;
+};
+
+export interface RegistryData {
+  env: Env;
+  get<Key extends keyof DataVariables>(key: Key): DataVariables[Key];
+}
+
+export function newId(c: RegistryData): string {
   const { now, randomBytes } = c.get('deps');
   return createUUIDv7(now(), randomBytes(UUID_V7_RANDOM_BYTES));
 }

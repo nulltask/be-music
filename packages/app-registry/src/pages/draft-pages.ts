@@ -2,13 +2,14 @@ import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
-import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
+import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, type DraftCompilation, type DraftView } from '../drafts/drafts.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
+import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
-import { RIGHTS_ROLES } from '../db/schema.ts';
+import { RELEASE_VISIBILITIES, RIGHTS_ROLES } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
@@ -121,7 +122,7 @@ export interface DraftShareLinks {
 }
 
 /** A settings form on the draft page: the track information or the rights. */
-export type DraftFormSection = 'information' | 'rights';
+export type DraftFormSection = 'settings' | 'information' | 'rights';
 
 /** Why a settings form was not saved, in the words the page shows; `fields` are the form fields to mark. */
 export interface DraftFormError {
@@ -175,6 +176,9 @@ export function draftFormError(problem: {
 export interface DraftPageInput {
   draft: DraftView;
   uploads: UploadSessionView[];
+  compilationChoices?: readonly DraftCompilation[];
+  mayPublish?: boolean;
+  autoPublication?: 'pending' | 'blocked';
   job: JobView | null;
   report: ScanReport | null;
   /** The summary of the latest preparation of the current generation, once one succeeded. */
@@ -304,8 +308,7 @@ function updateControl(t: PageText, draft: DraftView) {
 }
 
 /**
- * What to do with files already sent, for an author who comes back to the draft: finish the upload when every file
- * arrived, or pick the same files again when some are partly sent. The upload script hides it once it starts sending.
+ * Tells returning authors to select any partly sent files again. The upload script hides the hint when they resume.
  */
 function uploadNext(t: PageText, input: DraftPageInput) {
   const { draft, uploads } = input;
@@ -314,11 +317,7 @@ function uploadNext(t: PageText, input: DraftPageInput) {
   if (open > 0) {
     return html`<p class="text-muted-foreground text-sm" data-upload-next>${t.unfinishedUploads(open)}</p>`;
   }
-  return html`<form class="grid gap-2" method="post" action=${`/drafts/${draft.id}/commit`} data-upload-next>
-    <p class="text-muted-foreground text-sm">${t.finishLead}</p>
-    <input type="hidden" name="generation" value=${String(draft.generation)} />
-    <div><button class="btn" type="submit">${t.finishUpload}</button></div>
-  </form>`;
+  return nothing;
 }
 
 /**
@@ -481,6 +480,9 @@ function fieldLabels(t: PageText): Record<string, string> {
     genre: t.genre,
     role: t.role,
     sourceURL: t.sourceURL,
+    compilationId: t.settings.compilation,
+    releaseVisibility: t.publish.visibility,
+    webPlayback: t.uses.webPlayback,
   };
 }
 
@@ -521,9 +523,39 @@ function settingsFields(t: PageText, draft: DraftView, content: unknown) {
     <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
 }
 
-function informationSection(t: PageText, draft: DraftView, form: DraftFormState | undefined) {
+function visibilityOptions(t: PageText, selected: string) {
+  return RELEASE_VISIBILITIES.map(
+    (visibility) =>
+      html`<option value=${visibility} ?selected=${visibility === selected}>
+        ${t.publish.visibilities[visibility]}
+      </option>`,
+  );
+}
+
+function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput) {
+  const { draft, form, uploads } = input;
+  const finalized = FINAL_DRAFT_STATES.has(draft.state);
+  const process =
+    draft.state === 'UPLOADING' &&
+    uploads.some((upload) => upload.state === 'completed') &&
+    uploads.every((upload) => upload.state !== 'open');
+  const resubmit =
+    input.mayPublish === true &&
+    draft.config.releaseVisibility !== undefined &&
+    (draft.state === 'SCANNED' || draft.state === 'READY');
+  const publishes = input.mayPublish === true && (process || resubmit);
   const track = draft.config.track ?? {};
-  const value = (name: 'title' | 'artist' | 'genre') => (form === undefined ? track[name] : form.values[name]) ?? '';
+  const rights = draft.config.rights;
+  const declaration = draft.rights.declaration;
+  const trackValue = (name: 'title' | 'artist' | 'genre') =>
+    (form?.section === 'information' || form?.section === 'settings' ? form.values[name] : track[name]) ?? '';
+  const rightsValue = (name: 'role' | 'sourceURL', fallback: string) =>
+    form?.section === 'rights' || form?.section === 'settings' ? (form.values[name] ?? '') : fallback;
+  const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
+  const used = (use: RightsUse) =>
+    form?.section === 'rights' || form?.section === 'settings'
+      ? form.uses.includes(use)
+      : (rights?.[use] ?? UPLOAD_RIGHTS_USES[use]);
   const field = (name: 'title' | 'artist' | 'genre', label: string) =>
     html`<label class="grid gap-1 text-sm"
       >${label}
@@ -532,79 +564,62 @@ function informationSection(t: PageText, draft: DraftView, form: DraftFormState 
         name=${name}
         maxlength="256"
         autocomplete="off"
-        value=${value(name)}
-        aria-invalid=${form?.error.fields.includes(name) ? 'true' : nothing}
-    /></label>`;
+        value=${trackValue(name)}
+        aria-invalid=${invalid(name)}
+      />
+    </label>`;
+  const compilationId = form?.section === 'settings' ? form.values.compilationId : draft.compilation?.id;
+  const choices = input.compilationChoices?.length
+    ? input.compilationChoices
+    : draft.compilation === null
+      ? []
+      : [draft.compilation];
+  const visibility = form?.section === 'settings' ? form.values.releaseVisibility : draft.config.releaseVisibility;
   return section(
-    'information',
-    t.information,
-    html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/information`}>
+    'settings',
+    t.settings.heading,
+    html`<form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/settings`}>
       ${form === undefined ? nothing : formErrorAlert(t, form.error)}
       <input type="hidden" name="generation" value=${String(draft.generation)} />
+      <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
       ${settingsFields(
         t,
         draft,
-        html`${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
-          <div><button class="btn" type="submit">${t.save}</button></div>`,
-      )}
-    </form>`,
-  );
-}
-
-function rightsSection(t: PageText, locale: Locale, draft: DraftView, form: DraftFormState | undefined) {
-  const declaration = draft.rights.declaration;
-  const rights = draft.config.rights;
-  const role = form === undefined ? (declaration?.role ?? 'author') : form.values.role;
-  const used = (use: RightsUse) => (form === undefined ? (rights?.[use] ?? false) : form.uses.includes(use));
-  const saved = { sourceURL: declaration?.sourceURL ?? '' };
-  const value = (name: keyof typeof saved) => (form === undefined ? saved[name] : (form.values[name] ?? ''));
-  const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
-  return section(
-    'rights',
-    t.rights,
-    html`<p class="text-muted-foreground text-sm">${t.rightsLead}</p>
-      <p class="text-sm" data-declaration>
-        ${
-          declaration === null
-            ? t.notDeclared
-            : t.declared(
-                t.roles[declaration.role],
-                formatDate(declaration.declaredAt, locale),
-                declaration.termsVersion,
-              )
-        }
-      </p>
-      ${
-        draft.rights.missingUses.length === 0
-          ? nothing
-          : html`<div class="alert" data-variant="destructive" role="alert">
-              <section>${t.missingUses} ${draft.rights.missingUses.map((use) => t.uses[use]).join(', ')}</section>
-            </div>`
-      }
-      <form class="grid gap-3" method="post" action=${`/drafts/${draft.id}/rights`}>
-        ${form === undefined ? nothing : formErrorAlert(t, form.error)}
-        <input type="hidden" name="generation" value=${String(draft.generation)} />
-        <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
-        ${settingsFields(
-          t,
-          draft,
-          html`<fieldset class="grid gap-1 text-sm">
+        html`<fieldset class="grid gap-2">
+            <legend class="font-medium">${t.information}</legend>
+            <p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>
+            <div class="grid gap-2 sm:grid-cols-3">
+              ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
+            </div>
+          </fieldset>
+          <fieldset class="grid gap-2">
+            <legend class="font-medium">${t.rights}</legend>
+            <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
+            <p class="text-sm" data-declaration>
+              ${
+                declaration === null
+                  ? t.notDeclared
+                  : t.declared(
+                      t.roles[declaration.role],
+                      formatDate(declaration.declaredAt, locale),
+                      declaration.termsVersion,
+                    )
+              }
+            </p>
+            <fieldset class="grid gap-1 text-sm">
               <legend class="font-medium">${t.role}</legend>
               ${RIGHTS_ROLES.map(
-                (value) =>
-                  html`<label class="flex items-center gap-2"
-                    ><input class="input" type="radio" name="role" value=${value} ?checked=${value === role} required />
-                    ${t.roles[value]}</label
-                  >`,
-              )}
-            </fieldset>
-            <fieldset class="grid gap-1 text-sm">
-              ${RIGHTS_USES.map(
-                (use) =>
-                  html`<label class="flex items-center gap-2"
-                    ><input class="input" type="checkbox" name="uses" value=${use} ?checked=${used(use)} />
-                    ${t.uses[use]}</label
-                  >`,
+                (role) =>
+                  html`<label class="flex items-center gap-2">
+                    <input
+                      class="input"
+                      type="radio"
+                      name="role"
+                      value=${role}
+                      ?checked=${role === rightsValue('role', declaration?.role ?? 'author')}
+                      required
+                    />${t.roles[role]}
+                  </label>`,
               )}
             </fieldset>
             <label class="grid gap-1 text-sm"
@@ -614,13 +629,76 @@ function rightsSection(t: PageText, locale: Locale, draft: DraftView, form: Draf
                 type="url"
                 name="sourceURL"
                 maxlength="2048"
-                value=${value('sourceURL')}
+                value=${rightsValue('sourceURL', declaration?.sourceURL ?? '')}
                 aria-invalid=${invalid('sourceURL')}
-            /></label>
-            ${termsNote(t, t.termsSaveNote)}
-            <div><button class="btn" type="submit">${t.declare}</button></div>`,
-        )}
-      </form>`,
+              />
+            </label>
+            <fieldset class="grid gap-1 text-sm">
+              ${RIGHTS_USES.map(
+                (use) =>
+                  html`<label class="flex items-center gap-2">
+                    <input
+                      class="input"
+                      type="checkbox"
+                      name="uses"
+                      value=${use}
+                      ?checked=${used(use)}
+                      aria-invalid=${invalid(use)}
+                    />${t.uses[use]}
+                  </label>`,
+              )}
+            </fieldset>
+          </fieldset>
+          <fieldset class="grid gap-2">
+            <legend class="font-medium">${t.publish.heading}</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="grid gap-1 text-sm"
+                >${t.settings.compilation}
+                <select class="select" name="compilationId" aria-invalid=${invalid('compilationId')}>
+                  <option value="">${t.settings.noCompilation}</option>
+                  ${choices.map(
+                    ({ id, title }) => html`<option value=${id} ?selected=${id === compilationId}>${title}</option>`,
+                  )}
+                </select>
+              </label>
+              <label class="grid gap-1 text-sm"
+                >${t.publish.visibility}
+                <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
+                  ${
+                    compilationId && !visibility
+                      ? html`<option value="" selected disabled>${t.settings.chooseVisibility}</option>`
+                      : nothing
+                  }
+                  ${visibilityOptions(t, visibility ?? (compilationId ? '' : 'private'))}
+                </select>
+              </label>
+            </div>
+            <p class="text-muted-foreground text-sm">${t.settings.compilationLead}</p>
+          </fieldset>
+          ${
+            finalized
+              ? nothing
+              : html`${termsNote(t, t.termsSaveNote)}
+                  ${
+                    publishes || process
+                      ? html`<p class="text-muted-foreground text-sm">
+                          ${publishes ? t.settings.background : t.settings.backgroundEditor}
+                        </p>`
+                      : nothing
+                  }
+                  <div>
+                    <button
+                      class="btn"
+                      name="intent"
+                      value=${process ? 'process' : resubmit ? 'publish' : 'save'}
+                      type="submit"
+                    >
+                      ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
+                    </button>
+                  </div>`
+          }`,
+      )}
+    </form>`,
   );
 }
 
@@ -655,22 +733,20 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
 /** Preparing the release and trying it in the player (docs/registry-spec.md sections 3.3 and 5). */
 function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
-  // A published draft is done with preparing; the Publish section tells what became of it.
-  if (draft.state === 'PUBLISHED' || draft.state === 'YANKED') return nothing;
-  const scanned = draft.state === 'SCANNED' || draft.state === 'READY';
+  // The progress section shows any running or failed job. This section holds the actions after a scan.
+  if (draft.state !== 'SCANNED' && draft.state !== 'READY') return nothing;
   const declared =
     draft.rights.declaration !== null &&
     draft.rights.missingUses.length === 0 &&
     draft.config.rights?.webPlayback === true;
-  const start =
-    !scanned || !declared
-      ? html`<p class="text-muted-foreground text-sm">${scanned ? t.prepare.needsRights : t.prepare.needsScan}</p>`
-      : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
-          <input type="hidden" name="generation" value=${String(draft.generation)} />
-          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
-            ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
-          </button>
-        </form>`;
+  const start = !declared
+    ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>`
+    : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
+        <input type="hidden" name="generation" value=${String(draft.generation)} />
+        <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
+          ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
+        </button>
+      </form>`;
   const ready =
     draft.state !== 'READY' || prepared === null
       ? nothing
@@ -690,7 +766,12 @@ function prepareSection(t: PageText, input: DraftPageInput) {
     'prepare',
     t.prepare.heading,
     html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
-      ${ready} ${draft.state === 'PREPARING' ? nothing : start}`,
+      ${
+        draft.state === 'SCANNED' && declared && draft.config.releaseVisibility !== undefined
+          ? html`<p class="text-muted-foreground text-sm" role="status">${t.settings.waiting}</p>`
+          : nothing
+      }
+      ${ready} ${start}`,
   );
 }
 
@@ -763,23 +844,40 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
     );
   }
   if (draft.state !== 'READY' || input.prepared === null) return nothing;
+  if (input.autoPublication !== undefined) {
+    return section(
+      'publish',
+      t.publish.heading,
+      html`<p class="text-sm" role="status">
+        ${input.autoPublication === 'pending' ? t.settings.publishing : t.settings.publishBlocked}
+      </p>`,
+    );
+  }
+  if (input.mayPublish === false)
+    return section(
+      'publish',
+      t.publish.heading,
+      html`<p class="text-sm" role="status">${t.settings.awaitingPublisher}</p>`,
+    );
   return section(
     'publish',
     t.publish.heading,
     html`<p class="text-muted-foreground text-sm">${t.publish.lead}</p>
       <form class="flex flex-wrap items-end gap-2" method="post" action=${`/drafts/${draft.id}/publish`}>
         <input type="hidden" name="generation" value=${String(draft.generation)} />
-        <label class="grid gap-1 text-sm"
-          >${t.publish.visibility}
-          <select class="select" name="visibility">
-            ${(['public', 'unlisted', 'private'] as const).map(
-              (visibility) =>
-                html`<option value=${visibility} ?selected=${visibility === 'private'}>
-                  ${t.publish.visibilities[visibility]}
-                </option>`,
-            )}
-          </select></label
-        >
+        ${
+          draft.config.releaseVisibility === undefined
+            ? html`<label class="grid gap-1 text-sm"
+                >${t.publish.visibility}
+                <select class="select" name="visibility">
+                  ${visibilityOptions(t, 'private')}
+                </select>
+              </label>`
+            : html`<input type="hidden" name="visibility" value=${draft.config.releaseVisibility} />
+                <p class="text-sm">
+                  ${t.publish.visibility} · ${t.publish.visibilities[draft.config.releaseVisibility]}
+                </p>`
+        }
         <button class="btn" type="submit">${t.publish.start}</button>
       </form>`,
   );
@@ -839,7 +937,7 @@ function progressSection(t: PageText, input: DraftPageInput) {
       </ol>
       ${scanStatus(t, input)} ${prepareStatus(t, input)}
       ${
-        draft.state === 'READY'
+        draft.state === 'READY' && input.autoPublication === undefined && input.mayPublish !== false
           ? html`<p class="text-sm" role="status">${t.progress.ready}</p>`
           : draft.state === 'PUBLISHED'
             ? html`<p class="text-sm" role="status">${t.progress.published}</p>`
@@ -894,19 +992,20 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
             </p>`
       }
     </div>
-    ${progressSection(t, input)} ${early ? uploadSection(t, input) : nothing} ${prepareSection(t, input)}
+    ${progressSection(t, input)} ${early ? uploadSection(t, input) : nothing}
+    ${early || input.form !== undefined ? registrationSettings(t, locale, input) : nothing} ${prepareSection(t, input)}
     ${publishSection(t, locale, input)}
-    ${informationSection(t, draft, input.form?.section === 'information' ? input.form : undefined)}
+    ${!early && input.form === undefined ? registrationSettings(t, locale, input) : nothing}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
-    ${rightsSection(t, locale, draft, input.form?.section === 'rights' ? input.form : undefined)}
     ${early ? nothing : uploadSection(t, input)} ${deleteSection(t, draft)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
-export function draftPageRefreshes(input: Pick<DraftPageInput, 'draft' | 'job'>): boolean {
+export function draftPageRefreshes(input: Pick<DraftPageInput, 'draft' | 'job' | 'autoPublication'>): boolean {
   return (
-    input.job !== null &&
-    input.job.generation === input.draft.generation &&
-    (input.job.state === 'queued' || input.job.state === 'running')
+    (input.autoPublication === 'pending' && (input.draft.state === 'SCANNED' || input.draft.state === 'READY')) ||
+    (input.job !== null &&
+      input.job.generation === input.draft.generation &&
+      (input.job.state === 'queued' || input.job.state === 'running'))
   );
 }

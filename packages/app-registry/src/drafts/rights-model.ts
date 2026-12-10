@@ -1,7 +1,9 @@
 import { REGISTRY_LIMITS, type Rights } from '@be-music/registry-schema';
 import { desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import type { AppContext } from '../context.ts';
+import { auditIfChangedStatement } from '../audit.ts';
+import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { Problem } from '../http/problem.ts';
 import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
 
 /**
@@ -71,6 +73,61 @@ export function declarationView(row: DeclarationRow): RightsDeclarationView {
   };
 }
 
+export function makeRightsDeclaration(
+  c: AppContext,
+  actor: Actor,
+  draft: { id: string; publisherId: string },
+  input: RightsDeclarationInput,
+): DeclarationRow {
+  const current = termsVersionOf(c);
+  if (input.termsVersion !== current) {
+    throw new Problem(409, 'terms-changed', `The terms changed; read version ${current} and declare again.`);
+  }
+  return {
+    id: newId(c),
+    draftId: draft.id,
+    publisherId: draft.publisherId,
+    accountSub: actor.sub,
+    role: input.role,
+    usesJSON: JSON.stringify(input.uses),
+    sourceURL: input.role === 'addon-author' ? (input.sourceURL ?? null) : null,
+    termsVersion: current,
+    declaredAt: c.get('deps').now(),
+  };
+}
+
+/** Appends the declaration and its audit only when the preceding statement changed the draft. */
+export function draftRightsStatements(c: AppContext, row: DeclarationRow): D1PreparedStatement[] {
+  return [
+    c.env.DB.prepare(
+      `insert into rights_declarations (id, draft_id, publisher_id, account_sub, role, uses_json, source_url, terms_version, declared_at)
+       select ?, ?, ?, ?, ?, ?, ?, ?, ? where changes() > 0`,
+    ).bind(
+      row.id,
+      row.draftId,
+      row.publisherId,
+      row.accountSub,
+      row.role,
+      row.usesJSON,
+      row.sourceURL,
+      row.termsVersion,
+      row.declaredAt,
+    ),
+    auditIfChangedStatement(c, {
+      actorSub: row.accountSub,
+      publisherId: row.publisherId,
+      action: 'draft.rights.declare',
+      targetId: row.draftId,
+      detail: {
+        declarationId: row.id,
+        role: row.role,
+        uses: JSON.parse(row.usesJSON) as Record<RightsUse, boolean>,
+        termsVersion: row.termsVersion,
+      },
+    }),
+  ];
+}
+
 /**
  * The uses a draft's rights settings need that the declaration does not grant: a draft may not ask for more than its
  * uploader declared. An undeclared draft lacks every use its settings turn on.
@@ -83,7 +140,7 @@ export function missingRightsUses(
 }
 
 /** The draft's latest declaration, or null. Declarations are append-only: the latest one stands. */
-export async function latestRightsDeclaration(c: AppContext, draftId: string): Promise<RightsDeclarationView | null> {
+export async function latestRightsDeclaration(c: RegistryData, draftId: string): Promise<RightsDeclarationView | null> {
   const [row] = await c
     .get('db')
     .select()

@@ -4,13 +4,18 @@ import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
+  checkDraftCompilation,
+  compilationChoices,
   createDraft,
   draftConfigSchema,
   draftView,
   loadDraftFor,
   updateDraftConfig,
   type DraftConfig,
+  type RegistrationSettings,
+  type StoredDraftConfig,
 } from '../drafts/drafts.ts';
+import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
@@ -160,13 +165,14 @@ const PAGE_GROUPS = [
   mountReportPages,
   mountSessionRenewed,
   mountDraftChangePages,
+  mountDraftSettingsPages,
 ];
 
 /** Everything one draft's page shows, loaded for the actor. */
 async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Promise<DraftPageInput> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
   const view = await draftView(c, draft, publisher);
-  const [uploads, job, report, prepared, release] = await Promise.all([
+  const [uploads, job, report, prepared, release, choices, mayPublish] = await Promise.all([
     listDraftUploads(c, actor, draft.id),
     view.latestJob === null ? null : loadJob(c, actor, view.latestJob.id),
     loadScanReport(c, actor, draft.id).then(
@@ -180,8 +186,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
         )
       : null,
     view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
+    view.state === 'PUBLISHED' || view.state === 'YANKED' ? [] : compilationChoices(c, publisher.id),
+    publisherAllows(c, actor, publisher.id, 'publish'),
   ]);
   const notice = c.req.query('notice');
+  const { publication } = JSON.parse(draft.configJSON) as StoredDraftConfig;
   // Only the Release's owners, admins and Artist manage its permissions; for anyone else the control stays hidden.
   const grants =
     release?.state === 'published'
@@ -192,6 +201,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   return {
     draft: view,
     uploads,
+    compilationChoices: choices,
+    mayPublish: mayPublish !== undefined,
+    ...(publication?.generation === view.generation
+      ? { autoPublication: publication.blocked === undefined ? ('pending' as const) : ('blocked' as const) }
+      : {}),
     job,
     report,
     prepared,
@@ -253,6 +267,123 @@ async function prepareAgain(c: AppContext, actor: Actor, draftId: string): Promi
   }
 }
 
+const TRACK_FIELDS = ['title', 'artist', 'genre'] as const;
+
+function trackFromForm(form: FormData): NonNullable<DraftConfig['track']> {
+  const track: NonNullable<DraftConfig['track']> = {};
+  for (const name of TRACK_FIELDS) {
+    const value = text(form, name);
+    if (value !== undefined) track[name] = value;
+  }
+  return track;
+}
+
+function rightsFromForm(form: FormData, selected: readonly string[]) {
+  const ticked = new Set(selected);
+  const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
+    (typeof RIGHTS_USES)[number],
+    boolean
+  >;
+  const sourceURL = text(form, 'sourceURL');
+  return parse(rightsDeclarationSchema, {
+    role: text(form, 'role') ?? '',
+    uses,
+    termsVersion: text(form, 'termsVersion') ?? '',
+    ...(sourceURL === undefined ? {} : { sourceURL }),
+  });
+}
+
+function mountDraftSettingsPages(pages: Hono<AppEnv>) {
+  pages.post('/drafts/:id/settings', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const sent = {
+      section: 'settings',
+      values: sentValues(form, ['title', 'artist', 'genre', 'role', 'sourceURL', 'compilationId', 'releaseVisibility']),
+      uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
+    } as const;
+    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
+      const { draft } = await loadDraftFor(c, author.actor, draftId);
+      const old = JSON.parse(draft.configJSON) as DraftConfig;
+      const declaration = rightsFromForm(form, sent.uses);
+      const compilationId = text(form, 'compilationId') ?? null;
+      if (compilationId !== null && !UUID.test(compilationId)) {
+        throw new Problem(422, 'invalid-body', 'Choose a Compilation.', [
+          { path: 'compilationId', message: 'Invalid ID.' },
+        ]);
+      }
+      const intent = text(form, 'intent');
+      const process = intent === 'process';
+      const publishAfterPrepare =
+        (process || intent === 'publish') &&
+        (await publisherAllows(c, author.actor, draft.publisherId, 'publish')) !== undefined;
+      if ((process || publishAfterPrepare) && !declaration.uses.webPlayback) {
+        throw new Problem(422, 'invalid-body', 'Browser playback is required to prepare a release.', [
+          { path: 'webPlayback', message: 'Allow browser playback.' },
+        ]);
+      }
+      const settings: RegistrationSettings = {
+        compilationId,
+        publishAfterPrepare,
+        config: parse(draftConfigSchema, {
+          track: trackFromForm(form),
+          rights: { ...old.rights, ...declaration.uses },
+          releaseVisibility: text(form, 'releaseVisibility') ?? '',
+        }),
+        declaration,
+      };
+      const generation = generationOf(form);
+      if (process) {
+        const committed = await commitInventory(c, author.actor, draftId, generation, settings);
+        dispatchJob(c, committed.job.id);
+      } else await updateDraftConfig(c, author.actor, draftId, generation, settings.config, settings);
+    });
+  });
+
+  pages.post('/drafts/:id/information', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const sent = { section: 'information', values: sentValues(form, ['title', 'artist', 'genre']), uses: [] } as const;
+    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
+      const patch = parse(draftConfigSchema, { track: trackFromForm(form) });
+      await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
+    });
+  });
+
+  pages.post('/drafts/:id/rights', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const sent = {
+      section: 'rights',
+      values: sentValues(form, ['role', 'sourceURL']),
+      uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
+    } as const;
+    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
+      const declaration = rightsFromForm(form, sent.uses);
+      // A patch replaces the rights whole, so the license details an earlier version of the form took stay.
+      const kept = (await loadDraftFor(c, author.actor, draftId)).draft;
+      const { licenseExpression, licenseURL, attribution } = (JSON.parse(kept.configJSON) as DraftConfig).rights ?? {};
+      const patch: DraftConfig = parse(draftConfigSchema, {
+        rights: {
+          ...declaration.uses,
+          ...(licenseExpression === undefined ? {} : { licenseExpression }),
+          ...(licenseURL === undefined ? {} : { licenseURL }),
+          ...(attribution === undefined ? {} : { attribution }),
+        },
+      });
+      // The settings ask for exactly the uses declared, so a draft never asks for more than its uploader granted.
+      await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
+      await declareRights(c, author.actor, draftId, declaration);
+    });
+  });
+}
+
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
  * post to the same paths the pages live under and call the same operations as the API, with its checks.
@@ -307,63 +438,6 @@ export function createPages() {
     return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
   });
 
-  pages.post('/drafts/:id/information', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const draftId = idParam(c);
-    const form = await c.req.formData();
-    const sent = { section: 'information', values: sentValues(form, ['title', 'artist', 'genre']), uses: [] } as const;
-    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
-      const track: Record<string, string> = {};
-      for (const name of ['title', 'artist', 'genre'] as const) {
-        const value = text(form, name);
-        if (value !== undefined) track[name] = value;
-      }
-      const patch = parse(draftConfigSchema, { track });
-      await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
-    });
-  });
-
-  pages.post('/drafts/:id/rights', async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const draftId = idParam(c);
-    const form = await c.req.formData();
-    const sent = {
-      section: 'rights',
-      values: sentValues(form, ['role', 'sourceURL']),
-      uses: form.getAll('uses').filter((use): use is string => typeof use === 'string'),
-    } as const;
-    return draftSettingsForm(c, author.actor, draftId, sent, async () => {
-      const ticked = new Set(sent.uses);
-      const uses = Object.fromEntries(RIGHTS_USES.map((use) => [use, ticked.has(use)])) as Record<
-        (typeof RIGHTS_USES)[number],
-        boolean
-      >;
-      // Saving is the declaration, under the terms the form was rendered with.
-      const declaration = parse(rightsDeclarationSchema, {
-        role: text(form, 'role') ?? '',
-        uses,
-        termsVersion: text(form, 'termsVersion') ?? '',
-        ...(text(form, 'sourceURL') === undefined ? {} : { sourceURL: text(form, 'sourceURL') }),
-      });
-      // A patch replaces the rights whole, so the license details an earlier version of the form took stay.
-      const kept = (await loadDraftFor(c, author.actor, draftId)).draft;
-      const { licenseExpression, licenseURL, attribution } = (JSON.parse(kept.configJSON) as DraftConfig).rights ?? {};
-      const patch: DraftConfig = parse(draftConfigSchema, {
-        rights: {
-          ...uses,
-          ...(licenseExpression === undefined ? {} : { licenseExpression }),
-          ...(licenseURL === undefined ? {} : { licenseURL }),
-          ...(attribution === undefined ? {} : { attribution }),
-        },
-      });
-      // The settings ask for exactly the uses declared, so a draft never asks for more than its uploader granted.
-      await updateDraftConfig(c, author.actor, draftId, generationOf(form), patch);
-      await declareRights(c, author.actor, draftId, declaration);
-    });
-  });
-
   pages.post('/drafts/:id/prepare', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -400,6 +474,13 @@ export function createPages() {
     const form = await c.req.formData();
     const { visibility } = parse(publishSchema, { visibility: text(form, 'visibility') ?? '' });
     return draftForm(c, draftId, async () => {
+      const { draft } = await loadDraftFor(c, author.actor, draftId, 'publish');
+      if (
+        draft.compilationId !== null &&
+        (JSON.parse(draft.configJSON) as DraftConfig).releaseVisibility !== undefined
+      ) {
+        await checkDraftCompilation(c, draft.publisherId, draft.compilationId, visibility);
+      }
       await publishDraft(c, author.actor, draftId, generationOf(form), visibility);
       deliverOutbox(c);
     });

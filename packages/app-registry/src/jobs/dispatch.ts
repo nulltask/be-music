@@ -6,6 +6,8 @@ import {
 } from '../convert/converter.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
+import { publishWaitingRegistrations } from '../releases/automatic.ts';
+import { queueWaitingRegistrations } from '../prepare/auto.ts';
 import { readIntake } from '../operations/intake.ts';
 import { runPendingJobs, runQueuedJob } from './handlers.ts';
 import { JOBS_PER_RUN, sweepJobs, type JobRunner } from './runner.ts';
@@ -59,6 +61,8 @@ export async function sweepAndDispatch(env: Env, deps: RunnerDependencies): Prom
   if ((await readIntake(env.DB)).paused) return;
   const runner = runnerOf(env, deps);
   const workflow = env.JOB_WORKFLOW;
+  await publishWaitingRegistrations(runner, JOBS_PER_RUN);
+  await queueWaitingRegistrations(runner, JOBS_PER_RUN);
   if (workflow === undefined) {
     await runPendingJobs(runner);
     return;

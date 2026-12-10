@@ -36,8 +36,6 @@ const TEXT = {
     chooseFolder: 'Choose a folder',
     dropHere: 'Drop files or a folder here',
     uploadedFiles: (count: number) => `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
-    finishLead: 'When no files are left to send, finish the upload to scan them.',
-    finishUpload: 'Finish and scan',
     unfinishedUploads: (count: number) =>
       `${count} ${count === 1 ? 'file is' : 'files are'} partly sent. Choose the same files again to send the rest.`,
     uploadLocked: {
@@ -46,7 +44,6 @@ const TEXT = {
         'Files cannot change while the draft is prepared. Saving its information or rights lets you change them again.',
       published: 'A published release keeps its files.',
     },
-    commit: 'Finish and scan',
     scan: 'Scan',
     scanning: 'Scanning… This page refreshes on its own.',
     jobStage: {
@@ -81,7 +78,27 @@ const TEXT = {
     issues: 'Issues',
     noIssues: 'No issues.',
     severity: { error: 'Error', warning: 'Warning' },
-    information: 'Information',
+    information: 'Track information',
+    settings: {
+      heading: 'Registration details',
+      trackLead: 'Leave fields blank to fill them from the charts.',
+      compilation: 'Add to a Compilation',
+      noCompilation: 'No Compilation',
+      chooseVisibility: 'Choose visibility',
+      compilationLead:
+        'Publishing adds an eligible release to the Compilation draft. A public Compilation requires a public release.',
+      start: 'Register and apply visibility',
+      prepare: 'Save and start processing',
+      publishing: 'The Registry is applying the visibility you chose.',
+      publishBlocked:
+        'The release could not be created. Check your publishing permissions and Compilation, then submit the registration again.',
+      awaitingPublisher: 'Preparation is complete. An owner or admin can set the release visibility.',
+      waiting: 'The Registry will start preparation when capacity is available.',
+      background:
+        'You can close this tab after submitting. The Registry scans and prepares the files, then applies the visibility you selected.',
+      backgroundEditor:
+        'You can close this tab after submitting. The Registry scans and prepares the files for an owner or admin to publish.',
+    },
     save: 'Save',
     rights: 'Rights',
     rightsLead:
@@ -106,7 +123,6 @@ const TEXT = {
     prepare: {
       heading: 'Prepare and try',
       lead: 'Try the prepared release in Be-Music Play before you publish it. A preview link works for an hour, for anyone who has it.',
-      needsScan: 'Scan the files first.',
       needsRights: 'Turn on playing in the browser under Rights to prepare.',
       start: 'Prepare',
       again: 'Prepare again',
@@ -205,13 +221,13 @@ const TEXT = {
     settingsWait: 'These cannot change until the scan or preparation finishes.',
     progress: {
       heading: 'Progress',
-      steps: { upload: 'Upload', scan: 'Scan', prepare: 'Prepare', ready: 'Test play and publish' },
+      steps: { upload: 'Upload', scan: 'Scan', prepare: 'Prepare', ready: 'Apply visibility' },
       stepState: { done: 'done', current: 'in progress', waiting: 'waiting', failed: 'needs attention' },
       ready: 'Ready. Try it below, fix its information if needed, and publish when you are happy with it.',
       published: 'Published.',
     },
     states: {
-      DRAFT: 'Draft',
+      DRAFT: 'Waiting for upload',
       UPLOADING: 'Uploading',
       UPLOADED: 'Uploaded',
       SCANNING: 'Scanning',
@@ -266,8 +282,6 @@ const TEXT = {
     chooseFolder: 'フォルダーを選ぶ',
     dropHere: 'ファイルやフォルダーをここにドロップ',
     uploadedFiles: (count: number) => `${count} ファイルをアップロード済みです。`,
-    finishLead: 'ほかに送るファイルがなければ、アップロードを終えて scan してください。',
-    finishUpload: 'アップロードを終えて scan する',
     unfinishedUploads: (count: number) =>
       `${count} ファイルが送信の途中です。同じファイルを選び直すと、続きから送ります。`,
     uploadLocked: {
@@ -275,7 +289,6 @@ const TEXT = {
       prepared: '準備しているあいだはファイルを変更できません。情報か権利を保存すると、また変更できます。',
       published: '公開した release のファイルは変わりません。',
     },
-    commit: 'アップロードを終えて scan する',
     scan: 'scan',
     scanning: 'scan しています。このページは自動で更新されます。',
     jobStage: {
@@ -310,7 +323,25 @@ const TEXT = {
     issues: '問題',
     noIssues: '問題はありません。',
     severity: { error: 'エラー', warning: '警告' },
-    information: '情報',
+    information: '楽曲情報',
+    settings: {
+      heading: '登録内容',
+      trackLead: '空欄にした項目は譜面の情報から補います。',
+      compilation: '収録先の Compilation',
+      noCompilation: '収録しない',
+      chooseVisibility: '公開範囲を選択',
+      compilationLead:
+        '公開時にリリースを Compilation の下書きに追加します。公開の Compilation に収録するには、リリースも「公開」を選んでください。',
+      start: 'この公開範囲で登録',
+      prepare: '保存して処理を開始',
+      publishing: '選んだ公開範囲を反映しています。',
+      publishBlocked: '公開範囲を反映できませんでした。公開権限と収録先を確認し、もう一度登録してください。',
+      awaitingPublisher: '配信準備が完了しました。公開範囲はチームのオーナーまたは管理者が確定できます。',
+      waiting: '準備の順番が来ると、Registry が自動で処理を始めます。',
+      background: '送信後はタブを閉じても、Registry が解析と配信準備を進め、選んだ公開範囲を反映します。',
+      backgroundEditor:
+        '送信後はタブを閉じても、Registry が解析と配信準備を進めます。公開範囲の確定はチームのオーナーまたは管理者が行います。',
+    },
     save: '保存',
     rights: '権利',
     rightsLead:
@@ -336,7 +367,6 @@ const TEXT = {
     prepare: {
       heading: '準備とテストプレイ',
       lead: '公開する前に、Be-Music Play でテストプレイできます。プレビューのリンクは 1 時間有効で、リンクを知っていれば誰でも開けます。',
-      needsScan: '先にファイルを scan してください。',
       needsRights: '準備するには、「権利」でブラウザでのプレイを有効にしてください。',
       start: '準備する',
       again: 'もう一度準備する',
@@ -430,13 +460,13 @@ const TEXT = {
     settingsWait: 'scan か準備が終わるまで変更できません。',
     progress: {
       heading: '進捗',
-      steps: { upload: 'アップロード', scan: 'Scan', prepare: '準備', ready: 'テストプレイと公開' },
+      steps: { upload: 'アップロード', scan: 'Scan', prepare: '準備', ready: '公開範囲の反映' },
       stepState: { done: '完了', current: '進行中', waiting: '待機中', failed: '要確認' },
       ready: '準備ができました。下でテストプレイし、必要なら情報を直して、よければ公開してください。',
       published: '公開済みです。',
     },
     states: {
-      DRAFT: '下書き',
+      DRAFT: 'アップロード待ち',
       UPLOADING: 'アップロード中',
       UPLOADED: 'アップロード済み',
       SCANNING: 'scan 中',

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
+import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, uploadLockReason } from './draft-pages.ts';
 import { pageCSP } from './layout.ts';
@@ -279,7 +280,7 @@ describe('author pages', () => {
     const page = await response.text();
     expect(page).toContain(`data-draft-id="${id}"`);
     expect(page).toMatch(/<script src="\/assets\/client\.js\?v=[0-9a-f]{12}" defer><\/script>/);
-    expect(page).toContain(`action="/drafts/${id}/information"`);
+    expect(page).toContain(`action="/drafts/${id}/settings"`);
     expect(page).toContain(`value="${DEFAULT_TERMS_VERSION}"`);
     const hidden = await registry.request(`/drafts/${id}`, { as: 'page-cid' });
     expect(hidden.status).toBe(404);
@@ -362,44 +363,164 @@ describe('author pages', () => {
     expect(response.status).toBe(403);
   });
 
-  test('offer to finish an upload whose files all arrived, and to pick partly sent files again', async () => {
-    const publisherId = await registry.artistOf('page-jay');
-    const draft = (await (
-      await registry.request('/v0/drafts', { method: 'POST', as: 'page-jay', key: key(), json: { publisherId } })
+  test('collects the registration in one form, publishes while away, and includes the release', async () => {
+    const as = 'page-jay';
+    const publisherId = await registry.artistOf(as);
+    const compilation = (await (
+      await registry.request('/v0/compilations', {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { ownerPublisherId: publisherId, slug: 'page-jay-pack', title: 'Jay’s pack', visibility: 'public' },
+      })
     ).json()) as { id: string };
-    const bytes = new TextEncoder().encode('#TITLE Back later\n#00111:01');
+    const draft = (await (
+      await registry.request('/v0/registrations', {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { publisherId, declareAfterUpload: true, termsVersion: DEFAULT_TERMS_VERSION },
+      })
+    ).json()) as { id: string; rights: { declaration: unknown } };
+    expect(draft.rights.declaration).toBeNull();
+    const bytes = new TextEncoder().encode('#TITLE Back later\n#ARTIST Ann\n#00111:01');
     const session = (await (
       await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
-        as: 'page-jay',
+        as,
         key: key(),
         json: { path: 'song.bms', size: bytes.length },
       })
     ).json()) as { id: string };
-    const partly = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
+    const page = async () => (await registry.request(`/drafts/${draft.id}`, { as })).text();
+    const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
+    const partly = await page();
     expect(partly).toContain('1 file is partly sent.');
-    expect(partly).not.toContain(`action="/drafts/${draft.id}/commit"`);
+    expect(partly).not.toContain('Register and apply visibility');
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
-      as: 'page-jay',
+      as,
       headers: { 'content-length': String(bytes.length) },
       body: bytes,
     });
-    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as: 'page-jay', key: key() });
-    const arrived = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
-    expect(arrived).toContain(`action="/drafts/${draft.id}/commit"`);
-    expect(arrived).toContain('Finish and scan');
-    const stale = await post(`/drafts/${draft.id}/commit`, 'page-jay', { generation: '9' });
-    expect(stale.headers.get('location')).toBe(`/drafts/${draft.id}?notice=stale`);
-    const finished = await post(`/drafts/${draft.id}/commit`, 'page-jay', { generation: '1' });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+    const arrived = await page();
+    expect(arrived).toContain(`action="/drafts/${draft.id}/settings"`);
+    expect(arrived).toContain(`value="${compilation.id}"`);
+    expect(arrived).toContain('Register and apply visibility');
+    expect(await read()).toMatchObject({ state: 'UPLOADING', latestJob: null, rights: { declaration: null } });
+    const values = {
+      generation: '1',
+      intent: 'process',
+      title: 'One submission',
+      role: 'licensed-distributor',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      compilationId: compilation.id,
+      releaseVisibility: 'public',
+    };
+    const submit = (patch: Record<string, string> = {}) =>
+      post(`/drafts/${draft.id}/settings`, as, { ...values, ...patch });
+    const stale = await submit({ generation: '9' });
+    expect(stale.status).toBe(409);
+    expect(await stale.text()).toMatch(/name="title"[^>]*value="One submission"/);
+    const incompatible = await submit({ releaseVisibility: 'private' });
+    expect(incompatible.status).toBe(422);
+    expect(await incompatible.text()).toMatch(/name="releaseVisibility"[^>]*aria-invalid="true"/);
+    expect(await read()).toMatchObject({ latestJob: null, compilation: null, rights: { declaration: null } });
+
+    // Another preparation can hold the publisher slot until after the scan's workflow has finished.
+    const other = await draftThroughPage(as);
+    await env.DB.prepare(
+      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
+       values ('registration-test-slot', ?, 1, 'prepare', 'running', 0, '{}', 0, 0)`,
+    )
+      .bind(other)
+      .run();
+    const finished = await submit();
     expect(finished.status).toBe(303);
-    expect(finished.headers.get('location')).toBe(`/drafts/${draft.id}?notice=saved`);
-    const scanning = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-jay' })).text();
-    expect(scanning).not.toContain(`action="/drafts/${draft.id}/commit"`);
+    const scanning = await page();
+    expect(scanning).not.toContain('Register and apply visibility');
     expect(scanning).toContain('http-equiv="refresh"');
-    // The page reloads while the scan runs, so the settings cannot be typed into and lost meanwhile.
     expect(scanning).toMatch(/<fieldset[^>]*disabled/);
-    expect(scanning).toContain('These cannot change until the scan or preparation finishes.');
+
+    await registry.runBackground();
+    expect(await read()).toMatchObject({ state: 'SCANNED' });
+    await env.DB.prepare("delete from jobs where id = 'registration-test-slot'").run();
+    await sweepAndDispatch(env, registry.scanRunner);
+    expect(await read()).toMatchObject({
+      state: 'PUBLISHED',
+      config: { track: { title: 'One submission', artist: 'Ann' }, releaseVisibility: 'public' },
+      compilation: { id: compilation.id },
+      rights: { declaration: { role: 'licensed-distributor', uses: { webPlayback: true, derivatives: false } } },
+    });
+
+    const published = await page();
+    expect(published).not.toContain(`action="/drafts/${draft.id}/publish"`);
+    const release = await env.DB.prepare('select id, visibility from releases where draft_id = ?')
+      .bind(draft.id)
+      .first<{ id: string; visibility: string }>();
+    expect(release?.visibility).toBe('public');
+    expect(await read()).not.toHaveProperty('config.publication');
+    const entry = await env.DB.prepare('select release_id from compilation_draft_entries where compilation_id = ?')
+      .bind(compilation.id)
+      .first();
+    expect(entry).toEqual({ release_id: release!.id });
+  });
+
+  test.each([
+    ['private', true],
+    ['unlisted', true],
+    ['public', false],
+  ] as const)('applies %s only while the submitter can publish', async (visibility, mayPublish) => {
+    const as = `page-registration-${visibility}`;
+    const draftId = await draftThroughPage(as);
+    const bytes = '#TITLE Registered\n#ARTIST Ann\n#00111:01';
+    const session = (await (
+      await registry.request(`/v0/drafts/${draftId}/uploads`, {
+        method: 'POST',
+        as,
+        key: key(),
+        json: { path: 'song.bms', size: bytes.length },
+      })
+    ).json()) as { id: string };
+    await registry.request(`/v0/uploads/${session.id}/parts/1`, {
+      method: 'PUT',
+      as,
+      headers: { 'content-length': String(bytes.length) },
+      body: bytes,
+    });
+    await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
+
+    const submitted = await post(`/drafts/${draftId}/settings`, as, {
+      generation: '1',
+      intent: 'process',
+      role: 'author',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      releaseVisibility: visibility,
+    });
+    expect(submitted.status).toBe(303);
+    if (!mayPublish) {
+      await env.DB.prepare('update artists set account_sub = ? where account_sub = ?')
+        .bind(`${as}-replacement`, as)
+        .run();
+    }
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+
+    const release = await env.DB.prepare('select id, visibility from releases where draft_id = ?')
+      .bind(draftId)
+      .first<{ id: string; visibility: string }>();
+    if (!mayPublish) {
+      expect(release).toBeNull();
+      const page = await registry.request(`/drafts/${draftId}`, { as: `${as}-replacement` });
+      expect(await page.text()).toContain('The release could not be created.');
+      return;
+    }
+    expect(release?.visibility).toBe(visibility);
+    const publicView = await registry.request(`/v0/releases/${release!.id}`);
+    expect(publicView.status).toBe(visibility === 'private' ? 404 : 200);
   });
 
   test('show the scan results and refresh while the scan runs', async () => {

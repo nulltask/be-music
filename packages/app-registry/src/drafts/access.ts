@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import type { Actor, AppContext } from '../context.ts';
+import type { Actor, AppContext, RegistryData } from '../context.ts';
 import { artists, publishers, type TeamRole } from '../db/schema.ts';
 import { forbidden, notFound } from '../http/problem.ts';
 import { membershipRole } from '../publishers/teams.ts';
@@ -20,7 +20,7 @@ const TEAM_ROLES_FOR: Record<DraftAction, readonly TeamRole[]> = {
  * allows it. Read on every call, so leaving or demotion takes effect at once.
  */
 export async function publisherAllows(
-  c: AppContext,
+  c: RegistryData,
   actor: Actor,
   publisherId: string,
   action: DraftAction,
