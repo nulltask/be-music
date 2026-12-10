@@ -1,17 +1,19 @@
 import type { BuildInfo } from './build-info.ts';
 import type { Locale } from './locale.ts';
 
-/** Dashboard, Accounts, Play, then Scoreboard. Donate is not in this row. */
-export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'scoreboard'] as const;
+/**
+ * Dashboard, Play, Scoreboard, then Registry. Accounts is reached from the Dashboard, and Donate is not in this row.
+ */
+export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'registry'] as const;
 
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
-/** Public names. Accounts is the site title (`Be-Music Accounts`), not the signed-in person's account. */
+/** Public names. */
 export const SERVICE_LABELS: Record<ServiceName, string> = {
   dashboard: 'Dashboard',
-  accounts: 'Accounts',
   play: 'Play',
   scoreboard: 'Scoreboard',
+  registry: 'Registry',
 };
 
 /** The footer frame used on Accounts and Dashboard, with room for the four regions. */
@@ -88,11 +90,12 @@ export interface ConfiguredServiceOrigins {
   dashboard?: string;
   play?: string;
   scoreboard?: string;
+  registry?: string;
 }
 
 /**
- * The footer's origins for the services a deployment configures, each with a trailing slash; Accounts is `/account`
- * on the Dashboard. An empty or malformed value is left out, so the footer derives that one from the page's host.
+ * The footer's origins for the services a deployment configures, each with a trailing slash. An empty or malformed
+ * value is left out, so the footer derives that one from the page's host.
  */
 export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): Partial<Record<ServiceName, string>> {
   const origin = (value: string | undefined): string | undefined => {
@@ -106,14 +109,13 @@ export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): 
   };
   const dashboard = origin(configured.dashboard);
   const result: Partial<Record<ServiceName, string>> = {};
-  if (dashboard !== undefined) {
-    result.dashboard = dashboard;
-    result.accounts = `${dashboard}account`;
-  }
+  if (dashboard !== undefined) result.dashboard = dashboard;
   const play = origin(configured.play);
   if (play !== undefined) result.play = play;
   const scoreboard = origin(configured.scoreboard);
   if (scoreboard !== undefined) result.scoreboard = scoreboard;
+  const registry = origin(configured.registry);
+  if (registry !== undefined) result.registry = registry;
   return result;
 }
 
@@ -122,8 +124,8 @@ export function serviceOrigins(hostname: string): Record<ServiceName, string> {
   const site = serviceSite(hostname);
   return {
     dashboard: `https://${site}/`,
-    accounts: `https://${site}/account`,
     play: `https://play.${site}/`,
     scoreboard: `https://scoreboard.${site}/`,
+    registry: `https://registry.${site}/`,
   };
 }

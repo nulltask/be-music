@@ -54,11 +54,11 @@ describe('configured origins', () => {
     );
   });
 
-  test('the footer links the configured services, with Accounts under the Dashboard', () => {
-    expect(footerServiceOrigins(origins)).toEqual({
+  test('the footer links the configured services', () => {
+    expect(footerServiceOrigins({ ...origins, registry: 'https://registry.someone.workers.dev' })).toEqual({
       dashboard: 'https://dashboard.someone.workers.dev/',
-      accounts: 'https://dashboard.someone.workers.dev/account',
       scoreboard: 'https://scoreboard.someone.workers.dev/',
+      registry: 'https://registry.someone.workers.dev/',
     });
     expect(footerServiceOrigins({})).toEqual({});
   });

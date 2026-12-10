@@ -39,9 +39,9 @@ describe('serviceOrigins', () => {
   test('links the four services of the same environment', () => {
     expect(serviceOrigins('play.be-music.app')).toEqual({
       dashboard: 'https://be-music.app/',
-      accounts: 'https://be-music.app/account',
       play: 'https://play.be-music.app/',
       scoreboard: 'https://scoreboard.be-music.app/',
+      registry: 'https://registry.be-music.app/',
     });
     expect(serviceOrigins('scoreboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
     expect(serviceOrigins('registry.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
@@ -50,18 +50,19 @@ describe('serviceOrigins', () => {
 });
 
 describe('configuredServiceOrigins', () => {
-  test('links each configured service, with Accounts under the Dashboard', () => {
+  test('links each configured service by its origin', () => {
     expect(
       configuredServiceOrigins({
         dashboard: 'https://dashboard.someone.workers.dev',
         play: 'https://play.someone.workers.dev/',
         scoreboard: 'https://scoreboard.someone.workers.dev/api/auth',
+        registry: 'https://registry.someone.workers.dev/drafts',
       }),
     ).toEqual({
       dashboard: 'https://dashboard.someone.workers.dev/',
-      accounts: 'https://dashboard.someone.workers.dev/account',
       play: 'https://play.someone.workers.dev/',
       scoreboard: 'https://scoreboard.someone.workers.dev/',
+      registry: 'https://registry.someone.workers.dev/',
     });
   });
 
@@ -82,17 +83,17 @@ describe('configuredServiceOrigins', () => {
       }),
     });
     expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/">Dashboard</a>');
-    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/account">Accounts</a>');
+    expect(html).not.toContain('Accounts');
     expect(html).toContain('href="https://play-preview.someone.workers.dev/">Play</a>');
   });
 });
 
 describe('renderServiceFooter', () => {
   test('links the other services and leaves the current one as text', () => {
-    const html = renderServiceFooter({ current: 'accounts', hostname: 'accounts.preview.be-music.app' });
+    const html = renderServiceFooter({ current: 'registry', hostname: 'registry.preview.be-music.app' });
     expect(html).toContain(`class="${SERVICE_FOOTER_CLASS}"`);
-    expect(html).toContain('<span aria-current="page">Accounts</span>');
-    expect(html).not.toContain('>Accounts</a>');
+    expect(html).toContain('<span aria-current="page">Registry</span>');
+    expect(html).not.toContain('>Registry</a>');
     expect(html).toContain(
       `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/">Dashboard</a>`,
     );
@@ -188,7 +189,7 @@ describe('renderServiceFooter', () => {
 
   test('on Donate, every one of the four services is a link', () => {
     const html = renderServiceFooter({ hostname: 'donate.be-music.app' });
-    for (const label of ['Dashboard', 'Accounts', 'Play', 'Scoreboard']) {
+    for (const label of ['Dashboard', 'Play', 'Scoreboard', 'Registry']) {
       expect(html).toContain(`>${label}</a>`);
       expect(html).not.toContain(`>${label}</span>`);
     }
