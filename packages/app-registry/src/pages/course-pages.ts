@@ -1,3 +1,4 @@
+import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { ChartLinks } from '../browse/chart-links.ts';
@@ -6,11 +7,10 @@ import { stageLines, trophyLines } from '../courses/form.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { publisherPath } from '../browse/browse.ts';
 import { pageText } from './text.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
@@ -46,34 +46,38 @@ export function coursesBody(
       <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.courses}</h1>
       <p class="text-muted-foreground text-sm">${t.coursesLead}</p>
     </div>
-    ${card(
-      'new-course',
-      t.newCourse,
-      html`<form class="flex flex-wrap items-end gap-2" method="post" action="/courses">
-        ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
-        <label class="grid gap-1 text-sm"
-          >${shared.slug}
-          <input
-            class="input"
-            name="slug"
-            required
-            minlength="3"
-            maxlength="40"
-            pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-            autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.kind}
-          <select class="select" name="kind">
-            ${options(KINDS, t.kinds, 'grade')}
-          </select></label
-        >
-        <button class="btn" type="submit">${shared.create}</button>
-      </form>`,
-    )}
+    ${
+      input.context === undefined
+        ? nothing
+        : createRegistrationDialog(locale, {
+            id: 'new-course-dialog',
+            title: t.newCourse,
+            action: '/courses',
+            fields: html`
+              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
+              <label class="grid gap-1 text-sm"
+                >${shared.slug}
+                <input
+                  class="input"
+                  name="slug"
+                  required
+                  minlength="3"
+                  maxlength="40"
+                  pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+                  autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.kind}
+                <select class="select" name="kind">
+                  ${options(KINDS, t.kinds, 'grade')}
+                </select></label
+              >
+            `,
+          })
+    }
     ${
       input.courses.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
@@ -112,19 +116,19 @@ export interface CourseEditInput {
 }
 
 /** Editing a Course: its definition, publishing a revision and taking it down (section 3.7). */
-export function courseEditBody(locale: Locale, input: CourseEditInput): TemplateResult {
+export function courseEditBody(locale: Locale, input: CourseEditInput): PageContent {
   const t = courseText(locale);
   const shared = compilationText(locale);
   const { course, draft } = input;
   const definition = draft.definition;
   const revision = course.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
-        { label: browseText(locale).mine.courses, href: `${REGISTRATIONS_PATH}/courses`, kind: 'course' },
-        { label: definition.name, kind: 'course' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+    { label: browseText(locale).mine.courses, href: `${REGISTRATIONS_PATH}/courses`, kind: 'course' },
+    { label: definition.name, kind: 'course' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${definition.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${course.owner.name}
@@ -253,13 +257,14 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): Template
             : nothing
         }`,
     )}`;
+  return { crumbs, body };
 }
 
 /** A Course's public page: its stages, fingerprints, exports and the link that adds it to Be-Music Play. */
 export function coursePublicBody(
   locale: Locale,
   input: { course: CourseView; followURL: string; chartLinks?: ChartLinks },
-): TemplateResult {
+): PageContent {
   const browse = browseText(locale);
   const t = courseText(locale);
   const shared = compilationText(locale);
@@ -267,12 +272,12 @@ export function coursePublicBody(
   const revision = course.currentRevision!;
   const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: browse.nav.courses, href: '/courses', kind: 'course' },
-        { label: course.owner.name, href: publisherPath(course.owner), kind: course.owner.kind },
-        { label: course.name, kind: 'course' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: browse.nav.courses, href: '/courses', kind: 'course' },
+    { label: course.owner.name, href: publisherPath(course.owner), kind: course.owner.kind },
+    { label: course.name, kind: 'course' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('course', course.name)}</h1>
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner)}</p>
@@ -327,4 +332,5 @@ export function coursePublicBody(
         </tbody>
       </table>
     </div>`;
+  return { crumbs, body };
 }

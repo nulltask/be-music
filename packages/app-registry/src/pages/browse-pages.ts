@@ -15,11 +15,10 @@ import {
 import type { CompilationView } from '../compilations/compilations.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
 import { formatBytes } from './format.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, entityLink, type EntityKind } from './entity-icon.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { compilationText } from './compilation-text.ts';
 import { courseText } from './course-text.ts';
@@ -343,24 +342,24 @@ export interface PublicPageInput {
  * each track, and a link that adds the subject to Be-Music Play. That link only opens the player's confirmation, which
  * asks a visitor to sign in; it subscribes nothing by itself.
  */
-export function publicBody(locale: Locale, input: PublicPageInput): TemplateResult {
+export function publicBody(locale: Locale, input: PublicPageInput): PageContent {
   const t = compilationText(locale);
   const browse = browseText(locale);
   const compilation = input.kind === 'compilation';
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        input.kind === 'team'
-          ? { label: t.team }
-          : {
-              label: compilation ? browse.nav.compilations : browse.nav.artists,
-              href: `/${input.kind}s`,
-              kind: input.kind,
-            },
-        ...(input.owner === undefined
-          ? []
-          : [{ label: input.owner.name, href: publisherPath(input.owner), kind: input.owner.kind }]),
-        { label: input.name, kind: input.kind },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    input.kind === 'team'
+      ? { label: t.team }
+      : {
+          label: compilation ? browse.nav.compilations : browse.nav.artists,
+          href: `/${input.kind}s`,
+          kind: input.kind,
+        },
+    ...(input.owner === undefined
+      ? []
+      : [{ label: input.owner.name, href: publisherPath(input.owner), kind: input.owner.kind }]),
+    { label: input.name, kind: input.kind },
+  ];
+  const body = html`<div class="grid gap-2">
       ${
         input.edition === undefined
           ? nothing
@@ -414,6 +413,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
             </table>
           </div>`
     }`;
+  return { crumbs, body };
 }
 
 export interface TrackPageInput {
@@ -538,17 +538,17 @@ ${embedCode(src, t.previewTitle(title))}</textarea>
  * A track's page under its Publisher (section 3.5): its charts, a link that tries it in Be-Music Play and one that
  * adds it to the library. A track other Publishers deliver too lists each Release apart.
  */
-export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult {
+export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
   const t = browseText(locale);
   const shared = compilationText(locale);
   const { track } = input;
   const [main] = track.releases;
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: t.nav.tracks, href: '/tracks', kind: 'track' },
-        { label: track.publisher.name, href: publisherPath(track.publisher), kind: track.publisher.kind },
-        { label: track.title, kind: 'track' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: t.nav.tracks, href: '/tracks', kind: 'track' },
+    { label: track.publisher.name, href: publisherPath(track.publisher), kind: track.publisher.kind },
+    { label: track.title, kind: 'track' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('track', track.title)}</h1>
       <p>
         ${track.artist}${track.genre ? html` <span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
@@ -639,4 +639,5 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
           </div>
         </section>`,
     )}`;
+  return { crumbs, body };
 }

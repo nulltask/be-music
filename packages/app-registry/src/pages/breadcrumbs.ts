@@ -25,7 +25,7 @@ export function breadcrumbs(locale: Locale, crumbs: readonly Crumb[]): TemplateR
     <ol class="text-muted-foreground flex-nowrap gap-1.5 text-sm">
       ${crumbs.map((crumb, index) => {
         const last = index === crumbs.length - 1;
-        return html`${index === 0 ? nothing : html`<li class="shrink-0" aria-hidden="true"><span>›</span></li>`}
+        return html`${index === 0 ? nothing : html`<li class="shrink-0" aria-hidden="true"><span aria-hidden="true">›</span></li>`}
           <li class=${last ? 'min-w-0' : 'min-w-0 shrink-[4]'}>
             ${
               last || crumb.href === undefined

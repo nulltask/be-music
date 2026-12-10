@@ -1,3 +1,4 @@
+import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { ChartLinks } from '../browse/chart-links.ts';
@@ -6,11 +7,10 @@ import { orderedLevels, tableTSV, type StoredTableEntry } from '../tables/format
 import type { TableDraftView, TableRevisionSummary, TableView } from '../tables/tables.ts';
 import { publisherPath } from '../browse/browse.ts';
 import { pageText } from './text.ts';
-import { breadcrumbs } from './breadcrumbs.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH } from './layout.ts';
+import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { compilationText } from './compilation-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
@@ -40,31 +40,35 @@ export function tablesBody(
       <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tables}</h1>
       <p class="text-muted-foreground text-sm">${t.tablesLead}</p>
     </div>
-    ${card(
-      'new-table',
-      t.newTable,
-      html`<form class="flex flex-wrap items-end gap-2" method="post" action="/tables">
-        ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
-        <label class="grid gap-1 text-sm"
-          >${shared.slug}
-          <input
-            class="input"
-            name="slug"
-            required
-            minlength="3"
-            maxlength="40"
-            pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-            autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
-        /></label>
-        <label class="grid gap-1 text-sm"
-          >${t.symbol} <input class="input w-20" name="symbol" required maxlength="8" autocomplete="off"
-        /></label>
-        <button class="btn" type="submit">${shared.create}</button>
-      </form>`,
-    )}
+    ${
+      input.context === undefined
+        ? nothing
+        : createRegistrationDialog(locale, {
+            id: 'new-table-dialog',
+            title: t.newTable,
+            action: '/tables',
+            fields: html`
+              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
+              <label class="grid gap-1 text-sm"
+                >${shared.slug}
+                <input
+                  class="input"
+                  name="slug"
+                  required
+                  minlength="3"
+                  maxlength="40"
+                  pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+                  autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
+              /></label>
+              <label class="grid gap-1 text-sm"
+                >${t.symbol} <input class="input w-20" name="symbol" required maxlength="8" autocomplete="off"
+              /></label>
+            `,
+          })
+    }
     ${
       input.tables.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
@@ -101,18 +105,18 @@ export interface TableEditInput {
 }
 
 /** Editing a difficulty table: its details, charts, publishing, revisions and taking it down (section 3.7). */
-export function tableEditBody(locale: Locale, input: TableEditInput): TemplateResult {
+export function tableEditBody(locale: Locale, input: TableEditInput): PageContent {
   const t = tableText(locale);
   const shared = compilationText(locale);
   const { table, draft } = input;
   const revision = table.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
-  return html`<div class="grid gap-2">
-      ${breadcrumbs(locale, [
-        { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
-        { label: browseText(locale).mine.tables, href: `${REGISTRATIONS_PATH}/tables`, kind: 'table' },
-        { label: `${draft.symbol} ${draft.name}`, kind: 'table' },
-      ])}
+  const crumbs: PageContent['crumbs'] = [
+    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+    { label: browseText(locale).mine.tables, href: `${REGISTRATIONS_PATH}/tables`, kind: 'table' },
+    { label: `${draft.symbol} ${draft.name}`, kind: 'table' },
+  ];
+  const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.symbol} ${draft.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${table.owner.name}
@@ -260,6 +264,7 @@ ${tableTSV(draft.entries)}</textarea>
               </div>`
         }`,
     )}`;
+  return { crumbs, body };
 }
 
 /**
@@ -277,20 +282,20 @@ export function tablePublicBody(
     /** The charts the Registry hosts, for the readers' page: their tracks' pages and a way to try them. */
     chartLinks?: ChartLinks;
   },
-): TemplateResult {
+): PageContent {
   const t = tableText(locale);
   const { table } = input;
   const levels = orderedLevels(input.levelOrder, input.entries);
-  return html`<div class="grid gap-2">
-      ${
-        input.chartLinks === undefined
-          ? html`<p class="text-muted-foreground text-sm">${t.tables}</p>`
-          : breadcrumbs(locale, [
-              { label: browseText(locale).nav.tables, href: '/difficulty-tables', kind: 'table' },
-              { label: table.owner.name, href: publisherPath(table.owner), kind: table.owner.kind },
-              { label: `${table.symbol} ${table.name}`, kind: 'table' },
-            ])
-      }
+  const crumbs: PageContent['crumbs'] =
+    input.chartLinks === undefined
+      ? []
+      : [
+          { label: browseText(locale).nav.tables, href: '/difficulty-tables', kind: 'table' },
+          { label: table.owner.name, href: publisherPath(table.owner), kind: table.owner.kind },
+          { label: `${table.symbol} ${table.name}`, kind: 'table' },
+        ];
+  const body = html`<div class="grid gap-2">
+      ${input.chartLinks === undefined ? html`<p class="text-muted-foreground text-sm">${t.tables}</p>` : nothing}
       <h1 class="text-2xl font-semibold tracking-tight">
         ${entityLabel('table', html`${table.symbol} ${table.name}`)}
       </h1>
@@ -337,4 +342,5 @@ export function tablePublicBody(
         </div>
       </section>`;
     })}`;
+  return { crumbs, body };
 }
