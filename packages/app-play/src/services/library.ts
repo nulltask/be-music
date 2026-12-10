@@ -89,6 +89,7 @@ import {
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { fetchSubscriptions, readCatalog, type LibrarySubscription } from './registry-library.ts';
 import {
+  linkedReleaseNavigation,
   REGISTRY_FOLDER_LABELS,
   registryFolder,
   routeOf,
@@ -1012,6 +1013,9 @@ export class LibraryService {
           `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
         );
       }
+      // The link's track is what the screen opens on: its artist's folder, with the cursor on its first chart.
+      const first = this.collection.charts.find((chart) => sourceIds.has(chart.sourceId));
+      if (first !== undefined) this.browseTo(linkedReleaseNavigation(release.manifest.track.artist, first));
       await this.showSelect();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
