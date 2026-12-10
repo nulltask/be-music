@@ -35,11 +35,9 @@ export function mountPublicReadDocs(app: Hono<AppEnv>): void {
   const schema = (c: AppContext, document: Record<string, unknown>) =>
     c.json(document, 200, {
       'content-type': 'application/schema+json; charset=utf-8',
-      'cache-control': 'public, max-age=86400',
+      'cache-control': 'public, max-age=60',
     });
   app.get(MANIFEST_JSON_SCHEMA_PATH, (c) => schema(c, bmsPackageManifestJSONSchema(originOf(c))));
   app.get(CATALOG_JSON_SCHEMA_PATH, (c) => schema(c, bmsLibraryCatalogJSONSchema(originOf(c))));
-  app.get('/schemas/bms-package/0.0.0.json', (c) => schema(c, bmsPackageManifestJSONSchema(originOf(c), '0.0.0')));
-  app.get('/schemas/bms-catalog/0.0.0.json', (c) => schema(c, bmsLibraryCatalogJSONSchema(originOf(c), '0.0.0')));
   app.get('/v0/openapi.json', (c) => c.json(registryOpenAPI(originOf(c))));
 }

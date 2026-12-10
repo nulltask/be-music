@@ -91,7 +91,7 @@ export function registryOpenAPI(origin: string) {
   const manifestResponse = { ...manifest, '404': notFound, '410': takenDown };
   return {
     openapi: '3.1.0',
-    info: { title: 'Be-Music Registry public reading API', version: '0.1.0' },
+    info: { title: 'Be-Music Registry public reading API', version: '0.0.0' },
     servers: [{ url: origin }],
     paths: {
       '/v0/tracks': {

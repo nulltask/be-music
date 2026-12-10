@@ -29,7 +29,7 @@ import {
 /** The manifest major version this package reads. */
 export const MANIFEST_MAJOR_VERSION = 0;
 /** The version this package writes and publishes the JSON Schema for. */
-export const MANIFEST_SCHEMA_VERSION = '0.1.0';
+export const MANIFEST_SCHEMA_VERSION = '0.0.0';
 
 /**
  * The capability dictionary (spec §4.4). A required capability outside it refuses the manifest; the player refuses a
