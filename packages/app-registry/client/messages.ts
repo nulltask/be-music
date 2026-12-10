@@ -16,6 +16,7 @@ const MESSAGES = {
     fileState: { waiting: 'waiting', packing: 'bundling', sending: 'sending', done: 'done', failed: 'failed' },
     readingFiles: 'Reading the files…',
     openingSettings: 'Files uploaded. Opening registration details…',
+    zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
     signedOut: 'Your sign-in has ended, so the upload is paused. Sign in again in another tab, then resume here.',
@@ -33,6 +34,7 @@ const MESSAGES = {
     fileState: { waiting: '待機中', packing: 'まとめ中', sending: '送信中', done: '完了', failed: '失敗' },
     readingFiles: 'ファイルを読み込んでいます…',
     openingSettings: 'アップロードが完了しました。登録内容の入力画面を開きます…',
+    zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>
       `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,

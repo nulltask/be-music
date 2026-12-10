@@ -1,8 +1,15 @@
-import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
+import {
+  computeManifestDigest,
+  validateBMSLibraryCatalog,
+  validateBMSPackageManifest,
+  type BMSPackageManifestV0,
+} from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
-import { outboxBackoffMs } from './catalogs/outbox.ts';
+import { sweepCatalogMetadata } from './catalogs/metadata-backfill.ts';
+import { outboxBackoffMs, processOutbox } from './catalogs/outbox.ts';
+import { releaseManifestKey } from './releases/manifest-path.ts';
 import type { Env } from './env.ts';
 import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
@@ -173,6 +180,83 @@ describe('native catalogs', () => {
     expect(JSON.parse(stored!.catalog_charts_json)).toEqual(catalog.entries[0].charts);
     const after = await registry.request(new URL(release.manifestURL).pathname);
     expect(after.headers.get('etag')).toEqual(before.headers.get('etag'));
+  });
+
+  test('recalculates legacy chart metadata and links an immutable enriched manifest without replacing the release', async () => {
+    const { release } = await published('cat-backfill', {
+      files: {
+        'song/a.bms': `${TEST_CHART}\n#PLAYLEVEL 7\n#DIFFICULTY 3\n#BPM 168\n#00211:01`,
+        'song/kick.wav': 'RIFFkick',
+      },
+    });
+    const originalPath = new URL(release.manifestURL).pathname;
+    const publishedManifest = (await (await registry.request(originalPath)).json()) as BMSPackageManifestV0;
+    const legacy = {
+      ...publishedManifest,
+      charts: publishedManifest.charts.map(
+        ({ bpm: _bpm, durationMs: _duration, noteCount: _notes, level: _level, difficulty: _difficulty, ...chart }) =>
+          chart,
+      ),
+    };
+    const legacyDigest = computeManifestDigest(legacy);
+    await env.ARTIFACTS!.put(releaseManifestKey(release.id), JSON.stringify(legacy));
+    await env.DB.prepare(
+      'update releases set manifest_digest = ?, catalog_charts_json = ?, catalog_metadata_due_at = 0 where id = ?',
+    )
+      .bind(legacyDigest, JSON.stringify(legacy.charts), release.id)
+      .run();
+
+    const target = { kind: 'track', id: legacy.trackId } as const;
+    const ctx = { env, now: registry.scanRunner.now };
+    const catalogPath = `/v0/catalogs/track/${legacy.trackId}`;
+    await advanceCatalogs(ctx, [target]);
+    const before = await registry.request(catalogPath);
+    const priorETag = before.headers.get('etag')!;
+    expect((await json(before)).entries[0].charts[0]).not.toHaveProperty('noteCount');
+
+    await sweepCatalogMetadata(env, ctx.now());
+    await processOutbox(ctx);
+    const response = await registry.request(catalogPath, { headers: { 'if-none-match': priorETag } });
+    expect(response.status).toBe(200);
+    const entry = (await json(response)).entries[0];
+    const { bpm, durationMs, noteCount, level, difficulty } = publishedManifest.charts[0]!;
+    expect(entry.charts[0]).toMatchObject({
+      chartId: legacy.charts[0]!.chartId,
+      bpm,
+      durationMs,
+      noteCount,
+      level,
+      difficulty,
+    });
+    expect(entry.releaseId).toBe(release.id);
+    expect((await json(await registry.request(`/v0/catalogs/artist/${legacy.publisher.id}`))).entries[0]).toEqual(
+      entry,
+    );
+    const regeneratedPath = new URL(entry.manifestURL, release.manifestURL);
+    expect(regeneratedPath.searchParams.get('metadata')).toBe(entry.manifestDigest);
+    const regenerated = await registry.request(regeneratedPath.pathname + regeneratedPath.search);
+    const newManifest = (await regenerated.json()) as BMSPackageManifestV0;
+    expect(validateBMSPackageManifest(newManifest).ok).toBe(true);
+    expect(newManifest).toEqual(publishedManifest);
+    expect(regenerated.headers.get('x-manifest-digest')).toBe(computeManifestDigest(newManifest));
+    expect(await json(await registry.request(`/v0/releases/${release.id}`))).toMatchObject({
+      id: release.id,
+      revision: release.revision,
+      manifestURL: regeneratedPath.href,
+      manifestDigest: entry.manifestDigest,
+    });
+
+    const original = await registry.request(originalPath);
+    expect(original.headers.get('x-manifest-digest')).toBe(legacyDigest);
+    expect(await original.json()).toEqual(legacy);
+    expect((await registry.request(`${originalPath}?metadata=${legacyDigest}`)).status).toBe(404);
+    await sweepCatalogMetadata(env, ctx.now());
+    expect(await processOutbox(ctx)).toBe(0);
+
+    await registry.request(`/v0/releases/${release.id}/yank`, { method: 'POST', as: 'cat-backfill', json: {} });
+    expect((await registry.request(regeneratedPath.pathname + regeneratedPath.search)).status).toBe(410);
+    expect((await registry.request(originalPath)).status).toBe(410);
+    await registry.runBackground();
   });
 
   test("list a Track's Releases", async () => {

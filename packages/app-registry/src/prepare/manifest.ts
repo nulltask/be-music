@@ -177,6 +177,27 @@ export class ManifestProblem extends Error {
   }
 }
 
+/** The numeric selection metadata, shared by preparation and by updates to older releases. */
+export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' | 'stats'>) {
+  return {
+    ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
+      ? {
+          bpm: {
+            initial: Math.abs(chart.bpm),
+            min: chart.stats !== undefined && chart.stats.bpmMin > 0 ? chart.stats.bpmMin : Math.abs(chart.bpm),
+            max: chart.stats !== undefined && chart.stats.bpmMax > 0 ? chart.stats.bpmMax : Math.abs(chart.bpm),
+          },
+        }
+      : {}),
+    ...(chart.stats === undefined
+      ? {}
+      : {
+          durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
+          noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+        }),
+  };
+}
+
 /**
  * The manifest of a prepared draft (docs/registry-spec.md section 4). Every file of the scan is a source file. The
  * charts are delivered by each of `input.profiles`, which map a source file to its converted file or to itself. A chart
@@ -189,11 +210,13 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     throw new ManifestProblem('Allow playing in the browser: a release without it can be played nowhere.');
   }
   const byPath = new Map(report.files.map((file) => [file.path, file]));
+  const inherited = (path: string) =>
+    Object.hasOwn(report.inherited?.assets ?? {}, path) ? report.inherited?.assets[path] : undefined;
   const plans = input.profiles ?? [defaultProfilePlan(rights)];
   const media = (path: string | undefined, type: 'audio' | 'image'): BlobDescriptor | undefined => {
     if (path === undefined) return undefined;
     const source = byPath.get(path);
-    if (source === undefined) return undefined;
+    if (source === undefined || inherited(path) !== undefined) return undefined;
     const plan = plans.find((plan) => type === 'image' || !plan.capabilities?.includes('audio-opus'));
     if (plan === undefined) return undefined;
     const file = plan.converted?.get(source.sha256) ?? {
@@ -224,21 +247,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       ...(chart.artist === undefined ? {} : { artist: chart.artist }),
       ...(chart.difficulty === undefined ? {} : { difficulty: chart.difficulty }),
       ...(chart.level === undefined ? {} : { level: chart.level }),
-      ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
-        ? {
-            bpm: {
-              initial: Math.abs(chart.bpm),
-              min: chart.stats !== undefined && chart.stats.bpmMin > 0 ? chart.stats.bpmMin : Math.abs(chart.bpm),
-              max: chart.stats !== undefined && chart.stats.bpmMax > 0 ? chart.stats.bpmMax : Math.abs(chart.bpm),
-            },
-          }
-        : {}),
-      ...(chart.stats === undefined
-        ? {}
-        : {
-            durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
-            noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
-          }),
+      ...selectionStats(chart),
       features: chart.features,
       requiredCapabilities: chart.requiredCapabilities,
       assetRefs: chart.assetRefs,
@@ -261,7 +270,10 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
   const sourceFiles: SourceFile[] = report.files.map((file) => {
     const role: FileRole = file.role === 'other' && README.test(file.path) ? 'readme' : file.role;
     // A chart's own file always has a URL; any other only when the originals may be downloaded (section 4.4).
-    const url = rights.originalDownload || chartPaths.has(file.path) ? { url: blobURL(file.sha256) } : {};
+    const url =
+      (rights.originalDownload || chartPaths.has(file.path)) && inherited(file.path) === undefined
+        ? { url: blobURL(file.sha256) }
+        : {};
     return { path: file.path, role, sha256: file.sha256, size: file.size, mediaType: mediaTypeOf(file.path), ...url };
   });
   const assetPaths = [...new Set(delivered.flatMap((chart) => chart.assetRefs))].sort();
@@ -269,6 +281,8 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
   const profileOf = (plan: ProfilePlan): Profile => {
     const bundles = plan.bundles ?? [];
     const asset = (sourcePath: string): AssetMapping => {
+      const borrowed = inherited(sourcePath);
+      if (borrowed !== undefined) return borrowed;
       const source = byPath.get(sourcePath)!;
       const converted = plan.converted?.get(source.sha256);
       const file = converted ?? { sha256: source.sha256, size: source.size, mediaType: mediaTypeOf(sourcePath) };
@@ -285,11 +299,25 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
         },
       };
     };
+    const inheritedCapabilities = report.inherited?.capabilities ?? [];
+    const borrowedCapabilities = (paths: readonly string[]) =>
+      paths.some((path) => inherited(path) !== undefined) ? inheritedCapabilities : [];
+    const assets = assetPaths.map(asset);
+    const usedBundles = new Set(
+      assets.flatMap(({ bundleSlice }) => (bundleSlice === undefined ? [] : [bundleSlice.bundleId])),
+    );
+    const borrowedBundles = (report.inherited?.bundles ?? []).filter(({ id }) => usedBundles.has(id));
     return {
       id: plan.id,
-      kind: plan.kind,
+      kind:
+        borrowedCapabilities(assetPaths).length > 0 ||
+        assets.some(({ sourcePath }) => inherited(sourcePath) !== undefined)
+          ? 'optimized'
+          : plan.kind,
       chartIds: delivered.map((chart) => chart.chartId),
-      requiredCapabilities: [...new Set([...chartCapabilities, ...(plan.capabilities ?? [])])].sort(),
+      requiredCapabilities: [
+        ...new Set([...chartCapabilities, ...(plan.capabilities ?? []), ...borrowedCapabilities(assetPaths)]),
+      ].sort(),
       chartCapabilities: Object.fromEntries(
         delivered.map((chart) => {
           const required = new Set(plan.capabilities);
@@ -307,17 +335,20 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
             if (mediaType === 'video/webm') required.add('video-webm');
             if (mediaType === 'video/mp4') required.add('video-mp4');
           }
-          return [chart.chartId, [...required].sort()];
+          return [chart.chartId, [...new Set([...required, ...borrowedCapabilities(chart.assetRefs)])].sort()];
         }),
       ),
-      assets: assetPaths.map(asset),
-      ...(bundles.length === 0
+      assets,
+      ...(bundles.length + borrowedBundles.length === 0
         ? {}
         : {
-            bundles: bundles.map(({ id, sha256, size }) => ({
-              id,
-              blob: { sha256, size, mediaType: BUNDLE_MEDIA_TYPE, url: blobURL(sha256) },
-            })),
+            bundles: [
+              ...borrowedBundles,
+              ...bundles.map(({ id, sha256, size }) => ({
+                id,
+                blob: { sha256, size, mediaType: BUNDLE_MEDIA_TYPE, url: blobURL(sha256) },
+              })),
+            ],
           }),
       ...(plan.conversion === undefined ? {} : { conversion: plan.conversion }),
     };

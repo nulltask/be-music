@@ -1,3 +1,7 @@
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
+import { ADD_ON_POLICIES, type AddOnPolicy } from '../db/schema.ts';
+import { termsNote, uploadControls } from './draft-pages.ts';
+import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
@@ -414,6 +418,13 @@ export function publicBody(locale: Locale, input: PublicPageInput): TemplateResu
 
 export interface TrackPageInput {
   track: PublicTrack;
+  addOns?: {
+    policy: AddOnPolicy;
+    manage: boolean;
+    termsVersion: string;
+    publisherId: string | undefined;
+    pending: { id: string; generation: number; title: string; author: string }[];
+  };
   /** `https://play…/library/add?type=track&id=…`. */
   followURL: string;
   following: boolean;
@@ -424,6 +435,84 @@ export interface TrackPageInput {
   embedURL?: string;
 }
 
+function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackPageInput['addOns']>) {
+  const t = browseText(locale).addOns;
+  const author = pageText(locale);
+  const base = `/tracks/${trackId}`;
+  return html`<section id="add-ons" aria-labelledby="add-ons-heading" class="grid gap-3">
+    <h2 id="add-ons-heading" class="text-lg font-semibold">${t.heading}</h2>
+    ${
+      input.manage
+        ? html`<form class="flex flex-wrap items-end gap-2" method="post" action=${`${base}/add-on-policy`}>
+            <label class="grid gap-1 text-sm">
+              ${t.policy}
+              <select name="policy" class="select">
+                ${ADD_ON_POLICIES.map((policy) => html`<option value=${policy} ?selected=${input.policy === policy}>${t.policies[policy]}</option>`)}
+              </select>
+            </label>
+            <button class="btn" type="submit">${author.save}</button>
+          </form>`
+        : nothing
+    }
+    ${
+      input.pending.length === 0
+        ? nothing
+        : html`<ul class="grid gap-2">
+            ${input.pending.map(
+              (request) =>
+                html`<li>
+                  <form
+                    class="flex flex-wrap items-center gap-2"
+                    action=${`${base}/add-ons/${request.id}/review`}
+                    method="post"
+                  >
+                    <input type="hidden" name="generation" value=${String(request.generation)} />
+                    <span class="text-sm">${request.title} · ${request.author}</span>
+                    <button
+                      class="btn"
+                      data-size="sm"
+                      data-variant="outline"
+                      type="submit"
+                      formaction=${`${base}/add-ons/${request.id}/try`}
+                      formtarget="_blank"
+                    >
+                      ${author.prepare.tryIt}
+                    </button>
+                    <button class="btn" data-size="sm" name="decision" value="approved" type="submit">
+                      ${t.approve}
+                    </button>
+                    <button
+                      class="btn"
+                      data-size="sm"
+                      data-variant="outline"
+                      name="decision"
+                      value="rejected"
+                      type="submit"
+                    >
+                      ${t.reject}
+                    </button>
+                  </form>
+                </li>`,
+            )}
+          </ul>`
+    }
+    ${
+      input.policy === 'closed'
+        ? nothing
+        : html`
+            <p class="text-muted-foreground text-sm">${t.lead} ${t.policies[input.policy]}</p>
+            ${
+              input.publisherId === undefined
+                ? html`<a class="btn" data-variant="outline" href=${accountSignInPath(`${base}#add-ons`)}
+                    >${t.signIn}</a
+                  >`
+                : html`${uploadControls(author, { publisherId: input.publisherId, termsVersion: input.termsVersion, addOnTrackId: trackId })}
+                  ${termsNote(author, author.termsNote)}`
+            }
+          `
+    }
+  </section>`;
+}
 /** The iframe that embeds `src`, as the track page offers it to other sites. */
 export function embedCode(src: string, title: string): string {
   const escaped = (text: string) =>
@@ -488,6 +577,11 @@ export function trackBody(locale: Locale, input: TrackPageInput): TemplateResult
       </p>
       <p class="text-muted-foreground text-sm">${t.tryLead} ${shared.followLead}</p>
     </div>
+    ${
+      input.addOns === undefined || (!input.addOns.manage && input.addOns.policy === 'closed')
+        ? nothing
+        : addOnSection(locale, track.id, input.addOns)
+    }
     ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
     ${track.releases.map(
       (release, index) =>

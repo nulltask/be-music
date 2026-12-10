@@ -72,7 +72,15 @@ async function handleEvent(ctx: CatalogContext, type: string, payload: Record<st
     await refreshCatalogs(ctx, catalogsOfCompilation(payload.compilationId));
     return;
   }
-  if (!RELEASE_EVENTS.has(type) || typeof payload.releaseId !== 'string') return;
+  if (typeof payload.releaseId !== 'string') return;
+  if (type === 'release.catalog-metadata-refreshed') {
+    await refreshCatalogs(
+      ctx,
+      (await catalogsOfRelease(ctx, payload.releaseId)).filter(({ kind }) => !kind.startsWith('bemuse')),
+    );
+    return;
+  }
+  if (!RELEASE_EVENTS.has(type)) return;
   const targets = await catalogsOfRelease(ctx, payload.releaseId);
   await refreshCatalogs(ctx, targets);
 }

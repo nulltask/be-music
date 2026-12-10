@@ -47,6 +47,7 @@ export const draftConfigSchema = v.strictObject({
   ),
   rights: v.optional(v.strictObject(rightsSchema.entries)),
   releaseVisibility: v.optional(v.picklist(RELEASE_VISIBILITIES)),
+  publicCompilationAllowed: v.optional(v.boolean()),
 });
 export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
@@ -74,6 +75,7 @@ export interface DraftView {
   distributionId: string | null;
   /** The Compilation the published Release joins, for a draft started from one. */
   compilation: DraftCompilation | null;
+  addOnReleaseId: string | null;
   state: DraftState;
   generation: number;
   config: DraftConfig;
@@ -107,17 +109,6 @@ async function draftCompilation(c: RegistryData, compilationId: string) {
     .first<
       DraftCompilation & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }
     >();
-}
-
-/** Compilations the draft can join at publication, including unpublished Compilations of the same publisher. */
-export async function compilationChoices(c: AppContext, publisherId: string): Promise<DraftCompilation[]> {
-  const rows = await c.env.DB.prepare(
-    `select id, slug, title from compilations where owner_publisher_id = ? and state != 'yanked'
-     order by title, id`,
-  )
-    .bind(publisherId)
-    .all<DraftCompilation>();
-  return rows.results;
 }
 
 export async function checkDraftCompilation(
@@ -188,6 +179,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     publisher,
     distributionId: draft.distributionId,
     compilation: compilation === null ? null : { id: compilation.id, slug: compilation.slug, title: compilation.title },
+    addOnReleaseId: draft.addOnReleaseId,
     state: draft.state,
     generation: draft.generation,
     config,
@@ -228,14 +220,23 @@ export async function createDraft(
   c: AppContext,
   actor: Actor,
   input: v.InferOutput<typeof draftCreateSchema>,
+  addOnReleaseId: string | null = null,
 ): Promise<DraftView> {
   const publisher = await requirePublisher(c, actor, input.publisherId, 'author');
   const db = c.get('db');
+  let mainReleaseId = addOnReleaseId;
   if (input.distributionId !== undefined) {
     const distribution = await db.query.distributions.findFirst({
       where: eq(distributions.id, input.distributionId),
     });
     if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
+    const previous = await c.env.DB.prepare(
+      `select d.add_on_release_id from releases r join drafts d on d.id = r.draft_id
+       where r.distribution_id = ? order by r.revision desc limit 1`,
+    )
+      .bind(input.distributionId)
+      .first<{ add_on_release_id: string | null }>();
+    mainReleaseId = previous?.add_on_release_id ?? mainReleaseId;
   }
   if (input.compilationId !== undefined) {
     const compilation = await draftCompilation(c, input.compilationId);
@@ -252,6 +253,9 @@ export async function createDraft(
     publisherId: publisher.id,
     distributionId: input.distributionId ?? null,
     compilationId: input.compilationId ?? null,
+    addOnReleaseId: mainReleaseId,
+    addOnReviewGeneration: null,
+    addOnReview: null,
     createdByAccountSub: actor.sub,
     generation: 1,
     state: 'DRAFT',

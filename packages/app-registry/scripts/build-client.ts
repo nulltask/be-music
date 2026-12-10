@@ -3,14 +3,15 @@
 //   pnpm --filter @be-music/app-registry run build:client
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 const packageDir = resolve(import.meta.dirname, '..');
 const output = join(packageDir, 'src/pages/client.generated.ts');
 
 const result = await build({
-  entryPoints: [join(packageDir, 'client/main.ts')],
+  entryPoints: [join(packageDir, 'client/main.ts'), join(packageDir, 'client/upload-zip-worker.ts')],
+  outdir: packageDir,
   bundle: true,
   minify: true,
   format: 'iife',
@@ -21,7 +22,8 @@ const result = await build({
   legalComments: 'none',
   write: false,
 });
-const js = result.outputFiles[0]!.text;
+const js = result.outputFiles.find(({ path }) => basename(path) === 'main.js')!.text;
+const zipWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-zip-worker.js')!.text;
 const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
 writeFileSync(
   output,
@@ -30,6 +32,7 @@ writeFileSync(
     '// `pnpm --filter @be-music/app-registry run build:client` after changing the client script.',
     `export const CLIENT_JS_HASH = '${hash}';`,
     `export const CLIENT_JS = ${JSON.stringify(js)};`,
+    `export const UPLOAD_ZIP_JS = ${JSON.stringify(zipWorker)};`,
     '',
   ].join('\n'),
 );

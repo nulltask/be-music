@@ -178,15 +178,20 @@ export function registryOpenAPI(origin: string) {
       },
       '/v0/releases/{id}/manifest': {
         get: {
-          summary: 'Read the manifest by release ID',
-          parameters: [path('id'), ifNoneMatch],
+          summary: 'Read the original manifest or its enriched copy by release ID',
+          parameters: [path('id'), query('metadata', sha256), ifNoneMatch],
           responses: manifestResponse,
         },
       },
       '/v0/distributions/{id}/releases/{revision}/manifest': {
         get: {
-          summary: 'Read the manifest for a fixed distribution revision',
-          parameters: [path('id'), path('revision', { type: 'integer', minimum: 1 }), ifNoneMatch],
+          summary: 'Read the original manifest or its enriched copy for a fixed distribution revision',
+          parameters: [
+            path('id'),
+            path('revision', { type: 'integer', minimum: 1 }),
+            query('metadata', sha256),
+            ifNoneMatch,
+          ],
           responses: manifestResponse,
         },
       },

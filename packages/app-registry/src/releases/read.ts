@@ -1,3 +1,4 @@
+import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
@@ -8,8 +9,17 @@ import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
+import { releaseManifestKey } from './manifest-path.ts';
 import { contentOriginOf, releaseManifestURL, releaseView, type ReleaseView } from './publish.ts';
 import { releaseContentPath, trackSearchText } from './stamp.ts';
+
+async function sourceAvailable(c: AppContext, releaseId: string): Promise<boolean> {
+  return (
+    (await c.env.DB.prepare(`select 1 from releases r where r.id = ? and ${addOnSourceAvailable('r')}`)
+      .bind(releaseId)
+      .first()) !== null
+  );
+}
 
 /** Whether the signed-in Account may see the Publisher's private Releases: anyone who may author for it. */
 async function seesPrivate(c: AppContext, publisherId: string): Promise<boolean> {
@@ -73,20 +83,25 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   if (row === undefined || distribution === undefined) throw notFound('The release');
   const isPrivate = row.visibility === 'private';
   if (isPrivate && !(await seesPrivate(c, distribution.publisherId))) throw notFound('The release');
-  if (row.state !== 'published' || row.heldAt !== null) {
+  if (row.state !== 'published' || row.heldAt !== null || !(await sourceAvailable(c, row.id))) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
-  const etag = `"${row.manifestDigest}"`;
+  const metadataDigest = c.req.query('metadata');
+  if (metadataDigest !== undefined && metadataDigest !== row.metadataManifestDigest) throw notFound('The manifest');
+  const digest = metadataDigest ?? row.manifestDigest;
+  const etag = `"${digest}"`;
   const headers = new Headers({
     'content-type': 'application/json; charset=utf-8',
     etag,
     'cache-control': isPrivate ? 'private, no-store' : `public, max-age=${PUBLIC_MAX_AGE_SECONDS}`,
     'x-content-type-options': 'nosniff',
-    'x-manifest-digest': row.manifestDigest,
+    'x-manifest-digest': digest,
   });
   if (!isPrivate) headers.set('access-control-allow-origin', '*');
   if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
-  const object = await c.env.ARTIFACTS?.get(row.manifestKey);
+  const object = await c.env.ARTIFACTS?.get(
+    metadataDigest === undefined ? row.manifestKey : releaseManifestKey(row.id, digest),
+  );
   if (object === null || object === undefined) throw notFound('The release');
   return new Response(object.body, { headers });
 }
@@ -120,7 +135,7 @@ export async function originalArchives(
 export async function publicReleaseView(c: AppContext, releaseId: string) {
   const row = await c.get('db').query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (row === undefined || row.visibility === 'private') throw notFound('The release');
-  if (row.state !== 'published' || row.heldAt !== null) {
+  if (row.state !== 'published' || row.heldAt !== null || !(await sourceAvailable(c, row.id))) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
   const archive = (await originalArchives(c, [releaseId])).get(releaseId);
@@ -163,10 +178,11 @@ interface CandidateRow {
   distribution_id: string;
   revision: number;
   published_at: number;
+  metadata_manifest_digest: string | null;
 }
 
 const CANDIDATE_SELECT = `select cr.chart_id, cr.sha256, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
-    r.id as release_id, r.distribution_id, r.revision, r.published_at
+    r.id as release_id, r.distribution_id, r.revision, r.published_at, r.metadata_manifest_digest
   from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id join releases r on r.id = rc.release_id`;
 
 function candidate(c: AppContext, row: CandidateRow): ChartCandidate {
@@ -184,7 +200,7 @@ function candidate(c: AppContext, row: CandidateRow): ChartCandidate {
       id: row.release_id,
       distributionId: row.distribution_id,
       revision: row.revision,
-      manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
+      manifestURL: releaseManifestURL(c, row.distribution_id, row.revision, row.metadata_manifest_digest),
       publishedAt: new Date(row.published_at).toISOString(),
     },
   };
@@ -236,6 +252,7 @@ interface TrackRow {
   release_id: string;
   revision: number;
   published_at: number;
+  metadata_manifest_digest: string | null;
 }
 
 /**
@@ -247,7 +264,10 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
   const parsed = v.safeParse(trackSearchSchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
   const { q, cursor, limit = DEFAULT_PAGE_SIZE } = parsed.output;
-  const conditions = [LISTED_RELEASE];
+  const conditions = [
+    LISTED_RELEASE,
+    'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
+  ];
   const params: (string | number)[] = [];
   const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
   if (normalized !== '') {
@@ -261,7 +281,7 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
   }
   const rows = await c.env.DB.prepare(
     `select t.id, t.title, t.artist, t.genre, d.publisher_id, d.id as distribution_id, r.id as release_id, r.revision,
-       r.published_at
+       r.published_at, r.metadata_manifest_digest
      from tracks t join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
      where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
   )
@@ -280,7 +300,7 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
       release: {
         id: row.release_id,
         revision: row.revision,
-        manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
+        manifestURL: releaseManifestURL(c, row.distribution_id, row.revision, row.metadata_manifest_digest),
         publishedAt: new Date(row.published_at).toISOString(),
       },
     })),

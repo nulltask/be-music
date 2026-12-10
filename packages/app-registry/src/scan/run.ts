@@ -1,7 +1,11 @@
+import type { BMSPackageManifestV0 } from '@be-music/registry-schema';
+import { addOnBaseForRelease } from '../drafts/add-ons.ts';
+import { addOnAssetLookup } from './add-on-assets.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import {
   failJobAttempt,
+  PermanentJobError,
   leaseKeeper,
   R2_CONCURRENCY,
   startJobOnDraft,
@@ -95,7 +99,15 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     const progress = progressReporter(runner, job);
     const { files, chartBytes } = await readInventory(runner, job, progress);
     await progress('analyze', 0, 1);
-    report = analyzeDraftFiles({ generation: job.generation, files, chartBytes });
+    const draft = await DB.prepare('select add_on_release_id from drafts where id = ?')
+      .bind(job.draft_id)
+      .first<{ add_on_release_id: string | null }>();
+    const releaseId = draft?.add_on_release_id;
+    const base = releaseId == null ? null : await addOnBaseForRelease(DB, releaseId);
+    const object = base === null ? null : await runner.env.ARTIFACTS?.get(base.manifest_key);
+    if (releaseId != null && object == null) throw new PermanentJobError('The main package is no longer available.');
+    const baseAssets = object == null ? undefined : addOnAssetLookup(await object.json<BMSPackageManifestV0>());
+    report = analyzeDraftFiles({ generation: job.generation, files, chartBytes, baseAssets });
   } catch (error) {
     return failJobAttempt(runner, job, error);
   }

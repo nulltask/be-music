@@ -1,3 +1,4 @@
+import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { computeManifestDigest } from '@be-music/registry-schema';
 
 /** The most entries a Compilation holds: one catalog's worth (registry-schema `REGISTRY_LIMITS.catalogEntries`). */
@@ -25,7 +26,7 @@ export interface EntryScope {
  */
 export function entryAllowed(scope: EntryScope): string {
   const { release: r, compilationId, visibility, ownerPublisherId } = scope;
-  return `(${r}.state = 'published' and ${r}.held_at is null and exists (
+  return `(${r}.state = 'published' and ${r}.held_at is null and ${addOnSourceAvailable(r)} and exists (
     select 1 from distributions ad join publishers ap on ap.id = ad.publisher_id
     where ad.id = ${r}.distribution_id and ap.status = 'active' and (
       (ad.publisher_id = ${ownerPublisherId}

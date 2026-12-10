@@ -1,3 +1,4 @@
+import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES, type Rights } from '@be-music/registry-schema';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
@@ -330,6 +331,7 @@ interface DraftContext {
   config: DraftConfig;
   publisher: { id: string; kind: 'artist' | 'team'; name: string };
   distributionId: string | null;
+  addOnReleaseId: string | null;
   declarationUses: Record<RightsUse, boolean> | null;
   reportKey: string | null;
 }
@@ -337,7 +339,7 @@ interface DraftContext {
 async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<DraftContext> {
   const { DB } = runner.env;
   const draft = await DB.prepare(
-    `select d.config_json as config, d.distribution_id as distribution_id, p.id as publisher_id, p.kind as kind,
+    `select d.config_json as config, d.distribution_id as distribution_id, d.add_on_release_id, p.id as publisher_id, p.kind as kind,
             p.display_name as name,
             (select uses_json from rights_declarations r where r.draft_id = d.id
               order by r.declared_at desc, r.id desc limit 1) as uses,
@@ -349,6 +351,7 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
     .first<{
       config: string;
       distribution_id: string | null;
+      add_on_release_id: string | null;
       publisher_id: string;
       kind: 'artist' | 'team';
       name: string;
@@ -360,6 +363,7 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
     config: JSON.parse(draft.config) as DraftConfig,
     publisher: { id: draft.publisher_id, kind: draft.kind, name: draft.name },
     distributionId: draft.distribution_id,
+    addOnReleaseId: draft.add_on_release_id,
     declarationUses: draft.uses === null ? null : (JSON.parse(draft.uses) as Record<RightsUse, boolean>),
     reportKey: draft.report_key,
   };
@@ -369,6 +373,15 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
 export function issuerOf(publicOrigin: string | undefined): string {
   return publicOrigin?.startsWith('https://') ? new URL(publicOrigin).origin : 'https://registry.localhost';
 }
+
+/** Borrowed files already live under the main package; only the new upload is stored and zipped. */
+function uploadedFilesOf(report: ScanReport): ScanReport {
+  const { inherited } = report;
+  if (inherited === undefined) return report;
+  return { ...report, files: report.files.filter(({ path }) => !Object.hasOwn(inherited.assets, path)) };
+}
+
+const ownBlob = (asset: { blob?: { url: string } }) => asset.blob?.url.startsWith('files/') === true;
 
 /**
  * Prepares a scanned draft for publishing (docs/registry-spec.md sections 4 and 5): stores its files as blobs,
@@ -386,18 +399,30 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const reportObject = await runner.env.STAGING?.get(context.reportKey);
     if (reportObject === null || reportObject === undefined) throw new Error('The scan report is missing.');
     const report = (await reportObject.json()) as ScanReport;
+    const uploaded = uploadedFilesOf(report);
     const rights: Rights = {
       ...context.config.rights,
       webPlayback: context.config.rights?.webPlayback ?? false,
       originalDownload: context.config.rights?.originalDownload ?? false,
       derivatives: context.config.rights?.derivatives ?? false,
-      bemuseDistribution: context.config.rights?.bemuseDistribution ?? false,
+      bemuseDistribution: context.addOnReleaseId === null && (context.config.rights?.bemuseDistribution ?? false),
     };
     if (context.declarationUses === null) throw new PermanentJobError('Declare the rights before preparing.');
     const missing = missingRightsUses({ uses: context.declarationUses }, rights);
     if (missing.length > 0) throw new PermanentJobError(`Declare these uses first: ${missing.join(', ')}.`);
     const defaults = trackDefaults(report);
-    const track = context.config.track ?? {};
+    const base =
+      context.addOnReleaseId === null ? null : await addOnBaseForRelease(runner.env.DB, context.addOnReleaseId);
+    if (context.addOnReleaseId !== null && base === null)
+      throw new PermanentJobError('The main package is no longer available.');
+    const track =
+      base === null
+        ? (context.config.track ?? {})
+        : {
+            title: base.title,
+            artist: base.artist,
+            genre: base.genre ?? undefined,
+          };
     const genre = track.genre ?? defaults.genre;
     const trackNames = {
       title: track.title ?? defaults.title,
@@ -407,7 +432,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const manifestInput: ManifestInput = {
       issuer: issuerOf(runner.env.PUBLIC_ORIGIN),
       distributionId: context.distributionId ?? random(),
-      trackId: random(),
+      trackId: base?.track_id ?? random(),
       releaseId: random(),
       revision: 1,
       publishedAt: new Date(runner.now()).toISOString(),
@@ -420,16 +445,18 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     const progress = progressReporter(runner, job);
-    const assetPaths = prepared.manifest.profiles.flatMap((profile) => profile.assets.map((a) => a.sourcePath));
+    const assetPaths = prepared.manifest.profiles.flatMap((profile) =>
+      profile.assets.filter(ownBlob).map((a) => a.sourcePath),
+    );
     const r2 = concurrencyLimit(R2_CONCURRENCY);
     const cache = new Map<string, Uint8Array>();
-    const conversions = await startWebConversions(runner, { report, assetPaths, rights, blobKey, r2 });
+    const conversions = await startWebConversions(runner, { report: uploaded, assetPaths, rights, blobKey, r2 });
     // The videos convert while the other files are stored and converted, and show their progress once those are.
     let storing = true;
     let videoRun: Promise<WebVideoConversions | undefined> = Promise.resolve(undefined);
     const onVideosStored = () => {
       videoRun = convertWebVideos(runner, job, {
-        report,
+        report: uploaded,
         assetPaths,
         rights,
         blobKey,
@@ -440,12 +467,12 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     };
     // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
     // read.
-    const groups = planBundles(prepared.manifest.profiles[0]!.assets.flatMap((a) => a.blob ?? []));
+    const groups = planBundles(prepared.manifest.profiles[0]!.assets.filter(ownBlob).flatMap((a) => a.blob ?? []));
     // The CRC-32 of each original for the ZIP, computed as the files are read here so the ZIP reads them once less.
     const crc32s = rights.originalDownload ? new Map<string, number>() : undefined;
     const stored = await storeAndConvert(runner, job, {
       ...(crc32s === undefined ? {} : { crc32s }),
-      report,
+      report: uploaded,
       web: conversions,
       r2,
       cache,
@@ -459,7 +486,9 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const plans = planWebProfiles(rights, web, webVideos?.videos);
     prepared = buildManifest({ ...manifestInput, profiles: plans });
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
-    const standalone = prepared.manifest.profiles.map((profile) => profile.assets.flatMap((a) => a.blob ?? []));
+    const standalone = prepared.manifest.profiles.map((profile) =>
+      profile.assets.filter(ownBlob).flatMap((a) => a.blob ?? []),
+    );
     const bundleTotal = standalone.reduce((total, assets) => total + planBundles(assets).length, 0);
     let bundlesMade = 0;
     const onBundle = async () => {
@@ -477,7 +506,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // The originals' ZIP, from the blobs stored above (docs/registry-spec.md section 4.4).
     const originalArchive = rights.originalDownload
       ? await storeOriginalArchive(runner, job, {
-          report,
+          report: uploaded,
           blobKey,
           progress,
           ...(crc32s === undefined ? {} : { crc32s }),
@@ -489,14 +518,17 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       ...(originalArchive === undefined ? {} : { originalArchive }),
     };
     prepared = buildManifest(bundled);
-    const bemuse: BemuseExportResult | undefined = await exportBemuse(runner, job, {
-      report,
-      chartIds: manifestInput.chartIds,
-      rights,
-      track: trackNames,
-      blobKey,
-      progress,
-    });
+    const bemuse: BemuseExportResult | undefined =
+      report.inherited === undefined
+        ? await exportBemuse(runner, job, {
+            report,
+            chartIds: manifestInput.chartIds,
+            rights,
+            track: trackNames,
+            blobKey,
+            progress,
+          })
+        : undefined;
     if (bemuse !== undefined && bemuse.chartIds.length > 0) {
       prepared = buildManifest({
         ...bundled,

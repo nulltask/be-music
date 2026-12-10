@@ -1,3 +1,4 @@
+import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import {
   CATALOG_SCHEMA_VERSION,
   type BMSLibraryCatalogV0,
@@ -10,6 +11,7 @@ import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../compilations/rules.ts';
 import { issuerOf } from '../prepare/run.ts';
+import { releaseManifestPath } from '../releases/manifest-path.ts';
 import { contentOriginOf } from '../releases/publish.ts';
 import { releaseContentPath } from '../releases/stamp.ts';
 
@@ -33,7 +35,7 @@ export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
   `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}.json`;
 
 /** The condition a Release must meet to be listed anywhere: published, public and not held for review. */
-export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null`;
+export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null and ${addOnSourceAvailable('r')}`;
 
 interface ListedRow {
   release_id: string;
@@ -41,6 +43,7 @@ interface ListedRow {
   track_id: string;
   revision: number;
   manifest_digest: string;
+  metadata_manifest_digest: string | null;
   manifest_key: string;
   catalog_charts_json: string | null;
   bemuse_prefix: string | null;
@@ -56,7 +59,7 @@ interface ListedRow {
 
 const isCompilation = (target: CatalogTarget) => target.kind === 'compilation' || target.kind === 'bemuse-compilation';
 
-const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.manifest_key,
+const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.manifest_key, r.metadata_manifest_digest,
   r.bemuse_prefix, r.catalog_charts_json, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
   p.display_name as publisher_name`;
 
@@ -255,8 +258,8 @@ function nativeSnapshot(
         trackId: row.track_id,
         distributionId: row.distribution_id,
         releaseId: row.release_id,
-        manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
-        manifestDigest: row.manifest_digest,
+        manifestURL: `${base}${releaseManifestPath(row.distribution_id, row.revision, row.metadata_manifest_digest)}`,
+        manifestDigest: row.metadata_manifest_digest ?? row.manifest_digest,
         title: row.title,
         artist: row.artist,
         publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
@@ -402,27 +405,30 @@ export const catalogsOfCompilation = (compilationId: string): CatalogTarget[] =>
  * every Compilation whose latest Edition lists it.
  */
 export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string): Promise<CatalogTarget[]> {
+  const affected = `select r.id from releases r join drafts ad on ad.id = r.draft_id
+    where r.id = ?1 or ad.add_on_release_id = ?1`;
   const compilations = await ctx.env.DB.prepare(
-    `select c.id from compilations c join compilation_entries e on e.edition_id = c.current_edition_id
-     where e.release_id = ? order by c.id`,
+    `select distinct c.id from compilations c join compilation_entries e on e.edition_id = c.current_edition_id
+     where e.release_id in (${affected}) order by c.id`,
   )
     .bind(releaseId)
     .all<{ id: string }>();
-  const listing = compilations.results.flatMap((row) => catalogsOfCompilation(row.id));
-  const row = await ctx.env.DB.prepare(
-    `select d.publisher_id, d.track_id, p.kind from releases r join distributions d on d.id = r.distribution_id
-       join publishers p on p.id = d.publisher_id where r.id = ?`,
+  const targets = compilations.results.flatMap(({ id }) => catalogsOfCompilation(id));
+  const rows = await ctx.env.DB.prepare(
+    `select distinct d.publisher_id, d.track_id, p.kind from releases r join distributions d on d.id = r.distribution_id
+       join publishers p on p.id = d.publisher_id where r.id in (${affected})`,
   )
     .bind(releaseId)
-    .first<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
-  if (row === null) return listing;
-  return [
-    { kind: row.kind, id: row.publisher_id },
-    { kind: 'track', id: row.track_id },
-    { kind: 'bemuse', id: '' },
-    { kind: `bemuse-${row.kind}`, id: row.publisher_id },
-    ...listing,
-  ];
+    .all<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
+  for (const row of rows.results) {
+    targets.push(
+      { kind: row.kind, id: row.publisher_id },
+      { kind: 'track', id: row.track_id },
+      { kind: 'bemuse', id: '' },
+      { kind: `bemuse-${row.kind}`, id: row.publisher_id },
+    );
+  }
+  return [...new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])).values()];
 }
 
 /** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */

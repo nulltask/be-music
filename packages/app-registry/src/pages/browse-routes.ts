@@ -15,12 +15,17 @@ import {
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
 import { loadCompilationBySlug, loadPublisherBySlug } from '../compilations/listing.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
+import { ADD_ON_POLICIES } from '../db/schema.ts';
+import { addOnBaseForTrack, pendingAddOns, reviewAddOn, setAddOnPolicy } from '../drafts/add-ons.ts';
+import { publisherAllows } from '../drafts/access.ts';
+import { termsVersionOf } from '../drafts/rights-model.ts';
 import { Problem } from '../http/problem.ts';
+import { createAddOnReviewPreview } from '../prepare/preview.ts';
 import { loadPublicArtist } from '../publishers/artists.ts';
 import { artistsBody, publicBody, trackBody, tracksBody, type ListState } from './browse-pages.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
-import { frameFor, idParam, page, seeOther } from './page-kit.ts';
+import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -122,6 +127,41 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
     return c.redirect(trackPath(track.publisher, track.id), 302);
   });
 
+  pages.post('/tracks/:id/add-on-policy', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const value = text(await c.req.formData(), 'policy');
+    const policy = ADD_ON_POLICIES.find((item) => item === value);
+    if (policy === undefined) throw new Problem(400, 'invalid-body', 'Choose an add-on policy.');
+    await setAddOnPolicy(c, author.actor, id, policy);
+    return seeOther(c, `/tracks/${id}#add-ons`);
+  });
+
+  pages.post('/tracks/:id/add-ons/:draftId/review', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const draftId = c.req.param('draftId');
+    if (!UUID.test(draftId)) throw new Problem(404, 'not-found', 'No such registration.');
+    const form = await c.req.formData();
+    const decision = text(form, 'decision');
+    if (decision !== 'approved' && decision !== 'rejected')
+      throw new Problem(400, 'invalid-body', 'Choose a decision.');
+    await reviewAddOn(c, author.actor, id, draftId, generationOf(form), decision);
+    return seeOther(c, `/tracks/${id}#add-ons`);
+  });
+
+  pages.post('/tracks/:id/add-ons/:draftId/try', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = c.req.param('draftId');
+    if (!UUID.test(draftId)) throw new Problem(404, 'not-found', 'No such registration.');
+    const generation = generationOf(await c.req.formData());
+    const preview = await createAddOnReviewPreview(c, author.actor, idParam(c), draftId, generation);
+    return seeOther(c, preview.playURL);
+  });
+
   pages.get('/compilations/:slug', async (c) => {
     const actor = await visitor(c);
     const { compilation } = await loadCompilationBySlug(c, actor, slugParam(c));
@@ -199,6 +239,13 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       }
       const actor = await visitor(c);
       const frame = await frameFor(c, actor);
+      const [baseRelease, canManage] = await Promise.all([
+        addOnBaseForTrack(c.env.DB, track.id),
+        actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
+      ]);
+      const manage = canManage !== undefined;
+      const pending =
+        manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
       return page(
         c,
         frame,
@@ -208,6 +255,17 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           followURL: followURL(c, 'track', track.id),
           following: await isSubscribed(c, actor, 'track', track.id),
           catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
+          ...(baseRelease === null
+            ? {}
+            : {
+                addOns: {
+                  policy: baseRelease.add_on_policy,
+                  manage,
+                  pending,
+                  termsVersion: termsVersionOf(c),
+                  publisherId: frame.context?.current.id,
+                },
+              }),
           tryURLs: new Map(track.releases.map((release) => [release.id, playReleaseURL(c, release.manifestURL)])),
           ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
         }),
