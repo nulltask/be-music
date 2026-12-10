@@ -38,6 +38,11 @@ export abstract class BeMusicPlayfieldCanvasElement<Data> extends DataElement<Da
 
   protected abstract paint(context: BeMusicPlayfieldPaintContext, data: Data): void;
 
+  /** Whether `data` paints nothing at all; the canvas is then hidden rather than cleared and painted. */
+  protected isBlank(_data: Data): boolean {
+    return false;
+  }
+
   override connectedCallback(): void {
     super.connectedCallback();
     const Observer = this.ownerDocument.defaultView?.ResizeObserver;
@@ -82,16 +87,22 @@ export abstract class BeMusicPlayfieldCanvasElement<Data> extends DataElement<Da
       canvas.width = this.pixelWidth;
       canvas.height = this.pixelHeight;
     }
+    const rect = this.rect;
+    const data = this.data;
+    // A part with nothing to show hides its canvas, so the page does not composite a transparent layer every frame.
+    const blank = !rect || rect.w <= 0 || rect.h <= 0 || data === undefined || this.isBlank(data);
+    // Cleared once as it goes blank, so it shows nothing stale when it comes back.
+    if (blank && canvas.hidden) return;
     this.context ??= canvas.getContext('2d');
     const ctx = this.context;
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const rect = this.rect;
-    if (!rect || rect.w <= 0 || rect.h <= 0 || this.data === undefined) return;
+    canvas.hidden = blank;
+    if (blank) return;
     const scaleX = canvas.width / rect.w;
     const scaleY = canvas.height / rect.h;
     ctx.setTransform(scaleX, 0, 0, scaleY, -rect.x * scaleX, -rect.y * scaleY);
-    this.paint(ctx, this.data);
+    this.paint(ctx, data);
   }
 }

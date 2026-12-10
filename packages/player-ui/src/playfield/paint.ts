@@ -360,6 +360,7 @@ export function paintBombs(ctx: BeMusicPlayfieldPaintContext, { bombs }: BeMusic
 }
 
 const JUDGMENT_FONT = 'bold 20px system-ui';
+const DETAIL_FONT = 'bold 10px sans-serif';
 const COMBO_FONT = '600 16px system-ui';
 const COMBO_OFFSET = 24;
 const COMBO_COLOR = '#e5efff';
@@ -371,44 +372,48 @@ export function paintJudgmentDisplay(
   { words, y }: BeMusicJudgmentDisplayData,
 ): void {
   ctx.textAlign = 'center';
+  // Setting `font` parses the CSS string every time: set each font only when the next text needs another.
+  let font: string | undefined;
+  const useFont = (next: string): void => {
+    if (font === next) return;
+    ctx.font = next;
+    font = next;
+  };
   for (const word of words) {
     if (word.mode) {
-      ctx.font = 'bold 10px sans-serif';
+      useFont(DETAIL_FONT);
       ctx.fillStyle = COMBO_COLOR;
       ctx.fillText(word.mode, word.x, (word.y ?? y) - 28);
     }
     // The judge detail sits above the word, and above the play label when the side has one.
     const details = word.details ?? [];
     details.forEach((detail, index) => {
-      ctx.font = 'bold 10px sans-serif';
+      useFont(DETAIL_FONT);
       ctx.fillStyle = detail.color;
       const spread = details.length > 1 ? (index - (details.length - 1) / 2) * JUDGE_DETAIL_SPREAD : 0;
       // Tabular figures: the milliseconds keep their place as they change from hit to hit.
-      paintTabular(ctx, detail.text, word.x + spread, (word.y ?? y) - (word.mode ? 40 : 24));
+      paintTabular(ctx, DETAIL_FONT, detail.text, word.x + spread, (word.y ?? y) - (word.mode ? 40 : 24));
     });
-    ctx.font = JUDGMENT_FONT;
+    useFont(JUDGMENT_FONT);
     ctx.fillStyle = word.color;
     ctx.fillText(word.text, word.x, word.y ?? y);
     if (word.combo !== undefined && word.combo > 0) {
-      ctx.font = COMBO_FONT;
+      useFont(COMBO_FONT);
       ctx.fillStyle = COMBO_COLOR;
-      paintTabular(ctx, String(word.combo), word.x, (word.y ?? y) + COMBO_OFFSET);
+      paintTabular(ctx, COMBO_FONT, String(word.combo), word.x, (word.y ?? y) + COMBO_OFFSET);
     }
   }
 }
 
 /**
- * Digits in fixed-width cells, the run centred on `x`. Canvas 2D exposes no `font-feature-settings`, so OpenType
- * `tnum` cannot be turned on; each digit takes the widest digit's advance instead.
+ * Digits in fixed-width cells, the run centred on `x`, in `font` (the context's font, set by the caller) with the text
+ * centred. Canvas 2D exposes no `font-feature-settings`, so OpenType `tnum` cannot be turned on; each digit takes the
+ * widest digit's advance instead.
  */
-function paintTabular(ctx: BeMusicPlayfieldPaintContext, text: string, x: number, y: number): void {
-  const font = ctx.font;
+function paintTabular(ctx: BeMusicPlayfieldPaintContext, font: string, text: string, x: number, y: number): void {
   const run = layoutTabularRun(text, (char) => measureChar(ctx, font, char));
   const left = x - run.width / 2;
-  const align = ctx.textAlign;
-  ctx.textAlign = 'center';
   for (const glyph of run.glyphs) ctx.fillText(glyph.char, left + glyph.x + glyph.w / 2, y);
-  ctx.textAlign = align;
 }
 
 /** Advances of the characters {@link paintTabular} has measured, by font: the combo redraws them every frame. */
