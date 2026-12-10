@@ -330,7 +330,8 @@ describe('author pages', () => {
     expect(page).toContain(`data-draft-id="${draft.id}"`);
     expect(page).toContain('data-progress-steps');
     expect(page).toMatch(/data-step="upload"\s+data-step-state="current"/);
-    expect(page).toMatch(/value="webPlayback"[^>]*checked/);
+    // The registration waits for the scan to read the title and genre from the charts.
+    expect(page).not.toContain('id="settings-dialog"');
     expect(page).not.toContain('name="licenseExpression"');
     expect(page).not.toContain('name="agree"');
   });
@@ -354,8 +355,8 @@ describe('author pages', () => {
     const page = await response.text();
     expect(page).toContain(`data-draft-id="${id}"`);
     expect(page).toMatch(/<script src="\/assets\/client\.js\?v=[0-9a-f]{12}" defer><\/script>/);
-    expect(page).toContain(`action="/drafts/${id}/settings"`);
-    expect(page).toContain(`value="${DEFAULT_TERMS_VERSION}"`);
+    // Before its files are scanned the draft offers no registration yet.
+    expect(page).not.toContain(`action="/drafts/${id}/settings"`);
     const hidden = await registry.request(`/drafts/${id}`, { as: 'page-cid' });
     expect(hidden.status).toBe(404);
     expect(hidden.headers.get('content-type')).toContain('text/html');
@@ -423,7 +424,10 @@ describe('author pages', () => {
       declaration: { role: 'addon-author', sourceURL: 'https://example.com/main' },
       missingUses: [],
     });
-    expect(await (await registry.request(`/drafts/${id}`, { as: 'page-eli' })).text()).toContain('data-declaration');
+    // The declaration shows in the registration, which waits for the scan.
+    expect(await (await registry.request(`/drafts/${id}`, { as: 'page-eli' })).text()).not.toContain(
+      'data-declaration',
+    );
   });
 
   test('refuse a form from another origin', async () => {
@@ -475,12 +479,8 @@ describe('author pages', () => {
     const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
     const partly = await page();
     expect(partly).toContain('1 file is partly sent.');
-    // The registration can go out while the files still upload.
-    expect(partly).toContain('Register and apply visibility');
-    // The registration stays in its dialog while the upload needs nothing from it.
-    expect(partly).toContain('id="settings-dialog"');
-    expect(partly).not.toContain('data-open-on-load');
-    expect(partly).toMatch(/name="addOnPolicy"[\s\S]*<option value="closed" selected/);
+    // The registration waits for the scan to read the title and genre from the charts.
+    expect(partly).not.toContain('id="settings-dialog"');
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
@@ -489,12 +489,8 @@ describe('author pages', () => {
     });
     await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     const arrived = await page();
-    expect(arrived).toContain(`action="/drafts/${draft.id}/settings"`);
+    expect(arrived).not.toContain(`action="/drafts/${draft.id}/settings"`);
     expect(arrived).not.toContain('name="packageId"');
-    expect(arrived).toContain('name="publicPackageAllowed"');
-    expect(arrived).toMatch(/value="originalDownload"[^>]*checked/);
-    expect(arrived).toMatch(/<option value="public" selected/);
-    expect(arrived).toContain('Register and apply visibility');
     expect(await read()).toMatchObject({ state: 'UPLOADING', latestJob: null, rights: { declaration: null } });
     const values = {
       generation: '1',
@@ -514,6 +510,12 @@ describe('author pages', () => {
     const staleForm = await stale.text();
     expect(staleForm).toContain('data-open-on-load');
     expect(staleForm).toMatch(/name="title"[^>]*value="One submission"/);
+    expect(staleForm).toContain('name="publicPackageAllowed"');
+    expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="closed" selected/);
+    // The dialog's footer holds the button that sends the form, after the one that closes it.
+    expect(staleForm).toMatch(
+      /<footer>[\s\S]*method="dialog"[\s\S]*form="settings-form"[^>]*name="intent"[\s\S]*<\/footer>/,
+    );
     const incompatible = await submit({ releaseVisibility: 'private' });
     expect(incompatible.status).toBe(422);
     expect(await incompatible.text()).toMatch(/name="releaseVisibility"[^>]*aria-invalid="true"/);
@@ -537,7 +539,7 @@ describe('author pages', () => {
     expect(scanning).not.toContain('Register and apply visibility');
     expect(scanning).toContain('http-equiv="refresh"');
     expect(scanning).toContain('class="registry-waiting-ring" aria-hidden="true"');
-    expect(scanning).toMatch(/<fieldset[^>]*disabled/);
+    expect(scanning).not.toContain('id="settings-dialog"');
 
     await registry.runBackground();
     expect(await read()).toMatchObject({ state: 'SCANNED' });
@@ -628,7 +630,7 @@ describe('author pages', () => {
     });
   });
 
-  test('takes the registration while the scan runs, and keeps the page still until it is sent', async () => {
+  test('takes the registration while the scan runs, and keeps it out of the page until the scan ends', async () => {
     const as = 'page-lou';
     const publisherId = await registry.artistOf(as);
     const draft = (await (
@@ -662,10 +664,10 @@ describe('author pages', () => {
       headers: { 'if-match': '"1"' },
     });
     const page = async () => (await registry.request(`/drafts/${draft.id}`, { as })).text();
+    // The scan reloads the page until it has read the title and genre; the registration waits for it.
     const waiting = await page();
-    expect(waiting).not.toContain('http-equiv="refresh"');
-    expect(waiting).not.toMatch(/<fieldset[^>]*disabled/);
-    expect(waiting).toContain('Register and apply visibility');
+    expect(waiting).toContain('http-equiv="refresh"');
+    expect(waiting).not.toContain('id="settings-dialog"');
     const sent = await post(`/drafts/${draft.id}/settings`, as, {
       generation: '1',
       intent: 'process',
@@ -681,7 +683,7 @@ describe('author pages', () => {
     expect(await read()).toMatchObject({ state: 'UPLOADED', generation: 1 });
     const scanning = await page();
     expect(scanning).toContain('http-equiv="refresh"');
-    expect(scanning).toMatch(/<fieldset[^>]*disabled/);
+    expect(scanning).not.toContain('id="settings-dialog"');
     await registry.runBackground();
     await sweepAndDispatch(env, registry.scanRunner);
     expect(await read()).toMatchObject({
@@ -772,8 +774,8 @@ describe('author pages', () => {
       key: key(),
       headers: { 'if-match': '"1"' },
     });
-    // Until the rights are declared the page stays still, so the registration being typed is not lost.
-    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).not.toContain(
+    // The registration waits for the scan, so nothing typed is lost when the page reloads.
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
       'http-equiv="refresh"',
     );
     await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
@@ -802,6 +804,9 @@ describe('author pages', () => {
     const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
     expect(page).not.toContain('http-equiv="refresh"');
     expect(page).toContain('Scanned');
+    // Once scanned, the registration starts from the title the charts carry.
+    expect(page).toContain('id="settings-dialog"');
+    expect(page).toMatch(/name="title"[^>]*value="Scanned"/);
     expect(page).toContain('Sounds the chart uses are missing.');
   });
 

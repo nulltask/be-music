@@ -3,12 +3,22 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
-/** The dialog on an author list. The browser opens it from the New button. */
+/**
+ * The dialog on an author list. The browser opens it from the New button. A `wide` dialog leaves room for what it
+ * holds, such as the upload's drop zone.
+ */
 export function registrationDialog(
   locale: Locale,
-  input: { id: string; title: string; body: TemplateResult; submit?: TemplateResult; closeLabel: string },
+  input: {
+    id: string;
+    title: string;
+    body: TemplateResult;
+    submit?: TemplateResult;
+    closeLabel: string;
+    wide?: boolean;
+  },
 ): TemplateResult {
-  const { id, title, body, submit, closeLabel } = input;
+  const { id, title, body, submit, closeLabel, wide = false } = input;
   const headingId = `${id}-title`;
   return html`<button
       class="btn w-fit"
@@ -21,7 +31,7 @@ export function registrationDialog(
       ${pageText(locale).createNew}
     </button>
     <dialog class="dialog" id=${id} aria-labelledby=${headingId}>
-      <div class="max-w-md overflow-y-auto">
+      <div class=${wide ? 'w-full max-w-2xl overflow-y-auto' : 'max-w-md overflow-y-auto'}>
         <header><h2 id=${headingId}>${title}</h2></header>
         <section>${body}</section>
         <footer>
