@@ -97,3 +97,57 @@ describe('0003_rename_organization_to_team', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('0009_rename_compilation_to_package', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0009')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  // The drafts table is made again: the rows that refer to it (a job here) must still find their draft when the
+  // migration commits, or D1 rolls it back.
+  test('keeps the drafts the other tables refer to, with their Compilation as their Package', async () => {
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p-artist', 'artist', 'alice', 'Alice', 1, 1)`,
+        `insert into compilations (id, owner_publisher_id, slug, title, visibility, search_text, created_at, updated_at)
+           values ('c-1', 'p-artist', 'best', 'Best', 'public', 'best', 1, 1)`,
+        `insert into drafts (id, publisher_id, compilation_id, created_by_account_sub, created_at, updated_at)
+           values ('d-1', 'p-artist', 'c-1', 'sub-alice', 2, 2), ('d-2', 'p-artist', null, 'sub-alice', 3, 3)`,
+        `insert into jobs (id, draft_id, generation, kind, created_at, updated_at)
+           values ('j-1', 'd-1', 1, 'scan', 4, 4), ('j-2', 'd-2', 1, 'prepare', 5, 5)`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0009_rename_compilation_to_package.sql');
+
+    const all = async (sql: string) => (await db.prepare(sql).all()).results;
+    expect(await all('select id, package_id from drafts order by id')).toEqual([
+      { id: 'd-1', package_id: 'c-1' },
+      { id: 'd-2', package_id: null },
+    ]);
+    expect(await all('select id, slug from packages')).toEqual([{ id: 'c-1', slug: 'best' }]);
+    expect(await all('select id, draft_id from jobs order by id')).toEqual([
+      { id: 'j-1', draft_id: 'd-1' },
+      { id: 'j-2', draft_id: 'd-2' },
+    ]);
+    expect(await all('pragma foreign_key_check')).toEqual([]);
+  });
+});
