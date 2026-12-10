@@ -23,7 +23,7 @@ import { entityLabel, entityLink } from './entity-icon.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
-import { waitingStatus } from './waiting-status.ts';
+import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
 /**
@@ -34,6 +34,14 @@ const FILE_SECTION_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADIN
 
 /** Whether the draft page shows its files section. */
 export const showsFileSection = (state: DraftState) => FILE_SECTION_STATES.has(state);
+
+/** A live status with a visual indicator. Its text describes what the Registry is doing. */
+function waitingStatus(message: string, muted = false) {
+  return html`<p class=${waitingStatusClass(muted)} role="status">
+    <span class=${WAITING_RING_CLASS} aria-hidden="true"></span>
+    ${message}
+  </p>`;
+}
 
 const formatDate = (iso: string, locale: Locale) =>
   new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', {
