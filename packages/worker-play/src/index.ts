@@ -38,6 +38,7 @@ interface Env extends OIDCEnv {
 
 const FFMPEG_PREFIX = '/ffmpeg-core/';
 const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
+const SESSION_RENEWED_PATH = '/session-renewed';
 
 // `toBlobURL` (in @be-music/player-browser) re-wraps the fetched bytes in a blob with its own explicit MIME, so the
 // Content-Type here is mostly cosmetic — but keeping it correct makes a direct fetch / debugging session behave sanely.
@@ -135,6 +136,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   if (pathname === URL_LOAD_PROXY_PATH) {
     return serveURLLoadProxy(request);
+  }
+  // Where the player's hidden frame lands after renewing the session (`@be-music/app-play` session-renewal.ts): a
+  // page with nothing in it, not the whole player.
+  if (pathname === SESSION_RENEWED_PATH) {
+    return new Response('<!doctype html><title>Be-Music Play</title>', {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    });
   }
   // Options dialog settings. Handled here, not forwarded: the Scoreboard does not keep them. The device cookie and
   // the R2 copy survive Safari deleting script-written storage.

@@ -83,6 +83,7 @@ describe('routeRequest', () => {
     }
     expect(route(get('/ffmpeg-core/ffmpeg-core.wasm', { hasRange: true }))).toBe('network');
     expect(route(get('/sw.js'))).toBe('network');
+    expect(route(get('/session-renewed'))).toBe('network');
   });
 
   test('leaves page loads of files and frames to the network', () => {
