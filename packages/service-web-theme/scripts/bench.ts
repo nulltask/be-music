@@ -52,7 +52,7 @@ const { renderPublicBetaNotice, serviceSkipLink } = await import('../src/server.
 for (const [name, run] of [
   ['buildInfoTemplate', () => buildInfoTemplate(info)],
   ['publicBetaNoticeTemplate', () => publicBetaNoticeTemplate('both')],
-  ['serviceFooterTemplate', () => serviceFooterTemplate({ current: 'accounts' })],
+  ['serviceFooterTemplate', () => serviceFooterTemplate({ current: 'registry' })],
   ['serviceSkipLinkTemplate', () => serviceSkipLinkTemplate('en')],
   ['renderPublicBetaNotice', () => renderPublicBetaNotice('both')],
   ['serviceSkipLink', () => serviceSkipLink('en')],

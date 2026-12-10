@@ -359,7 +359,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ${body}
           </main>
           ${serviceFooterTemplate({
-            // The footer lists the services players use; the Registry joins it when it opens to the public.
+            current: 'registry',
             hostname,
             navLabel: frame.locale === 'ja' ? 'サービス' : 'Services',
             siteHTML: 'Be-Music',
