@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
 import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts';
-import type { AppEnv, RegistryDependencies } from './context.ts';
+import type { AppContext, AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
@@ -23,6 +23,19 @@ const isPagePath = (path: string) =>
   !path.startsWith('/preview/') &&
   !path.startsWith('/releases/') &&
   !path.startsWith('/bemuse/');
+
+const isContentHost = (url: string, content: string) => content !== '' && new URL(url).origin === content;
+
+/** A problem as the content host answers it: the status and one line of plain text, not a Registry page. */
+const plainProblem = (problem: Problem) =>
+  new Response(`${problem.message}\n`, {
+    status: problem.status,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 
 function defaultDependencies(): RegistryDependencies {
   return {
@@ -58,8 +71,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   // nothing else, and the Registry's host, whose cookies it never sees, does not serve them.
   app.use('*', async (c, next) => {
     const content = contentOriginOf(c.env);
-    const onContentHost = content !== '' && new URL(c.req.url).origin === content;
-    if (content !== '' && onContentHost !== c.req.path.startsWith('/releases/')) {
+    if (content !== '' && isContentHost(c.req.url, content) !== c.req.path.startsWith('/releases/')) {
       throw new Problem(404, 'not-found', 'No such resource.');
     }
     await next();
@@ -74,16 +86,17 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     return c.redirect(`${renamed}${new URL(c.req.url).search}`, 308);
   });
 
+  const answer = (c: AppContext, problem: Problem) => {
+    if (isContentHost(c.req.url, contentOriginOf(c.env))) return plainProblem(problem);
+    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
+  };
+
   app.onError((error, c) => {
     if (!(error instanceof Problem)) console.error(error);
-    const problem = error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.');
-    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
+    return answer(c, error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.'));
   });
 
-  app.notFound((c) => {
-    const problem = new Problem(404, 'not-found', 'No such resource.');
-    return isPagePath(c.req.path) ? problemPage(c, problem) : problemResponse(problem, c.get('requestId'));
-  });
+  app.notFound((c) => answer(c, new Problem(404, 'not-found', 'No such resource.')));
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await oidcRoutes(c.req.raw, c.env);
