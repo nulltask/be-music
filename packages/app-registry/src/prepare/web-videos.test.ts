@@ -3,7 +3,13 @@ import type { Rights } from '@be-music/registry-schema';
 import type { VideoConverter } from '../convert/converter.ts';
 import type { ClaimedJob, JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
-import { convertWebVideos, isWebVideoSource } from './web-videos.ts';
+import {
+  convertWebVideos,
+  isBGAVideoSource,
+  isWebVideoSource,
+  pickVideoSource,
+  videoCandidates,
+} from './web-videos.ts';
 
 describe('isWebVideoSource', () => {
   test('names the formats no browser plays as they are', () => {
@@ -16,6 +22,51 @@ describe('isWebVideoSource', () => {
     for (const path of ['a.mp4', 'a.m4v', 'a.webm', 'a.mov', 'a.mkv', 'a.bmp', 'a.wav', 'mpg', 'a.mpg/b.png']) {
       expect(isWebVideoSource(path), path).toBe(false);
     }
+  });
+});
+
+describe('videoCandidates', () => {
+  const file = (path: string, sha256 = path) => ({ path, sha256 });
+
+  test('lists the named file first, then its other formats in the same folder by path', () => {
+    const files = [
+      file('song/bga.wmv'),
+      file('song/BGA.mp4'),
+      file('song/bga.mpg'),
+      file('song/bga.png'),
+      file('other/bga.mp4'),
+      file('song/bga2.avi'),
+    ];
+    expect(videoCandidates([file('song/bga.mpg')], files).map((candidate) => candidate.path)).toEqual([
+      'song/bga.mpg',
+      'song/BGA.mp4',
+      'song/bga.wmv',
+    ]);
+    expect(isBGAVideoSource('a.MKV')).toBe(true);
+    expect(isBGAVideoSource('a.png')).toBe(false);
+  });
+
+  test('lists a file two names share once', () => {
+    const files = [file('song/bga.mpg', 'same'), file('song/bga.avi', 'same')];
+    expect(videoCandidates([files[0]!], files)).toEqual([files[0]]);
+  });
+});
+
+describe('pickVideoSource', () => {
+  const frame = (width: number, height: number) => ({ width, height });
+  type Candidate = { path: string; frame?: { width: number; height: number } };
+
+  test('picks the largest frame, whatever its format', () => {
+    const named = { path: 'bga.mpg', frame: frame(352, 240) };
+    const large = { path: 'bga.mp4', frame: frame(1280, 720) };
+    expect(pickVideoSource([named, { path: 'bga.wmv', frame: frame(640, 480) }, large])).toBe(large);
+  });
+
+  test('keeps the earlier one on a tie, and passes over one it could not measure', () => {
+    const named = { path: 'bga.mpg', frame: frame(640, 480) };
+    expect(pickVideoSource([named, { path: 'bga.mp4', frame: frame(480, 640) }])).toBe(named);
+    expect(pickVideoSource<Candidate>([{ path: 'bga.mpg' }, named])).toBe(named);
+    expect(pickVideoSource<Candidate>([{ path: 'bga.mpg' }])).toBeUndefined();
   });
 });
 
@@ -33,6 +84,7 @@ describe('convertWebVideos', () => {
     const calls = new Map<string, number>();
     const videoConverter: VideoConverter = {
       pollMs: 0,
+      probe: async () => undefined,
       advance: async ({ sourceSha256 }) => {
         const call = (calls.get(sourceSha256) ?? 0) + 1;
         calls.set(sourceSha256, call);

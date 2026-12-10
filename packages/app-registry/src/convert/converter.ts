@@ -57,6 +57,19 @@ export interface VideoConversionRequest {
   outputKeyPrefix: string;
 }
 
+/** A video to measure: its blob, and the extension FFmpeg reads it by. */
+export interface VideoProbeRequest {
+  inputExtension: string;
+  sourceSha256: string;
+  sourceKey: string;
+}
+
+/** The frame size of a video's first video stream, in pixels. */
+export interface VideoSize {
+  width: number;
+  height: number;
+}
+
 /**
  * Converts a video in the video Container. A conversion takes minutes, so a call only moves it on: the first one
  * sends the source and starts FFmpeg, the later ones look whether it ended, and the one that finds it ended stores
@@ -64,6 +77,8 @@ export interface VideoConversionRequest {
  */
 export interface VideoConverter {
   advance(request: VideoConversionRequest): Promise<VideoConversion>;
+  /** The frame size of a video, which FFmpeg reads as it opens it; undefined when it cannot tell. */
+  probe(request: VideoProbeRequest): Promise<VideoSize | undefined>;
   /** The pause between two calls about a running conversion, where it is not `VIDEO_POLL_MS`. */
   pollMs?: number;
 }
@@ -77,18 +92,20 @@ export const VIDEO_CONVERTER_INSTANCES = 2;
 /** The Durable Object namespace that holds the video Container (`VideoConverterContainer`). */
 export interface VideoConverterNamespace {
   idFromName(name: string): DurableObjectId;
-  get(id: DurableObjectId): VideoConverter;
+  get(id: DurableObjectId): Pick<VideoConverter, 'advance' | 'probe'>;
 }
 
 /**
  * The video converter backed by its Container. A source always goes to the same instance (picked by its hash), so
- * every call about it finds the conversion the first one started.
+ * every call about it finds the conversion the first one started; a measurement goes there too.
  */
 export function containerVideoConverter(namespace: VideoConverterNamespace): VideoConverter {
+  const instance = (sourceSha256: string) => {
+    const slot = Number.parseInt(sourceSha256.slice(0, 8), 16) % VIDEO_CONVERTER_INSTANCES;
+    return namespace.get(namespace.idFromName(`video-converter-${slot}`));
+  };
   return {
-    advance(request) {
-      const slot = Number.parseInt(request.sourceSha256.slice(0, 8), 16) % VIDEO_CONVERTER_INSTANCES;
-      return namespace.get(namespace.idFromName(`video-converter-${slot}`)).advance(request);
-    },
+    advance: (request) => instance(request.sourceSha256).advance(request),
+    probe: (request) => instance(request.sourceSha256).probe(request),
   };
 }

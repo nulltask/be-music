@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { conversionArgs, WEB_VP9_RECIPE } from './recipes.ts';
 import {
+  parseVideoSize,
   parseVideoStatus,
   videoCleanCommand,
   videoLogCommand,
   videoReceiveCommand,
   videoStartCommand,
   videoStatusCommand,
+  videoProbeCommand,
+  videoProbePaths,
   videoWorkPaths,
 } from './video-commands.ts';
 
@@ -87,6 +90,34 @@ describe('the video commands', () => {
   test('read the log and remove the directory without a shell', () => {
     expect(videoLogCommand(paths)).toEqual(['tail', '-c', '500', paths.log]);
     expect(videoCleanCommand(paths)).toEqual(['rm', '-rf', paths.directory]);
+  });
+});
+
+describe('the video measurement', () => {
+  test('reads into a directory apart from the conversion, and prints the first video stream', () => {
+    const paths = videoProbePaths(sha, 'mp4');
+    expect(paths).toEqual({ directory: `/tmp/video-probe-${sha}`, input: `/tmp/video-probe-${sha}/in.mp4` });
+    expect(paths.directory).not.toBe(videoWorkPaths(WEB_VP9_RECIPE, sha, 'mp4').directory);
+    const command = videoProbeCommand(paths);
+    expect(command.slice(0, 2)).toEqual(['sh', '-c']);
+    expect(command.slice(3)).toEqual(['sh', paths.input]);
+    expect(command[2]).not.toContain(sha);
+    expect(() => videoProbePaths('../etc', 'mp4')).toThrow('hash');
+    expect(() => videoProbePaths(sha, 'm/p4')).toThrow('extension');
+  });
+
+  test('reads the frame size FFmpeg prints', () => {
+    expect(
+      parseVideoSize('  Stream #0:0[0x1e0]: Video: mpeg1video, yuv420p(tv), 352x240 [SAR 1:1 DAR 22:15], 1150 kb/s\n'),
+    ).toEqual({ width: 352, height: 240 });
+    expect(
+      parseVideoSize(
+        '  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1280x720, 2000 kb/s',
+      ),
+    ).toEqual({ width: 1280, height: 720 });
+    expect(parseVideoSize('')).toBeUndefined();
+    expect(parseVideoSize('  Stream #0:0: Audio: mp2, 44100 Hz, stereo')).toBeUndefined();
+    expect(parseVideoSize('  Stream #0:0: Video: mpeg1video, 0x0')).toBeUndefined();
   });
 });
 

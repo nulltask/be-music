@@ -49,6 +49,7 @@ export function createTestRegistry(env: Env) {
     conversions: [] as { recipeId: string; inputExtension: string; input: string }[],
     /** Every call to the fake video Container: recipe, input extension, source and what it answered. */
     videoCalls: [] as { recipeId: string; inputExtension: string; sourceSha256: string; state: string }[],
+    videoProbes: [] as { inputExtension: string; input: string }[],
   };
   const app = createApp({
     now: () => (state.clock += 1000),
@@ -63,13 +64,17 @@ export function createTestRegistry(env: Env) {
       return sub === null ? null : { sub, anonymous: request.headers.get('x-test-guest') === '1' };
     },
     // A Container that "converts" by tagging the input, so a test can tell converted bytes from the source. A web
-    // recipe's output is short, as a real one's is; an input that says `corrupt` fails as FFmpeg does on a bad file.
+    // recipe's output is short, as a real one's is, and so is the Vorbis of a long input (a short one keeps its text,
+    // which the Bemuse tests read back); an input that says `corrupt` fails as FFmpeg does on a bad file.
     converter: {
       convert: async (recipeId, inputExtension, bytes) => {
         const input = new TextDecoder().decode(bytes);
         state.conversions.push({ recipeId, inputExtension, input });
         if (input.includes('corrupt')) throw new Error('ffmpeg exited with 183: Invalid data found');
-        const output = recipeId.startsWith('web-') ? `${recipeId}:${sha256Hex(input).slice(0, 8)}` : `OggS:${input}`;
+        const output =
+          recipeId.startsWith('web-') || input.length > 32
+            ? `${recipeId}:${sha256Hex(input).slice(0, 8)}`
+            : `OggS:${input}`;
         return new TextEncoder().encode(output);
       },
     },
@@ -77,6 +82,13 @@ export function createTestRegistry(env: Env) {
     // second stores the result under the given prefix. A source that says `corrupt` fails as FFmpeg does.
     videoConverter: {
       pollMs: 0,
+      // A video says its frame size in its text (`640x480`); one that says none cannot be measured.
+      probe: async ({ inputExtension, sourceKey }) => {
+        const input = await (await env.ARTIFACTS!.get(sourceKey))!.text();
+        state.videoProbes.push({ inputExtension, input });
+        const match = /(\d+)x(\d+)/.exec(input);
+        return match === null ? undefined : { width: Number(match[1]), height: Number(match[2]) };
+      },
       advance: async ({ recipeId, inputExtension, sourceSha256, sourceKey, outputKeyPrefix }) => {
         const record = (answer: { state: string }) =>
           state.videoCalls.push({ recipeId, inputExtension, sourceSha256, state: answer.state });

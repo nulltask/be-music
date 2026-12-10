@@ -1,5 +1,6 @@
 import type { Rights } from '@be-music/registry-schema';
-import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS } from '../convert/converter.ts';
+import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS, type VideoSize } from '../convert/converter.ts';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
@@ -18,6 +19,51 @@ export function isWebVideoSource(path: string): boolean {
   return CONVERTED_VIDEO_EXTENSIONS.has(inputExtensionOf(path));
 }
 
+/** The video formats a BGA may come in (`scan/analyze.ts`): a chart's video may be uploaded in several of them. */
+const BGA_VIDEO_EXTENSIONS = new Set([...CONVERTED_VIDEO_EXTENSIONS, 'mp4', 'm4v', 'webm', 'mov', 'mkv']);
+
+/** Whether a file of this path is a BGA video, which may stand in for another of its name. */
+export function isBGAVideoSource(path: string): boolean {
+  return BGA_VIDEO_EXTENSIONS.has(inputExtensionOf(path));
+}
+
+/** What the files of one video share: the path without its extension, lower-cased. */
+function videoStemOf(path: string): string {
+  const dot = path.lastIndexOf('.');
+  return (dot > path.lastIndexOf('/') ? path.slice(0, dot) : path).toLowerCase();
+}
+
+/**
+ * The files of the video a chart names, in the order a tie goes: the named files first, then the other BGA videos of
+ * the same folder and name in another extension (`bga.mpg`, `bga.wmv`, `BGA.mp4`), by path. A file is listed once.
+ */
+export function videoCandidates<T extends { path: string; sha256: string }>(
+  named: readonly T[],
+  files: readonly T[],
+): T[] {
+  const stems = new Set(named.map((file) => videoStemOf(file.path)));
+  const others = files
+    .filter((file) => isBGAVideoSource(file.path) && stems.has(videoStemOf(file.path)))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const listed = new Map<string, T>();
+  for (const file of [...named, ...others]) if (!listed.has(file.sha256)) listed.set(file.sha256, file);
+  return [...listed.values()];
+}
+
+/**
+ * The candidate to convert: the one of the largest frame (width × height), the earlier one on a tie, so the file the
+ * chart names wins over another of the same size. A candidate whose size is not known is passed over; undefined when
+ * no size is known.
+ */
+export function pickVideoSource<T extends { frame?: VideoSize }>(candidates: readonly T[]): T | undefined {
+  const area = (candidate: T) => candidate.frame!.width * candidate.frame!.height;
+  let best: T | undefined;
+  for (const candidate of candidates) {
+    if (candidate.frame !== undefined && (best === undefined || area(candidate) > area(best))) best = candidate;
+  }
+  return best;
+}
+
 /** The converted videos of a draft, by the source's SHA-256. */
 export interface WebVideoConversions {
   videos: Map<string, DeliveredFile>;
@@ -29,8 +75,10 @@ export interface WebVideoConversions {
 }
 
 /**
- * Converts the BGA videos of a draft for the web (docs/registry-spec.md section 5.3): MPEG, AVI and WMV files to VP9
- * in WebM, in the video Container. The Container reads the source from storage and stores the result itself, so a
+ * Converts the BGA videos of a draft for the browser profile (docs/registry-spec.md section 5.3): MPEG, AVI and WMV
+ * files to VP9 in WebM, in the video Container. Where a video is uploaded in several formats (`bga.mpg` beside
+ * `bga.mp4`), the Container measures each and the one of the largest frame is converted, whatever its format, and
+ * delivered under the path the chart names; on a tie the file the chart names wins. The Container reads the source from storage and stores the result itself, so a
  * video never passes through this Worker; this job starts the conversion and looks at it until it has ended, which a
  * rerun of the job picks up where it was. A result is recorded by recipe and source (`derived_files`), as is a video
  * FFmpeg could not convert, which stays as it is. Unlike a sound or an image, a result is delivered even when it is
@@ -55,15 +103,44 @@ export async function convertWebVideos(
   const pollMs = converter.pollMs ?? VIDEO_POLL_MS;
   const files = new Map(input.report.files.map((file) => [file.path, file]));
   const result: WebVideoConversions = { videos: new Map(), kept: 0, sourceBytes: 0, convertedBytes: 0 };
-  const queue: { path: string; sha256: string; size: number }[] = [];
-  const queued = new Set<string>();
+  // The videos the charts name, grouped by the files that may stand in for each other.
+  const named = new Map<string, ScanReport['files'][number][]>();
   for (const path of input.assetPaths) {
     const file = files.get(path);
-    if (file === undefined || !isWebVideoSource(path) || queued.has(file.sha256)) continue;
-    queued.add(file.sha256);
-    if (file.size > MAX_VIDEO_INPUT_BYTES) result.kept += 1;
-    else queue.push({ path, sha256: file.sha256, size: file.size });
+    if (file === undefined || !isBGAVideoSource(path)) continue;
+    const group = named.get(videoStemOf(path)) ?? [];
+    if (!group.some((other) => other.sha256 === file.sha256)) group.push(file);
+    named.set(videoStemOf(path), group);
   }
+  // Each video converted, with the named files it is delivered for.
+  const queue: { path: string; sha256: string; size: number; targets: Set<string> }[] = [];
+  await runWithConcurrency([...named.values()], VIDEO_CONVERTER_INSTANCES, async (group) => {
+    const candidates = videoCandidates(group, input.report.files).filter((file) => file.size <= MAX_VIDEO_INPUT_BYTES);
+    let source: (typeof candidates)[number] | undefined;
+    if (candidates.length > 1) {
+      // Several files of one video: the one of the largest frame is converted, even an MP4 or a WebM.
+      const measured = [];
+      for (const candidate of candidates) {
+        const frame = await converter.probe({
+          inputExtension: inputExtensionOf(candidate.path),
+          sourceSha256: candidate.sha256,
+          sourceKey: input.blobKey(candidate.sha256),
+        });
+        measured.push({ ...candidate, ...(frame === undefined ? {} : { frame }) });
+      }
+      source = pickVideoSource(measured);
+    }
+    // One file, or none measured: a named video of a format no browser plays.
+    source ??= candidates.find((file) => group.includes(file) && isWebVideoSource(file.path));
+    if (source === undefined) {
+      result.kept += group.filter((file) => isWebVideoSource(file.path)).length;
+      return;
+    }
+    const targets = new Set(group.map((file) => file.sha256));
+    const same = queue.find((item) => item.sha256 === source.sha256);
+    if (same === undefined) queue.push({ path: source.path, sha256: source.sha256, size: source.size, targets });
+    else for (const target of targets) same.targets.add(target);
+  });
   const recipe = WEB_VP9_RECIPE;
   // The videos that ended, and how far each running one is: a job with one video still shows it moving.
   let converted = 0;
@@ -121,7 +198,9 @@ export async function convertWebVideos(
         result.kept += 1;
         continue;
       }
-      result.videos.set(item.sha256, { sha256: pointer.sha256, size: pointer.size, mediaType: recipe.mediaType });
+      for (const target of item.targets) {
+        result.videos.set(target, { sha256: pointer.sha256, size: pointer.size, mediaType: recipe.mediaType });
+      }
       result.sourceBytes += item.size;
       result.convertedBytes += pointer.size;
     }
