@@ -58,8 +58,12 @@ export function diffReplayOptions(
   previous: Readonly<ReplayOptionState>,
   next: Readonly<ReplayOptionState>,
 ): ReplayOptionState | undefined {
-  const entries = Object.entries(next).filter(
-    ([key, value]) => !Object.hasOwn(previous, key) || previous[key] !== value,
-  );
-  return entries.length ? Object.fromEntries(entries) : undefined;
+  // A live play diffs its options every frame: a plain loop, allocating only when something changed.
+  let changed: ReplayOptionState | undefined;
+  for (const key of Object.keys(next)) {
+    const value = next[key];
+    if (Object.hasOwn(previous, key) && previous[key] === value) continue;
+    (changed ??= {})[key] = value;
+  }
+  return changed;
 }
