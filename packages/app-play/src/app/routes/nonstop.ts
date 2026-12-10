@@ -41,7 +41,7 @@ export interface NonstopRouteDeps {
   /** The course run in progress: the AUTO the course was started with. */
   readonly courses: Pick<CourseRunService, 'autoPlay'>;
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
-  readonly library: Pick<LibraryService, 'collection'>;
+  readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The stages' chart hashes, which their cut-out replays record, and the course's best record. */
   readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult'>;
   /** Options dialog → Course → NONSTOP placement. */
@@ -158,6 +158,7 @@ export class NonstopRoute {
     const hashes = new Map<string, ChartFileHashes>();
     for (const stage of course.stages) {
       if (stage.chart === undefined) continue;
+      if (this.library.needsRegistryChart(stage.chart) && !(await this.library.loadRegistryChart(stage.chart))) return;
       const found = await this.records.resolveChartHashes(stage.chart);
       if (found !== undefined) hashes.set(stage.chart.id, found);
     }

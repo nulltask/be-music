@@ -282,11 +282,14 @@ interface BMSLibraryCatalogV0 {
     artist: string;
     publisher: { id: UUID; kind: 'artist' | 'team'; name: string };
     chartIds?: UUID[]; // omit = all published charts
+    charts?: CatalogChart[];
     position?: number; // compilation order
   }[];
   nextCursor?: string; // omitted if final page
 }
 ```
+
+`charts` lists the playable charts for this entry in manifest order. Each summary carries the chart identifiers and display metadata from §4.3, along with its format, source path, and capability requirements. The Registry can derive summaries from older manifests when building a catalog. A catalog whose entries omit this field requires the client to read the manifest for those entries. The `be-music-unconditional-v0` note count uses the unconditional chart and excludes FREE ZONE tails. `durationMs` measures the end of the last note. A chart summary can also carry a directly playable audio preview and a banner. The chart’s authored media takes precedence over release-level presentation media.
 
 Catalog pages are bound to one snapshot / ETag; if it changes midway, start again from the first page. A snapshot is generated per generation whenever visibility changes and stored in R2, and the cursor carries the generation. Snapshots of old generations are deleted after a grace period, and their cursors get 409 / `CATALOG_CHANGED`. Deletions are applied only after a full sync completes; an error midway never removes existing library entries. UUIDs are qualified by their issuer. A Compilation keeps its entry order; other catalogs sort stably by publication time and ID. Takedowns and permission revocations apply both to the latest catalog and to authorization at delivery. A catalog itself grants no delivery permission.
 
@@ -315,7 +318,7 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 
 One manifest describes one immutable Release. A Distribution is the delivery unit of one BMS, a Track the musical work, a Chart a logical chart, a Chart Revision one version of a chart file's bytes, and a Release a published version of a Distribution. In v0 a Distribution has exactly one Track; an archive holding several tracks is split at registration. An external add-on chart is a separate Distribution that can be attached to the same Track (after the approval in §3.4). The name BMS Package Manifest Specification is kept as the name of the file format. A user-facing collection of tracks is a Compilation, which is a different thing from this format.
 
-JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. Breaking changes are major, optional features minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/0.0.0.json` and is immutable per version. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly,, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
+JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. During the draft, the format and schema at version 0.0.0 can change. From version 1 onward, breaking changes are major and optional additions are minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-package/0.0.0.json` and follows the draft format. Published schemas are immutable per version from version 1 onward. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
 
 The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. The package is `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
 
@@ -386,6 +389,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
   name: string;
@@ -419,6 +423,7 @@ interface Profile {
   kind: 'original' | 'optimized';
   chartIds: UUID[];
   requiredCapabilities: string[];
+  chartCapabilities?: Record<UUID, string[]>;
   assets: AssetMapping[];
   bundles?: { id: string; blob: BlobDescriptor }[];
   conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
@@ -488,6 +493,8 @@ interface BMSPackageManifestV0 {
 
 ### 4.5 Delivery profiles and bundles
 
+When playing one chart, consider only profiles containing its ID. Use the chart’s `requiredCapabilities` and the chosen profile’s `chartCapabilities[chartId]` for its resources. If that entry is absent, use the profile’s aggregate `requiredCapabilities` with the chart’s requirements. After choosing a profile, load the chart file and the mappings for its `assetRefs`.
+
 `native-original` is offered only when allowed. The `native-web` profiles are optimized for browser playback. The Registry writes them in the order a player should try them, the smallest first and a profile without loss after it:
 
 - `native-web-opus`, when a sound was converted: the lossless sounds as Ogg Opus, the BMP images as PNG (§5.3.1) and the videos no browser plays as WebM (§5.3.2). It requires `audio-opus`.
@@ -508,6 +515,8 @@ The Registry bundles a profile's small assets when it prepares a draft, because 
 Be-Music Play fetches a bundle whole when a play first reads one of its slices, cuts the other slices from the same bytes, and drops them 30 seconds after the last read.
 
 Never rewrite an original BMS to replace file names. The player's resolver maps logical paths to converted assets. Only when a converted BMS is needed for compatibility is it a derived chart with its own hash.
+
+Be-Music Play fetches a single bundle slice with one HTTP Range request when it needs only that slice and the slice occupies at most one quarter of the bundle. When it needs multiple slices from a bundle, it fetches the bundle once and uses its slices. If a server returns the whole bundle to a range request, the player extracts and verifies the requested slice.
 
 ### 4.6 URL examples
 
@@ -809,6 +818,7 @@ Use the existing authentication. As an OIDC client of Accounts (`@be-music/servi
 
 | Method         | Path                                                                                                      | Purpose                                                                                                                                                                                                                                 |
 | -------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET            | `/v0/releases/:id`                                                                                        | Release manifest pointer and any currently available original ZIP, including archives added after publication                                                                                                                           |
 | GET            | `/v0/artists?q=&cursor=` / `/v0/artists/:id`                                                              | Search artists, profile (display name, handle and avatar from the Accounts public profile)                                                                                                                                              |
 | GET/PATCH      | `/v0/me/artist`                                                                                           | Get one's Artist, edit Registry-specific fields (created idempotently)                                                                                                                                                                  |
 | GET            | `/v0/teams?q=&cursor=` / `/v0/teams/:id`                                                                  | Search teams, public information                                                                                                                                                                                                        |
@@ -878,6 +888,98 @@ The Registry Worker receives upload parts (`PUT /v0/uploads/:id/parts/:number`) 
 - A public manifest's ETag matches the actual HTTP representation. If the JCS digest is served in another field or header, keep it apart from the raw response's strong ETag, or serve the JCS form as is.
 - Errors are `application/problem+json` (RFC 9457) with `code`, `requestId` and, where needed, `issues` (path / chartId, severity, code, message). Never return internal paths or secrets. Use 401 / 403 / 404 / 409 / 413 / 415 / 422 / 429 / 503 distinctly. Never reveal to third parties that a private resource exists.
 - Hash lookups return candidates that can be delivered. They never crawl difficulty table URLs or infer delivery permission.
+
+### 7.1 Read a chart from a public catalog
+
+`/v0/openapi.json` documents the public reading API. Versioned JSON Schemas for catalogs and manifests are available under `/schemas/`.
+
+Save this example as `read-registry.mjs` and run `node read-registry.mjs <catalog-url>`. Set `capabilities` to what the client supports. The example selects the first chart on the first page, downloads its delivery files and verifies their SHA-256 hashes. It obtains the original ZIP URL from the release details.
+
+```js
+const catalogURL = new URL(process.argv[2]);
+const capabilities = new Set(['bms', 'bmson', 'event-bga', 'audio-opus', 'video-webm']);
+const get = async (url, options) => {
+  const response = await fetch(url, { credentials: 'omit', ...options });
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
+  return response;
+};
+
+const firstPage = await get(catalogURL);
+const catalog = await firstPage.json();
+const entry = catalog.entries.find(({ charts }) => charts?.length > 0);
+if (!entry) throw new Error('This page has no chart summaries');
+const chart = entry.charts[0];
+console.log(chart.title, chart.mode, chart.level);
+
+const manifestURL = new URL(entry.manifestURL, firstPage.url);
+const manifestResponse = await get(manifestURL);
+const manifest = await manifestResponse.json();
+const digest = async (bytes) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+const canonical = (value) => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+    .join(',')}}`;
+};
+if (
+  manifest.issuer !== catalog.issuer ||
+  manifest.releaseId !== entry.releaseId ||
+  (await digest(new TextEncoder().encode(canonical(manifest)))) !== entry.manifestDigest
+)
+  throw new Error('The manifest differs from the selected release');
+
+const selected = manifest.charts.find(({ chartId }) => chartId === chart.chartId);
+if (!selected || selected.sha256 !== chart.sha256) throw new Error('The catalog chart differs from the manifest');
+const supported = manifest.profiles.filter(
+  (profile) =>
+    profile.chartIds.includes(selected.chartId) &&
+    [
+      ...selected.requiredCapabilities,
+      ...(profile.chartCapabilities?.[selected.chartId] ?? profile.requiredCapabilities),
+    ].every((capability) => capabilities.has(capability)),
+);
+const profile = supported.find(({ kind }) => kind === 'optimized') ?? supported[0];
+if (!profile) throw new Error('No supported delivery profile');
+
+const chartFile = manifest.sourceFiles.find(({ path }) => path === selected.sourcePath);
+const fetchBlob = async ({ url, sha256, size }, base) => {
+  const bytes = await (await get(new URL(url, base))).arrayBuffer();
+  if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) throw new Error('Blob verification failed');
+  return bytes;
+};
+if (chart.presentation?.preview) await fetchBlob(chart.presentation.preview, firstPage.url);
+await fetchBlob(chartFile, manifestResponse.url);
+
+const needed = new Set(selected.assetRefs);
+const files = profile.assets.filter(({ sourcePath }) => needed.has(sourcePath));
+for (const file of files) {
+  if (file.blob) {
+    await fetchBlob(file.blob, manifestResponse.url);
+    continue;
+  }
+  const slice = file.bundleSlice;
+  const bundle = profile.bundles.find(({ id }) => id === slice.bundleId);
+  const end = slice.offset + slice.length;
+  const response = await get(new URL(bundle.blob.url, manifestResponse.url), {
+    headers: { Range: `bytes=${slice.offset}-${end - 1}` },
+  });
+  const body = await response.arrayBuffer();
+  const bytes = response.status === 206 ? body : body.slice(slice.offset, end);
+  if (bytes.byteLength !== slice.length || (await digest(bytes)) !== slice.sha256) {
+    throw new Error('Bundle slice verification failed');
+  }
+}
+
+const detail = await (await get(new URL(`/v0/releases/${entry.releaseId}`, manifestResponse.url))).json();
+console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
+```
+
+A subscribing client saves the first page’s `ETag` and sends it in `If-None-Match` on the next read of that URL. On `304`, reuse the complete saved catalog. On `200`, follow `nextCursor` and replace the saved catalog after the last page. Restart the walk on `409`. The release details and file delivery return `410` after a takedown.
 
 ## 8. D1 data model and consistency
 

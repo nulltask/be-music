@@ -1,11 +1,11 @@
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { catalogSnapshotKey } from './catalogs/build.ts';
+import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
 import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
-import { draftSteps, WEB_ONLY } from './test-support/drafts.ts';
+import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -46,6 +46,56 @@ async function published(as: string, options: Parameters<typeof steps.readyDraft
 
 const titled = (title: string, rights = WEB_ONLY) => ({ rights, config: { track: { title, artist: 'Cat' } } });
 
+describe('public reading contract', () => {
+  test('serves the versioned schemas and the OpenAPI references', async () => {
+    const spec = await json(await registry.request('/v0/openapi.json'));
+    expect(spec.openapi).toBe('3.1.0');
+    expect(
+      spec.paths['/v0/releases/{id}'].get.responses['200'].content['application/json'].schema.properties,
+    ).toHaveProperty('originalArchive');
+    expect(spec.info.version).toBe('0.0.0');
+    for (const format of ['package', 'catalog']) {
+      const path = `/schemas/bms-${format}/0.0.0.json`;
+      const response = await registry.request(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('application/schema+json');
+      expect(response.headers.get('access-control-allow-origin')).toBe('*');
+      const schema = await json(response);
+      expect(new URL(schema.$id).pathname).toBe(path);
+      if (format === 'catalog') {
+        expect(schema.properties.entries.items.properties).toHaveProperty('charts');
+      } else {
+        expect(schema.properties.charts.items.properties).toHaveProperty('presentation');
+        expect(schema.properties.profiles.items.properties).toHaveProperty('chartCapabilities');
+      }
+    }
+  });
+
+  test('allows cross-origin conditional reads and exposes headers on 304 and errors', async () => {
+    const { release } = await published('cat-cors');
+    const manifestURL = new URL(release.manifestURL).pathname;
+    const manifest = await json(await registry.request(manifestURL));
+    const catalogURL = `/v0/catalogs/track/${manifest.trackId}`;
+    for (const url of [catalogURL, manifestURL]) {
+      const origin = 'https://client.example';
+      const preflight = await registry.request(url, {
+        method: 'OPTIONS',
+        headers: { origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'if-none-match' },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match');
+      const initial = await registry.request(url, { headers: { origin } });
+      const next = await registry.request(url, { headers: { origin, 'if-none-match': initial.headers.get('etag')! } });
+      expect(next.status).toBe(304);
+      expect(next.headers.get('access-control-allow-origin')).toBe('*');
+      expect(next.headers.get('access-control-expose-headers')).toContain('etag');
+    }
+    const missing = await registry.request('/v0/catalogs/track/not-an-id');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('access-control-allow-origin')).toBe('*');
+  });
+});
+
 describe('native catalogs', () => {
   test("list an Artist's public Releases, validate, and follow publication changes", async () => {
     const publisherId = await registry.artistOf('cat-ann');
@@ -63,6 +113,15 @@ describe('native catalogs', () => {
       second.release.id,
     ]);
     expect(catalog.entries[0]).toMatchObject({ title: 'One', manifestDigest: first.release.manifestDigest });
+    expect(catalog.entries[0].charts).toEqual([
+      expect.objectContaining({
+        format: 'bms',
+        sourcePath: expect.stringMatching(/\.bms$/),
+        mode: expect.any(String),
+        bpm: expect.objectContaining({ initial: expect.any(Number) }),
+        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v0' },
+      }),
+    ]);
     const generation = catalog.revision;
 
     await registry.request(`/v0/releases/${first.release.id}/yank`, { method: 'POST', as: 'cat-ann', json: {} });
@@ -80,6 +139,40 @@ describe('native catalogs', () => {
     expect(
       (await registry.request(`/v0/catalogs/artist/${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`)).status,
     ).toBe(404);
+  });
+
+  test('publishes directly readable authored selection media when original downloads are disabled', async () => {
+    const { release } = await published('cat-media', {
+      files: {
+        'song/a.bms': `${TEST_CHART}\n#PREVIEW demo.wav\n#BANNER banner.png`,
+        'song/kick.wav': 'RIFFkick',
+        'song/demo.wav': 'RIFFpreview',
+        'song/banner.png': 'PNGbanner',
+      },
+    });
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    const media = catalog.entries[0].charts[0].presentation;
+    expect(media).toEqual(manifest.charts[0].presentation);
+    expect(media.preview).toMatchObject({ mediaType: 'audio/wav', sha256: sha256Hex('RIFFpreview') });
+    expect(await (await registry.request(media.preview.url)).text()).toBe('RIFFpreview');
+    expect(await (await registry.request(media.banner.url)).text()).toBe('PNGbanner');
+  });
+
+  test('fills catalog summaries for releases published before the summary was stored', async () => {
+    const { release } = await published('cat-old', titled('Older release'));
+    const before = await registry.request(new URL(release.manifestURL).pathname);
+    const manifest = await json(before);
+    await env.DB.prepare('update releases set catalog_charts_json = null where id = ?').bind(release.id).run();
+    await advanceCatalogs({ env, now: Date.now }, [{ kind: 'track', id: manifest.trackId }]);
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    expect(catalog.entries[0].charts).toEqual([expect.objectContaining({ chartId: manifest.charts[0].chartId })]);
+    const stored = await env.DB.prepare('select catalog_charts_json from releases where id = ?')
+      .bind(release.id)
+      .first<{ catalog_charts_json: string }>();
+    expect(JSON.parse(stored!.catalog_charts_json)).toEqual(catalog.entries[0].charts);
+    const after = await registry.request(new URL(release.manifestURL).pathname);
+    expect(after.headers.get('etag')).toEqual(before.headers.get('etag'));
   });
 
   test("list a Track's Releases", async () => {

@@ -117,7 +117,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
   };
   const deps = {
     courses,
-    library: { collection },
+    library: { collection, needsRegistryChart: () => false, loadRegistryChart: async () => true },
     records: {
       resolveChartHashes: vi.fn<NonstopRouteDeps['records']['resolveChartHashes']>(async (chart) => ({
         sha256: `${chart.id}-sha256`,

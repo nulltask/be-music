@@ -1,4 +1,11 @@
-import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
+import {
+  CATALOG_SCHEMA_VERSION,
+  type BMSLibraryCatalogV0,
+  type BMSPackageManifestV0,
+  type CatalogEntry,
+} from '@be-music/registry-schema';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
+import { catalogChartsOf } from './chart-summaries.ts';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../compilations/rules.ts';
@@ -34,6 +41,8 @@ interface ListedRow {
   track_id: string;
   revision: number;
   manifest_digest: string;
+  manifest_key: string;
+  catalog_charts_json: string | null;
   bemuse_prefix: string | null;
   title: string;
   artist: string;
@@ -47,8 +56,8 @@ interface ListedRow {
 
 const isCompilation = (target: CatalogTarget) => target.kind === 'compilation' || target.kind === 'bemuse-compilation';
 
-const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest,
-  r.bemuse_prefix, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
+const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.manifest_key,
+  r.bemuse_prefix, r.catalog_charts_json, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
   p.display_name as publisher_name`;
 
 /**
@@ -118,6 +127,7 @@ export async function compilationDraftCatalog(
           },
         ];
   });
+  await fillLegacyChartSummaries(ctx, listed);
   return nativeSnapshot(
     ctx,
     { kind: 'compilation', id: compilation.id },
@@ -191,6 +201,28 @@ export interface NativeSnapshot extends Omit<BMSLibraryCatalogV0, 'nextCursor'> 
 const selectedChartIds = (row: ListedRow) =>
   row.selected_chart_ids_json == null ? undefined : (JSON.parse(row.selected_chart_ids_json) as string[]);
 
+/** Fills summaries for older releases without changing the manifests or their digests. */
+async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly ListedRow[]): Promise<void> {
+  const bucket = ctx.env.ARTIFACTS;
+  if (bucket === undefined) return;
+  await runWithConcurrency(
+    rows.filter((row) => row.catalog_charts_json === null),
+    6,
+    async (row) => {
+      const object = await bucket.get(row.manifest_key);
+      if (object === null) return;
+      const manifest = await object.json<BMSPackageManifestV0>();
+      const summaries = JSON.stringify(catalogChartsOf(manifest));
+      await ctx.env.DB.prepare(
+        'update releases set catalog_charts_json = ? where id = ? and catalog_charts_json is null',
+      )
+        .bind(summaries, row.release_id)
+        .run();
+      row.catalog_charts_json = summaries;
+    },
+  );
+}
+
 /**
  * A native catalog snapshot (section 3.6). A Compilation's carries its Edition, whose number is the revision, and
  * each entry's place and selected charts; another's revision is the catalog generation.
@@ -211,18 +243,28 @@ function nativeSnapshot(
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
-    entries: rows.map((row) => ({
-      trackId: row.track_id,
-      distributionId: row.distribution_id,
-      releaseId: row.release_id,
-      manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
-      manifestDigest: row.manifest_digest,
-      title: row.title,
-      artist: row.artist,
-      publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
-      ...(selectedChartIds(row) === undefined ? {} : { chartIds: selectedChartIds(row) }),
-      ...(row.position === undefined ? {} : { position: row.position }),
-    })),
+    entries: rows.map((row) => {
+      const chartIds = selectedChartIds(row);
+      const summaries =
+        row.catalog_charts_json === null
+          ? undefined
+          : (JSON.parse(row.catalog_charts_json) as NonNullable<CatalogEntry['charts']>);
+      const charts =
+        chartIds === undefined ? summaries : summaries?.filter((chart) => chartIds.includes(chart.chartId));
+      return {
+        trackId: row.track_id,
+        distributionId: row.distribution_id,
+        releaseId: row.release_id,
+        manifestURL: `${base}/v0/distributions/${row.distribution_id}/releases/${row.revision}/manifest`,
+        manifestDigest: row.manifest_digest,
+        title: row.title,
+        artist: row.artist,
+        publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
+        ...(chartIds === undefined ? {} : { chartIds }),
+        ...(charts === undefined ? {} : { charts }),
+        ...(row.position === undefined ? {} : { position: row.position }),
+      };
+    }),
   };
 }
 
@@ -282,6 +324,7 @@ export async function buildCatalogSnapshot(
   const name = await catalogTargetName(ctx, target);
   if (name === undefined || ctx.env.ARTIFACTS === undefined) return undefined;
   const rows = await listedReleases(ctx, target);
+  if (!target.kind.startsWith('bemuse')) await fillLegacyChartSummaries(ctx, rows);
   let snapshot;
   if (target.kind.startsWith('bemuse')) snapshot = await bemuseSnapshot(ctx, rows);
   else if (target.kind === 'compilation') {

@@ -70,6 +70,8 @@ export interface ScanChart {
   artist?: string;
   genre?: string;
   bpm: number;
+  difficulty?: number;
+  level?: number;
   /**
    * What a chart list shows beside the title: the slowest and fastest tempo, the notes the engine scores, and when
    * the last note ends. Absent in a report made before the scan measured them, or for a chart it could not resolve.
@@ -79,6 +81,8 @@ export interface ScanChart {
   requiredCapabilities: string[];
   /** The files the chart's sounds and images resolved to, in the order first referenced. */
   assetRefs: string[];
+  previewPath?: string;
+  bannerPath?: string;
   /** Sound references that resolved to no file. */
   missingAudio: string[];
   /** Image and BGA references that resolved to no file; a chart without any is fine. */
@@ -217,6 +221,8 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
 
 interface ChartAssets {
   assetRefs: string[];
+  previewPath?: string;
+  bannerPath?: string;
   missingAudio: string[];
   missingImages: string[];
 }
@@ -239,23 +245,31 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
     else assetRefs.add(key);
   }
   const preview = chart.bms.preview || chart.bmson?.info?.previewMusic;
-  if (preview !== undefined && preview !== '') {
-    const key = resolveChartAudioKey(path, preview, lookup, audioOptions);
-    if (key !== undefined) assetRefs.add(key);
-  }
+  const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
+  if (previewPath !== undefined) assetRefs.add(previewPath);
   for (const image of Object.values(chart.resources.bmp)) {
     const resolved = resolveChartBGAKey(path, image, lookup);
     if (resolved === undefined) missingImages.add(image);
     else assetRefs.add(resolved.key);
   }
   const { stageFile, titleImage, backBMP, banner } = chart.metadata;
+  let bannerPath: string | undefined;
   for (const image of [stageFile, titleImage, backBMP, banner]) {
     if (image === undefined || image.trim() === '') continue;
     const key = resolveChartAssetKey(path, image, lookup) ?? resolveChartBGAKey(path, image, lookup)?.key;
     if (key === undefined) missingImages.add(image);
-    else assetRefs.add(key);
+    else {
+      assetRefs.add(key);
+      if (image === banner) bannerPath = key;
+    }
   }
-  return { assetRefs: [...assetRefs], missingAudio: [...missingAudio], missingImages: [...missingImages] };
+  return {
+    ...(previewPath === undefined ? {} : { previewPath }),
+    ...(bannerPath === undefined ? {} : { bannerPath }),
+    assetRefs: [...assetRefs],
+    missingAudio: [...missingAudio],
+    missingImages: [...missingImages],
+  };
 }
 
 function analyzeChart(
@@ -315,6 +329,12 @@ function analyzeChart(
     ...(chart.metadata.artist ? { artist: chart.metadata.artist } : {}),
     ...(chart.metadata.genre ? { genre: chart.metadata.genre } : {}),
     bpm: chart.metadata.bpm,
+    ...(Number.isFinite(chart.metadata.difficulty) ? { difficulty: chart.metadata.difficulty } : {}),
+    ...(typeof chart.metadata.playLevel === 'number' &&
+    Number.isFinite(chart.metadata.playLevel) &&
+    chart.metadata.playLevel >= 0
+      ? { level: chart.metadata.playLevel }
+      : {}),
     ...(stats === undefined ? {} : { stats }),
     features,
     requiredCapabilities: capabilities,

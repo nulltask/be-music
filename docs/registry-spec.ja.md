@@ -282,11 +282,14 @@ interface BMSLibraryCatalogV0 {
     artist: string;
     publisher: { id: UUID; kind: 'artist' | 'team'; name: string };
     chartIds?: UUID[]; // omit = all published charts
+    charts?: CatalogChart[];
     position?: number; // compilation order
   }[];
   nextCursor?: string; // omitted if final page
 }
 ```
+
+`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。Registry は、旧リリースの要約もカタログ生成時にマニフェストから作成できる。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v0` は無条件の譜面内容をもとにノートを数え、FREE ZONE の終端は除く。`durationMs` は最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
 
 カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Compilationでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 
@@ -315,7 +318,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 
 一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。BMS Package Manifest Specificationという名称はファイル形式の名称として維持する。利用者向けの作品集は Compilation と呼び、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。破壊的変更はmajor、任意機能追加はminor。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.0.0.json` に設置し、バージョンごと不変とする。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。草案の 0.0.0 では、同じバージョンのまま形式とスキーマを更新できる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-package/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
 型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 
@@ -386,6 +389,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
   name: string;
@@ -419,6 +423,7 @@ interface Profile {
   kind: 'original' | 'optimized';
   chartIds: UUID[];
   requiredCapabilities: string[];
+  chartCapabilities?: Record<UUID, string[]>;
   assets: AssetMapping[];
   bundles?: { id: string; blob: BlobDescriptor }[];
   conversion?: { recipeId: string; toolchain: string; parameters: Record<string, string | number | boolean> };
@@ -488,6 +493,8 @@ interface BMSPackageManifestV0 {
 
 ### 4.5 配信プロファイルとバンドル
 
+譜面を指定して再生する場合は、その ID を含むプロファイルから選ぶ。譜面の `requiredCapabilities` と、プロファイルの `chartCapabilities[chartId]` に記載されたリソースの要件を使う。対応する項目がなければ、プロファイル全体の `requiredCapabilities` と譜面の要件を使う。選択したプロファイルから譜面ファイルと `assetRefs` のリソースを取得する。
+
 `native-original` は許諾時のみ提供。`native-web` 系はブラウザ再生向けの最適化profile。Registryは、プレイヤーに試してほしい順でprofileを並べる。最も小さいものを先頭に、劣化のないものをその後ろに置く。
 
 - `native-web-opus`: 変換した音声が1つでもあるときに作る。losslessの音声をOgg Opusに、BMP画像をPNGに（§5.3.1）、ブラウザが再生できない動画をWebMにしたもの（§5.3.2）。`audio-opus` を要求する。
@@ -508,6 +515,8 @@ Registryはドラフトの準備時に、profileの小さな素材をバンド�
 Be-Music Playは、プレイがバンドルのsliceを初めて読むときにバンドル全体を取得し、ほかのsliceも同じバイト列から切り出す。最後に読んでから30秒たつと手放す。
 
 ファイル名を置換するために原本BMSを書き換えない。プレイヤーのresolverが論理パス→変換済み素材を解決する。変換済みBMSが互換用途に必要な場合のみ派生譜面として別ハッシュを付与する。
+
+Be-Music Play は、バンドルから必要な範囲が 1 つで、その長さが全体の 4 分の 1 以下なら HTTP Range で取得する。複数の範囲を使う場合は、バンドル全体を一度取得する。Range リクエストに全体が返った場合は、必要な範囲を取り出してハッシュを照合する。
 
 ### 4.6 URL例
 
@@ -809,6 +818,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 | Method         | Path                                                                                                      | 用途                                                                                                                                                                             |
 | -------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET            | `/v0/releases/:id`                                                                                        | リリースのマニフェスト参照と、現在配信できる原本 ZIP の情報。公開後に追加された ZIP も含む                                                                                       |
 | GET            | `/v0/artists?q=&cursor=` / `/v0/artists/:id`                                                              | 作家検索・プロフィール（表示名・handle・avatar は Accounts の公開プロフィール）                                                                                                  |
 | GET/PATCH      | `/v0/me/artist`                                                                                           | 自分のArtist取得・Registry固有項目の編集（冪等作成）                                                                                                                             |
 | GET            | `/v0/teams?q=&cursor=` / `/v0/teams/:id`                                                                  | チーム検索・公開情報                                                                                                                                                             |
@@ -878,6 +888,98 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 - 公開manifestのETagは実際のHTTP representationに対応させる。JCS digestを別フィールド/ヘッダーで提供する場合、raw responseの強いETagとは区別するかJCSをそのまま配信する。
 - エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path/chartId、severity、code、message）を付加。内部パスや秘密を返さない。401/403/404/409/413/415/422/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
 - ハッシュ検索は配信可能な候補を返すものであり、難易度表のURLを勝手にクロールしたり、配信許可を推定したりしない。
+
+### 7.1 公開カタログから譜面を取得する
+
+`/v0/openapi.json` は公開読み取り API を記述する。カタログとマニフェストの各版の JSON Schema は `/schemas/` 以下で取得できる。
+
+次の例を `read-registry.mjs` に保存し、`node read-registry.mjs <カタログのURL>` で実行する。クライアントが対応する機能を `capabilities` に記載する。例では先頭ページの最初の譜面を使い、配信ファイルを取得して SHA-256 を照合する。原本 ZIP の URL はリリース詳細から確認する。
+
+```js
+const catalogURL = new URL(process.argv[2]);
+const capabilities = new Set(['bms', 'bmson', 'event-bga', 'audio-opus', 'video-webm']);
+const get = async (url, options) => {
+  const response = await fetch(url, { credentials: 'omit', ...options });
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
+  return response;
+};
+
+const firstPage = await get(catalogURL);
+const catalog = await firstPage.json();
+const entry = catalog.entries.find(({ charts }) => charts?.length > 0);
+if (!entry) throw new Error('This page has no chart summaries');
+const chart = entry.charts[0];
+console.log(chart.title, chart.mode, chart.level);
+
+const manifestURL = new URL(entry.manifestURL, firstPage.url);
+const manifestResponse = await get(manifestURL);
+const manifest = await manifestResponse.json();
+const digest = async (bytes) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+const canonical = (value) => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+    .join(',')}}`;
+};
+if (
+  manifest.issuer !== catalog.issuer ||
+  manifest.releaseId !== entry.releaseId ||
+  (await digest(new TextEncoder().encode(canonical(manifest)))) !== entry.manifestDigest
+)
+  throw new Error('The manifest differs from the selected release');
+
+const selected = manifest.charts.find(({ chartId }) => chartId === chart.chartId);
+if (!selected || selected.sha256 !== chart.sha256) throw new Error('The catalog chart differs from the manifest');
+const supported = manifest.profiles.filter(
+  (profile) =>
+    profile.chartIds.includes(selected.chartId) &&
+    [
+      ...selected.requiredCapabilities,
+      ...(profile.chartCapabilities?.[selected.chartId] ?? profile.requiredCapabilities),
+    ].every((capability) => capabilities.has(capability)),
+);
+const profile = supported.find(({ kind }) => kind === 'optimized') ?? supported[0];
+if (!profile) throw new Error('No supported delivery profile');
+
+const chartFile = manifest.sourceFiles.find(({ path }) => path === selected.sourcePath);
+const fetchBlob = async ({ url, sha256, size }, base) => {
+  const bytes = await (await get(new URL(url, base))).arrayBuffer();
+  if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) throw new Error('Blob verification failed');
+  return bytes;
+};
+if (chart.presentation?.preview) await fetchBlob(chart.presentation.preview, firstPage.url);
+await fetchBlob(chartFile, manifestResponse.url);
+
+const needed = new Set(selected.assetRefs);
+const files = profile.assets.filter(({ sourcePath }) => needed.has(sourcePath));
+for (const file of files) {
+  if (file.blob) {
+    await fetchBlob(file.blob, manifestResponse.url);
+    continue;
+  }
+  const slice = file.bundleSlice;
+  const bundle = profile.bundles.find(({ id }) => id === slice.bundleId);
+  const end = slice.offset + slice.length;
+  const response = await get(new URL(bundle.blob.url, manifestResponse.url), {
+    headers: { Range: `bytes=${slice.offset}-${end - 1}` },
+  });
+  const body = await response.arrayBuffer();
+  const bytes = response.status === 206 ? body : body.slice(slice.offset, end);
+  if (bytes.byteLength !== slice.length || (await digest(bytes)) !== slice.sha256) {
+    throw new Error('Bundle slice verification failed');
+  }
+}
+
+const detail = await (await get(new URL(`/v0/releases/${entry.releaseId}`, manifestResponse.url))).json();
+console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
+```
+
+購読クライアントは先頭ページの `ETag` を保存し、次回は `If-None-Match` を付けて同じ URL を取得する。`304` なら保存済みのカタログ全体を再利用する。`200` なら `nextCursor` をたどり、全ページの取得後に置き換える。途中で `409` が返れば先頭からやり直す。リリースが公開停止になった場合、詳細 API と配信は `410` を返す。
 
 ## 8. D1 データモデルと整合性
 

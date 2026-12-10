@@ -79,7 +79,7 @@ export interface DecideRouteDeps {
   /** The page: the shell's `playing` class. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
-  readonly library: Pick<LibraryService, 'collection'>;
+  readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The chart hashes the play's log records. */
   readonly records: Pick<RecordsService, 'resolveChartHashes'>;
   /** The family that draws the screen and the play, and the kits they draw with. */
@@ -197,6 +197,10 @@ export class DecideRoute {
   public preloadOnLaunch(chartEntry: LibraryChart, overrides: { autoPlay?: boolean } = {}): void {
     const generation = ++this.launchGeneration;
     this.launchPreload = undefined;
+    if (this.library.needsRegistryChart(chartEntry)) {
+      void this.library.loadRegistryChart(chartEntry);
+      return;
+    }
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     if (decideFamily === 'beatoraja') return;
     void (async () => {
@@ -246,6 +250,10 @@ export class DecideRoute {
     overrides: { autoPlay?: boolean; practice?: boolean } = {},
     then?: DecideContinuation,
   ): Promise<void> {
+    if (this.library.needsRegistryChart(chartEntry) && !(await this.library.loadRegistryChart(chartEntry))) {
+      await this.showSelect();
+      return;
+    }
     const start = then?.start ?? (() => this.playChart(chartEntry, overrides));
     // Family dispatch for the decide splash. Note this is decoupled from the gameplay family pick: a user can be
     // playing in LR2 mode and have a beatoraja-only decide skin, or vice versa. The decide splash is a one-shot

@@ -1,0 +1,212 @@
+import { computeChartFingerprint, type ChartPlayVariant } from '@be-music/chart-model';
+import { createEmptyJSON } from '@be-music/chart-source';
+import {
+  BrowserChartCollectionStore,
+  DeferredDroppedFile,
+  type BrowserAssetEntry,
+  resolveChartSource,
+  seedChartFileHashes,
+  type BrowserAssetSource,
+  type BrowserChartCollection,
+} from '@be-music/player-browser/collection';
+import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
+
+interface LoadedCatalogChart {
+  chart: LibraryChart;
+  source: BrowserAssetSource;
+}
+
+interface CatalogChartLoad {
+  row: LibraryChart;
+  source?: BrowserAssetSource;
+  previewSource?: BrowserAssetSource;
+  pending?: Promise<LoadedCatalogChart>;
+  load: () => Promise<LoadedCatalogChart>;
+}
+
+/** The listed charts and the sources opened by activating them. Unlisted rows and their sources leave the collection. */
+export class RegistryCatalogCharts {
+  private listed = new Map<string, CatalogChartLoad>();
+  private readonly pending = new WeakMap<LibraryChart, CatalogChartLoad>();
+
+  public get charts(): LibraryChart[] {
+    return [...this.listed.values()].map(({ row }) => row);
+  }
+
+  private readonly read: typeof readRegistryReleaseFiles;
+
+  public constructor(read = readRegistryReleaseFiles) {
+    this.read = read;
+  }
+
+  public replace(entries: readonly { issuer: string; entry: CatalogEntry }[]): boolean {
+    const listed = new Map<string, CatalogChartLoad>();
+    for (const { issuer, entry } of entries) {
+      for (const summary of entry.charts ?? []) {
+        const id = `registry:${issuer}:${entry.releaseId}:${entry.manifestDigest}:${summary.chartId}`;
+        if (listed.has(id)) continue;
+        const found = this.listed.get(id);
+        if (found !== undefined) {
+          listed.set(id, found);
+          continue;
+        }
+        const row = this.toRow(id, entry, summary);
+        const load = {
+          row,
+          previewSource: this.previewSource(row, summary),
+          load: () => this.open(row, summary, issuer, entry),
+        };
+        listed.set(id, load);
+        this.pending.set(row, load);
+      }
+    }
+    const changed = this.listed.size !== listed.size || [...listed.keys()].some((id) => !this.listed.has(id));
+    this.listed = listed;
+    return changed;
+  }
+
+  public needsLoading(chart: LibraryChart): boolean {
+    const entry = this.pending.get(chart);
+    return entry !== undefined && (entry.source === undefined || this.listed.get(chart.id) !== entry);
+  }
+
+  public async load(chart: LibraryChart): Promise<void> {
+    const entry = this.pending.get(chart);
+    if (entry === undefined) return;
+    if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
+    if (entry.source !== undefined) return;
+    entry.pending ??= entry.load();
+    try {
+      const { chart: loaded, source } = await entry.pending;
+      if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
+      Object.assign(chart, { chart: loaded.chart, chartPath: loaded.chartPath, totalNotes: loaded.totalNotes });
+      entry.source = source;
+    } finally {
+      entry.pending = undefined;
+    }
+  }
+
+  public withCollection(collection: BrowserChartCollection): BrowserChartCollection {
+    return {
+      ...collection,
+      charts: [...collection.charts.filter(({ id }) => !id.startsWith('registry:')), ...this.charts],
+      sources: [
+        ...collection.sources.filter(({ id }) => !id.startsWith('registry:')),
+        ...[...this.listed.values()].flatMap(({ source, previewSource }) => {
+          const selected = source ?? previewSource;
+          return selected === undefined ? [] : [selected];
+        }),
+      ],
+    };
+  }
+
+  private toRow(id: string, entry: CatalogEntry, summary: CatalogChart): LibraryChart {
+    const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+    const chartPath = `${folder}/${summary.sourcePath}`;
+    const chart = createEmptyJSON(summary.format === 'bmson' ? 'bmson' : 'bms');
+    Object.assign(chart.metadata, {
+      title: summary.title,
+      subtitle: summary.subtitle,
+      artist: summary.artist ?? entry.artist,
+      difficulty: summary.difficulty,
+      playLevel: summary.level,
+      bpm: summary.bpm?.initial ?? chart.metadata.bpm,
+    });
+    const row: LibraryChart = {
+      id,
+      sourceId: id,
+      sourceLabel: folder,
+      sourceKind: 'files',
+      chartPath,
+      directoryLabel: folder,
+      fileLabel: summary.sourcePath.split('/').at(-1)!,
+      title: summary.title,
+      subtitle: summary.subtitle,
+      artist: summary.artist ?? entry.artist,
+      playLevel: summary.level,
+      bpm: summary.bpm?.initial,
+      totalNotes: summary.noteCount?.value ?? 0,
+      chart,
+    };
+    const variant = summary.mode.startsWith('9-') ? '9' : summary.mode;
+    if (variant.startsWith('generic-')) chart.bmson.info = { modeHint: `${variant}keys` };
+    else seedLibraryChartPlayVariant(row, variant as ChartPlayVariant);
+    seedChartFileHashes(chart, { sha256: summary.sha256, md5: summary.md5 });
+    return row;
+  }
+
+  private previewSource(row: LibraryChart, summary: CatalogChart): BrowserAssetSource | undefined {
+    const { preview, banner } = summary.presentation ?? {};
+    const files = new Map<string, BrowserAssetEntry>();
+    const append = (name: string, blob: BlobDescriptor) => {
+      const path = row.chartPath.slice(0, row.chartPath.lastIndexOf('/') + 1) + name;
+      const file = new CatalogMediaFile(path, blob);
+      files.set(path, file);
+    };
+    if (preview !== undefined) {
+      const name = `registry-preview.${preview.mediaType === 'audio/mpeg' ? 'mp3' : 'ogg'}`;
+      row.chart.bms.preview = name;
+      append(name, preview);
+    }
+    if (banner !== undefined) {
+      const name = `registry-banner.${banner.mediaType === 'image/jpeg' ? 'jpg' : 'png'}`;
+      row.chart.metadata.banner = name;
+      append(name, banner);
+    }
+    return files.size === 0 ? undefined : { id: row.sourceId, label: row.sourceLabel, kind: 'files', files };
+  }
+
+  private async open(
+    row: LibraryChart,
+    summary: CatalogChart,
+    issuer: string,
+    entry: CatalogEntry,
+  ): Promise<LoadedCatalogChart> {
+    const release = await this.read(entry.manifestURL, {
+      chartIds: [summary.chartId],
+      expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
+    });
+    const chart = release.manifest.charts.find(({ chartId }) => chartId === summary.chartId);
+    if (
+      chart === undefined ||
+      chart.sha256 !== summary.sha256 ||
+      chart.sourcePath !== summary.sourcePath ||
+      chart.md5 !== summary.md5 ||
+      chart.chartFingerprint !== summary.chartFingerprint
+    ) {
+      throw new Error('The chart does not match the catalog summary.');
+    }
+    const collection = await new BrowserChartCollectionStore().loadFromFiles(release.files);
+    const parsed = collection.charts[0];
+    const source = parsed === undefined ? undefined : resolveChartSource(collection, parsed);
+    if (parsed === undefined || source === undefined) throw new Error('Could not open the selected Registry chart.');
+    const fingerprint = computeChartFingerprint(parsed.chart, { chartPath: parsed.chartPath });
+    if (fingerprint !== chart.chartFingerprint) {
+      console.warn(
+        `Registry chart ${summary.chartId} reads as ${fingerprint}, the manifest says ${chart.chartFingerprint}`,
+      );
+    }
+    seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
+    return { chart: parsed, source: { ...source, id: row.sourceId } };
+  }
+}
+
+class CatalogMediaFile extends DeferredDroppedFile {
+  private readonly blob: BlobDescriptor;
+
+  constructor(path: string, blob: BlobDescriptor) {
+    super({ name: path.split('/').at(-1)!, file: () => undefined }, path, blob.size);
+    this.blob = blob;
+  }
+
+  override async getFile(): Promise<File> {
+    const { url, size, sha256, mediaType } = this.blob;
+    const response = await fetch(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error(`Could not read the Registry media file (HTTP ${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    await verifyReleaseFileBytes({ path: this.webkitRelativePath, role: 'asset', url, size, sha256, mediaType }, bytes);
+    return new File([bytes], this.name, { type: mediaType });
+  }
+}
