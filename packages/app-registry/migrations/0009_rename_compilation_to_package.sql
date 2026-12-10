@@ -78,7 +78,11 @@ CREATE TABLE `release_package_grants` (
 );
 --> statement-breakpoint
 INSERT INTO `release_package_grants`(`release_id`, `scope`, `package_id`, `granted_by_account_sub`, `created_at`, `revoked_at`) SELECT `release_id`, CASE `scope` WHEN 'public_compilations' THEN 'public_packages' WHEN 'specific_compilation' THEN 'specific_package' ELSE `scope` END, `compilation_id`, `granted_by_account_sub`, `created_at`, `revoked_at` FROM `release_compilation_grants`;--> statement-breakpoint
-CREATE TABLE `__new_drafts` (
+-- The drafts are copied aside and back into a table of the same name, as 0003 does with the publishers: the rows
+-- that refer to a draft (jobs, releases, ...) find it again by its name, so the deferred foreign keys hold at commit.
+CREATE TABLE `__old_drafts` AS SELECT * FROM `drafts`;--> statement-breakpoint
+DROP TABLE `drafts`;--> statement-breakpoint
+CREATE TABLE `drafts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`publisher_id` text NOT NULL,
 	`distribution_id` text,
@@ -94,13 +98,12 @@ CREATE TABLE `__new_drafts` (
 	`updated_at` integer NOT NULL,
 	FOREIGN KEY (`publisher_id`) REFERENCES `publishers`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`package_id`) REFERENCES `packages`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "drafts_state_check" CHECK("__new_drafts"."state" in ('DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING', 'NEEDS_FIX', 'SCANNED', 'PREPARING', 'READY', 'FAILED', 'CANCELLED', 'PUBLISHED', 'YANKED')),
-	CONSTRAINT "drafts_generation_check" CHECK("__new_drafts"."generation" >= 1)
+	CONSTRAINT "drafts_state_check" CHECK("drafts"."state" in ('DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING', 'NEEDS_FIX', 'SCANNED', 'PREPARING', 'READY', 'FAILED', 'CANCELLED', 'PUBLISHED', 'YANKED')),
+	CONSTRAINT "drafts_generation_check" CHECK("drafts"."generation" >= 1)
 );
 --> statement-breakpoint
-INSERT INTO `__new_drafts`(`id`, `publisher_id`, `distribution_id`, `package_id`, `add_on_release_id`, `add_on_review_generation`, `add_on_review`, `created_by_account_sub`, `generation`, `state`, `config_json`, `created_at`, `updated_at`) SELECT `id`, `publisher_id`, `distribution_id`, `compilation_id`, `add_on_release_id`, `add_on_review_generation`, `add_on_review`, `created_by_account_sub`, `generation`, `state`, `config_json`, `created_at`, `updated_at` FROM `drafts`;--> statement-breakpoint
-DROP TABLE `drafts`;--> statement-breakpoint
-ALTER TABLE `__new_drafts` RENAME TO `drafts`;--> statement-breakpoint
+INSERT INTO `drafts`(`id`, `publisher_id`, `distribution_id`, `package_id`, `add_on_release_id`, `add_on_review_generation`, `add_on_review`, `created_by_account_sub`, `generation`, `state`, `config_json`, `created_at`, `updated_at`) SELECT `id`, `publisher_id`, `distribution_id`, `compilation_id`, `add_on_release_id`, `add_on_review_generation`, `add_on_review`, `created_by_account_sub`, `generation`, `state`, `config_json`, `created_at`, `updated_at` FROM `__old_drafts`;--> statement-breakpoint
+DROP TABLE `__old_drafts`;--> statement-breakpoint
 CREATE INDEX `drafts_publisher_idx` ON `drafts` (`publisher_id`,`updated_at`);--> statement-breakpoint
 CREATE INDEX `drafts_creator_idx` ON `drafts` (`created_by_account_sub`,`created_at`);--> statement-breakpoint
 CREATE INDEX `drafts_package_idx` ON `drafts` (`package_id`);--> statement-breakpoint
