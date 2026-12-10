@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
     name: `registry-converter${suffix}`,
     image: { dockerfile: './container/Dockerfile' },
     instanceType: 'basic',
-    maxInstances: 8,
+    maxInstances: 16,
   });
   // The same image on a larger instance for BGA videos (section 5.3), which take minutes of a whole core and a disk
   // that holds the source and the result. It reads and writes R2 through its Durable Object
