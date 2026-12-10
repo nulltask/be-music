@@ -10,6 +10,7 @@ import {
   embedReleaseURL,
   playReleaseURL,
   publisherPath,
+  teamMemberArtists,
   trackPath,
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
@@ -202,9 +203,10 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       const publisher = await publisherOfPath(c, kind, slug);
       if (publisher instanceof Response) return publisher;
       const actor = await visitor(c);
-      const [entries, artist, following] = await Promise.all([
+      const [entries, artist, members, following] = await Promise.all([
         catalogEntries(c, { kind, id: publisher.id }),
         kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
+        kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
         isSubscribed(c, actor, kind, publisher.id),
       ]);
       return publicPage(c, actor, {
@@ -212,6 +214,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         id: publisher.id,
         name: publisher.name,
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
+        ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
         followURL: followURL(c, kind, publisher.id),
         following,
         catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,

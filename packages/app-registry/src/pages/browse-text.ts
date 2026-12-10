@@ -14,7 +14,9 @@ const TEXT = {
       register: 'Your registrations',
     },
     artists: 'Artists',
-    artistsLead: 'Artists who publish BMS here. Follow one to get their new releases in Be-Music Play.',
+    artistsLead: 'Artists and Teams who publish BMS here. Follow one to get their new releases in Be-Music Play.',
+    members: 'Members',
+    moreMembers: (n: number) => `${n} more`,
     tracks: 'Tracks',
     tracksLead: 'Every public track, newest first. Try one in Be-Music Play, or add it to your library.',
     packagesLead: 'Collections of releases. Follow one to keep its latest edition in Be-Music Play.',
@@ -22,7 +24,7 @@ const TEXT = {
     tablesLead: 'Difficulty tables that list charts by level, for Be-Music Play and beatoraja.',
     search: 'Search',
     searchLabel: {
-      artists: 'Search Artists by name or handle',
+      artists: 'Search Artists and Teams by name or handle',
       tracks: 'Search tracks by title, artist or genre',
       packages: 'Search Packages by title',
       courses: 'Search Courses by name',
@@ -100,7 +102,10 @@ const TEXT = {
       register: '自分の登録',
     },
     artists: 'Artist',
-    artistsLead: 'BMS を公開している Artist の一覧です。フォローすると、新しい release が Be-Music Play に届きます。',
+    artistsLead:
+      'BMS を公開している Artist と Team の一覧です。フォローすると、新しい release が Be-Music Play に届きます。',
+    members: 'メンバー',
+    moreMembers: (n: number) => `ほか ${n} 人`,
     tracks: '楽曲',
     tracksLead:
       '公開中の楽曲を新しい順に並べています。Be-Music Play でテストプレイしたり、ライブラリーに追加したりできます。',
@@ -109,7 +114,7 @@ const TEXT = {
     tablesLead: '譜面をレベル別に並べた難易度表です。Be-Music Play と beatoraja に追加できます。',
     search: '検索',
     searchLabel: {
-      artists: '名前またはハンドルで Artist を検索',
+      artists: '名前またはハンドルで Artist と Team を検索',
       tracks: 'タイトル、アーティスト、ジャンルで楽曲を検索',
       packages: 'タイトルで Package を検索',
       courses: '名前でコースを検索',

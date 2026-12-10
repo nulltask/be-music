@@ -100,23 +100,62 @@ function parseQuery<const Schema extends v.GenericSchema>(
   return parsed.output;
 }
 
-export interface ArtistListing extends PublisherLink {
+/** An Artist a page shows with its picture: the avatar Accounts serves for its handle. */
+export interface ArtistLink extends PublisherLink {
   kind: 'artist';
+  avatarURL?: string;
+}
+
+export interface PublisherListing extends PublisherLink {
   /** How many of its tracks anyone can find now. */
   tracks: number;
+  /** A Team's members, as their Artists, who joined first first. */
+  members?: ArtistLink[];
 }
 
 /**
- * Artists with at least one listed track, oldest Artist first. `q` matches part of the handle or the display name.
- * An Account gets its Artist the first time it opens the Registry, so one that has published nothing is not listed.
+ * The avatar Accounts serves for the handle `slug` (an Artist's slug is its Account's handle, ADR 0009): an uploaded
+ * picture, or one Accounts draws, and a handle the Account has left leads to its current one. Undefined without
+ * Accounts.
+ */
+export function artistAvatarURL(issuer: string | undefined, slug: string): string | undefined {
+  if (!issuer) return undefined;
+  return new URL(`/profiles/${encodeURIComponent(slug)}/avatar`, issuer).href;
+}
+
+/** The members of each Team in `teamIds`, as their active Artists, who joined first first. */
+export async function teamMemberArtists(c: AppContext, teamIds: readonly string[]): Promise<Map<string, ArtistLink[]>> {
+  if (teamIds.length === 0) return new Map();
+  const rows = await c.env.DB.prepare(
+    `select tm.team_id, p.id, p.slug, p.display_name as name
+     from team_members tm join artists a on a.account_sub = tm.account_sub
+       join publishers p on p.id = a.publisher_id and p.status = 'active'
+     where tm.team_id in (select value from json_each(?)) order by tm.joined_at, p.slug`,
+  )
+    .bind(JSON.stringify(teamIds))
+    .all<{ team_id: string; id: string; slug: string; name: string }>();
+  const members = new Map<string, ArtistLink[]>();
+  for (const { team_id, ...artist } of rows.results) {
+    const avatarURL = artistAvatarURL(c.env.AUTH_ISSUER, artist.slug);
+    const list = members.get(team_id) ?? [];
+    list.push({ ...artist, kind: 'artist', ...(avatarURL === undefined ? {} : { avatarURL }) });
+    members.set(team_id, list);
+  }
+  return members;
+}
+
+/**
+ * Artists and Teams with at least one listed track, oldest first, each Team with its members. `q` matches part of the
+ * handle or the display name. An Account gets its Artist the first time it opens the Registry, so one that has
+ * published nothing is not listed.
  */
 export async function browseArtists(
   c: AppContext,
   query: Readonly<Record<string, string | undefined>>,
   limit = DEFAULT_PAGE_SIZE,
-): Promise<{ items: ArtistListing[]; nextCursor: string | null }> {
+): Promise<{ items: PublisherListing[]; nextCursor: string | null }> {
   const { q, cursor } = parseQuery(artistQuerySchema, query);
-  const conditions = [`p.kind = 'artist'`, `p.status = 'active'`, LISTED_RELEASE];
+  const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`, LISTED_RELEASE];
   const params: string[] = [];
   if (q) {
     conditions.push(`(p.slug like ? escape '\\' or p.display_name like ? escape '\\')`);
@@ -127,15 +166,19 @@ export async function browseArtists(
     params.push(cursor);
   }
   const rows = await c.env.DB.prepare(
-    `select p.id, p.slug, p.display_name as name, count(distinct d.track_id) as tracks
+    `select p.id, p.kind, p.slug, p.display_name as name, count(distinct d.track_id) as tracks
      from publishers p join distributions d on d.publisher_id = p.id join releases r on r.id = d.current_release_id
      where ${conditions.join(' and ')} group by p.id order by p.id limit ${limit + 1}`,
   )
     .bind(...params)
-    .all<{ id: string; slug: string; name: string; tracks: number }>();
+    .all<{ id: string; kind: PublisherKind; slug: string; name: string; tracks: number }>();
   const items = rows.results.slice(0, limit);
+  const members = await teamMemberArtists(
+    c,
+    items.filter((row) => row.kind === 'team').map((row) => row.id),
+  );
   return {
-    items: items.map((row) => ({ ...row, kind: 'artist' })),
+    items: items.map((row) => (row.kind === 'team' ? { ...row, members: members.get(row.id) ?? [] } : row)),
     nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
   };
 }
