@@ -6,12 +6,13 @@ import {
   type BemuseAssetMetadata,
 } from '@be-music/chart-writer';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
+import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { BEMUSE_OGG_RECIPE, inputExtensionOf, MAX_CONVERSION_INPUT_BYTES } from '../convert/recipes.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { planBemuseExport, type BemuseExclusion } from './bemuse-export.ts';
+import type { StoredBlobReader } from './stored-blobs.ts';
 
 /** Where a preparation's Bemuse export sits in the artifacts bucket, beside its manifest. */
 export const bemuseExportPrefix = (draftId: string, generation: number, jobId: string) =>
@@ -53,7 +54,8 @@ async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
  * as soon as it is made, and the job's lease is renewed as it goes, so a long export survives a restart. Sounds are
  * converted `CONVERSIONS_IN_FLIGHT` at a time. Chunks are written one at a time, so the Worker never holds every sound
  * at once. Returns undefined when the rights do not ask
- * for Bemuse delivery. The files go to the blobs the preparation stored before (`blobs/<sha256>`).
+ * for Bemuse delivery. The files go to the blobs the preparation stored before (`blobs/<sha256>`); one the
+ * preparation still holds in memory (`stored`) is taken from there, without a request.
  */
 export async function exportBemuse(
   runner: JobRunner,
@@ -67,23 +69,34 @@ export async function exportBemuse(
     progress?: ProgressReporter;
     /** The Ogg Vorbis the download profile made of a sound, by the source's SHA-256: packed instead of converting. */
     vorbisSounds?: ReadonlyMap<string, { sha256: string; size: number }>;
+    stored?: Pick<StoredBlobReader, 'kept'>;
   },
 ): Promise<BemuseExportResult | undefined> {
   if (!input.rights.bemuseDistribution) return undefined;
   const artifacts = runner.env.ARTIFACTS;
   if (artifacts === undefined) throw new Error('Storage is not configured.');
   const files = new Map(input.report.files.map((file) => [file.path, file]));
-  const charts = [];
-  for (const chart of input.report.charts) {
+  /** A stored blob's bytes: from memory when `stored` kept them, otherwise read on its own. */
+  const blobBytes = async (sha256: string, size: number): Promise<Uint8Array> =>
+    input.stored?.kept(sha256, size) ?? readBytes(artifacts, input.blobKey(sha256));
+  const exported = input.report.charts.flatMap((chart) => {
     const chartId = input.chartIds.get(chart.path);
-    if (chartId === undefined || !BEMUSE_CHART_FORMATS.has(chart.format)) continue;
-    charts.push({
+    return chartId === undefined || !BEMUSE_CHART_FORMATS.has(chart.format) ? [] : [{ chart, chartId }];
+  });
+  const charts: { path: string; chartId: string; md5: string; bytes: Uint8Array }[] = Array.from({
+    length: exported.length,
+  });
+  await runWithConcurrency(exported, R2_CONCURRENCY, async ({ chart, chartId }, index) => {
+    const size = files.get(chart.path)?.size;
+    charts[index] = {
       path: chart.path,
       chartId,
       md5: chart.md5,
-      bytes: await readBytes(artifacts, input.blobKey(chart.sha256)),
-    });
-  }
+      bytes: await (size === undefined
+        ? readBytes(artifacts, input.blobKey(chart.sha256))
+        : blobBytes(chart.sha256, size)),
+    };
+  });
   const plan = planBemuseExport(charts, files.keys());
   const skip = (skipped: BemuseSkip): BemuseExportResult => ({
     chartIds: [],
@@ -107,19 +120,24 @@ export async function exportBemuse(
   const converter = runner.converter;
   if (converted.length > 0 && converter === undefined) return skip('no-converter');
 
-  // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion.
-  const keys = new Map<string, { key: string; size: number }>();
+  // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion. A blob has its
+  // SHA-256, by which `stored` may hold it.
+  const keys = new Map<string, { key: string; size: number; sha256?: string }>();
   // One stage counts every sound twice: once when its Ogg bytes are found or converted, once when it is packed.
   const progress = input.progress ?? noProgress;
   const steps = plan.sounds.length * 2;
   const keepLease = leaseKeeper(runner, job);
   // A source two names share is converted once.
   const sizes = new Map<string, Promise<number>>();
-  const convertOnce = async (key: string, sourcePath: string, sourceSha256: string): Promise<number> => {
+  const holding = byteBudget(CONVERSION_BYTES_IN_FLIGHT);
+  const convertOnce = async (key: string, sourcePath: string, source: { sha256: string; size: number }) => {
     const head = await artifacts.head(key);
     if (head !== null) return head.size;
-    const bytes = await readBytes(artifacts, input.blobKey(sourceSha256));
-    const output = await converter!.convert(BEMUSE_OGG_RECIPE.recipeId, inputExtensionOf(sourcePath), bytes);
+    // The source is held from its read to its result: the budget bounds what is in memory meanwhile.
+    const output = await holding(source.size, async () => {
+      const bytes = await readBytes(artifacts, input.blobKey(source.sha256));
+      return converter!.convert(BEMUSE_OGG_RECIPE.recipeId, inputExtensionOf(sourcePath), bytes);
+    });
     const stored = await artifacts.put(key, output, {
       httpMetadata: { contentType: BEMUSE_OGG_RECIPE.mediaType },
       customMetadata: { recipeId: BEMUSE_OGG_RECIPE.recipeId, toolchain: BEMUSE_OGG_RECIPE.toolchain },
@@ -133,15 +151,15 @@ export async function exportBemuse(
     const source = files.get(sound.sourcePath)!;
     const vorbis = input.vorbisSounds?.get(source.sha256);
     if (inputExtensionOf(sound.sourcePath) === 'ogg') {
-      keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size });
+      keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size, sha256: source.sha256 });
     } else if (vorbis !== undefined) {
       // The same recipe made it for the download profile.
-      keys.set(sound.name, { key: input.blobKey(vorbis.sha256), size: vorbis.size });
+      keys.set(sound.name, { key: input.blobKey(vorbis.sha256), size: vorbis.size, sha256: vorbis.sha256 });
     } else {
       const key = derivedKey(BEMUSE_OGG_RECIPE.recipeId, source.sha256);
       let size = sizes.get(key);
       if (size === undefined) {
-        size = convertOnce(key, sound.sourcePath, source.sha256);
+        size = convertOnce(key, sound.sourcePath, source);
         sizes.set(key, size);
       }
       keys.set(sound.name, { key, size: await size });
@@ -160,7 +178,11 @@ export async function exportBemuse(
     packed += names.length;
     const members: { name: string; bytes: Uint8Array }[] = Array.from({ length: names.length });
     await runWithConcurrency(names, R2_CONCURRENCY, async (name, member) => {
-      members[member] = { name, bytes: await readBytes(artifacts, keys.get(name)!.key) };
+      const { key, size, sha256 } = keys.get(name)!;
+      members[member] = {
+        name,
+        bytes: await (sha256 === undefined ? readBytes(artifacts, key) : blobBytes(sha256, size)),
+      };
     });
     const { chunk, files: entries } = writeBemuseChunkGroup(index, members);
     await artifacts.put(`${prefix}assets/${chunk.path}`, chunk.bytes, {
@@ -171,22 +193,35 @@ export async function exportBemuse(
     bytes += chunk.bytes.length;
   }
   const json = { httpMetadata: { contentType: 'application/json; charset=utf-8' } };
-  await artifacts.put(`${prefix}assets/metadata.json`, JSON.stringify(metadata), json);
-  for (const chart of plan.charts) {
-    const bytesOfChart = charts.find((candidate) => candidate.path === chart.path)!.bytes;
-    await artifacts.put(`${prefix}${chart.entry.file}`, bytesOfChart, { httpMetadata: { contentType: 'text/plain' } });
-  }
   // The author's names for the track come first; what the charts share fills in what the author left out.
   const song = bemuseSongEntry(plan.charts.map((chart) => chart.entry));
-  await artifacts.put(
-    `${prefix}bemuse-song.json`,
-    JSON.stringify({
-      ...song,
-      title: input.track.title || song.title,
-      artist: input.track.artist || song.artist,
-      genre: input.track.genre ?? song.genre,
-    }),
-    json,
+  const bytesOfChart = new Map(charts.map((chart) => [chart.path, chart.bytes]));
+  // The index, the charts and the song manifest, several at once: none depends on another.
+  await runWithConcurrency(
+    [
+      () => artifacts.put(`${prefix}assets/metadata.json`, JSON.stringify(metadata), json),
+      ...plan.charts.map(
+        (chart) => () =>
+          artifacts.put(`${prefix}${chart.entry.file}`, bytesOfChart.get(chart.path)!, {
+            httpMetadata: { contentType: 'text/plain' },
+          }),
+      ),
+      () =>
+        artifacts.put(
+          `${prefix}bemuse-song.json`,
+          JSON.stringify({
+            ...song,
+            title: input.track.title || song.title,
+            artist: input.track.artist || song.artist,
+            genre: input.track.genre ?? song.genre,
+          }),
+          json,
+        ),
+    ],
+    R2_CONCURRENCY,
+    async (put) => {
+      await put();
+    },
   );
   return {
     chartIds: plan.charts.map((chart) => chart.chartId),

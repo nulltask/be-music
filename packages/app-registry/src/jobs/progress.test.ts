@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { JOB_STAGES, jobProgressOf, PROGRESS_WRITE_MS, progressReporter } from './progress.ts';
+import { JOB_STAGES, jobProgressOf, PROGRESS_WRITE_MS, progressReporter, sequencedProgress } from './progress.ts';
 import type { ClaimedJob, JobRunner } from './runner.ts';
 
 describe('jobProgressOf', () => {
@@ -74,5 +74,28 @@ describe('progressReporter', () => {
   test('drops a write that fails', async () => {
     const { runner } = fakeRunner(true);
     await expect(progressReporter(runner, job)('store', 0, 1)).resolves.toBeUndefined();
+  });
+});
+
+describe('sequencedProgress', () => {
+  test('writes the stages that run side by side one after another, in their order', async () => {
+    const written: string[] = [];
+    const stages = sequencedProgress(
+      async (stage, done, total) => {
+        written.push(`${stage} ${done}/${total}`);
+      },
+      ['archive', 'bemuse', 'video'],
+    );
+    await stages.report('bemuse', 1, 4);
+    await stages.report('archive', 1, 2);
+    await stages.report('video', 0.5, 1);
+    stages.finish('archive');
+    await stages.report('video', 0.6, 1);
+    await stages.report('bemuse', 3, 4);
+    stages.finish('bemuse');
+    await stages.report('video', 0.9, 1);
+    // A stage outside the order is written as it comes.
+    await stages.report('manifest', 0, 1);
+    expect(written).toEqual(['archive 1/2', 'bemuse 3/4', 'video 0.9/1', 'manifest 0/1']);
   });
 });

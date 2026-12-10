@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   BEMUSE_OGG_RECIPE,
   conversionArgs,
+  conversionBatchArgs,
   CONVERSION_RECIPES,
   inputExtensionOf,
   WEB_OPUS_RECIPE,
@@ -174,5 +175,43 @@ describe('inputExtensionOf', () => {
     expect(inputExtensionOf('song/.hidden')).toBe('bin');
     expect(inputExtensionOf('song/x.w$v')).toBe('bin');
     expect(inputExtensionOf('a.b/c')).toBe('bin');
+  });
+});
+
+describe('conversionBatchArgs', () => {
+  test('names every input first and then each output by its input, with the arguments it has alone', () => {
+    const args = conversionBatchArgs([
+      {
+        input: '/d/in0.wav',
+        outputs: [
+          { recipe: WEB_OPUS_RECIPE, output: '/d/out0_0.opus' },
+          { recipe: BEMUSE_OGG_RECIPE, output: '/d/out0_1.ogg' },
+        ],
+      },
+      { input: '/d/in1.bmp', outputs: [{ recipe: WEB_PNG_RECIPE, output: '/d/out1_0.png' }] },
+    ]);
+    const input = (path: string) => ['-protocol_whitelist', 'file', '-threads', '1', '-i', path];
+    const alone = (recipe: typeof WEB_OPUS_RECIPE, index: number, output: string) =>
+      conversionArgs(recipe, 'in', output)
+        .slice(10)
+        .map((arg) => arg.replace(/^0:/, `${index}:`));
+    expect(args).toEqual([
+      '-hide_banner',
+      '-nostdin',
+      '-loglevel',
+      'error',
+      ...input('/d/in0.wav'),
+      ...input('/d/in1.bmp'),
+      ...alone(WEB_OPUS_RECIPE, 0, '/d/out0_0.opus'),
+      ...alone(BEMUSE_OGG_RECIPE, 0, '/d/out0_1.ogg'),
+      ...alone(WEB_PNG_RECIPE, 1, '/d/out1_0.png'),
+    ]);
+    expect(alone(WEB_PNG_RECIPE, 1, 'o').slice(0, 2)).toEqual(['-map', '1:v:0']);
+  });
+
+  test('is the single conversion for one input and one recipe', () => {
+    expect(conversionBatchArgs([{ input: 'a', outputs: [{ recipe: WEB_WEBP_RECIPE, output: 'b' }] }])).toEqual(
+      conversionArgs(WEB_WEBP_RECIPE, 'a', 'b'),
+    );
   });
 });

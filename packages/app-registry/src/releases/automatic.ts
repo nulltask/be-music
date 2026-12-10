@@ -9,12 +9,16 @@ import { commitRelease } from './publish.ts';
 const PUBLICATION_PENDING = `json_extract(config_json, '$.publication.generation') = generation
   and json_extract(config_json, '$.publication.blocked') is null`;
 
-/** Completes a prepared registration on behalf of the account that submitted it. */
+/**
+ * Completes a prepared registration on behalf of the account that submitted it. `storedByJobId` names the preparation
+ * that just finished in this run, whose objects the publication then takes as stored (`CommitOptions`).
+ */
 export async function publishRegistration(
   runner: JobRunner,
   draftId: string,
   generation: number,
   requestId: string,
+  storedByJobId?: string,
 ): Promise<void> {
   const { env } = runner;
   const row = await env.DB.prepare(
@@ -35,7 +39,7 @@ export async function publishRegistration(
       draftId,
       generation,
       releaseVisibility,
-      true,
+      { automatic: true, ...(storedByJobId === undefined ? {} : { storedByJobId }) },
     );
   } catch (error) {
     if (error instanceof Problem && error.status < 500 && error.code !== 'generation-mismatch') {

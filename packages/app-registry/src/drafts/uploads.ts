@@ -1,3 +1,4 @@
+import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import { and, asc, eq, ne } from 'drizzle-orm';
@@ -291,7 +292,9 @@ export async function putUploadPart(
     throw new Problem(422, 'invalid-request', `Part ${partNumber} is ${expected} bytes, not ${lengthHeader}.`);
   }
   const multipart = staging(c).resumeMultipartUpload(session.r2Key, session.uploadId);
-  const uploaded = await multipart.uploadPart(partNumber, await partBody(c.req.raw.body, expected));
+  // A file of one part is hashed as it passes, so the scan does not read it again for its SHA-256 (section 5.1).
+  const part = await partBody(c.req.raw.body, expected, partCount === 1);
+  const uploaded = await multipart.uploadPart(partNumber, part.body);
   await c
     .get('db')
     .insert(uploadParts)
@@ -300,32 +303,59 @@ export async function putUploadPart(
       target: [uploadParts.sessionId, uploadParts.partNumber],
       set: { etag: uploaded.etag, size: expected },
     });
+  if (part.sha256 !== undefined) {
+    await c.env.DB.prepare(`update upload_sessions set sha256 = ? where id = ?`)
+      .bind(await part.sha256, sessionId)
+      .run();
+  }
   return { partNumber, size: expected };
 }
+
+interface DigestStreamConstructor {
+  new (algorithm: string): WritableStream<Uint8Array> & { digest: Promise<ArrayBuffer> };
+}
+
+const hexOf = (digest: ArrayBuffer) =>
+  [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 interface FixedLengthStreamConstructor {
   new (length: number): { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 }
 
 /**
- * A part's body for R2, which needs its length up front. In Workers it streams through a `FixedLengthStream`, which
- * also fails if the body is not exactly that long; elsewhere (tests through Miniflare) it is read into memory, which a
+ * A part's body for R2, which needs its length up front, and with `hash` the SHA-256 of what passed. In Workers it
+ * streams through a `FixedLengthStream`, which also fails if the body is not exactly that long, and a second branch
+ * of the stream feeds `crypto.DigestStream`; elsewhere (tests through Miniflare) it is read into memory, which a
  * part's 16 MiB allows.
  */
-async function partBody(body: ReadableStream<Uint8Array> | null, length: number) {
-  if (body === null || length === 0) return new Uint8Array(0);
+async function partBody(
+  body: ReadableStream<Uint8Array> | null,
+  length: number,
+  hash = false,
+): Promise<{ body: ReadableStream<Uint8Array> | Uint8Array; sha256?: Promise<string> }> {
   const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-  if (FixedLengthStream === undefined) {
-    const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+  const DigestStream = (crypto as { DigestStream?: DigestStreamConstructor }).DigestStream;
+  if (body === null || length === 0 || FixedLengthStream === undefined || (hash && DigestStream === undefined)) {
+    const bytes =
+      body === null || length === 0 ? new Uint8Array(0) : new Uint8Array(await new Response(body).arrayBuffer());
     if (bytes.length !== length) {
       throw new Problem(422, 'invalid-request', `The part body is ${bytes.length} bytes, not ${length}.`);
     }
-    return bytes;
+    return { body: bytes, ...(hash ? { sha256: sha256HexAsync(bytes) } : {}) };
   }
   const fixed = new FixedLengthStream(length);
-  // A failed copy errors the readable side, and with it the part upload.
-  void body.pipeTo(fixed.writable).catch(() => undefined);
-  return fixed.readable;
+  if (!hash) {
+    // A failed copy errors the readable side, and with it the part upload.
+    void body.pipeTo(fixed.writable).catch(() => undefined);
+    return { body: fixed.readable };
+  }
+  const [stored, hashed] = body.tee();
+  void stored.pipeTo(fixed.writable).catch(() => undefined);
+  const digest = new DigestStream!('SHA-256');
+  const sha256 = hashed.pipeTo(digest).then(async () => hexOf(await digest.digest));
+  // Read only after the part is stored; a body that broke fails the part upload first.
+  sha256.catch(() => undefined);
+  return { body: fixed.readable, sha256 };
 }
 
 /** Completes the upload once every part arrived, then checks the stored object's size against the declared one. */

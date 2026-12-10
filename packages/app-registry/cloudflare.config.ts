@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
     name: `registry-converter${suffix}`,
     image: { dockerfile: './container/Dockerfile' },
     instanceType: 'basic',
-    maxInstances: 4,
+    maxInstances: 16,
   });
   // The same image on a larger instance for BGA videos (section 5.3), which take minutes of a whole core and a disk
   // that holds the source and the result. It reads and writes R2 through its Durable Object
@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => {
       exports: {
         ConverterContainer: exports.durableObject({ storage: 'sqlite', container: converter }),
         VideoConverterContainer: exports.durableObject({ storage: 'sqlite', container: videoConverter }),
+        // Relays of a job's R2 calls, each with its own connections to R2 (src/storage/relay.ts); they keep no state.
+        BlobRelayObject: exports.durableObject({ storage: 'sqlite' }),
         // One instance per job run (src/jobs/workflow.ts); the job keeps its attempts in D1.
         JobWorkflow: exports.workflow({ name: `registry-jobs${suffix}` }),
         // Subscriptions for the Scoreboard, which signs players in on the player's origin (src/library/entrypoint.ts).
@@ -123,6 +125,7 @@ export default defineConfig(({ mode }) => {
         MODERATOR_SUBS: bindings.secret(),
         CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
         VIDEO_CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'VideoConverterContainer' }),
+        BLOB_RELAY: bindings.durableObject({ worker: workerName, exportName: 'BlobRelayObject' }),
         JOB_WORKFLOW: bindings.workflow({
           name: `registry-jobs${suffix}`,
           worker: workerName,
