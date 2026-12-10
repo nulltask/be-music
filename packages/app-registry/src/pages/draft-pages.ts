@@ -26,15 +26,14 @@ import { pageText, type PageText } from './text.ts';
 import { waitingStatus } from './waiting-status.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
-const UPLOADABLE_STATES: ReadonlySet<DraftState> = new Set([
-  'DRAFT',
-  'UPLOADING',
-  'UPLOADED',
-  'SCANNED',
-  'NEEDS_FIX',
-  'FAILED',
-  'CANCELLED',
-]);
+/**
+ * The states that show the files section: before the upload is done, and when a scan sent the files back to fix.
+ * Once the files are uploaded the page is about the registration, not its files.
+ */
+const FILE_SECTION_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'NEEDS_FIX']);
+
+/** Whether the draft page shows its files section. */
+export const showsFileSection = (state: DraftState) => FILE_SECTION_STATES.has(state);
 
 const formatDate = (iso: string, locale: Locale) =>
   new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', {
@@ -199,13 +198,6 @@ export interface DraftPageInput {
   scoreboardOrigin?: string;
 }
 
-/** Why a draft's files cannot change from the page, for a state outside {@link UPLOADABLE_STATES}. */
-export function uploadLockReason(state: DraftState): 'scanning' | 'prepared' | 'published' {
-  if (state === 'PUBLISHED' || state === 'YANKED') return 'published';
-  if (state === 'PREPARING' || state === 'READY') return 'prepared';
-  return 'scanning';
-}
-
 /** The link to the terms an upload or a declaration is made under. */
 export function termsNote(t: PageText, lead: string) {
   return html`<p class="text-muted-foreground text-sm" data-terms-note>
@@ -254,24 +246,19 @@ export function uploadControls(
 
 function uploadSection(t: PageText, input: DraftPageInput) {
   const completed = input.uploads.filter((upload) => upload.state === 'completed').length;
-  const body = UPLOADABLE_STATES.has(input.draft.state)
-    ? uploadControls(t, { draftId: input.draft.id })
-    : html`<p class="text-muted-foreground text-sm">${t.uploadLocked[uploadLockReason(input.draft.state)]}</p>`;
-  const published = input.draft.state === 'PUBLISHED' || input.draft.state === 'YANKED';
   return section(
     'files',
     t.upload,
-    html`${body} ${published ? nothing : html`<p class="text-sm">${t.uploadedFiles(completed)}</p>`}
-    ${uploadNext(t, input)} ${fileList(t, input)}`,
+    html`${uploadControls(t, { draftId: input.draft.id })}
+      <p class="text-sm">${t.uploadedFiles(completed)}</p>
+      ${uploadNext(t, input)} ${fileList(t, input)}`,
   );
 }
 
-/** The files sent so far, folded away, with a way to remove the ones sent by mistake while the files may change. */
+/** The files sent so far, folded away, with a way to remove the ones sent by mistake. */
 function fileList(t: PageText, input: DraftPageInput) {
   const { draft, uploads } = input;
-  if (uploads.length === 0 || !UPLOADABLE_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)) {
-    return nothing;
-  }
+  if (uploads.length === 0) return nothing;
   return html`<details data-file-list>
     <summary class="cursor-pointer text-sm font-medium">${t.fileList(uploads.length)}</summary>
     <form class="mt-3 grid gap-3" method="post" action=${`/drafts/${draft.id}/files/remove`}>
@@ -963,7 +950,6 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
-  // Until the files scanned clean the upload is what the author is here for; afterwards it moves below the rest.
   const early = !(['SCANNED', 'PREPARING', 'READY', 'PUBLISHED', 'YANKED'] as DraftState[]).includes(draft.state);
   return html`<div class="grid gap-2">
       ${breadcrumbs(locale, [
@@ -1004,12 +990,12 @@ export function draftBody(locale: Locale, input: DraftPageInput): TemplateResult
             </p>`
       }
     </div>
-    ${progressSection(t, input)} ${early ? uploadSection(t, input) : nothing}
+    ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
     ${early || input.form !== undefined ? registrationSettings(t, locale, input) : nothing} ${prepareSection(t, input)}
     ${publishSection(t, locale, input)}
     ${!early && input.form === undefined ? registrationSettings(t, locale, input) : nothing}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
-    ${early ? nothing : uploadSection(t, input)} ${deleteSection(t, draft)}`;
+    ${deleteSection(t, draft)}`;
 }
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */

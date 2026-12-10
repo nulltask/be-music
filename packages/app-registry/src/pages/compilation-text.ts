@@ -130,7 +130,7 @@ const TEXT = {
     unavailable: '利用不可',
     uploads: 'BMS をアップロード',
     uploadsLead:
-      'BMS を 1 作品ずつアップロードします。アップロードするたびに、この Compilation の公開元で登録が始まります。Registry が譜面を読み取って準備し、公開すると release がエントリーの最後に加わります。ただし非公開の release と、Compilation が公開のときの限定公開の release は加わりません。ほかの人の作品のときは、登録のページで許諾を受けた権利を選んでください。',
+      'BMS を 1 作品ずつアップロードします。アップロードするたびに、この Compilation の公開元で登録が始まります。Registry が譜面を読み取って配信準備を行い、公開すると release がエントリーの最後に加わります。ただし非公開の release と、Compilation が公開のときの限定公開の release は加わりません。ほかの人の作品のときは、登録のページで許諾を受けた権利を選んでください。',
     uploadsInProgress: '進行中の登録',
     untitled: '無題',
     publish: '公開',
