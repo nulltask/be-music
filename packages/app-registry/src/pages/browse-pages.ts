@@ -25,6 +25,7 @@ import { playEmbedFrame } from './play-embed.ts';
 import { packageText } from './package-text.ts';
 import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
+import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 
 /** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
 export function listHref(path: string, q: string | undefined, cursor?: string | null): string {
@@ -457,6 +458,10 @@ function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackP
                     class="flex flex-wrap items-center gap-2"
                     action=${`${base}/add-ons/${request.id}/review`}
                     method="post"
+                    hx-post=${`${base}/add-ons/${request.id}/review`}
+                    hx-target=${IN_PLACE_TARGET}
+                    hx-select=${IN_PLACE_TARGET}
+                    hx-swap=${IN_PLACE_SWAP}
                   >
                     <input type="hidden" name="generation" value=${String(request.generation)} />
                     <span class="text-sm">${request.title} · ${request.author}</span>
