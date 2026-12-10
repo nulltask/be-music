@@ -7,7 +7,7 @@ export interface Converter {
 }
 
 /** Conversions the Container spreads over at most this many instances. */
-export const CONVERTER_INSTANCES = 8;
+export const CONVERTER_INSTANCES = 16;
 
 /** Files one FFmpeg process converts: past a few, a longer batch saves little and holds more back when it fails. */
 export const BATCH_SOURCES = 16;
