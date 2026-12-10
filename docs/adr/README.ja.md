@@ -80,3 +80,4 @@
 - [0047: Registry の要約は Dashboard のページがブラウザーで読む](./0047-dashboard-reads-registry-summary.ja.md)
 - [0048: ユーザーのファイルをサイトのサブドメインから配信する](./0048-user-content-subdomain.ja.md)
 - [0049: AUTO は手動プレイのレーンをその場で引き受ける](./0049-auto-takeover-of-a-manual-play.ja.md)
+- [0050: ログイン状態をサイト全体の Cookie 1 つで共有する](./0050-shared-sign-in-state.ja.md)

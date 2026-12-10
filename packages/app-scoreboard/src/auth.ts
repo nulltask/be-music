@@ -20,6 +20,7 @@ export function oidcEnv(env: Env): OIDCEnv {
     SESSION_SECRET: env.SESSION_SECRET,
     API_AUDIENCE: env.API_AUDIENCE,
     ACCOUNTS: env.ACCOUNTS,
+    SHARED_SIGN_IN_DOMAIN: env.SHARED_SIGN_IN_DOMAIN,
   };
 }
 export async function oidcAuth(request: Request, env: Env): Promise<Response | null> {

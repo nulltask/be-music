@@ -50,6 +50,9 @@ export default defineConfig(({ mode }) => {
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.play}`),
         OIDC_CLIENT_ID: bindings.text('play'),
+        // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev
+        // hosts are separate sites, so they keep each host's own sign-in.
+        ...(customDomains ? { SHARED_SIGN_IN_DOMAIN: bindings.text(hosts.dashboard) } : {}),
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
         // The Registry whose catalogs the Library reads (written into the page, src/service-origins.ts).
         REGISTRY_ORIGIN: bindings.text(`https://${hosts.registry}`),
