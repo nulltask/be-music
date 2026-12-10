@@ -289,6 +289,28 @@ export const JOB_HELD_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED
 /** States a queued or running scan holds the draft in: its settings can change, at the same generation. */
 export const SCANNING_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED', 'SCANNING']);
 
+/** A value as JSON with its object keys sorted, so two settings compare by content. */
+function canonicalJSON(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, item]) => item !== undefined);
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJSON(item)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * Whether the edit from `before` to `after` changes what a preparation reads: the track information and the rights.
+ * The visibility and the Compilation permission apply when the draft is published.
+ */
+export function changesPreparation(before: DraftConfig, after: DraftConfig): boolean {
+  return (
+    canonicalJSON(before.track ?? {}) !== canonicalJSON(after.track ?? {}) ||
+    canonicalJSON(before.rights ?? {}) !== canonicalJSON(after.rights ?? {})
+  );
+}
+
 /**
  * Replaces the given parts of the draft's settings. The edit is checked against the generation in `If-Match` and
  * advances it, so what was prepared from the old settings goes stale: a READY draft goes back to SCANNED, and so does
@@ -296,7 +318,9 @@ export const SCANNING_DRAFT_STATES: ReadonlySet<DraftState> = new Set(['UPLOADED
  * cancelled moves to the new generation with the files it reads, so it can still be retried.
  *
  * While the files are scanned (UPLOADED or SCANNING) the edit keeps the generation and the state: a scan reads only the
- * files, so its result still holds, and the author can send the registration without waiting for it. The scan merges
+ * files, so its result still holds, and the author can send the registration without waiting for it. So does an edit
+ * of a READY draft that leaves the track information and the rights as they were: the preparation reads only those,
+ * so it still holds, and the visibility or the consent to publish can change without preparing the draft again. The scan merges
  * its track information into the settings as they are when it finishes. While a preparation is queued or running the
  * settings cannot change (409): it reads them, and the edit would leave the draft PREPARING with no job to move it.
  */
@@ -338,17 +362,22 @@ export async function updateDraftConfig(
           .orderBy(desc(jobs.createdAt), desc(jobs.id))
           .limit(1)
       : [];
-  const config: StoredDraftConfig = { ...(JSON.parse(draft.configJSON) as StoredDraftConfig), ...patch };
+  const saved = JSON.parse(draft.configJSON) as StoredDraftConfig;
+  const config: StoredDraftConfig = { ...saved, ...patch };
   delete config.publication;
+  const keepsGeneration = scanning || (draft.state === 'READY' && !changesPreparation(saved, config));
   if (registration?.publishAfterPrepare) {
-    config.publication = { accountSub: actor.sub, generation: scanning ? draft.generation : draft.generation + 1 };
+    config.publication = {
+      accountSub: actor.sub,
+      generation: keepsGeneration ? draft.generation : draft.generation + 1,
+    };
   }
   const next: DraftRow = {
     ...draft,
     compilationId: registration === undefined ? draft.compilationId : registration.compilationId,
     configJSON: JSON.stringify(config),
-    generation: scanning ? draft.generation : draft.generation + 1,
-    state: draft.state === 'READY' || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
+    generation: keepsGeneration ? draft.generation : draft.generation + 1,
+    state: (draft.state === 'READY' && !keepsGeneration) || stopped?.kind === 'prepare' ? 'SCANNED' : draft.state,
     updatedAt: c.get('deps').now(),
   };
   const DB = c.env.DB;
@@ -393,7 +422,7 @@ export async function updateDraftConfig(
   ]);
   if (updated!.meta.changes === 0) {
     // The scan started or finished between the read and the update: the draft is at the same generation in its next
-    // state, so the edit is read again from there.
+    // state, so the edit is read again from there. A READY draft does not move without a new generation.
     if (scanning && retriesWhileScanning > 0) {
       return updateDraftConfig(c, actor, draftId, expectedGeneration, patch, registration, retriesWhileScanning - 1);
     }

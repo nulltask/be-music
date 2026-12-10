@@ -553,10 +553,8 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const finalized = FINAL_DRAFT_STATES.has(draft.state);
   // Sent before the scan finishes, the registration carries the draft on to its release without another step.
   const process = REGISTERING_STATES.has(draft.state) && !settingsWaitForJob(draft);
-  const resubmit =
-    input.mayPublish === true &&
-    draft.config.releaseVisibility !== undefined &&
-    (draft.state === 'SCANNED' || draft.state === 'READY');
+  // Someone who may publish sends the registration again to apply its visibility; the page has no other way to publish.
+  const resubmit = input.mayPublish === true && (draft.state === 'SCANNED' || draft.state === 'READY');
   const publishes = input.mayPublish === true && (process || resubmit);
   const track = draft.config.track ?? {};
   const rights = draft.config.rights;
@@ -872,33 +870,14 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
         : html`<p class="text-sm" role="status">${t.settings.publishBlocked}</p>`,
     );
   }
-  if (input.mayPublish === false)
-    return section(
-      'publish',
-      t.publish.heading,
-      html`<p class="text-sm" role="status">${t.settings.awaitingPublisher}</p>`,
-    );
+  // The registration's visibility is applied when the registration is sent: a draft that waits here waits for someone
+  // who may publish to send it.
   return section(
     'publish',
     t.publish.heading,
-    html`<p class="text-muted-foreground text-sm">${t.publish.lead}</p>
-      <form class="flex flex-wrap items-end gap-2" method="post" action=${`/drafts/${draft.id}/publish`}>
-        <input type="hidden" name="generation" value=${String(draft.generation)} />
-        ${
-          draft.config.releaseVisibility === undefined
-            ? html`<label class="grid gap-1 text-sm"
-                >${t.publish.visibility}
-                <select class="select" name="visibility">
-                  ${visibilityOptions(t, 'public')}
-                </select>
-              </label>`
-            : html`<input type="hidden" name="visibility" value=${draft.config.releaseVisibility} />
-                <p class="text-sm">
-                  ${t.publish.visibility} · ${t.publish.visibilities[draft.config.releaseVisibility]}
-                </p>`
-        }
-        <button class="btn" type="submit">${t.publish.start}</button>
-      </form>`,
+    html`<p class="text-sm" role="status">
+      ${input.mayPublish === false ? t.settings.awaitingPublisher : t.settings.sendToPublish}
+    </p>`,
   );
 }
 
