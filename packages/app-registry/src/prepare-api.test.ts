@@ -373,6 +373,27 @@ describe('the web profiles', () => {
     expect(none.summary.originalArchive).toBeUndefined();
   });
 
+  test('packs the download profile into a compact ZIP where the originals may be downloaded and derivatives made', async () => {
+    const rights = { ...web, originalDownload: true };
+    const files = { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'x'), 'song/notes.txt': 'notes' };
+    const { manifest, summary } = await prepared('zip-cat', rights, files);
+    const compact = manifest.distributions.compactArchive;
+    expect(compact).toMatchObject({ mediaType: 'application/zip', url: `files/${compact.sha256}` });
+    expect(summary.compactArchive).toEqual({ bytes: compact.size });
+    const vorbis = manifest.profiles.find((profile: any) => profile.id === 'native-web').assets[0].blob;
+    expect(vorbis.mediaType).toBe('audio/ogg');
+    const unzipped = unzipSync(
+      new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(compact.sha256)))!.arrayBuffer()),
+    );
+    // The charts still name kick.wav: LR2 and beatoraja find kick.ogg in its place.
+    expect(Object.keys(unzipped).sort()).toEqual(['song/a.bms', 'song/kick.ogg', 'song/notes.txt']);
+    expect(new TextDecoder().decode(unzipped['song/a.bms'])).toBe(CHART);
+    expect(sha256HexOfBytes(unzipped['song/kick.ogg']!)).toBe(vorbis.sha256);
+
+    const noOriginals = await prepared('zip-dan', web, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'v') });
+    expect(noOriginals.manifest.distributions?.compactArchive).toBeUndefined();
+  });
+
   test('keeps a file FFmpeg cannot read and the sounds of an EXWAV frequency, and converts nothing without the derivatives right', async () => {
     const broken = { 'song/a.bms': CHART, 'song/kick.wav': wavText(200, 'corrupt') };
     const kept = await prepared('web-dan', web, broken);

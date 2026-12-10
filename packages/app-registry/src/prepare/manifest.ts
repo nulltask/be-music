@@ -80,6 +80,8 @@ export interface ManifestInput {
   bemuse?: { manifestURL: string; chartIds: string[] };
   /** The ZIP of the original files, when they may be downloaded (`distributions.originalArchive`). */
   originalArchive?: BlobDescriptor;
+  /** The ZIP of the download profile's files (`distributions.compactArchive`). */
+  compactArchive?: BlobDescriptor;
   /** The profiles to write, in the order a player tries them; without any, the one `defaultProfilePlan` gives. */
   profiles?: readonly ProfilePlan[];
 }
@@ -360,10 +362,11 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       ? undefined
       : { manifestURL: input.bemuse.manifestURL, chartIds: input.bemuse.chartIds };
   const distributions =
-    bemuse === undefined && input.originalArchive === undefined
+    bemuse === undefined && input.originalArchive === undefined && input.compactArchive === undefined
       ? undefined
       : {
           ...(input.originalArchive === undefined ? {} : { originalArchive: input.originalArchive }),
+          ...(input.compactArchive === undefined ? {} : { compactArchive: input.compactArchive }),
           ...(bemuse === undefined ? {} : { bemuse }),
         };
   const manifest: BMSPackageManifestV0 = {

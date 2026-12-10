@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { blobKey } from '../prepare/run.ts';
+import { ARCHIVE_ALLOWED } from './archive-rights.ts';
 
 /** A byte range of a file: `offset` and `length` within its size. */
 export interface ByteRange {
@@ -168,20 +169,22 @@ export function createDeliveryRoutes() {
     const sha256 = c.req.param('sha256');
     if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
     await servableRelease(c, releaseId);
-    // The originals' ZIP saves under the track's title; every other file is read by a player.
+    // A ZIP saves under the track's title; every other file is read by a player.
     const listed = await c.env.DB.prepare(
       `select b.media_type, b.role, t.title from release_blobs b
        join releases r on r.id = b.release_id join distributions d on d.id = r.distribution_id
        join tracks t on t.id = d.track_id
-       where b.release_id = ? and b.sha256 = ?
-         and (b.role != 'original-archive' or json_extract(r.rights_json, '$.originalDownload') = 1)
-       order by b.role = 'original-archive' desc limit 1`,
+       where b.release_id = ? and b.sha256 = ? and ${ARCHIVE_ALLOWED}
+       order by b.role in ('original-archive', 'compact-archive') desc limit 1`,
     )
       .bind(releaseId, sha256)
       .first<{ media_type: string; role: string; title: string }>();
     if (listed === null) throw new Problem(404, 'not-found', 'No such file.');
+    const fileName = { 'original-archive': `${listed.title}.zip`, 'compact-archive': `${listed.title} (compact).zip` }[
+      listed.role
+    ];
     const extra: Record<string, string> =
-      listed.role === 'original-archive' ? { 'content-disposition': attachmentDisposition(`${listed.title}.zip`) } : {};
+      fileName === undefined ? {} : { 'content-disposition': attachmentDisposition(fileName) };
     return serveObject(c, blobKey(sha256), listed.media_type, () => `"${sha256}"`, extra);
   });
 
