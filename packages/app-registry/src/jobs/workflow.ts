@@ -31,12 +31,14 @@ export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
       );
     }
     // A job that queues another (a scan its preparation) hands it to this instance, which runs it as its next step:
-    // the preparation then starts when the scan ends and does not wait for an instance of its own to start.
+    // the preparation then starts when the scan ends and does not wait for an instance of its own to start. So does
+    // a job whose attempt failed, which is run again here.
     let jobId = payload.jobId;
     for (let hop = 0; ; hop += 1) {
       const current = jobId;
       const result = await step.do(
-        hop === 0 ? 'run the job' : `run the job ${current}`,
+        // A step's name is its identity, and a job that is run again has the same ID: the hop tells the runs apart.
+        hop === 0 ? 'run the job' : `run the job ${current} (${hop + 1})`,
         { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' },
         () =>
           runJobStep(this.env, current, {

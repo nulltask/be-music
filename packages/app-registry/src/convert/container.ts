@@ -64,8 +64,9 @@ export class ConverterContainer extends DurableObject<Env> {
   ): Promise<ArrayBuffer> {
     const container = this.ctx.container!;
     for (let attempt = 1; ; attempt += 1) {
+      let process: ExecProcess | undefined;
       try {
-        const process = await container.exec(command, {
+        process = await container.exec(command, {
           stdout: 'pipe',
           stderr: 'pipe',
           ...(options.stdin === undefined ? {} : { stdin: options.stdin() }),
@@ -78,6 +79,12 @@ export class ConverterContainer extends DurableObject<Env> {
         }
         return result.stdout;
       } catch (error) {
+        // A command that ran out of time must not keep the instance's CPU from the next one.
+        try {
+          process?.kill();
+        } catch {
+          // It has ended already.
+        }
         if (!options.retryWhileStarting || attempt >= STARTUP_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
