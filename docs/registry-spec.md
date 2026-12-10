@@ -736,6 +736,7 @@ So the v0 Registry works as follows:
   - Publishing took 0.5 s instead of 16.0 s for its 632 checks, and makes none when the preparation publishes.
   - The scan of the same files sent one upload each took 0.12 s instead of 2.8 s, as it does for an upload bundle: 5 R2 calls instead of 625.
   - In the converter image (amd64, emulated), 40 keysounds of 265 KB each became Opus and Vorbis in 8.1 s in batches of eight, against 27.6 s with a process for each file and recipe. The outputs have the same sizes and differ only in the Ogg stream serial number.
+  - On the local dev server (`cf dev`: workerd, the relay Durable Objects and the converter Container, amd64 emulated), a draft of 600 keysounds of 0.4 s each with every use allowed was prepared in 25 s instead of 116 s, and published in 0.1 s. A batch of 8 files took 30 s, of 16 files 25 s and of 32 files 24 s, so `BATCH_SOURCES` is 16. At most six R2 calls were in flight in one invocation and 31 over the relays. The SHA-256 an upload of one part computes there, with `DigestStream`, is the file's.
 
 ## 6. Bemuse music server compatibility
 

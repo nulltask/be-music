@@ -10,7 +10,7 @@ export interface Converter {
 export const CONVERTER_INSTANCES = 8;
 
 /** Files one FFmpeg process converts: past a few, a longer batch saves little and holds more back when it fails. */
-export const BATCH_SOURCES = 8;
+export const BATCH_SOURCES = 16;
 
 /** The bytes of the files in one batch, unless a single file is larger: half of what one RPC call carries. */
 export const BATCH_BYTES = MAX_CONVERSION_INPUT_BYTES / 2;
