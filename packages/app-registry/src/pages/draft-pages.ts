@@ -23,6 +23,7 @@ import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
+import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -274,7 +275,15 @@ function fileList(t: PageText, input: DraftPageInput) {
   if (uploads.length === 0) return nothing;
   return html`<details data-file-list>
     <summary class="cursor-pointer text-sm font-medium">${t.fileList(uploads.length)}</summary>
-    <form class="mt-3 grid gap-3" method="post" action=${`/drafts/${draft.id}/files/remove`}>
+    <form
+      class="mt-3 grid gap-3"
+      method="post"
+      action=${`/drafts/${draft.id}/files/remove`}
+      hx-post=${`/drafts/${draft.id}/files/remove`}
+      hx-target=${IN_PLACE_TARGET}
+      hx-select=${IN_PLACE_TARGET}
+      hx-swap=${IN_PLACE_SWAP}
+    >
       <p class="text-muted-foreground text-sm">${t.fileListLead}</p>
       <ul class="grid max-h-96 gap-1 overflow-y-auto text-sm">
         ${uploads.map(
@@ -365,10 +374,24 @@ function scanStatus(t: PageText, input: DraftPageInput) {
   const job = currentJob(input, 'scan');
   if (job === null) return input.report === null ? html`<p class="text-sm">${t.noScan}</p>` : nothing;
   const lastError = (job.progress as { lastError?: string }).lastError;
-  const cancel = html`<form method="post" action=${`/jobs/${job.id}/cancel`}>
+  const cancel = html`<form
+    method="post"
+    action=${`/jobs/${job.id}/cancel`}
+    hx-post=${`/jobs/${job.id}/cancel`}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  >
     <button class="btn" data-variant="outline" data-size="sm" type="submit">${t.cancelScan}</button>
   </form>`;
-  const retry = html`<form method="post" action=${`/jobs/${job.id}/retry`}>
+  const retry = html`<form
+    method="post"
+    action=${`/jobs/${job.id}/retry`}
+    hx-post=${`/jobs/${job.id}/retry`}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  >
     <button class="btn" data-size="sm" type="submit">${t.retryScan}</button>
   </form>`;
   switch (job.state) {
@@ -594,7 +617,16 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
     t,
     registrationNeeded(input),
     submit,
-    html`<form class="grid gap-3" id=${SETTINGS_FORM_ID} method="post" action=${`/drafts/${draft.id}/settings`}>
+    html`<form
+        class="grid gap-3"
+        id=${SETTINGS_FORM_ID}
+        method="post"
+        action=${`/drafts/${draft.id}/settings`}
+        hx-post=${`/drafts/${draft.id}/settings`}
+        hx-target=${IN_PLACE_TARGET}
+        hx-select=${IN_PLACE_TARGET}
+        hx-swap=${IN_PLACE_SWAP}
+      >
         ${form === undefined ? nothing : formErrorAlert(t, form.error)}
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
@@ -719,7 +751,15 @@ function addOnPolicyField(locale: Locale, selected: string) {
 /** A published registration's form is locked; its track's add-on policy still changes here. */
 function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageInput) {
   if (input.addOn !== undefined || input.trackAddOnPolicy === undefined || input.mayPublish !== true) return nothing;
-  return html`<form class="grid gap-3" method="post" action=${`/drafts/${input.draft.id}/add-on-policy`}>
+  return html`<form
+    class="grid gap-3"
+    method="post"
+    action=${`/drafts/${input.draft.id}/add-on-policy`}
+    hx-post=${`/drafts/${input.draft.id}/add-on-policy`}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  >
     ${addOnPolicyField(locale, input.trackAddOnPolicy)}
     <div><button class="btn" type="submit">${t.save}</button></div>
   </form>`;
@@ -737,12 +777,14 @@ const registrationShown = (input: Pick<DraftPageInput, 'draft' | 'form'>) =>
 
 /**
  * Whether the next step waits for the registration: the scan ended without it, a prepared draft waits for someone
- * who may publish to send it, or the server refused it. The page then opens the registration on its own.
+ * who may publish to send it, or the server refused it, and no job is running. The page then opens the registration on its own.
  */
 export function registrationNeeded(input: DraftPageInput): boolean {
   const { draft } = input;
   if (!registrationShown(input)) return false;
   if (input.form !== undefined) return true;
+  // While a job runs the page polls itself; the registration opens once the job is done.
+  if (draftPageRefreshes(input)) return false;
   if ((draft.state === 'SCANNED' || draft.state === 'READY') && !registrationDeclared(draft)) return true;
   return (
     draft.state === 'READY' &&
@@ -806,7 +848,14 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
   if (job === null || job.state === 'succeeded') return nothing;
   const lastError = (job.progress as { lastError?: string }).lastError;
   const form = (action: 'cancel' | 'retry') =>
-    html`<form method="post" action=${`/jobs/${job.id}/${action}`}>
+    html`<form
+      method="post"
+      action=${`/jobs/${job.id}/${action}`}
+      hx-post=${`/jobs/${job.id}/${action}`}
+      hx-target=${IN_PLACE_TARGET}
+      hx-select=${IN_PLACE_TARGET}
+      hx-swap=${IN_PLACE_SWAP}
+    >
       <button class="btn" data-variant=${action === 'cancel' ? 'outline' : nothing} data-size="sm" type="submit">
         ${action === 'cancel' ? t.prepare.cancel : t.prepare.retry}
       </button>
@@ -836,7 +885,14 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   const start = !declared
     ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
         ${settingsOpener(t)}`
-    : html`<form method="post" action=${`/drafts/${draft.id}/prepare`}>
+    : html`<form
+        method="post"
+        action=${`/drafts/${draft.id}/prepare`}
+        hx-post=${`/drafts/${draft.id}/prepare`}
+        hx-target=${IN_PLACE_TARGET}
+        hx-select=${IN_PLACE_TARGET}
+        hx-swap=${IN_PLACE_SWAP}
+      >
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
           ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
@@ -1088,9 +1144,28 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
     ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
     ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
-    ${deleteSection(t, draft)}`;
+    ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }
+
+/**
+ * Reads the draft page again every few seconds while a job runs and morphs it into the page in view, so the progress
+ * moves while the preview keeps playing (src/pages/in-place.ts). The page it reads drops this once the job is done.
+ */
+function draftPoll(draftId: string) {
+  return html`<div
+    hidden
+    data-poll
+    hx-get=${`/drafts/${draftId}`}
+    hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  ></div>`;
+}
+
+/** Seconds between reads of a draft page that waits for a job. */
+export const DRAFT_POLL_SECONDS = 5;
 
 /** Whether the page should reload itself: a scan or preparation of the current generation is still on its way. */
 export function draftPageRefreshes(

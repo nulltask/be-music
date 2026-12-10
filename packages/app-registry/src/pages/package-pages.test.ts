@@ -79,6 +79,14 @@ describe('Package pages', () => {
     let page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     // The Account's own releases are offered.
     expect(page).toContain(`value="${first.release.id}"`);
+    // The editor's forms send themselves in place and still post the plain way without the script.
+    for (const action of [`/packages/${id}/entries`, `/packages/${id}/draft`, `/packages/${id}/publish`]) {
+      expect(page).toMatch(
+        new RegExp(
+          `action="${action}"\\s+hx-post="${action}"\\s+hx-target="#main"\\s+hx-select="#main"\\s+hx-swap="outerMorph"`,
+        ),
+      );
+    }
 
     for (const release of [first.release, second.release]) {
       const added = await post(`/packages/${id}/entries`, 'cpage-ann', {
