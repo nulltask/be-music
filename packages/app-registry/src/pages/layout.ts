@@ -39,7 +39,10 @@ export interface PageFrame {
   buildInfo?: BuildInfo;
   /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
-  /** Seconds until the page reloads itself, while a job runs (polling, section 3.2). */
+  /**
+   * Seconds between reads of the page while a job runs (polling, section 3.2). With the client script the page
+   * polls itself in place (src/pages/in-place.ts); without it the page reloads itself.
+   */
   refreshSeconds?: number;
   /** A difficulty table's header URL, which `<meta name="bmstable">` names for the tools that read tables. */
   bmstable?: string;
@@ -261,7 +264,12 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
           ${
             frame.refreshSeconds === undefined
               ? nothing
-              : html`<meta http-equiv="refresh" content=${String(frame.refreshSeconds)} />`
+              : frame.clientScript === undefined
+                ? html`<meta http-equiv="refresh" content=${String(frame.refreshSeconds)} />`
+                : // The page polls itself in place (src/pages/in-place.ts); only without the script does it reload.
+                  unsafeHTML(
+                    `<noscript><meta http-equiv="refresh" content="${Math.trunc(frame.refreshSeconds)}" /></noscript>`,
+                  )
           }
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
           <title>${title} · ${t.service}</title>

@@ -56,25 +56,31 @@ function showSignedOut(form: HTMLFormElement, signedOut: boolean) {
 export function guardForms(root: Document) {
   const checked = new WeakSet<HTMLFormElement>();
   const waiting = new WeakSet<HTMLFormElement>();
-  root.addEventListener('submit', (event) => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
-    if (checked.has(form) || !postsWithSession(form, location.origin)) return;
-    event.preventDefault();
-    if (waiting.has(form)) return;
-    waiting.add(form);
-    const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
-    void ensureSession(sessionExpiry, renewSession, Date.now())
-      .then((ready) => {
-        showSignedOut(form, !ready);
-        if (!ready) return;
-        checked.add(form);
-        try {
-          form.requestSubmit(submitter);
-        } finally {
-          checked.delete(form);
-        }
-      })
-      .finally(() => waiting.delete(form));
-  });
+  // Capturing, it runs before htmx sends a form in place (client/in-place.ts), and holds the form back until then.
+  root.addEventListener(
+    'submit',
+    (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+      if (checked.has(form) || !postsWithSession(form, location.origin)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (waiting.has(form)) return;
+      waiting.add(form);
+      const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+      void ensureSession(sessionExpiry, renewSession, Date.now())
+        .then((ready) => {
+          showSignedOut(form, !ready);
+          if (!ready) return;
+          checked.add(form);
+          try {
+            form.requestSubmit(submitter);
+          } finally {
+            checked.delete(form);
+          }
+        })
+        .finally(() => waiting.delete(form));
+    },
+    true,
+  );
 }

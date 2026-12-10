@@ -52,6 +52,7 @@ import {
   draftBody,
   draftFormError,
   draftPageRefreshes,
+  DRAFT_POLL_SECONDS,
   draftsBody,
   type DraftFormState,
   type DraftPageInput,
@@ -275,7 +276,7 @@ async function draftSettingsForm(
     const input = await draftPageInput(c, actor, draftId);
     input.form = { ...sent, error: draftFormError(error) };
     delete input.notice;
-    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: 5 } : {});
+    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_POLL_SECONDS } : {});
     const t = pageText(frame.locale);
     return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input), error.status);
   }
@@ -516,7 +517,7 @@ export function createPages() {
     if ('response' in author) return author.response;
     const { actor } = author;
     const input = await draftPageInput(c, actor, idParam(c));
-    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: 5 } : {});
+    const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_POLL_SECONDS } : {});
     const t = pageText(frame.locale);
     return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
   });
