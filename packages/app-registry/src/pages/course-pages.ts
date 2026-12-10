@@ -86,7 +86,8 @@ export function coursesBody(
             browseText(locale).mine.courses,
             input.courses.map((course) =>
               compactRow({
-                title: entityLink('course', `/courses/${course.id}/edit`, course.name),
+                title: entityLabel('course', course.name),
+                href: `/courses/${course.id}/edit`,
                 titleHint: course.name,
                 details: [t.kinds[course.kind], course.owner.name],
                 end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
@@ -294,7 +295,8 @@ export function coursePublicBody(
         const title = stage.title ?? link?.trackTitle ?? '';
         return compactRow({
           title: html`<span class="me-1 tabular-nums">${index + 1}.</span
-            >${link === undefined ? title : entityLink('track', link.href, title)}`,
+            >${link === undefined ? title : entityLabel('track', title)}`,
+          href: link?.href,
           titleHint: title,
           details: [stage.artist],
           end:

@@ -109,7 +109,8 @@ export function artistsBody(locale: Locale, input: ListState & { items: ArtistLi
             t.artists,
             input.items.map((artist) =>
               compactRow({
-                title: publisherAnchor(artist),
+                title: entityLabel(artist.kind, artist.name),
+                href: publisherPath(artist),
                 titleHint: artist.name,
                 details: [`@${artist.slug}`],
                 end: html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
@@ -140,7 +141,8 @@ export function tracksBody(
             t.tracks,
             input.items.map((track) =>
               compactRow({
-                title: entityLink('track', trackPath(track.publisher, track.id), track.title),
+                title: entityLabel('track', track.title),
+                href: trackPath(track.publisher, track.id),
                 titleHint: track.title,
                 details: [track.artist, track.genre, publisherAnchor(track.publisher)],
                 end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${track.tryURL}>${t.try}</a>`,
@@ -169,7 +171,8 @@ export function compilationListBody(locale: Locale, input: ListState & { items: 
             shared.compilations,
             input.items.map((compilation) =>
               compactRow({
-                title: entityLink('compilation', `/compilations/${compilation.slug}`, compilation.title),
+                title: entityLabel('compilation', compilation.title),
+                href: `/compilations/${compilation.slug}`,
                 titleHint: compilation.title,
                 details: [
                   publisherAnchor(compilation.owner),
@@ -200,7 +203,8 @@ export function courseListBody(locale: Locale, input: ListState & { items: Cours
             text.courses,
             input.items.map((course) =>
               compactRow({
-                title: entityLink('course', `/courses/${course.slug}`, course.name),
+                title: entityLabel('course', course.name),
+                href: `/courses/${course.slug}`,
                 titleHint: course.name,
                 details: [text.kinds[course.kind], publisherAnchor(course.owner)],
                 end:
@@ -234,7 +238,8 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
             text.tables,
             input.items.map((table) =>
               compactRow({
-                title: entityLink('table', `/difficulty-tables/${table.slug}`, `${table.symbol} ${table.name}`),
+                title: entityLabel('table', `${table.symbol} ${table.name}`),
+                href: `/difficulty-tables/${table.slug}`,
                 titleHint: `${table.symbol} ${table.name}`,
                 details: [publisherAnchor(table.owner)],
                 end:
@@ -342,7 +347,8 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
             browse.tracks,
             input.entries.map((entry) =>
               compactRow({
-                title: entityLink('track', entry.href, entry.title),
+                title: entityLabel('track', entry.title),
+                href: entry.href,
                 titleHint: entry.title,
                 details: [compilation ? String(entry.position ?? 0) : null, entry.artist, entry.publisherName],
                 end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${entry.tryURL}>${browse.try}</a>`,
