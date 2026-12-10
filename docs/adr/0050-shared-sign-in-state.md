@@ -34,7 +34,7 @@ sequenceDiagram
 - **Accounts**: a request that carries an Accounts session and `signed-out` ends that session through Better Auth before anything else runs, so neither a page nor a silent sign-in sees it again.
 - **The cookie**: `__Secure-be-music.signed-in.<domain>`, `Domain=<domain>`, `Secure`, `HttpOnly`, `SameSite=Lax`, 400 days. The name carries the domain because the production site's cookie also reaches the preview hosts under it.
 
-A host learns of a change on its next request: an open page shows its old state until it reloads or calls its API, which then answers as signed out.
+A page that skipped the Worker, from a service worker's cache or the back-forward cache, missed the silent sign-in a navigation starts; `GET /api/auth/get-session` then answers with `be-music-sign-in: available` when one would pick up the sign-in, and the player starts it. A host learns of a change on its next request: an open page shows its old state until it reloads or calls its API, which then answers as signed out.
 
 ## Trade-offs
 

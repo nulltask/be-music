@@ -1,6 +1,6 @@
 import { EncryptJWT } from 'jose';
 import { describe, expect, test } from 'vite-plus/test';
-import { handleAuth, readSession, type OIDCEnv } from './index.ts';
+import { handleAuth, readSession, SILENT_SIGN_IN_HEADER, silentSignInPath, type OIDCEnv } from './index.ts';
 import {
   isSharedSignInDomain,
   readSharedSignIn,
@@ -116,6 +116,22 @@ describe('a service sharing the sign-in state', () => {
     await start(`${shared}; __Host-be-music.sso-check=checked.s.BBBBBBBBBBBBBBBBBBBBBB`);
     // An attempt that failed under this very sign-in still pauses the next ones.
     expect(await visit(`${shared}; __Host-be-music.sso-check=checked.${fingerprint}`)).toBeNull();
+  });
+
+  test('tells a page that skipped the Worker when a silent sign-in would pick up a sign-in elsewhere', async () => {
+    const ask = async (cookie: string) =>
+      (await handleAuth(
+        new Request(`${env.PUBLIC_ORIGIN}/api/auth/get-session`, { headers: { cookie } }),
+        env,
+      ))!.headers.get(SILENT_SIGN_IN_HEADER);
+    expect(await ask(`${NAME}=${fingerprint}`)).toBe('available');
+    expect(await ask(`${NAME}=${fingerprint}; __Host-be-music.sso-check=signed-out`)).toBe('available');
+    expect(await ask(`${NAME}=${fingerprint}; __Host-be-music.sso-check=checked.${fingerprint}`)).toBeNull();
+    expect(await ask(`${NAME}=${SIGNED_OUT}`)).toBeNull();
+    expect(await ask('')).toBeNull();
+    expect(await ask(`${await session(fingerprint)}; ${NAME}=${fingerprint}`)).toBeNull();
+    expect(silentSignInPath('/play?chart=1')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2Fplay%3Fchart%3D1');
+    expect(silentSignInPath('//evil.example')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F');
   });
 
   test('signs every host out when it signs out', async () => {
