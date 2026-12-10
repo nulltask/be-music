@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -17,8 +18,8 @@ import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { formatBytes } from './format.ts';
 import { grantControl } from './compilation-pages.ts';
-import { createRegistrationDialog } from './create-registration-dialog.ts';
-import { contextPublisherField, REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
+import { registrationDialog } from './create-registration-dialog.ts';
+import { REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -74,7 +75,7 @@ export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): Temp
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; notice?: 'deleted' },
+  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; termsVersion: string; notice?: 'deleted' },
 ): TemplateResult {
   const t = pageText(locale);
   const { context } = input;
@@ -86,48 +87,33 @@ export function draftsBody(
     ${
       context === undefined
         ? nothing
-        : createRegistrationDialog(locale, {
+        : registrationDialog(locale, {
             id: 'new-track-dialog',
             title: t.newTrack,
-            lead: t.newTrackLead,
-            action: REGISTRATIONS_PATH,
-            fields: html`
-              ${contextPublisherField(t.publisher, 'publisherId', context)}
-              ${(['title', 'artist', 'genre'] as const).map(
-                (field) =>
-                  html`<label class="grid gap-1 text-sm">
-                    ${t[field]} <input class="input" name=${field} maxlength="256" autocomplete="off" />
-                  </label>`,
-              )}
-            `,
+            body: html`<div class="grid gap-3">
+              ${uploadControls(t, { publisherId: context.current.id, termsVersion: input.termsVersion })}
+              ${termsNote(t, t.termsNote)}
+            </div>`,
+            closeLabel: t.close,
           })
     }
     ${
       input.drafts.length === 0
         ? html`<p class="text-muted-foreground">${t.noDrafts}</p>`
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.title}</th>
-                  <th>${t.publisher}</th>
-                  <th>${t.state}</th>
-                  <th>${t.updated}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.drafts.map(
-                  (draft) =>
-                    html`<tr>
-                      <td>${entityLink('track', `/drafts/${draft.id}`, draft.title ?? t.untitled)}</td>
-                      <td>${entityLabel(draft.publisher.kind, draft.publisher.displayName)}</td>
-                      <td>${stateBadge(t, draft.state)}</td>
-                      <td>${formatDate(draft.updatedAt, locale)}</td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            t.drafts,
+            input.drafts.map((draft) =>
+              compactRow({
+                title: entityLink('track', `/drafts/${draft.id}`, draft.title ?? t.untitled),
+                titleHint: draft.title ?? t.untitled,
+                details: [
+                  entityLabel(draft.publisher.kind, draft.publisher.displayName),
+                  formatDate(draft.updatedAt, locale),
+                ],
+                end: stateBadge(t, draft.state),
+              }),
+            ),
+          )
     }`;
 }
 
@@ -419,45 +405,37 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
     ${
       report.charts.length === 0
         ? nothing
-        : html`<div class="table-container">
-            <table class="table" data-chart-list>
-              <thead>
-                <tr>
-                  <th>${t.title}</th>
-                  <th>${t.keys}</th>
-                  <th>${t.bpm}</th>
-                  <th>${t.notes}</th>
-                  <th>${t.length}</th>
-                  <th>MD5</th>
-                  <th>${t.scoreboard}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${report.charts.map(
-                  (chart) =>
-                    html`<tr>
-                      <td title=${chart.path}>
-                        ${chart.title}${chart.subtitle === undefined ? nothing : html` <small>${chart.subtitle}</small>`}
-                      </td>
-                      <td>${keysLabel(chart.mode)}</td>
-                      <td>${bpmLabel(chart)}</td>
-                      <td>${chart.stats === undefined ? '—' : chart.stats.notes}</td>
-                      <td>${chart.stats === undefined ? '—' : lengthLabel(chart.stats.durationSeconds)}</td>
-                      <td><code class="text-xs">${chart.md5}</code></td>
-                      <td>
-                        ${
-                          scoreboardOrigin === undefined
-                            ? nothing
-                            : html`<a href=${`${scoreboardOrigin}charts/${chart.chartFingerprint}`}
-                                >${t.openScoreboard}</a
-                              >`
-                        }
-                      </td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            t.charts,
+            report.charts.map((chart) =>
+              compactRow({
+                title: chart.title,
+                titleHint: chart.path,
+                details: [
+                  chart.subtitle,
+                  keysLabel(chart.mode),
+                  `${bpmLabel(chart)} BPM`,
+                  chart.stats === undefined ? `${t.notes} —` : `${t.notes} ${chart.stats.notes}`,
+                  chart.stats === undefined ? '—' : lengthLabel(chart.stats.durationSeconds),
+                ],
+                end:
+                  scoreboardOrigin === undefined
+                    ? nothing
+                    : html`<a
+                        class="btn"
+                        data-size="sm"
+                        data-variant="ghost"
+                        href=${`${scoreboardOrigin}charts/${chart.chartFingerprint}`}
+                        >${t.openScoreboard}</a
+                      >`,
+                extra: html`<details>
+                  <summary class="text-muted-foreground cursor-pointer">MD5</summary>
+                  <code class="break-all">${chart.md5}</code>
+                </details>`,
+              }),
+            ),
+            { charts: true },
+          )
     }
     <h3 class="font-medium">${t.issues}</h3>
     ${

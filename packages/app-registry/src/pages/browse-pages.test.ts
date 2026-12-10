@@ -140,6 +140,15 @@ describe('public pages', () => {
     expect(artists.headers.get('cache-control')).toBe('private, no-store');
     const artistList = await artists.text();
     expect(artistList).toContain('<html lang="ja"');
+    expect(artistList).toContain('data-compact-list');
+    expect(artistList).not.toContain('<table');
+    const header = artistList.slice(artistList.indexOf('<header'), artistList.indexOf('</header>'));
+    expect(header).toContain('popovertarget="registry-navigation"');
+    expect(header).toMatch(/href="\/artists"\s+aria-current="page"/);
+    expect(header).toContain('href="/registrations"');
+    for (const href of ['/tracks', '/compilations', '/courses', '/difficulty-tables']) {
+      expect(header).toContain(`href="${href}"`);
+    }
     expect(artistList).toContain('href="/artists/browse-ann"');
     expect(artistList).toContain('href="/artists/browse-ben"');
     expect(artistList).not.toContain('browse-idle');

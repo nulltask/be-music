@@ -1,3 +1,4 @@
+import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -72,27 +73,17 @@ export function tablesBody(
     ${
       input.tables.length === 0
         ? html`<p class="text-muted-foreground">${t.none}</p>`
-        : html`<div class="table-container">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>${t.name}</th>
-                  <th>${shared.owner}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${input.tables.map(
-                  (table) =>
-                    html`<tr>
-                      <td><a href=${`/tables/${table.id}/edit`}>${table.symbol} ${table.name}</a></td>
-                      <td>${table.owner.name}</td>
-                      <td><span class="badge" data-variant="secondary">${shared.states[table.state]}</span></td>
-                    </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`
+        : compactList(
+            browseText(locale).mine.tables,
+            input.tables.map((table) =>
+              compactRow({
+                title: entityLink('table', `/tables/${table.id}/edit`, `${table.symbol} ${table.name}`),
+                titleHint: `${table.symbol} ${table.name}`,
+                details: [table.owner.name],
+                end: html`<span class="badge" data-variant="secondary">${shared.states[table.state]}</span>`,
+              }),
+            ),
+          )
     }`;
 }
 
@@ -237,31 +228,17 @@ ${tableTSV(draft.entries)}</textarea>
         ${
           input.revisions.length === 0
             ? nothing
-            : html`<div class="table-container">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>${t.revisions}</th>
-                      <th>${t.entries}</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${input.revisions.map(
-                      (item) =>
-                        html`<tr>
-                          <td>
-                            <a href=${`/v0/tables/${table.id}/revisions/${item.revision}/data.json`}
-                              >${t.revision(item.revision)}</a
-                            >
-                          </td>
-                          <td>${t.charts(item.entries)}</td>
-                          <td class="text-sm">${item.publishedAt.slice(0, 10)}</td>
-                        </tr>`,
-                    )}
-                  </tbody>
-                </table>
-              </div>`
+            : compactList(
+                t.revisions,
+                input.revisions.map((item) =>
+                  compactRow({
+                    title: html`<a href=${`/v0/tables/${table.id}/revisions/${item.revision}/data.json`}
+                      >${t.revision(item.revision)}</a
+                    >`,
+                    details: [t.charts(item.entries), item.publishedAt.slice(0, 10)],
+                  }),
+                ),
+              )
         }`,
     )}`;
   return { crumbs, body };
@@ -311,35 +288,26 @@ export function tablePublicBody(
       const charts = input.entries.filter((entry) => entry.level === level);
       return html`<section class="grid gap-2" aria-label=${`${table.symbol}${level}`}>
         <h2 class="text-lg font-semibold">${table.symbol}${level}</h2>
-        <div class="table-container">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>${t.title}</th>
-                <th>${t.artist}</th>
-                <th>${t.links}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${charts.map((entry) => {
-                const link = input.chartLinks?.of(entry);
-                const title = entry.title ?? link?.trackTitle ?? entry.md5;
-                return html`<tr>
-                  <td>
-                    ${link === undefined ? title : entityLink('track', link.href, title)}
-                    ${entry.comment === undefined ? nothing : html`<div class="text-muted-foreground text-xs">${entry.comment}</div>`}
-                  </td>
-                  <td>${entry.artist ?? ''}</td>
-                  <td class="flex flex-wrap gap-2 text-sm">
-                    ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
-                    ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                    ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
-                  </td>
-                </tr>`;
-              })}
-            </tbody>
-          </table>
-        </div>
+        ${compactList(
+          `${table.symbol}${level}`,
+          charts.map((entry) => {
+            const link = input.chartLinks?.of(entry);
+            const title = entry.title ?? link?.trackTitle ?? entry.md5;
+            return compactRow({
+              title: link === undefined ? title : entityLink('track', link.href, title),
+              titleHint: title,
+              details: [entry.artist, entry.comment],
+              end:
+                entry.url === undefined && entry.url_diff === undefined && link === undefined
+                  ? nothing
+                  : html`<div class="flex max-w-28 flex-wrap justify-end gap-x-2 gap-y-1 sm:max-w-none">
+                      ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
+                      ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
+                      ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
+                    </div>`,
+            });
+          }),
+        )}
       </section>`;
     })}`;
   return { crumbs, body };

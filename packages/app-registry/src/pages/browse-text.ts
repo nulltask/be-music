@@ -5,6 +5,7 @@ const TEXT = {
   en: {
     nav: {
       label: 'Registry',
+      browse: 'Browse',
       artists: 'Artists',
       tracks: 'Tracks',
       compilations: 'Compilations',
@@ -38,7 +39,10 @@ const TEXT = {
     owner: 'Owner',
     kind: 'Kind',
     symbol: 'Symbol',
-    trackCount: 'Tracks',
+    count: {
+      tracks: (n: number) => `${n} ${n === 1 ? 'track' : 'tracks'}`,
+      stages: (n: number) => `${n} ${n === 1 ? 'stage' : 'stages'}`,
+    },
     stages: 'Stages',
     charts: 'Charts',
     try: 'Try',
@@ -83,6 +87,7 @@ const TEXT = {
   ja: {
     nav: {
       label: 'Registry',
+      browse: '公開一覧',
       artists: 'Artist',
       tracks: '楽曲',
       compilations: 'Compilation',
@@ -117,7 +122,7 @@ const TEXT = {
     owner: '所有者',
     kind: '種類',
     symbol: '記号',
-    trackCount: '楽曲数',
+    count: { tracks: (n: number) => `${n} 曲`, stages: (n: number) => `${n} ステージ` },
     stages: 'ステージ数',
     charts: '譜面',
     try: 'テストプレイ',
