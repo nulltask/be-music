@@ -10,7 +10,7 @@ const TEXT = {
   en: {
     title: 'Terms of use for uploads',
     version: (version: string) => `Version ${version}`,
-    lead: 'Uploading to Be-Music Registry means you agree to these terms. Your Account, the Publisher you upload as and the time are recorded with the version above.',
+    lead: 'Uploading to Be-Music Registry means you agree to these terms. The registration form records your Account, the Publisher you upload as and the time with the version above.',
     rulesHeading: 'What you may upload',
     rules: [
       'Upload only works you made yourself, or works whose redistribution their rights holders permit. That covers every file in the package: charts, sounds, images and videos.',
@@ -18,15 +18,15 @@ const TEXT = {
     ],
     usesHeading: 'What Be-Music does with an upload',
     uses: [
-      'An upload is prepared so that it can be played in the browser, which includes converting its sounds, images and videos and generating previews. You can change what you allow under Rights on the registration page.',
-      'Nothing is published until you publish it, and you can take a release down at any time.',
+      'An upload is prepared so that it can be played in the browser, which includes converting its sounds, images and videos and generating previews. Choose which uses to allow in the registration form after uploading.',
+      'When someone with publishing permission submits the registration, the chosen visibility takes effect after processing. A release can be taken down at any time.',
       'A release that is reported may be held or taken down while it is reviewed.',
     ],
   },
   ja: {
     title: 'アップロードの利用規約',
     version: (version: string) => `バージョン ${version}`,
-    lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。アップロードしたアカウントと Publisher、日時を、上のバージョンとともに記録します。',
+    lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。登録フォームの送信時に、アカウント、公開元、日時、規約のバージョンを記録します。',
     rulesHeading: 'アップロードできるもの',
     rules: [
       'アップロードできるのは、自分の著作物か、権利者が再配布を許可しているものだけです。譜面・音声・画像・動画など、パッケージに含まれるすべてのファイルが対象です。',
@@ -34,8 +34,8 @@ const TEXT = {
     ],
     usesHeading: 'アップロードされたものの扱い',
     uses: [
-      'ブラウザでプレイできるように準備します。準備には、音声・画像・動画の変換とプレビューの生成が含まれます。許可する用途は、登録ページの「権利」で変更できます。',
-      '自分で公開するまでは、誰にも公開されません。公開したリリースは、いつでも取り下げられます。',
+      'ブラウザでプレイできるように準備します。準備には、音声・画像・動画の変換とプレビューの生成が含まれます。アップロード後の登録フォームで、許可する用途を選べます。',
+      '公開権限のある人が登録フォームを送信すると、処理が完了した時点で選んだ公開範囲が適用されます。リリースはいつでも取り下げられます。',
       '通報を受けたリリースは、確認のあいだ配信を止めたり、取り下げたりすることがあります。',
     ],
   },

@@ -1,13 +1,12 @@
 import { desc, eq } from 'drizzle-orm';
 import { auditStatement } from '../audit.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
+import type { Actor, AppContext } from '../context.ts';
 import { rightsDeclarations } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { FINAL_DRAFT_STATES, loadDraftFor } from './drafts.ts';
 import {
   declarationView,
-  termsVersionOf,
-  type DeclarationRow,
+  makeRightsDeclaration,
   type RightsDeclarationInput,
   type RightsDeclarationView,
 } from './rights-model.ts';
@@ -55,22 +54,7 @@ export async function declareRights(
   if (FINAL_DRAFT_STATES.has(draft.state)) {
     throw new Problem(409, 'invalid-state', `A ${draft.state} draft cannot change; start a new draft.`);
   }
-  const current = termsVersionOf(c);
-  if (input.termsVersion !== current) {
-    throw new Problem(409, 'terms-changed', `The terms changed; read version ${current} and declare again.`);
-  }
-  const row: DeclarationRow = {
-    id: newId(c),
-    draftId,
-    publisherId: draft.publisherId,
-    accountSub: actor.sub,
-    role: input.role,
-    usesJSON: JSON.stringify(input.uses),
-    // Only an add-on names a main package.
-    sourceURL: input.role === 'addon-author' ? (input.sourceURL ?? null) : null,
-    termsVersion: current,
-    declaredAt: c.get('deps').now(),
-  };
+  const row = makeRightsDeclaration(c, actor, draft, input);
   const db = c.get('db');
   await db.batch([
     db.insert(rightsDeclarations).values(row),
@@ -79,7 +63,7 @@ export async function declareRights(
       publisherId: draft.publisherId,
       action: 'draft.rights.declare',
       targetId: draftId,
-      detail: { declarationId: row.id, role: row.role, uses: input.uses, termsVersion: current },
+      detail: { declarationId: row.id, role: row.role, uses: input.uses, termsVersion: row.termsVersion },
     }),
   ]);
   return declarationView(row);

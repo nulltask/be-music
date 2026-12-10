@@ -23,7 +23,7 @@ export function preparesAfterScan(config: DraftConfig, declaredUses: Record<Righ
  */
 export async function queuePrepareAfterScan(
   runner: JobRunner,
-  scan: ClaimedJob,
+  scan: Pick<ClaimedJob, 'id' | 'draft_id' | 'generation' | 'kind'>,
   publisherId: string,
   config: DraftConfig,
 ): Promise<string | undefined> {
@@ -53,4 +53,30 @@ export async function queuePrepareAfterScan(
     ).bind(jobId, scan.draft_id, scan.generation, now),
   ]);
   return moved!.meta.changes === 0 ? undefined : jobId;
+}
+
+/** Picks up submitted registrations that were still waiting for a publisher's preparation slot. */
+export async function queueWaitingRegistrations(runner: JobRunner, limit: number): Promise<void> {
+  const rows = await runner.env.DB.prepare(
+    `select registration.id as draft_id, registration.publisher_id, registration.generation, registration.config_json,
+       (select j.id from jobs j where j.draft_id = registration.id and j.kind = 'scan' and j.state = 'succeeded'
+        order by j.generation desc, j.id desc limit 1) as scan_id
+     from drafts registration join publishers p on p.id = registration.publisher_id
+     where registration.state = 'SCANNED' and p.status = 'active'
+       and json_extract(registration.config_json, '$.releaseVisibility') is not null
+       and json_extract(registration.config_json, '$.rights.webPlayback') = 1
+       and not exists (${PREPARING_FOR_PUBLISHER.replace('?4', 'registration.publisher_id')})
+     order by registration.updated_at, registration.id limit ?`,
+  )
+    .bind(limit)
+    .all<{ draft_id: string; publisher_id: string; generation: number; config_json: string; scan_id: string | null }>();
+  for (const row of rows.results) {
+    if (row.scan_id === null) continue;
+    await queuePrepareAfterScan(
+      runner,
+      { id: row.scan_id, draft_id: row.draft_id, generation: row.generation, kind: 'scan' },
+      row.publisher_id,
+      JSON.parse(row.config_json) as DraftConfig,
+    );
+  }
 }
