@@ -113,7 +113,10 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   const pending = await (await registry.request(`/drafts/${requested.id}`, { as: guest })).text();
   expect(pending).toContain('Waiting for the publisher of the main BMS to approve this add-on.');
   const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
-  expect(await (await registry.request(trackPage, { as: main })).text()).toContain(reviewPath);
+  const reviewing = await (await registry.request(trackPage, { as: main })).text();
+  expect(reviewing).toContain(reviewPath);
+  // Approving and rejecting update the page in place; trying it opens a new tab, which the client leaves to the browser.
+  expect(reviewing).toContain(`hx-post="${reviewPath}"`);
   const previewPath = `/tracks/${trackId}/add-ons/${requested.id}/try`;
   const ownerPreview = await post(previewPath, main, { generation: String(requested.generation) });
   expect(ownerPreview.status).toBe(303);
