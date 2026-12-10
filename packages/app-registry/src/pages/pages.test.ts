@@ -3,7 +3,7 @@ import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, uploadLockReason } from './draft-pages.ts';
+import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
 import { pageCSP } from './layout.ts';
 
 let env: Env;
@@ -119,13 +119,17 @@ describe('draftFormError', () => {
   });
 });
 
-describe('uploadLockReason', () => {
-  test('names why the files are fixed: a scan, a preparation or the published release', () => {
-    expect(uploadLockReason('SCANNING')).toBe('scanning');
-    expect(uploadLockReason('PREPARING')).toBe('prepared');
-    expect(uploadLockReason('READY')).toBe('prepared');
-    expect(uploadLockReason('PUBLISHED')).toBe('published');
-    expect(uploadLockReason('YANKED')).toBe('published');
+describe('showsFileSection', () => {
+  test('shows the files before the upload is done and when a scan sends them back', () => {
+    for (const state of ['DRAFT', 'UPLOADING', 'NEEDS_FIX'] as const) expect(showsFileSection(state)).toBe(true);
+  });
+
+  test('hides the files once they are uploaded', () => {
+    for (const state of ['UPLOADED', 'SCANNING', 'SCANNED', 'PREPARING', 'READY', 'FAILED', 'CANCELLED'] as const) {
+      expect(showsFileSection(state)).toBe(false);
+    }
+    expect(showsFileSection('PUBLISHED')).toBe(false);
+    expect(showsFileSection('YANKED')).toBe(false);
   });
 });
 
