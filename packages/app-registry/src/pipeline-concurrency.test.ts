@@ -25,8 +25,9 @@ function counted(bucket: R2Bucket, calls?: typeof staging): R2Bucket {
           calls.maxInFlight = Math.max(calls.maxInFlight, calls.inFlight);
         }
         try {
-          // As long as a call to R2 from a Worker takes, give or take, so calls overlap when they can.
-          await new Promise((resolve) => setTimeout(resolve, 2));
+          // Longer than a call to R2 from a Worker takes, so that the calls that can overlap do on a loaded machine
+          // too: the tests expect the peak to reach the limit exactly.
+          await new Promise((resolve) => setTimeout(resolve, 25));
           return await (value as (...a: unknown[]) => unknown).apply(target, args);
         } finally {
           if (calls !== undefined) calls.inFlight -= 1;
