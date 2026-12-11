@@ -146,8 +146,7 @@ export function contextSwitcher(locale: Locale, context: PublisherContext | unde
     id: 'publisher-context',
     label: t.context.switch,
     width: 'w-64',
-    trigger: html`<span class="text-muted-foreground">${t.context.label}</span>
-      <span class="font-medium">${entityLabel(context.current.kind, context.current.displayName)}</span>
+    trigger: html`<span class="font-medium">${entityLabel(context.current.kind, context.current.displayName)}</span>
       <span aria-hidden="true">▾</span>`,
     content: html`${
         several
