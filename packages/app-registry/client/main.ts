@@ -1,4 +1,4 @@
-import { mountDialogOpeners, openDialogsOnLoad } from './dialog.ts';
+import { mountDialogOpeners, openDialogOfFragment, openDialogsOnLoad } from './dialog.ts';
 import { guardForms } from './forms.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { mountSuggest } from './suggest.ts';
@@ -11,6 +11,8 @@ guardForms(document);
 mountDialogOpeners(document);
 // The draft page's registration when the next step waits for it.
 openDialogsOnLoad(document);
+// The dialog a New menu link from another page asks for.
+openDialogOfFragment(document, location, history);
 // The draft page's upload section; the pages render everything else on the server.
 for (const root of document.querySelectorAll<HTMLElement>('[data-upload]')) mountUpload(root);
 animateJobProgress(document);
