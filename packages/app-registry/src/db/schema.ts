@@ -311,6 +311,11 @@ export const rightsDeclarations = sqliteTable(
 /** The musical work a Distribution delivers (docs/registry-spec.md sections 4.1 and 8). */
 export const ADD_ON_POLICIES = ['closed', 'approval', 'open'] as const;
 export type AddOnPolicy = (typeof ADD_ON_POLICIES)[number];
+/**
+ * The policy a new track takes when its registration chose none. The column's SQL default stays `closed` for the rows
+ * written before; a new track is inserted with its policy.
+ */
+export const DEFAULT_ADD_ON_POLICY: AddOnPolicy = 'approval';
 
 export const tracks = sqliteTable(
   'tracks',

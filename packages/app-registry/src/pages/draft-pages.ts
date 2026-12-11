@@ -2,7 +2,7 @@ import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
-import { ADD_ON_POLICIES, type AddOnPolicy, type DraftState } from '../db/schema.ts';
+import { ADD_ON_POLICIES, type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
@@ -599,7 +599,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const addOnPolicy =
     (form?.section === 'settings' ? form.values.addOnPolicy : draft.config.addOnPolicy) ??
     input.trackAddOnPolicy ??
-    'closed';
+    DEFAULT_ADD_ON_POLICY;
   // The dialog's footer holds the button, at its bottom right, outside the section the client replaces.
   const submit = finalized
     ? nothing

@@ -522,7 +522,7 @@ function embedPreview(t: BrowseText, title: string, src: string): TemplateResult
   return html`<section class="grid gap-2" aria-labelledby="preview-heading">
     <h2 class="text-lg font-semibold" id="preview-heading">${t.preview}</h2>
     ${playEmbedFrame(src, t.previewTitle(title))}
-    <details class="text-sm">
+    <details class="text-sm" open>
       <summary class="cursor-pointer">${t.embedCode}</summary>
       <p class="text-muted-foreground my-2">${t.embedLead}</p>
       <textarea class="textarea font-mono text-xs" readonly rows="3" aria-label=${t.embedCode}>
@@ -588,12 +588,12 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         ${t.tryLead} ${main?.compactArchive === undefined ? nothing : html`${t.compactLead} `}${shared.followLead}
       </p>
     </div>
+    ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
     ${
       input.addOns === undefined || (!input.addOns.manage && input.addOns.policy === 'closed')
         ? nothing
         : addOnSection(locale, track.id, input.addOns)
     }
-    ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
     ${track.releases.map(
       (release, index) =>
         html`<section class="grid gap-2" aria-labelledby=${`release-${index}-heading`}>

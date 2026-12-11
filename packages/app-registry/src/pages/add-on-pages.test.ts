@@ -25,7 +25,9 @@ const post = (path: string, as: string, data: Record<string, string>) =>
   registry.request(path, { method: 'POST', as, body: new URLSearchParams(data), redirect: 'manual' });
 
 test('accepts chart-only add-ons on the track page and honors approval and automatic publication', async () => {
+  // The publisher starts by refusing add-ons, then opens the track to them.
   const mainDraft = await steps.readyDraft(main, {
+    config: { addOnPolicy: 'closed' },
     rights: WEB_ONLY,
     files: {
       'main/song.bms': `${TEST_CHART}\n#WAV02 snare.wav\n#00212:02`,
@@ -179,6 +181,26 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   expect((await registry.request(`/v0/releases/${approved!.id}/manifest`)).status).toBe(410);
   const catalog = (await (await registry.request(`/v0/catalogs/track/${trackId}`)).json()) as { entries: unknown[] };
   expect(catalog.entries).toEqual([]);
+});
+
+test('accepts add-ons after approval on a track whose registration chose no policy', async () => {
+  const owner = 'add-on-policy-default-owner';
+  const draft = await steps.readyDraft(owner);
+  const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
+    method: 'POST',
+    as: owner,
+    key: steps.key(),
+    headers: { 'if-match': `"${draft.generation}"` },
+    json: { visibility: 'public' },
+  });
+  expect(published.status).toBe(201);
+  const row = await env.DB.prepare(
+    `select t.add_on_policy from drafts d join distributions s on s.id = d.distribution_id
+     join tracks t on t.id = s.track_id where d.id = ?`,
+  )
+    .bind(draft.id)
+    .first<{ add_on_policy: string }>();
+  expect(row?.add_on_policy).toBe('approval');
 });
 
 test("applies the registration's add-on policy to its track, and changes it from the published registration", async () => {

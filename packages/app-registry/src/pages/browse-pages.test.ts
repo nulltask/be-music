@@ -255,6 +255,8 @@ describe('public pages', () => {
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
     expect(track).toMatch(new RegExp(`<iframe[^>]*src="${embed.replace(/[.?]/g, '\\$&')}"`));
     expect(track).toContain(`&lt;iframe src=&quot;${embed}&quot;`);
+    // The code shows without a click.
+    expect(track).toMatch(/<details[^>]*\sopen[^>]*>\s*<summary[^>]*>Embed code</);
     const trackPage = await registry.request(alphaPath);
     expect(trackPage.headers.get('content-security-policy')).toMatch(/frame-src [^;]*https:\/\/play\.be-music\.app/);
     expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
