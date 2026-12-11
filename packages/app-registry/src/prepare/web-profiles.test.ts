@@ -66,7 +66,7 @@ describe('planWebProfiles', () => {
       conversion: {
         recipeId: 'web-opus-1',
         toolchain: WEB_OPUS_RECIPE.toolchain,
-        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-2', videoRecipe: 'web-vp9-1' },
+        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-3', videoRecipe: 'web-vp9-1' },
       },
     });
     expect(plans[0]!.converted).toEqual(new Map([...sounds, ...images, ...videos]));
@@ -88,9 +88,9 @@ describe('planWebProfiles', () => {
     expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web', 'native-original']);
     expect(plans[0]!.capabilities).toBeUndefined();
     expect(plans[0]!.conversion).toEqual({
-      recipeId: 'web-webp-2',
+      recipeId: 'web-webp-3',
       toolchain: WEB_WEBP_RECIPE.toolchain,
-      parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 90 },
+      parameters: { codec: 'libwebp', lossless: true, compressionLevel: 4, quality: 75 },
     });
     expect(plans[1]!.capabilities).toBeUndefined();
     expect(plans[1]!.conversion).toEqual({
