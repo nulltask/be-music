@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, lt, sql, type SQL } from 'drizzle-orm';
 import * as v from 'valibot';
 import type { Database } from '../db/client.ts';
 import { publishers, type PublisherKind } from '../db/schema.ts';
@@ -22,7 +22,7 @@ export const publisherColumns = {
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 100;
 
-/** `?q=&cursor=&limit=` of a search: a stable order by ID (UUID v7, so creation time), 50 by default, at most 100. */
+/** `?q=&cursor=&limit=` of a search: newest first by ID (UUID v7, so creation time), 50 by default, at most 100. */
 export const searchQuerySchema = v.object({
   q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64))),
   cursor: v.optional(v.pipe(v.string(), v.uuid())),
@@ -54,11 +54,11 @@ export function searchConditions(kind: PublisherKind, query: SearchQuery): SQL |
       sql`(${publishers.slug} like ${pattern} escape '\\' or ${publishers.displayName} like ${pattern} escape '\\')`,
     );
   }
-  if (query.cursor) conditions.push(gt(publishers.id, query.cursor));
+  if (query.cursor) conditions.push(lt(publishers.id, query.cursor));
   return and(...conditions);
 }
 
-export const searchOrder = asc(publishers.id);
+export const searchOrder = desc(publishers.id);
 
 /** A page of `rows` fetched with one extra row: the page and the cursor of the next one, if any. */
 export function page<Row extends { id: string }>(

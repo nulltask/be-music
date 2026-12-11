@@ -162,13 +162,13 @@ export async function browseArtists(
     params.push(containsPattern(q), containsPattern(q));
   }
   if (cursor !== undefined) {
-    conditions.push('p.id > ?');
+    conditions.push('p.id < ?');
     params.push(cursor);
   }
   const rows = await c.env.DB.prepare(
     `select p.id, p.kind, p.slug, p.display_name as name, count(distinct d.track_id) as tracks
      from publishers p join distributions d on d.publisher_id = p.id join releases r on r.id = d.current_release_id
-     where ${conditions.join(' and ')} group by p.id order by p.id limit ${limit + 1}`,
+     where ${conditions.join(' and ')} group by p.id order by p.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<{ id: string; kind: PublisherKind; slug: string; name: string; tracks: number }>();
@@ -206,11 +206,12 @@ interface TrackRow {
   release_id: string;
   revision: number;
   published_at: number;
+  created_at: number;
 }
 
 const TRACK_SELECT = `select t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
     p.slug as publisher_slug, p.display_name as publisher_name, d.id as distribution_id, r.id as release_id,
-    r.revision, r.published_at
+    r.revision, r.published_at, t.created_at
   from tracks t join publishers p on p.id = t.publisher_id join distributions d on d.track_id = t.id
     join releases r on r.id = d.current_release_id`;
 
@@ -222,8 +223,8 @@ const publisherOf = (row: TrackRow): PublisherLink => ({
 });
 
 /**
- * Public tracks, newest publication first, as `GET /v0/tracks` finds them: `q` matches part of the title, artist or
- * genre after the stored normalization, and the cursor is the last item's publication time and Release ID.
+ * Public tracks, newest first by when the track was created, as `GET /v0/tracks` finds them: `q` matches part of the
+ * title, artist or genre after the stored normalization, and the cursor is the last item's creation time and track ID.
  */
 export async function browseTracks(
   c: AppContext,
@@ -244,11 +245,11 @@ export async function browseTracks(
   }
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];
-    conditions.push('(r.published_at < ? or (r.published_at = ? and r.id < ?))');
+    conditions.push('(t.created_at < ? or (t.created_at = ? and t.id < ?))');
     params.push(Number(time), Number(time), id);
   }
   const rows = await c.env.DB.prepare(
-    `${TRACK_SELECT} where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
+    `${TRACK_SELECT} where ${conditions.join(' and ')} order by t.created_at desc, t.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<TrackRow>();
@@ -264,7 +265,7 @@ export async function browseTracks(
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
     })),
-    nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
+    nextCursor: rows.results.length > limit && last !== undefined ? `${last.created_at}.${last.id}` : null,
   };
 }
 

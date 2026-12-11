@@ -214,7 +214,7 @@ export async function loadTable(c: AppContext, actor: Actor | null, tableId: str
   return tableView(c, row);
 }
 
-/** A page of public, published tables whose slug or name contains `q`, oldest first. */
+/** A page of public, published tables whose slug or name contains `q`, newest first (IDs are UUID v7). */
 export async function searchTables(c: AppContext, query: SearchQuery) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`t.state = 'published'`, `t.visibility = 'public'`, `p.status = 'active'`];
@@ -225,11 +225,11 @@ export async function searchTables(c: AppContext, query: SearchQuery) {
     params.push(containsPattern(normalized));
   }
   if (query.cursor !== undefined) {
-    conditions.push('t.id > ?');
+    conditions.push('t.id < ?');
     params.push(query.cursor);
   }
   const rows = await c.env.DB.prepare(
-    `${TABLE_SELECT} where ${conditions.join(' and ')} order by t.id limit ${limit + 1}`,
+    `${TABLE_SELECT} where ${conditions.join(' and ')} order by t.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<TableRow>();
@@ -621,7 +621,7 @@ export async function listMyTables(c: AppContext, actor: Actor, publisherId?: st
        or exists (select 1 from team_members m where m.team_id = t.owner_publisher_id
          and m.account_sub = ?1))
        and (?2 is null or t.owner_publisher_id = ?2)
-     order by t.updated_at desc limit 200`,
+     order by t.created_at desc, t.id desc limit 200`,
   )
     .bind(actor.sub, publisherId ?? null)
     .all<TableRow>();
