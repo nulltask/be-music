@@ -511,7 +511,7 @@ describe('author pages', () => {
     expect(staleForm).toContain('data-open-on-load');
     expect(staleForm).toMatch(/name="title"[^>]*value="One submission"/);
     expect(staleForm).toContain('name="publicPackageAllowed"');
-    expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="closed" selected/);
+    expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="approval" selected/);
     // The dialog's footer holds the button that sends the form, after the one that closes it.
     expect(staleForm).toMatch(
       /<footer>[\s\S]*method="dialog"[\s\S]*form="settings-form"[^>]*name="intent"[\s\S]*<\/footer>/,

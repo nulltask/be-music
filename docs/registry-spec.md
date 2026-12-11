@@ -193,7 +193,7 @@ erDiagram
 
 A Publisher ID is shared, exclusively, by Artists and Teams. An Artist ID need not equal the Account's `sub`. Changing a display name or slug changes neither IDs nor subscriptions. A chart's `#ARTIST` / `#SUBARTIST` and credits are credits: never use them for ownership or to link an Artist page automatically. A track published under a Team goes into the Team's catalog and is not copied into every member's Artist catalog. Publishing under one's own name remains possible where the license allows.
 
-The Publisher who first registers a Track controls add-on intake on its track page. The default is `closed` (do not accept). `approval` requires the main BMS's publisher to review the prepared add-on before publication. `open` allows automatic publication. Approval applies to the reviewed generation.
+The Publisher who first registers a Track controls add-on intake on its track page. The default is `approval`, which requires the main BMS's publisher to review the prepared add-on before publication. `closed` does not accept add-ons, and `open` allows automatic publication. Approval applies to the reviewed generation.
 
 An add-on upload starts on the track page and publishes as a separate Distribution of the same Track. Its profiles reference the main BMS's playback assets at their existing URLs. The BMS download contains the files the add-on author uploaded. Add-ons using this registration flow do not get a Bemuse Server export. Taking down the main BMS also stops delivery of dependent add-ons.
 
