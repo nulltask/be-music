@@ -103,4 +103,5 @@ test('a preparation and a publication go through the relays, and deliver the sam
   });
   expect(refused.status).toBe(409);
   expect(((await refused.json()) as { code?: string; type?: string }).code ?? '').toContain('artifact-missing');
-});
+  // Two preparations and a publication: 21 to 32 s on the CI's runners with coverage, over the 30 s a test has.
+}, 120_000);
