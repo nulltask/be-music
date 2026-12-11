@@ -210,7 +210,7 @@ export async function loadPublishedCourse(c: AppContext, courseId: string) {
 }
 
 /**
- * A page of public, published Courses whose slug or name contains `q`, oldest first; `fingerprint` finds the Courses
+ * A page of public, published Courses whose slug or name contains `q`, newest first (IDs are UUID v7); `fingerprint` finds the Courses
  * whose latest revision has that course fingerprint, as the Scoreboard ranks them.
  */
 export async function searchCourses(c: AppContext, query: SearchQuery & { fingerprint?: string }) {
@@ -227,11 +227,11 @@ export async function searchCourses(c: AppContext, query: SearchQuery & { finger
     params.push(query.fingerprint);
   }
   if (query.cursor !== undefined) {
-    conditions.push('c.id > ?');
+    conditions.push('c.id < ?');
     params.push(query.cursor);
   }
   const rows = await c.env.DB.prepare(
-    `${COURSE_SELECT} where ${conditions.join(' and ')} order by c.id limit ${limit + 1}`,
+    `${COURSE_SELECT} where ${conditions.join(' and ')} order by c.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<CourseRow>();
@@ -413,7 +413,7 @@ export async function listMyCourses(c: AppContext, actor: Actor, publisherId?: s
        or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
        and (?2 is null or c.owner_publisher_id = ?2)
-     order by c.updated_at desc limit 200`,
+     order by c.created_at desc, c.id desc limit 200`,
   )
     .bind(actor.sub, publisherId ?? null)
     .all<CourseRow>();

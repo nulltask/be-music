@@ -230,7 +230,7 @@ export async function loadPackage(c: AppContext, actor: Actor | null, packageId:
   return packageView(c, row);
 }
 
-/** A page of public, published Packages whose slug or title contains `q`, oldest first. */
+/** A page of public, published Packages whose slug or title contains `q`, newest first (IDs are UUID v7). */
 export async function searchPackages(c: AppContext, query: SearchQuery) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
@@ -241,11 +241,11 @@ export async function searchPackages(c: AppContext, query: SearchQuery) {
     params.push(containsPattern(normalized));
   }
   if (query.cursor !== undefined) {
-    conditions.push('c.id > ?');
+    conditions.push('c.id < ?');
     params.push(query.cursor);
   }
   const rows = await c.env.DB.prepare(
-    `${PACKAGE_SELECT} where ${conditions.join(' and ')} order by c.id limit ${limit + 1}`,
+    `${PACKAGE_SELECT} where ${conditions.join(' and ')} order by c.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<PackageRow>();

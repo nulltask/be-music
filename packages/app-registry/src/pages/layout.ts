@@ -97,6 +97,18 @@ export const AUTHOR_SECTIONS = [
 export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
 
 /**
+ * What the header's New menu makes: the author list it is made on, and the dialog there that makes it. An item opens
+ * the dialog in place when the page holds it (client/dialog.ts); otherwise its link opens the list, whose fragment
+ * opens the dialog on load.
+ */
+export const CREATE_ITEMS = [
+  ['tracks', REGISTRATIONS_PATH, 'new-track-dialog'],
+  ['packages', `${REGISTRATIONS_PATH}/packages`, 'new-package-dialog'],
+  ['courses', `${REGISTRATIONS_PATH}/courses`, 'new-course-dialog'],
+  ['tables', `${REGISTRATIONS_PATH}/tables`, 'new-table-dialog'],
+] as const;
+
+/**
  * The section of the author pages a path belongs to, or `undefined` for a public page. The lists live under
  * `/registrations`; a draft, the edit page of a Package, a Course or a table, the profile, managing a Team and
  * an invitation are author pages at their own paths.
@@ -322,15 +334,32 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                         )}
                       </nav>`,
                     })}
-                    <a
-                      class="btn shrink-0"
-                      data-size="sm"
-                      data-variant=${authorSection === undefined ? 'ghost' : 'secondary'}
-                      href=${REGISTRATIONS_PATH}
-                      aria-current=${pathname === REGISTRATIONS_PATH ? 'page' : nothing}
-                      data-registrations-link
-                      >${nav.register}</a
-                    >
+                    ${popoverTemplate({
+                      id: 'registry-create',
+                      label: t.createNew,
+                      className: 'relative shrink-0',
+                      width: 'w-48',
+                      trigger: html`<span>${t.createNew}</span> <span aria-hidden="true">▾</span>`,
+                      content: html`<nav class="grid" aria-label=${t.createNew} data-create-menu>
+                        ${CREATE_ITEMS.map(
+                          ([name, href, dialog]) =>
+                            html`<a
+                              class="hover:bg-muted rounded-md px-2 py-1.5"
+                              href=${`${href}#${dialog}`}
+                              data-dialog-open=${dialog}
+                              >${entityLabel(SECTION_KINDS[name], nav[name])}</a
+                            >`,
+                        )}
+                        <hr class="my-1" />
+                        <a
+                          class="hover:bg-muted rounded-md px-2 py-1.5 ${navLinkClass(authorSection !== undefined)}"
+                          href=${REGISTRATIONS_PATH}
+                          aria-current=${pathname === REGISTRATIONS_PATH ? 'page' : nothing}
+                          data-registrations-link
+                          >${nav.register}</a
+                        >
+                      </nav>`,
+                    })}
                   </div>
                 </div>
                 ${

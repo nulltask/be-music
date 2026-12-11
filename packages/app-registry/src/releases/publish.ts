@@ -11,7 +11,13 @@ import * as v from 'valibot';
 import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
-import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
+import {
+  DEFAULT_ADD_ON_POLICY,
+  distributions,
+  RELEASE_VISIBILITIES,
+  releases,
+  type ReleaseVisibility,
+} from '../db/schema.ts';
 import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { checkDraftPackage, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
@@ -308,14 +314,15 @@ export async function commitRelease(
   const blobRows = releaseBlobsOf(manifest, true).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
+  const { addOnPolicy } = JSON.parse(draft.configJSON) as DraftConfig;
   if (newDistribution) {
     statements.push(
       ...(addOn !== null
         ? []
         : [
             DB.prepare(
-              `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at)
-         select ?3, ?4, ?5, ?6, ?7, ?8, ?9 where ${draftReady}
+              `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at, add_on_policy)
+         select ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 where ${draftReady}
            and not exists (select 1 from distributions where id = ?10)`,
             ).bind(
               draftId,
@@ -328,6 +335,7 @@ export async function commitRelease(
               trackSearchText(manifest.track),
               now,
               distributionId,
+              addOnPolicy ?? DEFAULT_ADD_ON_POLICY,
             ),
           ]),
       DB.prepare(
@@ -337,7 +345,6 @@ export async function commitRelease(
     );
   }
   // The registration's add-on policy reaches the track with the release; an add-on's track is the main package's.
-  const { addOnPolicy } = JSON.parse(draft.configJSON) as DraftConfig;
   if (addOn === null && addOnPolicy !== undefined) {
     statements.push(
       DB.prepare(`update tracks set add_on_policy = ?3 where id = ?4 and add_on_policy <> ?3 and ${draftReady}`).bind(

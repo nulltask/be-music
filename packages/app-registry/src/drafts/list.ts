@@ -52,7 +52,7 @@ export async function listMyDrafts(
         publisherId === undefined ? undefined : eq(drafts.publisherId, publisherId),
       ),
     )
-    .orderBy(desc(drafts.updatedAt), desc(drafts.id))
+    .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(limit);
   return rows.map((row) => ({
     id: row.id,

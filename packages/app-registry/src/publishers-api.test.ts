@@ -157,12 +157,13 @@ describe('Artists', () => {
 
   test('searches by handle or name with literal wildcards, page by page', async () => {
     for (const name of ['search_1', 'search_2', 'search_3']) await registry.artistOf(name);
+    // Newest first.
     const first = await json(await registry.request('/v0/artists?q=search_&limit=2'));
-    expect((first.items as { slug: string }[]).map((item) => item.slug)).toEqual(['search_1', 'search_2']);
+    expect((first.items as { slug: string }[]).map((item) => item.slug)).toEqual(['search_3', 'search_2']);
     const second = await json(
       await registry.request(`/v0/artists?q=search_&limit=2&cursor=${first.nextCursor as string}`),
     );
-    expect((second.items as { slug: string }[]).map((item) => item.slug)).toEqual(['search_3']);
+    expect((second.items as { slug: string }[]).map((item) => item.slug)).toEqual(['search_1']);
     expect(second.nextCursor).toBeNull();
     expect((await json(await registry.request('/v0/artists?q=%25'))).items).toEqual([]);
     expect((await registry.request('/v0/artists?limit=101')).status).toBe(400);
