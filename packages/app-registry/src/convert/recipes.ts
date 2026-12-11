@@ -68,13 +68,15 @@ export const WEB_PNG_RECIPE: ConversionRecipe = {
  * transparent pixel, and an opaque image is written without alpha, as its BMP had none. `quality` is the effort of
  * the lossless encoder, not a loss: at 100 it tries every way to encode and takes 6 to 18 times as long as at 90,
  * for files at most 1.5% smaller (`web-webp-1` did so, and a draft of 192 BMPs took minutes on quarter-vCPU instances).
+ * `compressionLevel` is libwebp's method: at 4 with `quality` 75 it takes about two thirds of the time it takes at 6
+ * with 90 (`web-webp-2`), for files 1% to 2% larger.
  */
 export const WEB_WEBP_RECIPE: ConversionRecipe = {
-  recipeId: 'web-webp-2',
+  recipeId: 'web-webp-3',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'webp',
   mediaType: 'image/webp',
-  parameters: { codec: 'libwebp', lossless: true, compressionLevel: 6, quality: 90 },
+  parameters: { codec: 'libwebp', lossless: true, compressionLevel: 4, quality: 75 },
 };
 
 /**
