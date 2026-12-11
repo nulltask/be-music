@@ -5,7 +5,6 @@ import type { TeamRole } from '../db/schema.ts';
 const TEXT = {
   en: {
     context: {
-      label: 'Acting as',
       switch: 'Switch who you act as',
       kinds: { artist: 'Artist', team: 'Team' },
     },
@@ -58,7 +57,6 @@ const TEXT = {
   },
   ja: {
     context: {
-      label: '公開元',
       switch: '公開元を切り替える',
       kinds: { artist: 'Artist', team: 'Team' },
     },
