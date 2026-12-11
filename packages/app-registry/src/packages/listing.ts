@@ -18,7 +18,7 @@ export async function listMyPackages(c: AppContext, actor: Actor, publisherId?: 
        or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
          and m.account_sub = ?1))
        and (?2 is null or c.owner_publisher_id = ?2)
-     order by c.updated_at desc, c.id desc limit 200`,
+     order by c.created_at desc, c.id desc limit 200`,
   )
     .bind(actor.sub, publisherId ?? null)
     .all<PackageRow>();

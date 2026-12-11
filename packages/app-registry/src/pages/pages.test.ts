@@ -6,7 +6,7 @@ import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
 import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
-import { pageCSP } from './layout.ts';
+import { CREATE_ITEMS, pageCSP } from './layout.ts';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -239,6 +239,21 @@ describe('author pages', () => {
       expect(await (await registry.request(path, { as: 'page-script' })).text()).toMatch(script);
       expect(await (await registry.request(path)).text()).not.toMatch(script);
     }
+  });
+
+  test("offers the header's New menu, whose items open the list that holds their dialog", async () => {
+    const as = 'page-create-menu';
+    await registry.artistOf(as);
+    const page = await (await registry.request('/tracks', { as, headers: { 'accept-language': 'ja' } })).text();
+    const menu = /<nav[^>]*data-create-menu[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
+    expect(page).toContain('新規作成');
+    for (const [, path, dialog] of CREATE_ITEMS) {
+      expect(menu).toContain(`href="${path}#${dialog}"`);
+      expect(menu).toContain(`data-dialog-open="${dialog}"`);
+      expect(await (await registry.request(path, { as })).text()).toMatch(new RegExp(`<dialog[^>]*id="${dialog}"`));
+    }
+    // The author's own lists stay a click away in the same menu.
+    expect(menu).toMatch(/href="\/registrations"[^>]*data-registrations-link/);
   });
 
   test('starts BMS registration with a BMS upload in the New dialog', async () => {
@@ -511,7 +526,7 @@ describe('author pages', () => {
     expect(staleForm).toContain('data-open-on-load');
     expect(staleForm).toMatch(/name="title"[^>]*value="One submission"/);
     expect(staleForm).toContain('name="publicPackageAllowed"');
-    expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="closed" selected/);
+    expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="approval" selected/);
     // The dialog's footer holds the button that sends the form, after the one that closes it.
     expect(staleForm).toMatch(
       /<footer>[\s\S]*method="dialog"[\s\S]*form="settings-form"[^>]*name="intent"[\s\S]*<\/footer>/,
