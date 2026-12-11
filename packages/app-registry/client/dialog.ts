@@ -8,16 +8,36 @@ export function mountDialogOpeners(root: Document): void {
     const opener = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-dialog-open]') : null;
     if (opener === null) return;
     const dialog = document.getElementById(opener.dataset['dialogOpen'] ?? '');
-    if (!(dialog instanceof HTMLDialogElement) || dialog.open) return;
-    dialog.showModal();
-    dialog.querySelector<HTMLElement>('input:not([type="hidden"])')?.focus();
+    // A link to a page that holds the dialog (the header's New menu) is followed when this page does not.
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    if (opener instanceof HTMLAnchorElement) event.preventDefault();
+    opener.closest<HTMLElement>('[popover]')?.hidePopover();
+    if (dialog.open) return;
+    showDialog(dialog);
   });
+}
+
+function showDialog(dialog: HTMLDialogElement): void {
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>('[aria-invalid="true"], input:not([type="hidden"])')?.focus();
+}
+
+/**
+ * Opens the dialog the page's fragment names (`/registrations/packages#new-package-dialog`), which a New menu link
+ * followed from another page asks for, and drops the fragment so a reload does not open it again.
+ */
+export function openDialogOfFragment(root: Document, location: Location, history: History): void {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (id === '') return;
+  const dialog = root.getElementById(id);
+  if (!(dialog instanceof HTMLDialogElement)) return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (!dialog.open) showDialog(dialog);
 }
 
 /** Opens the dialogs the page marks to show at once (`data-open-on-load`): a step that waits for the author. */
 export function openDialogsOnLoad(root: ParentNode): void {
   const dialog = root.querySelector<HTMLDialogElement>('dialog[data-open-on-load]');
   if (dialog === null || dialog.open) return;
-  dialog.showModal();
-  dialog.querySelector<HTMLElement>('[aria-invalid="true"], input:not([type="hidden"])')?.focus();
+  showDialog(dialog);
 }

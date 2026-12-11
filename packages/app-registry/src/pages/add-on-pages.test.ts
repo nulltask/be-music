@@ -69,6 +69,8 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
       },
     });
   expect((await start()).status).toBe(409);
+  // A track that refuses add-ons has no add-on section, even for its publisher.
+  expect(await (await registry.request(trackPage, { as: main })).text()).not.toContain('id="add-ons"');
   expect((await policy('open', guest)).status).toBe(404);
   expect((await policy('approval')).status).toBe(303);
   expect(await (await registry.request(trackPage, { as: guest })).text()).toContain(

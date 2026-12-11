@@ -441,6 +441,7 @@ export interface TrackPageInput {
   embedURL?: string;
 }
 
+/** The track's add-on section, only on a track that accepts add-ons: pending reviews and the upload. */
 function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackPageInput['addOns']>) {
   const t = browseText(locale).addOns;
   const author = pageText(locale);
@@ -493,23 +494,16 @@ function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackP
             )}
           </ul>`
     }
+    <p class="text-muted-foreground text-sm">${t.lead} ${t.policies[input.policy]}</p>
     ${
-      input.policy === 'closed'
-        ? nothing
-        : html`
-            <p class="text-muted-foreground text-sm">${t.lead} ${t.policies[input.policy]}</p>
-            ${
-              input.publisherId === undefined
-                ? html`<a class="btn" data-variant="outline" href=${accountSignInPath(`${base}#add-ons`)}
-                    >${t.signIn}</a
-                  >`
-                : html`${uploadControls(author, { publisherId: input.publisherId, termsVersion: input.termsVersion, addOnTrackId: trackId })}
-                  ${termsNote(author, author.termsNote)}`
-            }
-          `
+      input.publisherId === undefined
+        ? html`<a class="btn" data-variant="outline" href=${accountSignInPath(`${base}#add-ons`)}>${t.signIn}</a>`
+        : html`${uploadControls(author, { publisherId: input.publisherId, termsVersion: input.termsVersion, addOnTrackId: trackId })}
+          ${termsNote(author, author.termsNote)}`
     }
   </section>`;
 }
+
 /** The iframe that embeds `src`, as the track page offers it to other sites. */
 export function embedCode(src: string, title: string): string {
   const escaped = (text: string) =>
@@ -590,7 +584,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
     </div>
     ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
     ${
-      input.addOns === undefined || (!input.addOns.manage && input.addOns.policy === 'closed')
+      input.addOns === undefined || input.addOns.policy === 'closed'
         ? nothing
         : addOnSection(locale, track.id, input.addOns)
     }
