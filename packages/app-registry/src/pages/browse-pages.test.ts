@@ -158,6 +158,7 @@ describe('public pages', () => {
         json: { artistId: member, role: 'editor' },
       })
     ).json()) as { id: string; token: string };
+    expect(await text('/users/crew-ben')).not.toContain('id="teams-heading"');
     expect(
       (
         await registry.request(`/v0/invitations/${invitation.id}/accept`, {
@@ -169,6 +170,14 @@ describe('public pages', () => {
     ).toBe(200);
     await published('crew-ann', 'Crew Track', 'public', team.id);
     expect(ownerArtist).not.toBe(member);
+    for (const path of ['/users/crew-ben', '/artists/crew-ann']) {
+      const profile = await text(path);
+      const sidebar = profile.slice(profile.indexOf('data-user-page'), profile.indexOf('</aside>'));
+      expect(sidebar).toContain('id="teams-heading"');
+      expect(sidebar).toContain('href="/teams/crew-team"');
+      expect(sidebar).toContain('Crew');
+      expect(profile).not.toContain('Crew Track');
+    }
 
     const list = await text('/artists?q=crew');
     expect(list).toContain('href="/teams/crew-team"');
