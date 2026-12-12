@@ -11,7 +11,7 @@ The publisher part of the Registry HTTP API v0 (specification sections 3.4 and 7
 - `GET` / `PATCH /v0/me/artist`: the Account's one Artist, created on first use. Its slug and display name follow the Accounts public profile; the Registry stores only the bio and links.
 - `GET /v0/me/publishers`: the Publishers the Account can publish as (its Artist and its Teams, with its role).
 - `GET /v0/artists`, `GET /v0/teams` (`?q=&cursor=&limit=`) and `GET /v0/artists/:id`, `GET /v0/teams/:id`.
-- `POST /v0/teams` and `PATCH /v0/teams/:id`: create a team, change its name or slug.
+- `POST /v0/teams` and `PATCH /v0/teams/:id`: create a team, change its name or slug. The slug is optional when a Team, Package, Course or difficulty table is created: without one, its ID is the slug, which searches do not match.
 - `GET /v0/teams/:id/members`, `PATCH` / `DELETE /v0/teams/:id/members/:accountId`: members, role changes, leaving and removal. The last owner can neither leave nor be demoted.
 - `GET` / `POST /v0/teams/:id/invitations` and `POST /v0/invitations/:id/accept`: invitations to one Account, by its Artist, that expire after 7 days.
 

@@ -49,9 +49,10 @@ export function containsPattern(text: string): string {
 export function searchConditions(kind: PublisherKind, query: SearchQuery): SQL | undefined {
   const conditions: (SQL | undefined)[] = [eq(publishers.kind, kind), eq(publishers.status, 'active')];
   if (query.q) {
+    // A Team without a slug of its own has its ID there, which a search does not match.
     const pattern = containsPattern(query.q);
     conditions.push(
-      sql`(${publishers.slug} like ${pattern} escape '\\' or ${publishers.displayName} like ${pattern} escape '\\')`,
+      sql`((${publishers.slug} <> ${publishers.id} and ${publishers.slug} like ${pattern} escape '\\') or ${publishers.displayName} like ${pattern} escape '\\')`,
     );
   }
   if (query.cursor) conditions.push(lt(publishers.id, query.cursor));

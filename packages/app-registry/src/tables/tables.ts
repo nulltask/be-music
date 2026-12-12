@@ -6,7 +6,7 @@ import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/de
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
-import { teamSlugSchema } from '../publishers/teams.ts';
+import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   MAX_TABLE_ENTRIES,
@@ -22,7 +22,8 @@ import {
 
 export const tableCreateSchema = v.strictObject({
   ownerPublisherId: v.pipe(v.string(), v.uuid()),
-  slug: teamSlugSchema,
+  /** Optional: the new table's ID stands in for it. */
+  slug: v.optional(teamSlugSchema),
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
   symbol: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(8)),
   visibility: v.optional(v.picklist(TABLE_VISIBILITIES)),
@@ -162,6 +163,7 @@ export async function createTable(
 ): Promise<TableView> {
   const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
   const id = newId(c);
+  const slug = input.slug ?? id;
   const now = c.get('deps').now();
   const metadata: TableMetadata = {
     name: input.name,
@@ -180,11 +182,11 @@ export async function createTable(
       ).bind(
         id,
         publisher.id,
-        input.slug,
+        slug,
         input.name,
         input.symbol,
         metadata.visibility,
-        tableSearchText(input.slug, input.name),
+        tableSearchText(searchableSlug(id, slug), input.name),
         now,
         now,
       ),
@@ -192,7 +194,7 @@ export async function createTable(
         `insert into difficulty_table_drafts (table_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify(metadata), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'table.create', id, { slug: input.slug }),
+      auditStatement(c, actor, publisher.id, 'table.create', id, { slug }),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -534,7 +536,7 @@ export async function publishTable(c: AppContext, actor: Actor, tableId: string,
       draft.name,
       draft.symbol,
       draft.visibility,
-      tableSearchText(row.slug, draft.name),
+      tableSearchText(searchableSlug(row.id, row.slug), draft.name),
       now,
     ),
     auditStatement(

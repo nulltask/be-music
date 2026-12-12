@@ -106,7 +106,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     if ('response' in author) return author.response;
     const form = await c.req.formData();
     const input = parse(teamCreateSchema, {
-      slug: (text(form, 'slug') ?? '').toLowerCase(),
+      slug: text(form, 'slug')?.toLowerCase(),
       displayName: text(form, 'displayName') ?? '',
     });
     const team = await createTeam(c, author.actor, input);
@@ -131,7 +131,8 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const form = await c.req.formData();
     const patch = parse(teamPatchSchema, {
-      slug: (text(form, 'slug') ?? '').toLowerCase(),
+      // Cleared, the slug goes back to the Team's ID.
+      slug: text(form, 'slug')?.toLowerCase() ?? id,
       displayName: text(form, 'displayName') ?? '',
     });
     await updateTeam(c, author.actor, id, patch);

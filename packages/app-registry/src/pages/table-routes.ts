@@ -140,7 +140,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     const input = parse(tableCreateSchema, {
       ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
-      slug: text(form, 'slug') ?? '',
+      slug: text(form, 'slug'),
       name: text(form, 'name') ?? '',
       symbol: text(form, 'symbol') ?? '',
     });

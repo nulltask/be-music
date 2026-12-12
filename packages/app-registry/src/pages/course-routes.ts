@@ -118,7 +118,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     const input = parse(courseCreateSchema, {
       ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
-      slug: text(form, 'slug') ?? '',
+      slug: text(form, 'slug'),
       name: text(form, 'name') ?? '',
       kind: text(form, 'kind') ?? '',
     });
