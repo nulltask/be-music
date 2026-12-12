@@ -8,8 +8,13 @@
  */
 export const SERVICE_ORIGINS_META_NAME = 'be-music-service-origins';
 
+/** Public avatar paths that the preview Worker can serve through its bindings. */
+export const PLAY_AVATAR_PATH = /^\/(?:profiles|players)\/[a-zA-Z0-9_]+\/avatar$/;
+
 /** The services the player links to. The Dashboard also serves Accounts. */
 export interface PlayServiceOrigins {
+  /** The preview Worker serves avatar images through its service bindings. */
+  sameOriginAvatars?: boolean;
   dashboard?: string;
   play?: string;
   scoreboard?: string;
@@ -21,13 +26,14 @@ export interface PlayServiceOrigins {
 export function serviceOriginsMetaContent(origins: PlayServiceOrigins): string {
   const entries = (['dashboard', 'play', 'scoreboard', 'registry'] as const)
     .map((name) => [name, origins[name]] as const)
-    .filter(
-      (entry): entry is readonly [keyof PlayServiceOrigins, string] => typeof entry[1] === 'string' && entry[1] !== '',
-    );
-  return JSON.stringify(Object.fromEntries(entries));
+    .filter(([, value]) => typeof value === 'string' && value !== '');
+  return JSON.stringify({
+    ...Object.fromEntries(entries),
+    ...(origins.sameOriginAvatars ? { sameOriginAvatars: true } : {}),
+  });
 }
 
-/** The origins in a `<meta>` element's `content`, or none when it is missing or not an object of strings. */
+/** Read known origins and the avatar flag from the page metadata. */
 export function parseServiceOriginsMetaContent(content: string | null | undefined): PlayServiceOrigins {
   if (!content) return {};
   let parsed: unknown;
@@ -43,5 +49,6 @@ export function parseServiceOriginsMetaContent(content: string | null | undefine
     const value = record[name];
     if (typeof value === 'string' && value !== '') result[name] = value;
   }
+  if (record.sameOriginAvatars === true) result.sameOriginAvatars = true;
   return result;
 }

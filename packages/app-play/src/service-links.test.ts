@@ -90,3 +90,22 @@ describe('registryOrigin', () => {
     expect(registryOrigin('localhost', {})).toBe('https://registry.be-music.app');
   });
 });
+
+test('routes only configured avatar images through the preview player', () => {
+  const hostname = 'play.preview.be-music.app';
+  const dashboard = 'https://preview.be-music.app';
+  const scoreboard = 'https://scoreboard.preview.be-music.app';
+  const origins = { dashboard, scoreboard, sameOriginAvatars: true };
+  const path = '/profiles/nulltask/avatar?v=g';
+  expect(scoreboardAvatarURL(dashboard + path, hostname, origins)).toBe(path);
+  expect(scoreboardAvatarURL('/players/a_b/avatar?v=123', hostname, origins)).toBe('/players/a_b/avatar?v=123');
+  expect(scoreboardAvatarURL(dashboard + path, hostname, { dashboard, scoreboard })).toBe(dashboard + path);
+  for (const other of [
+    scoreboard + path,
+    'https://cdn.example' + path,
+    dashboard + '/profiles/nulltask',
+    dashboard + path.replace('/avatar', '/avatar/extra'),
+  ]) {
+    expect(scoreboardAvatarURL(other, hostname, origins)).toBe(other);
+  }
+});

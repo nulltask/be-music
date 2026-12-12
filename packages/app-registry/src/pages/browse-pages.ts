@@ -324,6 +324,7 @@ export interface PublicPageInput {
   links?: readonly string[];
   /** A Team's members, as their Artists. */
   members?: readonly ArtistLink[];
+  teams?: readonly { slug: string; name: string }[];
   /** The Package's owner. */
   owner?: PublisherLink;
   /** The Package's latest Edition, shown beside its name. */
@@ -405,6 +406,16 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
             )}
           </ul>`
+    }
+    ${
+      input.teams?.length
+        ? html`<section class="grid gap-2 text-sm" aria-labelledby="teams-heading">
+            <h2 class="text-muted-foreground font-medium" id="teams-heading">${browse.teams}</h2>
+            <ul class="grid min-w-0 grid-cols-1 gap-1.5">
+              ${input.teams.map((team) => html`<li class="min-w-0">${publisherAnchor({ kind: 'team', ...team })}</li>`)}
+            </ul>
+          </section>`
+        : nothing
     }
     ${
       input.members === undefined || input.members.length === 0

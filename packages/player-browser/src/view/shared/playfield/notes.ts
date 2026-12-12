@@ -189,6 +189,20 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         sprite.height = cell.height;
         continue;
       }
+      if (ctx.skinBinding?.drawsInvisibleNotes) {
+        ctx.skinBinding.addInvisibleNote({
+          ...(alpha !== 1 ? { alpha } : {}),
+          kind: resolveBeMusicLaneKind(
+            invisible.channel,
+            resolveLR2LaneIndex(invisible.channel, ctx.play.chartPlayVariant),
+            ctx.play.chartPlayVariant,
+          ),
+          x: lane.x,
+          w: lane.w,
+          y,
+        });
+        continue;
+      }
       const graphic = ctx.noteLayerPool.acquireGraphics();
       graphic.label = drawLabel(ctx, 'invisible-note-fallback', invisible.channel);
       graphic.rect(lane.x + 2, y - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });

@@ -274,7 +274,7 @@ export function drainWebUISignals(
  * `autoPlay`.
  */
 export function createWebUIRuntimeFactory(
-  callbacks: WebUIRuntimeCallbacks,
+  callbacks: WebUIRuntimeCallbacks & Pick<WebUIRuntimeOptions, 'playbackEndSeconds'>,
 ): (context: CreatePlayerUIRuntimeContext) => Promise<PlayerUIRuntime> {
   return async (context) =>
     createWebUIRuntime({

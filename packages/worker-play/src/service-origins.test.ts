@@ -27,3 +27,16 @@ describe('serviceOriginsMetaHTML', () => {
     );
   });
 });
+
+test('only preview deployments opt into same-origin avatars', () => {
+  for (const mode of ['preview', 'production']) {
+    const html = serviceOriginsMetaHTML({
+      AUTH_ISSUER: 'https://accounts.example/api/auth',
+      PUBLIC_ORIGIN: 'https://play.example',
+      API_AUDIENCE: 'https://scores.example',
+      PLAY_ENVIRONMENT: mode,
+    });
+    const content = /content="([^"]*)"/.exec(html)?.[1].replaceAll('&quot;', '"');
+    expect(parseServiceOriginsMetaContent(content).sameOriginAvatars).toBe(mode === 'preview' ? true : undefined);
+  }
+});

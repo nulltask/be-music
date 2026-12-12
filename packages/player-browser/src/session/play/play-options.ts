@@ -108,6 +108,14 @@ export interface PlaySessionOptions {
    * `DEFAULT_HISPEED` (2.0).
    */
   initialHiSpeed?: number;
+  /** The fastest hi-speed the player can pick in this play; `HISPEED_MAX` (6.0) without one. */
+  hiSpeedMax?: number;
+  /**
+   * Whether the chart lasts until its last sound has rung out: the play time, the seek range and the end of the play all
+   * wait for it. Off by default, where the chart ends with its last note or sound start, as LR2 and beatoraja end it.
+   * An LRX chart keeps the end its format defines, and a PRACTICE play the end of its range.
+   */
+  playAudioTail?: boolean;
   /**
    * Fires when the player changes the hi-speed during play (`ArrowUp` / `ArrowDown`), with the new value on the same
    * scale as {@link initialHiSpeed} — before any HS-FIX rescaling — so a host can remember it and seed the next play
