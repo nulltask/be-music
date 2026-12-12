@@ -1,6 +1,6 @@
 import { accountIdentityTemplate } from './account-identity-template.ts';
 import { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
-import { languageMenuTemplate } from './popover-template.ts';
+import { serviceSwitcherTemplate, languageMenuTemplate } from './popover-template.ts';
 import type { Locale } from './locale.ts';
 import { html, nothing, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
@@ -14,9 +14,10 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
   const { account, language } = view;
   return html`<header class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur">
     <div class=${view.rowClass}>
-      <div class="flex shrink-0 items-center gap-1">
+      <div class="flex shrink-0 items-center gap-1 [&>.badge]:order-last max-sm:[&>.badge]:hidden">
         <a class="font-semibold tracking-tight whitespace-nowrap no-underline" href=${view.homeHref}>${view.title}</a>
         <span class=${view.badgeClass} data-variant="outline">Beta</span>
+        ${serviceSwitcherTemplate({ locale: input.locale, ...input.services })}
       </div>
       <nav class="ms-auto flex items-center gap-1 whitespace-nowrap sm:gap-2" aria-label=${view.navLabel}>
         ${
