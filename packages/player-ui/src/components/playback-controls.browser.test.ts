@@ -106,16 +106,20 @@ test('requests mute without discarding the volume and follows the player’s res
   ]);
 });
 
-test('shows an AUTO checkbox only when the host sets the mode, and requests its change', async () => {
-  const { controls, host } = await mount();
+test('shows the options gear only when the host gives it options, with AUTO in its menu', async () => {
+  const { controls, host, button } = await mount();
   const check = () => controls.shadowRoot!.querySelector<HTMLInputElement>('[part=auto-play] input');
-  expect(check()).toBeNull();
+  expect(button('Options')).toBeNull();
 
   const changes: boolean[] = [];
   host.addEventListener('auto-play-change', (event) => {
     changes.push((event as CustomEvent<{ autoPlay: boolean }>).detail.autoPlay);
   });
   controls.data = { ...playing, autoPlay: true };
+  await controls.updateComplete;
+  expect(check()).toBeNull();
+  expect(button('Options').nextElementSibling).toBe(button('Full screen'));
+  button('Options').click();
   await controls.updateComplete;
   expect(check()!.checked).toBe(true);
   check()!.click();
@@ -126,4 +130,47 @@ test('shows an AUTO checkbox only when the host sets the mode, and requests its 
   expect(check()!.checked).toBe(false);
   check()!.click();
   expect(changes).toEqual([false, true]);
+});
+
+test('requests each option of the menu, and closes it on Escape or a press outside', async () => {
+  const { controls, host, button } = await mount({
+    ...playing,
+    options: { keySound: true, bgm: true, invisibleNotes: false, hiSpeed: 2 },
+  });
+  const root = controls.shadowRoot!;
+  const menu = () => root.querySelector<HTMLElement>('[part=options-menu]');
+  const requests: unknown[] = [];
+  host.addEventListener('playback-option-change', (event) => requests.push((event as CustomEvent).detail));
+  button('Options').click();
+  await controls.updateComplete;
+  expect(controls.optionsOpen).toBe(true);
+  const boxes = [...menu()!.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+  expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
+  for (const box of boxes) box.click();
+  const hiSpeed = root.querySelector<HTMLInputElement>('input[aria-label="Hi-speed"]')!;
+  expect([hiSpeed.min, hiSpeed.max]).toEqual(['1', '10']);
+  hiSpeed.value = '7.5';
+  hiSpeed.dispatchEvent(new Event('input'));
+  expect(requests).toEqual([
+    { key: 'keySound', value: false },
+    { key: 'bgm', value: false },
+    { key: 'invisibleNotes', value: true },
+    { key: 'hiSpeed', value: 7.5 },
+  ]);
+
+  controls.data = {
+    ...playing,
+    options: { keySound: true, bgm: true, invisibleNotes: false, hiSpeed: 1, hiSpeedLocked: true },
+  };
+  await controls.updateComplete;
+  expect(hiSpeed.disabled).toBe(true);
+
+  menu()!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+  await controls.updateComplete;
+  expect(menu()).toBeNull();
+  button('Options').click();
+  await controls.updateComplete;
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  await controls.updateComplete;
+  expect(controls.optionsOpen).toBe(false);
 });
