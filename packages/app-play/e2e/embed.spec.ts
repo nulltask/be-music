@@ -79,7 +79,7 @@ test(
   },
 );
 
-test('?mode=play lets the viewer play: no seeking, and M is a lane rather than mute', async ({ page }) => {
+test('?mode=play lets the viewer play: the seek bar works, and M is a lane rather than mute', async ({ page }) => {
   await openEmbed(page, ['songs/fixA'], undefined, 'play');
   const play = page.getByRole('button', { name: 'Play', exact: true });
   await expect(play).toBeEnabled({ timeout: 60_000 });
@@ -92,7 +92,8 @@ test('?mode=play lets the viewer play: no seeking, and M is a lane rather than m
   // The picture is a Pause button too: ask the controls bar's.
   const controls = hud.locator('be-music-playback-controls');
   await expect(controls.getByRole('button', { name: 'Pause', exact: true })).toBeAttached({ timeout: 30_000 });
-  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeDisabled();
+  // A play that can switch to AUTO seeks in either mode (ADR 0049), here as practice.
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
   await page.keyboard.press('KeyM');
   await expect(hud.getByRole('button', { name: 'Mute', exact: true })).toBeAttached();
   await expect(hud.getByRole('button', { name: 'Unmute' })).toHaveCount(0);
@@ -117,9 +118,9 @@ test("the AUTO checkbox switches between the AUTO preview and the viewer's play 
   await expect(play).toBeEnabled({ timeout: 60_000 });
   await expect(auto).not.toBeChecked();
   await play.click();
-  // The viewer's play: no seeking, and no tap-to-pause layer over the stage.
+  // The viewer's play: it seeks like the AUTO one, and has no tap-to-pause layer over the stage.
   const hud = page.locator('be-music-preview-hud');
-  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeDisabled({ timeout: 30_000 });
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
   await expect(hud.locator('.stage-hit')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('mode')).toBeNull();
 });
