@@ -107,7 +107,6 @@ describe('Package pages', () => {
     }
     expect(page).toContain('data-package-move');
     expect(page).toContain(`data-package-release="${second.release.id}"`);
-    expect(page).toContain('data-drag-title="Page Two');
     const drop = async (releaseId: string, targetId: string) => {
       const result = await post(`/packages/${id}/entries`, 'cpage-ann', {
         op: 'move',

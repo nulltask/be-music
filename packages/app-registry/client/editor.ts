@@ -41,24 +41,6 @@ export function writeRows(kind: string, rows: string[][]) {
     .join('\n');
 }
 
-export function editorDragItem(kind: string, row: readonly string[], heading: string, selected?: string) {
-  const title = kind === 'entries' ? row[3] : kind === 'stages' ? row[2] : kind === 'courseIds' ? selected : row[0];
-  const detail =
-    kind === 'entries'
-      ? [row[0], row[4], row[1] || row[2]]
-      : kind === 'stages'
-        ? [row[0] || row[1]]
-        : kind === 'trophies'
-          ? row.slice(1).map((rate) => (rate ? rate + '%' : ''))
-          : kind === 'courseIds' && selected
-            ? [row[0]]
-            : [];
-  return {
-    title: title?.trim() || (kind === 'courseIds' && row[0]) || heading,
-    detail: detail.filter(Boolean).join(' · '),
-  };
-}
-
 const editorIcon = (svg: string) =>
   html`<span aria-hidden="true" class="inline-flex [&>svg]:size-4">${unsafeHTML(svg)}</span>`;
 
@@ -94,12 +76,6 @@ export function mountEditor(root: HTMLElement) {
     if (offset) rows.splice(index + offset, 0, row!);
     sync();
     draw();
-  };
-  const beginDrag = (event: PointerEvent, row: string[], index: number) => {
-    const elements = [...root.querySelectorAll<HTMLElement>('[data-editor-row]')];
-    const selected = elements[index]?.querySelector('[data-chosen]')?.textContent?.trim();
-    const item = editorDragItem(kind, row, title ?? labels[0]!, selected);
-    startReorder(event, event.currentTarget as HTMLElement, elements, index, item, (to) => change(index, to - index));
   };
   const draw = () => {
     fallback.hidden = !bulk;
@@ -139,7 +115,7 @@ export function mountEditor(root: HTMLElement) {
                                 data-drag-handle
                                 class="text-muted-foreground hover:bg-muted inline-flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md select-none active:cursor-grabbing"
                                 title=${ja ? 'ドラッグして並べ替え' : 'Drag to reorder'}
-                                @pointerdown=${(event: PointerEvent) => beginDrag(event, row, i)}
+                                @pointerdown=${(event: PointerEvent) => startReorder(event, event.currentTarget as HTMLElement, [...root.querySelectorAll<HTMLElement>('[data-editor-row]')], i, (to) => change(i, to - i))}
                                 >${editorIcon(GripVertical)}</span
                               >`
                         }
