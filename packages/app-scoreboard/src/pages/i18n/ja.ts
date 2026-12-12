@@ -348,6 +348,7 @@ export const ja: Messages = {
     fingerprint: '譜面 ID',
     replay: 'リプレイ',
     downloadReplay: 'リプレイをダウンロード',
+    watchReplay: 'リプレイを見る',
     share: '共有',
     shareDrawing: '共有カードを作成中です。このページのリンクに表示されます。',
     shareShown: 'このページのリンクにはこのカードが表示されます。',
