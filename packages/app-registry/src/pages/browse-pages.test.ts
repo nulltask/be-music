@@ -229,7 +229,17 @@ describe('public pages', () => {
     expect(searched).not.toContain('Browse Alpha');
     expect(await text('/tracks?q=nothing-like-it')).toContain('Nothing found.');
 
+    const profile = await text('/users/browse-ann');
+    const sidebar = profile.slice(
+      profile.indexOf('data-user-page'),
+      profile.indexOf('</aside>', profile.indexOf('data-user-page')),
+    );
+    expect(sidebar).toContain('@browse-ann');
+    expect(sidebar).toContain('library/add?type=artist');
+    expect(sidebar).not.toContain('Browse Alpha');
+    expect(profile.slice(profile.indexOf('data-publications'))).toContain('Browse Alpha');
     const artist = await text('/artists/browse-ann');
+    expect(artist).toContain('data-user-page');
     expect(artist).toContain(`library/add?type=artist&amp;id=${alpha.publisherId}`);
     expect(artist).toContain(`href="${alphaPath}"`);
     expect(artist).toContain(`release=${manifestOf(beta.release)}`);

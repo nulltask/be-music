@@ -44,6 +44,14 @@ describe('changeEntries', () => {
     { releaseId: 'a', chartIds: null },
     { releaseId: 'b', chartIds: ['x'] },
   ];
+  test('drops an entry at the target position and preserves chart selections', () => {
+    const third = { releaseId: 'c', chartIds: ['z'] };
+    const original = [...entries, third];
+    expect(changeEntries(original, 'move', 'a', 'c')).toEqual([entries[1], third, entries[0]]);
+    expect(changeEntries(original, 'move', 'c', 'a')).toEqual([third, ...entries]);
+    expect(changeEntries(original, 'move', 'b', 'b')).toEqual(original);
+    expect(changeEntries(original, 'move', 'b', 'missing')).toEqual(original);
+  });
   test('adds once, removes and moves within bounds', () => {
     expect(changeEntries(entries, 'add', 'c').map((entry) => entry.releaseId)).toEqual(['a', 'b', 'c']);
     expect(changeEntries(entries, 'add', 'a')).toEqual(entries);
@@ -97,6 +105,23 @@ describe('Package pages', () => {
       expect(added.headers.get('location')).toBe(`/packages/${id}/edit?notice=saved`);
       page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     }
+    expect(page).toContain('data-package-move');
+    expect(page).toContain(`data-package-release="${second.release.id}"`);
+    const drop = async (releaseId: string, targetId: string) => {
+      const result = await post(`/packages/${id}/entries`, 'cpage-ann', {
+        op: 'move',
+        releaseId,
+        targetId,
+        generation: generationOn(page),
+      });
+      expect(result.headers.get('location')).toContain('notice=saved');
+      page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+      expect(page.indexOf(`data-package-release="${targetId}"`)).toBeLessThan(
+        page.indexOf(`data-package-release="${releaseId}"`),
+      );
+    };
+    await drop(first.release.id, second.release.id);
+    await drop(second.release.id, first.release.id);
     const moved = await post(`/packages/${id}/entries`, 'cpage-ann', {
       op: 'up',
       releaseId: second.release.id,

@@ -54,11 +54,12 @@ async function packageForm(c: AppContext, id: string, change: () => Promise<unkn
   return seeOther(c, `/packages/${id}/edit?notice=saved`);
 }
 
-/** The draft's entries after one change from the edit page: add, remove, or move one place up or down. */
+/** The draft's entries after one change from the edit page: add, remove, or move to another entry’s position. */
 export function changeEntries(
   entries: readonly PackageEntryInput[],
   op: string,
   releaseId: string,
+  targetId?: string,
 ): PackageEntryInput[] {
   const next = entries.map((entry) => ({ releaseId: entry.releaseId, chartIds: entry.chartIds }));
   const index = next.findIndex((entry) => entry.releaseId === releaseId);
@@ -67,6 +68,11 @@ export function changeEntries(
     return next;
   }
   if (index === -1) return next;
+  if (op === 'move') {
+    const target = next.findIndex((entry) => entry.releaseId === targetId);
+    if (target >= 0) next.splice(target, 0, next.splice(index, 1)[0]!);
+    return next;
+  }
   if (op === 'remove') next.splice(index, 1);
   const swap = op === 'up' ? index - 1 : op === 'down' ? index + 1 : -1;
   if (swap >= 0 && swap < next.length) [next[index], next[swap]] = [next[swap]!, next[index]!];
@@ -216,7 +222,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     if ('response' in author) return author.response;
     const id = idParam(c);
     const form = await c.req.formData();
-    const op = parse(v.picklist(['add', 'remove', 'up', 'down']), text(form, 'op') ?? '');
+    const op = parse(v.picklist(['add', 'remove', 'up', 'down', 'move']), text(form, 'op') ?? '');
     const named =
       (op === 'add' ? (text(form, 'releaseId') ?? text(form, 'ownReleaseId')) : text(form, 'releaseId')) ?? '';
     // Without the page's script a title may arrive in place of an ID: it stands for the one Release it finds.
@@ -225,7 +231,8 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const generation = generationOf(form);
     return packageForm(c, id, async () => {
       const draft = await loadPackageDraft(c, author.actor, id);
-      const entries = changeEntries(draft.entries, op, releaseId);
+      const targetId = op === 'move' ? parse(v.pipe(v.string(), v.uuid()), text(form, 'targetId')) : undefined;
+      const entries = changeEntries(draft.entries, op, releaseId, targetId);
       await updatePackageDraft(c, author.actor, id, generation, { entries: toPatchEntries(entries) });
     });
   });

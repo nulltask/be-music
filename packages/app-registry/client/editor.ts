@@ -1,7 +1,8 @@
+import { startReorder } from './reorder.ts';
 import { html, nothing, render } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { Plus, Trash2, ArrowUp, ArrowDown, List, ClipboardPaste } from 'lucide-static';
+import { GripVertical, Plus, Trash2, ArrowUp, ArrowDown, List, ClipboardPaste } from 'lucide-static';
 import { parseStageLines, parseTrophyLines } from '../src/courses/form.ts';
 import { mountSuggest } from './suggest.ts';
 
@@ -105,8 +106,19 @@ export function mountEditor(root: HTMLElement) {
                   rows,
                   (row) => row,
                   (row, i) =>
-                    html`<div class="grid min-w-0 gap-2 rounded-md border p-3">
+                    html`<div data-editor-row class="grid min-w-0 gap-2 rounded-md border p-3">
                       <div class="flex items-center gap-1">
+                        ${
+                          rows.length < 2
+                            ? nothing
+                            : html`<span
+                                data-drag-handle
+                                class="text-muted-foreground hover:bg-muted inline-flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md select-none active:cursor-grabbing"
+                                title=${ja ? 'ドラッグして並べ替え' : 'Drag to reorder'}
+                                @pointerdown=${(event: PointerEvent) => startReorder(event, event.currentTarget as HTMLElement, [...root.querySelectorAll<HTMLElement>('[data-editor-row]')], i, (to) => change(i, to - i))}
+                                >${editorIcon(GripVertical)}</span
+                              >`
+                        }
                         <span class="text-muted-foreground mr-auto">#${i + 1}</span> ${[-1, 1, 0].map((offset, j) => {
                           const label = (ja ? ['上へ', '下へ', '削除'] : ['Move up', 'Move down', 'Remove'])[j]!;
                           return html`<button
