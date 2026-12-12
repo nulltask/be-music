@@ -15,6 +15,7 @@ const TEXT = {
     },
     artists: 'Artists',
     artistsLead: 'Artists and Teams who publish BMS here. Follow one to get their new releases in Be-Music Play.',
+    teams: 'Teams',
     members: 'Members',
     moreMembers: (n: number) => `${n} more`,
     tracks: 'Tracks',
@@ -104,6 +105,7 @@ const TEXT = {
     artists: 'Artist',
     artistsLead:
       'BMS を公開している Artist と Team の一覧です。フォローすると、新しい release が Be-Music Play に届きます。',
+    teams: '所属チーム',
     members: 'メンバー',
     moreMembers: (n: number) => `ほか ${n} 人`,
     tracks: '楽曲',
