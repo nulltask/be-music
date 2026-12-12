@@ -140,6 +140,12 @@ describe('page language', () => {
     expect(about).toContain('id="replays"');
     const help = await html('/help', ja);
     expect(help).toContain('>プレイの見方<');
+    expect(help).toMatch(/>B<[^>]*>\s*64\.48%/);
+    expect(help).toContain('plugout');
+    expect(help).toContain('プレイの表示例');
+    expect(help).toContain('LR2 ルールでプレイ');
+    expect(help).toContain('popovertarget="info-example-details"');
+    expect(help).toContain('22.22% 未満');
     expect(help).toContain('クリアに届かなかった。');
     expect(help).toContain('id="lamps"');
     expect(await html('/settings', ja)).toContain('パスキーでログイン');
@@ -155,7 +161,7 @@ describe('about and help pages', () => {
     expect(about.status).toBe(200);
     expect(about.html).toContain('How a play is scored');
     expect(about.html).toContain('What sets it apart');
-    expect(about.html).toContain('One play, three sets of rules');
+    expect(about.html).toContain('One play, three rulesets');
     expect(about.html).toContain('id="replays"');
     expect(about.html).toContain('href="#replays"');
     expect(about.html).toContain('Public Beta');
@@ -177,6 +183,17 @@ describe('about and help pages', () => {
       expect(help.html).toContain(`id="${id}"`);
     expect(help.html).toContain('EX HARD CLEAR');
     expect(help.html).toContain('whether a person played');
+    expect(help.html).toMatch(/>B<[^>]*>\s*64\.48%/);
+    expect(help.html).toContain('plugout');
+    expect(help.html).toContain('Example play');
+    expect(help.html).toContain('played with LR2 rules');
+    expect(help.html).toContain('popovertarget="info-example"');
+    expect(help.html).toContain('id="info-example-details"');
+    expect(help.html).toContain('>+23</span');
+    expect(help.html).toContain('>−5</span');
+    const lamps = help.html.split('id="lamps"')[1]!.split('id="scores"')[0]!;
+    expect(lamps).toMatch(/>ASSIST EASY<[^]*>LIGHT ASSIST EASY<[^]*>EASY CLEAR</);
+    expect(help.html).toContain('below 22.22%');
     const top = await page('/');
     expect(top.html).toContain('href="/help"');
     expect(top.html).not.toContain('What the clear lamps mean');
@@ -286,10 +303,8 @@ describe('Scoreboard pages', () => {
     expect(own.html).toContain('>not public<');
     // Both reasons: the chart is not listed, and Carol's account is anonymous (with how to change that).
     expect(own.html).toContain('Its chart is not listed yet');
-    expect(own.html).toContain('It was played as a guest');
-    expect(own.html).toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
-    );
+    expect(own.html).toContain('You played as a guest');
+    expect(own.html).toContain('Add a passkey or link Google or Discord to make your previous guest plays public.');
 
     // On a listed chart, Carol's play is left out by default and comes in with anonymous players on.
     const carolsPlay = `/scores/${await submit(carol, chart, 7, 'Carol on a listed chart', 2)}`;
@@ -398,13 +413,13 @@ describe('Scoreboard pages', () => {
     expect(playPage.html).toContain('This play is not public');
     expect(playPage.html).toContain(`href="https://play.be-music.app/?replay=${scoreId}"`);
     expect(playPage.html).toContain('Its chart is not listed yet');
-    expect(playPage.html).toContain('It was played as a guest');
+    expect(playPage.html).toContain('You played as a guest');
     expect(playPage.html).not.toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
+      'Add a passkey or link Google or Discord to make your previous guest plays public.',
     );
     expect(playPage.html).toContain('href="/help#visibility"');
     expect((await page(`/scores/${scoreId}`, erin)).html).toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
+      'Add a passkey or link Google or Discord to make your previous guest plays public.',
     );
 
     const own = await page(chartPath, erin);

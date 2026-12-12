@@ -138,10 +138,10 @@ export const PLAYER_HELP_TEMPLATE = html`
                 apply a skin theme.
               </li>
               <li>
-                Or click <strong>Open folder</strong> in Options → Library to use the native folder picker — same
-                handling as a drag-drop, so a folder containing both an LR2 / beatoraja theme and BMS charts loads both
-                in one shot. Press the button again to add another folder. <strong>Open files</strong> picks ZIP
-                archives or a replay (<code>*.bmplay.json</code>, or a course's <code>*.bmcourse.json</code>) to replay.
+                In Options → Library, choose <strong>Open folder</strong> to load a folder of BMS charts, an LR2 or
+                beatoraja theme, or both. Choose it again to add another folder. Use <strong>Open files</strong> to load
+                a ZIP archive or a replay (<code>*.bmplay.json</code> for a chart or <code>*.bmcourse.json</code> for a
+                course).
               </li>
               <li>Subsequent drops add to the library and keep the current theme.</li>
               <li>
@@ -321,7 +321,8 @@ export const PLAYER_HELP_TEMPLATE = html`
               <p class="help-about-summary">
                 ブラウザ上で動作する BMS プレイヤーです。BMS / bmson
                 が入ったフォルダをドロップするだけでそのまま再生できます。 内蔵スキンはシナスタジア
-                (Synesthesia)、プレーン (Plain)、ネイティブ (Native) の 3 種類です (Options → Skin → Built-in skin)。
+                （Synesthesia）、プレーン（Plain）、ネイティブ（Native）の 3 種類です。「オプション → スキン →
+                内蔵スキン」で選べます。
                 <strong>Lunatic Rave 2</strong> のスキン (<code>.lr2skin</code>) と <strong>beatoraja</strong> のスキン
                 (<code>.json</code> / <code>.luaskin</code>) も解釈するので、<code>LR2files</code> フォルダや beatoraja
                 の <code>skin/</code> フォルダをページにドロップすれば既存のスキンをそのまま適用できます。
@@ -352,7 +353,7 @@ export const PLAYER_HELP_TEMPLATE = html`
                 <li>一部の機能はまだ実装されていません。動作が不完全な箇所があります。</li>
                 <li>
                   <strong>ベスト記録はこのブラウザに保存されます。</strong>
-                  Scoreboard (初期状態はオフ、Options → Scoreboard)
+                  Scoreboard（初期設定はオフ。「オプション → Scoreboard」で変更できます）
                   は${PUBLIC_BETA_LABEL.ja}で、ランキングはリセットされることがあります。${PUBLIC_BETA_DELETION.ja}
                 </li>
                 <li>
@@ -373,12 +374,12 @@ export const PLAYER_HELP_TEMPLATE = html`
                 をドロップするとスキンが適用されます。
               </li>
               <li>
-                Options の Library にある
-                <strong>Open folder</strong> ボタンからネイティブのフォルダ選択ダイアログも使えます。
-                ドラッグ&ドロップと同じ処理経路を通るので、LR2 / beatoraja
-                のテーマと譜面が同居したフォルダもまとめて読み込めます。
-                ボタンを押し直せば別フォルダを追加で読み込めます。 <strong>Open files</strong> では ZIP
-                アーカイブやリプレイ (<code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>) を選べます。
+                「オプション → ライブラリ」で<strong>フォルダを開く</strong>を選ぶと、BMS 譜面と LR2 や beatoraja
+                のテーマを同じフォルダからまとめて読み込めます。別のフォルダを追加するには、もう一度押してください。<strong
+                  >Open files</strong
+                >
+                では ZIP アーカイブやリプレイ（単曲は <code>*.bmplay.json</code>、コースは
+                <code>*.bmcourse.json</code>）を選べます。
               </li>
               <li>追加でドロップした場合、既存のライブラリに追加され、テーマも維持されます。</li>
               <li>
@@ -386,8 +387,9 @@ export const PLAYER_HELP_TEMPLATE = html`
                 <code>.json</code>、ナナシグルーヴ2 の <code>.n2x</code> の譜面リスト)
                 はコースのフォルダとして並びます。 MY COURSES / MY DAN / MY NONSTOP の
                 <strong>NEW COURSE</strong>
-                を決定すると自分でコースを作れます。作ったコースの名前の変更・削除・書き出しは Options の
-                <strong>Course → My courses…</strong> から行えます。
+                を選ぶとコースを作成できます。コースの名前の変更、削除、書き出しは<strong
+                  >オプション → コース → マイコース…</strong
+                >から行えます。
               </li>
             </ul>
 
@@ -416,7 +418,7 @@ export const PLAYER_HELP_TEMPLATE = html`
                   >Shift</kbd
                 >+<kbd class="kbd">F3</kbd> で譜面の MD5 / SHA-256 をコピー、<kbd class="kbd">F10</kbd> でフォルダを
                 AUTO で通しプレイ、<kbd class="kbd">8</kbd> で譜面のフォルダを開き、<kbd class="kbd">9</kbd>
-                でテキストファイルを開きます。どのキーも Options → Keys → Screens で変えられます。
+                でテキストファイルを開きます。キーの割り当ては「オプション → キー → 画面の操作」で変更できます。
               </li>
               <li>
                 START (<kbd class="kbd">Q</kbd>)・<kbd class="kbd">Space</kbd>・<kbd class="kbd">Tab</kbd> で
@@ -436,10 +438,11 @@ export const PLAYER_HELP_TEMPLATE = html`
             <h3 class="help-section-title">譜面の検索</h3>
             <ul class="help-list">
               <li>
-                ふつうの文字列は、タイトル・サブタイトル・アーティスト・ジャンル・ファイル名にそれを含む譜面を並べます。
-                大文字と小文字は区別しません。全体で 1 つの語句として扱うので、空白・引用符・<code>OR</code>
-                などの語も打ったとおりに探し、全角と半角、ひらがなとカタカナは別の文字として扱います。最上位ではすべての譜面を、フォルダの中ではその譜面だけを探します。MODE
-                と難易度の絞り込みは検索中も効きます。
+                タイトル、サブタイトル、アーティスト、ジャンル、ファイル名に入力した文字列を含む譜面を検索します。空白や引用符、<code
+                  >OR</code
+                >
+                も入力したとおりに検索します。大文字と小文字は区別しませんが、全角と半角、ひらがなとカタカナは区別します。最上位ではすべての譜面を、フォルダ内ではそのフォルダの譜面だけを検索します。検索中も
+                MODE や難易度で絞り込めます。
               </li>
               <li>
                 <code>?</code> で始めると譜面フィルターになり、SQL の <code>WHERE</code> 句 (beatoraja

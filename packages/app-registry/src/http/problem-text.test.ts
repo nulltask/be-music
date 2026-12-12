@@ -3,7 +3,7 @@ import { problemText, problemTitle } from './problem-text.ts';
 
 describe('problemText', () => {
   test('explains a known code in each language and nothing for an unknown one', () => {
-    expect(problemText('en', 'not-found')).toBe('There is no such page, or you cannot see it.');
+    expect(problemText('en', 'not-found')).toBe('Page not found or access denied.');
     expect(problemText('ja', 'intake-paused')).toContain('受け付けていません');
     expect(problemText('ja', 'no-such-code')).toBeUndefined();
   });

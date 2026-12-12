@@ -5,7 +5,7 @@ const TEXT = {
   en: {
     tables: 'Difficulty tables',
     tablesLead:
-      'A difficulty table lists charts by level, with courses, at a URL beatoraja and Be-Music Play add. Members of a Team edit it together; each publication is kept as a revision.',
+      'A difficulty table groups charts by level and can include courses. Add the table URL to beatoraja or Be-Music Play. Team members can edit the table together. Each publication creates a new revision.',
     newTable: 'New difficulty table',
     none: 'No difficulty tables yet.',
     name: 'Name',
@@ -16,7 +16,7 @@ const TEXT = {
     courseIdsLead: 'IDs of published Courses, one per line; the header lists them in this order.',
     entries: 'Charts',
     entriesLead:
-      'One chart per line, tab-separated: level, MD5, SHA-256, title, artist, URL, add-on URL, comment, Registry release ID. Only the level and MD5 are required; URLs must be HTTPS. A chart of a Registry release links its public page, and leaves the table once the release is taken down.',
+      'One chart per line, tab-separated: level, MD5, SHA-256, title, artist, URL, add-on URL, comment, Registry release ID. Only the level and MD5 are required; URLs must be HTTPS. Charts from Registry releases link to their public pages. Taking down a release removes its charts from the table.',
     addRelease: 'Add a Registry release',
     addReleaseLead: 'Adds every chart of a published public release at one level.',
     addFiles: 'Add from chart files',
@@ -25,7 +25,7 @@ const TEXT = {
     releaseId: 'Release ID',
     level: 'Level',
     publishLead: (revision: number) =>
-      `Publishing makes these charts revision ${revision}. The table URL always serves the latest.`,
+      `Publish this table as revision ${revision}. The table URL always points to the latest revision.`,
     published: (revision: number) => `Revision ${revision} is published.`,
     issues: 'The difficulty table was not changed:',
     tableURL: 'Table URL',
@@ -58,11 +58,11 @@ const TEXT = {
     addReleaseLead: '公開済みの公開 release の譜面を、すべて 1 つのレベルに追加します。',
     addFiles: '譜面ファイルから追加',
     addFilesLead:
-      'Registry にない譜面のためのものです。譜面ファイルを選ぶと、それぞれ MD5、SHA-256、タイトル、アーティストを付けて 1 つのレベルに追加します。記録するのはハッシュと譜面 fingerprint だけで、ファイルは保存も配布もしません。',
+      'Registry にない譜面は、ファイルを選ぶと指定のレベルにまとめて追加できます。各譜面の MD5、SHA-256、タイトル、アーティストを読み取ります。記録するのはハッシュと譜面のフィンガープリント だけで、ファイルは保存も配布もしません。',
     releaseId: 'release ID',
     level: 'レベル',
     publishLead: (revision: number) =>
-      `公開すると、この譜面がリビジョン ${revision} になります。表の URL は常に最新のリビジョンを返します。`,
+      `この難易度表をリビジョン ${revision} として公開します。同じ URL で常に最新版を開けます。`,
     published: (revision: number) => `リビジョン ${revision} を公開中です。`,
     issues: '難易度表は変更されませんでした:',
     tableURL: '表の URL',

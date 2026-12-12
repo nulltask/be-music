@@ -22,7 +22,7 @@ test('the local data viewer lists localStorage keys and IndexedDB databases, and
   await expect(dialog.locator('.local-data-usage')).not.toHaveText('Reading…');
 
   const hiSpeed = dialog.locator('details', { has: page.locator('summary code', { hasText: /^be-music\.hi-speed$/ }) });
-  await expect(hiSpeed.locator('summary')).toContainText('The hi-speed the next play starts at');
+  await expect(hiSpeed.locator('summary')).toContainText('Initial hi-speed for the next play');
   await hiSpeed.locator('summary').click();
   await expect(hiSpeed.locator('pre')).toHaveText('3.25');
   await expect(dialog.locator('summary code', { hasText: /^be-music\.option-settings$/ })).toBeVisible();
@@ -78,7 +78,7 @@ test('a compressed replay is read only on request and replaces its binary descri
   await expect(record.locator('pre')).toHaveCount(0);
   await record.locator(':scope > summary').click();
   await expect(record.locator('pre')).toHaveCount(1);
-  await record.getByRole('button', { name: 'Show the replay' }).click();
+  await record.getByRole('button', { name: 'View replay JSON' }).click();
   await expect(record.locator('pre')).toHaveText('{\n  "title": "<replay>"\n}');
   await expect(record.locator('pre')).toHaveCount(1);
   await expect(record.getByRole('button')).toHaveCount(0);

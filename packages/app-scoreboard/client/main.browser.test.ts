@@ -133,7 +133,7 @@ test('explains why the visibility change was refused and leaves the current page
   respond(Response.json({ error: 'not-your-score' }, { status: 403 }));
 
   await vi.waitFor(() => expect(button.disabled).toBe(false));
-  expect(line.message).toBe('Only the player of this play can change it.');
+  expect(line.message).toBe('You can only change your own plays.');
   expect(line.hidden).toBe(false);
   expect(refresh).not.toHaveBeenCalled();
 });

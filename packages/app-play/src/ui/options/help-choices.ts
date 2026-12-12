@@ -186,7 +186,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     Battle: [
       ['OFF', 'Plays the chart as it is.'],
       ['CHART HEADER', "Under LR2 rules, follows a BMS chart's #PLAYER: 2 plays as COUPLE and 4 as two-player BATTLE."],
-      ['BATTLE (LR2)', 'Two players, each with its own judgment and gauge; a 5KEY or 7KEY chart is copied for each.'],
+      ['BATTLE (LR2)', 'Both players get a copy of the 5KEY or 7KEY chart, with separate judgments and gauges.'],
       ['COUPLE (LR2)', 'Two players, each on one side of a 10KEY or 14KEY chart as written.'],
       [
         'D-BATTLE (LR2)',
@@ -208,7 +208,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['BATTLE (????)', 'One player on both sides of a copied 7KEY chart; the play saves no record.'],
       [
         '2P PLAY (????)',
-        'Two players, each with its own judgment and gauge; a 5KEY or 7KEY chart is copied whole, mines included.',
+        'Both players get the full 5KEY or 7KEY chart, including mines, with separate judgments and gauges.',
       ],
     ],
     'Gauge 2P': GAUGES,
@@ -332,7 +332,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
           'IR RANK TOP 45%',
           'IR RANK TOP 50%',
         ],
-        'The score that share of the players down the ranking.',
+        'The score at the selected percentage from the top of the ranking.',
         'IR RANK TOP n%',
       ],
       ['SCORE RATE', 'Target score rate (%) of the maximum score.'],
@@ -469,7 +469,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
   },
   Course: {
     'NONSTOP placement': [
-      ['intended', 'Starts each stage where the previous one was placed; bmson stages can be stitched too (default).'],
+      ['intended', 'Starts each stage at the previous stage’s last bar line. Supports bmson stages (default).'],
       ['lr2', 'Places the stages exactly as LR2 does, its quirks included; BMS stages only.'],
     ],
   },

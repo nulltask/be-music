@@ -1241,7 +1241,7 @@ export class LibraryService {
         dropLog.warn(`Bemuse server ${label}: skipped ${track}: ${reason}`);
       dropLog.info(`Bemuse server ${label}: songs=${server.songs.length} skipped=${server.skipped.length}`);
       if (server.files.length === 0 && !this.chartLoads.some((load) => load.bemuseURL === indexURL)) {
-        this.setStatus(`Bemuse server ${label} has no songs Be-Music can play`);
+        this.setStatus(`Bemuse server ${label} contains no playable charts`);
         return false;
       }
       // Reuse parse keys only for songs whose index entry still describes the same files.

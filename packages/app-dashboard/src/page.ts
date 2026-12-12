@@ -46,7 +46,7 @@ const TEXT = {
     title: 'Be-Music Dashboard',
     signedIn: (name: string, handle: string) => `${name}（@${handle}）でログイン中です。`,
     anonymous: (handle: string) =>
-      `ゲストアカウント @${handle} でログイン中です。パスキー・Google・Discord で保存すると、ほかの端末でも使えます。`,
+      `ゲストアカウント @${handle} でログイン中です。パスキーを追加するか、Google または Discord と連携すると、ほかの端末でも使えます。`,
     signedOut: 'ログインしていません。',
     play: 'プレイする',
     scoreboard: 'ランキングを見る',
@@ -56,7 +56,7 @@ const TEXT = {
     title: 'Be-Music Dashboard',
     signedIn: (name: string, handle: string) => `Signed in as ${name} (@${handle}).`,
     anonymous: (handle: string) =>
-      `Signed in as a guest, @${handle}. Keep the account with a passkey, Google or Discord to use it on other devices.`,
+      `Signed in as a guest, @${handle}. Add a passkey or link Google or Discord to use this account on other devices.`,
     signedOut: 'Not signed in.',
     play: 'Play',
     scoreboard: 'Scoreboard',
@@ -112,7 +112,7 @@ function registryCard(locale: Locale, links: { registry: string; play: string },
     href: links.registry,
     title: 'Registry',
     description: ja
-      ? '譜面の登録と公開、コース、難易度表。'
+      ? '譜面、コース、難易度表を登録・公開できます。'
       : 'Register and publish charts, courses and difficulty tables.',
     open: ja ? 'Registry を開く' : 'Open the Registry',
     summary:
@@ -134,7 +134,9 @@ function scoreboardCard(locale: Locale, scoreboard: string, accountId: string | 
     id: 'scoreboard',
     href: scoreboard,
     title: 'Scoreboard',
-    description: ja ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.',
+    description: ja
+      ? 'スコアやランキング、プレイヤーの記録を確認できます。'
+      : 'Explore scores, rankings and player records.',
     open,
     summary:
       accountId === undefined
@@ -222,7 +224,7 @@ export function renderDashboard(input: {
                 ${input.locale === 'ja' ? 'ダッシュボード' : 'Dashboard'}
               </h1>
               <p class="text-muted-foreground text-sm">
-                ${input.locale === 'ja' ? 'アカウントと、それぞれの Be-Music サービスへ。' : 'Your account and Be-Music services, in one place.'}
+                ${input.locale === 'ja' ? 'アカウント情報と各サービスの利用状況を確認できます。' : 'Your account and Be-Music services, in one place.'}
               </p>
             </div>
             <section class="card mb-8" data-size="sm" aria-labelledby="account-heading">
@@ -251,7 +253,7 @@ export function renderDashboard(input: {
                   title: 'Play',
                   description:
                     input.locale === 'ja'
-                      ? 'BMS・bmson の譜面をブラウザでプレイ。'
+                      ? 'BMS・bmson の譜面をブラウザで遊べます。'
                       : 'Play BMS and bmson charts in your browser.',
                   open: t.play,
                 })}
