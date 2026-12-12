@@ -56,19 +56,27 @@ const TOOLTIP_SCRIPT = `(() => {
     return trigger ? [trigger, document.getElementById(trigger.dataset.tooltipFor)] : [null, null];
   };
   const place = (card) => {
-    if (anchored) return;
-    const trigger = document.querySelector('[data-tooltip-for="' + card.id + '"]');
+    const trigger = triggerOf(card);
     if (!trigger) return;
     const r = trigger.getBoundingClientRect();
-    const gap = 6, edge = 8;
-    let top = r.bottom + gap;
-    if (top + card.offsetHeight > innerHeight - edge && r.top - gap - card.offsetHeight >= edge) top = r.top - gap - card.offsetHeight;
-    const left = Math.max(edge, Math.min(r.right - card.offsetWidth, innerWidth - card.offsetWidth - edge));
-    card.style.position = 'fixed';
-    card.style.margin = '0';
-    card.style.top = top + 'px';
-    card.style.left = left + 'px';
+    if (!anchored) {
+      const gap = 6, edge = 8;
+      let top = r.bottom + gap;
+      if (top + card.offsetHeight > innerHeight - edge && r.top - gap - card.offsetHeight >= edge) top = r.top - gap - card.offsetHeight;
+      const left = Math.max(edge, Math.min(r.right - card.offsetWidth, innerWidth - card.offsetWidth - edge));
+      card.style.position = 'fixed';
+      card.style.margin = '0';
+      card.style.top = top + 'px';
+      card.style.left = left + 'px';
+    }
+    const box = card.getBoundingClientRect();
+    card.style.setProperty('--tip-x', (r.left + r.right) / 2 - box.left - card.clientLeft + 'px');
+    card.dataset.point = box.top >= r.bottom ? 'up' : 'down';
   };
+  let openCard;
+  const reposition = () => { if (openCard) place(openCard); };
+  window.addEventListener('resize', reposition);
+  document.addEventListener('scroll', reposition, true);
   const show = (card) => {
     if (!card || card.matches(':popover-open')) return;
     card.dataset.hovered = '';
@@ -94,8 +102,13 @@ const TOOLTIP_SCRIPT = `(() => {
   document.addEventListener('toggle', (event) => {
     const card = event.target;
     if (!(card instanceof HTMLElement) || !card.hasAttribute('data-tip-card')) return;
-    if (event.newState === 'open') place(card);
-    else delete card.dataset.hovered;
+    if (event.newState === 'open') {
+      openCard = card;
+      place(card);
+    } else {
+      if (card === openCard) openCard = undefined;
+      delete card.dataset.hovered;
+    }
   }, true);
   document.addEventListener('pointerover', (event) => {
     if (event.pointerType !== 'mouse') return;

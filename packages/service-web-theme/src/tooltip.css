@@ -1,0 +1,24 @@
+/* Basecoat draws the label on ::before. Leave room for the point between it and the header button. */
+[data-tooltip][data-side='bottom']::before {
+  margin-top: 10px;
+}
+[data-tooltip][data-side='bottom']::after {
+  content: '';
+  position: absolute;
+  z-index: 61;
+  top: calc(100% + 5px);
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  translate: -50% 0;
+  rotate: 45deg;
+  background: var(--foreground);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+[data-tooltip][data-side='bottom']:hover::after {
+  visibility: visible;
+  opacity: 1;
+}
