@@ -91,8 +91,8 @@ describe('renderServiceHeader', () => {
       account: { handle: 'x1', displayName: '<x>', anonymous: true, avatarURL: '/profiles/x1/avatar?v=g' },
       requestURL: '/account',
     });
-    expect(guest).toContain('title="&lt;x&gt; (guest)"');
-    expect(guest).toContain('>@x1</span>');
+    expect(guest).toContain('data-tooltip="@x1 (guest)"');
+    expect(guest).not.toContain('>@x1</span>');
     expect(guest).not.toContain('>&lt;x&gt;</span>');
     expect(guest).toContain('src="/profiles/x1/avatar?v=g"');
     expect(guest).not.toContain('<x>');
