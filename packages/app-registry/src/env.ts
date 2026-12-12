@@ -8,6 +8,8 @@ export interface Env {
   /** Private blobs of drafts and releases; the Delivery Worker serves the published ones. */
   ARTIFACTS?: R2Bucket;
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
+  /** `preview` keeps every response out of search engines (`X-Robots-Tag`, docs/services.md section 2.1). */
+  REGISTRY_ENVIRONMENT?: string;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
   /**

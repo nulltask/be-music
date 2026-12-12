@@ -21,8 +21,8 @@ import {
 /**
  * `node scripts/cloudflare/access-apply.ts [--apply]` puts the preview hosts behind Cloudflare Access (access.ts), and
  * opens to anyone the preview's user content host (`USER_CONTENT_DOMAIN`, when it is a subdomain of the site), the
- * paths of the preview Registry the player reads, the Scoreboard summary the Dashboard reads and the paths of the
- * Player's embed that a Registry track page frames.
+ * paths of the preview Registry that Be-Music Play, Bemuse and beatoraja read, the Scoreboard summary the Dashboard
+ * reads and the paths of the Player's embed that a Registry track page frames.
  * Without `--apply` it only prints what it would send. Running it again updates the same policy and application.
  *
  * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
@@ -92,8 +92,8 @@ await upsert(
 );
 
 // Four parts of the preview stay public, each a more specific application with the same bypass policy: the user
-// content host, the paths of the Registry the player reads from its own origin, the Scoreboard summary the Dashboard
-// reads from its own, and the Player's embed that a Registry track page frames.
+// content host, the paths of the Registry that players read, the Scoreboard summary the Dashboard reads from its own
+// origin, and the Player's embed that a Registry track page frames.
 const contentHost = previewContentAccessHost(previewSite, userContentHost(true));
 const bypassPolicyId = await upsert(
   '/policies',

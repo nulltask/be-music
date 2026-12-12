@@ -93,6 +93,8 @@ export default defineConfig(({ mode }) => {
         // Course stages over charts the Registry does not host find their chart fingerprints in the Scoreboard.
         SCOREBOARD: bindings.worker({ worker: `scoreboard${suffix}`, exportName: 'ScoreboardCharts' }),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
+        // The preview answers with `X-Robots-Tag: noindex` (src/app.ts): parts of it are open to anyone.
+        REGISTRY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         PUBLIC_ORIGIN: bindings.text(publicOrigin),
         ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),
         OIDC_CLIENT_ID: bindings.text('registry'),

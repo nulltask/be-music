@@ -67,10 +67,9 @@ flowchart LR
 flowchart LR
   M[main] --> PR[本番<br/>*.be-music.app]
   V[devel] --> PV[プレビュー<br/>*.preview.be-music.app]
-  B[ほかのブランチ] --> BV[プレビューバージョン<br/>*.be-music.workers.dev]
 ```
 
-- **ブランチごとのプレビュー URL** は OIDC クライアントに登録しません。本番とプレビューの固定 URL でログインできます。追加する場合は、クライアントと戻り先を完全一致で登録します。
+- **ほかのブランチ**はデプロイせず、プレビュー URL もありません。ログインできるのは本番とプレビューの固定 URL だけです。デプロイ先を追加する場合は、クライアントと戻り先を完全一致で登録します。
 
 - **外部サービス**は、プレビュー用の認証情報を別に持ちます。Discord と Google の OAuth アプリはプレビュー用を作り、
   `donate-preview` は Stripe のテストモードの鍵を使います。Discord のリダイレクト URI は、本番が
@@ -78,7 +77,9 @@ flowchart LR
   `https://preview.be-music.app/api/auth/callback/discord` です。Google のリダイレクト URI は、本番が
   `https://be-music.app/api/auth/callback/google`、プレビューが
   `https://preview.be-music.app/api/auth/callback/google` です。
-- **公開範囲**: プレビューのホストは検索エンジンに載らないようにし、Cloudflare Access で保護します（2.1 節）。
+- **公開範囲**: プレビューのホストは Cloudflare Access で保護します（2.1 節）。検索エンジンも Access の内側には入れません。
+  一部を公開したままにする Player と Registry は、配信ホストを含むプレビューのすべての応答に `X-Robots-Tag: noindex`
+  を付けます。
 - **証明書**: `play.preview.be-music.app` のように `be-music.app` の 2 階層下のホストは、ゾーンのユニバーサル証明書
   （`*.be-music.app`）の対象外です。Worker のカスタムドメインはホスト名ごとに証明書を発行するので、最初のプレビューの
   ホストで確認します。
@@ -103,8 +104,8 @@ flowchart LR
   公開ネットワークではなく Dashboard Worker への `ACCOUNTS` Service Binding で届きます（`@be-music/service-auth-client`）。
   binding のない Worker は `fetch` を使うので、Access に止められます。別リポジトリの Donate も、プレビューのホストを
   Access の下に入れる前に同じ binding が要ります。
-- **ほかの入り口はありません**: `play-preview`、`scoreboard-preview`、`dashboard-preview` は `workers.dev` と
-  バージョンのプレビュー URL を切っており、カスタムドメインでだけ応答します。
+- **ほかの入り口はありません**: `play-preview`、`scoreboard-preview`、`dashboard-preview`、`registry-preview` は
+  `workers.dev` とバージョンのプレビュー URL を切っており、カスタムドメインでだけ応答します。
 - **Web アプリのマニフェスト**は資格情報つき（`crossorigin="use-credentials"`）で取得するので、Access の下でも
   プレイヤーをインストールできます。
 - **公開のままにするホストが 1 つ**: プレビューの配信ホスト（`usercontent.preview.be-music.app`）には、Bypass の
@@ -112,11 +113,12 @@ flowchart LR
   ブラウザー以外のプレイヤーは公開されたファイルを匿名で読み、Access にサインインできないためです。このホストが
   配信するのは、公開済みの release のファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
   `USER_CONTENT_DOMAIN` がサイトのサブドメインのとき、`access-apply.ts` がこれを作ります。
-- **Registry の 2 つのパスも公開のまま**: `registry.preview.be-music.app/v0/*` と `/preview/*` には、同じ Bypass の
-  ポリシーを持つ Access アプリケーションを置きます。プレイヤーは Registry の API と下書きのプレビューリンクを自分の
-  オリジンから読みますが、クロスオリジンの `fetch` は Access のセッションを運ばないためです。Registry のページと
-  Accounts へのサインインは Access の下に残ります。API は本番と同じようにリクエストごとに認可し、プレビューリンクは
-  期限つきの署名トークンです。
+- **Registry の 4 つのパスも公開のまま**: `registry.preview.be-music.app/v0/*`、`/preview/*`、`/bemuse/*`、`/tables/*`
+  には、同じ Bypass のポリシーを持つ Access アプリケーションを置きます。プレイヤーは Registry の API と下書きの
+  プレビューリンクを、Bemuse は Bemuse カタログを、それぞれ自分のオリジンから読みますが、クロスオリジンの `fetch` は
+  Access のセッションを運びません。beatoraja はブラウザーの外で難易度表を読むので、Access にサインインできません。
+  Registry のほかのページと Accounts へのサインインは Access の下に残ります。API と、同じ `/tables/` の下にある難易度表の
+  作者ページは、本番と同じようにリクエストごとに認可します。プレビューリンクは期限つきの署名トークンです。
 - **Scoreboard の要約も公開のまま**: `scoreboard.preview.be-music.app/api/v0/me/summary` には、同じ Bypass の
   ポリシーを持つ Access アプリケーションを置きます。ダッシュボードのページが自分のオリジンからこれを読むためです。
   要約は Scoreboard のセッションにだけ応答し、Scoreboard のページと Accounts へのサインインは Access の下に残ります。
