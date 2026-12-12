@@ -34,7 +34,7 @@ describe('renderServiceHeader', () => {
     expect(html).not.toContain('data-service-header="fullscreen"');
     expect(html).toContain('class="ms-auto flex items-center gap-1 whitespace-nowrap sm:gap-2"');
     const account = html.indexOf('aria-label="@alice のアカウント"');
-    const play = html.indexOf('href="https://play.be-music.app/"');
+    const play = html.lastIndexOf('href="https://play.be-music.app/"');
     const language = html.indexOf('popovertarget="language-menu"');
     expect(account).toBeGreaterThan(-1);
     expect(account).toBeLessThan(play);
@@ -118,7 +118,9 @@ describe('renderServiceHeader', () => {
     expect(html).toContain('class="lucide lucide-settings"');
     expect(html).not.toContain('<span class="hidden md:inline">設定</span>');
     expect(html).not.toContain('title="デバッグメニュー"');
-    expect(html).not.toContain('href="https://play.be-music.app/"');
+    expect(html.slice(html.indexOf('data-service-header="account"'))).not.toContain(
+      'href="https://play.be-music.app/"',
+    );
     expect(html).not.toContain('aria-label="プレイ"');
     const account = html.indexOf('data-service-header="account"');
     const settings = html.indexOf('data-service-header="settings"');

@@ -161,8 +161,8 @@ export function renderDashboard(input: {
     ? html` ·
         <a class=${SERVICE_FOOTER_LINK_CLASS} href=${links.donate}>${input.locale === 'ja' ? '寄付' : 'Donate'}</a>`
     : nothing;
-  const footer = serviceFooterTemplate({
-    current: 'dashboard',
+  const services = {
+    current: 'dashboard' as const,
     hostname: input.hostname,
     // The Worker's own origin and its configured siblings: a workers.dev deployment shares no parent domain.
     origins: configuredServiceOrigins({
@@ -171,6 +171,9 @@ export function renderDashboard(input: {
       scoreboard: links.scoreboard,
       registry,
     }),
+  };
+  const footer = serviceFooterTemplate({
+    ...services,
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
     siteHTML: renderHTML(html`Be-Music${donate}`),
     buildInfo: input.buildInfo,
@@ -204,6 +207,7 @@ export function renderDashboard(input: {
         <body class="bg-background text-foreground min-h-svh antialiased">
           ${serviceSkipLinkTemplate(input.locale)}
           ${serviceHeaderTemplate({
+            services,
             locale: input.locale,
             title: 'Be-Music Dashboard',
             homeHref: '/',

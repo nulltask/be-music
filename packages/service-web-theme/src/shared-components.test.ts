@@ -4,7 +4,12 @@ import { html as serverHTML, renderHTML, popoverTemplate as serverPopoverTemplat
 import { authButtonTemplate, authPanelTemplate } from './auth-template.ts';
 import { accountIdentityTemplate, avatarTemplate } from './account-identity-template.ts';
 import { resolveAccountIdentity } from './account-model.ts';
-import { languageLinksTemplate, languageMenuTemplate, popoverTemplate } from './popover-template.ts';
+import {
+  serviceSwitcherTemplate,
+  languageLinksTemplate,
+  languageMenuTemplate,
+  popoverTemplate,
+} from './popover-template.ts';
 
 const compact = (value: unknown) => renderHTML(value).replace(/\s+/g, ' ').replace(/\s+>/g, '>');
 const account = { handle: 'alice', displayName: 'Alice', anonymous: false, avatarURL: '/avatar' };
@@ -152,4 +157,25 @@ test('server popovers accept server-only fragments through their rendering adapt
   expect(output).toContain('<p>&lt;script&gt;</p>');
   expect(output).not.toContain('<script>');
   expect(output).not.toContain('<!--lit-');
+});
+
+test('service switcher uses configured destinations and preview siblings with localized descriptions', () => {
+  const menu = compact(
+    serviceSwitcherTemplate({
+      locale: 'ja',
+      hostname: 'registry.preview.be-music.app',
+      current: 'registry',
+      origins: { play: 'https://player.example/' },
+    }),
+  );
+  expect(menu).toContain('popovertarget="service-switcher"');
+  expect(menu).toContain('▶︎');
+  expect(menu).toContain('href="https://player.example/"');
+  expect(menu).toContain('href="https://registry.preview.be-music.app/" aria-current="true"');
+  expect(menu).toContain('href="https://preview.be-music.app/"');
+  expect(menu).toContain('href="https://scoreboard.preview.be-music.app/"');
+  expect(menu).toContain('ブラウザで譜面をプレイ');
+  const english = compact(serviceSwitcherTemplate({ locale: 'en' }));
+  expect(english).toContain('Switch services');
+  expect(english).toContain('Browse rankings and watch replays');
 });
