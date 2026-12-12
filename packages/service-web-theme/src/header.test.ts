@@ -73,12 +73,12 @@ describe('renderServiceHeader', () => {
       locale: 'en',
       title: 'Be-Music Accounts',
       homeHref: '/account',
-      accountHref: '/login',
-      requestURL: '/login',
+      accountHref: '/sign-in',
+      requestURL: '/sign-in',
     });
     expect(signedOut).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');
     expect(signedOut).toContain(
-      'class="btn" data-size="sm" data-variant="ghost" data-service-header="account" href="/login">Sign in</a>',
+      'class="btn" data-size="sm" data-variant="ghost" data-service-header="account" href="/sign-in">Sign in</a>',
     );
     expect(signedOut).not.toMatch(/<(?:a|button)[^>]*data-variant="outline"/);
     expect(signedOut).not.toContain('class="account-chip"');

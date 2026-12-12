@@ -200,7 +200,7 @@ describe('a guest who signs in to another account', () => {
 
   test('gets the sign-in page with the provider asked for, and can still go on as the guest', async () => {
     const login = new URL(await browser.visit(CHOOSE), ACCOUNTS);
-    expect(login.pathname).toBe('/login');
+    expect(login.pathname).toBe('/sign-in');
     expect(login.searchParams.get('sign_in_method')).toBe('google');
     const page = await (await browser.atAccounts(login.pathname + login.search)).text();
     expect(page).toContain('data-auth-action="google"');

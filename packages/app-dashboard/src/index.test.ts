@@ -75,7 +75,7 @@ describe('Dashboard host', () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('data-state="signed-out"');
-    expect(html).toContain('href="/login"');
+    expect(html).toContain('href="/sign-in"');
     expect(response.headers.get('content-security-policy')).toContain("img-src 'self'");
     // Nobody is signed in, so there is no summary to read.
     expect(html).not.toContain('data-registry-summary');

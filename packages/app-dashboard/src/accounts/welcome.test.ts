@@ -91,10 +91,20 @@ describe('Welcome after sign-up', () => {
   test('sends a signed-out visitor of the welcome to sign in, and keeps the welcome on this host', async () => {
     const signedOut = await call('/welcome');
     expect(signedOut.status).toBe(302);
-    expect(signedOut.headers.get('location')).toBe('/login');
+    expect(signedOut.headers.get('location')).toBe('/sign-in');
     const { cookie } = await startGuest();
     const page = await (await call('/welcome?next=https%3A%2F%2Fevil.example', { cookie })).text();
     expect(page).toContain('data-welcome-next="/account"');
+  });
+
+  test('redirects the former sign-in address, keeping the signed request as it came', async () => {
+    const query =
+      '?client_id=play&redirect_uri=https%3A%2F%2Fplay.example%2Fcallback&scope=openid+profile&sig=a%2Bb%3D';
+    const former = await call(`/login${query}`);
+    expect(former.status).toBe(301);
+    expect(former.headers.get('location')).toBe(`/sign-in${query}`);
+    expect((await call('/login')).headers.get('location')).toBe('/sign-in');
+    expect((await call('/sign-in')).status).toBe(200);
   });
 
   test('checks a handle as it is typed', async () => {
