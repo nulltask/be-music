@@ -7,15 +7,12 @@ export const OPTIONS_HELP_JA = html`
     <h3 class="help-section-title">Options</h3>
     <ul class="help-list">
       <li>
-        右上の <strong>Settings</strong> ボタン (歯車) で Options が開きます。タブごとに Play、View、Keys、Skin、
-        Audio、Library、Scoreboard、Advanced の設定がまとまっています。Play options と View
-        は項目が多いのでページに分かれています。各項目の横の <strong>?</strong> にカーソルを合わせると説明が出ます。
+        右上の歯車を押すと<strong>オプション</strong>が開きます。プレイや表示、キー、スキン、音声、ライブラリ、Scoreboard、カメラ、キャプチャ、詳細の各タブから設定を選びます。項目の横の
+        <strong>?</strong> で説明を確認できます。
       </li>
       <li>
-        設定はすべてこのブラウザに記憶され、次に開いたときに元に戻ります。<strong
-          >Advanced → Reset settings and reload</strong
-        >
-        ですべて既定値に戻せます (ベスト記録は残ります)。
+        設定はこのブラウザに保存され、次回も引き継がれます。<strong>詳細 → 設定をリセットして再読み込み</strong
+        >で、自己ベストを残したまま設定を初期化できます。
       </li>
       <li>
         プレイの内容を決める設定 (レーンのオプション、ゲージ、譜面の変更、判定)
@@ -32,18 +29,21 @@ export const OPTIONS_HELP_JA = html`
       <dl class="help-menu-items">
         <dt>Judgment windows</dt>
         <dd>
-          すべてのプレイが従うルール。LR2、beatoraja、????、plugout。判定の幅、ゲージ、選べるオプション、選曲画面に出すベスト記録が変わります。
+          LR2、beatoraja、????、plugout
+          から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
         </dd>
         <dt>Record kept</dt>
         <dd>
-          選んだオプションでプレイしたときに残る記録です。スコア・ランプ・プレイ回数のすべて、アシストのオプションが
-          オンならランプとプレイ回数のみ、または何も残りません。原因のオプションと Scoreboard のボードも示します。
-          譜面を実際に変えたときだけアシストになるオプションは、条件付きの文で示します。
+          現在の設定で保存される記録と、Scoreboard
+          でのランキング区分を確認できます。保存対象はスコア・クリアランプ・プレイ回数のすべて、ランプと回数のみ、または記録なしのいずれかです。譜面が変わった場合だけアシスト扱いになるオプションには、その条件も表示します。
         </dd>
         <dt>Auto play</dt>
         <dd>譜面を自動で演奏します。AUTO のプレイは記録に残りません。</dd>
         <dt>Gauge</dt>
-        <dd>プレイに使うゲージ。選べる種類は Play options → Judgment windows のルールで変わります。</dd>
+        <dd>
+          プレイに使うゲージを選びます。ルール名が付いたゲージは、そのルールに従います。それ以外は「プレイオプション →
+          判定ルール」の設定に従います。
+        </dd>
         <dt>Judge algorithm</dt>
         <dd>beatoraja のルールで、近くに複数のノーツがあるときにどれを判定するか。Combo (既定)、Duration、Lowest。</dd>
         <dt>Random 1P</dt>
@@ -236,7 +236,10 @@ export const OPTIONS_HELP_JA = html`
           にも送りません。
         </dd>
         <dt>GAUGE TYPE</dt>
-        <dd><em class="help-menu-when">PRACTICE がオンのときに表示。</em> 練習で使うゲージ (そのルールのゲージ)。</dd>
+        <dd>
+          <em class="help-menu-when">PRACTICE がオンのときに表示。</em>
+          練習用のゲージを選びます。判定ルールとは異なるルールのゲージも使えます。
+        </dd>
         <dt>GAUGE CATEGORY</dt>
         <dd>
           <em class="help-menu-when">PRACTICE がオンで、beatoraja のルールのときに表示。</em>
@@ -277,13 +280,16 @@ export const OPTIONS_HELP_JA = html`
       <p class="help-menu-note">Play options の中。</p>
       <dl class="help-menu-items">
         <dt>Tempo</dt>
-        <dd>オンならリプレイは録画時のテンポで、オフなら自分のテンポで再生します。</dd>
+        <dd>オンにすると、リプレイを記録したときのテンポで再生します。オフにすると現在の設定を使います。</dd>
         <dt>Hi-speed</dt>
-        <dd>オンならリプレイは録画時のハイスピードで、オフなら自分のハイスピードで流れます。</dd>
+        <dd>オンにすると、リプレイを記録したときのハイスピードで再生します。オフにすると現在の設定を使います。</dd>
         <dt>SUDDEN+ / HIDDEN+</dt>
-        <dd>オンならリプレイは録画時の SUDDEN+ / HIDDEN+ の動きを見せ、オフなら自分のカバーで見せます。</dd>
+        <dd>
+          オンにすると、リプレイに記録された SUDDEN+ / HIDDEN+
+          の動きを再現します。オフにすると現在のレーンカバー設定を使います。
+        </dd>
         <dt>LIFT</dt>
-        <dd>オンならリプレイは録画時の LIFT で判定ラインを上げ、オフなら自分の LIFT で上げます。</dd>
+        <dd>オンにすると、リプレイを記録したときの LIFT で判定ラインを上げます。オフにすると現在の設定を使います。</dd>
         <dt>Target (beatoraja)</dt>
         <dd>
           ペースメーカーが目指すスコアです。A- から MAX- までのランク境界、MAX、NEXT RANK
@@ -306,7 +312,7 @@ export const OPTIONS_HELP_JA = html`
           つ目のプレイフィールド、ペースメーカー、押下を自分のレーンに重ねるペースメーカーから選びます。
         </dd>
         <dt>Ghost status</dt>
-        <dd>カーソルの譜面で選んだゴーストを見せられるか、見せられないときはその理由 (読み取り専用)。</dd>
+        <dd>選択中の譜面でゴーストを表示できるかどうかと、表示できない場合の理由を確認できます（読み取り専用）。</dd>
         <dt>Ghost replay file…</dt>
         <dd>REPLAY FILE のゴーストが再生するリプレイファイルを選びます。</dd>
       </dl>
@@ -317,9 +323,9 @@ export const OPTIONS_HELP_JA = html`
       <dl class="help-menu-items">
         <dt>HS-FIX</dt>
         <dd>
-          <em class="help-menu-when">CLASSIC / Normal / FLOATING HI-SPEED がオンの間は無効。</em> BPM
-          に合わせてスクロール速度を一定に保ちます。MAXBPM、MINBPM、AVERAGE、STARTBPM、CONSTANT
-          (LR2。どのルールでも選べます)。
+          <em class="help-menu-when">CLASSIC / Normal / FLOATING HI-SPEED がオンの間は無効。</em>
+          ハイスピードの基準にする BPM を MAXBPM、MINBPM、AVERAGE、STARTBPM から選びます。LR2 の CONSTANT は BPM
+          が変わってもスクロール速度を一定に保ちます。どのルールでも選べます。
         </dd>
         <dt>WINDOW HOLD (beatoraja)</dt>
         <dd>
@@ -454,8 +460,9 @@ export const OPTIONS_HELP_JA = html`
     <section class="help-menu-folder">
       <h4 class="help-menu-folder-title">Key config</h4>
       <p class="help-menu-note">
-        Keys タブ。行のキーをクリックしてから、割り当てたいキーを押します。Esc
-        で取り消し。そのページのほかのレーンが使っているキーなら、そのレーンには元のキーが入れ替わりで入り、同じ画面のほかの操作が使っているキーは使えません。Esc、Pause、F5、Backspace、上下の矢印はプレイ用です。プレイの開始時に読むので、プレイ中は変えられません。
+        「キー」タブで変更したいキーをクリックし、新しいキーを押します。Esc
+        でキャンセルできます。同じページの別のレーンに割り当てたキーを選ぶと、2
+        つのレーンのキーが入れ替わります。同じ画面の複数の操作に同じキーは割り当てられません。Esc、Pause、F5、Backspace、上下の矢印キーはプレイ用です。プレイ中は割り当てを変更できません。
       </p>
       <dl class="help-menu-items">
         ${laneKeyHelp('ja')}
@@ -511,7 +518,7 @@ export const OPTIONS_HELP_JA = html`
         <dd>自分で作ったコースの名前の変更、削除、書き出し。</dd>
         <dt>NONSTOP placement</dt>
         <dd>NONSTOP のコースを意図どおりにつなぐか、LR2 の挙動 (不具合も含む) のとおりにつなぐか。</dd>
-        <dt>難易度表</dt>
+        <dt data-for="Difficulty tables">難易度表</dt>
         <dd>
           コースを並べる難易度表の一覧。プレイヤーを開くたびに取り込み直します。表のページかヘッダー JSON の URL
           で追加し、削除するとその表のコースが選曲画面から消えます。外した有名な表は「既定の表を追加」で戻せます。
@@ -604,7 +611,7 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Output latency (now)</dt>
         <dd>
-          いまの出力先の出力遅延です。このダイアログを開いている間だけ測ります。スピーカーやヘッドホンを切り替えると値も変わります。表示のためだけの値で、プレイは開始時に自分で測った値をプレイ中ずっと使います。
+          現在の出力先での音の遅れを示します。この画面を開いている間は、スピーカーやヘッドホンを切り替えると表示が変わります。プレイ中は開始時に測定した値を使い続けます。
         </dd>
         <dt>Output latency (last play)</dt>
         <dd>
@@ -620,7 +627,7 @@ export const OPTIONS_HELP_JA = html`
         <dt>Engine</dt>
         <dd>
           (Compressor)
-          コンプレッサーの方式。遅延のない低遅延方式か、先読みのぶん音が遅れるブラウザ標準の方式か。プレイ中にも反映されます。
+          コンプレッサーの方式を選びます。低遅延方式では音が遅れず、ブラウザ標準の方式では先読みの分だけ遅れます。変更はプレイ中も反映されます。
         </dd>
         <dt>Key</dt>
         <dd>(段ごとのオン / オフ) 分割コンプレッサーのキー音の段を使うか。プレイ中にも反映されます。</dd>
@@ -701,7 +708,7 @@ export const OPTIONS_HELP_JA = html`
         <dd>
           プレイヤーがこのブラウザに保存しているもの (localStorage のキー、自作コース・リプレイスロット・解析済み譜面の
           IndexedDB データベース、使っている容量)
-          を表示します。読むだけなので、データは消すための各操作から消してください。
+          を表示します。この画面は閲覧専用です。データを削除するには、各項目の削除機能を使ってください。
         </dd>
         <dt>Slot 1 auto-save</dt>
         <dd>
@@ -744,9 +751,9 @@ export const OPTIONS_HELP_JA = html`
     <section class="help-menu-folder">
       <h4 class="help-menu-folder-title">Capture</h4>
       <dl class="help-menu-items">
-        <dt>毎回プレイを録画</dt>
+        <dt data-for="Record every play">毎回プレイを録画</dt>
         <dd>プレイからリザルトまで録画し、動画を自動でダウンロードします。BGA に表示したカメラ映像も入ります。</dd>
-        <dt>録画のリザルト表示時間（秒）</dt>
+        <dt data-for="Recorded result duration (s)">録画のリザルト表示時間（秒）</dt>
         <dd>
           リザルトの演出が終わってから録画を続ける時間です。既定は 3 秒です。0
           秒にすると、演出が終わった時点で録画を終了します。
@@ -774,12 +781,8 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Account</dt>
         <dd>
-          タブの先頭にあります。ログインしていないときはログインフォームで、パスキー・Google・Discord
-          のどれかでログインするか、新しいアカウントを登録します。ゲストアカウントでは<strong
-            >このアカウントを保存</strong
-          >
-          を表示し、パスキー・Google・Discord
-          で保存すると、ほかの端末からログインでき、ランキングにも載ります。ログイン中はアカウントとそのページへのリンク、<strong>ログアウト</strong>を表示します。
+          タブの上部でパスキー、Google、Discord
+          のいずれかを使ってログインするか、新しいアカウントを作成します。ゲストの場合は、<strong>ログイン方法を追加</strong>すると、ほかの端末でもログインでき、ランキングにも参加できます。ログイン中はアカウントページへのリンクと<strong>ログアウト</strong>ボタンが表示されます。
         </dd>
       </dl>
     </section>
@@ -814,11 +817,9 @@ export const OPTIONS_HELP_JA = html`
     <h3 class="help-section-title">オプションと録画</h3>
     <ul class="help-list">
       <li>
-        <strong>Play options</strong> には、レーンのオプション (RANDOM、S-RANDOM、SCATTER
-        など)、ゲージ、バトル、譜面の変更、HS-FIX、レーンカバーがあります。<strong
-          >Play options → Judgment windows</strong
-        >
-        で選んだ LR2 や beatoraja の仕様に従います。リプレイにはプレイしたときのオプションが記録されます。
+        <strong>プレイオプション</strong>では、レーンオプション（RANDOM、S-RANDOM、SCATTER
+        など）、ゲージ、バトル、譜面の変更、HS-FIX、レーンカバーを設定できます。LR2 や beatoraja
+        の名前が付いた項目は、判定ルールにかかわらず、その仕様に従います。リプレイにはプレイ時の設定が記録されます。
       </li>
       <li>
         <strong>毎回プレイを録画</strong> をオンにすると、リザルトのあとに動画を自動でダウンロードします。 Native

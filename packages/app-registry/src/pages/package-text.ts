@@ -5,10 +5,10 @@ const TEXT = {
   en: {
     packages: 'Packages',
     packagesLead:
-      'Collect published releases, yours or ones their distributors allow, into a list players can follow. Each publication is a fixed edition.',
+      'Create a Package that players can follow. Include your own releases or those you have permission to distribute. Each time you publish, you create an Edition that cannot be edited.',
     newPackage: 'New Package',
     slug: 'Slug (in its URL)',
-    slugHint: 'Optional: 3 to 40 lowercase letters, digits and single hyphens. Left empty, the ID is used.',
+    slugHint: 'Use 3–40 lowercase letters, digits or hyphens. Avoid consecutive hyphens. Leave blank to use the ID.',
     title: 'Title',
     description: 'Description',
     owner: 'Owner',
@@ -24,11 +24,11 @@ const TEXT = {
     save: 'Save',
     entries: 'Entries',
     entriesLead:
-      'What the Package holds, in order. A BMS you upload here joins the end when its release is published. An entry keeps the release it names: a newer release of the same track does not replace it.',
+      'Releases appear in the order shown. When you publish a BMS uploaded here, it goes to the end of the list. New releases of the same track never replace existing entries automatically.',
     noEntries: 'No entries yet. Upload a BMS above to add the first.',
     preview: 'Preview',
     previewLead:
-      'Plays the entries as they are now in Be-Music Play, before you publish. Each time the page opens, it makes a link that works for an hour; anyone who has the link can open it.',
+      'Preview the current entries in Be-Music Play before publishing. Each time you open this page, you get a new link that anyone can use for one hour.',
     previewTitle: (title: string) => `${title} — Be-Music Play preview of the draft`,
     position: '#',
     release: 'Release',
@@ -47,11 +47,12 @@ const TEXT = {
     unavailable: 'Unavailable',
     uploads: 'Upload BMS',
     uploadsLead:
-      'Upload one BMS at a time: each upload starts a registration under this Package’s publisher. The Registry reads its charts and prepares it; once you publish it, its release joins the end of the entries, unless it is private, or unlisted while the Package is public. If the work is someone else’s, say on the registration which rights you were given.',
+      'Upload one BMS at a time. The Registry registers each BMS under this Package’s publisher, scans the charts and prepares them for distribution. When you publish a release, it goes to the end of the list. Private releases are excluded, as are unlisted releases in public Packages. For someone else’s work, specify which rights they granted you on the registration page.',
     uploadsInProgress: 'Registrations in progress',
     untitled: 'Untitled',
     publish: 'Publish',
-    publishLead: (revision: number) => `Publishing makes these entries edition ${revision}. Editions never change.`,
+    publishLead: (revision: number) =>
+      `Publish these entries as Edition ${revision}. You cannot edit this Edition after publication.`,
     published: (revision: number) => `Edition ${revision} is published.`,
     publishedNever: 'Not published yet.',
     takeDown: 'Take down',
@@ -87,17 +88,17 @@ const TEXT = {
     revokePublic: 'Stop letting public Packages list it',
   },
   ja: {
-    packages: 'Package',
+    packages: 'パッケージ',
     packagesLead:
-      '公開済みの release を集めて、プレイヤーがフォローできる一覧を作ります。載せられるのは自分の release と、配布者が許可した release です。公開するたびに固定の Edition になります。',
-    newPackage: '新しい Package',
+      '公開済みの release を集めて、プレイヤーがフォローできる一覧を作ります。載せられるのは自分の release と、配布者が許可した release です。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
+    newPackage: '新しいパッケージ',
     slug: 'スラッグ（URL に使います）',
     slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',
     title: 'タイトル',
     description: '説明',
     owner: '所有者',
     create: '作成',
-    none: 'Package はまだありません。',
+    none: 'パッケージはまだありません。',
     visibility: '公開範囲',
     visibilities: { public: '公開', unlisted: '限定公開（リンクを知っている人のみ）' } as Record<
       'public' | 'unlisted',
@@ -111,7 +112,7 @@ const TEXT = {
     save: '保存',
     entries: 'エントリー',
     entriesLead:
-      'この Package に収録する release を順番に並べます。ここでアップロードした BMS は、release を公開すると最後に加わります。エントリーは指定した release のままで、同じ曲の新しい release が出ても差し替わりません。',
+      'このパッケージに収録する release を順番に並べます。ここでアップロードした BMS は、release を公開すると最後に加わります。同じ楽曲の新しい release が出ても、収録済みの release は自動では切り替わりません。',
     noEntries: 'エントリーはまだありません。上で BMS をアップロードして追加してください。',
     preview: 'プレビュー',
     previewLead:
@@ -134,19 +135,19 @@ const TEXT = {
     unavailable: '利用不可',
     uploads: 'BMS をアップロード',
     uploadsLead:
-      'BMS を 1 作品ずつアップロードします。アップロードするたびに、この Package の公開元で登録が始まります。Registry が譜面を読み取って配信準備を行い、公開すると release がエントリーの最後に加わります。ただし非公開の release と、Package が公開のときの限定公開の release は加わりません。ほかの人の作品のときは、登録のページで許諾を受けた権利を選んでください。',
+      'BMS を 1 作品ずつアップロードします。アップロードするたびに、このパッケージの公開元で登録が始まります。Registry が譜面を読み取って配信準備を行い、公開すると release がエントリーの最後に加わります。非公開の release は追加されません。公開パッケージには限定公開の release も追加されません。ほかの人の作品を登録する場合は、登録ページで許諾を受けた権利を選んでください。',
     uploadsInProgress: '進行中の登録',
     untitled: '無題',
     publish: '公開',
     publishLead: (revision: number) =>
-      `公開すると、このエントリーが Edition ${revision} になります。Edition は変わりません。`,
+      `現在の一覧を Edition ${revision} として公開します。公開後はこの Edition を変更できません。`,
     published: (revision: number) => `Edition ${revision} を公開中です。`,
     publishedNever: 'まだ公開していません。',
     takeDown: '取り下げ',
     takeDownDialog: {
       open: '取り下げる…',
       warning: {
-        package: '取り下げると、この Package の公開をやめます。収録している release の公開はそのままです。',
+        package: '取り下げると、このパッケージの公開をやめます。収録している release の公開はそのままです。',
         course: '取り下げると、このコースの公開をやめます。',
         table: '取り下げると、この難易度表の公開をやめます。',
       },
@@ -155,24 +156,24 @@ const TEXT = {
     },
     publicPage: '公開ページ',
     saved: '保存しました。',
-    stale: '開いたあとで Package が変わりました。確かめてから、もう一度試してください。',
+    stale: '開いたあとでパッケージが変わりました。確かめてから、もう一度試してください。',
     follow: 'Be-Music Play に追加',
     followLead:
-      'フォローすると、新しい release が Be-Music Play のライブラリーに加わります。Be-Music Play でサインインすると、どの端末でも同じ一覧を使えます。',
+      'フォローすると、新しい release が Be-Music Play のライブラリーに加わります。Be-Music Play でログインすると、どの端末でも同じ一覧を使えます。',
     catalog: 'カタログ（JSON）',
     bemuse: 'Bemuse music server',
     artist: 'Artist',
     team: 'Team',
-    package: 'Package',
+    package: 'パッケージ',
     track: '曲',
     publisher: 'Publisher',
     trackArtist: 'アーティスト',
     edition: (revision: number) => `Edition ${revision}`,
     nothingListed: 'まだ何も公開されていません。',
-    grants: 'Package',
-    grantPublic: 'すべての公開 Package にこの release を載せることを許可する',
-    grantedPublic: 'すべての公開 Package がこの release を載せられます。',
-    revokePublic: '公開 Package への許可をやめる',
+    grants: 'パッケージ',
+    grantPublic: 'すべての公開パッケージにこの release を載せることを許可する',
+    grantedPublic: 'すべての公開パッケージがこの release を載せられます。',
+    revokePublic: '公開パッケージへの許可をやめる',
   },
 } as const;
 

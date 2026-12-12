@@ -68,9 +68,9 @@ export function scoreboardSummaryState(status: number, body: unknown, accountId:
 
 const TEXT = {
   en: {
-    loading: 'Reading the Scoreboard…',
+    loading: 'Loading your Scoreboard records…',
     signedOut: 'Sign in to the Scoreboard to see your plays here.',
-    unavailable: 'The Scoreboard did not answer. Your records are on the Scoreboard.',
+    unavailable: 'Could not load your records. Check the Scoreboard for details.',
     plays: 'Plays',
     playsThisWeek: 'Plays this week',
     charts: 'Charts played',
@@ -82,7 +82,7 @@ const TEXT = {
   ja: {
     loading: 'Scoreboard を読み込み中…',
     signedOut: 'Scoreboard にログインすると、プレイの記録がここに表示されます。',
-    unavailable: 'Scoreboard が応答しませんでした。記録は Scoreboard で確認できます。',
+    unavailable: '記録を読み込めませんでした。Scoreboard でご確認ください。',
     plays: 'プレイ回数',
     playsThisWeek: '今週のプレイ',
     charts: 'プレイした譜面',

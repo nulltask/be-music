@@ -169,12 +169,12 @@ const en = {
     passkey: (count: number) => `${count} passkey${count === 1 ? '' : 's'}`,
     chipSignedOutTitle: 'Not signed in to the Scoreboard. Open Options → Scoreboard to sign in.',
     chipAnonymousTitle:
-      'Signed in as a guest: keep this account with a passkey, Google or Discord to show its plays on the Scoreboard.',
+      'You’re signed in as a guest. Add a passkey or link Google or Discord to join the Scoreboard rankings.',
     chipSignedInTitle: (name: string, handle: string) =>
       `Signed in as ${name} (@${handle}). Opens your Scoreboard page.`,
     startSignedOutHint: 'Sign in through Accounts before submitting plays. You can start with a guest account.',
     startAnonymousHint:
-      'Rankings leave guest accounts out, and other devices cannot sign in to one. Keep it with a passkey, Google or Discord to join them.',
+      'Guest accounts work only in this browser. Add a passkey or link Google or Discord to join the rankings and sign in on other devices.',
     signUp: 'Sign up',
     signIn: 'Sign in',
     signInLead: 'Sign in with a passkey, Google or Discord to submit your plays.',
@@ -185,8 +185,9 @@ const en = {
     noAccount: 'No account yet?',
     signedInLead: 'Your plays are submitted to this account.',
     myPage: 'My page',
-    anonymousLead: 'Signed in as a guest. Keep this account to show its plays in the rankings, or sign in to another.',
-    keep: 'Keep this account',
+    anonymousLead:
+      'You’re signed in as a guest. Add a sign-in method to join the rankings, or sign in with another account.',
+    keep: 'Add a sign-in method',
     signOut: 'Sign out',
     manage: 'Manage account',
     signInFailed: 'Sign-in failed',
@@ -308,7 +309,7 @@ const en = {
   course: {
     making: 'Making a course: decide charts to add them, then save',
     newCourse: (kind: string) => `New ${kind} course`,
-    decideCharts: 'Decide charts to add them (up to 5, in the first chart’s key mode).',
+    decideCharts: 'Select up to 5 charts. Each must use the same key mode as the first.',
     chartCount: (count: number) => `${count} / 5 charts`,
     courseName: 'Course name',
     connection: 'Connection',
@@ -413,13 +414,13 @@ const en = {
       matches: (count: number) => (count === 1 ? '1 chart matches.' : `${count} charts match.`),
       noMatch: 'No chart matches these conditions.',
       noFirstStage: (count: number) =>
-        `${count === 1 ? '1 chart matches' : `${count} charts match`}, but none can be stage 1 under the draw settings: unless charts whose BPM changes are drawn, stage 1 must keep one BPM under a BPM range, and the BPM limits apply. Draw charts whose BPM changes, set the BPM range to NO LIMIT or widen the BPM limits.`,
+        `${count === 1 ? '1 chart matches' : `${count} charts match`}, but none qualify for stage 1. With a BPM range set, the first chart must have a constant BPM unless you allow BPM changes. The minimum and maximum BPM also apply. Allow BPM changes, set the BPM range to NO LIMIT or widen the BPM limits.`,
       cancel: 'Cancel',
       ok: 'OK',
     },
     randomMixSave: {
       title: 'Save this RANDOM MIX?',
-      hint: 'Save the stages drawn as a course of your own. The settings below drew them and cannot be changed here.',
+      hint: 'Save the selected stages as a custom course. The draw settings below are read-only.',
       name: 'Course name',
       stages: (count: number) => (count === 1 ? '1 stage' : `${count} stages`),
       settings: 'Started with',
@@ -458,7 +459,7 @@ const en = {
       starting: 'Opening the camera…',
       live: 'Showing the camera in the BGA frame.',
       denied: 'Camera access is blocked. Allow it in the browser’s site settings, then press “Allow camera access”.',
-      missing: 'The camera is not connected. The play shows the BGA until it is.',
+      missing: 'Be-Music Play will show the BGA until you connect a camera.',
       busy: 'The camera could not start (another app may be using it).',
       unsupported: 'This browser cannot open a camera on this page.',
     },
@@ -478,7 +479,7 @@ const en = {
     pending: 'No play yet.',
     applied: (ms: number) => `${ms} ms, compensated`,
     notApplied: (ms: number) => `${ms} ms, not compensated (Off)`,
-    notMeasured: 'Not reported, so not compensated',
+    notMeasured: 'Latency unavailable. Compensation is off.',
   },
   embed: {
     needTrack:
@@ -487,7 +488,7 @@ const en = {
     registryCatalog: 'Be-Music Registry catalog',
     loadFailed: (message: string) => `Could not load the track: ${message}`,
     noChart: 'The track holds no playable chart.',
-    noStage: 'The course holds no playable stage.',
+    noStage: 'This course has no playable stages.',
     loadingTrack: 'Loading track',
     preparing: 'Preparing to play…',
     downloading: (size: string) => `Downloading track… ${size}`,
@@ -515,7 +516,7 @@ const ja: typeof en = {
     reconnectFolder: (name: string) => `${name} に再接続`,
     forgotUnansweredFolders: (names: readonly string[]) =>
       `ブラウザが開けなかったため、${names.join('、')} を読み込み対象フォルダから外しました。読み込むにはフォルダを追加し直してください。`,
-    rememberedFolderError: 'フォルダを開くか、保存することができませんでした。',
+    rememberedFolderError: 'フォルダを開くか登録する際にエラーが発生しました。',
     bemuseServers: 'Bemuse 音楽サーバー',
     bemuseServersHint:
       '公開されている Bemuse サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
@@ -526,7 +527,7 @@ const ja: typeof en = {
     invalidBemuseServerURL: 'Bemuse 音楽サーバーの http(s) URL を入力してください。',
     externalSources: 'カタログ',
     externalSourcesHint:
-      'ほかのサイトのカタログや release の manifest、Bemuse サーバーの URL を追加できます。カタログと release は、サインインしたどのブラウザーでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、フォローのダイアログが開きます。',
+      'ほかのサイトのカタログや release の manifest、Bemuse サーバーの URL を追加できます。カタログと release は、ログインしたどのブラウザでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、フォローのダイアログが開きます。',
     externalSourceURL: 'カタログの URL',
     addExternalSource: '追加',
     removeExternalSource: (url: string) => `${url} の登録を削除`,
@@ -540,7 +541,7 @@ const ja: typeof en = {
       'not-https': '追加できるのは HTTPS の URL だけです。',
       credentials: 'ユーザー名やパスワードを含む URL は追加できません。',
       'private-host': 'このコンピューターやローカルネットワークの URL は追加できません。',
-      secret: 'トークンやキーを含む URL は、ほかのブラウザーにも同期されるため追加できません。',
+      secret: 'トークンやキーを含む URL は、ほかのブラウザにも同期されるため追加できません。',
     },
     courseTables: '難易度表',
     courseTablesHint:
@@ -658,11 +659,11 @@ const ja: typeof en = {
     passkey: (count) => `パスキー ${count}`,
     chipSignedOutTitle: 'Scoreboard にログインしていません。Options の Scoreboard からログインできます。',
     chipAnonymousTitle:
-      'ゲストでログイン中です。パスキー・Google・Discord のどれかで保存すると、このアカウントとプレイを Scoreboard に残せます。',
+      'ゲストでログイン中です。パスキーを追加するか、Google または Discord と連携すると、Scoreboard のランキングに参加できます。',
     chipSignedInTitle: (name, handle) => `${name}（@${handle}）でログイン中です。Scoreboard のページを開きます。`,
     startSignedOutHint: 'プレイを送る前に Accounts でログインしてください。ゲストアカウントから始められます。',
     startAnonymousHint:
-      'ゲストアカウントはランキングに出ず、ほかの端末からはログインできません。パスキー・Google・Discord のどれかで保存すると載ります。',
+      'ゲストアカウントはこのブラウザでのみ使えます。パスキーを追加するか、Google または Discord と連携すると、ランキングに参加でき、ほかの端末でもログインできます。',
     signUp: '登録',
     signIn: 'ログイン',
     signInLead: 'パスキー、Google、Discord のどれかでログインすると、プレイを送れます。',
@@ -674,8 +675,8 @@ const ja: typeof en = {
     signedInLead: 'プレイはこのアカウントに送ります。',
     myPage: 'マイページ',
     anonymousLead:
-      'ゲストでログインしています。このアカウントを保存するとランキングに載ります。別のアカウントでのログインもできます。',
-    keep: 'このアカウントを保存',
+      'ゲストでログイン中です。ログイン方法を追加するとランキングに参加できます。別のアカウントでもログインできます。',
+    keep: 'ログイン方法を追加',
     signOut: 'ログアウト',
     manage: 'アカウント管理',
     signInFailed: 'ログインできませんでした',
@@ -719,7 +720,7 @@ const ja: typeof en = {
       heading: 'リプレイを見る',
       loading: 'リプレイと譜面を読み込んでいます…',
       missing:
-        'この譜面はライブラリーにも Registry にもありません。閉じてから、譜面の入ったフォルダーか ZIP を読み込んでください。譜面が見つかると、もう一度リプレイを案内します。',
+        'この譜面はライブラリにも Registry にもありません。閉じてから、譜面の入ったフォルダか ZIP を読み込んでください。譜面が見つかると、もう一度リプレイを案内します。',
       watch: '見る',
       close: '閉じる',
       failures: {
@@ -794,7 +795,7 @@ const ja: typeof en = {
   course: {
     making: 'コースを作成中: 譜面を決定して追加し、保存してください',
     newCourse: (kind) => `新しい ${kind} コース`,
-    decideCharts: '決定すると譜面を追加します（最大 5 譜面、最初の譜面のモード）。',
+    decideCharts: '譜面を選んで決定すると追加できます。最初の譜面と同じキーモードで、合計 5 譜面まで選べます。',
     chartCount: (count) => `${count} / 5 譜面`,
     courseName: 'コース名',
     connection: '接続',
@@ -893,13 +894,13 @@ const ja: typeof en = {
       matches: (count) => `${count} 譜面が条件に合います。`,
       noMatch: '条件に合う譜面がありません。',
       noFirstStage: (count) =>
-        `${count} 譜面が条件に合いますが、抽選の設定では 1 曲目にできる譜面がありません。BPM が途中で変わる譜面を選ばない設定で BPM の範囲を設定していると、1 曲目は BPM が変わらない譜面に限られ、最大 / 最小 BPM も効きます。BPM が途中で変わる譜面も選ぶか、BPM の範囲を NO LIMIT にするか、BPM の制限を広げてください。`,
+        `${count} 譜面が条件に合いますが、1 曲目に選べる譜面がありません。BPM の範囲を指定すると、BPM の変化を許可しない限り、1 曲目は BPM が一定の譜面に限られます。最小・最大 BPM の制限も適用されます。BPM の変化を許可するか、範囲を NO LIMIT にするか、最小・最大 BPM の制限を緩めてください。`,
       cancel: 'キャンセル',
       ok: 'OK',
     },
     randomMixSave: {
       title: 'この RANDOM MIX を保存しますか？',
-      hint: '選ばれた譜面を自分のコースとして保存します。下の設定はこの譜面を選んだ設定で、ここでは変更できません。',
+      hint: '抽選した譜面をマイコースに保存します。下に表示された抽選条件は、この画面では変更できません。',
       name: 'コース名',
       stages: (count) => `${count} ステージ`,
       settings: '開始時の設定',
@@ -940,7 +941,7 @@ const ja: typeof en = {
       live: 'BGA の枠にカメラの映像を映しています。',
       denied:
         'カメラへのアクセスがブロックされています。ブラウザのサイト設定で許可してから「カメラへのアクセスを許可」を押してください。',
-      missing: 'カメラがつながっていません。つながるまでプレイでは BGA を映します。',
+      missing: 'カメラを接続するまで、プレイ中は BGA を表示します。',
       busy: 'カメラを起動できませんでした（ほかのアプリが使っているかもしれません）。',
       unsupported: 'このブラウザでは、このページからカメラを使えません。',
     },
@@ -960,11 +961,11 @@ const ja: typeof en = {
     pending: 'まだプレイしていません。',
     applied: (ms) => `${ms} ms（補正済み）`,
     notApplied: (ms) => `${ms} ms（Off のため未補正）`,
-    notMeasured: '値が返らなかったため未補正',
+    notMeasured: '遅延を測定できないため補正していません',
   },
   embed: {
     needTrack:
-      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、Be-Music Registry のリリースを ?release= に、またはPackageを ?package= に指定してください。',
+      'プレビューするには、譜面アーカイブ（.zip）の URL を ?track= に、Be-Music Registry のリリースを ?release= に、またはパッケージを ?package= に指定してください。',
     registryRelease: 'Be-Music Registry のリリース',
     registryCatalog: 'Be-Music Registry のカタログ',
     loadFailed: (message) => `楽曲を読み込めませんでした: ${message}`,

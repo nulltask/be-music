@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Be-Music Play",
   "short_name": "Be-Music",
-  "description": "Play BMS and bmson charts in the browser: drop a song folder and play, online or offline.",
+  "description": "Drop a folder of BMS or bmson charts into your browser to play online or offline.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

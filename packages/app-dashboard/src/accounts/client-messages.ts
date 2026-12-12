@@ -8,9 +8,9 @@ const en = {
   cannotPrepare: 'Cannot prepare image',
   cannotEncode: 'Cannot encode image',
   welcome: {
-    handleHint: '3 to 15 letters, digits or _. Your player page lives at /players/your-handle.',
+    handleHint: 'Use 3–15 letters, digits or underscores. Your player page URL is /players/your-handle.',
     handleChecking: 'Checking…',
-    handleFree: 'That handle is free.',
+    handleFree: 'That handle is available.',
     handle: {
       format: 'Use 3 to 15 letters, digits or _.',
       reserved: 'That handle is reserved.',
@@ -37,23 +37,23 @@ export type ClientMessages = typeof en;
 
 const ja: ClientMessages = {
   requestFailed: 'リクエストに失敗しました',
-  continueFailed: 'ログインを続行できませんでした。アプリに戻って、もう一度始めてください。',
+  continueFailed: 'ログインを続行できませんでした。アプリに戻り、もう一度ログインしてください。',
   tryAgain: 'リクエストに失敗しました。もう一度試してください。',
   profileFailed: 'プロフィールを更新できませんでした',
   cannotPrepare: '画像を準備できません',
   cannotEncode: '画像を書き出せません',
   welcome: {
-    handleHint: '英数字と _ で 3〜15 文字。プレイヤーページは /players/ユーザー名 になります。',
+    handleHint: '半角英数字と「_」で 3〜15 文字にしてください。プレイヤーページの URL は /players/ユーザー名 です。',
     handleChecking: '確認しています…',
     handleFree: 'このユーザー名は使えます。',
     handle: {
-      format: '英数字と _ で 3〜15 文字にしてください。',
+      format: '半角英数字と「_」で 3〜15 文字にしてください。',
       reserved: 'このユーザー名は予約されています。',
       taken: 'このユーザー名はすでに使われています。',
     },
   },
   errors: {
-    'invalid-handle': 'ユーザー名は英数字と _ で 3〜15 文字です。',
+    'invalid-handle': 'ユーザー名は半角英数字と「_」で 3〜15 文字です。',
     'invalid-display-name': 'その表示名は使えません。',
     'handle-taken': 'このユーザー名はすでに使われています。',
     'not-found': 'プロフィールが見つかりません。',

@@ -53,7 +53,7 @@ export interface RecordingDeps {
 export async function captureScreenshot(deps: RecordingDeps): Promise<void> {
   const app = deps.sceneHost.app;
   if (app.renderer === undefined) {
-    deps.setStatus('Screenshot failed: renderer not ready');
+    deps.setStatus('Wait for the screen to load, then take another screenshot.');
     return;
   }
   try {
@@ -124,14 +124,14 @@ export async function captureScreenshot(deps: RecordingDeps): Promise<void> {
     // Narrow defensively in case a runtime returns something exotic.
     const toBlob = canvas.toBlob;
     if (typeof toBlob !== 'function') {
-      deps.setStatus('Screenshot failed: canvas.toBlob unavailable');
+      deps.setStatus('This browser cannot save a screenshot of this screen.');
       return;
     }
     const blob = await new Promise<Blob | null>((resolve) => {
       toBlob.call(canvas, (b) => resolve(b), 'image/png');
     });
     if (blob === null) {
-      deps.setStatus('Screenshot failed: encoder returned null');
+      deps.setStatus('Could not save the screenshot as a PNG image.');
       return;
     }
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').replace(/Z$/, '');

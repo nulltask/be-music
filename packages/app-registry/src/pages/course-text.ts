@@ -5,7 +5,7 @@ const TEXT = {
   en: {
     courses: 'Courses',
     coursesLead:
-      'Courses and dan certifications play charts in order. They name charts by hash, including charts published elsewhere; each publication is a fixed revision with the course fingerprint the Scoreboard ranks.',
+      'In courses and dan certifications, players play charts in sequence. Identify each chart by its hash, even if it’s hosted elsewhere. Each published revision has a course fingerprint that the Scoreboard uses for rankings.',
     newCourse: 'New Course',
     none: 'No Courses yet.',
     kind: 'Kind',
@@ -27,7 +27,7 @@ const TEXT = {
     trophiesLead: 'One per line: name, then the highest miss rate and the lowest score rate in percent (Gold 5 80).',
     keyMode: 'Keys',
     publishLead: (revision: number) =>
-      `Publishing makes this revision ${revision}. A revision never changes; changing charts or constraints changes the course fingerprint.`,
+      `Publish this course as revision ${revision}. Published revisions cannot be edited. Changing charts or constraints changes the course fingerprint.`,
     published: (revision: number) => `Revision ${revision} is published.`,
     issues: 'The Course was not published:',
     stage: 'Stage',
@@ -42,7 +42,7 @@ const TEXT = {
   ja: {
     courses: 'コース',
     coursesLead:
-      'コースと段位認定は、譜面を順にプレイします。譜面はハッシュで指定し、ほかの場所で公開されている譜面も含められます。公開するたびに固定のリビジョンになり、Scoreboard がランキングに使うコース fingerprint が付きます。',
+      'コースと段位認定は、譜面を順にプレイします。譜面はハッシュで指定し、ほかの場所で公開されている譜面も含められます。公開するたびに新しいリビジョンができます。Scoreboard ではコースのフィンガープリントでランキングを区別します。',
     newCourse: '新しいコース',
     none: 'コースはまだありません。',
     kind: '種類',
@@ -56,21 +56,21 @@ const TEXT = {
       '1 行に 1 ステージずつ、MD5 か SHA-256（両方でも可）、続けてタイトルを書きます。LR2 は MD5 しか読みません。譜面は公開するときに、Registry か Scoreboard からハッシュで探します。',
     stageFiles: '譜面ファイルからステージを追加',
     stageFilesLead:
-      'Registry にない譜面のためのものです。譜面ファイルを選ぶと、それぞれ MD5 と SHA-256 を書いたステージになります。記録するのはハッシュと譜面 fingerprint だけで、ファイルは保存も配布もしません。',
+      'Registry にない譜面は、ファイルを選ぶと 1 譜面ずつステージに追加できます。各ステージには MD5 と SHA-256 が入ります。記録するのはハッシュと譜面のフィンガープリント だけで、ファイルは保存も配布もしません。',
     constraints: '制約',
     constraintsLead:
-      '段位認定にはレーンオプション（grade、grade_mirror、grade_random）が必要です。同じグループの制約は 1 つしか効きません。段位認定以外の種類で保存するとレーンオプションは外れ、段位認定にレーンオプションがなければ grade を付けて保存します。',
+      '段位認定にはレーンオプション（grade、grade_mirror、grade_random）が必要です。同じグループの制約は 1 つだけ適用されます。段位認定以外の種類で保存するとレーンオプションは外れ、段位認定にレーンオプションがなければ grade を付けて保存します。',
     trophies: 'トロフィー',
     trophiesLead: '1 行に 1 つずつ、名前、最大ミス率、最低スコア率（%）の順に書きます（例: Gold 5 80）。',
     keyMode: 'キー数',
     publishLead: (revision: number) =>
-      `公開すると、これがリビジョン ${revision} になります。リビジョンは変わりません。譜面や制約を変えると、コース fingerprint も変わります。`,
+      `このコースをリビジョン ${revision} として公開します。公開後はこのリビジョンを変更できません。譜面や制約を変えると、コースのフィンガープリントも変わります。`,
     published: (revision: number) => `リビジョン ${revision} を公開中です。`,
     issues: 'コースを公開できませんでした:',
     stage: 'ステージ',
     title: 'タイトル',
     hashes: 'ハッシュ',
-    chartFingerprint: '譜面 fingerprint',
+    chartFingerprint: '譜面のフィンガープリント',
     courseFingerprint: 'コース fingerprint',
     courseId: 'コース ID（難易度表で使います）',
     exports: 'エクスポート',

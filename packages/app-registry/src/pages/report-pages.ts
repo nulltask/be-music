@@ -26,12 +26,12 @@ const TEXT = {
       other: 'Something else',
     } satisfies Record<Category, string>,
     rightsLead:
-      'A rights report holds the release until a moderator decides, so give a contact where the moderators can reach you.',
+      'A rights report suspends distribution until a moderator reviews the case and makes a decision. Include your contact details.',
     details: 'Details',
     contact: 'Contact (an email address or a URL; required for a rights report)',
     submit: 'Send the report',
     sent: 'Thank you. The moderators will look at your report.',
-    contactRequired: 'A rights report needs a contact where the moderators can reach you.',
+    contactRequired: 'Include your contact details when reporting a rights violation.',
   },
   ja: {
     heading: 'この release を通報する',
@@ -45,12 +45,12 @@ const TEXT = {
       other: 'その他',
     } satisfies Record<Category, string>,
     rightsLead:
-      '権利侵害の通報は、モデレーターが判断するまで release の配信を止めます。モデレーターが連絡できる連絡先を書いてください。',
+      '権利侵害の通報があると、モデレーターが判断するまで該当する release の配信を停止します。連絡先を書いてください。',
     details: '詳しい内容',
     contact: '連絡先（メールアドレスか URL。権利侵害の通報では必須）',
     submit: '通報する',
     sent: '通報を受け付けました。モデレーターが確認します。',
-    contactRequired: '権利侵害の通報には、モデレーターが連絡できる連絡先が必要です。',
+    contactRequired: '権利侵害の通報には、連絡先が必要です。',
   },
 } as const;
 

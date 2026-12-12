@@ -65,9 +65,9 @@ export function registrySummaryState(status: number, body: unknown, accountId: s
 
 const TEXT = {
   en: {
-    loading: 'Reading the Registry…',
+    loading: 'Loading your Registry summary…',
     signedOut: 'Sign in to the Registry to see your drafts and releases here.',
-    unavailable: 'The Registry did not answer. Your summary is on the Registry.',
+    unavailable: 'Could not load your summary. Check your drafts and releases in the Registry.',
     drafts: 'Drafts in progress',
     needsAttention: 'Drafts to fix',
     failedJobs: 'Failed jobs',
@@ -81,13 +81,13 @@ const TEXT = {
   },
   ja: {
     loading: 'Registry を読み込み中…',
-    signedOut: 'Registry にサインインすると、ドラフトや release の状況がここに表示されます。',
-    unavailable: 'Registry が応答しませんでした。状況は Registry で確認できます。',
-    drafts: '作業中のドラフト',
-    needsAttention: '修正が必要なドラフト',
+    signedOut: 'Registry にログインすると、下書きや release の状況がここに表示されます。',
+    unavailable: '登録状況を読み込めませんでした。Registry でご確認ください。',
+    drafts: '編集中の下書き',
+    needsAttention: '修正が必要な下書き',
     failedJobs: '失敗したジョブ',
     releases: 'Release',
-    packages: 'Package',
+    packages: 'パッケージ',
     courses: 'コース',
     tables: '難易度表',
     openReports: '未対応の報告',

@@ -1,7 +1,10 @@
+import { clearLampRank, compareClearLampRanks } from '@be-music/player-engine/ruleset';
+import { ChartLevel, Delta, LampBar, LampLabel, List, Row, Score, wideOnly } from './components/lists.ts';
+import { InfoButton, When } from './components/play-info.ts';
 import type { PageContent } from './template.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
 /** The Help page's text, one version per page language. */
-import { Lamp } from './components/basics.ts';
+import { Lamp, Tag } from './components/basics.ts';
 import { PROSE_LINK, ProseSection } from './components/prose.ts';
 import { LAMP_STYLES, RULESET_LABELS } from './format.ts';
 import { HELP_SECTIONS, type HelpId } from './help-topics.ts';
@@ -17,25 +20,141 @@ export interface HelpContent {
   body: (t: Messages) => PageContent;
 }
 
+/** One illustrative play, rendered with the same controls and formatters as the latest plays list. */
+function PlayExample(t: Messages) {
+  const ja = t.locale === 'ja';
+  const title = ja ? 'プレイの表示例' : 'Example play';
+  const info = {
+    scoreId: 'example',
+    createdAt: Date.UTC(2026, 0, 1, 12),
+    playedRuleset: 'lr2',
+    gauge: 'GROOVE',
+    laneOption: 'RANDOM',
+    assistFlags: [],
+    durationMs: 120000,
+    verification: 'L4',
+    recordedBy: { name: 'Be-Music Play' },
+    submittedBy: 'Be-Music Play/',
+    serverEngine: ja ? 'サンプル' : 'example',
+  };
+  const lamp = clearLampRank('NORMAL');
+  const bar = LampBar({ lamp }, t);
+  const level = ChartLevel({ laneMode: '7keys', playLevel: '12', difficulty: 4 });
+  const clear = LampLabel({ lamp, from: clearLampRank('EASY') }, t);
+  const misses = html`BP 21${Delta({ delta: -5, better: true, title: t.lists.fewerMisses })}`;
+  const rank = html`<span title=${t.lists.rankAmong(12)}>#3 / 12</span>`;
+  const rules = t.rules.playedWith(t.rules.name(RULESET_LABELS.lr2!));
+  const score = Score({ exScore: 1612, previous: 1589, noteCount: 1250 }, t);
+  const examples: [PageContent, string][] = [
+    [
+      html`${bar}${clear}`,
+      ja
+        ? '左端のバーと丸の色はクリアランプを表します。前回までの最高ランプは EASY CLEAR、今回は CLEAR です。'
+        : 'The bar and dot show the clear lamp. This play raised the previous best from EASY CLEAR to CLEAR.',
+    ],
+    [
+      level,
+      ja
+        ? '7 キー、レベル 12 の譜面です。カーソルを合わせると難易度名が表示されます。'
+        : 'This chart has 7 keys and a level of 12. Hover over the label to see the difficulty name.',
+    ],
+    [
+      misses,
+      ja
+        ? '今回のミスは 21 回。これまでの最少記録の 26 回から 5 回減りました。'
+        : 'This play had 21 misses, 5 fewer than the previous best of 26.',
+    ],
+    [
+      info.laneOption,
+      ja
+        ? 'レーンオプションは RANDOM です。OFF は表示しません。ダブルプレイでは左右の設定を「/」で区切り、左右の入れ替えは FLIP と表示します。'
+        : 'The player used RANDOM. OFF is omitted. In double play, a slash separates the left and right settings. FLIP means the sides were swapped.',
+    ],
+    [
+      rank,
+      ja ? 'この譜面の EX スコアは 12 人中 3 位です。' : 'This EX-Score ranks third among 12 players on this chart.',
+    ],
+    [
+      rules,
+      ja
+        ? 'プレイ時に選んだ判定ルールです。表示する採点ルールを切り替えても、ここは LR2 のままです。'
+        : 'The player used LR2 rules. This label stays the same when you switch the scoring rules in the header.',
+    ],
+    [
+      score,
+      ja
+        ? '上段は自己ベストの更新幅（+23）と今回の EX スコア（1612 点）です。下段は DJ LEVEL とスコアレートです。1250 ノーツの満点は 2500 点なので、1612 点は 64.48% で B になります。'
+        : 'The top line shows a gain of 23 points and a new best EX-Score of 1612. Below it are the DJ LEVEL and score rate. With 1250 notes, the maximum is 2500 points. Scoring 1612 earns 64.48%, or B.',
+    ],
+    [
+      InfoButton({ info: { ...info, scoreId: 'example-details' } }, t),
+      ja
+        ? 'このボタンを押すと、ゲージ、レーンオプション、アシスト、プレイ時間、検証結果、使用アプリを確認できます。'
+        : 'Select this button to see the gauge, lane option, assists, play duration, verification level and app used.',
+    ],
+  ];
+  return html`<section id="rows" aria-labelledby="rows-title" class="scroll-mt-6 space-y-3">
+    <h2 id="rows-title" class="text-base font-semibold tracking-tight">${HELP[t.locale as Locale].sections.rows}</h2>
+    <p class="text-muted-foreground text-sm">
+      ${ja ? '「最新のプレイ」の表示例です。画面が狭いときは一部の項目が省略されます。' : 'Here’s a sample entry from the latest plays list. Narrow screens hide some details.'}
+    </p>
+    ${List({
+      label: title,
+      children: Row(
+        {
+          href: '#scores',
+          label: HELP[t.locale as Locale].sections.scores,
+          start: bar,
+          title,
+          details: [
+            level,
+            clear,
+            misses,
+            wideOnly(info.laneOption),
+            rank,
+            wideOnly(rules),
+            When({ at: info.createdAt }),
+          ],
+          end: score,
+          play: { info },
+        },
+        t,
+      ),
+    })}
+    <dl class="@container divide-border divide-y text-sm">
+      ${examples.map(
+        ([display, meaning]) =>
+          html`<div class="grid gap-2 py-3 sm:grid-cols-[12rem_1fr] sm:items-center sm:gap-6">
+            <dt class="flex flex-wrap items-center gap-2 font-medium">${display}</dt>
+            <dd class="text-muted-foreground leading-relaxed">${meaning}</dd>
+          </div>`,
+      )}
+    </dl>
+  </section>`;
+}
+
 /** Label / meaning rows. */
 function Terms(props: { rows: Array<[PageContent, PageContent]> }) {
-  return html`<dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+  return html`<dl class="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr] sm:gap-y-2">
     ${props.rows.map(
       ([term, meaning]) =>
         html`<dt class="text-foreground">${term}</dt>
-          <dd>${meaning}</dd>`,
+          <dd class="mb-2 sm:mb-0">${meaning}</dd>`,
     )}
   </dl>`;
 }
 
 /** Every clear lamp with its meaning, lowest first. */
-function LampTerms(props: { t: Messages }, messages: Messages) {
-  return html`<dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
-    ${Object.keys(LAMP_STYLES).map(
-      (lamp) =>
-        html`<dt>${Lamp({ lamp: Number(lamp) }, messages)}</dt>
-          <dd>${props.t.lampMeanings[Number(lamp)]}</dd>`,
-    )}
+function LampTerms(messages: Messages) {
+  return html`<dl class="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr] sm:gap-y-2">
+    ${Object.keys(LAMP_STYLES)
+      .map(Number)
+      .sort(compareClearLampRanks)
+      .map(
+        (lamp) =>
+          html`<dt>${Lamp({ lamp }, messages)}</dt>
+            <dd class="mb-2 sm:mb-0">${messages.lampMeanings[lamp]}</dd>`,
+      )}
   </dl>`;
 }
 
@@ -79,7 +198,7 @@ const en: HelpContent = {
   description: 'What the figures and marks on the Be-Music Scoreboard mean.',
   // One span: the header's line is a flex row, which would set the full stop apart from the link.
   lead: html`<span
-    >What the figures and marks on these pages mean. For how plays are counted, see${' '}<a
+    >Learn how to read scores and symbols. For details on scoring, see${' '}<a
       class=${PROSE_LINK ?? nothing}
       href="/about"
       >About</a
@@ -88,41 +207,20 @@ const en: HelpContent = {
   contents: 'Contents',
   sections: Object.fromEntries(HELP_SECTIONS.map((section) => [section.id, section.title])) as Record<HelpId, string>,
   body: (t) =>
-    html`${Section({
-      id: 'rows',
-      t: t,
-      children: html`<p>Every play in a list reads the same way:</p>
-        ${Terms({
-          rows: [
-            ['Colour bar', 'The play’s clear lamp (below).'],
-            [html`7K ☆12`, 'The chart’s key mode and level (#PLAYLEVEL); its difficulty name on hover.'],
-            ['EASY CLEAR → CLEAR', 'A lamp the play raised over the player’s earlier best.'],
-            ['BP 21 −5', 'Misses, and how many fewer than the player’s earlier best.'],
-            [
-              'RANDOM',
-              'The lane option the play used; OFF is not shown. MIRROR / RANDOM gives both sides of a double play, FLIP a swap of the sides.',
-            ],
-            ['#3 / 12', 'Where the play’s EX-Score stands among the players on the chart.'],
-            ['played with LR2 rules', 'The rules the player played under (their judgment windows and gauge).'],
-            [html`+23 81`, 'The EX-Score, with how far it beat the player’s earlier best.'],
-            ['AA 64.48%', 'The DJ LEVEL and the score rate.'],
-            ['ⓘ', 'The play’s details: gauge, lane option, assists, length, verification and the app it came from.'],
-          ],
-        })}`,
-    })}${Section({
+    html`${PlayExample(t)}${Section({
       id: 'lamps',
       t: t,
-      children: html`<p>The best a play reached, lowest first. Each ruleset tops out at its own lamp.</p>
-        ${LampTerms({ t: t }, t)}`,
+      children: html`<p>Clear lamps appear from lowest to highest. The highest possible lamp depends on the ruleset.</p>
+        ${LampTerms(t)}`,
     })}${Section({
       id: 'scores',
       t: t,
       children: html`<p>
           <strong>EX-Score</strong> is 2 for each PGREAT and 1 for each GREAT, so the maximum is twice the note count.
-          The <strong>rate</strong> is the EX-Score over that maximum. Rankings order by EX-Score; ties share a rank.
+          The <strong>rate</strong> is the EX-Score over that maximum. Rankings use EX-Score. Tied scores share a rank.
         </p>
         <p>The <strong>DJ LEVEL</strong> marks the rate in ninths:</p>
-        ${DjLevels({ below: 'below' })}`,
+        ${DjLevels({ below: 'below 22.22%' })}`,
     })}${Section({
       id: 'judgments',
       t: t,
@@ -138,8 +236,8 @@ const en: HelpContent = {
       id: 'rules',
       t: t,
       children: html`<p>
-          Every play is scored under all three rulesets, each with its own judgment windows, gauges and lamps. Pick the
-          one the pages show from the menu in the header; it is kept for your next visit.
+          The Scoreboard scores each play under the three rulesets below, even if you played under plugout rules. Choose
+          a ruleset in the header to see its results. The site remembers your choice.
         </p>
         ${Terms({
           rows: [
@@ -149,22 +247,22 @@ const en: HelpContent = {
             ],
             [
               t.rules.name(RULESET_LABELS.beatoraja!),
-              'beatoraja’s, with PERFECT (no GOOD) and MAX (all PGREAT) above FULL COMBO.',
+              'beatoraja adds PERFECT (no GOOD) and MAX (all PGREAT) above FULL COMBO.',
             ],
             [
               t.rules.name(RULESET_LABELS.____!),
-              'That-Which-Must-Not-Be-Named’s, with charge notes; FULL COMBO is the top lamp.',
+              'That-Which-Must-Not-Be-Named uses charge notes. FULL COMBO is the highest lamp.',
             ],
-            [t.score.selected, 'On a play’s page: the ruleset the pages show.'],
-            [t.score.playedWith, 'The ruleset the player played under.'],
+            [Tag({ children: t.score.selected }), 'The ruleset used to display the result.'],
+            [Tag({ children: t.score.playedWith }), 'The ruleset used during play.'],
           ],
         })}`,
     })}${Section({
       id: 'gauges',
       t: t,
       children: html`<p>
-          The gauge a play chose, named as each ruleset names it. GROOVE is beatoraja’s NORMAL. A failed play shows how
-          far its gauge got.
+          Gauge names follow the selected ruleset. GROOVE is beatoraja’s NORMAL. For failed plays, you can see how much
+          gauge remained.
         </p>
         <p>
           Under LR2 rules, DEATH requires at least 80% at the end of a single chart, while DEATH corrected clears by
@@ -175,7 +273,9 @@ const en: HelpContent = {
       id: 'long-notes',
       t: t,
       children: html`${Terms({ rows: lnModeRows(t) })}
-        <p>A chart sets its mode with #LNMODE; LN when it does not. It matters only on charts with long notes.</p>`,
+        <p>
+          The #LNMODE directive sets the long-note mode. It defaults to LN and only affects charts with long notes.
+        </p>`,
     })}${Section({
       id: 'filters',
       t: t,
@@ -183,14 +283,14 @@ const en: HelpContent = {
         rows: [
           [
             t.filters.everyPlay,
-            'Each play on its own row, so a player can appear more than once. Off: each player’s best.',
+            'Show every play on a separate row. Turn this off to see only each player’s best result.',
           ],
           [
             t.filters.assisted,
             'Plays with an assist (auto scratch, a widened judgment window), ranked apart from the rest.',
           ],
-          [t.filters.anonymous, 'Guest accounts not yet kept with a passkey, Google or Discord, shown when turned on.'],
-          [t.filters.file, 'One chart can come in several files (re-saves, re-encodes); rank one file’s plays only.'],
+          [t.filters.anonymous, 'Turn this on to include guest accounts.'],
+          [t.filters.file, 'If a chart has multiple files, select one to rank only plays from that file.'],
         ],
       })}`,
     })}${Section({
@@ -205,7 +305,7 @@ const en: HelpContent = {
         ${Terms({
           rows: [
             ['L3', 'The chart in the replay matches its fingerprint.'],
-            ['L4', 'The chart played is known to be this one: it has no #RANDOM, or this branch was seen before.'],
+            ['L4', 'The play fingerprint matches the chart fingerprint or a previously recorded branch of the chart.'],
           ],
         })}
         <p>The Scoreboard does not check:</p>
@@ -217,25 +317,23 @@ const en: HelpContent = {
       id: 'visibility',
       t: t,
       children: html`<p>
-          A play by a player with an account on a listed chart is <strong>public</strong>: it is in the rankings, Latest
-          and its player’s page. A play that is not shows to its own player marked${' '}<strong
-            >${t.visibility.notPublic}</strong
-          >
-          or <strong>${t.visibility.hidden}</strong>, with the reason under its “?”.
+          When you play a listed chart with a non-guest account, your <strong>public</strong> results appear in the
+          rankings, Latest and on your player page. If you see ${Tag({ children: t.visibility.notPublic })} or
+          ${Tag({ children: t.visibility.hidden })}, select “?” to find out why.
         </p>
         ${Terms({
           rows: [
             [
               'Chart not listed yet',
-              'A new chart is listed once two players who are not guests have played it. Until then its plays reach the lists and rankings only for their own player, and search engines skip them.',
+              'A new chart is listed once two players who are not guests have played it. Until then, only you can see your plays in lists and rankings. Search engines do not index them.',
             ],
             [
               'Guest',
-              'Plays by a guest account show in the rankings and Latest only with “Guests” on. Keep the account with a passkey, Google or Discord and they become public.',
+              'Plays by a guest account show in the rankings and Latest only with “Guests” on. Add a passkey or link Google or Discord to make previous guest plays public.',
             ],
             [
               'Hidden',
-              'A play its player hid: kept, but out of the rankings, the personal bests, the figures and every list, and only its player can open it. They can show it again from its page.',
+              'Only you can open a play you hide. It stays saved but disappears from rankings, personal bests, statistics and lists. You can restore it from the play’s page.',
             ],
             [t.filters.assisted, 'Plays with an assist are public, but ranked apart from the rest.'],
           ],
@@ -265,34 +363,13 @@ const ja: HelpContent = {
     visibility: 'プレイの公開範囲',
   },
   body: (t) =>
-    html`${Section({
-      id: 'rows',
-      t: t,
-      children: html`<p>リストのプレイは、どれも同じように読めます。</p>
-        ${Terms({
-          rows: [
-            ['色のバー', 'プレイのクリアランプ（下記）。'],
-            [html`7K ☆12`, '譜面のキーモードとレベル（#PLAYLEVEL）。ホバーで難易度名を表示。'],
-            ['EASY CLEAR → CLEAR', 'それまでの自己ベストから更新したランプ。'],
-            ['BP 21 −5', 'ミス数と、それまでの自己ベストから減った数。'],
-            [
-              'RANDOM',
-              'プレイで使ったレーンオプション（OFF は表示しません）。MIRROR / RANDOM はダブルプレイの左右両方、FLIP は左右の入れ替え。',
-            ],
-            ['#3 / 12', 'その譜面のプレイヤーの中での EX スコアの順位。'],
-            [t.rules.playedWith(t.rules.name('LR2')), 'プレイヤーが遊んだルール（判定幅とゲージ）。'],
-            [html`+23 81`, 'EX スコアと、それまでの自己ベストからの伸び。'],
-            ['AA 64.48%', 'DJ LEVEL とスコアレート。'],
-            ['ⓘ', 'プレイの詳細: ゲージ、レーンオプション、アシスト、長さ、検証、送信したアプリ。'],
-          ],
-        })}`,
-    })}${Section({
+    html`${PlayExample(t)}${Section({
       id: 'lamps',
       t: t,
       children: html`<p>
           プレイが到達した最高のランプを、低い順に並べています。ルールごとに最上位のランプが異なります。
         </p>
-        ${LampTerms({ t: t }, t)}`,
+        ${LampTerms(t)}`,
     })}${Section({
       id: 'scores',
       t: t,
@@ -302,7 +379,7 @@ const ja: HelpContent = {
           スコア順で、同点は同順位です。
         </p>
         <p><strong>DJ LEVEL</strong> はレートを 9 分の 1 刻みで表します。</p>
-        ${DjLevels({ below: '未満' })}`,
+        ${DjLevels({ below: '22.22% 未満' })}`,
     })}${Section({
       id: 'judgments',
       t: t,
@@ -318,8 +395,8 @@ const ja: HelpContent = {
       id: 'rules',
       t: t,
       children: html`<p>
-          どのプレイも 3
-          つのルールすべてで採点します。判定幅・ゲージ・ランプはルールごとに異なります。ページに表示するルールはヘッダーのメニューで選べ、次に来たときも引き継がれます。
+          plugout で遊んだ場合も、次の 3
+          つのルールで採点して順位を付けます。判定幅・ゲージ・ランプはルールごとに異なります。ページに表示するルールはヘッダーのメニューで選べ、次に来たときも引き継がれます。
         </p>
         ${Terms({
           rows: [
@@ -332,8 +409,8 @@ const ja: HelpContent = {
               t.rules.name(RULESET_LABELS.____!),
               '名前を言ってはいけないあのゲームのもの（チャージノート付き）。最上位のランプは FULL COMBO。',
             ],
-            [t.score.selected, 'プレイのページで、ページの表示に使っているルール。'],
-            [t.score.playedWith, 'プレイヤーが遊んだルール。'],
+            [Tag({ children: t.score.selected }), '現在の結果表示に使っているルール。'],
+            [Tag({ children: t.score.playedWith }), 'プレイ時に選んだルール。'],
           ],
         })}`,
     })}${Section({
@@ -362,16 +439,16 @@ const ja: HelpContent = {
         rows: [
           [
             t.filters.everyPlay,
-            'プレイを 1 行ずつ表示します。同じプレイヤーが複数回並ぶことがあります。オフでは各プレイヤーのベスト。',
+            'プレイを 1 行ずつ表示します。同じプレイヤーが複数回並ぶことがあります。オフにすると各プレイヤーの自己ベストだけを表示します。',
           ],
           [
             t.filters.assisted,
-            'アシスト（オートスクラッチ、判定幅の拡大）を使ったプレイ。ほかとは別にランキングします。',
+            'アシスト（オートスクラッチ、判定幅の拡大）を使ったプレイ。アシストなしのプレイとは別に順位を付けます。',
           ],
-          [t.filters.anonymous, 'パスキー・Google・Discord で保存していないゲストアカウント。オンにすると表示します。'],
+          [t.filters.anonymous, 'オンにするとゲストのプレイも表示します。'],
           [
             t.filters.file,
-            '1 つの譜面が複数のファイル（保存し直し、再エンコード）で配られることがあります。1 ファイルのプレイだけでランキングします。',
+            '同じ譜面のファイルが複数ある場合、1 つ選ぶと、そのファイルでのプレイだけに順位を付けます。',
           ],
         ],
       })}`,
@@ -386,8 +463,8 @@ const ja: HelpContent = {
         <p>リプレイの譜面をどこまで確認できたかは、次の 2 段階で表します。</p>
         ${Terms({
           rows: [
-            ['L3', 'リプレイの譜面が譜面 ID と一致する。'],
-            ['L4', '遊んだ譜面がこの譜面だと確かめられる: #RANDOM がない、または既に確認済みの分岐。'],
+            ['L3', 'リプレイに含まれる譜面が譜面 ID と一致します。'],
+            ['L4', 'プレイのフィンガープリントが、譜面 ID または過去に記録した分岐のフィンガープリントと一致します。'],
           ],
         })}
         <p>次の 2 点は確認していません。</p>
@@ -399,7 +476,7 @@ const ja: HelpContent = {
       id: 'visibility',
       t: t,
       children: html`<p>
-          アカウントを持つプレイヤーの、公開された譜面でのプレイは<strong>公開</strong>され、ランキング、最新のプレイ、プレイヤーのページに載ります。公開されていないプレイは本人にだけ<strong>${t.visibility.notPublic}</strong>または<strong>${t.visibility.hidden}</strong>の印つきで表示され、「?」から理由を確認できます。
+          ゲスト以外のアカウントで公開済みの譜面を遊ぶと、<strong>公開</strong>された結果がランキング、最新のプレイ、プレイヤーページに載ります。${Tag({ children: t.visibility.notPublic })}または${Tag({ children: t.visibility.hidden })}と表示された場合は、「?」で理由を確認できます。
         </p>
         ${Terms({
           rows: [
@@ -409,13 +486,16 @@ const ja: HelpContent = {
             ],
             [
               'ゲスト',
-              'ゲストアカウントのプレイは、「ゲスト」をオンにしたときだけランキングと最新のプレイに表示されます。パスキー・Google・Discord でアカウントを保存すると、これまでのプレイも公開されます。',
+              'ゲストアカウントのプレイは、「ゲスト」をオンにしたときだけランキングと最新のプレイに表示されます。パスキーを追加するか、Google または Discord と連携すると、これまでのプレイも公開されます。',
             ],
             [
               '非表示',
               'プレイヤーが非表示にしたプレイ。プレイは保存されたまま、ランキング・自己ベスト・集計・すべてのリストから外れ、本人だけが見られます。プレイのページから表示に戻せます。',
             ],
-            [t.filters.assisted, 'アシストを使ったプレイも公開されますが、ほかとは別にランキングします。'],
+            [
+              t.filters.assisted,
+              'アシストを使ったプレイも公開されますが、アシストなしのプレイとは別に順位を付けます。',
+            ],
           ],
         })}`,
     })}`,
