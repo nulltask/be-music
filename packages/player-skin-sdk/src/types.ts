@@ -622,6 +622,20 @@ export interface BeMusicMine {
 }
 
 /**
+ * An invisible note as drawn this frame: its lane rect and the y its bottom edge sits at. It sounds when its lane is
+ * pressed but is never judged, so draw it apart from the notes to hit. Only handed to skins that set
+ * {@link BeMusicGameplaySkin.drawsInvisibleNotes}, and only while the player shows invisible notes.
+ */
+export interface BeMusicInvisibleNote {
+  /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
+  alpha?: number;
+  kind: BeMusicLaneKind;
+  x: number;
+  w: number;
+  y: number;
+}
+
+/**
  * A long note as drawn this frame: its lane rect, tail (top) and head (bottom, held on the line once passed). Like
  * {@link BeMusicNote}, it can reach below the judgement line when a negative `#SCROLL` puts it there.
  */
@@ -763,6 +777,11 @@ export interface BeMusicGameplayFrame {
   longNotes: readonly BeMusicLongNote[];
   /** Mine notes still ahead of the player. Always empty unless the skin sets {@link BeMusicGameplaySkin.drawsMines}. */
   mines: readonly BeMusicMine[];
+  /**
+   * Invisible notes still ahead of the player, while the player shows them (an option, off by default). Absent unless
+   * the skin sets {@link BeMusicGameplaySkin.drawsInvisibleNotes}, and from hosts that predate it.
+   */
+  invisibleNotes?: readonly BeMusicInvisibleNote[];
   /** Live hit effects with their age. */
   bombs: readonly BeMusicBomb[];
   /**
@@ -826,6 +845,11 @@ export interface BeMusicGameplaySkin<K extends BeMusicSurfaceContextKind = BeMus
    */
   readonly drawsMines?: boolean;
   /**
+   * Set to `true` when the skin draws invisible notes itself from `frame.invisibleNotes`. Otherwise the player draws
+   * them over the skin in its own built-in style.
+   */
+  readonly drawsInvisibleNotes?: boolean;
+  /**
    * Set to `true` when the skin draws the lane covers (SUDDEN+ / HIDDEN+) itself from `runtime.laneCovers`. Otherwise
    * the player draws its own covers over the skin.
    */
@@ -851,8 +875,8 @@ export interface BeMusicGameplaySkin<K extends BeMusicSurfaceContextKind = BeMus
    * Set to `true` when the skin's DOM gameplay screen ({@link BeMusicSkin.dom}) draws the playfield from
    * `drawPlayfield`. Hosts that mount it create no Canvas surface for gameplay and may take their own canvas out of the
    * page; {@link draw} remains for hosts without DOM screens. Nothing the player draws shows then, so such a skin also
-   * draws the BGA, mines, lane covers and measure lines ({@link drawsBGA}, {@link drawsMines}, {@link drawsLaneCover},
-   * {@link drawsMeasureLines}).
+   * draws the BGA, mines, invisible notes, lane covers and measure lines ({@link drawsBGA}, {@link drawsMines},
+   * {@link drawsInvisibleNotes}, {@link drawsLaneCover}, {@link drawsMeasureLines}).
    */
   readonly drawsOnDOM?: boolean;
 }

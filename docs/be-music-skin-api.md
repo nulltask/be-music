@@ -146,6 +146,7 @@ flowchart LR
 - `notes`: tap notes as `{ kind, x, w, y }`, where `y` is the note's bottom edge. `autoplay` is set on notes autoplay or auto-scratch will hit. As in LR2, a note the player has not hit yet waits on the judgement line (`y` at the lane's `bottom`) until it is judged a miss, and a note hit early is still handed over until its time.
 - `longNotes`: long notes as `{ kind, x, w, top, bottom }`. `top` is the tail; `bottom` is the head, held on the judgement line once its time has passed. `mode` (`'ln'` / `'cn'` / `'hcn'`) says how the note judges, `backSpinScratch` marks a back-spin scratch (a charge note on a scratch lane, whose tail is judged on a reverse spin), `state` (`'pending'` / `'held'` / `'draining'` / `'dropped'` / `'done'`) where it is in its life, and `autoplay` whether autoplay plays it. A hell charge note reads `'held'` while it fills the gauge and `'draining'` while it empties it (let go early or missed at the head); pressing the lane again brings it back to `'held'`, and only once its tail has passed does it read `'dropped'` or `'done'`. No other long note reads `'draining'`. LR2 and the built-in skins draw a `'dropped'` long note (missed at the head or let go early) at half alpha until it goes. The built-in skins tell the kinds apart by shape, not colour: an LN's tail cap is faint, a CN's is full, an HCN's centre line zigzags where the other kinds keep it straight, and a BSS's tail carries a chevron pointing back up the lane (`resolveLongNoteMarks`, `hellChargeZigzag`, `backSpinChevron`). An HCN (a hell-charge BSS included) also shows how it stands, changing colour, glow and the zigzag's motion together so that no state rests on colour alone (`resolveHellChargeLook`): before it is reached, a violet HELL colour with a low glow and a still zigzag; while held, a bright pulsing orange glow with the zigzag flowing into the judgement line; while draining, a dim throbbing red with the zigzag flowing back up the lane; once over, no glow.
 - `mines`: mine notes as `{ kind, x, w, y }`, where `y` is the bottom edge. A mine that explodes (its lane held as it crosses the judgement line, or under the LR2 and `____` rulesets also pressed inside the GREAT window ahead of the line) drains the gauge; it is not a judgement. Empty unless the skin sets `gameplay.drawsMines` (below).
+- `invisibleNotes`: notes that sound when their lane is pressed but are never judged, as `{ kind, x, w, y }`, where `y` is the bottom edge. Present only when the skin sets `gameplay.drawsInvisibleNotes` (below), and empty unless the player shows invisible notes.
 - `bombs`: live hit effects with `elapsedMs`, a stable `seed`, and the `judge` that set them off.
 - `measureLines`: measure lines as `{ side, x, w, y }`, one per lane run they cross. Empty unless the skin sets `gameplay.drawsMeasureLines`.
 - `bga`: the BGA layers to composite (`{ base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`). `undefined` unless the skin sets `gameplay.drawsBGA`.
@@ -161,12 +162,13 @@ In a chart with a negative `#SCROLL`, a note, mine, long note or measure line th
 
 By default the player draws a few things over (or behind) your canvas, so a skin that ignores them still shows them. Set the matching flag on `gameplay` to draw them yourself instead:
 
-| Flag                | You draw from        | Without it                                                              |
-| ------------------- | -------------------- | ----------------------------------------------------------------------- |
-| `drawsMines`        | `frame.mines`        | The player draws red bars with yellow caution stripes over your canvas. |
-| `drawsLaneCover`    | `runtime.laneCovers` | The player draws its SUDDEN+ / HIDDEN+ / LIFT covers over your canvas.  |
-| `drawsMeasureLines` | `frame.measureLines` | The player draws its own measure lines.                                 |
-| `drawsBGA`          | `frame.bga`          | The player shows the BGA behind your canvas, in `layout.bga`.           |
+| Flag                  | You draw from          | Without it                                                              |
+| --------------------- | ---------------------- | ----------------------------------------------------------------------- |
+| `drawsMines`          | `frame.mines`          | The player draws red bars with yellow caution stripes over your canvas. |
+| `drawsInvisibleNotes` | `frame.invisibleNotes` | The player draws green bars over your canvas.                           |
+| `drawsLaneCover`      | `runtime.laneCovers`   | The player draws its SUDDEN+ / HIDDEN+ / LIFT covers over your canvas.  |
+| `drawsMeasureLines`   | `frame.measureLines`   | The player draws its own measure lines.                                 |
+| `drawsBGA`            | `frame.bga`            | The player shows the BGA behind your canvas, in `layout.bga`.           |
 
 Without `drawsLaneCover`, the player paints opaque covers, with faint diagonal stripes that move with each cover's inner edge (the one facing the notes). Set `gameplay.laneCover` (`BeMusicLaneCoverStyle`) to match your skin: `color` fills the cover, `stripeColor` at `stripeAlpha` draws the stripes, and `edgeColor` (at `edgeAlpha`, default 1) draws a line along the inner edge. Without it the covers are black with faint grey stripes.
 
