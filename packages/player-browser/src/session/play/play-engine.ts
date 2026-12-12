@@ -8,7 +8,7 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  * The functions read and write the scene's state through {@link PlayEngineContext}; the play session passes itself.
  */
 
-import type { RandomDraws, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
+import type { RandomDraws, TimedSampleTrigger, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
@@ -69,6 +69,7 @@ import { applyPlayEvent } from './play-state.ts';
 import { resolveLaneInputTokens } from './play-cover-keys.ts';
 import { shouldSkipPlayKey } from './play-keys.ts';
 import { samplePlaybackRate } from './play-media.ts';
+import { resolveAudioEndSeconds } from './result-delay.ts';
 import {
   flushReplayView,
   followTempoChange,
@@ -142,6 +143,7 @@ export interface PlayEngineContext
       | 'replay'
       | 'fixedArrangement'
       | 'tempoPitchMode'
+      | 'playAudioTail'
       | 'hsFix'
       | 'classicHiSpeed'
       | 'floatingHiSpeed'
@@ -165,6 +167,7 @@ export interface PlayEngineContext
   readonly chartPlay?: PlayChartContext['chartPlay'];
   readonly preparedChart: PreparedPlaybackChartData | undefined;
   readonly notes: TimedPlayableNote[];
+  readonly autoSampleTriggers: readonly TimedSampleTrigger[];
   readonly timingResolver: TimingResolver | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
   readonly audioContext: AudioContext | undefined;
@@ -187,6 +190,7 @@ export interface PlayEngineContext
   sharedEngineInterrupt: 'escape' | 'restart' | undefined;
   sharedEngineChartSettled: boolean;
   engineFrame: Readonly<PlayerUIFramePayload> | undefined;
+  chartDurationSeconds: number;
   seekGeneration: number;
   practice: boolean;
   engineStartRequested: boolean;
@@ -611,6 +615,24 @@ export function resolveReplayRecording(
   };
 }
 
+/** Where a play that waits for its last sound ends (`playAudioTail`); `undefined` for one that ends with its chart. */
+function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined {
+  const chart = ctx.resolvedChart ?? ctx.chart?.chart;
+  if (ctx.options.playAudioTail !== true || chart === undefined) return undefined;
+  // plugout ends an LRX chart at its own end, whatever still sounds; a PRACTICE play ends with its range.
+  if (chart.sourceFormat === 'lrx' || ctx.options.practiceRange !== undefined) return undefined;
+  return resolveAudioEndSeconds(
+    {
+      chart,
+      notes: ctx.notes,
+      autoSampleTriggers: ctx.autoSampleTriggers,
+      decodedSamples: ctx.decodedSamples,
+      bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+    },
+    (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
+  );
+}
+
 export function launchSharedEngine(ctx: PlayEngineContext): void {
   if (ctx.disposed || ctx.sharedEnginePromise) return;
   if (!ctx.chart || !ctx.audioContext || !ctx.audioBus) return;
@@ -629,6 +651,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       ctx.sharedEngineSignals = signals;
     },
   };
+  const audioTailEndSeconds = resolveAudioTailEndSeconds(ctx);
+  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds ?? 0);
   ctx.engineFrame = undefined;
   applyPlayEvent(ctx, { type: 'chart-hi-speed' });
   // A replay shows its recorded view along the playhead; a recorded replays its own from the start.
@@ -659,7 +683,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     },
     // A play that can hand its lanes to AUTO is a manual play; AUTO takes the lanes by command (below).
     mode: ctx.options.autoPlay && !canSwitchAutoPlay(ctx) ? 'auto' : 'manual',
-    ui: callbacks,
+    ui: audioTailEndSeconds !== undefined ? { ...callbacks, playbackEndSeconds: audioTailEndSeconds } : callbacks,
     onInputSignalsReady: (signals) => {
       ctx.sharedEngineInputSignals = signals.inputSignals;
       ctx.sharedEngineInterrupt = undefined;

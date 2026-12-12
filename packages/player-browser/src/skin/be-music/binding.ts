@@ -21,6 +21,7 @@ import type {
   BeMusicLaneCoverStyle,
   BeMusicLaneFrame,
   BeMusicLongNote,
+  BeMusicInvisibleNote,
   BeMusicMine,
   BeMusicNote,
   BeMusicResultFrame,
@@ -256,6 +257,8 @@ export class BeMusicGameplayBinding {
   readonly bombDurationMs: number;
   /** Whether the skin draws mines from the frame; when false the scene draws them itself. */
   readonly drawsMines: boolean;
+  /** Whether the skin draws invisible notes from the frame; when false the scene draws them itself. */
+  readonly drawsInvisibleNotes: boolean;
   /** Whether the skin draws the lane covers from `runtime.laneCovers`; when false the scene draws them itself. */
   readonly drawsLaneCover: boolean;
   /** How the scene draws the BPM GUIDE labels over the skin, when the skin gives a look (`gameplay.guideLabel`). */
@@ -277,6 +280,7 @@ export class BeMusicGameplayBinding {
   private notes: BeMusicNote[] = [];
   private longNotes: BeMusicLongNote[] = [];
   private mines: BeMusicMine[] = [];
+  private invisibleNotes: BeMusicInvisibleNote[] = [];
   private bombs: BeMusicBomb[] = [];
   private measureLines: BeMusicMeasureLine[] = [];
   private frameNumber = 0;
@@ -303,6 +307,7 @@ export class BeMusicGameplayBinding {
     this.chartImage = options.chartImage ?? NO_SONG_IMAGE;
     this.bombDurationMs = skin.gameplay.bombDurationMs ?? 300;
     this.drawsMines = skin.gameplay.drawsMines === true;
+    this.drawsInvisibleNotes = skin.gameplay.drawsInvisibleNotes === true;
     this.drawsLaneCover = skin.gameplay.drawsLaneCover === true;
     this.guideLabelStyle = skin.gameplay.guideLabel;
     this.laneCoverStyle = skin.gameplay.laneCover;
@@ -328,6 +333,7 @@ export class BeMusicGameplayBinding {
     this.notes = [];
     this.longNotes = [];
     this.mines = [];
+    this.invisibleNotes = [];
     this.bombs = [];
     this.measureLines = [];
     this.frame = {
@@ -338,6 +344,7 @@ export class BeMusicGameplayBinding {
       notes: this.notes,
       longNotes: this.longNotes,
       mines: this.mines,
+      ...(this.drawsInvisibleNotes ? { invisibleNotes: this.invisibleNotes } : {}),
       bombs: this.bombs,
       measureLines: this.measureLines,
       // Filled by `setBGA` for a skin that sets `drawsBGA`.
@@ -385,6 +392,11 @@ export class BeMusicGameplayBinding {
 
   addMine(mine: BeMusicMine): void {
     this.mines.push(mine);
+  }
+
+  /** Collected only for a skin that sets `drawsInvisibleNotes`; the scene draws them itself otherwise. */
+  addInvisibleNote(note: BeMusicInvisibleNote): void {
+    this.invisibleNotes.push(note);
   }
 
   /** Collected only for a skin that sets `drawsMeasureLines`; the scene draws its own lines otherwise. */
