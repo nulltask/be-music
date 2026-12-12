@@ -86,8 +86,8 @@ flowchart LR
 ### 2.1 プレビューへのアクセス
 
 プレビューを開けるのは許可した人だけです。1 つの Cloudflare Access アプリケーションが `preview.be-music.app` と
-`*.preview.be-music.app` を覆い、そのポリシーは GitHub でログインした、一覧にあるメールアドレスだけを許可します。
-本番は公開のままです。
+`*.preview.be-music.app` を覆い、そのポリシーは一覧にあるメールアドレスだけを許可します。ログイン方法は GitHub か、
+メールに届くワンタイムコード（One-time PIN）なので、GitHub アカウントのないテスターも開けます。本番は公開のままです。
 
 ```mermaid
 flowchart LR
@@ -130,7 +130,7 @@ flowchart LR
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
   Providers, and Groups Read）、`ACCESS_ALLOWED_EMAILS` を環境変数か `.env.cloudflare` から読みます。メールアドレスは
   個人情報なのでリポジトリに置きません。それ以外の設定は秘密ではありません。初回の前に、Zero Trust
-  （Settings → Authentication）で GitHub の ID プロバイダーを一度追加します。
+  （Settings → Authentication）で GitHub と One-time PIN のログイン方法を一度追加します。
 
 ## 3. ログイン
 

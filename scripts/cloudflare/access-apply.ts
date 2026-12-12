@@ -7,6 +7,7 @@ import {
   PREVIEW_CONTENT_ACCESS_POLICY_NAME,
   previewAccessApplication,
   previewAccessPolicy,
+  previewIdentityProviderIds,
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
@@ -27,7 +28,7 @@ import {
  *
  * Needs `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit, and Access: Organizations,
  * Identity Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS`, from the environment or `.env.cloudflare`. The
- * GitHub identity provider must already exist in Zero Trust (Settings → Authentication).
+ * GitHub and One-time PIN login methods must already exist in Zero Trust (Settings → Authentication).
  */
 const apply = process.argv.includes('--apply');
 const accountId = cloudflareAccountId();
@@ -74,21 +75,20 @@ async function upsert(path: string, existing: Named | undefined, body: { name: s
 }
 
 const providers = await api<Named[]>('GET', '/identity_providers');
-const github = providers.find((provider) => provider.type === 'github');
-if (!github) throw new Error('Add a GitHub identity provider in Zero Trust (Settings → Authentication) first.');
+const providerIds = previewIdentityProviderIds(providers);
 
 const policies = await api<Named[]>('GET', '/policies');
 const policyId = await upsert(
   '/policies',
   policies.find((policy) => policy.name === PREVIEW_ACCESS_POLICY_NAME),
-  previewAccessPolicy(emails, github.id),
+  previewAccessPolicy(emails),
 );
 
 const apps = await api<Named[]>('GET', '/apps');
 await upsert(
   '/apps',
   apps.find((app) => app.name === PREVIEW_ACCESS_APP_NAME),
-  previewAccessApplication(previewSite, policyId, github.id),
+  previewAccessApplication(previewSite, policyId, providerIds),
 );
 
 // Four parts of the preview stay public, each a more specific application with the same bypass policy: the user

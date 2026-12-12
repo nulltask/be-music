@@ -4,6 +4,7 @@ import {
   previewAccessApplication,
   previewAccessHosts,
   previewAccessPolicy,
+  previewIdentityProviderIds,
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
@@ -31,19 +32,29 @@ describe('parseAllowedEmails', () => {
 });
 
 describe('preview Access configuration', () => {
-  it('allows only the listed addresses, signed in with the given provider', () => {
-    const policy = previewAccessPolicy(['a@example.com'], 'idp');
+  it('allows only the listed addresses, however the application lets them sign in', () => {
+    const policy = previewAccessPolicy(['a@example.com']);
     expect(policy.decision).toBe('allow');
     expect(policy.include).toEqual([{ email: { email: 'a@example.com' } }]);
-    expect(policy.require).toEqual([{ login_method: { id: 'idp' } }]);
+    expect(policy.require).toEqual([]);
+  });
+
+  it('signs in with GitHub or a code sent by email, and needs both to be set up', () => {
+    const github = { id: 'github-id', type: 'github' };
+    const pin = { id: 'pin-id', type: 'onetimepin' };
+    const google = { id: 'google-id', type: 'google' };
+    expect(previewIdentityProviderIds([google, pin, github])).toEqual(['github-id', 'pin-id']);
+    expect(() => previewIdentityProviderIds([github])).toThrow('Add One-time PIN');
+    expect(() => previewIdentityProviderIds([pin])).toThrow('Add GitHub');
   });
 
   it('covers the apex and every subdomain of the preview site', () => {
-    const app = previewAccessApplication('preview.example.com', 'policy', 'idp');
+    const app = previewAccessApplication('preview.example.com', 'policy', ['github-id', 'pin-id']);
     expect(previewAccessHosts('preview.example.com')).toEqual(['preview.example.com', '*.preview.example.com']);
     expect(app.domain).toBe('preview.example.com');
     expect(app.destinations.map((destination) => destination.uri)).toEqual(previewAccessHosts('preview.example.com'));
-    expect(app.allowed_idps).toEqual(['idp']);
+    expect(app.allowed_idps).toEqual(['github-id', 'pin-id']);
+    expect(app.auto_redirect_to_identity).toBe(false);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });
