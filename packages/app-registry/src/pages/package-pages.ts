@@ -1,3 +1,6 @@
+import { artistAvatarURL } from '../browse/browse.ts';
+import { publisherLabel } from './publisher-label.ts';
+import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -38,7 +41,7 @@ const visibilityOptions = (t: PackageText, selected: string) =>
 /** The Account's Packages and a form to start one (docs/registry-spec.md section 3.4). */
 export function packagesBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; packages: PackageView[] },
+  input: { issuer?: string | undefined; context: PublisherContext | undefined; packages: PackageView[] },
 ): TemplateResult {
   const t = packageText(locale);
   return html`<div class="grid gap-2">
@@ -53,7 +56,7 @@ export function packagesBody(
             title: t.newPackage,
             action: '/packages',
             fields: html`
-              ${contextPublisherField(t.owner, 'ownerPublisherId', input.context)}
+              ${contextPublisherField(t.owner, 'ownerPublisherId', input.context, input.issuer)}
               <label class="grid gap-1 text-sm"
                 >${t.slug}
                 <input
@@ -88,7 +91,7 @@ export function packagesBody(
                 title: entityLabel('package', pkg.title),
                 href: `/packages/${pkg.id}/edit`,
                 titleHint: pkg.title,
-                details: [pkg.owner.name, t.visibilities[pkg.visibility]],
+                details: [publisherLabel(pkg.owner, input.issuer), t.visibilities[pkg.visibility]],
                 end: html`<span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>`,
               }),
             ),
@@ -97,6 +100,7 @@ export function packagesBody(
 }
 
 export interface PackageEditInput {
+  issuer?: string | undefined;
   package: PackageView;
   draft: PackageDraftView;
   releases: Map<string, ReleaseSummary>;
@@ -114,6 +118,14 @@ export interface PackageEditInput {
 export const releaseLabel = (release: ReleaseSummary | undefined, id: string) =>
   release === undefined ? id : `${release.title} — ${release.artist} (${release.publisherName}, r${release.revision})`;
 
+export function releaseSuggestion(release: ReleaseSummary, issuer?: string) {
+  return {
+    id: release.id,
+    label: releaseLabel(release, release.id),
+    avatarURL: release.publisherKind === 'artist' ? artistAvatarURL(issuer, release.publisherSlug) : undefined,
+  };
+}
+
 function entriesSection(t: PackageText, input: PackageEditInput) {
   const { package: pkg, draft } = input;
   const action = `/packages/${pkg.id}/entries`;
@@ -130,7 +142,7 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
     >
       ${generation}<input type="hidden" name="releaseId" value=${releaseId} />
       <button class="btn" data-size="sm" data-variant="outline" name="op" value=${op} ?disabled=${disabled}>
-        ${label}
+        ${actionIcon(op === 'up' ? 'ArrowUp' : op === 'down' ? 'ArrowDown' : 'Trash2')} ${label}
       </button>
     </form>`;
   const listed = new Set(draft.entries.map((entry) => entry.releaseId));
@@ -149,9 +161,20 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
                 const available = release !== undefined && release.state === 'published' && !release.held;
                 const title = releaseLabel(release, entry.releaseId);
                 return compactRow({
-                  title: `${index + 1}. ${title}`,
+                  title:
+                    release === undefined
+                      ? title
+                      : `${index + 1}. ${release.title} — ${release.artist} (r${release.revision})`,
                   titleHint: title,
-                  details: [t.charts(entry.chartIds === null ? null : entry.chartIds.length)],
+                  details: [
+                    release
+                      ? publisherLabel(
+                          { kind: release.publisherKind, slug: release.publisherSlug, name: release.publisherName },
+                          input.issuer,
+                        )
+                      : null,
+                    t.charts(entry.chartIds === null ? null : entry.chartIds.length),
+                  ],
                   end: available
                     ? nothing
                     : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`,
@@ -201,7 +224,7 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
               data-suggest-list="release-suggestions"
               data-suggest-empty=${t.noSuggestions}
           /></label>
-          <button class="btn" data-variant="outline" type="submit">${t.add}</button>
+          <button class="btn" data-variant="outline" type="submit">${actionIcon('Plus')} ${t.add}</button>
         </form>
         <ul
           class="mt-2 grid gap-1 rounded-md border p-1 text-sm"
@@ -286,7 +309,7 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.title}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
-        ${pkg.owner.name}
+        ${publisherLabel(pkg.owner, input.issuer)}
         <span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>
         ${pkg.state === 'published' ? html`<a href=${`/packages/${pkg.slug}`}>${t.publicPage}</a>` : nothing}
       </p>
@@ -311,15 +334,24 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
         /></label>
         <label class="grid gap-1 text-sm"
           >${t.description}
-          <textarea class="textarea" name="description" maxlength="2000">${draft.description}</textarea>
-        </label>
+          <textarea
+            class="textarea"
+            name="description"
+            placeholder=${locale === 'ja' ? '収録曲や選曲のテーマなど' : 'Describe the tracks and how you chose them'}
+            maxlength="2000"
+          >
+${draft.description}</textarea
+          ><span class="text-muted-foreground text-xs"
+            >${locale === 'ja' ? '2000文字まで' : 'Up to 2000 characters'}</span
+          ></label
+        >
         <label class="grid gap-1 text-sm"
           >${t.visibility}
           <select class="select" name="visibility">
             ${visibilityOptions(t, draft.visibility)}
           </select></label
         >
-        <p><button class="btn" type="submit">${t.save}</button></p>
+        <p><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></p>
       </form>`,
     )}
     ${card(
@@ -339,7 +371,9 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
             hx-swap=${IN_PLACE_SWAP}
           >
             <input type="hidden" name="generation" value=${String(draft.generation)} />
-            <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${t.publish}</button>
+            <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>
+              ${actionIcon('Upload')} ${t.publish}
+            </button>
           </form>
         </div>
         ${
@@ -370,7 +404,7 @@ export function grantControl(locale: Locale, input: { draftId: string; releaseId
     ${input.publicGranted ? html`<p class="text-sm">${t.grantedPublic}</p>` : nothing}
     <p>
       <button class="btn" data-variant="outline" name="allow" value=${input.publicGranted ? '0' : '1'} type="submit">
-        ${input.publicGranted ? t.revokePublic : t.grantPublic}
+        ${actionIcon(input.publicGranted ? 'Lock' : 'Unlock')} ${input.publicGranted ? t.revokePublic : t.grantPublic}
       </button>
     </p>
   </form>`;

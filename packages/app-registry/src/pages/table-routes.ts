@@ -1,6 +1,9 @@
+import { searchCourses } from '../courses/courses.ts';
+import { suggestReleases } from '../packages/listing.ts';
+import { releaseSuggestion } from './package-pages.ts';
 import type { Hono } from 'hono';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
-import type { Actor, AppContext, AppEnv } from '../context.ts';
+import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { parseTableTSV } from '../tables/format.ts';
 import { listedChartLinks } from '../browse/chart-links.ts';
@@ -51,7 +54,13 @@ async function editPage(
     listTableRevisions(c, actor, id),
   ]);
   const frame = await frameFor(c, actor);
-  return page(c, frame, draft.name, tableEditBody(frame.locale, { table, draft, revisions, ...extra }), status);
+  return page(
+    c,
+    frame,
+    draft.name,
+    tableEditBody(frame.locale, { issuer: c.env.AUTH_ISSUER, table, draft, revisions, ...extra }),
+    status,
+  );
 }
 
 /**
@@ -100,6 +109,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       frame,
       served.table.name,
       tablePublicBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         ...served,
         followURL: followURL(c, 'table', served.table.id),
         chartLinks: await listedChartLinks(c, served.entries),
@@ -128,6 +138,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       frame,
       browseText(frame.locale).mine.tables,
       tablesBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         context: frame.context,
         tables: await listMyTables(c, author.actor, frame.context?.current.id),
       }),
@@ -173,6 +184,22 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     });
   });
 
+  pages.get('/tables/:id/:kind{release-suggestions|course-suggestions}', async (c) => {
+    const actor = await currentActor(c);
+    if (!actor) throw new Problem(404, 'not-found', 'No such table.');
+    await loadTableDraft(c, actor, idParam(c));
+    c.header('cache-control', 'private, no-store');
+    const q = c.req.query('q')?.trim().slice(0, 200);
+    if (!q) return c.json({ items: [] });
+    if (c.req.param('kind') === 'course-suggestions') {
+      const { items } = await searchCourses(c, { q, limit: 8 });
+      return c.json({
+        items: items.map((course) => ({ id: course.id, label: course.name + ' · @' + course.owner.slug })),
+      });
+    }
+    const releases = await suggestReleases(c, q);
+    return c.json({ items: releases.map((release) => releaseSuggestion(release, c.env.AUTH_ISSUER)) });
+  });
   pages.post('/tables/:id/release', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
