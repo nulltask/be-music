@@ -1099,9 +1099,10 @@ stateDiagram-v2
 - Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。テストプレイセッションは Registry が発行した短命トークンで検査する。
 - Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大16インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
-- preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションは Access の後ろに残す。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。この例外は [サービスと環境](./services.ja.md) §2.1 に追記する。
+- preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションの発行には Registry のセッションかアクセストークンが要り、それを得られるのは Access を通れる人だけである。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。Be-Music Play が読むパスも含め、Access から外すパスの一覧は [サービスと環境](./services.ja.md) §2.1 にある。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開 release のファイル。Delivery Worker が公開状態を検査する）
-  - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）version preview URL や workers.dev で Access を迂回させない。
+  - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）。難易度表の作者ページ（`/tables/{id}/edit` とそのフォーム）も同じ接頭辞の下にあり、上のセッションで守る
+- version preview URL や workers.dev で Access を迂回させない。
 - 中継（`BLOB_RELAY`、Durable Objectの`BlobRelayObject`）: Containerも状態も持たず、Workerの2つのbucketだけを使う（§5.4）。
 - Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
 
