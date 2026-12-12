@@ -7,7 +7,7 @@ import { toPlayInfo } from '../play-info.ts';
 import { CourseStagesList } from './components/course-lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
+import { CalculatedScoreNote, courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { ResultCards } from './components/lists.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
@@ -153,7 +153,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                     </section>
                   </div>`
                 : null
-          }${ResultCards(
+          }${CalculatedScoreNote(messages)}${ResultCards(
             {
               results: found.results,
               stageCount: course.stages.length,

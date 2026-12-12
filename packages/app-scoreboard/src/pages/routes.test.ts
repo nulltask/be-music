@@ -176,6 +176,7 @@ describe('about and help pages', () => {
     for (const id of ['lamps', 'scores', 'judgments', 'rules', 'verification'])
       expect(help.html).toContain(`id="${id}"`);
     expect(help.html).toContain('EX HARD CLEAR');
+    expect(help.html).toContain('whether a person played');
     const top = await page('/');
     expect(top.html).toContain('href="/help"');
     expect(top.html).not.toContain('What the clear lamps mean');
@@ -502,6 +503,11 @@ describe('Scoreboard pages', () => {
     expect(score.html).toContain('property="og:title"');
     expect(score.html).toContain('LR2 rules');
     expect(score.html).toContain('Scored with');
+    expect(score.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
+    expect(score.html).toMatch(/href="\/help#verification"\s*>What we check</);
+    expect((await page(`/scores/${firstScore}?lang=ja`)).html).toContain(
+      'このスコアは、リプレイの打鍵をもとに Scoreboard が計算しました。',
+    );
     expect(score.html).toContain('beatoraja');
     expect(score.html).toContain('????');
     expect(score.html).toContain(`/api/v0/scores/${firstScore}/replay`);
