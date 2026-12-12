@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vite-plus/test';
 import { startReorder } from './reorder.ts';
 
+const preview = vi.hoisted(() => ({ place: vi.fn(), remove: vi.fn() }));
+vi.mock('./drag-preview.ts', () => ({ dragPreview: vi.fn(() => preview) }));
+
 it('commits only a drop within the list and releases capture on cancellation', () => {
   const events = new EventTarget();
   const frame = vi.fn(() => 1);
@@ -34,10 +37,11 @@ it('commits only a drop within the list and releases capture on cancellation', (
       }) as PointerEvent;
     const move = vi.fn();
     const drag = () => {
-      startReorder(pointer('pointerdown', 20), grip, rows, 0, move);
+      startReorder(pointer('pointerdown', 20), grip, rows, 0, { title: 'Song' }, move);
       grip.dispatchEvent(pointer('pointermove', 250));
     };
     drag();
+    expect(preview.place).toHaveBeenCalledWith(30, 250);
     events.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
     grip.dispatchEvent(pointer('pointerup', 250));
     drag();
@@ -51,6 +55,7 @@ it('commits only a drop within the list and releases capture on cancellation', (
     grip.dispatchEvent(pointer('pointerup', 250));
     expect(move).toHaveBeenCalledExactlyOnceWith(2);
     expect(release).toHaveBeenCalledTimes(5);
+    expect(preview.remove).toHaveBeenCalledTimes(5);
   } finally {
     vi.unstubAllGlobals();
   }
