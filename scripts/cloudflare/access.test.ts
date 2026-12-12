@@ -67,15 +67,13 @@ describe('preview user content Access configuration', () => {
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 
-  it('opens only the paths of the Registry the player reads across origins', () => {
+  it('opens only the paths of the Registry that players read', () => {
     const host = 'registry.preview.example.com';
-    expect(previewRegistryAccessPaths(host)).toEqual([`${host}/v0/*`, `${host}/preview/*`]);
+    const paths = [`${host}/v0/*`, `${host}/preview/*`, `${host}/bemuse/*`, `${host}/tables/*`];
+    expect(previewRegistryAccessPaths(host)).toEqual(paths);
     const app = previewRegistryAccessApplication(host, 'policy');
     expect(app.domain).toBe(`${host}/v0/*`);
-    expect(app.destinations).toEqual([
-      { type: 'public', uri: `${host}/v0/*` },
-      { type: 'public', uri: `${host}/preview/*` },
-    ]);
+    expect(app.destinations).toEqual(paths.map((uri) => ({ type: 'public', uri })));
     expect(app.destinations.some((destination) => destination.uri === host)).toBe(false);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
