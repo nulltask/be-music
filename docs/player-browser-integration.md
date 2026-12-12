@@ -29,11 +29,25 @@ The browser fetches same-origin archives directly and other HTTPS archives throu
 ></iframe>
 ```
 
+While a picked chart is fetched or a course is prepared, a card covers the stage. Once the play is on the stage, a spinner shows how much of its samples and BGA has loaded, until the chart can start.
+
+A play lasts until its last sound has rung out, and the play time and the seek bar count that sound in (`PlaySceneSettings.playAudioTail`, off by default). An LRX chart ends where its format defines the end.
+
 The preview plays in AUTO by default and ignores lane input. Add `mode=play` to let viewers play with the default lane keys. Manual play uses normal judgment. The seek bar works there too, but as practice: the notes before the second sought are skipped without scoring, and the score, the gauge and the combo start again. The embed has no touch lanes. Neither mode saves scores or replays.
 
 During manual play, M and F act as lane keys. Before play, they mute audio and toggle fullscreen. During play, use the controls bar for those actions. To pause, use the bar or the pause key. Clicking or tapping the stage leaves the play running.
 
-Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode. The video controls carry the same checkbox during a play, and it hands the lanes over in place (`PlaySceneOptions.autoPlaySwitch`, `PlayScene.setAutoPlay`): nothing is loaded again, and the sound, the position, the score and the gauge go on. Cleared, the viewer plays the notes from there; checked, AUTO does, and finishes a long note the viewer was holding. Such a play is practice and can seek in either mode. A two-player chart cannot switch in place: it is made again in the other mode and goes on from the second it had reached, without its intro.
+Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode. The video controls carry the same checkbox during a play, in the options menu, and it hands the lanes over in place (`PlaySceneOptions.autoPlaySwitch`, `PlayScene.setAutoPlay`): nothing is loaded again, and the sound, the position, the score and the gauge go on. Cleared, the viewer plays the notes from there; checked, AUTO does, and finishes a long note the viewer was holding. Such a play is practice and can seek in either mode. A two-player chart cannot switch in place: it is made again in the other mode and goes on from the second it had reached, without its intro.
+
+The gear left of the full-screen button opens the options menu. Changes apply to the running play at once and last until the page closes.
+
+| Option               | Default | Effect                                                                                                                       |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| AUTO                 | `mode`  | AUTO plays the chart; cleared, the viewer does.                                                                              |
+| Key sounds           | On      | Plays the sounds of the notes.                                                                                               |
+| BGM                  | On      | Plays the background sounds.                                                                                                 |
+| Show invisible notes | Off     | Draws the notes that only sound when their lane is pressed, as green bars.                                                   |
+| Hi-speed             | 2.0x    | Sets the scroll speed from 1.0x to 10.0x. The slider is disabled when the chart or a course (`NO_SPEED`) fixes the hi-speed. |
 
 | Parameter | Meaning                                                                       |
 | --------- | ----------------------------------------------------------------------------- |

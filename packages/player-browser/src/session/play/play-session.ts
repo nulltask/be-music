@@ -170,6 +170,7 @@ export class PlaySession extends PlaySessionState {
           floating: options.floatingHiSpeed,
           normalLevel: options.classicHiSpeed ? undefined : options.normalHiSpeedLevel,
           locked: options.hiSpeedLocked === true,
+          max: options.hiSpeedMax,
         }),
       },
     });

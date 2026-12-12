@@ -15,7 +15,7 @@ import { logger } from '../logger.ts';
 import { type AudioBusHandle } from './audio-bus.ts';
 import { decodedSampleKey, createWebAudioSession, type WebAudioSessionSlicePlayback } from './web-audio-session.ts';
 import { createWebInputRuntimeFactory } from './web-input-runtime.ts';
-import { createWebUIRuntimeFactory, type WebUIRuntimeCallbacks } from './web-ui-runtime.ts';
+import { createWebUIRuntimeFactory, type WebUIRuntimeCallbacks, type WebUIRuntimeOptions } from './web-ui-runtime.ts';
 
 const log = logger('engine-driver');
 
@@ -57,7 +57,7 @@ export interface EngineDriverOptions {
   /** Engine play mode. Mirrors the play session's `autoPlay` option. */
   mode: 'manual' | 'auto';
   /** Pixi-side rendering callbacks. The driver subscribes them to the engine's `uiSignals`. */
-  ui: WebUIRuntimeCallbacks;
+  ui: WebUIRuntimeCallbacks & Pick<WebUIRuntimeOptions, 'playbackEndSeconds'>;
   /**
    * DOM key event source (defaults to `window`). Scoped targets work too — pass a focusable canvas to keep stray
    * keystrokes outside the player from reaching the engine.

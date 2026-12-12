@@ -46,6 +46,7 @@ export const nativeSkin: BeMusicSkin = defineBeMusicSkin({
     drawsOnDOM: true,
     drawsBGA: true,
     drawsMines: true,
+    drawsInvisibleNotes: true,
     drawsLaneCover: true,
     drawsMeasureLines: true,
   },

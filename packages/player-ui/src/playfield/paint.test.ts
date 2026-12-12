@@ -251,6 +251,23 @@ describe('playfield painters', () => {
     ]);
   });
 
+  it('draws invisible notes as green bars under the notes', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [],
+      mines: [],
+      notes: [{ kind: 'black', x: 10, w: 20, y: 60 }],
+      invisibleNotes: [{ kind: 'black', x: 10, w: 20, y: 60, alpha: 0.5 }],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 10,56,20,4 #33dd66 0.175',
+      'fillRect 10,56,20,1 #33dd66 0.5',
+      'fillRect 10,59,20,1 #33dd66 0.5',
+      'fillRect 10,56,20,4 #88b9ff 1',
+    ]);
+  });
+
   it('draws measure lines under the notes and mines unlike playable notes', () => {
     const ctx = recorder();
     paintNotes(ctx, {
