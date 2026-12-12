@@ -238,7 +238,10 @@ describe('Package pages', () => {
     // Anyone finds the published Package in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/packages?q=page')).text();
     expect(listed).toContain('href="/packages/page-pack"');
-    expect(await (await registry.request('/users/cpage-ann')).text()).toContain('href="/packages/page-pack"');
+    const profile = await (await registry.request('/users/cpage-ann')).text();
+    expect(profile).toContain('href="/packages/page-pack"');
+    expect(profile).toMatch(/href="#tracks"[\s\S]*href="#package"/);
+    expect(profile).toMatch(/id="tracks"[\s\S]*id="package"/);
     expect(listed).not.toContain(`href="/packages/${id}/edit"`);
     expect(await (await registry.request('/packages?q=nothing-like-it')).text()).not.toContain('page-pack');
 

@@ -431,31 +431,11 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     </p>
     <p class="text-muted-foreground text-sm">${t.followLead} ${user ? nothing : browse.tryLead}</p>
   </div>`;
-  const works = html` ${
-    groups.length && (input.entries.length || groups.length > 1)
-      ? html`<nav class="flex flex-wrap gap-4 text-sm">
-          ${groups.map((group) => html`<a href=${'#' + group.kind}>${group.heading} (${group.rows.length})</a>`)}
-          ${input.entries.length ? html`<a href="#tracks">${browse.tracks} (${input.entries.length})</a>` : nothing}
-        </nav>`
-      : nothing
-  }
-  ${groups.map(
-    ({ kind, heading, path, rows }) =>
-      html`<section id=${kind} class="grid gap-2">
-        <h2 class="font-semibold">${heading} · ${rows.length}</h2>
-        ${compactList(
-          heading,
-          rows.map((row) => compactRow({ title: entityLabel(kind, row.name), href: path + row.slug })),
-        )}
-      </section>`,
-  )}
-  ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
+  const tracks = html` ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
   ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
   ${
     input.entries.length === 0
-      ? input.publications?.length
-        ? nothing
-        : html`<p class="text-muted-foreground">${t.nothingListed}</p>`
+      ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
       : compactList(
           browse.tracks,
           input.entries.map((entry) =>
@@ -475,7 +455,27 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           ),
           { id: 'tracks' },
         )
-  }`;
+  }
+  ${user && input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}`;
+  const sections = groups.map(({ kind, heading, path, rows }) => ({
+    link: html`<a href=${'#' + kind}>${heading} (${rows.length})</a>`,
+    content: html`<section id=${kind} class="grid gap-2">
+      <h2 class="font-semibold">${heading} · ${rows.length}</h2>
+      ${compactList(
+        heading,
+        rows.map((row) => compactRow({ title: entityLabel(kind, row.name), href: path + row.slug })),
+      )}
+    </section>`,
+  }));
+  if (input.entries.length) {
+    const section = { link: html`<a href="#tracks">${browse.tracks} (${input.entries.length})</a>`, content: tracks };
+    if (user) sections.unshift(section);
+    else sections.push(section);
+  }
+  const works = html`
+    ${sections.length > 1 ? html`<nav class="flex flex-wrap gap-4 text-sm">${sections.map((section) => section.link)}</nav>` : nothing}
+    ${sections.length ? sections.map((section) => section.content) : tracks}
+  `;
   const body = user
     ? html`<div
         class="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-8"
@@ -484,10 +484,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         <aside aria-labelledby="profile-name" class="min-w-0 border-b pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
           ${summary}
         </aside>
-        <div data-publications class="grid min-w-0 grid-cols-1 gap-5">
-          ${works}
-          ${input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}
-        </div>
+        <div data-publications class="grid min-w-0 grid-cols-1 gap-5">${works}</div>
       </div>`
     : html`${summary}${works}`;
   return { crumbs, body };
