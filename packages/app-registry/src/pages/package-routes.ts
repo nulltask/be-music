@@ -25,7 +25,7 @@ import { packageListBody } from './browse-pages.ts';
 import { listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
-import { packageEditBody, packagesBody, releaseLabel } from './package-pages.ts';
+import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
 import { packageText } from './package-text.ts';
 import { pageText } from './text.ts';
 import {
@@ -121,6 +121,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       frame,
       browseText(frame.locale).mine.packages,
       packagesBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         context: frame.context,
         packages: await listMyPackages(c, author.actor, frame.context?.current.id),
       }),
@@ -163,6 +164,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       frame,
       draft.title,
       packageEditBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         package: pkg,
         draft,
         releases,
@@ -193,7 +195,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     await loadPackageDraft(c, actor, idParam(c));
     const releases = await suggestReleases(c, c.req.query('q') ?? '');
     c.header('cache-control', 'private, no-store');
-    return c.json({ items: releases.map((release) => ({ id: release.id, label: releaseLabel(release, release.id) })) });
+    return c.json({ items: releases.map((release) => releaseSuggestion(release, c.env.AUTH_ISSUER)) });
   });
 
   pages.post('/packages/:id/draft', async (c) => {

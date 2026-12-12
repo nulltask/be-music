@@ -59,6 +59,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     }
   }
   return {
+    issuer: c.env.AUTH_ISSUER,
     locale: localeOf(c),
     requestURL: c.req.url,
     account,
