@@ -60,6 +60,13 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   const deps: RegistryDependencies = { ...defaultDependencies(), ...overrides };
   const app = new Hono<AppEnv>();
 
+  // The preview stays out of search engines: its files, catalogs and tables are read without Cloudflare Access
+  // (docs/services.md section 2.1). First, so it also covers errors, redirects and the content host.
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.env.REGISTRY_ENVIRONMENT === 'preview') c.header('x-robots-tag', 'noindex');
+  });
+
   app.use('*', async (c, next) => {
     c.set('deps', deps);
     c.set('db', openDatabase(c.env.DB));
