@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  parseAllowedEmails,
+  PREVIEW_ACCESS_GROUP_NAME,
   previewAccessApplication,
+  previewAccessGroupId,
   previewAccessHosts,
   previewAccessPolicy,
+  previewIdentityProviderIds,
   previewContentAccessApplication,
   previewContentAccessHost,
   previewContentAccessPolicy,
@@ -15,35 +17,37 @@ import {
   previewScoreboardAccessPath,
 } from './access.ts';
 
-describe('parseAllowedEmails', () => {
-  it('splits on commas and whitespace, lowercases and drops duplicates', () => {
-    expect(parseAllowedEmails(' A@example.com, b@example.org\nA@EXAMPLE.COM ')).toEqual([
-      'a@example.com',
-      'b@example.org',
-    ]);
-  });
-
-  it('rejects an empty list and anything that is not an address', () => {
-    expect(() => parseAllowedEmails(undefined)).toThrow('no email address');
-    expect(() => parseAllowedEmails(' , ')).toThrow('no email address');
-    expect(() => parseAllowedEmails('example.com')).toThrow('Not an email address');
-  });
-});
-
 describe('preview Access configuration', () => {
-  it('allows only the listed addresses, signed in with the given provider', () => {
-    const policy = previewAccessPolicy(['a@example.com'], 'idp');
+  it('allows only the people in the rule group, however the application lets them sign in', () => {
+    const policy = previewAccessPolicy('group-id');
     expect(policy.decision).toBe('allow');
-    expect(policy.include).toEqual([{ email: { email: 'a@example.com' } }]);
-    expect(policy.require).toEqual([{ login_method: { id: 'idp' } }]);
+    expect(policy.include).toEqual([{ group: { id: 'group-id' } }]);
+    expect(policy.require).toEqual([]);
+  });
+
+  it('finds the rule group of the allowed people by name, and needs it to exist', () => {
+    const other = { id: 'other-id', name: 'Someone else' };
+    const testers = { id: 'group-id', name: PREVIEW_ACCESS_GROUP_NAME };
+    expect(previewAccessGroupId([other, testers])).toBe('group-id');
+    expect(() => previewAccessGroupId([other])).toThrow('Add a rule group named "Be-Music preview testers"');
+  });
+
+  it('signs in with GitHub or a code sent by email, and needs both to be set up', () => {
+    const github = { id: 'github-id', type: 'github' };
+    const pin = { id: 'pin-id', type: 'onetimepin' };
+    const google = { id: 'google-id', type: 'google' };
+    expect(previewIdentityProviderIds([google, pin, github])).toEqual(['github-id', 'pin-id']);
+    expect(() => previewIdentityProviderIds([github])).toThrow('Add One-time PIN');
+    expect(() => previewIdentityProviderIds([pin])).toThrow('Add GitHub');
   });
 
   it('covers the apex and every subdomain of the preview site', () => {
-    const app = previewAccessApplication('preview.example.com', 'policy', 'idp');
+    const app = previewAccessApplication('preview.example.com', 'policy', ['github-id', 'pin-id']);
     expect(previewAccessHosts('preview.example.com')).toEqual(['preview.example.com', '*.preview.example.com']);
     expect(app.domain).toBe('preview.example.com');
     expect(app.destinations.map((destination) => destination.uri)).toEqual(previewAccessHosts('preview.example.com'));
-    expect(app.allowed_idps).toEqual(['idp']);
+    expect(app.allowed_idps).toEqual(['github-id', 'pin-id']);
+    expect(app.auto_redirect_to_identity).toBe(false);
     expect(app.policies).toEqual([{ id: 'policy', precedence: 1 }]);
   });
 });

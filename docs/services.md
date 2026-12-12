@@ -87,7 +87,8 @@ flowchart LR
 ### 2.1 Preview access
 
 Only allowed people can open the preview. One Cloudflare Access application covers `preview.be-music.app` and
-`*.preview.be-music.app`; its policy allows a list of email addresses, signed in with GitHub. Production stays public.
+`*.preview.be-music.app`; its policy allows the email addresses in one rule group, signed in with GitHub or
+with a one-time PIN sent by email, so testers need no GitHub account. Production stays public.
 
 ```mermaid
 flowchart LR
@@ -129,9 +130,13 @@ flowchart LR
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
-  Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS` from the environment or `.env.cloudflare`. The addresses are
-  personal data and stay out of the repository; the rest of the configuration is not secret. Add the GitHub identity
-  provider in Zero Trust (Settings → Authentication) once before the first run.
+  Providers, and Groups Read) from the environment or `.env.cloudflare`. Before the first run, add the GitHub and
+  One-time PIN login methods (Settings → Authentication) and the rule group below in Zero Trust.
+- **Who may open it**: the rule group `Be-Music preview testers` (Zero Trust → Access controls → Policies → Rule groups)
+  lists the allowed addresses in an Include rule with the Emails selector. Add or remove people there; the script
+  refers to the group and never changes it, so nothing needs applying again. The addresses are personal data and stay
+  out of the repository. Access sends no invitation, so send testers the URL. Removing someone stops new sign-ins;
+  revoke their session as well to end one that is still open (up to 24 hours).
 
 ## 3. Sign-in
 
