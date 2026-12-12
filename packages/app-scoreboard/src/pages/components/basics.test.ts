@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { playerAppHref, playerHref } from './basics.ts';
+import { playerAppHref, playerHref, watchReplayHref } from './basics.ts';
 
 describe('playerAppHref', () => {
   test('points at the player of the same environment', () => {
@@ -16,4 +16,11 @@ describe('playerHref', () => {
   test('links a player page at the root', () => {
     expect(playerHref('a b')).toBe('/players/a%20b');
   });
+});
+
+test('a replay link opens the player on the score', () => {
+  expect(watchReplayHref('https://play.be-music.app/', 'a-1')).toBe('https://play.be-music.app/?replay=a-1');
+  expect(watchReplayHref('https://play.someone.workers.dev', 'a&b')).toBe(
+    'https://play.someone.workers.dev/?replay=a%26b',
+  );
 });

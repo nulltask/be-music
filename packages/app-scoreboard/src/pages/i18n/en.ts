@@ -355,6 +355,7 @@ export const en = {
     fingerprint: 'Fingerprint',
     replay: 'Replay',
     downloadReplay: 'Download replay',
+    watchReplay: 'Watch the replay',
     share: 'Share',
     shareDrawing: 'Your share card is being drawn; links to this page show it.',
     shareShown: 'Links to this page show this card.',

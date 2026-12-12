@@ -1,4 +1,5 @@
 import type { ReplayHistoryRecord, ReplaySlotStore } from '../../services/replay-slots.ts';
+import { computeChartFingerprint } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { BrowserDroppedFile, BrowserChartCollection } from '@be-music/player-browser/collection';
 import {
@@ -133,6 +134,19 @@ describe('ReplayRoute', () => {
     vi.mocked(parseReplay).mockReturnValueOnce(manual);
     await h.route.startReplayReplayFromFile(FILE);
     expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[0], { autoPlay: false, replay: manual });
+  });
+
+  test('a linked replay finds its chart by hash or fingerprint only, never by path or title', async () => {
+    const h = harness();
+    expect(await h.route.findRecordedChart(replay({ sha256: 'SHA-B' }))).toBe(h.charts[1]);
+    // The Registry delivers another file of the chart: its hash finds it.
+    expect(await h.route.findRecordedChart(replay({ sha256: 'other' }), 'sha-c')).toBe(h.charts[2]);
+    expect(
+      await h.route.findRecordedChart(replay({ sha256: 'other', chartPath: 'a.bms', title: 'a', artist: 'artist' })),
+    ).toBeUndefined();
+    const fingerprinted = replay({ sha256: 'other', title: 'a' });
+    fingerprinted.chart.chartFingerprint = computeChartFingerprint(h.charts[0]!.chart, { chartPath: 'a.bms' });
+    expect(await h.route.findRecordedChart(fingerprinted)).toBe(h.charts[0]);
   });
 
   test('the chart is found by its file hash first, then by its recorded path, then by title and artist', async () => {
