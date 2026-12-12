@@ -47,6 +47,8 @@ const TEXT = {
     noticeLinked: 'That account is already linked to another Be-Music account.',
     noticeCancelled: 'Linking was cancelled.',
     noticeFailed: 'Could not link that account.',
+    noticeNoPasskey:
+      'The passkey was not created, so this is a guest account for now. You can keep it in the next step.',
     welcome: {
       title: 'Welcome to Be-Music',
       lead: 'Your account is ready. A few things before you play — each can wait.',
@@ -103,6 +105,7 @@ const TEXT = {
     noticeLinked: 'そのアカウントは別の Be-Music アカウントにすでに連携されています。',
     noticeCancelled: '連携を取り消しました。',
     noticeFailed: 'アカウントを連携できませんでした。',
+    noticeNoPasskey: 'パスキーを作成できなかったため、いまはゲストアカウントです。次のステップで保存できます。',
     welcome: {
       title: 'Be-Music へようこそ',
       lead: 'アカウントができました。遊ぶ前に、いくつか決めておきましょう。どれもあとからできます。',
@@ -134,6 +137,7 @@ export function accountNotice(code: string | null, locale: Locale = 'en'): strin
   const t = TEXT[locale];
   if (code === 'account_already_linked_to_different_user') return t.noticeLinked;
   if (code === 'access_denied') return t.noticeCancelled;
+  if (code === 'passkey_not_created') return t.noticeNoPasskey;
   if (code) return t.noticeFailed;
   return '';
 }
@@ -184,7 +188,9 @@ export function renderAccountPage(input: {
   const t = TEXT[locale];
   const providerControl = (provider: 'discord' | 'google', label: string, configured: boolean, linked: boolean) => {
     if (!configured) return nothing;
-    if (!input.signedIn) return button(provider, t.signInWith(label));
+    // On the sign-in page a guest signs in to another account, which takes the guest's plays along; linking, which
+    // keeps the guest's own account, is on the account page.
+    if (!input.signedIn || (input.login && input.anonymous)) return button(provider, t.signInWith(label));
     if (linked) return html`<p class="text-muted-foreground text-sm">${t.linked(label)}</p>`;
     return button(`link-${provider}`, t.link(label));
   };

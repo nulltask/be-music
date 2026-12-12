@@ -5,6 +5,7 @@ import { jwt } from 'better-auth/plugins/jwt';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { accountsCookieOptions } from './cookies.ts';
+import { sessionReissue } from './session-reissue.ts';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq, count, notInArray } from 'drizzle-orm';
 import { createProfile, onAccountKept } from './profiles.ts';
@@ -129,6 +130,7 @@ function buildAuth(env: Env) {
             .where(eq(schema.identityLink.toUserId, anonymousUser.user.id));
         },
       }),
+      sessionReissue(),
       passkey({ rpID: env.PASSKEY_RP_ID, rpName: 'Be-Music', origin: env.AUTH_ORIGIN }),
       jwt({ jwt: { issuer: `${env.AUTH_ORIGIN}/api/auth` }, jwks: { keyPairConfig: { alg: 'RS256' } } }),
       oauthProvider({

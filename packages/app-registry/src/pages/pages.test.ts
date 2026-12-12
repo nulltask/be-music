@@ -219,6 +219,21 @@ describe('author pages', () => {
     expect(await elsewhere.text()).toContain('/api/auth/sign-in?returnTo=%2F"');
   });
 
+  test('name a guest by its Accounts profile, never by its internal ID', async () => {
+    registry.profiles.set('guest-internal-id', { handle: 'player_abcd1234', displayName: 'Chosen name' });
+    const visit = async () =>
+      (await registry.request('/', { as: 'guest-internal-id', headers: { 'x-test-guest': '1' } })).text();
+    const named = await visit();
+    expect(named).toContain('@player_abcd1234');
+    expect(named).not.toContain('guest-internal-id');
+    registry.state.accountsDown = true;
+    try {
+      expect(await visit()).not.toContain('guest-internal-id');
+    } finally {
+      registry.state.accountsDown = false;
+    }
+  });
+
   test('frame the page a renewed session lands on only in the Registry, and no other page', async () => {
     const renewed = await registry.request('/session-renewed', { headers: { 'accept-language': 'ja' } });
     expect(renewed.status).toBe(200);

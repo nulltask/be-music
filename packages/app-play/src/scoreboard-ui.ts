@@ -127,6 +127,7 @@ export class ScoreboardPanel {
   private accountForm: HTMLElement | undefined;
   /** Opens the sign-in / sign-up dialogs the start card's buttons lead to. */
   private readonly openDialog = wireAccountDialogs({
+    isGuest: () => this.shownAccount?.anonymous === true,
     onChanged: () => void this.refreshAccount(),
     // Signing in is choosing to take part: plays from now on are submitted.
     onSignedIn: () => this.setSubmitting(true),

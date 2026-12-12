@@ -29,7 +29,7 @@ test('auth actions escape caller text and emit one app-independent intent', () =
   expect(submit).not.toContain('data-variant=');
 });
 
-test('auth panels share localized providers, field constraints, fallback status, and action intents', () => {
+test('auth panels share localized providers, fallback status, and action intents', () => {
   const signIn = compact(authPanelTemplate({ id: 'login', locale: 'en', mode: 'sign-in' }));
   expect(signIn).toContain('id="login-title"');
   expect(signIn).toContain('data-auth-action="sign-in"');
@@ -45,11 +45,10 @@ test('auth panels share localized providers, field constraints, fallback status,
   expect(signUp).toContain('アカウントを作成');
   expect(signUp).toContain('Google で登録');
   expect(signUp).toContain('Discord で登録');
-  expect(signUp).toContain('data-auth-sign-up-form method="dialog"');
-  expect(signUp).toContain('name="handle" required minlength="3" maxlength="15"');
-  expect(signUp).toContain('pattern="[A-Za-z0-9_]{3,15}"');
-  expect(signUp).toContain('name="displayName" required maxlength="64"');
-  expect(signUp).toContain('type="submit"');
+  expect(signUp).toContain('data-auth-action="sign-up"');
+  expect(signUp).toContain('パスキーで登録');
+  // Accounts asks for the handle and the name, so the panel collects nothing it could not pass on.
+  expect(signUp).not.toContain('<input');
   expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Keep this account');
   expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('このアカウントを残す');
 });

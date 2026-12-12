@@ -123,6 +123,8 @@ describe('Accounts page', () => {
 test('explains a failed provider link without echoing the query', () => {
   expect(accountNotice(null)).toBe('');
   expect(accountNotice('account_already_linked_to_different_user')).toContain('another Be-Music account');
+  expect(accountNotice('passkey_not_created')).toContain('guest account for now');
+  expect(accountNotice('passkey_not_created', 'ja')).toContain('ゲストアカウント');
   expect(accountNotice('<script>')).toBe('Could not link that account.');
   expect(accountNotice('access_denied', 'ja')).toBe('連携を取り消しました。');
   expect(accountNotice('account_already_linked_to_different_user', 'ja')).toContain('別の Be-Music アカウント');
