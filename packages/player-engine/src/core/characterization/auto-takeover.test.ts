@@ -122,6 +122,34 @@ describe('AUTO takeover of a manual play', () => {
     expect(asked.judges).toEqual(plain.judges);
   });
 
+  test('a seek before the first tick rebuilds as the AUTO play that starts the chart, in either order', async () => {
+    const captureAt = [1.1];
+    const auto = await observePlay({
+      driver: 'auto',
+      chart: basicChart(),
+      script: [command(0, { kind: 'seek', seconds: 1.1 })],
+      captureAt,
+    });
+    const enable = { kind: 'auto-play', enabled: true } as const;
+    const seek = { kind: 'seek', seconds: 1.1 } as const;
+    for (const commands of [
+      [enable, seek],
+      [seek, enable],
+    ]) {
+      const takeover = await observePlay({
+        driver: 'manual',
+        chart: basicChart(),
+        script: [{ atMs: 0, commands }],
+        captureAt,
+      });
+      // 11 @ 0.5, 12 @ 0.75 and 13 @ 1.0 count as AUTO's, as in an AUTO play sought there.
+      expect(takeover.captured!['1.1']!.counts).toMatchObject({ perfect: 3, combo: 3, maxCombo: 3 });
+      expect(takeover.captured).toEqual(auto.captured);
+      expect(takeover.judges).toEqual(auto.judges);
+      expect(takeover.summary!.exScore).toBe(auto.summary!.exScore);
+    }
+  });
+
   test('matches an AUTO play when AUTO has the lanes from the start', async () => {
     const auto = await observePlay({ driver: 'auto', chart: basicChart() });
     const takeover = await observePlay({
