@@ -112,7 +112,8 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
   const { player } = detail;
   const filed = await loadChartsetOf(db, detail.chart.chartsetId);
   const title = chartTitle(detail.chart.title, detail.chart.chartFingerprint);
-  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset);
+  // A play under a ruleset the Scoreboard does not rank is described and shared by its first ranked result.
+  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset) ?? detail.results[0];
   const description =
     played !== undefined
       ? `${player.displayName} · ${title} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
