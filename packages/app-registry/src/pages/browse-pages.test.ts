@@ -285,6 +285,7 @@ describe('public pages', () => {
     expect((await registry.request(`/tracks/${unlisted.trackId}`)).status).toBe(404);
     expect((await registry.request(`/artists/browse-cat/tracks/${unlisted.trackId}`)).status).toBe(404);
     expect(await text('/artists/browse-cat')).not.toContain('Hidden Delta');
+    expect(await text('/users/browse-cat')).not.toContain('Hidden Delta');
     expect(await text('/artists?q=browse-cat')).toContain('href="/artists/browse-cat"');
 
     const yanked = await registry.request(`/v0/releases/${shown.release.id}/yank`, {

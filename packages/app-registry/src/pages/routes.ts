@@ -278,7 +278,13 @@ async function draftSettingsForm(
     delete input.notice;
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
-    return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input), error.status);
+    return page(
+      c,
+      frame,
+      input.draft.config.track?.title ?? t.untitled,
+      draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
+      error.status,
+    );
   }
   // A saved edit sends a prepared draft back to SCANNED; prepare it again in the background, as after a scan.
   await prepareAgain(c, actor, draftId);
@@ -491,7 +497,12 @@ export function createPages() {
     const { items } = await browseTracks(c, {}, LANDING_TRACKS);
     const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
     const viewer = actor === null ? 'visitor' : actor.anonymous ? 'guest' : 'author';
-    return page(c, frame, 'Be-Music Registry', landingBody(frame.locale, { viewer, tracks }));
+    return page(
+      c,
+      frame,
+      'Be-Music Registry',
+      landingBody(frame.locale, { issuer: c.env.AUTH_ISSUER, viewer, tracks }),
+    );
   });
 
   // The author pages start here: the tracks the Publisher they act as registered, and the form to add one.
@@ -502,7 +513,7 @@ export function createPages() {
     const context = frame.context;
     const drafts = await listMyDrafts(c, author.actor, context?.current.id);
     const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
-    const input = { context, drafts, termsVersion: termsVersionOf(c), ...notice };
+    const input = { issuer: c.env.AUTH_ISSUER, context, drafts, termsVersion: termsVersionOf(c), ...notice };
     return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, input));
   });
 
@@ -519,7 +530,12 @@ export function createPages() {
     const input = await draftPageInput(c, actor, idParam(c));
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
-    return page(c, frame, input.draft.config.track?.title ?? t.untitled, draftBody(frame.locale, input));
+    return page(
+      c,
+      frame,
+      input.draft.config.track?.title ?? t.untitled,
+      draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
+    );
   });
 
   pages.post('/drafts/:id/prepare', async (c) => {

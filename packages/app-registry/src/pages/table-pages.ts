@@ -1,3 +1,5 @@
+import { publisherLabel } from './publisher-label.ts';
+import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -10,7 +12,7 @@ import { publisherPath } from '../browse/browse.ts';
 import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
-import { entityLabel, entityLink } from './entity-icon.ts';
+import { entityLabel } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -33,7 +35,7 @@ const visibilityOptions = (locale: Locale, selected: string) =>
 /** The Account's difficulty tables and a form to start one (docs/registry-spec.md section 3.7). */
 export function tablesBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; tables: TableView[] },
+  input: { issuer?: string | undefined; context: PublisherContext | undefined; tables: TableView[] },
 ): TemplateResult {
   const t = tableText(locale);
   const shared = packageText(locale);
@@ -49,7 +51,7 @@ export function tablesBody(
             title: t.newTable,
             action: '/tables',
             fields: html`
-              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
+              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context, input.issuer)}
               <label class="grid gap-1 text-sm"
                 >${shared.slug}
                 <input
@@ -80,7 +82,7 @@ export function tablesBody(
                 title: entityLabel('table', `${table.symbol} ${table.name}`),
                 href: `/tables/${table.id}/edit`,
                 titleHint: `${table.symbol} ${table.name}`,
-                details: [table.owner.name],
+                details: [publisherLabel(table.owner, input.issuer)],
                 end: html`<span class="badge" data-variant="secondary">${shared.states[table.state]}</span>`,
               }),
             ),
@@ -89,6 +91,7 @@ export function tablesBody(
 }
 
 export interface TableEditInput {
+  issuer?: string | undefined;
   table: TableView;
   draft: TableDraftView;
   revisions: TableRevisionSummary[];
@@ -111,7 +114,7 @@ export function tableEditBody(locale: Locale, input: TableEditInput): PageConten
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.symbol} ${draft.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
-        ${table.owner.name}
+        ${publisherLabel(table.owner, input.issuer)}
         <span class="badge" data-variant="secondary">${shared.states[table.state]}</span>
         ${table.tableURL === null ? nothing : html`<a href=${table.tableURL}>${t.tableURL}</a>`}
       </p>
@@ -158,18 +161,20 @@ export function tableEditBody(locale: Locale, input: TableEditInput): PageConten
           >${t.levelOrder} <input class="input" name="levelOrder" value=${draft.levelOrder.join(' ')} />
           <span class="text-muted-foreground">${t.levelOrderLead}</span>
         </label>
+        <div data-editor="courseIds" data-title=${t.courseIds} data-base=${`/tables/${table.id}`}></div>
         <label class="grid gap-1 text-sm"
           >${t.courseIds}
           <textarea class="textarea font-mono" name="courseIds" rows="2">${draft.courseIds.join('\n')}</textarea>
           <span class="text-muted-foreground">${t.courseIdsLead}</span>
         </label>
+        <div data-editor="entries" data-title=${t.entries} data-base=${`/tables/${table.id}`}></div>
         <label class="grid gap-1 text-sm"
           >${t.entries}
           <textarea class="textarea font-mono text-xs" name="entries" rows="12" wrap="off">
 ${tableTSV(draft.entries)}</textarea>
           <span class="text-muted-foreground">${t.entriesLead}</span>
         </label>
-        <p><button class="btn" type="submit">${shared.save}</button></p>
+        <p><button class="btn" type="submit">${actionIcon('Save')} ${shared.save}</button></p>
       </form>`,
     )}
     ${card(
@@ -179,13 +184,25 @@ ${tableTSV(draft.entries)}</textarea>
         <form class="flex flex-wrap items-end gap-2" method="post" action=${`/tables/${table.id}/release`}>
           ${generation}
           <label class="grid gap-1 text-sm"
-            >${t.releaseId} <input class="input" name="releaseId" required maxlength="36" autocomplete="off"
+            >${t.releaseId}
+            <input
+              class="input"
+              name="releaseId"
+              pattern="[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+              data-suggest-url=${`/tables/${table.id}/release-suggestions`}
+              data-suggest-list="release-suggestions"
+              data-suggest-empty=${shared.noSuggestions}
+              placeholder=${locale === 'ja' ? '曲名・アーティスト名・ID' : 'Title, artist or ID'}
+              required
+              maxlength="200"
+              autocomplete="off"
           /></label>
           <label class="grid gap-1 text-sm"
             >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
           /></label>
-          <button class="btn" type="submit">${shared.add}</button>
-        </form>`,
+          <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
+        </form>
+        <ul hidden class="grid gap-1 rounded-md border p-1 text-sm" aria-live="polite" id="release-suggestions"></ul>`,
     )}
     ${card(
       'add-files',
@@ -202,7 +219,7 @@ ${tableTSV(draft.entries)}</textarea>
           <label class="grid gap-1 text-sm"
             >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
           /></label>
-          <button class="btn" type="submit">${shared.add}</button>
+          <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>`,
     )}
     ${card(
@@ -215,7 +232,9 @@ ${tableTSV(draft.entries)}</textarea>
         <div class="flex flex-wrap gap-2">
           <form method="post" action=${`/tables/${table.id}/publish`}>
             ${generation}
-            <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>${shared.publish}</button>
+            <button class="btn" type="submit" ?disabled=${draft.entries.length === 0}>
+              ${actionIcon('Upload')} ${shared.publish}
+            </button>
           </form>
         </div>
         ${
@@ -251,6 +270,7 @@ ${tableTSV(draft.entries)}</textarea>
 export function tablePublicBody(
   locale: Locale,
   input: {
+    issuer?: string | undefined;
     table: TableView;
     levelOrder: readonly string[];
     entries: readonly Omit<StoredTableEntry, 'releaseId'>[];
@@ -268,7 +288,12 @@ export function tablePublicBody(
       ? []
       : [
           { label: browseText(locale).nav.tables, href: '/difficulty-tables', kind: 'table' },
-          { label: table.owner.name, href: publisherPath(table.owner), kind: table.owner.kind },
+          {
+            label: table.owner.name,
+            artistSlug: table.owner.slug,
+            href: publisherPath(table.owner),
+            kind: table.owner.kind,
+          },
           { label: `${table.symbol} ${table.name}`, kind: 'table' },
         ];
   const body = html`<div class="grid gap-2">
@@ -277,12 +302,16 @@ export function tablePublicBody(
         ${entityLabel('table', html`${table.symbol} ${table.name}`)}
       </h1>
       <p class="text-muted-foreground text-sm">
-        ${input.chartLinks === undefined ? table.owner.name : publisherAnchor(table.owner)} ·
+        ${input.chartLinks === undefined ? table.owner.name : publisherAnchor(table.owner, input.issuer)} ·
         ${t.charts(input.entries.length)}
       </p>
       <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
       <p class="text-muted-foreground text-sm">${t.addLead}</p>
-      <p><a class="btn no-underline" href=${input.followURL}>${packageText(locale).follow}</a></p>
+      <p>
+        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}
+          >${packageText(locale).follow}</a
+        >
+      </p>
     </div>
     ${levels.map((level) => {
       const charts = input.entries.filter((entry) => entry.level === level);

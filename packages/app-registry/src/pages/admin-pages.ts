@@ -1,3 +1,4 @@
+import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import type { Intake } from '../operations/intake.ts';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -27,7 +28,7 @@ export function adminBody(locale: Locale, reports: ReportListing[], intake: Inta
                 /></label>`
           }
           <button class="btn" data-variant=${intake.paused ? nothing : 'destructive'} type="submit">
-            ${intake.paused ? t.admin.resume : t.admin.pause}
+            ${actionIcon(intake.paused ? 'Play' : 'Pause')} ${intake.paused ? t.admin.resume : t.admin.pause}
           </button>
         </form>
       </section>
@@ -61,10 +62,10 @@ export function adminBody(locale: Locale, reports: ReportListing[], intake: Inta
                       >${t.admin.note} <input class="input" name="note" maxlength="1000" autocomplete="off"
                     /></label>
                     <button class="btn" data-variant="destructive" name="decision" value="takedown" type="submit">
-                      ${t.admin.takeDown}
+                      ${actionIcon('CircleOff')} ${t.admin.takeDown}
                     </button>
                     <button class="btn" data-variant="outline" name="decision" value="dismiss" type="submit">
-                      ${t.admin.dismiss}
+                      ${actionIcon('X')} ${t.admin.dismiss}
                     </button>
                   </form>
                 </section>

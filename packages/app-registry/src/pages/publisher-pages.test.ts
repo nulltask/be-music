@@ -46,6 +46,11 @@ describe('profile and Team pages', () => {
     expect(await text('/settings', 'pub-ben')).toContain(`href="/teams/${id}/manage"`);
     expect((await registry.request(manage, { as: 'pub-cat' })).status).toBe(403);
 
+    const search = `/teams/${id}/artist-suggestions?q=pub-cat`;
+    expect(await (await registry.request(search, { as: 'pub-ben' })).json()).toMatchObject({
+      items: [{ id: 'pub-cat' }],
+    });
+    expect((await registry.request(search, { as: 'pub-cat' })).status).toBe(403);
     const invited = await post(`/teams/${id}/invitations`, 'pub-ben', { artist: '@pub-cat', role: 'editor' });
     expect(invited.status).toBe(200);
     const page = await invited.text();
