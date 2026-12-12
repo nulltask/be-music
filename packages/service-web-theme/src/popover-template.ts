@@ -1,3 +1,4 @@
+import { SERVICE_NAMES, SERVICE_LABELS, serviceOrigins, type ServiceFooterInput } from './footer.ts';
 import { html, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -97,5 +98,52 @@ export function languageMenuTemplate(input: {
       >${unsafeHTML(LANGUAGES_ICON)}</span
     >`,
     content: languageLinksTemplate(input.choices),
+  });
+}
+
+const descriptions = {
+  ja: {
+    dashboard: 'アカウントとプレイ状況を確認',
+    play: 'ブラウザで譜面をプレイ',
+    scoreboard: 'ランキングやリプレイを見る',
+    registry: '譜面やコース、難易度表を公開',
+  },
+  en: {
+    dashboard: 'Check your account and play history',
+    play: 'Play charts in your browser',
+    scoreboard: 'Browse rankings and watch replays',
+    registry: 'Publish charts, courses and difficulty tables',
+  },
+};
+
+export function serviceSwitcherTemplate(
+  input: Pick<ServiceFooterInput, 'hostname' | 'origins' | 'current'> & { locale: Locale },
+): TemplateResult {
+  const label = input.locale === 'ja' ? 'サービスを切り替える' : 'Switch services';
+  const links = { ...serviceOrigins(input.hostname ?? ''), ...input.origins };
+  return popoverTemplate({
+    id: 'service-switcher',
+    label,
+    buttonSize: 'icon-sm',
+    className: 'group/switcher relative',
+    width: 'w-72',
+    trigger: html`<span
+      aria-hidden="true"
+      class="inline-block text-xs leading-none motion-safe:transition-transform motion-safe:duration-200 group-has-[:popover-open]/switcher:rotate-90"
+      >▶︎</span
+    >`,
+    content: html`<nav aria-label=${label} hx-boost="false">
+      ${SERVICE_NAMES.map(
+        (name) =>
+          html` <a
+            class="block rounded-md px-3 py-2 hover:bg-muted focus-visible:bg-muted aria-current:bg-muted no-underline"
+            href=${links[name]}
+            aria-current=${ifDefined(name === input.current ? 'true' : undefined)}
+          >
+            <span class="block font-semibold">Be-Music ${SERVICE_LABELS[name]}</span>
+            <span class="block text-xs text-muted-foreground">${descriptions[input.locale][name]}</span>
+          </a>`,
+      )}
+    </nav>`,
   });
 }

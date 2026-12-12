@@ -319,7 +319,7 @@ function accountsDocument(
     input.showDonateLink && input.apps?.donate
       ? html`<a class=${LINK_CLASS} href=${new URL('/api/auth/sign-in', input.apps.donate).href}>${t.donate}</a>`
       : nothing;
-  const footer = serviceFooterTemplate({
+  const services = {
     hostname: requestHostname(input.requestURL),
     // Accounts runs in the Dashboard Worker; the other services are its OIDC clients (`OIDC_CLIENTS`).
     origins: configuredServiceOrigins({
@@ -328,6 +328,9 @@ function accountsDocument(
       scoreboard: input.apps?.scoreboard,
       registry: input.apps?.registry,
     }),
+  };
+  const footer = serviceFooterTemplate({
+    ...services,
     navLabel: t.services,
     siteHTML: input.showDonateLink && input.apps?.donate ? renderHTML(donate) : undefined,
     buildInfo: input.buildInfo,
@@ -346,6 +349,7 @@ function accountsDocument(
         <body class="bg-background text-foreground min-h-svh antialiased">
           ${serviceSkipLinkTemplate(locale)}
           ${serviceHeaderTemplate({
+            services,
             locale,
             title: page.headerTitle ?? 'Be-Music Accounts',
             homeHref: home,

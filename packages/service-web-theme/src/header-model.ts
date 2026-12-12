@@ -8,6 +8,7 @@ export interface ServiceHeaderInput {
   locale: Locale;
   title: string;
   homeHref: string;
+  services?: Pick<import('./footer.ts').ServiceFooterInput, 'hostname' | 'origins' | 'current'>;
   playHref?: string;
   /** Help button in front of the Play slot. The page opens its `#help-modal` from the click. */
   help?: boolean;
