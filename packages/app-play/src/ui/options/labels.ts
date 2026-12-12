@@ -297,7 +297,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'EX-SCORE improves (first play always)': 'EX-SCORE 更新時 (初回は必ず)',
   Always: '毎回',
   Account: 'アカウント',
-  'Keep this account': 'このアカウントを保存',
+  'Add a sign-in method': 'ログイン方法を追加',
   'Sign in': 'ログイン',
   'Sign out': 'ログアウト',
   // Developer

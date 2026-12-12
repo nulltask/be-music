@@ -154,12 +154,13 @@ describe('author pages', () => {
     expect(await stylesheet.text()).toBe(SERVICE_CSS);
     // A visitor sees what the Registry holds, with the way in for an author.
     expect(page).toContain('data-landing');
+    expect(page).toContain('パッケージ');
     expect(page).toContain('href="/tracks"');
     expect(page).toContain('/api/auth/sign-in');
     const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
     const guestPage = await guest.text();
     expect(guestPage).toContain('data-landing');
-    expect(guestPage).toContain('A guest account cannot register');
+    expect(guestPage).toContain('Guest accounts cannot register a BMS');
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
@@ -508,7 +509,7 @@ describe('author pages', () => {
     const page = async () => (await registry.request(`/drafts/${draft.id}`, { as })).text();
     const read = async () => (await registry.request(`/v0/drafts/${draft.id}`, { as })).json();
     const partly = await page();
-    expect(partly).toContain('1 file is partly sent.');
+    expect(partly).toContain('1 file is partially uploaded.');
     // The registration waits for the scan to read the title and genre from the charts.
     expect(partly).not.toContain('id="settings-dialog"');
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {

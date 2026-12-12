@@ -33,7 +33,7 @@ Use these terms in documentation, source comments, and user-facing text. Code id
 | Code-based browser-player skin                                  | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
 | Opening a release in Be-Music Play to try it, without adding it | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
 | Files of one BMS uploaded to the Registry                       | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
-| Curated collection of Registry releases                         | Package              | Package               | `package` (`packageId`); `pkg` for a variable                       |
+| Curated collection of Registry releases                         | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
 

@@ -40,6 +40,7 @@ describe('registrySummaryItems', () => {
       ['Following', 4, 'https://play.be-music.app/'],
       ['Updated this week', 2, 'https://play.be-music.app/'],
     ]);
-    expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS)[0]!.label).toBe('作業中のドラフト');
+    expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS)[0]!.label).toBe('編集中の下書き');
+    expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS)[3]!.label).toBe('パッケージ');
   });
 });

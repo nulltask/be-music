@@ -35,41 +35,45 @@ const en: AboutContent = {
   moreBelow: 'More below',
   highlights: [
     {
-      title: 'The server counts the score',
-      text: 'The player sends the key presses, not a score. The server replays them on the Be-Music engine and counts the result itself, so an edited number never reaches a ranking.',
+      title: 'The server calculates each score',
+      text: 'The server runs your recorded inputs through the Be-Music engine. Editing a score on your device cannot change the rankings.',
       more: 'scoring',
     },
     {
-      title: 'One play, three sets of rules',
-      text: 'Every play is scored under LR2, beatoraja and That-Which-Must-Not-Be-Named rules at once, so plays from any of them meet in one ranking, measured the same way.',
+      title: 'One play, three rulesets',
+      text: 'The Scoreboard scores every play under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. Each ranking compares all players under the same rules.',
       more: 'scoring',
     },
     {
-      title: 'Charts known by what they are',
-      text: 'A chart is identified by its notes and timing, every #RANDOM branch included, not by its file: re-saved and re-encoded copies share one ranking.',
+      title: 'One ranking for matching charts',
+      text: 'The Scoreboard identifies charts by their notes and timing across all #RANDOM branches. Saving a copy or changing its encoding preserves its ranking.',
       more: 'charts',
     },
   ],
   also: [
     {
-      title: 'Checked charts',
-      text: 'a new chart is listed once two players with an account have played it.',
-      more: 'checks',
+      title: 'Chart visibility',
+      text: 'a new chart is listed once two players with non-guest accounts have played it.',
+      more: 'charts',
     },
-    { title: 'Every play a replay', text: 'download any replay and watch it judged again.', more: 'replays' },
+    {
+      title: 'Replays for every play',
+      text: 'download any replay to watch the engine judge it again.',
+      more: 'replays',
+    },
     {
       title: 'No sign-up to start',
-      text: 'start as a guest, and keep your account whenever you like.',
+      text: 'start as a guest and add a sign-in method later.',
       more: 'accounts',
     },
     {
-      title: 'Bests kept apart',
-      text: 'best EX-Score, lamp and fewest misses, each from its own play.',
+      title: 'Separate personal bests',
+      text: 'your highest EX-Score, best clear lamp and fewest misses can come from different plays.',
       more: 'bests',
     },
     {
-      title: 'In the browser, in the open',
-      text: 'play and send from the browser; the API and the source are open.',
+      title: 'Open-source browser player',
+      text: 'play and submit results in your browser. The API and source code are public.',
       more: 'open',
     },
   ],
@@ -78,57 +82,55 @@ const en: AboutContent = {
       id: 'scoring',
       title: 'How a play is scored',
       children: html`<p>
-          When a play ends, the player sends its <strong>replay</strong>: the chart’s notes and every key press with its
-          time. The server does not take the score the player saw; it replays the log on the Be-Music engine and counts
-          the result itself.
+          After each play, the app sends a <strong>replay</strong> containing the chart’s notes and the timing of each
+          key press. The server runs the replay through the Be-Music engine to calculate the score.
         </p>
         <p>
-          It does so three times, under the <strong>LR2</strong>, <strong>beatoraja</strong> and${' '}<strong
+          The server scores each replay under <strong>LR2</strong>, <strong>beatoraja</strong> and${' '}<strong
             >That-Which-Must-Not-Be-Named</strong
           >
-          scoring rules: their judgment windows, gauges and clear lamps. A play that ranks is in all three rankings. A
-          play at another tempo, a course stage on its own, or a bmson play with TOTAL 0 and no recovery is kept but not
-          ranked, and so is a run of a course that is not released (a made or a random course). The rules a play was
-          <em>played with</em> are marked on it; the rules the pages show are yours to pick in the header. They are how
-          a play is counted, not the software it came from.
+          rules. Each ruleset has its own judgment windows, gauges and clear lamps. Eligible plays appear in all three
+          rankings. The Scoreboard saves these plays without ranking them: plays at a different tempo, individual course
+          stages, bmson plays with TOTAL 0 and no gauge recovery, and runs of unpublished courses (custom or random).
+          Each result shows which rules you <em>played with</em>. Use the header to switch scoring rules. The ruleset
+          describes how the Scoreboard scores a play, regardless of the app you used.
         </p>`,
     })}${Section({
       id: 'charts',
       title: 'Charts',
       children: html`<p>
-          A chart is known by its <strong>fingerprint</strong>, taken from its notes and timing rather than its file, so
-          a re-saved or re-encoded copy shares one ranking. Each chart file is also known by its SHA-256 and MD5, which
-          link it to the LR2IR Archive, Mocha-Repository, MinIR and BMS Search, and let a ranking narrow to one file.
+          The Scoreboard identifies a chart by a <strong>fingerprint</strong> of its notes and timing. Copies saved with
+          a different encoding share the same ranking. The Scoreboard also records each file’s SHA-256 and MD5 hashes so
+          you can filter rankings by file and follow links to LR2IR Archive, Mocha-Repository, MinIR and BMS Search.
         </p>
         <p>
-          A new chart is <strong>listed</strong> once two players with an account have played it, so the rankings list
-          only charts that really exist.
+          A new chart is <strong>listed</strong> once two players with non-guest accounts have played it. This helps
+          keep fictitious charts out of the rankings.
         </p>`,
     })}${Section({
       id: 'accounts',
       title: 'Accounts',
       children: html`<p>
-          Submitting a play needs a sign-in. You can start as a <strong>guest</strong>, with no passkey, Google or
-          Discord: other devices cannot sign in to a guest account, and rankings show guest plays only when you turn
-          them on.
+          Sign in to submit a play. You can start as a <strong>guest</strong> without a passkey, Google or Discord.
+          Guest accounts work only in the current browser. Turn on “Guests” to see guest plays in the rankings.
         </p>
         <p>
-          <strong>Keep your account</strong> with a passkey (your device’s fingerprint, face or PIN), Google or Discord,
-          and your plays so far come with you and join the rankings. You can then sign in on another device.
+          <strong>Add a sign-in method</strong> to use your account on other devices and include your previous plays in
+          the rankings. Add a passkey (fingerprint, face recognition or PIN) or link Google or Discord.
         </p>`,
     })}${Section({
       id: 'checks',
       title: 'What is checked',
       children: html`<ul class="space-y-1">
-          <li>The score is always recounted from the inputs, never read from the log.</li>
+          <li>The server calculates each score from the inputs in the replay.</li>
           <li>
-            Auto play is not recorded. A play that fails, and a play quit with ESC, are recorded; one quit with ESC
-            ranks as a failed play.
+            The Scoreboard skips autoplay and records failed plays. If you quit with ESC, the result counts as FAILED in
+            the rankings.
           </li>
           <li>Plays with an assist (auto scratch, a widened judgment window) are <strong>ranked apart</strong>.</li>
           <li>
-            The chart in the log must match its fingerprint (<strong>L3</strong>), and the chart played must be known to
-            be this one (<strong>L4</strong>): no <code>#RANDOM</code>, or a branch seen before.
+            At <strong>L3</strong>, the chart in the replay matches its fingerprint. At <strong>L4</strong>, the play
+            fingerprint also matches the chart fingerprint or a previously recorded branch of the chart.
           </li>
         </ul>
         <p>
@@ -138,16 +140,15 @@ const en: AboutContent = {
       id: 'bests',
       title: 'Personal bests',
       children: html`<p>
-        Your best EX-Score, best clear lamp and fewest misses (BP) on a chart are kept apart, each from the play that
-        set it, so a best lamp from one play and a best score from another both count. Every play is kept.
+        The Scoreboard saves every play and tracks three personal bests per chart independently. You can earn your
+        highest EX-Score, best clear lamp and fewest misses (BP) in different plays.
       </p>`,
     })}${Section({
       id: 'replays',
       title: 'Replays',
       children: html`<p>
-          Every play is kept with its <strong>replay</strong>, not just the best ones. Download it from the play’s page
-          and drop it on the player to watch it again: it replays the same key presses on the same engine, so it is
-          judged exactly as it was.
+          Every play includes a <strong>replay</strong>. Download it from the play’s page and drop it into Be-Music Play
+          to watch it again. The same engine judges the same inputs, so the judgments match the original play.
         </p>
         <p>
           Each play’s page also has a <strong>share card</strong>, an image of the result your browser draws for links
@@ -155,10 +156,10 @@ const en: AboutContent = {
         </p>`,
     })}${Section({
       id: 'open',
-      title: 'In the browser, in the open',
+      title: 'Open-source browser player',
       children: html`<p>
-          Be-Music runs in the browser: play a BMS folder you drop on it, and send the play from there. Nothing to
-          install.
+          Drop a BMS folder into Be-Music Play, play a chart and submit your result from your browser. No installation
+          is required.
         </p>
         <p>
           Be-Music is open source:${' '}<a
@@ -188,12 +189,12 @@ const ja: AboutContent = {
   highlights: [
     {
       title: 'スコアはサーバーが計算',
-      text: 'プレイヤーが送るのはスコアではなく打鍵の記録です。サーバーがそれを Be-Music エンジンで再生してスコアを計算し直すので、ランキングには正しく計算されたスコアだけが並びます。',
+      text: 'アプリが送信した打鍵の記録をサーバーが Be-Music エンジンで再生し、ランキングに使うスコアを計算します。',
       more: 'scoring',
     },
     {
       title: '1 プレイを 3 つのルールで採点',
-      text: 'すべてのプレイを LR2・beatoraja・名前を言ってはいけないあのゲームのルールで同時に採点します。どのルールで遊んだプレイも、同じ基準で 1 つのランキングに並びます。',
+      text: 'すべてのプレイを LR2・beatoraja・名前を言ってはいけないあのゲームのルールで採点します。どのルールで遊んでも、各ランキングでは全員のスコアを同じ基準で比較できます。',
       more: 'scoring',
     },
     {
@@ -205,26 +206,26 @@ const ja: AboutContent = {
   also: [
     {
       title: '譜面の確認',
-      text: '新しい譜面は、アカウントを持つプレイヤー 2 人が遊ぶと公開されます。',
-      more: 'checks',
+      text: '新しい譜面は、ゲスト以外のプレイヤー 2 人が遊ぶと公開されます。',
+      more: 'charts',
     },
     {
-      title: 'すべてのプレイをリプレイで',
+      title: '全プレイのリプレイ',
       text: 'どのプレイもリプレイをダウンロードして、もう一度見られます。',
       more: 'replays',
     },
     {
       title: '登録なしで始められる',
-      text: 'ゲストとして始められて、あとからアカウントを保存できます。',
+      text: 'ゲストで始めても、あとから同じアカウントにログイン方法を追加できます。',
       more: 'accounts',
     },
     {
       title: '自己ベストは項目ごと',
-      text: 'EX スコア・クリアランプ・最少ミスのベストを、それぞれ記録したプレイから取ります。',
+      text: '最高 EX スコア、最高クリアランプ、最少ミス数は、別々のプレイで達成してもすべて自己ベストとして残ります。',
       more: 'bests',
     },
     {
-      title: 'ブラウザで、オープンに',
+      title: 'オープンソースのブラウザプレイヤー',
       text: 'ブラウザで遊んでそのまま送信。API もソースコードも公開しています。',
       more: 'open',
     },
@@ -234,14 +235,14 @@ const ja: AboutContent = {
       id: 'scoring',
       title: 'プレイの採点',
       children: html`<p>
-          プレイが終わると、プレイヤーは<strong>リプレイ</strong>（譜面のノーツと、すべての打鍵とその時刻）を送ります。サーバーはプレイヤーの画面に出たスコアを使わず、ログを
+          プレイが終わると、アプリは<strong>リプレイ</strong>（譜面のノーツと、すべての打鍵とその時刻）を送ります。サーバーはこのリプレイを
           Be-Music エンジンで再生してスコアを計算し直します。
         </p>
         <p>
           この計算を
-          <strong>LR2</strong
-          >・<strong>beatoraja</strong>・<strong>名前を言ってはいけないあのゲーム</strong>${' '}の採点ルール（判定幅・ゲージ・クリアランプ）でそれぞれ行います。順位が付くプレイは
-          3 つのランキングすべてに載ります。別のテンポで遊んだプレイ、単体で送られたコースのステージ、bmson の TOTAL 0
+          <strong>LR2</strong>・<strong>beatoraja</strong>・<strong>名前を言ってはいけないあのゲーム</strong>
+          の採点ルール（判定幅・ゲージ・クリアランプ）でそれぞれ行います。順位が付くプレイは 3
+          つのランキングすべてに載ります。別のテンポで遊んだプレイ、単体で送られたコースのステージ、bmson の TOTAL 0
           で回復しないプレイは保存されますがランキングには載りません。公開されていないコース（自作またはランダム）のプレイも同じです。プレイヤーが<em>実際に遊んだ</em>ルールはプレイごとに表示され、ページに表示するルールはヘッダーで切り替えられます。ルールはスコアの計算方法を表すもので、プレイしたソフトとは関係ありません。
         </p>`,
     })}${Section({
@@ -254,25 +255,26 @@ const ja: AboutContent = {
           ファイルに絞り込むのに使います。
         </p>
         <p>
-          新しい譜面は、アカウントを持つプレイヤー 2
+          新しい譜面は、ゲスト以外のプレイヤー 2
           人が遊ぶと<strong>公開</strong>されます。実在する譜面だけがランキングに並ぶようにするためです。
         </p>`,
     })}${Section({
       id: 'accounts',
       title: 'アカウント',
       children: html`<p>
-          プレイを送るにはログインが要ります。パスキー・Google・Discord
-          なしの<strong>ゲスト</strong>としても始められます。ゲストアカウントにはほかの端末からログインできず、ランキングは「ゲスト」をオンにしたときだけゲストのプレイを表示します。
+          プレイの送信にはログインが必要です。パスキーや Google、Discord
+          のアカウントがなくても、<strong>ゲスト</strong>として始められます。ゲストアカウントはこのブラウザでのみ使えます。ランキングでゲストのプレイを見るには「ゲスト」をオンにしてください。
         </p>
         <p>
-          パスキー（端末の指紋認証、顔認証、PIN）、Google、Discord
-          で<strong>アカウントを保存</strong>すると、それまでのプレイも引き継いでランキングに載り、ほかの端末からもログインできます。
+          <strong>ログイン方法を追加</strong
+          >すると、ほかの端末からもログインでき、これまでのプレイもランキングに載ります。パスキー（端末の指紋認証、顔認証、PIN）を追加するか、Google
+          または Discord と連携してください。
         </p>`,
     })}${Section({
       id: 'checks',
       title: '確認していること',
       children: html`<ul class="space-y-1">
-          <li>スコアは常に打鍵の記録から計算し直し、ログに書かれた値は使いません。</li>
+          <li>サーバーがリプレイに記録された打鍵からスコアを計算し直します。</li>
           <li>
             オートプレイは記録されません。FAILED のプレイと、ESC で途中終了したプレイは記録されます。ESC
             で途中終了したプレイは FAILED として順位が付きます。
@@ -281,9 +283,9 @@ const ja: AboutContent = {
             アシスト（オートスクラッチ、判定幅の拡大）を使ったプレイは<strong>別枠のランキング</strong>になります。
           </li>
           <li>
-            ログの譜面が譜面 ID
-            と一致すること（<strong>L3</strong>）と、遊んだ譜面がこの譜面だと確かめられること（<strong>L4</strong>:
-            <code>#RANDOM</code> がない、または既に確認済みの分岐）を確認します。
+            リプレイに含まれる譜面が譜面 ID と一致すると
+            <strong>L3</strong> です。さらに、プレイのフィンガープリントが譜面 ID
+            または過去に記録した分岐のフィンガープリントと一致すると <strong>L4</strong> になります。
           </li>
         </ul>
         <p>機械的に作られた打鍵を人の打鍵と確実に見分けることはできず、Scoreboard もそれを確かめません。</p>`,
@@ -292,13 +294,15 @@ const ja: AboutContent = {
       title: '自己ベスト',
       children: html`<p>
         譜面ごとの EX
-        スコア・クリアランプ・最少ミス（BP）のベストは、それぞれを記録したプレイから別々に取ります。あるプレイのベストランプと、別のプレイのベストスコアがどちらも有効です。プレイはすべて保存します。
+        スコア、クリアランプ、ミス数（BP）の自己ベストを個別に記録します。最高ランプと最高スコアを別々のプレイで達成しても、両方が自己ベストとして残ります。
       </p>`,
     })}${Section({
       id: 'replays',
       title: 'リプレイ',
       children: html`<p>
-          ベストだけでなく、すべてのプレイを<strong>リプレイ</strong>付きで保存しています。プレイのページからダウンロードしてプレイヤーにドロップすると、もう一度見られます。同じエンジンで同じ打鍵を再生するので、判定もそのときと同じです。
+          ベストだけでなく、すべてのプレイを<strong>リプレイ</strong>付きで保存しています。プレイのページからダウンロードして
+          Be-Music Play
+          にドロップすると、もう一度見られます。同じエンジンで同じ打鍵を再生するので、判定もそのときと同じです。
         </p>
         <p>
           各プレイのページには<strong>共有カード</strong>もあります。SNS
@@ -306,7 +310,7 @@ const ja: AboutContent = {
         </p>`,
     })}${Section({
       id: 'open',
-      title: 'ブラウザで、オープンに',
+      title: 'オープンソースのブラウザプレイヤー',
       children: html`<p>
           Be-Music はブラウザで動きます。BMS
           のフォルダをドロップして遊び、そのままプレイを送信できます。インストールは要りません。

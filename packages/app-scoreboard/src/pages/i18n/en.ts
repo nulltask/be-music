@@ -39,7 +39,7 @@ export const en = {
       ____: 'That-Which-Must-Not-Be-Named’s, with charge notes',
     },
     meaning:
-      'Every play is scored under each ruleset: the judgment windows, gauges and clear lamps of LR2, beatoraja or That-Which-Must-Not-Be-Named, applied by the Be-Music engine to the replay. It is how the score is counted, not the software the play came from.',
+      'The Be-Music engine scores each replay under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. The ruleset determines how the score is calculated, regardless of which app you used.',
     playedWith: (name: string) => `played with ${name}`,
     playedWithTitle: 'The scoring rules the player played under',
   },
@@ -82,7 +82,7 @@ export const en = {
     rowsHelp:
       'Each row: the lamp’s colour bar, the chart with its mode and level, the player, what the play changed on their best, where it ranks, the rules it was played with, and its EX-Score with DJ LEVEL and rate.',
     empty: 'No plays yet.',
-    emptyNamed: 'Plays by players who are not guests show here. Turn on “Guests” to see guest plays too.',
+    emptyNamed: 'Turn on “Guests” to include plays by guest accounts.',
     runs: 'Latest course runs',
     runsLead: (rules: string) => `Dan, expert and NONSTOP course runs, scored under ${rules}.`,
   },
@@ -92,8 +92,8 @@ export const en = {
     assisted: 'Assisted',
     assistedHelp: 'Plays with auto-scratch or a judgment window override, ranked apart',
     anonymous: 'Guests',
-    anonymousHelp: 'Include guest accounts not yet kept with a passkey, Google or Discord',
-    anonymousPlaysHelp: 'Include plays by guest accounts not yet kept with a passkey, Google or Discord',
+    anonymousHelp: 'Include guest accounts',
+    anonymousPlaysHelp: 'Include plays by guest accounts',
     file: 'File',
     fileHelp:
       'One chart can come in several files (re-saves, re-encodes). Pick one to rank only its plays; the number is its plays.',
@@ -131,10 +131,10 @@ export const en = {
     randomSeen: (count: number) => `${count} seen`,
     noneSeen: 'none seen',
     listedYes: 'yes',
-    listedNo: 'not yet — once two players with an account have played it',
+    listedNo: 'not yet — once two players with non-guest accounts have played it',
     notListedTitle: 'Not listed yet',
     notListedLead:
-      'This chart is listed once two players with an account have played it. Until then it stays out of the latest plays, other players’ pages and search engines, and its ranking shows each player only their own record.',
+      'This chart is listed once two players with non-guest accounts have played it. Until then it stays out of the latest plays, other players’ pages and search engines, and its ranking shows each player only their own record.',
     notListedSignIn: 'Sign in to see your own record.',
     notListedEmpty: 'Records show here once the chart is listed.',
   },
@@ -176,7 +176,7 @@ export const en = {
     stagesLead: (rules: string) =>
       `Each stage under ${rules}. The gauge is what the stage left for the next one; BP counts the notes a failed stage never judged.`,
     notReached: 'not reached',
-    noBreakdown: 'This run was stored before its stages were kept one by one.',
+    noBreakdown: 'This run predates per-stage results.',
     details: 'Run',
     course: 'Course',
     replay: 'Replay',
@@ -187,13 +187,13 @@ export const en = {
     unrankedTitle: 'This run is not ranked',
     unrankedReasons: {
       'bmson-total':
-        'The bmson zero-total no-recovery policy was used. The play is kept without changing rankings or personal bests.',
+        'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
       tempo:
-        'A stage was played at another tempo, which is practice. The run is kept, but out of the course rankings, the personal bests and every list.',
+        'A stage was played at another tempo, which is practice. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
       unreleased:
-        'The course is not released (a made or a random course). The run is kept, but out of the course rankings, the personal bests and every list.',
+        'This custom or random course is unpublished. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
       assist:
-        'A stage was played with an assist option, and neither LR2 nor beatoraja saves an assisted course. The run is kept, but out of the course rankings, the personal bests and every list.',
+        'A stage was played with an assist option, and neither LR2 nor beatoraja saves an assisted course. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
     },
     notPublicTitle: 'This run is not public',
     visibility: 'Visibility',
@@ -270,7 +270,7 @@ export const en = {
     unknown: 'unknown',
     unknownApp: 'unknown app',
     verification: {
-      L4: 'L4 — the chart played is known to be this one',
+      L4: 'L4 — play fingerprint matches the chart or a known branch',
       L3: 'L3 — the chart played matches its fingerprint',
     } as Readonly<Record<string, string>>,
   },
@@ -303,7 +303,7 @@ export const en = {
     joined: 'Joined',
     firstPlay: 'First play',
     playedUnder: 'Played under',
-    playedUnderHelp: 'The rules the player’s plays were played with. Every play is still scored under all three.',
+    playedUnderHelp: 'The ruleset the player used. The Scoreboard scores each play under all three rulesets.',
     playsUnder: (rules: string, plays: number) => `${rules}: ${plural(plays, 'play', 'plays')}`,
     latestPlays: 'Latest plays',
     empty: 'No plays yet.',
@@ -337,7 +337,7 @@ export const en = {
     eachSet: 'each set of rules',
     rulesLabel: 'the rule sets',
     rulesHelp:
-      'Every play is scored under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. “selected” is the one the pages show; “played with” is the one the player played under.',
+      'Every play is scored under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. “Selected” shows the ruleset used to display the result. “Played with” shows the ruleset used during play.',
     selected: 'selected',
     playedWith: 'played with',
     combo: 'Combo',
@@ -349,7 +349,7 @@ export const en = {
     none: 'none',
     verification: 'Verification',
     verificationHelp:
-      'How far the chart in the replay was checked. At either level, the score is calculated from the key presses.',
+      'The verification level for the chart in the replay. The server recalculates scores from recorded inputs at both levels.',
     chart: 'Chart',
     fingerprint: 'Fingerprint',
     replay: 'Replay',
@@ -369,13 +369,13 @@ export const en = {
     unrankedTitle: 'This play is not ranked',
     unrankedReasons: {
       'bmson-total':
-        'The bmson zero-total no-recovery policy was used. The play is kept without changing rankings or personal bests.',
+        'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
       tempo:
-        'It was played at another tempo, which is practice. It is kept, but out of the rankings, the personal bests and every list.',
+        'It was played at another tempo, which is practice. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'course-stage':
-        'It is a course stage, which ranks with its course. It is kept, but out of the rankings, the personal bests and every list.',
+        'This stage counts toward the course result only. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'no-save':
-        'It used an option whose original game saves no data from the play (such as BATTLE under That-Which-Must-Not-Be-Named rules, or PRACTICE). It is kept, but out of the rankings, the personal bests and every list.',
+        'It used an option whose original game saves no data from the play (such as BATTLE under That-Which-Must-Not-Be-Named rules, or PRACTICE). The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
     },
     visibility: 'Visibility',
     visibilityShownLead:
@@ -392,7 +392,7 @@ export const en = {
     signInLead: 'Sign in with a passkey, Google or Discord.',
     signInWithPasskey: 'Sign in',
     noPasskey:
-      'No account yet? Start as a guest from the sign-in page; keep the account later with a passkey, Google or Discord and your plays come with you.',
+      'Start as a guest on the sign-in page. You can add a passkey or link Google or Discord later and keep your plays.',
     signedInAs: (handle: string) => `Signed in as @${handle}`,
     anonymousSuffix: ' (guest)',
     profile: 'Profile',
@@ -408,14 +408,14 @@ export const en = {
     useGenerated: 'Use the generated avatar',
     passkeys: 'Passkeys',
     passkeysAnonymous:
-      'You are playing as a guest. Keep this account with a passkey, Google or Discord to sign in on other devices.',
+      'You are playing as a guest. Add a passkey or link Google or Discord to sign in on other devices.',
     passkeysCount: (count: number) => `${plural(count, 'passkey', 'passkeys')}. A passkey signs you in on any device.`,
-    keepAccount: 'Keep this account with a passkey',
+    keepAccount: 'Add a passkey',
     addPasskey: 'Add a passkey',
   },
   lampMeanings: {
     1: 'Did not clear.',
-    2: 'Cleared with an ASSIST option (beatoraja) or on the ASSISTED EASY gauge (That-Which-Must-Not-Be-Named), or before #603 on the ASSIST EASY gauge.',
+    2: 'Cleared with an ASSIST option (beatoraja) or on the ASSISTED EASY gauge (That-Which-Must-Not-Be-Named), or with ASSIST EASY before LIGHT ASSIST EASY became a separate lamp.',
     10: 'Cleared on the ASSIST EASY gauge, or with a LIGHT ASSIST option (beatoraja).',
     3: 'Cleared on the EASY gauge.',
     4: 'Cleared on GROOVE / NORMAL, or on DEATH or DEATH corrected under LR2 rules.',

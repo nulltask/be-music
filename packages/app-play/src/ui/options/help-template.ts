@@ -10,9 +10,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <h3 class="help-section-title">Options</h3>
       <ul class="help-list">
         <li>
-          Click the <strong>Settings</strong> button (the gear) at the top right to open Options. Each tab gathers one
-          area: Play, View, Keys, Skin, Audio, Library, Scoreboard and Advanced; Play options and View split their many
-          options into pages. The <strong>?</strong> beside an option shows what it does.
+          Select <strong>Options</strong> (the gear in the upper right). Use the tabs to find settings for play,
+          display, keys, skins, audio, your library, the Scoreboard, camera and capture, or open Advanced. Select
+          <strong>?</strong> beside a setting for details.
         </li>
         <li>
           Every setting is remembered in this browser and restored on your next visit.
@@ -35,19 +35,22 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <dl class="help-menu-items">
           <dt>Judgment windows</dt>
           <dd>
-            The rules every play follows: LR2, beatoraja, ???? or plugout. It decides the windows, gauges, options
-            offered, and which best records the select screen shows.
+            Choose LR2, beatoraja, ???? or plugout. This sets the judgment windows, default gauge rules and personal
+            bests shown on the select screen.
           </dd>
           <dt>Record kept</dt>
           <dd>
-            What a play with the options picked keeps: its score, lamp and play count, or the lamp and play count only
-            when an assisted option is on, or nothing. It names the options that cause it and the Scoreboard board. An
-            option that assists only a chart it changes is worded as conditional.
+            See which records the current options save and where the Scoreboard ranks the play. A play can save the
+            score, clear lamp and play count, just the lamp and count, or nothing. Some options count as assists only
+            when they change the chart.
           </dd>
           <dt>Auto play</dt>
           <dd>Plays the chart automatically. An AUTO play saves no record.</dd>
           <dt>Gauge</dt>
-          <dd>The gauge you play on. The choices follow the rules picked in Play options → Judgment windows.</dd>
+          <dd>
+            Choose a gauge. A gauge with a ruleset label always follows that ruleset. Other gauges follow the rules
+            selected under Play options → Judgment windows.
+          </dd>
           <dt>Judge algorithm</dt>
           <dd>
             With beatoraja rules, which note a press is judged against when several are in reach: Combo (default),
@@ -255,8 +258,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>GAUGE TYPE</dt>
           <dd>
-            <em class="help-menu-when">Shown with PRACTICE on.</em> The gauge to practise on, one of the rules' own
-            gauges.
+            <em class="help-menu-when">Shown with PRACTICE on.</em> Choose a practice gauge. You can use a gauge from
+            another ruleset.
           </dd>
           <dt>GAUGE CATEGORY</dt>
           <dd>
@@ -330,7 +333,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Ghost status</dt>
           <dd>
-            Whether the chart under the cursor would show the ghost picked, and why not when it would not (read-only).
+            Shows whether the selected ghost is available for the highlighted chart. If it isn’t, this read-only field
+            explains why.
           </dd>
           <dt>Ghost replay file…</dt>
           <dd>Picks the replay file the REPLAY FILE ghost plays.</dd>
@@ -342,9 +346,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <dl class="help-menu-items">
           <dt>HS-FIX</dt>
           <dd>
-            <em class="help-menu-when">Disabled while CLASSIC, Normal or FLOATING HI-SPEED is on.</em> Keeps the scroll
-            speed steady against a BPM: MAXBPM, MINBPM, AVERAGE, STARTBPM, or CONSTANT (LR2, offered under every
-            ruleset).
+            <em class="help-menu-when">Disabled while CLASSIC, Normal or FLOATING HI-SPEED is on.</em> Choose a
+            reference BPM for hi-speed (MAXBPM, MINBPM, AVERAGE or STARTBPM). LR2’s CONSTANT keeps the scroll speed
+            fixed across BPM changes and is available under every ruleset.
           </dd>
           <dt>WINDOW HOLD (beatoraja)</dt>
           <dd>
@@ -476,9 +480,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <section class="help-menu-folder">
         <h4 class="help-menu-folder-title">Key config</h4>
         <p class="help-menu-note">
-          The Keys tab. Click a row's key, then press the key to give it; Esc cancels. A key another lane of the page
-          has moves to that lane's old key, and a key another operation of the same screen has is refused. Esc, Pause,
-          F5, Backspace and the up / down arrows stay the play's. Read as a play starts, so locked during one.
+          On the Keys tab, click a key and press its replacement. Press Esc to cancel. Selecting another lane’s key on
+          the same page swaps the two assignments. Two actions on the same screen cannot share a key. Esc, Pause, F5,
+          Backspace and the up and down arrows are reserved for gameplay. You cannot change assignments during play.
         </p>
         <dl class="help-menu-items">
           ${laneKeyHelp('en')}
@@ -636,7 +640,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Output latency (now)</dt>
           <dd>
             The output latency of the current audio device, measured while this dialog is open. It changes as you switch
-            speakers or headphones. Display only: a play measures its own as it starts and keeps it for the play.
+            speakers or headphones. Each play uses the latency measured at its start until the play ends.
           </dd>
           <dt>Output latency (last play)</dt>
           <dd>
@@ -732,9 +736,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Local data…</dt>
           <dd>
-            Shows what the player keeps in this browser: its localStorage keys, its IndexedDB databases (your courses,
-            the replay slots, the parsed charts) and how much space they use. It only reads; clear data from its own
-            controls.
+            View localStorage keys, IndexedDB databases (courses, replay slots and parsed charts) and storage usage in
+            this browser. To delete data, use the controls for each item outside this panel.
           </dd>
           <dt>Slot 1 auto-save</dt>
           <dd>
@@ -809,10 +812,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Account</dt>
           <dd>
-            At the top of the tab. Signed out, it is a sign-in form: a passkey, Google or Discord, and Sign up for a new
-            account. A guest account shows <strong>Keep this account</strong>, which keeps it with a passkey, Google or
-            Discord so other devices can sign in to it and rankings list it. Signed in, it shows the account, a link to
-            its page and <strong>Sign out</strong>.
+            Sign in with a passkey, Google or Discord at the top of the tab, or create an account. As a guest, choose
+            <strong>Add a sign-in method</strong> to use your account on other devices and join the rankings. When
+            signed in, you’ll see a link to your account and a <strong>Sign out</strong> button.
           </dd>
         </dl>
       </section>
@@ -849,9 +851,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <h3 class="help-section-title">Options &amp; recording</h3>
       <ul class="help-list">
         <li>
-          <strong>Play options</strong> hold the lane options (RANDOM, S-RANDOM, SCATTER and more), gauges, battle
-          modes, chart modifiers, HS-FIX and lane covers, following LR2 or beatoraja as
-          <strong>Play options → Judgment windows</strong> picks. A replay records the options it was played with.
+          Use <strong>Play options</strong> to set lane options (RANDOM, S-RANDOM, SCATTER and more), gauges, battle
+          modes, chart modifiers, HS-FIX and lane covers. Options labeled LR2 or beatoraja follow that source even when
+          you select different judgment windows. Replays record the options used during play.
         </li>
         <li>
           Turn on <strong>Record every play</strong> to download a video after each result. The Native skin uses

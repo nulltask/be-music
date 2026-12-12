@@ -6,9 +6,11 @@ describe('describeAccountError', () => {
   test('explains each error the account API answers', () => {
     expect(describeAccountError('invalid-handle', 'format')).toBe('Handles are 3 to 15 letters, digits or _.');
     expect(describeAccountError('invalid-handle', 'reserved')).toBe('That handle is reserved. Pick another.');
-    expect(describeAccountError('invalid-display-name', 'length')).toBe('Names are at most 32 characters.');
+    expect(describeAccountError('invalid-display-name', 'length')).toBe(
+      'Display names can contain up to 32 characters.',
+    );
     expect(describeAccountError('handle-taken')).toBe('That handle is taken.');
-    expect(describeAccountError('not-your-score')).toBe('Only the player of this play can change it.');
+    expect(describeAccountError('not-your-score')).toBe('You can only change your own plays.');
     expect(describeAccountError('unsupported-image')).toBe('Use a PNG, JPEG or WebP image.');
     expect(describeAccountError('http-500')).toBe('Something went wrong (http-500).');
   });

@@ -16,16 +16,16 @@ const MESSAGES = {
     readingFiles: 'Reading the files…',
     startingScan: 'Files uploaded. Starting the scan…',
     scanStarted:
-      'Files uploaded, and the scan has started; you can close this page. Send the registration below to go on to delivery preparation.',
+      'Upload complete. The scan will continue if you close this page. Submit the registration below to prepare your files for distribution.',
     registrationSaved:
-      'Registration saved. Keep this page open until the upload finishes; after that the Registry carries on even if you close it.',
+      'Registration saved. Keep this page open until the upload finishes. You can then close it while the Registry processes your files.',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
-    signedOut: 'Your sign-in has ended, so the upload is paused. Sign in again in another tab, then resume here.',
+    signedOut: 'Your session expired. The upload is paused. Sign in again in another tab, then resume here.',
     signInAgain: 'Sign in again',
     formSignedOut:
-      'Your sign-in has ended, so this was not saved yet. Sign in again in another tab, then send it again.',
+      'Your session expired before we could save your changes. Sign in again in another tab, then resubmit the form.',
   },
   ja: {
     progress: (done: number, files: number, sent: number, total: number) =>
@@ -37,7 +37,7 @@ const MESSAGES = {
     readingFiles: 'ファイルを読み込んでいます…',
     startingScan: 'アップロードが完了しました。スキャンを始めています…',
     scanStarted:
-      'アップロードが完了し、スキャンを始めました。このページは閉じても大丈夫です。下の登録内容を送信すると、配信準備に進みます。',
+      'アップロードが完了しました。このページを閉じてもスキャンは続きます。下の登録内容を送信すると、配信準備に進みます。',
     registrationSaved:
       '登録内容を受け付けました。アップロードが終わるまではこのページを開いたままにしてください。その後はページを閉じても処理が進みます。',
     zipReadFailed: 'ZIP を開けませんでした。',
@@ -45,10 +45,10 @@ const MESSAGES = {
     unsupportedArchive: (path: string) =>
       `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,
     signedOut:
-      'ログインが切れたため、アップロードを一時停止しました。別のタブでログインし直してから、ここで再開してください。',
+      'ログインの有効期限が切れたため、アップロードを一時停止しました。別のタブでログインし直してから、ここで再開してください。',
     signInAgain: 'ログインし直す',
     formSignedOut:
-      'ログインが切れたため、まだ保存していません。別のタブでログインし直してから、もう一度送信してください。',
+      'ログインの有効期限が切れたため、変更を保存できませんでした。別のタブでログインし直してから、もう一度送信してください。',
   },
 } as const;
 

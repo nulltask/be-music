@@ -49,8 +49,8 @@ test('auth panels share localized providers, fallback status, and action intents
   expect(signUp).toContain('パスキーで登録');
   // Accounts asks for the handle and the name, so the panel collects nothing it could not pass on.
   expect(signUp).not.toContain('<input');
-  expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Keep this account');
-  expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('このアカウントを残す');
+  expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Add a sign-in method');
+  expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('ログイン方法を追加');
 });
 
 test('identity decisions agree for named, anonymous, and handle-less accounts', () => {

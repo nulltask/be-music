@@ -7,8 +7,7 @@ export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string
   [clearLampRank('ASSIST_EASY')]: {
     label: 'ASSIST EASY',
     color: '#8a5cf6',
-    meaning:
-      'Cleared with an ASSIST option (beatoraja) or on the ASSISTED EASY gauge (That-Which-Must-Not-Be-Named), or before #603 on the ASSIST EASY gauge.',
+    meaning: en.lampMeanings[2],
   },
   [clearLampRank('LIGHT_ASSIST_EASY')]: {
     label: 'LIGHT ASSIST EASY',
@@ -60,8 +59,7 @@ export function rulesetName(ruleset: string): string {
 }
 
 /** What a ruleset is, for tooltips next to ruleset names. */
-export const RULESET_MEANING =
-  'Every play is scored under each ruleset: the judgment windows, gauges and clear lamps of LR2, beatoraja or That-Which-Must-Not-Be-Named, applied by the Be-Music engine to the replay. It is how the score is counted, not the software the play came from.';
+export const RULESET_MEANING = en.rules.meaning;
 
 /** EX score rate in percent with two decimals (`ex / (notes × 2)`), or `-` without notes. */
 export function formatScoreRate(exScore: number, noteCount: number): string {
@@ -206,8 +204,8 @@ export function showsGauge(clearLamp: number): boolean {
 /** What a verification layer means (docs/scoreboard.md section 5.3), for its tooltip and the info panel. */
 export function verificationMeaning(verification: string): string {
   return verification === 'L4'
-    ? 'L4 — the chart played is known to be this one'
+    ? en.playInfo.verification.L4
     : verification === 'L3'
-      ? 'L3 — the chart played matches its fingerprint'
+      ? en.playInfo.verification.L3
       : verification;
 }

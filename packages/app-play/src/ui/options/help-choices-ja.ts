@@ -100,10 +100,10 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
     Gauge: GAUGES,
     'Judge algorithm': [
-      ['Source default', 'LR2 と ???? のルールでは、届く範囲でいちばん早いノーツを常に判定します。'],
+      ['Source default', 'LR2 と ???? のルールでは、判定範囲内で最も早いノーツを判定します。'],
       ['Combo', '前のノーツが GOOD の判定幅を過ぎてから、後ろのノーツの判定に移ります (既定)。'],
       ['Duration', '押した時刻にいちばん近いノーツを判定します。'],
-      ['Lowest', '届く範囲でいちばん早いノーツを常に判定します。'],
+      ['Lowest', '判定範囲内で最も早いノーツを判定します。'],
     ],
     'bmson TOTAL 0': [
       ['Native compatibility', 'TOTAL が 0 の bmson 譜面を、beatoraja と同じく既定の TOTAL で回復させます (既定)。'],
@@ -310,7 +310,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
           'IR RANK TOP 45%',
           'IR RANK TOP 50%',
         ],
-        'ランキングの上位からその割合の位置のスコア。',
+        'ランキングの上位から数えて、指定した割合に当たる順位のスコア。',
         'IR RANK TOP n%',
       ],
       ['SCORE RATE', '最大スコアに対する Target score rate (%) の割合のスコア。'],
@@ -453,7 +453,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
   },
   Course: {
     'NONSTOP placement': [
-      ['intended', '各ステージを前のステージの位置から始めます。bmson のステージもつなげます (既定)。'],
+      ['intended', '前のステージの最後の小節線から次のステージを始めます。bmson のステージにも対応します（既定）。'],
       ['lr2', 'LR2 の挙動 (不具合も含む) のとおりにステージを置きます。BMS のステージだけ使えます。'],
     ],
   },

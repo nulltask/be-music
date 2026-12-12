@@ -91,8 +91,8 @@ export const ja: Messages = {
     assisted: 'アシスト',
     assistedHelp: 'オートスクラッチや判定幅の変更を使ったプレイ。別枠で順位を付けます',
     anonymous: 'ゲスト',
-    anonymousHelp: 'パスキー・Google・Discord で保存していないゲストアカウントも含めます',
-    anonymousPlaysHelp: 'パスキー・Google・Discord で保存していないゲストアカウントのプレイも含めます',
+    anonymousHelp: 'ゲストアカウントも含めます',
+    anonymousPlaysHelp: 'ゲストアカウントのプレイも含めます',
     file: 'ファイル',
     fileHelp:
       '1 つの譜面に、保存し直しや再エンコードで複数のファイルがあることがあります。1 つ選ぶとそのファイルのプレイだけで順位を付けます。数字はそのファイルのプレイ数です。',
@@ -129,10 +129,10 @@ export const ja: Messages = {
     randomSeen: (count) => `${count} 通り`,
     noneSeen: 'なし',
     listedYes: '公開中',
-    listedNo: '準備中 — アカウントを持つプレイヤー 2 人が遊ぶと公開されます',
+    listedNo: '準備中 — ゲスト以外のプレイヤー 2 人が遊ぶと公開されます',
     notListedTitle: 'この譜面はまだ公開されていません',
     notListedLead:
-      'アカウントを持つプレイヤー 2 人が遊ぶと公開されます。それまでは最新のプレイやほかのプレイヤーのページ、検索エンジンには載らず、ランキングには自分の記録だけが表示されます。',
+      'ゲスト以外のプレイヤー 2 人が遊ぶと公開されます。それまでは最新のプレイやほかのプレイヤーのページ、検索エンジンには載らず、ランキングには自分の記録だけが表示されます。',
     notListedSignIn: 'ログインすると自分の記録を見られます。',
     notListedEmpty: '公開されると、ここに記録が表示されます。',
   },
@@ -228,7 +228,7 @@ export const ja: Messages = {
     reasonNotListed: '譜面がまだ公開されていません。ゲストでないプレイヤー 2 人が遊ぶと公開されます。',
     reasonAnonymous:
       'ゲストアカウントでのプレイです。ランキングと最新のプレイでは「ゲスト」をオンにしたときだけ表示されます。',
-    passkeyHint: 'パスキー・Google・Discord でアカウントを保存すると、これまでのプレイも公開されます。',
+    passkeyHint: 'パスキーを追加するか、Google または Discord と連携すると、これまでのプレイも公開されます。',
     title: 'このプレイは公開されていません',
     lead: 'ランキングと最新のプレイには載りません。理由:',
   },
@@ -264,7 +264,7 @@ export const ja: Messages = {
     unknown: '不明',
     unknownApp: '不明なアプリ',
     verification: {
-      L4: 'L4 — 遊んだ譜面がこの譜面だと確定',
+      L4: 'L4 — プレイが譜面または記録済みの分岐と一致',
       L3: 'L3 — 遊んだ譜面が譜面 ID と一致',
     },
   },
@@ -366,9 +366,9 @@ export const ja: Messages = {
       tempo:
         '別のテンポで遊んだ練習のプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
       'course-stage':
-        'コースのステージです。コースとしてランキングに載ります。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
+        'コースの 1 ステージとして保存しました。コースの成績にのみ反映し、単曲のランキング・自己ベスト・一覧には載りません。',
       'no-save':
-        '元のゲームではデータが保存されないオプション（That-Which-Must-Not-Be-Named ルールの BATTLE や PRACTICE など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
+        '元のゲームではデータが保存されないオプション（名前を言ってはいけないあのゲームの BATTLE や PRACTICE など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
     },
     visibility: '表示',
     visibilityShownLead:
@@ -385,7 +385,7 @@ export const ja: Messages = {
     signInLead: 'パスキー・Google・Discord でログインします。',
     signInWithPasskey: 'ログイン',
     noPasskey:
-      'アカウントをお持ちでない場合: ログイン画面からゲストとして始められます。あとからパスキー・Google・Discord でアカウントを保存すると、それまでのプレイも引き継がれます。',
+      'アカウントがなくても、ログイン画面からゲストとして始められます。あとからパスキーを追加するか、Google または Discord と連携すると、それまでのプレイも引き継がれます。',
     signedInAs: (handle) => `@${handle} でログイン中`,
     anonymousSuffix: '（ゲスト）',
     profile: 'プロフィール',
@@ -401,14 +401,14 @@ export const ja: Messages = {
     useGenerated: '自動生成のアバターに戻す',
     passkeys: 'パスキー',
     passkeysAnonymous:
-      'いまはゲストとして記録しています。パスキー・Google・Discord のどれかでアカウントを保存すると、ほかの端末からもログインできます。',
+      'いまはゲストとして記録しています。パスキーを追加するか、Google または Discord と連携すると、ほかの端末からもログインできます。',
     passkeysCount: (count) => `パスキー ${count} 個。どの端末からでもログインできます。`,
-    keepAccount: 'パスキーでアカウントを保存',
+    keepAccount: 'パスキーを追加',
     addPasskey: 'パスキーを追加',
   },
   lampMeanings: {
     1: 'クリアに届かなかった。',
-    2: 'ASSIST オプションを使ってクリア（beatoraja）、または ASSISTED EASY ゲージでクリア（名前を言ってはいけないあのゲーム）。#603 より前の ASSIST EASY ゲージのクリアも含む。',
+    2: 'ASSIST オプションを使ってクリア（beatoraja）、または ASSISTED EASY ゲージでクリア（名前を言ってはいけないあのゲーム）。LIGHT ASSIST EASY が独立したランプになる前の ASSIST EASY でのクリアも含みます。',
     10: 'ASSIST EASY ゲージでクリア、または LIGHT ASSIST オプションを使ってクリア（beatoraja）。',
     3: 'EASY ゲージでクリア。',
     4: 'GROOVE / NORMAL、または LR2 の DEATH・DEATH corrected でクリア。',

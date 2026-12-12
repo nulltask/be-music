@@ -178,7 +178,7 @@ export function LampLabel(props: { lamp: number; from?: number }, messages: Mess
 }
 
 /** A change against the player's earlier best, in the colour of a gain or a loss. */
-function Delta(props: { delta: number; better: boolean; title: string }) {
+export function Delta(props: { delta: number; better: boolean; title: string }) {
   return html`<span class=${props.better ? 'text-emerald-400' : 'text-muted-foreground'} title=${props.title ?? nothing}
     >${formatDelta(props.delta)}</span
   >`;
@@ -210,7 +210,7 @@ export function Score(props: { exScore: number; noteCount: number; previous?: nu
  * A chart's mode and level (`7K ☆12`), the difficulty's name on hover: the first item of a play's details, so the
  * title line keeps its width for the title.
  */
-function ChartLevel(props: { laneMode: string | null; playLevel: string | null; difficulty: number | null }) {
+export function ChartLevel(props: { laneMode: string | null; playLevel: string | null; difficulty: number | null }) {
   const label = formatChartLevel(props.laneMode, props.playLevel);
   if (label === undefined) return null;
   return html`<span class="text-foreground/80 font-medium" title=${difficultyName(props.difficulty) ?? nothing}
