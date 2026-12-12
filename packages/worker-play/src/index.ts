@@ -18,6 +18,8 @@
 import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
 import { playEnvironment } from './app-environment.ts';
+import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
+import { serveAvatar } from './avatars.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath } from './scoreboard-paths.ts';
@@ -132,6 +134,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (auth) return auth;
   const { pathname, origin } = new URL(request.url);
   if (origin !== env.PUBLIC_ORIGIN) return new Response('Unknown origin', { status: 400 });
+  if (PLAY_AVATAR_PATH.test(pathname) && playEnvironment(env) === 'preview') return serveAvatar(request, env);
   if (pathname.startsWith(FFMPEG_PREFIX)) {
     return serveFFmpegCore(request, env, pathname);
   }
