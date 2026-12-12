@@ -1,43 +1,36 @@
-import { html, nothing, render } from 'lit';
-import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { GripVertical } from 'lucide-static';
-
-export interface DragItem {
-  title: string;
-  detail?: string;
-}
-
-// Keep the preview outside the list so moving it cannot affect hit testing or duplicate any form controls.
-export function dragPreview(position: number, item: DragItem) {
-  const host = document.createElement('div');
-  host.dataset.dragPreview = '';
-  host.setAttribute('aria-hidden', 'true');
-  host.className = 'pointer-events-none fixed top-0 left-0 z-50 w-fit max-w-[min(24rem,calc(100vw-1rem))] select-none';
-  render(
-    html`<div
-      class="bg-background text-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-lg"
-    >
-      <span class="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs tabular-nums [&>svg]:size-4"
-        >${unsafeHTML(GripVertical)} #${position}</span
-      >
-      <div class="min-w-0">
-        <div class="truncate font-medium">${item.title}</div>
-        ${item.detail ? html`<div class="text-muted-foreground truncate text-xs">${item.detail}</div>` : nothing}
-      </div>
-    </div>`,
-    host,
+// A detached copy preserves live input values without moving Lit's row or changing drop geometry.
+export function dragPreview(source: HTMLElement, startX: number, startY: number) {
+  const { left, top, width, height } = source.getBoundingClientRect();
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.dataset.dragPreview = '';
+  for (const node of [copy, ...copy.querySelectorAll('[id], [name], [form], [data-drag-handle]')]) {
+    for (const attribute of ['id', 'name', 'form', 'data-drag-handle']) node.removeAttribute(attribute);
+  }
+  copy.classList.add(
+    'fixed',
+    'left-0',
+    'top-0',
+    'z-50',
+    'pointer-events-none',
+    'bg-background',
+    'shadow-lg',
+    'rounded-md',
   );
-  document.body.append(host);
-  const { width, height } = host.getBoundingClientRect();
+  copy.style.width = width + 'px';
+  copy.style.margin = '0';
+  copy.style.transformOrigin = 'top left';
+  document.body.append(copy);
+  const scale = Math.min(1, innerWidth / width, innerHeight / height);
   return {
     place(x: number, y: number) {
-      const left = Math.max(8, Math.min(x - 20, window.innerWidth - width - 8));
-      // Leave the insertion line visible and keep the card above a finger whenever possible.
-      const top = y >= height + 32 ? y - height - 24 : y + 24;
-      host.style.transform = `translate3d(${left}px,${top}px,0)`;
+      const dx = Math.max(0, Math.min(x - (startX - left) * scale, innerWidth - width * scale));
+      const dy = Math.max(0, Math.min(y - (startY - top) * scale, innerHeight - height * scale));
+      copy.style.transform = `translate3d(${dx}px,${dy}px,0) scale(${scale})`;
     },
     remove() {
-      host.remove();
+      copy.remove();
     },
   };
 }

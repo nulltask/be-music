@@ -1,5 +1,5 @@
 import { it, expect } from 'vite-plus/test';
-import { editorDragItem, readRows, writeRows } from './editor.ts';
+import { readRows, writeRows } from './editor.ts';
 
 it('preserves optional chart fields, titles and trophy names when editing rows', () => {
   const hash = 'a'.repeat(32);
@@ -19,19 +19,4 @@ it('preserves optional chart fields, titles and trophy names when editing rows',
       ['', ''],
     ]),
   ).toBe('5\t' + hash + '\t\tTitle');
-});
-
-it('identifies the dragged item by its current fields, including unsaved values', () => {
-  expect(editorDragItem('entries', ['5', 'hash', '', 'New title', 'Artist'], 'Charts')).toEqual({
-    title: 'New title',
-    detail: '5 · Artist · hash',
-  });
-  expect(editorDragItem('stages', ['', 'sha', 'Title'], 'Stages')).toEqual({ title: 'Title', detail: 'sha' });
-  expect(editorDragItem('trophies', ['Gold', '5', '80'], 'Trophies')).toEqual({ title: 'Gold', detail: '5% · 80%' });
-  expect(editorDragItem('links', ['https://example.org'], 'Links').title).toBe('https://example.org');
-  expect(editorDragItem('courseIds', ['id'], 'Courses', 'Selected course')).toEqual({
-    title: 'Selected course',
-    detail: 'id',
-  });
-  expect(editorDragItem('stages', [], 'Stages').title).toBe('Stages');
 });
