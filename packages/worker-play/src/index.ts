@@ -23,6 +23,7 @@ import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath } from './scoreboard-paths.ts';
 import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
+import { withSearchIndexing } from './search-indexing.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
 
 interface Env extends OIDCEnv {
@@ -172,8 +173,9 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 export default {
   // Every response carries the cross-origin isolation headers (`cross-origin-isolation.ts`): the pages need them to be
-  // isolated, and their workers and the service worker need them too to share that isolation.
+  // isolated, and their workers and the service worker need them too to share that isolation. The preview's also keep
+  // it out of search engines (`search-indexing.ts`).
   async fetch(request: Request, env: Env): Promise<Response> {
-    return withCrossOriginIsolation(await route(request, env));
+    return withCrossOriginIsolation(withSearchIndexing(await route(request, env), env));
   },
 } satisfies ExportedHandler<Env>;
