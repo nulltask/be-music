@@ -41,8 +41,9 @@ export type PlayerInputCommand =
    * The host hands the lanes of a manual play to AUTO (`enabled`) or back to the player, as often as it likes. The
    * engine applies the last one of each drain at its next tick, without a seek: the audio, the clock, the score, the
    * gauge and the combo go on, AUTO plays the notes still unjudged from there (the long notes in flight too), and the
-   * player gets the notes after the hand-back. During the lead-in it sets who starts the chart. A play whose lanes AUTO
-   * took records no replay. A replay, an AUTO play (`autoPlay`) and a two-player play ignore it.
+   * player gets the notes after the hand-back. During the lead-in it sets who starts the chart. A seek
+   * applied at the same tick comes after it, and rebuilds as whoever has the lanes then. A play whose lanes AUTO took
+   * records no replay. A replay, an AUTO play (`autoPlay`) and a two-player play ignore it.
    */
   | { kind: 'auto-play'; enabled: boolean }
   | {

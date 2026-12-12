@@ -10,7 +10,7 @@ The embed's AUTO checkbox changes who plays during a play. The engine ran a play
 
 Who has the lanes is a command to the running play, handled by the play loop between two ticks. Nothing is started again and nothing seeks.
 
-- **Command.** `PlayerInputCommand { kind: 'auto-play', enabled }`. The controls keep the last one of a drain and the loop applies it at its next tick; during the lead-in it sets who starts the chart.
+- **Command.** `PlayerInputCommand { kind: 'auto-play', enabled }`. The controls keep the last one of a drain and the loop applies it at its next tick; during the lead-in it sets who starts the chart. A seek waiting for the same tick applies after it, so a chart AUTO starts partway counts the notes before the target.
 - **A manual play that lends its lanes.** Only the manual strategy takes the command (`PlayJudge.setAutoPlay`). The session stays a manual one: its input runtime, its audio session and its background audio are those of a manual play. A replay, an AUTO play (`autoPlay`) and a two-player play ignore the command.
 - **Hand-over.** The judge that has the lanes hands the next one the chart second, the combo and the long notes in flight (`LaneHandover`). The score, the gauge and the `judged` marks on the notes are shared, so they go on. AUTO plays the notes still unjudged, the ones just past at once, and finishes the long notes the player held; a manual core made for the hand-back counts only the notes still unjudged and lets AUTO's long notes end by themselves, as AUTO SCRATCH's do.
 - **No replay.** The recorder is discarded the first time the lanes change hands: the recorded inputs no longer say what was played.
