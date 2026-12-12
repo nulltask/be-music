@@ -43,7 +43,9 @@ describe('renderServiceHeader', () => {
     expect(html).toContain(
       '<span class="avatar bg-muted" style="inline-size:24px;block-size:24px"><img src="https://accounts.be-music.app/profiles/alice/avatar?v=g"',
     );
-    expect(html).toContain('class="hidden max-w-[12ch] truncate sm:inline">@alice</span>');
+    // The avatar stands alone: the handle is in the tooltip.
+    expect(html).toContain('data-tooltip="@alice" data-side="bottom" aria-label="@alice のアカウント"');
+    expect(html).not.toMatch(/>\s*@alice/);
     expect(html).toContain('class="lucide lucide-chevron-down"');
     expect(html).not.toContain('>Alice</span>');
 
@@ -89,8 +91,8 @@ describe('renderServiceHeader', () => {
       account: { handle: 'x1', displayName: '<x>', anonymous: true, avatarURL: '/profiles/x1/avatar?v=g' },
       requestURL: '/account',
     });
-    expect(guest).toContain('title="&lt;x&gt; (guest)"');
-    expect(guest).toContain('>@x1</span>');
+    expect(guest).toContain('data-tooltip="@x1 (guest)"');
+    expect(guest).not.toContain('>@x1</span>');
     expect(guest).not.toContain('>&lt;x&gt;</span>');
     expect(guest).toContain('src="/profiles/x1/avatar?v=g"');
     expect(guest).not.toContain('<x>');
@@ -258,7 +260,7 @@ test('a header still reading the account shows a placeholder in its box, never "
   expect(html).toContain('role="status" aria-busy="true"');
   expect(html).toContain('<span class="be-music-skeleton-label">Checking account…</span>');
   expect(html).toContain('data-shape="circle" style="inline-size:24px;block-size:24px"');
-  expect(html).toContain('class="be-music-skeleton hidden sm:inline-block" data-shape="line"');
+  expect(html).not.toContain('data-shape="line"');
   expect(html).toContain('class="lucide lucide-chevron-down"');
   const ja = renderServiceHeader({
     locale: 'ja',

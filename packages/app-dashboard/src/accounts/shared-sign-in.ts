@@ -51,9 +51,9 @@ export async function withSharedSignIn(
   const shared = readSharedSignIn(request.headers.get('cookie'), domain);
   let session = cookieIn(request.headers.get('cookie'), sessionCookie);
   const added: string[] = [];
+  let ended: string[] = [];
   if (shared?.state === 'signed-out' && session !== undefined) {
-    const ended = await endSession(request);
-    added.push(...ended.headers.getSetCookie().map(hostOnlySetCookie));
+    ended = (await endSession(request)).headers.getSetCookie().map(hostOnlySetCookie);
     // The rest of the request runs as signed out: without the Accounts session's cookies.
     const headers = new Headers(request.headers);
     const kept = (request.headers.get('cookie') ?? '')
@@ -71,12 +71,14 @@ export async function withSharedSignIn(
   const wanted =
     session !== undefined
       ? await sharedSignInFingerprint(session)
-      : shared?.state === 'signed-in' || added.length > 0
+      : shared?.state === 'signed-in' || ended.length > 0
         ? SIGNED_OUT
         : undefined;
   const current =
     shared?.state === 'signed-in' ? shared.fingerprint : shared?.state === 'signed-out' ? SIGNED_OUT : undefined;
   if (wanted !== undefined && wanted !== current) added.push(sharedSignInSetCookie(domain, wanted));
+  // A request that both ends the old session and signs in again keeps the new session's cookies.
+  added.push(...ended.filter((cookie) => setCookieOf(response, cookie.split('=', 1)[0]!) === undefined));
   if (added.length === 0) return response;
   const result = new Response(response.body, response);
   for (const cookie of added) result.headers.append('set-cookie', cookie);

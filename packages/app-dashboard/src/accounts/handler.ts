@@ -1,16 +1,16 @@
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from '@better-auth/oauth-provider';
 import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
 import { createAuth, provisionClients, type Env } from './auth.ts';
 import { withHostOnlyCookies } from './cookies.ts';
+import { withGuestSession } from './guest-requests.ts';
 import { isLocale, localeFromCookie, localeSetCookie, resolveLocale } from '@be-music/service-web-theme';
 import { accountNotice, renderAccountPage, renderWelcomePage } from './page.ts';
 import { CLIENT_JS } from './client.generated.ts';
 import { avatarURL } from './avatars.ts';
 import { profileHTTP } from './profile-http.ts';
-import { createProfile, needsOnboarding, onAccountKept, welcomeNextPath } from './profiles.ts';
+import { createProfile, needsOnboarding, welcomeNextPath } from './profiles.ts';
 import { openDatabase } from './db/client.ts';
-import { account, profile, user } from './schema.ts';
+import { account, profile } from './schema.ts';
 
 /** A redirect that is never cached. */
 function redirect(location: string): Response {
@@ -32,15 +32,9 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
   if (url.pathname === '/.well-known/oauth-authorization-server/api/auth')
     return oauthProviderAuthServerMetadata(auth)(request);
   if (url.pathname.startsWith('/api/auth/')) {
-    const response = withHostOnlyCookies(await auth.handler(request));
-    if (url.pathname === '/api/auth/passkey/verify-registration' && response.ok) {
-      const session = await auth.api.getSession({ headers: request.headers });
-      if (session) {
-        await drizzle(env.DB).update(user).set({ isAnonymous: false }).where(eq(user.id, session.user.id));
-        if (session.user.isAnonymous === true) await onAccountKept(openDatabase(env.DB), session.user.id);
-      }
-    }
-    return response;
+    return withHostOnlyCookies(
+      await withGuestSession(request, auth, openDatabase(env.DB), (request) => auth.handler(request)),
+    );
   }
   if (url.pathname === '/assets/client.js' && request.method === 'GET')
     return new Response(CLIENT_JS, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });

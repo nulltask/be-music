@@ -238,6 +238,33 @@ describe('shared sign-in state', () => {
     expect(await sessionOf(accountsCookies)).toBeNull();
   });
 
+  test('keeps a sign-in made by the request that ends the old session', async () => {
+    const old = cookies(await guest())
+      .split('; ')
+      .filter((pair) => !pair.startsWith(`${SHARED}=`))
+      .join('; ');
+    const response = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: {
+          origin: env.AUTH_ORIGIN,
+          'content-type': 'application/json',
+          cookie: `${old}; ${SHARED}=${SIGNED_OUT}`,
+        },
+        body: '{}',
+      }),
+      shared(),
+    );
+    const written = response.headers.getSetCookie().filter((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+    expect(written).toHaveLength(1);
+    const pair = written[0]!.split(';')[0]!;
+    expect(await sessionOf(pair)).not.toBeNull();
+    expect(cookieNamed(response, SHARED)).toBe(
+      `${SHARED}=${await sharedSignInFingerprint(pair.slice(SESSION_COOKIE.length + 1))}`,
+    );
+    expect(await sessionOf(old)).toBeNull();
+  });
+
   test('writes nothing for a visitor who never signed in', async () => {
     const response = await worker.fetch(new Request(env.AUTH_ORIGIN), shared());
     expect(cookieNamed(response, SHARED)).toBeUndefined();

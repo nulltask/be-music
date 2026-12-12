@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { eq, count } from 'drizzle-orm';
 import { startTestBindings } from './test-support/support.ts';
-import { syncIdentity, loadSession, oidcEnv } from './auth.ts';
+import { currentIdentity, syncIdentity, loadSession, oidcEnv } from './auth.ts';
 import { openDatabase } from './db/client.ts';
 import { oidcIdentity, profile, user } from './db/schema.ts';
 import type { Env } from './env.ts';
@@ -85,6 +85,25 @@ describe('OIDC player identities', () => {
     const mapping = await db.query.oidcIdentity.findFirst({ where: eq(oidcIdentity.subject, 'guest-to-link') });
     expect(mapping?.userId).toBe(target);
     expect((await db.select({ n: count() }).from(profile).where(eq(profile.userId, target)))[0].n).toBe(1);
+  });
+  test('reads a guest token as the account it has become, and refuses one of a merged guest', async () => {
+    const issuer = 'https://accounts.example/api/auth';
+    const guest = { issuer, sub: 'guest-to-keep', name: 'Guest', anonymous: true };
+    expect(await currentIdentity(env, guest)).toEqual(guest);
+    const id = await syncIdentity(env, guest);
+    expect(await currentIdentity(env, guest)).toEqual(guest);
+    await syncIdentity(env, { ...guest, anonymous: false, passkeys: 1 });
+    const current = await currentIdentity(env, guest);
+    expect(current).toEqual({ ...guest, anonymous: false, passkeys: 1 });
+    // The older token must not turn the account back into a guest.
+    expect(await syncIdentity(env, current!)).toBe(id);
+    const row = await openDatabase(env.DB).query.user.findFirst({ where: eq(user.id, id) });
+    expect(row).toMatchObject({ isAnonymous: false, passkeyCount: 1 });
+
+    const merged = { issuer, sub: 'guest-to-merge', name: 'Guest', anonymous: true };
+    await syncIdentity(env, merged);
+    await syncIdentity(env, { ...guest, anonymous: false, linkedGuests: ['guest-to-merge'] });
+    expect(await currentIdentity(env, merged)).toBeNull();
   });
   test('does not accept legacy shared cookies on a public host without OIDC configured', async () => {
     expect(

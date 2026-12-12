@@ -118,6 +118,22 @@ describe('a service sharing the sign-in state', () => {
     expect(await visit(`${shared}; __Host-be-music.sso-check=checked.${fingerprint}`)).toBeNull();
   });
 
+  test('a failed attempt pauses the next ones even where an explicit sign-out left its own pause', async () => {
+    const before = `${NAME}=${fingerprint}; __Host-be-music.sso-check=signed-out`;
+    const started = (await visit(before))!;
+    const state = new URL(started.headers.get('location')!).searchParams.get('state')!;
+    const transaction = started.headers.getSetCookie().find((value) => value.includes(`.oidc.${state}=`))!;
+    const answer = (await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/api/auth/callback?error=server_error&state=${state}`, {
+        headers: { cookie: `${before}; ${transaction.split(';')[0]}` },
+      }),
+      env,
+    ))!;
+    expect(answer.headers.get('location')).toBe('/page');
+    const pause = answer.headers.getSetCookie().find((value) => value.startsWith('__Host-be-music.sso-check='))!;
+    expect(await visit(`${NAME}=${fingerprint}; ${pause.split(';')[0]}`)).toBeNull();
+  });
+
   test('tells a page that skipped the Worker when a silent sign-in would pick up a sign-in elsewhere', async () => {
     const ask = async (cookie: string) =>
       (await handleAuth(

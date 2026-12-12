@@ -29,7 +29,7 @@ test('auth actions escape caller text and emit one app-independent intent', () =
   expect(submit).not.toContain('data-variant=');
 });
 
-test('auth panels share localized providers, field constraints, fallback status, and action intents', () => {
+test('auth panels share localized providers, fallback status, and action intents', () => {
   const signIn = compact(authPanelTemplate({ id: 'login', locale: 'en', mode: 'sign-in' }));
   expect(signIn).toContain('id="login-title"');
   expect(signIn).toContain('data-auth-action="sign-in"');
@@ -45,11 +45,10 @@ test('auth panels share localized providers, field constraints, fallback status,
   expect(signUp).toContain('アカウントを作成');
   expect(signUp).toContain('Google で登録');
   expect(signUp).toContain('Discord で登録');
-  expect(signUp).toContain('data-auth-sign-up-form method="dialog"');
-  expect(signUp).toContain('name="handle" required minlength="3" maxlength="15"');
-  expect(signUp).toContain('pattern="[A-Za-z0-9_]{3,15}"');
-  expect(signUp).toContain('name="displayName" required maxlength="64"');
-  expect(signUp).toContain('type="submit"');
+  expect(signUp).toContain('data-auth-action="sign-up"');
+  expect(signUp).toContain('パスキーで登録');
+  // Accounts asks for the handle and the name, so the panel collects nothing it could not pass on.
+  expect(signUp).not.toContain('<input');
   expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Keep this account');
   expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('このアカウントを残す');
 });
@@ -58,11 +57,11 @@ test('identity decisions agree for named, anonymous, and handle-less accounts', 
   expect(resolveAccountIdentity(account, 'en')).toEqual({
     label: '@alice',
     ariaLabel: 'Account of @alice',
-    title: 'Alice',
+    tooltip: '@alice',
     guest: 'guest',
   });
   expect(resolveAccountIdentity({ ...account, anonymous: true }, 'ja')).toMatchObject({
-    title: 'Alice (ゲスト)',
+    tooltip: '@alice (ゲスト)',
     ariaLabel: '@alice のアカウント',
   });
   expect(resolveAccountIdentity({ ...account, handle: '' }, 'en')).toMatchObject({
@@ -95,7 +94,12 @@ test('compact and detailed identities retain escaping and anonymous presentation
   expect(compact(accountIdentityTemplate({ account, locale: 'en', showAvatar: false }))).not.toContain('<img');
   const small = compact(accountIdentityTemplate({ account, locale: 'en', variant: 'compact' }));
   expect(small).toContain('width="24"');
-  expect(small).toContain('@alice');
+  expect(small).not.toContain('@alice');
+  expect(
+    compact(
+      accountIdentityTemplate({ account: { ...account, avatarURL: undefined }, locale: 'en', variant: 'compact' }),
+    ),
+  ).toContain('lucide-circle-user');
   expect(small).not.toContain('data-account-identity');
 });
 
