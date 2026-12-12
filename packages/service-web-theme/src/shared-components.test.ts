@@ -57,11 +57,11 @@ test('identity decisions agree for named, anonymous, and handle-less accounts', 
   expect(resolveAccountIdentity(account, 'en')).toEqual({
     label: '@alice',
     ariaLabel: 'Account of @alice',
-    title: 'Alice',
+    tooltip: '@alice',
     guest: 'guest',
   });
   expect(resolveAccountIdentity({ ...account, anonymous: true }, 'ja')).toMatchObject({
-    title: 'Alice (ゲスト)',
+    tooltip: '@alice (ゲスト)',
     ariaLabel: '@alice のアカウント',
   });
   expect(resolveAccountIdentity({ ...account, handle: '' }, 'en')).toMatchObject({
@@ -94,7 +94,12 @@ test('compact and detailed identities retain escaping and anonymous presentation
   expect(compact(accountIdentityTemplate({ account, locale: 'en', showAvatar: false }))).not.toContain('<img');
   const small = compact(accountIdentityTemplate({ account, locale: 'en', variant: 'compact' }));
   expect(small).toContain('width="24"');
-  expect(small).toContain('@alice');
+  expect(small).not.toContain('@alice');
+  expect(
+    compact(
+      accountIdentityTemplate({ account: { ...account, avatarURL: undefined }, locale: 'en', variant: 'compact' }),
+    ),
+  ).toContain('lucide-circle-user');
   expect(small).not.toContain('data-account-identity');
 });
 

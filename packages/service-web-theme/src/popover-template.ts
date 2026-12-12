@@ -10,6 +10,9 @@ const CHECK_ICON =
 const MENU_CLASS =
   'bg-popover text-popover-foreground max-w-[calc(100vw-2rem)] rounded-lg border p-1 text-sm whitespace-normal [word-break:auto-phrase] shadow-md';
 
+/** The tooltip would show from behind the open menu, so it hides meanwhile. */
+const TOOLTIP_BUTTON_CLASS = 'btn has-[+:popover-open]:before:hidden';
+
 export interface PopoverInput {
   /** Unique HTML id and CSS identifier; the anchor name is derived from it. */
   id: string;
@@ -17,6 +20,8 @@ export interface PopoverInput {
   trigger: unknown;
   content: unknown;
   title?: string;
+  /** Shown under the button on hover, in the style of the header's other buttons. */
+  tooltip?: string;
   width?: string;
   className?: string;
   buttonSize?: 'sm' | 'icon-sm';
@@ -28,12 +33,14 @@ export function popoverTemplate(input: PopoverInput): TemplateResult {
   return html`<div class=${input.className ?? 'relative'}>
     <button
       type="button"
-      class="btn"
+      class=${input.tooltip === undefined ? 'btn' : TOOLTIP_BUTTON_CLASS}
       data-size=${input.buttonSize ?? 'sm'}
       data-variant="ghost"
       popovertarget=${input.id}
       aria-label=${input.label}
       title=${ifDefined(input.title)}
+      data-tooltip=${ifDefined(input.tooltip)}
+      data-side=${ifDefined(input.tooltip === undefined ? undefined : 'bottom')}
       style=${`anchor-name:${anchor}`}
     >
       ${input.trigger}

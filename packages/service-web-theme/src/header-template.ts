@@ -30,7 +30,8 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
                 href=${account.href}
                 target=${ifDefined(account.newTab ? '_blank' : undefined)}
                 rel=${ifDefined(account.newTab ? 'noopener' : undefined)}
-                title=${ifDefined(account.title)}
+                data-tooltip=${ifDefined(account.tooltip)}
+                data-side=${ifDefined(account.tooltip === undefined ? undefined : 'bottom')}
                 aria-label=${ifDefined(account.ariaLabel)}
               >
                 ${
@@ -49,9 +50,8 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
 }
 
 /**
- * The account control while the page reads who is signed in: the signed-in control's box (avatar, then the name from
- * `sm` up at the label's 12ch cap, then the chevron), so the header does not move when the account arrives. It is not
- * a link yet.
+ * The account control while the page reads who is signed in: the signed-in control's box (avatar, then the chevron), so
+ * the header does not move when the account arrives. It is not a link yet.
  */
 function accountLoadingTemplate(locale: Locale, label: string, chevronHTML: string): TemplateResult {
   return html`<span
@@ -62,11 +62,7 @@ function accountLoadingTemplate(locale: Locale, label: string, chevronHTML: stri
     >${skeletonGroupTemplate({
       locale,
       label,
-      content: html`${skeletonTemplate({ shape: 'circle', width: 24 })}${skeletonTemplate({
-        shape: 'line',
-        width: '12ch',
-        className: 'hidden sm:inline-block',
-      })}`,
+      content: skeletonTemplate({ shape: 'circle', width: 24 }),
     })}${icon(chevronHTML, 'text-muted-foreground')}</span
   >`;
 }

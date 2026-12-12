@@ -4,6 +4,7 @@ import {
   popoverTemplate,
   languageMenuTemplate,
   languageLinksTemplate,
+  resolveAccountIdentity,
 } from '@be-music/service-web-theme/server';
 import type { PageContent } from './template.ts';
 import { html, nothing, unsafeHTML, renderHTML } from '@be-music/service-web-theme/server';
@@ -191,6 +192,7 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
   return popoverTemplate({
     id: 'account-menu',
     label: t.account.accountOf(viewer.handle),
+    tooltip: resolveAccountIdentity(identity, locale).tooltip,
     width: 'w-56',
     className: 'relative',
     trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground' })}`,

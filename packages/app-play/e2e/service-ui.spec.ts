@@ -162,12 +162,15 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     const identity = (await me.json()) as { handle: string };
     await page.goto(origin + '/?lang=en');
     const account = page.locator('[popovertarget="account-menu"]');
-    await expect(account).toContainText('@' + identity.handle);
+    await expect(account).toHaveAttribute('data-tooltip', `@${identity.handle} (guest)`);
+    await expect(account).not.toContainText(identity.handle);
     await expect(account.locator('img')).toHaveAttribute('width', '24');
     await account.click();
     await expect(page.locator('#account-menu [data-account-identity]')).toBeVisible();
     await expect(page.locator('#account-menu [data-account-identity]')).toContainText('@' + identity.handle);
     await expect(page.locator('#account-menu .badge')).toHaveText('guest');
+    // The tooltip does not show from behind the open menu.
+    expect(await account.evaluate((button) => getComputedStyle(button, '::before').display)).toBe('none');
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-menu')).toBeHidden();
     await expect(account).toBeFocused();

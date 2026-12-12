@@ -38,7 +38,7 @@ test('keeps unescaped account data for each renderer and localizes language link
   expect(view.account).toMatchObject({
     label: '<Alice & Bob>',
     ariaLabel: '<Alice & Bob>',
-    title: '<Alice & Bob> (ゲスト)',
+    tooltip: '<Alice & Bob> (ゲスト)',
     newTab: true,
   });
   expect(view.language.choices).toEqual([
