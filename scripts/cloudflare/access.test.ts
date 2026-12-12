@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  parseAllowedEmails,
+  PREVIEW_ACCESS_GROUP_NAME,
   previewAccessApplication,
+  previewAccessGroupId,
   previewAccessHosts,
   previewAccessPolicy,
   previewIdentityProviderIds,
@@ -16,27 +17,19 @@ import {
   previewScoreboardAccessPath,
 } from './access.ts';
 
-describe('parseAllowedEmails', () => {
-  it('splits on commas and whitespace, lowercases and drops duplicates', () => {
-    expect(parseAllowedEmails(' A@example.com, b@example.org\nA@EXAMPLE.COM ')).toEqual([
-      'a@example.com',
-      'b@example.org',
-    ]);
-  });
-
-  it('rejects an empty list and anything that is not an address', () => {
-    expect(() => parseAllowedEmails(undefined)).toThrow('no email address');
-    expect(() => parseAllowedEmails(' , ')).toThrow('no email address');
-    expect(() => parseAllowedEmails('example.com')).toThrow('Not an email address');
-  });
-});
-
 describe('preview Access configuration', () => {
-  it('allows only the listed addresses, however the application lets them sign in', () => {
-    const policy = previewAccessPolicy(['a@example.com']);
+  it('allows only the people in the rule group, however the application lets them sign in', () => {
+    const policy = previewAccessPolicy('group-id');
     expect(policy.decision).toBe('allow');
-    expect(policy.include).toEqual([{ email: { email: 'a@example.com' } }]);
+    expect(policy.include).toEqual([{ group: { id: 'group-id' } }]);
     expect(policy.require).toEqual([]);
+  });
+
+  it('finds the rule group of the allowed people by name, and needs it to exist', () => {
+    const other = { id: 'other-id', name: 'Someone else' };
+    const testers = { id: 'group-id', name: PREVIEW_ACCESS_GROUP_NAME };
+    expect(previewAccessGroupId([other, testers])).toBe('group-id');
+    expect(() => previewAccessGroupId([other])).toThrow('Add a rule group named "Be-Music preview testers"');
   });
 
   it('signs in with GitHub or a code sent by email, and needs both to be set up', () => {
