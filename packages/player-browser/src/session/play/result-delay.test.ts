@@ -2,7 +2,11 @@ import type { TimingResolver, TimedSampleTrigger } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
 import { describe, expect, it } from 'vite-plus/test';
-import { resolveGameplayAudioTailCleanupDelayMs, resolvePostChartResultDelayMs } from './result-delay.ts';
+import {
+  resolveAudioEndSeconds,
+  resolveGameplayAudioTailCleanupDelayMs,
+  resolvePostChartResultDelayMs,
+} from './result-delay.ts';
 
 const resolver = {
   beatToSeconds: (beat) => beat * 0.5,
@@ -101,5 +105,32 @@ describe('resolveGameplayAudioTailCleanupDelayMs', () => {
     });
 
     expect(delay).toBe(1250);
+  });
+});
+
+describe('resolveAudioEndSeconds', () => {
+  const chart = createEmptyJSON('bms');
+  chart.resources.wav = { '01': 'short.wav', '02': 'tail.wav' };
+  const sounds = {
+    chart,
+    notes: [note({ event: mkEvent('11', '01'), seconds: 6 })],
+    autoSampleTriggers: [{ event: mkEvent('01', '02'), seconds: 5 }],
+    decodedSamples: new Map([
+      ['short.wav', mockBuffer(1)],
+      ['tail.wav', mockBuffer(4)],
+    ]),
+  };
+
+  it('ends with the sound that rings the longest, not the one that starts last', () => {
+    expect(resolveAudioEndSeconds(sounds)).toBe(9);
+    expect(resolveAudioEndSeconds({ ...sounds, autoSampleTriggers: [] })).toBe(7);
+  });
+
+  it('counts a sample stretched to the tempo in chart time', () => {
+    expect(resolveAudioEndSeconds(sounds, 1.5)).toBe(11);
+  });
+
+  it('is 0 without a decoded sound', () => {
+    expect(resolveAudioEndSeconds({ ...sounds, decodedSamples: new Map() })).toBe(0);
   });
 });
