@@ -56,9 +56,7 @@ export function mountSuggest(input: HTMLInputElement): void {
                 latest++;
                 list.hidden = false;
                 render(
-                  html`<li data-chosen class="text-muted-foreground flex items-center gap-2 px-2 py-1.5">
-                    ${option(item)}
-                  </li>`,
+                  html`<li class="text-muted-foreground flex items-center gap-2 px-2 py-1.5">${option(item)}</li>`,
                   list,
                 );
                 input.focus();

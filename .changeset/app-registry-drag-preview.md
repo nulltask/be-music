@@ -2,4 +2,4 @@
 '@be-music/app-registry': patch
 ---
 
-Show the item's name and current field values beside the pointer while reordering Registry lists.
+Show the entire row under the pointer while reordering Registry lists, including unsaved input values and action buttons.

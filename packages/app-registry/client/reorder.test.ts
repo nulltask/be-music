@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vite-plus/test';
+import { dragPreview } from './drag-preview.ts';
 import { startReorder } from './reorder.ts';
 
 const preview = vi.hoisted(() => ({ place: vi.fn(), remove: vi.fn() }));
@@ -37,10 +38,11 @@ it('commits only a drop within the list and releases capture on cancellation', (
       }) as PointerEvent;
     const move = vi.fn();
     const drag = () => {
-      startReorder(pointer('pointerdown', 20), grip, rows, 0, { title: 'Song' }, move);
+      startReorder(pointer('pointerdown', 20), grip, rows, 0, move);
       grip.dispatchEvent(pointer('pointermove', 250));
     };
     drag();
+    expect(dragPreview).toHaveBeenCalledWith(rows[0], 30, 20);
     expect(preview.place).toHaveBeenCalledWith(30, 250);
     events.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
     grip.dispatchEvent(pointer('pointerup', 250));
