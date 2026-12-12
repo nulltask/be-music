@@ -41,7 +41,7 @@ SDK 自体は描画を行わず、描画フレームワークも import しま�
 
 `BeMusicSkin.dom` の `select`・`decide`・`result` は、対応する Canvas 画面を置き換えます。`gameplay` は Canvas のレーン・BGA・即時の判定表示と共存します。各 factory は `(container, actions)` を受け取り、`update(frame)` と `dispose()`、選曲画面では任意の `focusSearch()` を返します。
 
-ゲームプレイ画面はプレイフィールドも描画できます。`gameplay.drawsOnDOM` を設定し、`dom.gameplay` から `drawPlayfield(frame)` を返すと、ホストは毎フレーム一度、完全な `BeMusicGameplayFrame`（レーン・ノート・ロングノート・地雷・小節線・ボム）を渡してこれを呼び、ゲームプレイ用の Canvas surface を作りません。`gameplay.draw` は DOM 画面を持たないホスト向けの代替として残ります。このときプレイヤーが描くものは表示されない（ブラウザープレイヤーは canvas をページから外す）ため、このスキンは `drawsBGA`・`drawsMines`・`drawsLaneCover`・`drawsMeasureLines` も設定します。Native はこの方法で `@be-music/player-ui` の `be-music-playfield` を HUD の下に配置します。
+ゲームプレイ画面はプレイフィールドも描画できます。`gameplay.drawsOnDOM` を設定し、`dom.gameplay` から `drawPlayfield(frame)` を返すと、ホストは毎フレーム一度、完全な `BeMusicGameplayFrame`（レーン・ノート・ロングノート・地雷・小節線・ボム）を渡してこれを呼び、ゲームプレイ用の Canvas surface を作りません。`gameplay.draw` は DOM 画面を持たないホスト向けの代替として残ります。このときプレイヤーが描くものは表示されない（ブラウザープレイヤーは canvas をページから外す）ため、このスキンは `drawsBGA`・`drawsMines`・`drawsInvisibleNotes`・`drawsLaneCover`・`drawsMeasureLines` も設定します。Native はこの方法で `@be-music/player-ui` の `be-music-playfield` を HUD の下に配置します。
 
 ゲームプレイの操作は `pause()`・`restart()`・`quit()`・`seek(seconds)` です。`seek` は AUTO プレイまたはリプレイを譜面の指定した秒数へ動かし、そこから再生を続けます（一時停止中のプレイは一時停止したままです）。frame が `seekable` でないときは何もしません。frame の `layout` は、ステージとレーンの範囲に加えて BGA の範囲（`bga`）も持ちます。埋め込みのプレビュー用スキン（`packages/app-play/src/embed/preview-skin.ts`）は、これらを `be-music-preview-hud` と組み合わせて使います。
 

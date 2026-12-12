@@ -23,6 +23,8 @@ export interface HiSpeedState {
   /** The chart's HS-FIX multiplier ({@link resolveHSFixMultiplier}); 1 without HS-FIX. */
   readonly multiplier: number;
   readonly locked: boolean;
+  /** The fastest hi-speed this play allows; unset, `HISPEED_MAX`. */
+  readonly max?: number;
   readonly classic?: true;
   readonly normalLevel?: number;
   readonly normalBPM?: number;
@@ -78,6 +80,7 @@ export function createHiSpeedState(
     bpm?: number;
     floating?: boolean;
     visibleFraction?: number;
+    max?: number;
   } = {},
 ): HiSpeedState {
   const normal =
@@ -86,16 +89,24 @@ export function createHiSpeedState(
       : undefined;
   const player =
     normal ??
-    (init.floating ? clampFloatingHiSpeed : init.classic ? snapClassicHiSpeed : snapHiSpeed)(
-      init.hiSpeed ?? DEFAULT_HISPEED,
-    ) ??
+    (init.floating
+      ? clampFloatingHiSpeed(init.hiSpeed ?? DEFAULT_HISPEED)
+      : init.classic
+        ? snapClassicHiSpeed(init.hiSpeed ?? DEFAULT_HISPEED)
+        : snapHiSpeed(init.hiSpeed ?? DEFAULT_HISPEED, init.max)) ??
     DEFAULT_HISPEED;
   const multiplier = init.multiplier !== undefined && init.multiplier > 0 ? init.multiplier : 1;
   return {
     player,
-    drawn: sourceDrawn(player, multiplier, init.classic === true || normal !== undefined || init.floating === true),
+    drawn: sourceDrawn(
+      player,
+      multiplier,
+      init.classic === true || normal !== undefined || init.floating === true,
+      init.max,
+    ),
     multiplier,
     locked: init.locked === true,
+    ...(init.max !== undefined ? { max: init.max } : {}),
     ...(init.classic ? { classic: true as const } : {}),
     ...(normal !== undefined || (init.floating && (init.normalLevel ?? 0) > 0)
       ? { normalLevel: init.normalLevel!, normalBPM: init.bpm ?? 120 }
@@ -212,7 +223,7 @@ export function reduceHiSpeed(state: HiSpeedState, command: HiSpeedCommand): HiS
         if (level === state.normalLevel) return state;
         return setNormalLevel(state, level, command.bpm ?? state.normalBPM ?? 120);
       }
-      const next = stepPlayerHiSpeed(state.player, command.delta, state.multiplier, state.classic);
+      const next = stepPlayerHiSpeed(state.player, command.delta, state.multiplier, state.classic, state.max);
       return next === undefined || (next.player === state.player && next.drawn === state.drawn)
         ? state
         : { ...state, player: next.player, drawn: next.drawn };
@@ -229,20 +240,21 @@ export function reduceHiSpeed(state: HiSpeedState, command: HiSpeedCommand): HiS
         const level = resolveNormalHiSpeedLevel(command.value, bpm);
         return level === undefined ? state : setNormalLevel(state, level, bpm);
       }
-      const next = stepPlayerHiSpeed(command.value, 0, state.multiplier, state.classic);
+      const next = stepPlayerHiSpeed(command.value, 0, state.multiplier, state.classic, state.max);
       return next === undefined || (next.player === state.player && next.drawn === state.drawn)
         ? state
         : { ...state, player: next.player, drawn: next.drawn };
     }
     case 'hi-speed-drawn': {
       const source = state.floating !== undefined || state.classic || state.normalLevel !== undefined;
-      const drawn = source ? validSourceSpeed(command.value) : snapHiSpeed(command.value);
+      const drawn = source ? validSourceSpeed(command.value) : snapHiSpeed(command.value, state.max);
       if (drawn === undefined || drawn === state.drawn) return state;
       return {
         ...state,
         drawn,
         player:
-          (source ? validSourceSpeed(drawn / state.multiplier) : snapHiSpeed(drawn / state.multiplier)) ?? state.player,
+          (source ? validSourceSpeed(drawn / state.multiplier) : snapHiSpeed(drawn / state.multiplier, state.max)) ??
+          state.player,
       };
     }
   }
@@ -251,8 +263,8 @@ export function reduceHiSpeed(state: HiSpeedState, command: HiSpeedCommand): HiS
 function validSourceSpeed(value: number): number | undefined {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
-function sourceDrawn(player: number, multiplier: number, source: boolean): number {
-  return (source ? validSourceSpeed(player * multiplier) : snapHiSpeed(player * multiplier)) ?? player;
+function sourceDrawn(player: number, multiplier: number, source: boolean, max?: number): number {
+  return (source ? validSourceSpeed(player * multiplier) : snapHiSpeed(player * multiplier, max)) ?? player;
 }
 function setNormalLevel(state: HiSpeedState, level: number, bpm: number): HiSpeedState {
   const player = resolveNormalHiSpeed(level, bpm);

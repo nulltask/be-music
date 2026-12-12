@@ -31,6 +31,7 @@ import { prepareNonstopPlay } from '../nonstop-course.ts';
 import { describeUnplayableCourse, describeNonstopPrepareFailure } from '../course-flow.ts';
 import { loadEmbedCourses, previewCourseOptions, PreviewCourseRun } from './course-preview.ts';
 import {
+  BeMusicPlaybackControlsElement,
   defineBeMusicElements,
   resolveSeekTarget,
   type BeMusicPreviewSelectElement,
@@ -40,6 +41,7 @@ import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { previewArtworkPath } from './artwork.ts';
 import { findEmbedChart } from './chart-match.ts';
+import { applyPlaybackOption, DEFAULT_EMBED_PLAYBACK_OPTIONS, playbackOptionSettings } from './playback-options.ts';
 import { createPreviewSkin, type PreviewChrome, type PreviewChromeState } from './preview-skin.ts';
 import {
   embedModeOfAutoPlay,
@@ -88,6 +90,8 @@ export class PreviewApp {
   private readonly chrome: PreviewChromeController;
   /** AUTO (`'preview'`), or the viewer's own play (`'play'`): `?mode=` at first, then the AUTO checkbox. */
   private mode: EmbedMode = 'preview';
+  /** The controls' options menu, kept from one play to the next. */
+  private playbackOptions = DEFAULT_EMBED_PLAYBACK_OPTIONS;
   private collection: BrowserChartCollection | undefined;
   private readonly registryCharts = new RegistryCatalogCharts();
   /** The list's heading: the archive's file name, the release's track title, or the catalog's name. */
@@ -323,7 +327,7 @@ export class PreviewApp {
 
   /** Plays `chart` at once: picking it from the list is the gesture that lets the audio start. */
   private async play(chart: LibraryChart): Promise<void> {
-    this.showOverlay(undefined);
+    this.showPreparing();
     await this.prepare(chart, undefined);
     this.begin();
   }
@@ -349,6 +353,10 @@ export class PreviewApp {
           stageTapPauses: embedStageTapPauses(this.mode),
           autoPlay: this.mode === 'preview',
           onAutoPlayChange: (autoPlay) => void this.tryPlay(() => this.switchAutoPlay(scene, autoPlay)),
+          playbackOptions: () => this.playbackOptions,
+          onPlaybackOptionChange: (change) => {
+            this.playbackOptions = applyPlaybackOption(this.playbackOptions, change, scene);
+          },
         }),
       },
       {
@@ -357,13 +365,24 @@ export class PreviewApp {
         ...overrides,
         // The AUTO checkbox hands the lanes over while the play runs.
         autoPlaySwitch: true,
-        settings: { ...overrides.settings, autoPlay: this.mode === 'preview', layoutMode: 'standard' },
+        settings: {
+          ...playbackOptionSettings(this.playbackOptions),
+          ...overrides.settings,
+          autoPlay: this.mode === 'preview',
+          layoutMode: 'standard',
+          // A preview is for listening: it ends once the last sound has rung out.
+          playAudioTail: true,
+        },
         audio: this.audio,
         host: this.host,
         on: {
           finish: (result) => void this.tryPlay(() => this.ended(scene, result)),
           exit: () => void this.tryPlay(() => this.ended(scene)),
           restart: () => void this.tryPlay(() => this.ended(scene)),
+          // ↑ / ↓ stepped it during the play.
+          hiSpeed: (hiSpeed) => {
+            this.playbackOptions = { ...this.playbackOptions, hiSpeed };
+          },
         },
       },
     );
@@ -383,6 +402,9 @@ export class PreviewApp {
         void this.tryPlay(() => this.prepare(chart, button, overrides));
       });
       this.showOverlay(start);
+    } else {
+      // The scene is on the stage: its HUD shows the rest of the loading.
+      this.showOverlay(undefined);
     }
     await scene.prepare();
     if (this.scene !== scene) return;
@@ -428,7 +450,7 @@ export class PreviewApp {
   /** Prepares a course from its first stage; its Replay button also starts from the first stage. */
   private async startCourse(course: LibraryCourse, button?: 'play' | 'replay'): Promise<void> {
     if (!course.playable) throw new Error(describeUnplayableCourse(course));
-    this.showOverlay(undefined);
+    this.showPreparing();
     this.courseRun = undefined;
     if (course.definition.kind === 'nonstop') {
       const result = await prepareNonstopPlay(course, {
@@ -513,6 +535,13 @@ export class PreviewApp {
     scene.dispose();
   }
 
+  /** Covers the stage until a play's scene is on it: a catalog's chart is fetched, or a NONSTOP course joined, first. */
+  private showPreparing(): void {
+    const progress = new LoadingProgress();
+    progress.preparing();
+    this.showOverlay(progress.element);
+  }
+
   private showMessage(text: string): void {
     this.showOverlay(html`<p class="preview-message text-muted-foreground text-sm">${text}</p>`);
   }
@@ -529,6 +558,16 @@ export class PreviewApp {
    */
   private readonly handleKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const controls = event
+      .composedPath()
+      .find((node): node is BeMusicPlaybackControlsElement => node instanceof BeMusicPlaybackControlsElement);
+    // Escape closes the options menu before it leaves the play.
+    if (event.code === 'Escape' && controls?.optionsOpen) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      controls.closeOptions();
+      return;
+    }
     const target = event.composedPath()[0];
     if (
       target instanceof HTMLElement &&
@@ -708,6 +747,12 @@ class LoadingProgress {
 
   public reading(current: number, total: number): void {
     this.show(playerText().embed.reading(current, total), current, total);
+  }
+
+  /** A play's chart is on its way. Usually over at once, so the card appears only after a moment. */
+  public preparing(): void {
+    this.element.classList.add('preview-preparing');
+    this.show(playerText().embed.preparing, 0, 0);
   }
 
   /**

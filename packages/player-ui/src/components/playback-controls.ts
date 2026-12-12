@@ -1,7 +1,14 @@
-import { css, html, svg, type CSSResultGroup, type TemplateResult } from 'lit';
+import { css, html, nothing, svg, type CSSResultGroup, type TemplateResult } from 'lit';
 import { DataElement } from '../base.ts';
+import type { BeMusicPlaybackOptionChange } from '../events.ts';
 import type { BeMusicPlaybackData } from '../models.ts';
-import { formatPlaybackTime, resolvePlaybackSeconds } from '../playback.ts';
+import {
+  formatPlaybackTime,
+  PLAYBACK_HI_SPEED_MAX,
+  PLAYBACK_HI_SPEED_MIN,
+  resolveHiSpeedPercent,
+  resolvePlaybackSeconds,
+} from '../playback.ts';
 import { structureStyles } from '../styles/structure.ts';
 import { renderAutoPlayCheck } from './auto-play-check.ts';
 
@@ -11,6 +18,7 @@ const ICONS = {
   volume: svg`<path d="M4 9v6h4l5 4V5L8 9zM15.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2z" />`,
   muted: svg`<path d="M4 9v6h4l5 4V5L8 9zM16 9.4l1.4-1.4 2 2 2-2 1.4 1.4-2 2 2 2-1.4 1.4-2-2-2 2-1.4-1.4 2-2z" />`,
   enter: svg`<path d="M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z" />`,
+  options: svg`<path fill-rule="evenodd" d="M10.1 5.0L10.4 2.1L13.6 2.1L13.9 5.0L15.6 5.8L17.9 3.9L20.1 6.1L18.2 8.4L19.0 10.1L21.9 10.4L21.9 13.6L19.0 13.9L18.2 15.6L20.1 17.9L17.9 20.1L15.6 18.2L13.9 19.0L13.6 21.9L10.4 21.9L10.1 19.0L8.4 18.2L6.1 20.1L3.9 17.9L5.8 15.6L5.0 13.9L2.1 13.6L2.1 10.4L5.0 10.1L5.8 8.4L3.9 6.1L6.1 3.9L8.4 5.8zM12 8.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4z" />`,
   exit: svg`<path d="M8 5h2v5H5V8h3zM14 5h2v3h3v2h-5zM5 14h5v5H8v-3H5zM14 14h5v2h-3v3h-2z" />`,
 };
 
@@ -21,8 +29,9 @@ function icon(name: keyof typeof ICONS): TemplateResult {
 /**
  * Video-player controls for a preview: play / pause, a seek bar, the time, mute and volume, and full screen. Dragging
  * the bar requests `seek-request` as the thumb moves, and again when it is let go. While it is held, the thumb stays
- * where it was dragged instead of being pulled back by the play clock. With `autoPlay` set, an AUTO checkbox sits
- * before the full-screen button, whose change requests `auto-play-change`.
+ * where it was dragged instead of being pulled back by the play clock. With `autoPlay` or `options` set, a gear before
+ * the full-screen button opens a menu: the AUTO checkbox (`auto-play-change`), and the key sounds, the BGM, the
+ * invisible notes and the hi-speed (`playback-option-change`). Escape, the gear or a press outside closes it.
  */
 export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackData> {
   static override styles: CSSResultGroup = [
@@ -34,6 +43,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         font-variant-numeric: tabular-nums;
       }
       .bar {
+        position: relative;
         display: grid;
         gap: 0;
         padding: 0 0 6px;
@@ -179,13 +189,41 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
       .spacer {
         flex: 1;
       }
-      .auto-play {
-        display: inline-flex;
+      .menu {
+        position: absolute;
+        right: 6px;
+        bottom: 100%;
+        z-index: 1;
+        display: grid;
+        gap: 10px;
+        width: min(15rem, calc(100% - 12px));
+        /* Scrolls in a frame too short for it, clear of the bar under it. */
+        max-height: calc(100cqh - 60px);
+        overflow-y: auto;
+        padding: 12px;
+        border: 1px solid var(--border, #ffffff1a);
+        border-radius: var(--radius, 0.625rem);
+        background: #05070bf2;
+        outline: none;
+      }
+      .menu label {
+        display: flex;
         align-items: center;
-        gap: 6px;
-        margin-right: 6px;
+        gap: 8px;
+        color: inherit;
         white-space: nowrap;
         cursor: pointer;
+      }
+      .menu .hi-speed {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px 8px;
+      }
+      .menu .hi-speed input {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: 14px;
+        margin: 0;
       }
       @container be-music (max-width: 22rem) {
         .volume {
@@ -197,6 +235,45 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
   /** Set from the moment the thumb is pressed until it is let go, so a frame cannot overwrite it mid-drag. */
   private scrubbing = false;
   private scrubSeconds: number | undefined;
+
+  /** The options menu is open. */
+  private menuOpen = false;
+
+  /** Whether the options menu is open, for a host that takes Escape before the menu sees it. */
+  public get optionsOpen(): boolean {
+    return this.menuOpen;
+  }
+
+  public closeOptions(): void {
+    if (!this.menuOpen) return;
+    const focused = this.renderRoot.querySelector('.menu')?.matches(':focus-within') === true;
+    this.setMenuOpen(false);
+    if (focused) this.renderRoot.querySelector<HTMLElement>('[part=options]')?.focus();
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.setMenuOpen(false);
+  }
+
+  private setMenuOpen(open: boolean): void {
+    if (open === this.menuOpen) return;
+    this.menuOpen = open;
+    const document = this.ownerDocument;
+    if (open) {
+      document.addEventListener('pointerdown', this.closeOutside, true);
+      // The menu holds the focus, so a host that hides idle controls keeps them while it is open.
+      void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.menu')?.focus());
+    } else document.removeEventListener('pointerdown', this.closeOutside, true);
+    this.requestUpdate();
+  }
+
+  private readonly closeOutside = (event: Event): void => {
+    const inside = event
+      .composedPath()
+      .some((target) => target instanceof Element && target.matches('.menu, [part=options]'));
+    if (!inside) this.setMenuOpen(false);
+  };
 
   protected override updated(): void {
     const input = this.renderRoot.querySelector<HTMLInputElement>('input.seek');
@@ -311,7 +388,21 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         </div>
         <span class="time" part="time">${formatPlaybackTime(current)} / ${formatPlaybackTime(duration)}</span>
         <span class="spacer"></span>
-        ${renderAutoPlayCheck(data?.autoPlay, (autoPlay) => this.emit('auto-play-change', { autoPlay }))}
+        ${
+          data?.autoPlay === undefined && data?.options === undefined
+            ? nothing
+            : html`<button
+                class="btn"
+                data-variant="ghost"
+                data-size="icon-sm"
+                part="options"
+                aria-label="Options"
+                aria-expanded=${this.menuOpen}
+                @click=${() => this.setMenuOpen(!this.menuOpen)}
+              >
+                ${icon('options')}
+              </button>`
+        }
         <button
           class="btn"
           data-variant="ghost"
@@ -323,6 +414,59 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
           ${icon(fullscreen ? 'exit' : 'enter')}
         </button>
       </div>
+      ${this.menuOpen ? this.renderMenu() : nothing}
+    </div>`;
+  }
+
+  private renderMenu(): TemplateResult {
+    const options = this.data?.options;
+    const change = (detail: BeMusicPlaybackOptionChange): void => this.emit('playback-option-change', detail);
+    const check = (key: 'keySound' | 'bgm' | 'invisibleNotes', label: string, checked: boolean): TemplateResult =>
+      html`<label>
+        <input
+          class="input"
+          type="checkbox"
+          .checked=${checked}
+          @change=${(event: Event) => change({ key, value: (event.currentTarget as HTMLInputElement).checked })}
+        />
+        <span>${label}</span>
+      </label>`;
+    return html`<div
+      class="menu"
+      part="options-menu"
+      role="group"
+      aria-label="Options"
+      tabindex="-1"
+      @keydown=${(event: KeyboardEvent) => {
+        if (event.code !== 'Escape') return;
+        event.stopPropagation();
+        this.closeOptions();
+      }}
+    >
+      ${renderAutoPlayCheck(this.data?.autoPlay, (autoPlay) => this.emit('auto-play-change', { autoPlay }))}
+      ${
+        options === undefined
+          ? nothing
+          : html`${check('keySound', 'Key sounds', options.keySound)} ${check('bgm', 'BGM', options.bgm)}
+              ${check('invisibleNotes', 'Show invisible notes', options.invisibleNotes)}
+              <label class="hi-speed">
+                <span>Hi-speed</span>
+                <output>${options.hiSpeed.toFixed(1)}x</output>
+                <input
+                  class="input"
+                  type="range"
+                  aria-label="Hi-speed"
+                  min=${PLAYBACK_HI_SPEED_MIN}
+                  max=${PLAYBACK_HI_SPEED_MAX}
+                  step="0.1"
+                  ?disabled=${options.hiSpeedLocked === true}
+                  style=${`--slider-value: ${resolveHiSpeedPercent(options.hiSpeed)}%`}
+                  .value=${String(options.hiSpeed)}
+                  @input=${(event: Event) =>
+                    change({ key: 'hiSpeed', value: Number((event.currentTarget as HTMLInputElement).value) })}
+                />
+              </label>`
+      }
     </div>`;
   }
 }

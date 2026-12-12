@@ -146,6 +146,7 @@ flowchart LR
 - `notes`: タップノーツ `{ kind, x, w, y }`。`y` はノーツの下端です。オートプレイやオートスクラッチが叩くノーツには `autoplay` が付きます。LR2 と同じく、まだ打っていないノーツは見逃しと判定されるまで判定ライン上（`y` がレーンの `bottom`）で待ち、早く打ったノーツもその時刻までは渡されます。
 - `longNotes`: ロングノーツ `{ kind, x, w, top, bottom }`。`top` が終端、`bottom` が始端で、始端の時刻を過ぎると判定ラインに張り付きます。`mode`（`'ln'` / `'cn'` / `'hcn'`）は判定方式、`backSpinScratch` はバックスピンスクラッチ（スクラッチレーン上のチャージノートで、終端を逆回転で判定する）であること、`state`（`'pending'` / `'held'` / `'draining'` / `'dropped'` / `'done'`）は進行状態、`autoplay` はオートプレイが処理するかを表します。ヘルチャージノートはゲージを増やしている間 `'held'`、減らしている間（早く離した、または始端を見逃した）`'draining'` になります。レーンを押し直すと `'held'` に戻り、終端が過ぎて初めて `'dropped'` か `'done'` になります。ほかのロングノーツが `'draining'` になることはありません。LR2 と組み込みスキンは、`'dropped'`（始端を見逃した、または早く離した）のロングノーツを消えるまで半透明で描きます。組み込みスキンは種類を色ではなく形で描き分けます。LN の終端キャップは薄く、CN は通常のキャップ、HCN は中心線がジグザグになり（ほかの種類はまっすぐ）、BSS は終端にレーンを戻る向きの山形の印が付きます（`resolveLongNoteMarks`、`hellChargeZigzag`、`backSpinChevron`）。HCN（ヘルチャージの BSS も含む）は状態も表し、色・光の強さ・ジグザグの動きを同時に変えるので、どの状態も色だけには頼りません（`resolveHellChargeLook`）。到達前は紫の HELL カラーで弱く光りジグザグは止まり、押している間はオレンジで明るく脈打ちジグザグが判定ラインへ流れ、減らしている間は赤で暗く明滅しジグザグがレーンを戻る向きに流れ、終わると光が消えます。
 - `mines`: 地雷ノーツ `{ kind, x, w, y }`。`y` は下端です。レーンを押したまま判定ラインを通過するか、LR2 と `____` の ruleset では判定ラインの手前の GREAT 窓内で押しても地雷が爆発してゲージが減ります（判定にはなりません）。スキンが `gameplay.drawsMines`（後述）を設定したときだけ中身が入ります。
+- `invisibleNotes`: レーンを押すと鳴るだけで判定されない不可視ノート `{ kind, x, w, y }`。`y` は下端です。スキンが `gameplay.drawsInvisibleNotes`（後述）を設定したときだけ渡され、プレイヤーが不可視ノートを表示していないときは空です。
 - `bombs`: 生きているヒットエフェクト。`elapsedMs`、固定の `seed`、発生させた判定 `judge` を持ちます。
 - `measureLines`: 小節線 `{ side, x, w, y }`。横切るレーンランごとに 1 本です。スキンが `gameplay.drawsMeasureLines` を設定したときだけ中身が入ります。
 - `bga`: 合成する BGA のレイヤー（`{ base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`）。スキンが `gameplay.drawsBGA` を設定したとき以外は `undefined` です。
@@ -161,12 +162,13 @@ flowchart LR
 
 既定では、いくつかの要素をプレイヤーがキャンバスの上（または後ろ）に描くので、それらを扱わないスキンでも表示されます。自分で描きたい場合は `gameplay` に対応するフラグを設定します。
 
-| フラグ              | 描画に使うデータ     | 設定しない場合                                                             |
-| ------------------- | -------------------- | -------------------------------------------------------------------------- |
-| `drawsMines`        | `frame.mines`        | プレイヤーが黄色の注意縞入りの赤いバーをキャンバスの上に描きます。         |
-| `drawsLaneCover`    | `runtime.laneCovers` | プレイヤーが SUDDEN+ / HIDDEN+ / LIFT のカバーをキャンバスの上に描きます。 |
-| `drawsMeasureLines` | `frame.measureLines` | プレイヤーが自前の小節線を描きます。                                       |
-| `drawsBGA`          | `frame.bga`          | プレイヤーが BGA をキャンバスの後ろ、`layout.bga` の位置に表示します。     |
+| フラグ                | 描画に使うデータ       | 設定しない場合                                                             |
+| --------------------- | ---------------------- | -------------------------------------------------------------------------- |
+| `drawsMines`          | `frame.mines`          | プレイヤーが黄色の注意縞入りの赤いバーをキャンバスの上に描きます。         |
+| `drawsInvisibleNotes` | `frame.invisibleNotes` | プレイヤーが緑のバーをキャンバスの上に描きます。                           |
+| `drawsLaneCover`      | `runtime.laneCovers`   | プレイヤーが SUDDEN+ / HIDDEN+ / LIFT のカバーをキャンバスの上に描きます。 |
+| `drawsMeasureLines`   | `frame.measureLines`   | プレイヤーが自前の小節線を描きます。                                       |
+| `drawsBGA`            | `frame.bga`            | プレイヤーが BGA をキャンバスの後ろ、`layout.bga` の位置に表示します。     |
 
 `drawsLaneCover` を設定しない場合、プレイヤーは不透明なカバーを描き、カバーの内側の端（ノートに面する側）と一緒に動く薄い斜線を入れます。スキンに合わせるには `gameplay.laneCover`（`BeMusicLaneCoverStyle`）を設定します。`color` がカバーの塗り、`stripeColor` と `stripeAlpha` が斜線、`edgeColor`（`edgeAlpha`、既定 1）が内側の端に沿った線です。設定しない場合は、黒地に薄い灰色の斜線です。
 

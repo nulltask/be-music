@@ -55,7 +55,7 @@ export {
   type ChartScoreLaneGeometry,
   type ChartScoreMetrics,
 } from './chart-score/geometry.ts';
-export { formatPlaybackTime, resolveSeekTarget } from './playback.ts';
+export { formatPlaybackTime, PLAYBACK_HI_SPEED_MAX, PLAYBACK_HI_SPEED_MIN, resolveSeekTarget } from './playback.ts';
 export {
   PREVIEW_CONTROLS_CSS_HEIGHT,
   PREVIEW_CONTROLS_RATIO,

@@ -23,6 +23,7 @@ describe('BeMusicGameplayBinding for a skin drawing its playfield on DOM', () =>
     binding.renderChrome({ layerPool, runtime: { nowMs: 1200 }, layout });
     binding.addNote({ kind: 'white', x: 10, w: 20, y: 300 });
     binding.addMine({ kind: 'black', x: 30, w: 20, y: 200 });
+    binding.addInvisibleNote({ kind: 'white', x: 50, w: 20, y: 100 });
     binding.flush();
     binding.flush();
     expect(drawPlayfield).toHaveBeenCalledTimes(1);
@@ -30,7 +31,10 @@ describe('BeMusicGameplayBinding for a skin drawing its playfield on DOM', () =>
     expect(frame.nowMs).toBe(1200);
     expect(frame.notes).toEqual([{ kind: 'white', x: 10, w: 20, y: 300 }]);
     expect(frame.mines).toEqual([{ kind: 'black', x: 30, w: 20, y: 200 }]);
-    expect(binding.drawsMines && binding.drawsLaneCover && binding.drawsMeasureLines).toBe(true);
+    expect(frame.invisibleNotes).toEqual([{ kind: 'white', x: 50, w: 20, y: 100 }]);
+    expect(
+      binding.drawsInvisibleNotes && binding.drawsMines && binding.drawsLaneCover && binding.drawsMeasureLines,
+    ).toBe(true);
     binding.dispose();
   });
 
