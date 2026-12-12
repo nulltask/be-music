@@ -10,15 +10,17 @@ export interface ServiceAccountIdentity {
 
 export function resolveAccountIdentity(account: ServiceAccountIdentity, locale: Locale) {
   const guest = locale === 'ja' ? 'ゲスト' : 'guest';
+  const label = account.handle === '' ? account.displayName : `@${account.handle}`;
   return {
-    label: account.handle === '' ? account.displayName : `@${account.handle}`,
+    label,
     ariaLabel:
       account.handle === ''
         ? account.displayName
         : locale === 'ja'
           ? `@${account.handle} のアカウント`
           : `Account of @${account.handle}`,
-    title: account.anonymous ? `${account.displayName} (${guest})` : account.displayName,
+    /** Names the avatar, which stands alone in a header. */
+    tooltip: account.anonymous ? `${label} (${guest})` : label,
     guest,
   };
 }
