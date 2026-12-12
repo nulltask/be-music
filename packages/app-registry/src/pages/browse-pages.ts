@@ -8,6 +8,7 @@ import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
+  artistAvatarURL,
   publisherPath,
   trackPath,
   type ArtistLink,
@@ -376,97 +377,119 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         ]),
     { label: input.name, artistSlug: input.slug, kind: input.kind },
   ];
-  const body = html`<div class="grid gap-2">
-      ${
-        input.edition === undefined
-          ? nothing
-          : html`<p class="text-muted-foreground text-sm">${t.edition(input.edition)}</p>`
-      }
-      <h1 class="text-2xl font-semibold tracking-tight">
-        ${input.kind === 'artist' && input.slug ? publisherLabel({ kind: 'artist', slug: input.slug, name: input.name }, input.issuer, true) : entityLabel(input.kind, input.name)}
-      </h1>
-      ${input.slug && input.kind === 'artist' ? html`<a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(input.slug)}>@${input.slug}</a>` : nothing}
-      ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
-      ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
-      ${
-        input.links === undefined || input.links.length === 0
-          ? nothing
-          : html`<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${browse.links}>
-              ${input.links.map(
-                (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
-              )}
-            </ul>`
-      }
-      ${
-        input.members === undefined || input.members.length === 0
-          ? nothing
-          : html`<section aria-labelledby="members-heading" class="grid gap-1.5" data-team-members>
-              <h2 id="members-heading" class="text-muted-foreground text-sm font-medium">${browse.members}</h2>
-              <ul class="flex flex-wrap gap-x-4 gap-y-2">
-                ${input.members.map(
-                  (artist) =>
-                    html`<li>
-                      <a class="flex items-center gap-2 text-sm" href=${publisherPath(artist)}
-                        >${artistAvatar(artist, 28)}<span>${artist.name}</span
-                        ><span class="text-muted-foreground">@${artist.slug}</span></a
-                      >
-                    </li>`,
-                )}
-              </ul>
-            </section>`
-      }
-      <p class="flex flex-wrap items-center gap-3">
-        ${followControl(locale, input.followURL, input.following)}
-        <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
-        ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
-      </p>
-      <p class="text-muted-foreground text-sm">${t.followLead} ${browse.tryLead}</p>
-    </div>
+  const user = input.kind === 'artist' && input.slug !== undefined;
+  const summary = html`<div class=${user ? 'grid min-w-0 grid-cols-1 gap-4 wrap-anywhere' : 'grid gap-2'}>
+    ${input.edition === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.edition(input.edition)}</p>`}
     ${
-      groups.length && (input.entries.length || groups.length > 1)
-        ? html`<nav class="flex flex-wrap gap-4 text-sm">
-            ${groups.map((group) => html`<a href=${'#' + group.kind}>${group.heading} (${group.rows.length})</a>`)}
-            ${input.entries.length ? html`<a href="#tracks">${browse.tracks} (${input.entries.length})</a>` : nothing}
-          </nav>`
-        : nothing
+      user
+        ? html`<div class="flex min-w-0 items-center gap-3">
+            <span class="shrink-0"
+              >${artistAvatar({ name: input.name, avatarURL: artistAvatarURL(input.issuer, input.slug!) }, 56)}</span
+            >
+            <div class="min-w-0">
+              <h1 id="profile-name" class="text-xl font-semibold tracking-tight">${input.name}</h1>
+              <a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(input.slug!)}
+                >@${input.slug}</a
+              >
+            </div>
+          </div>`
+        : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
-    ${groups.map(
-      ({ kind, heading, path, rows }) =>
-        html`<section id=${kind} class="grid gap-2">
-          <h2 class="font-semibold">${heading} · ${rows.length}</h2>
-          ${compactList(
-            heading,
-            rows.map((row) => compactRow({ title: entityLabel(kind, row.name), href: path + row.slug })),
-          )}
-        </section>`,
-    )}
-    ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
-    ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
+    ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
+    ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
     ${
-      input.entries.length === 0
-        ? input.publications?.length
-          ? nothing
-          : html`<p class="text-muted-foreground">${t.nothingListed}</p>`
-        : compactList(
-            browse.tracks,
-            input.entries.map((entry) =>
-              compactRow({
-                title: entityLabel('track', entry.title),
-                href: entry.href,
-                titleHint: entry.title,
-                details: [
-                  pkg ? String(entry.position ?? 0) : null,
-                  entry.artist,
-                  entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
-                ],
-                end: html`<a class="text-sm font-medium underline underline-offset-4" href=${entry.tryURL}
-                  >${browse.try}</a
-                >`,
-              }),
-            ),
-            { id: 'tracks' },
-          )
-    }`;
+      input.links === undefined || input.links.length === 0
+        ? nothing
+        : html`<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${browse.links}>
+            ${input.links.map(
+              (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
+            )}
+          </ul>`
+    }
+    ${
+      input.members === undefined || input.members.length === 0
+        ? nothing
+        : html`<section aria-labelledby="members-heading" class="grid gap-1.5" data-team-members>
+            <h2 id="members-heading" class="text-muted-foreground text-sm font-medium">${browse.members}</h2>
+            <ul class="flex flex-wrap gap-x-4 gap-y-2">
+              ${input.members.map(
+                (artist) =>
+                  html`<li>
+                    <a class="flex items-center gap-2 text-sm" href=${publisherPath(artist)}
+                      >${artistAvatar(artist, 28)}<span>${artist.name}</span
+                      ><span class="text-muted-foreground">@${artist.slug}</span></a
+                    >
+                  </li>`,
+              )}
+            </ul>
+          </section>`
+    }
+    <p class="flex flex-wrap items-center gap-3">
+      ${followControl(locale, input.followURL, input.following)}
+      <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
+      ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
+    </p>
+    <p class="text-muted-foreground text-sm">${t.followLead} ${user ? nothing : browse.tryLead}</p>
+  </div>`;
+  const works = html` ${
+    groups.length && (input.entries.length || groups.length > 1)
+      ? html`<nav class="flex flex-wrap gap-4 text-sm">
+          ${groups.map((group) => html`<a href=${'#' + group.kind}>${group.heading} (${group.rows.length})</a>`)}
+          ${input.entries.length ? html`<a href="#tracks">${browse.tracks} (${input.entries.length})</a>` : nothing}
+        </nav>`
+      : nothing
+  }
+  ${groups.map(
+    ({ kind, heading, path, rows }) =>
+      html`<section id=${kind} class="grid gap-2">
+        <h2 class="font-semibold">${heading} · ${rows.length}</h2>
+        ${compactList(
+          heading,
+          rows.map((row) => compactRow({ title: entityLabel(kind, row.name), href: path + row.slug })),
+        )}
+      </section>`,
+  )}
+  ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
+  ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
+  ${
+    input.entries.length === 0
+      ? input.publications?.length
+        ? nothing
+        : html`<p class="text-muted-foreground">${t.nothingListed}</p>`
+      : compactList(
+          browse.tracks,
+          input.entries.map((entry) =>
+            compactRow({
+              title: entityLabel('track', entry.title),
+              href: entry.href,
+              titleHint: entry.title,
+              details: [
+                pkg ? String(entry.position ?? 0) : null,
+                entry.artist,
+                entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
+              ],
+              end: html`<a class="text-sm font-medium underline underline-offset-4" href=${entry.tryURL}
+                >${browse.try}</a
+              >`,
+            }),
+          ),
+          { id: 'tracks' },
+        )
+  }`;
+  const body = user
+    ? html`<div
+        class="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-8"
+        data-user-page
+      >
+        <aside aria-labelledby="profile-name" class="min-w-0 border-b pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
+          ${summary}
+        </aside>
+        <div data-publications class="grid min-w-0 grid-cols-1 gap-5">
+          ${works}
+          ${input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}
+        </div>
+      </div>`
+    : html`${summary}${works}`;
   return { crumbs, body };
 }
 
