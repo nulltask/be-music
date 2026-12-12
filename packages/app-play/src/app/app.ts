@@ -1,5 +1,14 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
+import { createReplayLinkDialog } from '../replay-link-dialog.ts';
+import { registryOrigin } from '../service-links.ts';
+import {
+  fetchScoreReplay,
+  findRegistryChartRelease,
+  parseReplayLink,
+  ReplayLink,
+  withoutReplayLink,
+} from '../services/replay-link.ts';
 import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
 import { readStoredCourseTableURLs } from '../course-table-import.ts';
 import type { CourseDefinition } from '@be-music/player-engine/course';
@@ -223,6 +232,8 @@ export class PlayApp {
   private readonly resultRoute: ResultRoute;
   /** A replay played back from a file (`app/routes/replay.ts`). */
   private readonly replayRoute: ReplayRoute;
+  /** The replay a `?replay=` link asked for, until it plays or the player turns it down. */
+  private replayLink: ReplayLink | undefined;
   /** Where the select screen was, for its next showing to come back to (the select route's). */
   private get lastSelectNavigation(): BrowseSnapshot | undefined {
     return this.selectRoute.lastSelectNavigation;
@@ -874,10 +885,47 @@ export class PlayApp {
     });
 
     // Restore the remote library once the select screen is up. Local folders load independently.
-    void this.library.autoLoad(window.location.href, initialSelectReady);
+    const libraryLoaded = this.library.autoLoad(window.location.href, initialSelectReady);
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
+    // A replay link from a Scoreboard score page (`?replay=<score ID>`).
+    const linkedScore = parseReplayLink(window.location.href);
+    if (linkedScore !== undefined) {
+      void initialSelectReady.then(() => this.openReplayLink(linkedScore));
+      // The sources read in the background relist without showing the select screen again.
+      void libraryLoaded.then(() => this.replayLink?.recheck());
+    }
+  }
+
+  /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */
+  private openReplayLink(scoreId: string): void {
+    const leaveLink = () => {
+      this.replayLink = undefined;
+      history.replaceState(history.state, '', withoutReplayLink(window.location.href));
+    };
+    const dialog = createReplayLinkDialog({
+      watch: ({ replay, chart }) => {
+        leaveLink();
+        void this.replayRoute.startReplayOnChart(replay, chart);
+      },
+      closed: (state) => {
+        // A link whose chart is missing waits for the player to load it; any other closed dialog turns the link down.
+        if (state.kind !== 'missing') leaveLink();
+      },
+    });
+    const link = new ReplayLink({
+      fetchReplay: () => fetchScoreReplay(scoreId),
+      findChart: (replay, sha256) => this.replayRoute.findRecordedChart(replay, sha256),
+      findRelease: (chart) => findRegistryChartRelease(chart, registryOrigin(window.location.hostname)),
+      loadRelease: (manifestURL) => this.library.loadRegistryRelease(manifestURL),
+      onChange: (state) => {
+        if (this.replayLink === link) dialog.show(state);
+      },
+    });
+    this.replayLink = link;
+    dialog.show(link.state);
+    void link.load();
   }
 
   /** Asks whether to follow or add a Registry target: an add link, or a Registry URL entered in Options. */
@@ -1013,6 +1061,7 @@ export class PlayApp {
   private async showSelect(): Promise<void> {
     await this.selectRoute.showSelect();
     this.library.selectShown();
+    void this.replayLink?.recheck();
     // A RANDOM MIX run that just ended offers to save its course over the select screen.
     void this.courseRoute.offerRandomMixSave();
   }
