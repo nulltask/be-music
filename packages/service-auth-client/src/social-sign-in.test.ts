@@ -6,6 +6,7 @@ import {
   socialSignInMethod,
   socialSignInToStart,
   SOCIAL_SIGN_IN_PARAM,
+  CHOOSE_ACCOUNT_PARAM,
 } from './social-sign-in.ts';
 
 describe('social sign-in', () => {
@@ -35,17 +36,15 @@ describe('social sign-in', () => {
     expect(ignored.searchParams.has(SOCIAL_SIGN_IN_PARAM)).toBe(false);
   });
 
-  test('starts the provider from the login page unless sign-in already failed or can continue', () => {
+  test('starts the provider from the login page unless sign-in already failed or the page has no button for it', () => {
     const ready = {
       pathname: '/login',
       search: `?client_id=play&${SOCIAL_SIGN_IN_PARAM}=discord`,
       providerConfigured: true,
-      alreadyContinuing: false,
     };
     expect(socialSignInToStart(ready)).toBe('discord');
     expect(socialSignInToStart({ ...ready, pathname: '/account' })).toBeUndefined();
     expect(socialSignInToStart({ ...ready, providerConfigured: false })).toBeUndefined();
-    expect(socialSignInToStart({ ...ready, alreadyContinuing: true })).toBeUndefined();
     expect(socialSignInToStart({ ...ready, search: `${ready.search}&error=access_denied` })).toBeUndefined();
   });
 });
@@ -95,6 +94,13 @@ test('sign-in puts Google or Discord on the Accounts authorization request', asy
 
     const passkey = await handleAuth(new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-in?method=passkey`), env);
     expect(new URL(passkey?.headers.get('location') ?? '').searchParams.has(SOCIAL_SIGN_IN_PARAM)).toBe(false);
+
+    expect(new URL(google?.headers.get('location') ?? '').searchParams.has(CHOOSE_ACCOUNT_PARAM)).toBe(false);
+    const choosing = await handleAuth(
+      new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-in?method=google&${CHOOSE_ACCOUNT_PARAM}=1`),
+      env,
+    );
+    expect(new URL(choosing?.headers.get('location') ?? '').searchParams.get(CHOOSE_ACCOUNT_PARAM)).toBe('1');
 
     const silent = await handleAuth(
       new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-in?automatic=1&method=google`),

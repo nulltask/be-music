@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vite-plus/test';
-import { describeProfileError, describeStartAccount } from './account.ts';
+import { describeStartAccount } from './account.ts';
 import { describeScoreboardResult } from './scoreboard.ts';
 import { onPlayerLangChange, playerText, resolvePlayerLang, setPlayerLang } from './player-copy.ts';
 
@@ -37,8 +37,6 @@ test('says the same facts in Japanese for the shell, account and a scoreboard re
   expect(playerText().course.making).not.toContain('曲');
   expect(describeStartAccount(undefined).label).toBe('ログインしていません');
   expect(describeStartAccount(undefined).hint).toContain('ゲスト');
-  expect(describeProfileError('handle-taken')).toBe('このユーザー名はすでに使われています。');
-  expect(describeProfileError('sign-in-required')).toBe('先にログインしてください。');
   expect(
     describeScoreboardResult(
       {

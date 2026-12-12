@@ -4,6 +4,7 @@ import { createAuthClient } from 'better-auth/client';
 import { anonymousClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
 import { oauthProviderClient } from '@better-auth/oauth-provider/client';
+import { oauthQueryExpired, repeatOAuthRequestPath } from './oauth-query.ts';
 import { socialSignInToStart } from '@be-music/service-auth-client/social-sign-in';
 // Handle redirects once here: a duplicate navigation can consume a single-use authorization code twice.
 const auth = createAuthClient({
@@ -23,6 +24,11 @@ const welcomeQuery = welcome === null ? '' : (new URLSearchParams(location.searc
 async function continueSignIn(oauthQuery: string, fallback: string): Promise<void> {
   if (!oauthQuery) {
     location.assign(fallback);
+    return;
+  }
+  // The request ends after ten minutes, which a welcome can outlast.
+  if (oauthQueryExpired(oauthQuery, Date.now())) {
+    location.assign(repeatOAuthRequestPath(oauthQuery, { signedIn: true }));
     return;
   }
   const continued = await auth.$fetch<{ url?: string }>('/oauth2/continue', {
@@ -85,6 +91,11 @@ document.addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>('button[data-action], button[data-auth-action]');
   if (!button) return;
   const action = button.dataset.authAction ?? button.dataset.action;
+  // Signing in with a request that is over would fail: show the sign-in page again, with a new one.
+  if (action !== 'sign-out' && oauthQueryExpired(query, Date.now())) {
+    location.assign(repeatOAuthRequestPath(query, { signedIn: action === 'continue' }));
+    return;
+  }
   button.disabled = true;
   status.message = '';
   void (async () => {
@@ -99,7 +110,14 @@ document.addEventListener('click', (event) => {
         // A new account with a passkey: a guest account, kept at once by the passkey made for it.
         const started = (await auth.signIn.anonymous()) as { error?: { message?: string } } | undefined;
         if (started?.error) return done(started);
-        await auth.passkey.addPasskey({ name: 'Be-Music' });
+        const added = (await auth.passkey.addPasskey({ name: 'Be-Music' })) as { error?: unknown } | undefined;
+        if (added?.error) {
+          // The account exists without a way back in: the welcome says so, and offers to keep it.
+          const params = new URLSearchParams(query ? { oauth_query: query } : { next: '/account' });
+          params.set('error', 'passkey_not_created');
+          location.assign(`/welcome?${params}`);
+          return;
+        }
         return done(undefined);
       }
       case 'welcome-finish': {
@@ -152,7 +170,6 @@ function startRequestedProvider(): void {
     pathname: location.pathname,
     search: location.search,
     providerConfigured: button !== undefined,
-    alreadyContinuing: document.querySelector('[data-auth-action="continue"]') !== null,
   });
   if (method === undefined) return;
   const guard = `be-music.sign-in.${method}`;
@@ -225,6 +242,7 @@ document.querySelector<HTMLInputElement>('#avatar-input')?.addEventListener('cha
 function welcomeReturnURL(step: 'keep' | 'finish'): string {
   const params = new URLSearchParams(location.search);
   params.set('step', step);
+  params.delete('error');
   return `/welcome?${params}`;
 }
 

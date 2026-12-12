@@ -7,7 +7,7 @@ import {
   sharedSignInSetCookie,
   type SharedSignIn,
 } from './shared-sign-in.ts';
-import { applySocialSignInMethod } from './social-sign-in.ts';
+import { applySocialSignInMethod, CHOOSE_ACCOUNT_PARAM } from './social-sign-in.ts';
 
 /** One relying party. Cookies never leave PUBLIC_ORIGIN; the issuer may be on an unrelated domain. */
 export interface OIDCEnv {
@@ -55,6 +55,11 @@ const LEGACY_TRANSACTION_COOKIE = '__Host-be-music.oidc';
 const TRANSACTION_PREFIX = `${LEGACY_TRANSACTION_COOKIE}.`;
 /** Sign-ins a browser may have in flight at once; more than this and the stale ones are dropped. */
 const MAX_TRANSACTIONS = 4;
+/**
+ * How long a sign-in may take, in seconds. Accounts' own request ends after ten minutes, but its pages make it again for
+ * a user who takes longer (the sign-in page, the welcome of a new account), so its state here must outlast them.
+ */
+const TRANSACTION_SECONDS = 3600;
 const SSO_CHECK_COOKIE = '__Host-be-music.sso-check';
 /**
  * The header `GET /api/auth/get-session` sets, to `available`, when it answers `null` but someone is signed in on
@@ -349,7 +354,10 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       code_challenge_method: 'S256',
     }).toString();
     if (automatic) target.searchParams.set('prompt', 'none');
-    else applySocialSignInMethod(target, url.searchParams.get('method'));
+    else {
+      applySocialSignInMethod(target, url.searchParams.get('method'));
+      if (url.searchParams.has(CHOOSE_ACCOUNT_PARAM)) target.searchParams.set(CHOOSE_ACCOUNT_PARAM, '1');
+    }
     // Starting a sign-in by hand ends the pause an explicit sign-out or a failed attempt set. A silent attempt sets
     // no pause of its own: a navigation in another tab while it runs tries too, with its own transaction. Only an
     // attempt that fails pauses the next ones (see the callback), which also ends a loop if the provider fails.
@@ -365,9 +373,9 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
         await seal(
           env,
           { state, nonce, verifier, automatic, returnTo: returnPath(url.searchParams.get('returnTo')) },
-          600,
+          TRANSACTION_SECONDS,
         ),
-        600,
+        TRANSACTION_SECONDS,
       ),
     );
     headers.set('location', target.href);
@@ -380,6 +388,8 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     // A sign-in started before transactions had their own cookies still finishes; its state is checked below.
     const legacy = cookieValue(request, LEGACY_TRANSACTION_COOKIE);
     if (legacy !== undefined) headers.append('set-cookie', cookie(LEGACY_TRANSACTION_COOKIE, '', 0));
+    /** Where a silent sign-in goes back to; undefined for one the user started. */
+    let silentReturn: string | undefined;
     try {
       const transaction = await unseal(
         env,
@@ -391,6 +401,8 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
         typeof transaction.verifier !== 'string'
       )
         throw new Error('Invalid transaction');
+      const returnTo = returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null);
+      if (transaction.automatic === true) silentReturn = returnTo;
       const as = await server(env);
       const client = {
         client_id: env.OIDC_CLIENT_ID,
@@ -410,7 +422,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
         ) {
           // No Accounts session: pause silent attempts for a minute instead of trying on every page.
           headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, failedCheck(shared), 60));
-          headers.set('location', returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null));
+          headers.set('location', returnTo);
           return new Response(null, { status: 302, headers });
         }
         throw error;
@@ -468,12 +480,18 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
         ),
       );
       headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, '', 0));
-      headers.set('location', returnPath(typeof transaction.returnTo === 'string' ? transaction.returnTo : null));
+      headers.set('location', returnTo);
       return new Response(null, { status: 302, headers });
     } catch {
       // Keep an unavailable provider or a lost transaction from sending every page through another attempt.
-      if (!cookieValue(request, SSO_CHECK_COOKIE))
+      // While someone is signed in, an older pause (an explicit sign-out, another sign-in) no longer holds: replace it.
+      if (shared?.state === 'signed-in' || !cookieValue(request, SSO_CHECK_COOKIE))
         headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, failedCheck(shared), 60));
+      // The user asked for the page, not for a sign-in: show it signed out.
+      if (silentReturn !== undefined) {
+        headers.set('location', silentReturn);
+        return new Response(null, { status: 302, headers });
+      }
       return reply({ error: 'sign-in-failed', message: 'Sign-in could not be verified. Start again.' }, 400);
     }
   }

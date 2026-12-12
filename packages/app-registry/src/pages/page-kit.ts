@@ -46,7 +46,8 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
       if (!actor.anonymous) context = await publisherContextOf(c, actor);
       account =
         artist === undefined
-          ? { handle: actor.sub, displayName: actor.sub, anonymous: true }
+          ? // A guest has no Artist: its Accounts profile names it, and an internal ID never does.
+            { ...(await c.get('deps').fetchProfile(c.env, actor.sub)), anonymous: true }
           : {
               handle: artist.slug,
               displayName: artist.displayName,
