@@ -10,7 +10,7 @@ import {
   type FullscreenElementLike,
 } from './fullscreen.ts';
 import { onPlayerLangChange, playerLang, setPlayerLang, type PlayerLang } from './player-copy.ts';
-import { scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
+import { footerServiceOrigins, scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
 
 /** The signed-in account the header shows. */
 export interface PlayerHeaderAccount {
@@ -126,6 +126,7 @@ export function playerServiceHeaderTemplate(input: {
   return html`${serviceSkipLinkTemplate(input.locale)}${serviceHeaderTemplate({
     locale: input.locale,
     title: 'Be-Music Play',
+    services: { hostname: input.hostname, origins: footerServiceOrigins(), current: 'play' },
     homeHref: '/',
     install: input.installable === true,
     help: true,

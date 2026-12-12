@@ -68,6 +68,7 @@ export type { SkeletonInput, SkeletonLength, SkeletonShape } from './skeleton-mo
 export { progressTemplate } from './progress-template.ts';
 export type { ProgressInput } from './progress-model.ts';
 export {
+  serviceSwitcherTemplate,
   languageMenuTemplate,
   languageLinksTemplate,
   type PopoverInput,

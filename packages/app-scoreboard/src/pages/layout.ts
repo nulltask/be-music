@@ -2,6 +2,7 @@ import {
   authPanelTemplate,
   accountIdentityTemplate,
   popoverTemplate,
+  serviceSwitcherTemplate,
   languageMenuTemplate,
   languageLinksTemplate,
   resolveAccountIdentity,
@@ -497,9 +498,10 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
         class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur [view-transition-name:site-header]"
       >
         <div class="mx-auto flex max-w-5xl items-center gap-x-3 px-4 py-2.5 sm:gap-x-6">
-          <div class="flex shrink-0 items-center gap-1">
+          <div class="flex shrink-0 items-center gap-1 [&>.badge]:order-last max-sm:[&>.badge]:hidden">
             <a href="/" class="font-semibold tracking-tight whitespace-nowrap">Be-Music Scoreboard</a
             ><span class="badge" data-variant="outline">Beta</span>
+            ${serviceSwitcherTemplate({ locale: props.meta.locale, hostname: new URL(props.meta.url).hostname, origins: props.meta.services, current: 'scoreboard' })}
           </div>
           <nav
             class="text-muted-foreground hidden items-center gap-4 text-sm sm:flex"

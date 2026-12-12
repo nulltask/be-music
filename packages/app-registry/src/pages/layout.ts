@@ -312,6 +312,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             {
               locale: frame.locale,
               title: t.service,
+              services: { hostname, current: 'registry' },
               homeHref: '/',
               playHref: origins.play,
               accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
