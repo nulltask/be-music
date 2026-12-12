@@ -8,20 +8,16 @@ export function artistAvatar(artist: { name: string; avatarURL?: string | undefi
   return html`<span
     aria-hidden="true"
     style=${'inline-size:' + size + 'px;block-size:' + size + 'px'}
-    class="avatar bg-muted text-muted-foreground inline-flex shrink-0 items-center justify-center rounded-full text-xs"
+    class=${'avatar bg-muted text-muted-foreground inline-flex shrink-0 items-center justify-center rounded-full ' + (size > 32 ? 'text-xl' : 'text-xs')}
     >${initial}</span
   >`;
 }
 
-export function publisherLabel(
-  publisher: { kind: 'artist' | 'team'; slug: string; name: string },
-  issuer?: string,
-  large = false,
-) {
+export function publisherLabel(publisher: { kind: 'artist' | 'team'; slug: string; name: string }, issuer?: string) {
   if (publisher.kind === 'team') return entityLabel('team', publisher.name);
   const src = artistAvatarURL(issuer, publisher.slug);
   return html`<span class="inline-flex max-w-full items-center gap-1.5 align-bottom" data-entity="artist">
-    ${artistAvatar({ name: publisher.name, avatarURL: src }, large ? 48 : 20)}
+    ${artistAvatar({ name: publisher.name, avatarURL: src }, 20)}
     <span class="truncate">${publisher.name}</span></span
   >`;
 }

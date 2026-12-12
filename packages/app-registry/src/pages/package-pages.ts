@@ -152,6 +152,25 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
     t.entries,
     html`<p class="text-muted-foreground text-sm">${t.entriesLead}</p>
       ${
+        draft.entries.length < 2
+          ? nothing
+          : html`<form
+              hidden
+              data-package-move
+              method="post"
+              action=${action}
+              hx-post=${action}
+              hx-target=${IN_PLACE_TARGET}
+              hx-select=${IN_PLACE_TARGET}
+              hx-swap=${IN_PLACE_SWAP}
+            >
+              ${generation}<input type="hidden" name="op" value="move" /><input type="hidden" name="releaseId" /><input
+                type="hidden"
+                name="targetId"
+              />
+            </form>`
+      }
+      ${
         draft.entries.length === 0
           ? html`<p class="text-sm">${t.noEntries}</p>`
           : compactList(
@@ -179,6 +198,7 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
                     ? nothing
                     : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`,
                   extra: html`<div class="flex flex-wrap gap-1">
+                    ${draft.entries.length < 2 ? nothing : html`<span hidden data-drag-handle data-package-release=${entry.releaseId} title=${t.drag} class="text-muted-foreground hover:bg-muted inline-flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md select-none active:cursor-grabbing">${actionIcon('GripVertical')}</span>`}
                     ${entryButton('up', entry.releaseId, t.up, index === 0)}
                     ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
                     ${entryButton('remove', entry.releaseId, t.remove)}
