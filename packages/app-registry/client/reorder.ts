@@ -1,4 +1,4 @@
-import { dragPreview, type DragItem } from './drag-preview.ts';
+import { dragPreview } from './drag-preview.ts';
 
 // Pointer capture keeps touch and mouse drags on the grip. Only the drop changes the underlying list.
 export function startReorder(
@@ -6,7 +6,6 @@ export function startReorder(
   grip: HTMLElement,
   rows: HTMLElement[],
   from: number,
-  item: DragItem,
   move: (to: number) => void,
 ) {
   if (!event.isPrimary || event.button !== 0 || rows.length < 2 || !rows[from]) return;
@@ -74,7 +73,7 @@ export function startReorder(
       x = e.clientX;
       if (!preview) {
         if (Math.abs(y - start) < 4) return;
-        preview = dragPreview(from + 1, item);
+        preview = dragPreview(source, event.clientX, start);
         source.classList.add('opacity-50');
       }
       update();

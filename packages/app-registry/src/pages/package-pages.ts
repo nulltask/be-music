@@ -198,7 +198,7 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
                     ? nothing
                     : html`<span class="badge" data-variant="destructive">${t.unavailable}</span>`,
                   extra: html`<div class="flex flex-wrap gap-1">
-                    ${draft.entries.length < 2 ? nothing : html`<span hidden data-drag-handle data-package-release=${entry.releaseId} data-drag-title=${title} title=${t.drag} class="text-muted-foreground hover:bg-muted inline-flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md select-none active:cursor-grabbing">${actionIcon('GripVertical')}</span>`}
+                    ${draft.entries.length < 2 ? nothing : html`<span hidden data-drag-handle data-package-release=${entry.releaseId} title=${t.drag} class="text-muted-foreground hover:bg-muted inline-flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md select-none active:cursor-grabbing">${actionIcon('GripVertical')}</span>`}
                     ${entryButton('up', entry.releaseId, t.up, index === 0)}
                     ${entryButton('down', entry.releaseId, t.down, index === draft.entries.length - 1)}
                     ${entryButton('remove', entry.releaseId, t.remove)}
