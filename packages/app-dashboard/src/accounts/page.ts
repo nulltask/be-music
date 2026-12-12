@@ -258,8 +258,8 @@ export function renderAccountPage(input: {
         </section>`;
   return accountsDocument(input, {
     account,
-    accountHref: input.signedIn ? '/account' : '/login',
-    requestPath: input.login ? '/login' : '/account',
+    accountHref: input.signedIn ? '/account' : '/sign-in',
+    requestPath: input.login ? '/sign-in' : '/account',
     // The account page belongs to the Dashboard, so its header keeps the Dashboard's title.
     headerTitle: input.login ? undefined : 'Be-Music Dashboard',
     main: html`<main class="mx-auto w-full max-w-lg px-4 pt-12 pb-12" id="main">

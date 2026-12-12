@@ -13,13 +13,15 @@ import { openDatabase } from './db/client.ts';
 import { account, profile } from './schema.ts';
 
 /** A redirect that is never cached. */
-function redirect(location: string): Response {
-  return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
+function redirect(location: string, status: 301 | 302 = 302): Response {
+  return new Response(null, { status, headers: { location, 'cache-control': 'no-store' } });
 }
 
 /** Accounts routes on the Dashboard host: Better Auth, OIDC metadata, profiles, avatars and the account pages. */
 export async function handleAccounts(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  // The sign-in page's former address. The query may be a signed OIDC request, so it is passed on as it came.
+  if (url.pathname === '/login' && request.method === 'GET') return redirect(`/sign-in${url.search}`, 301);
   const profileResponse = await profileHTTP(request, env);
   if (profileResponse) return profileResponse;
   await provisionClients(env);
@@ -38,7 +40,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
   }
   if (url.pathname === '/assets/client.js' && request.method === 'GET')
     return new Response(CLIENT_JS, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });
-  if (['/login', '/account', '/welcome'].includes(url.pathname) && request.method === 'GET') {
+  if (['/sign-in', '/account', '/welcome'].includes(url.pathname) && request.method === 'GET') {
     const session = await auth.api.getSession({ headers: request.headers });
     let current;
     let linkedDiscord = false;
@@ -56,7 +58,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
       // A new account is welcomed before its account page (docs/services.md, "Welcome after sign-up").
       if (url.pathname === '/account' && (await needsOnboarding(db, session.user.id)))
         return redirect(`/welcome?next=${encodeURIComponent('/account')}`);
-    } else if (url.pathname === '/welcome') return redirect('/login');
+    } else if (url.pathname === '/welcome') return redirect('/sign-in');
     const locale = resolveLocale({
       query: url.searchParams.get('lang') ?? undefined,
       cookie: localeFromCookie(request.headers.get('cookie')),
@@ -94,7 +96,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
             continuing: url.searchParams.has('oauth_query'),
             step: url.searchParams.get('step') === 'finish' ? 'finish' : 'profile',
           })
-        : renderAccountPage({ ...common, signedIn: !!session, login: url.pathname === '/login' });
+        : renderAccountPage({ ...common, signedIn: !!session, login: url.pathname === '/sign-in' });
     return new Response(body, {
       headers: {
         'content-type': 'text/html; charset=utf-8',

@@ -182,7 +182,7 @@ export function renderDashboard(input: {
       : input.account.anonymous
         ? t.anonymous(input.account.handle)
         : t.signedIn(input.account.displayName, input.account.handle);
-  const accountHref = input.account === undefined ? '/login' : '/account';
+  const accountHref = input.account === undefined ? '/sign-in' : '/account';
   const accountLabel =
     input.account === undefined
       ? input.locale === 'ja'

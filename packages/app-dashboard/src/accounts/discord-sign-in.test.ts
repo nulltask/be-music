@@ -64,7 +64,7 @@ describe('Discord sign-in', () => {
   test('hides Discord when the Worker has no credentials', async () => {
     const withoutDiscord = { ...env, DISCORD_CLIENT_ID: undefined, DISCORD_CLIENT_SECRET: undefined };
     const response = await worker.fetch(
-      new Request(`${env.AUTH_ORIGIN}/login`, { headers: { origin: env.AUTH_ORIGIN } }),
+      new Request(`${env.AUTH_ORIGIN}/sign-in`, { headers: { origin: env.AUTH_ORIGIN } }),
       withoutDiscord,
     );
     expect(response.status).toBe(200);
