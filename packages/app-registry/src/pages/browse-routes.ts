@@ -216,10 +216,19 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       const publisher = await publisherOfPath(c, kind, slug);
       if (publisher instanceof Response) return publisher;
       const actor = await visitor(c);
-      const [entries, artist, members, following, publications] = await Promise.all([
+      const [entries, artist, members, teams, following, publications] = await Promise.all([
         catalogEntries(c, { kind, id: publisher.id }),
         kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
         kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
+        kind === 'artist'
+          ? c.env.DB.prepare(`select p.slug, p.display_name as name
+          from artists a join team_members tm on tm.account_sub=a.account_sub
+          join publishers p on p.id=tm.team_id
+          where a.publisher_id=? and p.kind='team' and p.status='active'
+          order by p.display_name collate nocase, p.slug`)
+              .bind(publisher.id)
+              .all<{ slug: string; name: string }>()
+          : undefined,
         isSubscribed(c, actor, kind, publisher.id),
         c.env.DB.prepare(`select kind, slug, name from (
           select 'package' as kind, slug, title as name from packages where owner_publisher_id=?1 and state='published' and visibility='public'
@@ -235,6 +244,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         name: publisher.name,
         slug,
         publications: publications.results,
+        ...(teams === undefined ? {} : { teams: teams.results }),
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
         ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
         followURL: followURL(c, kind, publisher.id),
