@@ -28,8 +28,8 @@ import type { PlayJudge, PlayTick } from './play-strategy.ts';
 /**
  * The play loop: one for every judge strategy. It opens the play (the UI or the no-TUI introduction), waits out the
  * lead-in, starts the chart's audio and the play clock, and then ticks at 60 Hz (or sooner, when input arrives): input
- * commands, a seek (the last one asked for, `play-seek.ts`), the lanes changing hands (`play-takeover.ts`), realtime audio against the audio write head, the judge, a
- * UI frame. It ends at an interrupt, when judging
+ * commands, the lanes changing hands (`play-takeover.ts`), a seek (the last one asked for, `play-seek.ts`), realtime
+ * audio against the audio write head, the judge, a UI frame. It ends at an interrupt, when judging
  * closes on a failed gauge, once the chart is over and judged, or at its horizon — held open past it while the host
  * holds the play (`holdAfterChart`) — and always closes the audio session, the input runtime and the UI runtime. A
  * looping PRACTICE play (`PlayPractice.loop`) ends only at an interrupt: where another play would end, it goes back to
@@ -174,6 +174,10 @@ async function playChart(
       return 'complete';
     }
     const nowMs = clock.nowMs();
+    // Before the seek, which rebuilds as whoever has the lanes: AUTO starting a chart sought during the lead-in counts
+    // the notes before the target.
+    const autoPlay = controls.takeAutoPlay();
+    if (autoPlay !== undefined) applyAutoPlay(session, judge, autoPlay, tempoClock.chartSecondsAt(nowMs));
     const seekSeconds = controls.takeSeek();
     if (seekSeconds !== undefined) {
       controls.seekReplayTempoChanges(clampSeekSeconds(session, seekSeconds), nowMs);
@@ -185,8 +189,6 @@ async function playChart(
         if (sought < totalSeconds) settled = false;
       }
     }
-    const autoPlay = controls.takeAutoPlay();
-    if (autoPlay !== undefined) applyAutoPlay(session, judge, autoPlay, tempoClock.chartSecondsAt(nowMs));
     if (clock.isPaused()) {
       const nowSec = tempoClock.chartSecondsAt(nowMs);
       publishUIFrame(nowSec, beatAtSeconds(nowSec));
