@@ -21,6 +21,14 @@ export function playerAppHref(pageURL: string): string {
   const match = /^scoreboard\.(.+)$/.exec(new URL(pageURL).hostname.toLowerCase());
   return `https://play.${match?.[1] ?? 'be-music.app'}/`;
 }
+
+/** The link that plays a score's replay in the web player at `playerURL` (docs/replay-browser.md, "Replay links"). */
+export function watchReplayHref(playerURL: string, scoreId: string): string {
+  const url = new URL('/', playerURL);
+  url.searchParams.set('replay', scoreId);
+  return url.href;
+}
+
 export const courseHref = (courseFingerprint: string): string => `/courses/${encodeURIComponent(courseFingerprint)}`;
 export const courseRunHref = (courseScoreId: string): string => `/course-scores/${encodeURIComponent(courseScoreId)}`;
 

@@ -109,6 +109,11 @@ export class ReplayRoute {
       this.showMissingReplayCharts(playerText().replay.loadChart, [describeReplayChart(replay)]);
       return;
     }
+    await this.startReplayOnChart(replay, chartEntry);
+  }
+
+  /** Plays `replay` back on `chartEntry`, the chart it was recorded on; a failure lands on the status line. */
+  public async startReplayOnChart(replay: BeMusicReplay, chartEntry: LibraryChart): Promise<void> {
     this.setPlayStatus(playerText().replay.replaying(chartEntry.title));
     try {
       // A replay plays on the gameplay family's own play screen, whichever family recorded it: the play session
@@ -232,6 +237,23 @@ export class ReplayRoute {
       await this.showSelect();
       this.setStatus(playerText().replay.courseFailed((error as Error).message));
     }
+  }
+
+  /**
+   * Finds the chart `replay` was recorded on by what identifies it, its file's SHA-256 (the recorded one or `sha256`),
+   * then its chart fingerprint among the charts of its title. Unlike {@link findSongForReplay} it never falls back to
+   * the path or the title, for a replay whose source the player did not pick (a link).
+   */
+  public async findRecordedChart(replay: BeMusicReplay, sha256?: string): Promise<LibraryChart | undefined> {
+    const recorded = replay.chart.sha256?.toLowerCase();
+    const { charts } = this.library.collection;
+    for (const entry of charts) {
+      const hash = await this.records.resolveChartSHA256(entry);
+      if (hash !== undefined && (hash === recorded || hash === sha256)) return entry;
+    }
+    const { chartFingerprint, title } = replay.chart;
+    if (chartFingerprint === undefined) return undefined;
+    return charts.find((entry) => entry.title === title && fingerprintOf(entry) === chartFingerprint);
   }
 
   /**

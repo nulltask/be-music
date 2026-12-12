@@ -7,7 +7,7 @@ import { readStoredJSON } from '../scores/stored-json.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { chartHref, LocalTime, playerHref, Tag } from './components/basics.ts';
+import { chartHref, LocalTime, playerAppHref, playerHref, Tag, watchReplayHref } from './components/basics.ts';
 import { loadChartsetOf } from './data.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { toPlayInfo } from '../play-info.ts';
@@ -176,6 +176,16 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
               >${player.displayName}</a
             >${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
         })}${
+          detail.score.replayVisibility === 'public'
+            ? html`<p>
+                <a
+                  class="btn no-underline"
+                  href=${watchReplayHref(pageMeta.services?.play ?? playerAppHref(c.req.url), detail.score.id)}
+                  >${t.score.watchReplay}</a
+                >
+              </p>`
+            : null
+        }${
           detail.score.unranked !== null
             ? html`<div class="alert" role="note">
                 <h2>${t.score.unrankedTitle}</h2>

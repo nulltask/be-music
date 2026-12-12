@@ -395,6 +395,7 @@ describe('Scoreboard pages', () => {
     // The play's page says why it is not public; only Erin reads how to change the anonymous part.
     const playPage = await page(`/scores/${scoreId}`);
     expect(playPage.html).toContain('This play is not public');
+    expect(playPage.html).toContain(`href="https://play.be-music.app/?replay=${scoreId}"`);
     expect(playPage.html).toContain('Its chart is not listed yet');
     expect(playPage.html).toContain('It was played as a guest');
     expect(playPage.html).not.toContain(
