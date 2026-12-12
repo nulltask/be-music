@@ -133,7 +133,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     const input = parse(packageCreateSchema, {
       ownerPublisherId: text(form, 'ownerPublisherId') ?? '',
-      slug: text(form, 'slug') ?? '',
+      slug: text(form, 'slug'),
       title: text(form, 'title') ?? '',
       ...(text(form, 'visibility') === undefined ? {} : { visibility: text(form, 'visibility') }),
     });

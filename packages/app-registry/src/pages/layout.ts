@@ -214,7 +214,6 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
             <input
               class="input"
               name="slug"
-              required
               minlength="3"
               maxlength="40"
               pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"

@@ -11,7 +11,7 @@ Registry HTTP API v0 のうち publisher の部分です（仕様の §3.4 と �
 - `GET` / `PATCH /v0/me/artist`: アカウントごとに 1 つの Artist。最初に使うときに作ります。slug と表示名は Accounts の公開プロフィールに従い、Registry は自己紹介とリンクだけを保存します。
 - `GET /v0/me/publishers`: そのアカウントが公開に使える Publisher（自分の Artist と、所属する Team とそのロール）。
 - `GET /v0/artists`、`GET /v0/teams`（`?q=&cursor=&limit=`）と `GET /v0/artists/:id`、`GET /v0/teams/:id`。
-- `POST /v0/teams` と `PATCH /v0/teams/:id`: チームの作成と、名前や slug の変更。
+- `POST /v0/teams` と `PATCH /v0/teams/:id`: チームの作成と、名前や slug の変更。チーム、Package、コース、難易度表を作るとき、slug は任意です。省略すると ID を slug に使い、この ID は検索の対象になりません。
 - `GET /v0/teams/:id/members`、`PATCH` / `DELETE /v0/teams/:id/members/:accountId`: メンバーの一覧、ロールの変更、脱退と除名。最後の owner は脱退も降格もできません。
 - `GET` / `POST /v0/teams/:id/invitations` と `POST /v0/invitations/:id/accept`: Artist を指定して 1 つのアカウントを招待します。招待は 7 日で期限が切れます。
 

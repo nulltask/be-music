@@ -59,12 +59,13 @@ export function packagesBody(
                 <input
                   class="input"
                   name="slug"
-                  required
                   minlength="3"
                   maxlength="40"
                   pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
                   autocomplete="off"
+                  aria-describedby="slug-hint"
               /></label>
+              <p class="text-muted-foreground text-xs" id="slug-hint">${t.slugHint}</p>
               <label class="grid gap-1 text-sm"
                 >${t.title} <input class="input" name="title" required maxlength="200" autocomplete="off"
               /></label>
