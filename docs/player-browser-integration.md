@@ -33,7 +33,7 @@ While a picked chart is fetched or a course is prepared, a card covers the stage
 
 A play lasts until its last sound has rung out, and the play time and the seek bar count that sound in (`PlaySceneSettings.playAudioTail`, off by default). An LRX chart ends where its format defines the end.
 
-The preview plays in AUTO by default and ignores lane input. Add `mode=play` to let viewers play with the default lane keys. Manual play uses normal judgment and disables seeking. The embed has no touch lanes. Neither mode saves scores or replays.
+The preview plays in AUTO by default and ignores lane input. Add `mode=play` to let viewers play with the default lane keys. Manual play uses normal judgment. The seek bar works there too, but as practice: the notes before the second sought are skipped without scoring, and the score, the gauge and the combo start again. The embed has no touch lanes. Neither mode saves scores or replays.
 
 During manual play, M and F act as lane keys. Before play, they mute audio and toggle fullscreen. During play, use the controls bar for those actions. To pause, use the bar or the pause key. Clicking or tapping the stage leaves the play running.
 
