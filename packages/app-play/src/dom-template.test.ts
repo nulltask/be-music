@@ -99,7 +99,7 @@ test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEO
   expect(pageHTML).toContain('Loading charts');
   expect(pageHTML).toContain('Chart select');
   expect(pageHTML).toContain('譜面の読み込み');
-  expect(pageHTML).toContain('リプレイ (<code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>)');
+  expect(pageHTML).toContain('リプレイ（単曲は <code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>）');
   expect(pageHTML).not.toContain('チャート');
   expect(pageHTML).not.toContain('Loading songs');
   expect(pageHTML).toContain('is a Public Beta: its rankings may be reset.');

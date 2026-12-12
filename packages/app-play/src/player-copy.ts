@@ -479,7 +479,7 @@ const en = {
     pending: 'No play yet.',
     applied: (ms: number) => `${ms} ms, compensated`,
     notApplied: (ms: number) => `${ms} ms, not compensated (Off)`,
-    notMeasured: 'Latency unavailable. Compensation is off.',
+    notMeasured: 'Latency unavailable. No compensation applied.',
   },
   embed: {
     needTrack:

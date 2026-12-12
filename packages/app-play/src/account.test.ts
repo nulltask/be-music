@@ -116,7 +116,7 @@ describe('describeStartAccount', () => {
       label: '@player-abc · guest',
       href: '/players/player-abc',
       actions: ['keep', 'sign-in', 'sign-out'],
-      hint: 'Rankings leave guest accounts out, and other devices cannot sign in to one. Keep it with a passkey, Google or Discord to join them.',
+      hint: 'Guest accounts work only in this browser. Add a passkey or link Google or Discord to join the rankings and sign in on other devices.',
     });
   });
 
