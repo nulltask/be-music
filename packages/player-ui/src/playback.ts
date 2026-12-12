@@ -1,3 +1,7 @@
+/** The range of the options menu's hi-speed slider. */
+export const PLAYBACK_HI_SPEED_MIN = 1;
+export const PLAYBACK_HI_SPEED_MAX = 10;
+
 /** A playback position as a video player shows it: `m:ss`, or `h:mm:ss` from an hour. Negative times read as 0. */
 export function formatPlaybackTime(seconds: number): string {
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -22,4 +26,10 @@ export function resolvePlaybackSeconds(currentSeconds: number, durationSeconds: 
   const held = heldSeconds !== undefined && Number.isFinite(heldSeconds) ? heldSeconds : currentSeconds;
   const seconds = Number.isFinite(held) ? held : 0;
   return Math.max(0, Math.min(end, seconds));
+}
+
+/** Where `hiSpeed` sits on the options menu's slider, 0 to 100. */
+export function resolveHiSpeedPercent(hiSpeed: number): number {
+  const share = (hiSpeed - PLAYBACK_HI_SPEED_MIN) / (PLAYBACK_HI_SPEED_MAX - PLAYBACK_HI_SPEED_MIN);
+  return Math.min(1, Math.max(0, share)) * 100;
 }

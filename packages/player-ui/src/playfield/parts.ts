@@ -39,7 +39,17 @@ const JUDGE_LINE_HEIGHT = 2;
 export function resolvePlayfieldParts(
   frame: Pick<
     BeMusicGameplayFrame,
-    'layout' | 'lanes' | 'notes' | 'longNotes' | 'mines' | 'measureLines' | 'bombs' | 'bga' | 'runtime' | 'nowMs'
+    | 'layout'
+    | 'lanes'
+    | 'notes'
+    | 'longNotes'
+    | 'mines'
+    | 'invisibleNotes'
+    | 'measureLines'
+    | 'bombs'
+    | 'bga'
+    | 'runtime'
+    | 'nowMs'
   >,
 ): BeMusicPlayfieldParts {
   const { layout, lanes } = frame;
@@ -123,6 +133,7 @@ export function resolvePlayfieldParts(
         notes: frame.notes,
         longNotes: frame.longNotes,
         mines: frame.mines,
+        ...(frame.invisibleNotes !== undefined ? { invisibleNotes: frame.invisibleNotes } : {}),
         measureLines: frame.measureLines,
         nowMs: frame.nowMs,
         whiteLaneWidth: findWhiteLaneWidth(frame.lanes),
