@@ -24,7 +24,7 @@ import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
 import { playedFileOf } from './played-file.ts';
 import { checkChartPlayOptions } from './chart-play-options.ts';
 import { checkPlayedChart, gzipText, playedChartStatements, putChartDocument } from './played-chart.ts';
-import { byRulesetOrder, RULESET_IDS } from '../rulesets.ts';
+import { byRulesetOrder, rankedResults, RULESET_IDS } from '../rulesets.ts';
 import { loadBestScores, toBestScoreRow } from './bests.ts';
 
 export interface SubmissionInput {
@@ -354,7 +354,7 @@ async function loadOutcomes(
 ): Promise<RulesetOutcome[]> {
   const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, scoreId));
   const outcomes = await Promise.all(
-    rows.map(async (row): Promise<RulesetOutcome> => {
+    rankedResults(rows).map(async (row): Promise<RulesetOutcome> => {
       if (unranked !== null || row.outcome !== null) {
         return {
           ...unrankedOutcome(row.ruleset, row.rulesetRevision, row, row.clearLamp, row.missCount),

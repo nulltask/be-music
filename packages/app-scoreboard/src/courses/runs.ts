@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
 import { course, courseScore, courseScoreResult, profile, user } from '../db/schema.ts';
-import type { RulesetId } from '../rulesets.ts';
+import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 
 /** One course run in a list of the latest runs, with its figures under the list's ruleset. */
 export interface RecentCourseRun {
@@ -16,7 +16,7 @@ export interface RecentCourseRun {
   displayName: string;
   anonymous: boolean;
   avatarUrl: string;
-  playedRuleset: RulesetId;
+  playedRuleset: PlayedRulesetId;
   assisted: boolean;
   /** Hidden by its player; a hidden run reaches lists only for its own player. */
   hidden: boolean;

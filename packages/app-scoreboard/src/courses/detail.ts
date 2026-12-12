@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
 import { chart, course, courseBestScore, courseScore, courseScoreResult, profile } from '../db/schema.ts';
-import { byRulesetOrder } from '../rulesets.ts';
+import { rankedResults } from '../rulesets.ts';
 import { canSeeScore } from '../scores/visibility.ts';
 import { countCoursePlayers, rankOfCourseExScore } from './ranking.ts';
 
@@ -80,25 +80,23 @@ export async function loadCourseScoreDetail(db: Database, id: string, viewerId: 
     stagesPlayed: score.stagesPlayed,
     createdAt: score.createdAt.getTime(),
     hidden: score.hidden,
-    results: results
-      .map((row) => ({
-        ruleset: row.ruleset,
-        rulesetRevision: row.rulesetRevision,
-        exScore: row.exScore,
-        noteCount: row.noteCount,
-        clearLamp: row.clearLamp,
-        missCount: row.missCount,
-        maxCombo: row.maxCombo,
-        stagesPlayed: row.stagesPlayed,
-        trophy: row.trophy,
-        trophyRank: row.trophyRank,
-        gaugeType: row.gaugeType,
-        gaugeFinal: row.gaugeFinal,
-        judges: row.judges,
-        stages: row.stages ?? null,
-        outcome: row.outcome,
-      }))
-      .sort(byRulesetOrder),
+    results: rankedResults(results).map((row) => ({
+      ruleset: row.ruleset,
+      rulesetRevision: row.rulesetRevision,
+      exScore: row.exScore,
+      noteCount: row.noteCount,
+      clearLamp: row.clearLamp,
+      missCount: row.missCount,
+      maxCombo: row.maxCombo,
+      stagesPlayed: row.stagesPlayed,
+      trophy: row.trophy,
+      trophyRank: row.trophyRank,
+      gaugeType: row.gaugeType,
+      gaugeFinal: row.gaugeFinal,
+      judges: row.judges,
+      stages: row.stages ?? null,
+      outcome: row.outcome,
+    })),
   };
 }
 

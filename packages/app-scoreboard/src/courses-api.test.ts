@@ -60,7 +60,7 @@ describe('POST /api/v0/course-scores', () => {
     expect(accepted.status).toBe(201);
     const body = (await accepted.json()) as CourseOutcome;
     expect(body.courseFingerprint).toMatch(/^bmcourse0:[0-9a-f]{64}$/);
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
     for (const result of body.results) {
       expect(result).toMatchObject({ exScore: 60, noteCount: 30, missCount: 0, stagesPlayed: 3, rank: 1, players: 1 });
       expect(result.clearLamp).toBeGreaterThanOrEqual(clearLampRank('FULL_COMBO'));
@@ -86,6 +86,20 @@ describe('POST /api/v0/course-scores', () => {
     expect(((await again.json()) as CourseOutcome).courseScoreId).toBe(body.courseScoreId);
     const other = await signInAnonymously(fetchApp);
     expect((await submitCourse(other, courseBody(log, charts))).status).toBe(409);
+  });
+
+  test('checks a run under the plugout ruleset it was played with, and ranks it under the ranked rulesets only', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const played = [stageChart('21')];
+    const log = courseRun(played, [10], { play: { judgeRuleset: 'plugout' }, course: { name: 'Plugout Dan' } });
+    const response = await submitCourse(cookie, courseBody(log, played));
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as CourseOutcome;
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    const run = await openDatabase(env.DB).query.courseScore.findFirst({
+      where: eq(courseScore.id, body.courseScoreId),
+    });
+    expect(run?.playedRuleset).toBe('plugout');
   });
 
   test('stores a failed run, counting the unreached stage as misses, on the same course', async () => {
@@ -284,7 +298,7 @@ describe('course read endpoints', () => {
       courseFingerprint: submitted.courseFingerprint,
       playedRuleset: 'lr2',
       stagesPlayed: 2,
-      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: '____' }, { ruleset: 'plugout' }],
+      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: '____' }],
     });
     expect((await fetchApp('/api/v0/course-scores/nothing')).status).toBe(404);
   });

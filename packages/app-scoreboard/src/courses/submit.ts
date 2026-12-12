@@ -9,13 +9,19 @@ import {
   type BeMusicReplay,
   type CourseReplayUnrankedReason,
   type ReplayCourseResult,
-  type RulesetId,
 } from '@be-music/player-engine/replay';
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
 import type { Database } from '../db/client.ts';
 import { course, courseBestScore, courseScore, courseScoreResult } from '../db/schema.ts';
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
-import { byRulesetOrder, RULESET_IDS } from '../rulesets.ts';
+import {
+  byRulesetOrder,
+  isRuleset,
+  rankedResults,
+  RULESET_IDS,
+  type PlayedRulesetId,
+  type RulesetId,
+} from '../rulesets.ts';
 import {
   checkPlayedChart,
   gzipText,
@@ -174,9 +180,12 @@ export async function submitCourseScore(
     if (outcome.status === 'not-simulated') notSimulated.push({ ruleset, reason: outcome.reason });
     else simulated.set(ruleset, { result: outcome.result, truncated: outcome.status === 'truncated' });
   }
-  const playedRun = simulated.get(playedRuleset);
+  // The run is checked under the ruleset it was played with, which the Scoreboard need not rank.
+  const playedRun =
+    (isRuleset(playedRuleset) ? simulated.get(playedRuleset)?.result : undefined) ??
+    simulatePlayedRun(courseLog, playedRuleset);
   if (playedRun === undefined) return { status: 'rejected', httpStatus: 422, reason: 'course-ruleset-mismatch' };
-  const run = checkCourseRun(courseLog, playedRun.result);
+  const run = checkCourseRun(courseLog, playedRun);
   if (!run.ok) return { status: 'rejected', httpStatus: 422, reason: run.reason, ...stageOf(run.stage) };
 
   const now = deps.now();
@@ -342,6 +351,12 @@ export async function submitCourseScore(
 }
 
 /** The outcome of an unranked run under one ruleset: its figures, with no rank, players or best moved. */
+/** The run judged under the ruleset it was played with; `undefined` when that ruleset cannot read it. */
+function simulatePlayedRun(courseLog: BeMusicCourseReplay, ruleset: PlayedRulesetId): ReplayCourseResult | undefined {
+  const outcome = rejudgeCourseReplay(courseLog, { ruleset });
+  return outcome.status === 'not-simulated' ? undefined : outcome.result;
+}
+
 function unrankedCourseOutcome(figures: {
   ruleset: RulesetId;
   rulesetRevision: string;
@@ -413,7 +428,7 @@ async function loadCourseOutcomes(
 ): Promise<CourseRulesetOutcome[]> {
   const rows = await db.select().from(courseScoreResult).where(eq(courseScoreResult.courseScoreId, courseScoreId));
   const outcomes = await Promise.all(
-    rows.map(async (row): Promise<CourseRulesetOutcome> => {
+    rankedResults(rows).map(async (row): Promise<CourseRulesetOutcome> => {
       if (unranked !== null || row.outcome !== null) {
         return { ...unrankedCourseOutcome(row), ...(row.outcome === 'truncated' ? { outcome: row.outcome } : {}) };
       }
