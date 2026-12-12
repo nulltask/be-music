@@ -302,7 +302,7 @@ Scoreboard のライバル、ターゲット、ゴースト API は未実装で�
 Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/service-web-theme/server` を通して Lit テンプレートを描画します。Tailwind CSS v4 と Basecoat でページを整え、OS の配色に従います。共通のサービスビューはサーバーとクライアントで同じ表示モデルを使います。ブラウザーのコンポーネントは `@be-music/service-web-theme/client` を読み込み、htmx が非同期リクエストと部分遷移を担います。
 
 - `/` — 最新のスコアとコースのプレイ。ゲストと未掲載譜面のフィルターを持ちます。
-- `/scores/:id` — スコア
+- `/scores/:id` — スコア。リプレイが公開されていれば、Web プレイヤーで再生する**リプレイを見る**ボタンを付けます（[リプレイのリンク](./replay-browser.ja.md#リプレイのリンク)）
 - `/chartsets/:id` — 1 作品の譜面一覧（同梱譜面、次に差分）
 - `/charts/:chartFp` — 譜面のランキング、プレイ数とランプの分布、譜面の詳細（モード、TOTAL、判定ランク、LN モード、ファイルハッシュ）
 - `/players/:handle` — プロフィールとプレイヤーの統計（プレイ数、譜面数、平均スコアレート、自己ベストのランプと DJ Rank の分布）、最新のプレイとコースのプレイ。
