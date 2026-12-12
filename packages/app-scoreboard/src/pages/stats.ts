@@ -10,7 +10,7 @@ import type { Database } from '../db/client.ts';
 import { courseFilterConditions, type CourseRankingFilter } from '../courses/ranking.ts';
 import { bestScore, chart, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
 import { filterConditions, type RankingFilter } from '../ranking.ts';
-import { RULESET_IDS } from '../rulesets.ts';
+import { PLAYED_RULESET_IDS } from '../rulesets.ts';
 import { djLevel, LAMP_STYLES } from './format.ts';
 
 /** How many players hold each clear lamp (or DJ Rank), highest first. */
@@ -191,7 +191,7 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
         first: min(score.createdAt),
         last: max(score.createdAt),
         ...Object.fromEntries(
-          RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${score.playedRuleset} = ${id})`]),
+          PLAYED_RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${score.playedRuleset} = ${id})`]),
         ),
         playTimeMs: sql<number | null>`sum(case when ${hasResult} then ${score.durationMs} end)`,
         notes: sql<number | null>`sum(${scoreResult.noteCount})`,
@@ -208,7 +208,7 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
   ]);
   const totals = plays as Record<string, unknown> | undefined;
   // Most played first; a tie in ruleset id order, as the grouped query listed them.
-  const byRuleset = RULESET_IDS.map((id) => ({ ruleset: id, count: Number(totals?.[`played:${id}`] ?? 0) }))
+  const byRuleset = PLAYED_RULESET_IDS.map((id) => ({ ruleset: id, count: Number(totals?.[`played:${id}`] ?? 0) }))
     .filter((entry) => entry.count > 0)
     .sort((left, right) => right.count - left.count || (left.ruleset < right.ruleset ? -1 : 1));
   const totalOf = (value: unknown) => Number(value ?? 0);

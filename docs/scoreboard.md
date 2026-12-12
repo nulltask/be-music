@@ -11,7 +11,7 @@ beatoraja skin's IR ops).
 
 ## 1. Scope
 
-The service verifies chart and course replays and stores results and personal bests under `lr2`, `beatoraja`, `____` and `plugout`. Be-Music Fingerprints identify charts. Public pages show scores, charts, courses and players, with share images for scores.
+The service verifies chart and course replays and stores results and personal bests under `lr2`, `beatoraja` and `____`. Be-Music Fingerprints identify charts. Public pages show scores, charts, courses and players, with share images for scores.
 
 The protocol does not guarantee human input. The service does not distribute chart or audio assets.
 
@@ -95,8 +95,9 @@ L5 (equivalence of replay notes and play-document timings) and input anomaly det
 
 A manual play that seeks is practice (`PlayResult.practice`). Its first seek discards the replay recorder, and beatoraja PRACTICE records none, so neither has a replay to send: the web app skips best-record writes, Scoreboard submission and replay auto-save for that result, even if a host supplies replay data alongside it. Seeking a course stage or NONSTOP run also excludes the entire course and every later stage; course results remain available without a replay. Sending practice plays needs their range in the replay, and is left to a later change.
 
-- **Four rulesets.** Every play is re-simulated under `lr2`, `beatoraja`, `____` and `plugout`, and appears in all
-  four rankings. The ruleset the player actually played (`play.judgeRuleset`) is stored and shown as a mark, and a ranking
+- **Three rulesets.** Every play is re-simulated under `lr2`, `beatoraja` and `____`, and appears in all
+  three rankings. A play under another ruleset of the engine (`plugout`) is accepted and ranked under these three;
+  results and bests stored while `plugout` was ranked stay in D1, and the API and the pages leave them out. The ruleset the player actually played (`play.judgeRuleset`) is stored and shown as a mark, and a ranking
   can be filtered to "played under this ruleset" only.
 - **Re-judging outcomes** ([ADR 0019](./adr/0019-source-qualified-option-values.md), `rejudgeReplay` in
   [Replays](./replay.md#re-judging-under-another-ruleset)): a ruleset that cannot read the play (a gauge it does not
@@ -159,7 +160,7 @@ with its own rankings per ruleset, and never as single-chart plays.
   be here, not a reason to refuse it. The stages must be judged under one ruleset, play under the course's constraints
   (its gauge set and judge constraint, and a lane option the course allows), and carry in exactly what the previous
   stage left once re-simulated (gauge, course combo and course max combo; the first stage carries in nothing). The run
-  is re-simulated under `lr2`, `beatoraja`, `____` and `plugout` with `simulateCourseReplay`; the client's cached results are
+  is re-simulated under `lr2`, `beatoraja` and `____` with `simulateCourseReplay`; the client's cached results are
   ignored.
 - **Unreached stages.** Their notes count as BP, so their note counts must not be the client's word. Every unreached
   stage's chart is required (`stage-chart-required`), must hash to the chart fingerprint the log names for the stage
@@ -231,7 +232,7 @@ sequenceDiagram
     end
     A->>A: simulateCourseReplay under the played ruleset
     A->>A: constraints, carry-in, failed vs given up
-    A->>A: simulateCourseReplay under lr2, beatoraja, ____, plugout
+    A->>A: simulateCourseReplay under lr2, beatoraja, ____
     A->>R: PUT course replay, new chart documents
     A->>D: batch: charts, course, course score + results, course bests
     A-->>C: 201 { courseScoreId, courseFingerprint, results, ranks }
@@ -307,7 +308,7 @@ Scoreboard rival, target and ghost APIs are not implemented. Skin presentation s
 The Scoreboard Worker's Hono routes read D1 directly and render Lit templates through `@be-music/service-web-theme/server`. Tailwind CSS v4 and Basecoat style the pages, following the system colour scheme. Shared service views use the same presentation models on the server and client; browser components import `@be-music/service-web-theme/client`, while htmx handles asynchronous requests and partial navigation.
 
 - `/` — recent scores and course runs, with guest and unlisted-chart filters.
-- `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links))
+- `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons)
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
   judge rank, long-note mode, file hashes)

@@ -19,8 +19,9 @@ import {
 import { createApp } from './app.ts';
 import { eq } from 'drizzle-orm';
 import { openDatabase } from './db/client.ts';
-import { bestScore, score } from './db/schema.ts';
+import { bestScore, score, scoreResult } from './db/schema.ts';
 import { loadChartFiles, loadPlayRanking } from './ranking-plays.ts';
+import { RULESET_IDS } from './rulesets.ts';
 import { backfillPlayedFiles } from './scores/backfill.ts';
 import type { Env } from './env.ts';
 import { clearLampAtRank, clearLampRank } from '@be-music/player-engine/ruleset';
@@ -128,7 +129,7 @@ describe('POST /api/v0/scores', () => {
       results: Array<{ ruleset: string; rulesetRevision: string; exScore: number; clearLamp: number; rank: number }>;
     };
     expect(body.chartFingerprint).toBe(chart.chartFingerprint);
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
     for (const result of body.results) {
       expect(result.exScore).toBe(20); // ten PGREATs
       expect(result.rank).toBe(1);
@@ -469,6 +470,44 @@ describe('rankings', () => {
   });
 });
 
+describe('rulesets the Scoreboard does not rank', () => {
+  test('a play under plugout is accepted, and scored and ranked under the ranked rulesets only', async () => {
+    const chart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00711:0101']);
+    const cookie = await signInAnonymously(fetchApp);
+    const replay = makeReplay(chart, { noteCount: 10, hits: 10, play: { judgeRuleset: 'plugout' } });
+    const body = submissionBody(replay, chart.playDocument, chart.chartDocument);
+    const accepted = await submit(cookie, body);
+    expect(accepted.status).toBe(201);
+    const outcome = (await accepted.json()) as { scoreId: string; results: Array<{ ruleset: string; rank: number }> };
+    expect(outcome.results.map(({ ruleset, rank }) => [ruleset, rank])).toEqual([
+      ['lr2', 1],
+      ['beatoraja', 1],
+      ['____', 1],
+    ]);
+
+    // A plugout result from when the Scoreboard ranked it stays stored, and nothing answers it.
+    const db = openDatabase(env.DB);
+    const [lr2] = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, outcome.scoreId)).limit(1);
+    await db.insert(scoreResult).values({ ...lr2!, ruleset: 'plugout', exScore: 99_999 });
+    const detail = await (await fetchApp(`/api/v0/scores/${outcome.scoreId}`)).json();
+    expect(detail).toMatchObject({
+      playedRuleset: 'plugout',
+      results: [{ ruleset: 'lr2' }, { ruleset: 'beatoraja' }, { ruleset: '____' }],
+    });
+    const again = (await (await submit(cookie, body)).json()) as { results: Array<{ ruleset: string }> };
+    expect(again.results.map(({ ruleset }) => ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    const page = await (await fetchApp(`/scores/${outcome.scoreId}`)).text();
+    expect(page).toContain('plugout rules'); // what it was played under
+    expect(page).toContain('EX 20 (LR2 rules)');
+    expect(page).not.toContain('99999');
+
+    const ranking = await fetchApp(
+      `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=plugout`,
+    );
+    expect(ranking.status).toBe(400);
+  });
+});
+
 describe('GET /api/v0/scores/:id', () => {
   test('returns the play and its public replay', async () => {
     const chart = makeChart(['#00111:01', '#00211:01', '#00311:01', '#00411:01', '#00511:01', '#00611:01']);
@@ -486,7 +525,7 @@ describe('GET /api/v0/scores/:id', () => {
       playedRuleset: 'lr2',
       verification: 'L4',
     });
-    expect(detail.results).toHaveLength(4);
+    expect(detail.results).toHaveLength(3);
     // The final gauge is stored per ruleset, as a percentage.
     for (const result of detail.results as Array<{ gaugeFinal: number | null }>) {
       expect(typeof result.gaugeFinal).toBe('number');
@@ -543,10 +582,10 @@ describe('reassignScores', () => {
     const db = openDatabase(env.DB);
     const linkedId = await userIdOf(linked);
     await reassignScores(db, await userIdOf(anonymous), linkedId);
-    // Every play is ranked under all four rulesets: 120 best rows, where one insert carries 7.
+    // Every play is ranked under all three rulesets: 90 best rows, where one insert carries 7.
     const expectBests = async () => {
       const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
-      expect(rows).toHaveLength(charts.length * 4);
+      expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
       for (const row of rows) {
         expect(row).toMatchObject({
           bestEx: 16,

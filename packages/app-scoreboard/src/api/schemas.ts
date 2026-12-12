@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { RULESET_IDS } from '../rulesets.ts';
+import { PLAYED_RULESET_IDS, RULESET_IDS } from '../rulesets.ts';
 
 /**
  * Request and response schemas of `/api/v0`. The request schemas validate what comes in; the response schemas describe
@@ -15,6 +15,8 @@ const described = <T extends v.GenericSchema>(schema: T, description: string) =>
 // ---------------------------------------------------------------------------------------------------------------------
 
 export const rulesetSchema = described(v.picklist(RULESET_IDS), 'Ruleset the figures are simulated under.');
+
+const playedRulesetSchema = described(v.picklist(PLAYED_RULESET_IDS), 'Ruleset the player played under.');
 
 const flagSchema = (description: string) =>
   v.optional(described(v.picklist(['0', '1', 'true', 'false']), description), '0');
@@ -202,7 +204,7 @@ export const scoreResponse = v.object({
   chartFingerprint: v.string(),
   playFingerprint: described(v.string(), 'Fingerprint of the branches this play rolled.'),
   player: v.nullable(player),
-  playedRuleset: rulesetSchema,
+  playedRuleset: playedRulesetSchema,
   gauge: v.string(),
   assisted: v.boolean(),
   assistFlags: v.array(v.string()),
@@ -334,7 +336,7 @@ export const courseScoreResponse = v.object({
   id: v.string(),
   courseFingerprint: v.string(),
   player: v.nullable(player),
-  playedRuleset: rulesetSchema,
+  playedRuleset: playedRulesetSchema,
   gauge: v.string(),
   assisted: v.boolean(),
   assistFlags: v.array(v.string()),
@@ -424,7 +426,7 @@ export const courseRunsResponse = v.object({
       displayName: v.string(),
       anonymous: v.boolean(),
       avatarUrl: v.string(),
-      playedRuleset: rulesetSchema,
+      playedRuleset: playedRulesetSchema,
       assisted: v.boolean(),
       hidden: described(v.boolean(), 'Hidden by its player: listed only to the player.'),
       exScore: v.pipe(v.number(), v.integer()),

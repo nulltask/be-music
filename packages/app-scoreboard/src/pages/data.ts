@@ -2,7 +2,7 @@ import { and, asc, countDistinct, desc, eq, isNull, or, sql, type SQL } from 'dr
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
-import type { RulesetId } from '../rulesets.ts';
+import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 import {
   chart,
   chartAlias,
@@ -14,7 +14,7 @@ import {
   scoreResult,
   user,
 } from '../db/schema.ts';
-import { byRulesetOrder } from '../rulesets.ts';
+import { rankedResults } from '../rulesets.ts';
 import type { ChartAlias } from './external.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from '../play-info.ts';
 
@@ -37,7 +37,7 @@ export interface RecentScore {
   hidden: boolean;
   playLevel: string | null;
   difficulty: number | null;
-  playedRuleset: RulesetId;
+  playedRuleset: PlayedRulesetId;
   /** The lane arrangement (`RANDOM`, ...), `OFF` for none; null or `-` when unknown. */
   laneOption: string | null;
   assisted: boolean;
@@ -337,7 +337,7 @@ export async function loadCourseRun(db: Database, courseScoreId: string) {
           avatarKey: row.avatarKey,
         }
       : null;
-  return { run: row.run, player, results: results.sort(byRulesetOrder) };
+  return { run: row.run, player, results: rankedResults(results) };
 }
 
 export type { PlayInfo } from '../play-info.ts';

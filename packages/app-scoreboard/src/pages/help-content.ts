@@ -196,13 +196,23 @@ const en: HelpContent = {
     })}${Section({
       id: 'verification',
       t: t,
-      children: html`${Terms({
+      children: html`<p>
+          The Scoreboard does not publish the score an app sends. It judges the key presses in the replay again and
+          calculates the score itself, under three rulesets: LR2, beatoraja and That-Which-Must-Not-Be-Named. Each
+          ruleset has its own result.
+        </p>
+        <p>Two levels show how far the chart in the replay was checked:</p>
+        ${Terms({
           rows: [
             ['L3', 'The chart in the replay matches its fingerprint.'],
             ['L4', 'The chart played is known to be this one: it has no #RANDOM, or this branch was seen before.'],
           ],
         })}
-        <p>Every play is recounted from its inputs whatever its layer.</p>`,
+        <p>The Scoreboard does not check:</p>
+        <ul class="list-disc space-y-0.5 ps-5">
+          <li>whether a person played</li>
+          <li>whether the note times in the replay match the chart</li>
+        </ul>`,
     })}${Section({
       id: 'visibility',
       t: t,
@@ -368,13 +378,23 @@ const ja: HelpContent = {
     })}${Section({
       id: 'verification',
       t: t,
-      children: html`${Terms({
+      children: html`<p>
+          Scoreboard
+          は、アプリが送ってきたスコアをそのまま載せず、リプレイに記録された打鍵を判定し直して計算します。判定には
+          LR2、beatoraja、名前を言ってはいけないあのゲームの 3 つのルールを使い、結果をルールごとに表示します。
+        </p>
+        <p>リプレイの譜面をどこまで確認できたかは、次の 2 段階で表します。</p>
+        ${Terms({
           rows: [
             ['L3', 'リプレイの譜面が譜面 ID と一致する。'],
             ['L4', '遊んだ譜面がこの譜面だと確かめられる: #RANDOM がない、または既に確認済みの分岐。'],
           ],
         })}
-        <p>どの段階でも、スコアは打鍵の記録から計算し直しています。</p>`,
+        <p>次の 2 点は確認していません。</p>
+        <ul class="list-disc space-y-0.5 ps-5">
+          <li>人が演奏したかどうか</li>
+          <li>リプレイのノーツの時刻が、譜面と一致するかどうか</li>
+        </ul>`,
     })}${Section({
       id: 'visibility',
       t: t,
