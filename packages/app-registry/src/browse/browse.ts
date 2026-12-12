@@ -158,7 +158,7 @@ export async function browseArtists(
   const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`];
   const params: string[] = [];
   if (q) {
-    conditions.push(`(p.slug like ? escape '\\' or p.display_name like ? escape '\\')`);
+    conditions.push(`((p.slug <> p.id and p.slug like ? escape '\\') or p.display_name like ? escape '\\')`);
     params.push(containsPattern(q), containsPattern(q));
   }
   if (cursor !== undefined) {

@@ -3,7 +3,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
-import { teamSlugSchema } from '../publishers/teams.ts';
+import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import { releaseManifestURL } from '../releases/publish.ts';
 import {
@@ -22,7 +22,8 @@ const idSchema = v.pipe(v.string(), v.uuid());
 
 export const packageCreateSchema = v.strictObject({
   ownerPublisherId: idSchema,
-  slug: teamSlugSchema,
+  /** Optional: the new Package's ID stands in for it. */
+  slug: v.optional(teamSlugSchema),
   title: titleSchema,
   description: v.optional(descriptionSchema),
   visibility: v.optional(v.picklist(PACKAGE_VISIBILITIES)),
@@ -161,6 +162,7 @@ export async function createPackage(
 ): Promise<PackageView> {
   const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
   const id = newId(c);
+  const slug = input.slug ?? id;
   const now = c.get('deps').now();
   const visibility = input.visibility ?? 'public';
   const description = input.description ?? '';
@@ -174,11 +176,11 @@ export async function createPackage(
       ).bind(
         id,
         publisher.id,
-        input.slug,
+        slug,
         input.title,
         description,
         visibility,
-        packageSearchText(input.slug, input.title),
+        packageSearchText(searchableSlug(id, slug), input.title),
         now,
         now,
       ),
@@ -186,7 +188,7 @@ export async function createPackage(
         `insert into package_drafts (package_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify({ title: input.title, description, visibility }), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'package.create', id, { slug: input.slug }),
+      auditStatement(c, actor, publisher.id, 'package.create', id, { slug }),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Package already uses this slug.');
@@ -498,7 +500,7 @@ export async function publishPackage(
       draft.title,
       draft.description,
       draft.visibility,
-      packageSearchText(row.slug, draft.title),
+      packageSearchText(searchableSlug(row.id, row.slug), draft.title),
       now,
     ),
     outboxStatement(c, 'package.published', { packageId, editionId, revision }, edition, editionId),

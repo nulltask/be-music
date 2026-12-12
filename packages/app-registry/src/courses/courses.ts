@@ -3,7 +3,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { teamSlugSchema } from '../publishers/teams.ts';
+import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   courseDraftSchema,
@@ -20,7 +20,8 @@ import { resolveStageFingerprints } from './resolve.ts';
 
 export const courseCreateSchema = v.strictObject({
   ownerPublisherId: v.pipe(v.string(), v.uuid()),
-  slug: teamSlugSchema,
+  /** Optional: the new Course's ID stands in for it. */
+  slug: v.optional(teamSlugSchema),
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
   kind: v.picklist(COURSE_KINDS),
   visibility: v.optional(v.picklist(COURSE_VISIBILITIES)),
@@ -157,6 +158,7 @@ export async function createCourse(
 ): Promise<CourseView> {
   const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
   const id = newId(c);
+  const slug = input.slug ?? id;
   const now = c.get('deps').now();
   const draft = emptyCourseDraft(input.kind, input.name, input.visibility ?? 'public');
   const DB = c.env.DB;
@@ -169,11 +171,11 @@ export async function createCourse(
       ).bind(
         id,
         publisher.id,
-        input.slug,
+        slug,
         input.name,
         input.kind,
         draft.visibility,
-        courseSearchText(input.slug, input.name),
+        courseSearchText(searchableSlug(id, slug), input.name),
         now,
         now,
       ),
@@ -181,7 +183,7 @@ export async function createCourse(
         `insert into course_drafts (course_id, generation, definition_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify(draft), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'course.create', id, { slug: input.slug, kind: input.kind }),
+      auditStatement(c, actor, publisher.id, 'course.create', id, { slug, kind: input.kind }),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Course already uses this slug.');
@@ -370,7 +372,7 @@ export async function publishCourse(
       definition.name,
       definition.kind,
       visibility,
-      courseSearchText(row.slug, definition.name),
+      courseSearchText(searchableSlug(row.id, row.slug), definition.name),
       now,
     ),
     auditStatement(

@@ -7,7 +7,13 @@ import { publisherPath } from '../browse/browse.ts';
 import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
 import type { ArtistView } from '../publishers/artists.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
-import { TEAM_PERMISSIONS, type MemberView, type MyPublishers, type TeamView } from '../publishers/teams.ts';
+import {
+  searchableSlug,
+  TEAM_PERMISSIONS,
+  type MemberView,
+  type MyPublishers,
+  type TeamView,
+} from '../publishers/teams.ts';
 import type { PageContent } from './layout.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 
@@ -118,7 +124,6 @@ ${artist.bio}</textarea
             <input
               class="input"
               name="slug"
-              required
               minlength="3"
               maxlength="40"
               pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
@@ -206,7 +211,7 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
       <p class="text-muted-foreground text-sm">
-        @${team.slug} · ${t.role}: ${t.roles[role]} ·
+        ${team.slug === team.id ? nothing : `@${team.slug} · `}${t.role}: ${t.roles[role]} ·
         <a href=${publisherPath(team)}>${t.publicPage}</a>
       </p>
       ${status(input.notice === 'saved' ? t.saved : undefined)}
@@ -217,22 +222,24 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
             'settings',
             t.teamSettings,
             html`<form class="flex flex-wrap items-end gap-2" method="post" action=${`${action}/settings`}>
-              <label class="grid gap-1 text-sm"
-                >${t.slug}
-                <input
-                  class="input"
-                  name="slug"
-                  required
-                  maxlength="40"
-                  pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-                  value=${team.slug}
-              /></label>
-              <label class="grid gap-1 text-sm"
-                >${t.displayName}
-                <input class="input" name="displayName" required maxlength="64" value=${team.displayName}
-              /></label>
-              <button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button>
-            </form>`,
+                <label class="grid gap-1 text-sm"
+                  >${t.slug}
+                  <input
+                    class="input"
+                    name="slug"
+                    minlength="3"
+                    maxlength="40"
+                    pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
+                    value=${searchableSlug(team.id, team.slug)}
+                    aria-describedby="team-slug-hint"
+                /></label>
+                <label class="grid gap-1 text-sm"
+                  >${t.displayName}
+                  <input class="input" name="displayName" required maxlength="64" value=${team.displayName}
+                /></label>
+                <button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button>
+              </form>
+              <p class="text-muted-foreground text-xs" id="team-slug-hint">${t.slugHint}</p>`,
           )
         : nothing
     }
