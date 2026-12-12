@@ -308,7 +308,7 @@ Scoreboard rival, target and ghost APIs are not implemented. Skin presentation s
 The Scoreboard Worker's Hono routes read D1 directly and render Lit templates through `@be-music/service-web-theme/server`. Tailwind CSS v4 and Basecoat style the pages, following the system colour scheme. Shared service views use the same presentation models on the server and client; browser components import `@be-music/service-web-theme/client`, while htmx handles asynchronous requests and partial navigation.
 
 - `/` — recent scores and course runs, with guest and unlisted-chart filters.
-- `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links))
+- `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons)
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
   judge rank, long-note mode, file hashes)
