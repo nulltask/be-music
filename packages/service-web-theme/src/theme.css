@@ -8,6 +8,7 @@
 /* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
 @import './basecoat.generated.css';
 @import './skeleton.css';
+@import './tooltip.css';
 
 /* Basecoat's dark variant matches `html.dark`. These pages cannot set that class, so it follows the system scheme.
    scripts/build-css.ts repeats the `.dark` token block under the same query. */
