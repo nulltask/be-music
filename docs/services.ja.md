@@ -86,7 +86,7 @@ flowchart LR
 ### 2.1 プレビューへのアクセス
 
 プレビューを開けるのは許可した人だけです。1 つの Cloudflare Access アプリケーションが `preview.be-music.app` と
-`*.preview.be-music.app` を覆い、そのポリシーは一覧にあるメールアドレスだけを許可します。ログイン方法は GitHub か、
+`*.preview.be-music.app` を覆い、そのポリシーは 1 つのルールグループにあるメールアドレスだけを許可します。ログイン方法は GitHub か、
 メールに届くワンタイムコード（One-time PIN）なので、GitHub アカウントのないテスターも開けます。本番は公開のままです。
 
 ```mermaid
@@ -128,9 +128,13 @@ flowchart LR
 - **設定方法**: `scripts/cloudflare/access.ts` がアプリケーションとポリシーを定義し、
   `node scripts/cloudflare/access-apply.ts` がその内容を表示します。`--apply` を付けると作成または更新します。
   `CLOUDFLARE_ACCOUNT_ID`、`SITE_DOMAIN`、`CLOUDFLARE_API_TOKEN`（Access: Apps and Policies Edit と Access: Organizations, Identity
-  Providers, and Groups Read）、`ACCESS_ALLOWED_EMAILS` を環境変数か `.env.cloudflare` から読みます。メールアドレスは
-  個人情報なのでリポジトリに置きません。それ以外の設定は秘密ではありません。初回の前に、Zero Trust
-  （Settings → Authentication）で GitHub と One-time PIN のログイン方法を一度追加します。
+  Providers, and Groups Read）を環境変数か `.env.cloudflare` から読みます。初回の前に、Zero Trust で GitHub と
+  One-time PIN のログイン方法（Settings → Authentication）と、次のルールグループを追加します。
+- **開ける人の管理**: ルールグループ `Be-Music preview testers`（Zero Trust → Access controls → Policies → Rule groups）
+  の Include ルールに、Emails セレクターで許可するメールアドレスを並べます。人の追加と削除はここで行います。
+  スクリプトはグループを参照するだけで変更しないので、適用し直す必要はありません。メールアドレスは個人情報なので
+  リポジトリに置きません。Access は招待を送らないので、テスターには URL を伝えます。グループから外すと新しいログインは
+  できなくなります。残っているセッション（最長 24 時間）も終わらせるには、あわせてセッションを無効にします。
 
 ## 3. ログイン
 
