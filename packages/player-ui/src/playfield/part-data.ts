@@ -57,10 +57,14 @@ export function sameLaneCovers(a: BeMusicLaneCoversData | undefined, b: BeMusicL
   });
 }
 
-/** Nothing scrolls down the lanes: no note, long note, mine or measure line. */
+/** Nothing scrolls down the lanes: no note (invisible ones included), long note, mine or measure line. */
 export function blankNotes(data: BeMusicNotesData): boolean {
   return (
-    data.notes.length === 0 && data.longNotes.length === 0 && data.mines.length === 0 && data.measureLines.length === 0
+    data.notes.length === 0 &&
+    data.longNotes.length === 0 &&
+    data.mines.length === 0 &&
+    data.measureLines.length === 0 &&
+    (data.invisibleNotes?.length ?? 0) === 0
   );
 }
 

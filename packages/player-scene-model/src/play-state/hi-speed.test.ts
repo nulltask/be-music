@@ -110,3 +110,14 @@ test('invalid chart speed cannot replace user state or a valid override', () => 
   for (const value of [NaN, Infinity, 0, 0.24, 100.01])
     expect(reduceHiSpeed(base, { type: 'chart-hi-speed', value })).toBe(base);
 });
+
+describe('a play with its own fastest hi-speed', () => {
+  test('lets the host, the keys and HS-FIX go past the default limit up to it', () => {
+    const state = createHiSpeedState({ hiSpeed: 8, max: 10 });
+    expect(state.player).toBe(8);
+    expect(reduceHiSpeed(state, { type: 'hi-speed-step', delta: 0.1 }).player).toBe(8.1);
+    expect(reduceHiSpeed(state, { type: 'hi-speed-set', value: 42 })).toMatchObject({ player: 10, drawn: 10 });
+    expect(createHiSpeedState({ hiSpeed: 8, multiplier: 2, max: 10 }).drawn).toBe(10);
+    expect(createHiSpeedState({ hiSpeed: 8 }).player).toBe(HISPEED_MAX);
+  });
+});

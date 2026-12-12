@@ -37,19 +37,30 @@ export function resolvePostChartResultDelayMs(
   return Math.max(RESULT_DELAY_MIN_MS, remainingMs);
 }
 
-export function resolveGameplayAudioTailCleanupDelayMs(options: {
+/** The sounds of a play: what triggers them, and the decoded samples behind them. */
+export interface PlaySounds {
   chart: BeMusicJSON;
   notes: ReadonlyArray<Pick<TimedPlayableNote, 'event' | 'seconds'>>;
   autoSampleTriggers: ReadonlyArray<Pick<TimedSampleTrigger, 'event' | 'seconds'>>;
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
-  currentSeconds: number;
-}): number {
-  const wavResources = resolveBmsWAVResources(options.chart);
-  const latestEndSeconds = Math.max(
-    resolveLatestSampleEndSeconds(options.notes, options, wavResources),
-    resolveLatestSampleEndSeconds(options.autoSampleTriggers, options, wavResources),
+}
+
+/**
+ * The chart second the last sound of a play has rung out at, each note's sound started on time. `chartSecondsPerSampleSecond`
+ * is how far the chart goes while a second of a sample plays: 1 when the samples' rate follows the tempo, the tempo when
+ * they were stretched to it.
+ */
+export function resolveAudioEndSeconds(sounds: PlaySounds, chartSecondsPerSampleSecond = 1): number {
+  const wavResources = resolveBmsWAVResources(sounds.chart);
+  return Math.max(
+    resolveLatestSampleEndSeconds(sounds.notes, sounds, wavResources, chartSecondsPerSampleSecond),
+    resolveLatestSampleEndSeconds(sounds.autoSampleTriggers, sounds, wavResources, chartSecondsPerSampleSecond),
   );
+}
+
+export function resolveGameplayAudioTailCleanupDelayMs(options: PlaySounds & { currentSeconds: number }): number {
+  const latestEndSeconds = resolveAudioEndSeconds(options);
   if (!Number.isFinite(latestEndSeconds) || latestEndSeconds <= options.currentSeconds) return 0;
   const remainingMs = Math.ceil((latestEndSeconds - options.currentSeconds) * 1000) + AUDIO_TAIL_PAD_MS;
   return Math.max(0, Math.min(AUDIO_TAIL_MAX_MS, remainingMs));
@@ -57,27 +68,22 @@ export function resolveGameplayAudioTailCleanupDelayMs(options: {
 
 function resolveLatestSampleEndSeconds(
   timedEvents: ReadonlyArray<{ event: BeMusicEvent; seconds: number }>,
-  context: Pick<
-    Parameters<typeof resolveGameplayAudioTailCleanupDelayMs>[0],
-    'chart' | 'decodedSamples' | 'bmsonSlicePlayback'
-  >,
+  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback'>,
   wavResources: Readonly<Record<string, string>>,
+  chartSecondsPerSampleSecond: number,
 ): number {
   let latest = 0;
   for (const timed of timedEvents) {
     const duration = resolveSamplePlaybackDurationSeconds(timed.event, context, wavResources);
     if (duration === undefined) continue;
-    latest = Math.max(latest, timed.seconds + duration);
+    latest = Math.max(latest, timed.seconds + duration * chartSecondsPerSampleSecond);
   }
   return latest;
 }
 
 function resolveSamplePlaybackDurationSeconds(
   event: BeMusicEvent,
-  context: Pick<
-    Parameters<typeof resolveGameplayAudioTailCleanupDelayMs>[0],
-    'chart' | 'decodedSamples' | 'bmsonSlicePlayback'
-  >,
+  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback'>,
   wavResources: Readonly<Record<string, string>>,
 ): number | undefined {
   const sampleKey = normalizeObjectKey(

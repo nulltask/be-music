@@ -101,6 +101,17 @@ test('pauses on a stage click and offers play and back while paused', async () =
   expect(events).toEqual(['pause-request', 'pause-request', 'quit-request']);
 });
 
+test('shows the loaded share while the play loads, and only then', async () => {
+  const { hud, part } = await mount(frame({ stage: 'loading', progress: 0.424 }));
+  expect(part('buffering')!.getAttribute('aria-valuenow')).toBe('42');
+  expect(part('buffering')!.textContent!.trim()).toBe('Loading 42%');
+  for (const stage of ['intro', 'playing', 'paused', 'ending']) {
+    hud.frame = frame({ stage });
+    await hud.updateComplete;
+    expect(part('buffering')).toBeNull();
+  }
+});
+
 test('takes no stage clicks while the viewer plays', async () => {
   const { hud, part } = await mount();
   hud.stageTapPauses = false;

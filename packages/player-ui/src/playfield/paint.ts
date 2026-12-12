@@ -46,6 +46,8 @@ export type BeMusicPlayfieldPaintContext = Pick<
   | 'drawImage'
 >;
 
+/** The green the player's own overlay marks invisible notes with. */
+const INVISIBLE_NOTE_COLOR = '#33dd66';
 const NOTE_COLORS: Record<BeMusicLaneKind, string> = {
   white: '#e5efff',
   black: '#88b9ff',
@@ -254,6 +256,16 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+  // Under the notes to hit: hollow green bars, since nothing is judged there.
+  for (const note of data.invisibleNotes ?? []) {
+    const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
+    ctx.fillStyle = INVISIBLE_NOTE_COLOR;
+    ctx.globalAlpha = 0.35 * (note.alpha ?? 1);
+    ctx.fillRect(note.x, note.y - noteHeight, note.w, noteHeight);
+    ctx.globalAlpha = note.alpha ?? 1;
+    ctx.fillRect(note.x, note.y - noteHeight, note.w, 1);
+    ctx.fillRect(note.x, note.y - 1, note.w, 1);
   }
   for (const note of data.notes) {
     const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);

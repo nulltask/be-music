@@ -57,7 +57,7 @@ React and Vue are peer dependencies of their respective wrappers. The skin SDK h
 | `be-music-judgment-display`  | `data: BeMusicJudgmentDisplayData`, `rect: BeMusicRect`                                          |
 | `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                    |
 | `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                      |
-| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`, `volume`, `muted`, `fullscreen`                                |
+| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`, `volume`, `muted`, `fullscreen`, `autoPlay`, `playbackOptions` |
 | `be-music-preview-select`    | `charts: readonly LibraryChart[]`, `heading`, optional `images`                                  |
 | `be-music-preview-start`     | `mode: 'play' \| 'replay'`, `disabled`                                                           |
 | `be-music-chart-score`       | `layout: ChartScoreLayout`, `selection`, `previewing`, `column-beats`, `beat-height`, `disabled` |
@@ -78,7 +78,7 @@ Notes, long-note caps, and mines use `resolveNoteHeight` from `@be-music/player-
 
 ## Preview
 
-`be-music-playback-controls` is a video player's control bar: play / pause (`pause-request`), a seek bar that requests `seek-request` with `{ seconds }` while it is dragged and again when let go, the time, mute and volume (`volume-change` with `{ volume, muted }`) and full screen (`fullscreen-request`). `be-music-preview-hud` lays the chart's facts, score, combo, gauge and judgments under the BGA rect and the controls along the bottom of the stage, and forwards their requests. `be-music-preview-select` lists a track's charts, showing each chart's picture from `images` (a `#STAGEFILE`, or a `#BANNER` when the host supplies one), and requests one with `activate-request`; `be-music-preview-start` is the large play or replay button (`play-request`). `formatPlaybackTime`, `resolveSeekTarget` and `resolveGameplayPanels` are the pure helpers behind them. The embed page composes them ([browser player](../../docs/player-browser-integration.md#embedded-preview)).
+`be-music-playback-controls` is a video player's control bar: play / pause (`pause-request`), a seek bar that requests `seek-request` with `{ seconds }` while it is dragged and again when let go, the time, mute and volume (`volume-change` with `{ volume, muted }`) and full screen (`fullscreen-request`). With `autoPlay` or `options` in its `data`, a gear opens an options menu: AUTO (`auto-play-change`), and the key sounds, the BGM, the invisible notes and the hi-speed (`playback-option-change` with `{ key, value }`). `be-music-preview-hud` lays the chart's facts, score, combo, gauge and judgments under the BGA rect and the controls along the bottom of the stage, and forwards their requests. `be-music-preview-select` lists a track's charts, showing each chart's picture from `images` (a `#STAGEFILE`, or a `#BANNER` when the host supplies one), and requests one with `activate-request`; `be-music-preview-start` is the large play or replay button (`play-request`). `formatPlaybackTime`, `resolveSeekTarget` and `resolveGameplayPanels` are the pure helpers behind them. The embed page composes them ([browser player](../../docs/player-browser-integration.md#embedded-preview)).
 
 ## Chart score
 

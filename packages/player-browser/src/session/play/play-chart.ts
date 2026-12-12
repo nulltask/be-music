@@ -119,6 +119,7 @@ export interface PlayChartContext {
       | 'normalHiSpeedLevel'
       | 'preResolved'
       | 'hiSpeedLocked'
+      | 'hiSpeedMax'
       | 'hiddenSudden1P'
       | 'hiddenSudden2P'
       | 'lift1P'
@@ -792,6 +793,7 @@ function createChartPlayState(
       ...(mainBPM !== undefined ? { mainBPM } : {}),
     }),
     locked: ctx.options.hiSpeedLocked === true,
+    max: ctx.options.hiSpeedMax,
   });
   const course = ctx.options.course;
   const started = createPlayState({

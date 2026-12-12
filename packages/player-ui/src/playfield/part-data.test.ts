@@ -35,6 +35,8 @@ test('treats only frames without notes or bombs as the same', () => {
   expect(blankNotes(line)).toBe(false);
   expect(sameNotes(line, { ...line })).toBe(false);
   expect(sameNotes(empty, undefined)).toBe(false);
+  expect(blankNotes({ ...empty, invisibleNotes: [] })).toBe(true);
+  expect(blankNotes({ ...empty, invisibleNotes: [{ kind: 'white', x: 0, y: 10, w: 20 }] })).toBe(false);
   expect(sameBombs({ bombs: [] }, { bombs: [] })).toBe(true);
   const bomb = { channel: '11', kind: 'white' as const, x: 0, y: 0, w: 20, elapsedMs: 10, seed: 1 };
   expect(sameBombs({ bombs: [bomb] }, { bombs: [bomb] })).toBe(false);
