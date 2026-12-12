@@ -36,9 +36,9 @@ describe('social sign-in', () => {
     expect(ignored.searchParams.has(SOCIAL_SIGN_IN_PARAM)).toBe(false);
   });
 
-  test('starts the provider from the login page unless sign-in already failed or the page has no button for it', () => {
+  test('starts the provider from the sign-in page unless sign-in already failed or the page has no button for it', () => {
     const ready = {
-      pathname: '/login',
+      pathname: '/sign-in',
       search: `?client_id=play&${SOCIAL_SIGN_IN_PARAM}=discord`,
       providerConfigured: true,
     };

@@ -134,7 +134,7 @@ function buildAuth(env: Env) {
       passkey({ rpID: env.PASSKEY_RP_ID, rpName: 'Be-Music', origin: env.AUTH_ORIGIN }),
       jwt({ jwt: { issuer: `${env.AUTH_ORIGIN}/api/auth` }, jwks: { keyPairConfig: { alg: 'RS256' } } }),
       oauthProvider({
-        loginPage: '/login',
+        loginPage: '/sign-in',
         consentPage: '/consent',
         scopes: ['openid', 'profile', 'be-music:api'],
         grantTypes: ['authorization_code'],

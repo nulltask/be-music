@@ -1,4 +1,4 @@
-/** Authorization parameter the Accounts login page reads to start Google or Discord. */
+/** Authorization parameter the Accounts sign-in page reads to start Google or Discord. */
 export const SOCIAL_SIGN_IN_PARAM = 'sign_in_method';
 
 /**
@@ -7,7 +7,7 @@ export const SOCIAL_SIGN_IN_PARAM = 'sign_in_method';
  */
 export const CHOOSE_ACCOUNT_PARAM = 'choose_account';
 
-/** A provider Accounts can start from the login page. Passkeys stay a click on that page. */
+/** A provider Accounts can start from the sign-in page. Passkeys stay a click on that page. */
 export type SocialSignInMethod = 'google' | 'discord';
 
 /** Google or Discord, when `value` names one. Anything else is ignored. */
@@ -34,7 +34,7 @@ export function applySocialSignInMethod(target: URL, method: string | null | und
 }
 
 /**
- * The provider the Accounts login page should start immediately. An error or a missing button stays on the page; an
+ * The provider the Accounts sign-in page should start immediately. An error or a missing button stays on the page; an
  * account that only needs Continue has no button that signs in with a provider.
  */
 export function socialSignInToStart(input: {
@@ -42,7 +42,7 @@ export function socialSignInToStart(input: {
   search: string;
   providerConfigured: boolean;
 }): SocialSignInMethod | undefined {
-  if (input.pathname !== '/login' || !input.providerConfigured) return undefined;
+  if (input.pathname !== '/sign-in' || !input.providerConfigured) return undefined;
   const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
   if (params.has('error')) return undefined;
   return socialSignInMethod(params.get(SOCIAL_SIGN_IN_PARAM));

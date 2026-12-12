@@ -266,7 +266,7 @@ describe('Accounts OIDC across unrelated domains', () => {
   });
   test('disables clients removed from deployment configuration', async () => {
     const next = { ...env, OIDC_CLIENTS: JSON.stringify({ play: app.PUBLIC_ORIGIN }) };
-    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/login`), next)).status).toBe(200);
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), next)).status).toBe(200);
     const row = await env.DB.prepare('SELECT disabled FROM oauthClient WHERE clientId = ?')
       .bind('donate')
       .first<{ disabled: number }>();
@@ -321,7 +321,7 @@ describe('Accounts OIDC across unrelated domains', () => {
   });
   test('moves the API resource to a changed audience', async () => {
     const next = { ...env, API_AUDIENCE: 'https://api.renamed.org' };
-    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/login`), next)).status).toBe(200);
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), next)).status).toBe(200);
     const resource = await env.DB.prepare('SELECT identifier FROM oauthResource WHERE id = ?')
       .bind('be-music-api')
       .first<{ identifier: string }>();

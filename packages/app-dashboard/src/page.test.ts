@@ -79,7 +79,7 @@ describe('renderDashboard', () => {
     expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
     expect(html).not.toContain('>beta</span>');
     expect(html.slice(html.lastIndexOf('<footer'))).not.toContain('>Beta</span>');
-    expect(html).toContain('class="btn no-underline" data-size="sm" href="/login"');
+    expect(html).toContain('class="btn no-underline" data-size="sm" href="/sign-in"');
   });
 
   test('hides Donate unless explicitly enabled', () => {
