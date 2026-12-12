@@ -41,7 +41,7 @@ export const en = {
     meaning:
       'The Be-Music engine scores each replay under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. The ruleset determines how the score is calculated, regardless of which app you used.',
     playedWith: (name: string) => `played with ${name}`,
-    playedWithTitle: 'The scoring rules the player played under',
+    playedWithTitle: 'The ruleset used during play',
   },
   account: {
     signIn: 'Sign in',
@@ -80,7 +80,7 @@ export const en = {
     lead: (rules: string) => `The latest plays, scored under ${rules}.`,
     rowsLabel: 'a play row',
     rowsHelp:
-      'Each row: the lamp’s colour bar, the chart with its mode and level, the player, what the play changed on their best, where it ranks, the rules it was played with, and its EX-Score with DJ LEVEL and rate.',
+      'Each row shows the clear lamp, chart mode and level, player, improvements over previous bests, rank, ruleset used, EX-Score, DJ LEVEL and score rate.',
     empty: 'No plays yet.',
     emptyNamed: 'Turn on “Guests” to include plays by guest accounts.',
     runs: 'Latest course runs',
@@ -96,7 +96,7 @@ export const en = {
     anonymousPlaysHelp: 'Include plays by guest accounts',
     file: 'File',
     fileHelp:
-      'One chart can come in several files (re-saves, re-encodes). Pick one to rank only its plays; the number is its plays.',
+      'A chart can have multiple files. Select a file to rank only its plays. The number beside each file is its play count.',
     chartFile: 'Chart file',
     allFiles: 'All files',
   },
@@ -148,11 +148,11 @@ export const en = {
     stats: { players: 'Players', runs: 'Runs', firstRun: 'First run', lastRun: 'Last run' },
     ranking: 'Ranking',
     rankingHelp:
-      'Players by their best course EX-Score; each row opens the run that set it. The lamp and BP are their best lamp and fewest BP, which can come from other runs.',
+      'Players are ranked by their best course EX-Score. Select a row to see that run. The best lamp and lowest BP can come from other runs.',
     clearLamps: 'Clear lamps',
     clearLampsLead: (rules: string) => `Best course lamps of the players above, under ${rules}.`,
     stageList: 'Stages',
-    stageListLead: 'The charts of the course, in the order they are played; each opens its own ranking.',
+    stageListLead: 'Select a chart to see its ranking. Charts appear in stage order.',
     stageLabel: (stage: number) => `Stage ${stage}`,
     unknownChart: 'a chart not played here on its own',
     details: 'Course',
@@ -174,9 +174,9 @@ export const en = {
     noTrophy: 'none',
     stages: 'Stages',
     stagesLead: (rules: string) =>
-      `Each stage under ${rules}. The gauge is what the stage left for the next one; BP counts the notes a failed stage never judged.`,
+      `Each stage under ${rules}. The gauge shows how much carried over to the next stage. BP includes notes left unjudged after a failure.`,
     notReached: 'not reached',
-    noBreakdown: 'This run predates per-stage results.',
+    noBreakdown: 'You played this course before the Scoreboard started recording individual stage results.',
     details: 'Run',
     course: 'Course',
     replay: 'Replay',
@@ -189,7 +189,7 @@ export const en = {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
       tempo:
-        'A stage was played at another tempo, which is practice. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
+        'Changing the tempo of a stage makes this a practice run. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
       unreleased:
         'This custom or random course is unpublished. The Scoreboard saves the run but excludes it from course rankings, personal bests and all lists.',
       assist:
@@ -233,10 +233,10 @@ export const en = {
     onlyYou: 'Only you see this play in the rankings and lists.',
     reasonHidden: 'You hid it; open it to show it again.',
     reasonNotListed: 'Its chart is not listed yet: it is listed once two players who are not guests have played it.',
-    reasonAnonymous: 'It was played as a guest: the rankings and Latest show it only with “Guests” on.',
-    passkeyHint: 'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
+    reasonAnonymous: 'You played as a guest. This play appears in rankings and Latest only when “Guests” is on.',
+    passkeyHint: 'Add a passkey or link Google or Discord to make your previous guest plays public.',
     title: 'This play is not public',
-    lead: 'The rankings and the Latest list leave it out:',
+    lead: 'What affects this play’s visibility',
   },
   lnModes: {
     1: 'LN — the start is judged; hold to the end',
@@ -244,7 +244,7 @@ export const en = {
     3: 'HCN — the release is judged, and holding gains or drains the gauge',
   },
   cards: {
-    lampsHelp: 'The best lamp each play reached, lowest first; each ruleset tops out at its own lamp.',
+    lampsHelp: 'Clear lamps appear from lowest to highest. The highest possible lamp depends on the ruleset.',
     djHelp: 'The EX-Score rate in ninths: AAA from 88.89%, AA from 77.78%, down to F.',
     elsewhere: 'Elsewhere',
     elsewhereLead: 'This chart on other Internet Rankings and on BMS Search.',
@@ -320,10 +320,10 @@ export const en = {
     description: (title: string, charts: number) =>
       `${title} — ${plural(charts, 'chart', 'charts')} on the Be-Music Scoreboard.`,
     charts: (count: number) => plural(count, 'chart', 'charts'),
-    grouping: 'Charts are grouped as BMS Search files them, by hand; a chart it has not filed yet stays on its own.',
+    grouping: 'Charts follow the groups curated by BMS Search. Ungrouped charts appear individually.',
     listLabel: 'Charts',
     empty: 'No charts yet',
-    emptyLead: 'No chart of this work has been played here.',
+    emptyLead: 'Nobody has played a chart for this track yet.',
     original: 'original',
     originalMeaning: 'Came in the work’s own package.',
     addOn: 'add-on',
@@ -344,7 +344,7 @@ export const en = {
     gauge: 'Gauge',
     details: 'Play',
     played: 'Played',
-    gaugeHelp: 'The gauge the player chose, as each ruleset names it.',
+    gaugeHelp: 'The selected gauge, named according to the displayed ruleset.',
     assists: 'Assists',
     none: 'none',
     verification: 'Verification',
@@ -371,7 +371,7 @@ export const en = {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
       tempo:
-        'It was played at another tempo, which is practice. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
+        'Changing the tempo makes this a practice play. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'course-stage':
         'This stage counts toward the course result only. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'no-save':
@@ -396,9 +396,10 @@ export const en = {
     signedInAs: (handle: string) => `Signed in as @${handle}`,
     anonymousSuffix: ' (guest)',
     profile: 'Profile',
-    profileLead: 'Your handle names your page; your display name is what the rankings show.',
+    profileLead: 'Your handle appears in your player page URL. Rankings show your display name.',
     handle: 'Handle',
-    handleHint: '3 to 15 letters, digits or _. Your old handle stays yours, and links to it keep working.',
+    handleHint:
+      'Use 3–15 letters, digits or underscores. Your previous handle stays reserved for you, and old links still work.',
     name: 'Display name',
     nameHint: 'Up to 32 characters, in any script.',
     save: 'Save',
