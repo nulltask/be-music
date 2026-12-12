@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { isOn } from './http/query.ts';
-import { byRulesetOrder, isRuleset, RULESET_IDS } from './rulesets.ts';
+import { byRulesetOrder, isRuleset, PLAYED_RULESET_IDS, rankedResults, RULESET_IDS } from './rulesets.ts';
 
 describe('rulesets', () => {
   test('isRuleset accepts exactly the ranked rulesets', () => {
@@ -10,10 +10,20 @@ describe('rulesets', () => {
   });
 
   test('byRulesetOrder sorts into display order', () => {
-    const sorted = [{ ruleset: 'plugout' }, { ruleset: '____' }, { ruleset: 'lr2' }, { ruleset: 'beatoraja' }].sort(
-      byRulesetOrder,
-    );
-    expect(sorted.map((entry) => entry.ruleset)).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    const sorted = [{ ruleset: '____' }, { ruleset: 'lr2' }, { ruleset: 'beatoraja' }].sort(byRulesetOrder);
+    expect(sorted.map((entry) => entry.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+  });
+
+  test('every ranked ruleset can be played under, and plugout is played but not ranked', () => {
+    expect(PLAYED_RULESET_IDS).toEqual(expect.arrayContaining([...RULESET_IDS]));
+    expect(PLAYED_RULESET_IDS).toContain('plugout');
+    expect(isRuleset('plugout')).toBe(false);
+  });
+
+  test('rankedResults leaves out stored results of other rulesets and keeps the stored list as it is', () => {
+    const stored = [{ ruleset: 'plugout' }, { ruleset: '____' }, { ruleset: 'lr2' }];
+    expect(rankedResults(stored)).toEqual([{ ruleset: 'lr2' }, { ruleset: '____' }]);
+    expect(stored).toHaveLength(3);
   });
 });
 

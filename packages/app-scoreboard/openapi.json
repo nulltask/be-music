@@ -711,8 +711,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -794,8 +793,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -859,8 +857,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -942,8 +939,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -1238,7 +1234,7 @@
                         "plugout"
                       ],
                       "type": "string",
-                      "description": "Ruleset the figures are simulated under."
+                      "description": "Ruleset the player played under."
                     },
                     "gauge": {
                       "type": "string"
@@ -1273,8 +1269,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -1989,8 +1984,7 @@
               "enum": [
                 "lr2",
                 "beatoraja",
-                "____",
-                "plugout"
+                "____"
               ],
               "type": "string"
             },
@@ -2216,8 +2210,7 @@
               "enum": [
                 "lr2",
                 "beatoraja",
-                "____",
-                "plugout"
+                "____"
               ],
               "type": "string"
             },
@@ -2344,8 +2337,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -2454,8 +2446,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -2519,8 +2510,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -2629,8 +2619,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -2945,7 +2934,7 @@
                               "plugout"
                             ],
                             "type": "string",
-                            "description": "Ruleset the figures are simulated under."
+                            "description": "Ruleset the player played under."
                           },
                           "assisted": {
                             "type": "boolean"
@@ -3060,8 +3049,7 @@
               "enum": [
                 "lr2",
                 "beatoraja",
-                "____",
-                "plugout"
+                "____"
               ],
               "type": "string"
             },
@@ -3157,7 +3145,7 @@
                         "plugout"
                       ],
                       "type": "string",
-                      "description": "Ruleset the figures are simulated under."
+                      "description": "Ruleset the player played under."
                     },
                     "gauge": {
                       "type": "string"
@@ -3195,8 +3183,7 @@
                             "enum": [
                               "lr2",
                               "beatoraja",
-                              "____",
-                              "plugout"
+                              "____"
                             ],
                             "type": "string",
                             "description": "Ruleset the figures are simulated under."
@@ -4168,8 +4155,7 @@
               "enum": [
                 "lr2",
                 "beatoraja",
-                "____",
-                "plugout"
+                "____"
               ],
               "type": "string"
             },
@@ -4419,8 +4405,7 @@
               "enum": [
                 "lr2",
                 "beatoraja",
-                "____",
-                "plugout"
+                "____"
               ],
               "type": "string"
             },

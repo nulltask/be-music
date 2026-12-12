@@ -7,7 +7,15 @@ import { readStoredJSON } from '../scores/stored-json.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { chartHref, LocalTime, playerAppHref, playerHref, Tag, watchReplayHref } from './components/basics.ts';
+import {
+  CalculatedScoreNote,
+  chartHref,
+  LocalTime,
+  playerAppHref,
+  playerHref,
+  Tag,
+  watchReplayHref,
+} from './components/basics.ts';
 import { loadChartsetOf } from './data.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { toPlayInfo } from '../play-info.ts';
@@ -112,7 +120,8 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
   const { player } = detail;
   const filed = await loadChartsetOf(db, detail.chart.chartsetId);
   const title = chartTitle(detail.chart.title, detail.chart.chartFingerprint);
-  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset);
+  // A play under a ruleset the Scoreboard does not rank is described and shared by its first ranked result.
+  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset) ?? detail.results[0];
   const description =
     played !== undefined
       ? `${player.displayName} · ${title} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
@@ -185,7 +194,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 >
               </p>`
             : null
-        }${
+        }${CalculatedScoreNote(messages)}${
           detail.score.unranked !== null
             ? html`<div class="alert" role="note">
                 <h2>${t.score.unrankedTitle}</h2>

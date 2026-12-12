@@ -2,7 +2,7 @@ import { avatarTemplate } from '@be-music/service-web-theme/server';
 import type { PageContent } from '../template.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
 /** Shared building blocks of the Scoreboard pages: links, tags, lamps, filter chips, table frames. */
-import type { HelpId } from '../help-topics.ts';
+import { helpHref, type HelpId } from '../help-topics.ts';
 import { HelpTip } from './help-tip.ts';
 import { formatTimestamp, lampStyle } from '../format.ts';
 import { type Messages } from '../i18n/index.ts';
@@ -38,6 +38,16 @@ export const NUM = 'text-end tabular-nums';
 /** What the column abbreviations stand for, shown on hover. */
 export const BP_MEANING = 'BP = B+P: BADs plus POORs (empty POORs count as POORs). Lower is better.';
 export const DJ_MEANING = 'DJ Rank: the score rate in ninths, from F up to AAA (8/9 of the maximum EX-Score).';
+
+/** Says that the Scoreboard calculated a play's score itself, with the help on what it checks. */
+export function CalculatedScoreNote(messages: Messages) {
+  const t = messages.score;
+  return html`<p class="text-muted-foreground text-sm">
+    ${t.calculatedFrom}${' '}<a class="underline underline-offset-4" href=${helpHref('verification')}
+      >${t.whatWeCheck}</a
+    >
+  </p>`;
+}
 
 /** A small outlined label next to a name or a title. */
 export function Tag(props: { children: PageContent }) {
