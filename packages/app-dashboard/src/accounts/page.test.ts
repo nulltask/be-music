@@ -58,6 +58,15 @@ describe('Accounts page', () => {
     expect(japanese).toContain('lang="ja"');
     expect(japanese).not.toContain('Public Beta');
   });
+  test('keeps the Dashboard title in the header of the account page', () => {
+    for (const locale of ['en', 'ja'] as const) {
+      for (const signedIn of [true, false]) {
+        const header = renderAccountPage({ ...input, locale, signedIn, login: false }).split('<main')[0];
+        expect(header).toContain('>Be-Music Dashboard</a>');
+        expect(header).not.toContain('>Be-Music Accounts</a>');
+      }
+    }
+  });
   test('links the configured services on workers.dev, which shares no parent domain', () => {
     const footer = renderAccountPage({
       ...input,
