@@ -260,6 +260,8 @@ export function renderAccountPage(input: {
     account,
     accountHref: input.signedIn ? '/account' : '/login',
     requestPath: input.login ? '/login' : '/account',
+    // The account page belongs to the Dashboard, so its header keeps the Dashboard's title.
+    headerTitle: input.login ? undefined : 'Be-Music Dashboard',
     main: html`<main class="mx-auto w-full max-w-lg px-4 pt-12 pb-12" id="main">
       <section class="card" data-size="sm" aria-labelledby="accounts-title">
         <header>
@@ -305,6 +307,8 @@ function accountsDocument(
     account: Parameters<typeof serviceHeaderTemplate>[0]['account'];
     accountHref: string;
     requestPath: string;
+    /** The service name in the header; `Be-Music Accounts` when omitted. */
+    headerTitle?: string;
     main: ReturnType<typeof html>;
   },
 ): string {
@@ -343,7 +347,7 @@ function accountsDocument(
           ${serviceSkipLinkTemplate(locale)}
           ${serviceHeaderTemplate({
             locale,
-            title: 'Be-Music Accounts',
+            title: page.headerTitle ?? 'Be-Music Accounts',
             homeHref: home,
             playHref: input.apps?.play === undefined ? undefined : new URL('/api/auth/sign-in', input.apps.play).href,
             accountHref: page.accountHref,
