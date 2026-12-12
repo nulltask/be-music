@@ -64,7 +64,7 @@ describe('Google sign-in', () => {
   test('hides Google when the Worker has no credentials', async () => {
     const withoutGoogle = { ...env, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined };
     const response = await worker.fetch(
-      new Request(`${env.AUTH_ORIGIN}/login`, { headers: { origin: env.AUTH_ORIGIN } }),
+      new Request(`${env.AUTH_ORIGIN}/sign-in`, { headers: { origin: env.AUTH_ORIGIN } }),
       withoutGoogle,
     );
     expect(response.status).toBe(200);

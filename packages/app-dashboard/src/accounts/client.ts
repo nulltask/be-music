@@ -11,7 +11,7 @@ const auth = createAuthClient({
   disableDefaultFetchPlugins: true,
   plugins: [anonymousClient(), passkeyClient(), oauthProviderClient()],
 });
-const query = location.pathname === '/login' ? location.search.slice(1) : '';
+const query = location.pathname === '/sign-in' ? location.search.slice(1) : '';
 defineServiceUI();
 const status = document.querySelector<BeMusicStatusElement>('#status')!;
 const messages = clientMessages(document.documentElement.lang);
@@ -147,7 +147,7 @@ document.addEventListener('click', (event) => {
         return done(await auth.passkey.addPasskey({ name: 'Be-Music' }));
       case 'sign-out':
         await auth.signOut();
-        location.assign('/login');
+        location.assign('/sign-in');
     }
   })()
     .catch(() => {
@@ -160,7 +160,7 @@ document.addEventListener('click', (event) => {
 
 document.documentElement.dataset.authReady = 'true';
 
-/** Starts Google or Discord when this login was opened from that button on another service. */
+/** Starts Google or Discord when this sign-in page was opened from that button on another service. */
 function startRequestedProvider(): void {
   const requested = new URLSearchParams(location.search).get('sign_in_method');
   const button = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-auth-action]')).find(

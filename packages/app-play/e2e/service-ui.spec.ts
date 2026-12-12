@@ -216,7 +216,7 @@ test('Play uses the shared auth panel, and leaves the handle and name of a new a
 for (const method of ['google', 'discord'] as const) {
   test(`Accounts auto-starts the shared ${method} action once when requested by another site`, async ({ page }) => {
     const requests: string[] = [];
-    await page.route('**/login?*', (route) =>
+    await page.route('**/sign-in?*', (route) =>
       route.fulfill({
         contentType: 'text/html',
         body: renderAccountPage({
@@ -238,7 +238,7 @@ for (const method of ['google', 'discord'] as const) {
       requests.push(route.request().postDataJSON().provider as string);
       return route.fulfill({ status: 400, json: { code: 'TEST_ERROR', message: '<img src=x> provider error' } });
     });
-    await page.goto('/login?sign_in_method=' + method);
+    await page.goto('/sign-in?sign_in_method=' + method);
     await expect(page.locator('#status')).toContainText('<img src=x> provider error');
     await expect(page.locator('#status img')).toHaveCount(0);
     expect(requests).toEqual([method]);
@@ -255,7 +255,7 @@ test('Accounts leaves an unavailable or malformed requested provider inactive', 
   let requests = 0;
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.route('**/login?*', (route) =>
+  await page.route('**/sign-in?*', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: renderAccountPage({
@@ -278,7 +278,7 @@ test('Accounts leaves an unavailable or malformed requested provider inactive', 
     return route.fulfill({ status: 400, json: {} });
   });
   for (const method of ['google', 'google"][data-auth-action="guest']) {
-    await page.goto('/login?sign_in_method=' + encodeURIComponent(method));
+    await page.goto('/sign-in?sign_in_method=' + encodeURIComponent(method));
     await expect(page.locator('html')).toHaveAttribute('data-auth-ready', 'true');
     await page.waitForLoadState('networkidle');
     expect(requests).toBe(0);
