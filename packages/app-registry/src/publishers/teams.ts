@@ -49,8 +49,12 @@ export const teamSlugSchema = v.pipe(
   v.check((value) => !RESERVED_TEAM_SLUGS.has(value), 'This slug is reserved.'),
 );
 
+/** The slug as searches match it: none when the ID stands in for it, whose hex digits would match unrelated queries. */
+export const searchableSlug = (id: string, slug: string): string => (slug === id ? '' : slug);
+
 export const teamCreateSchema = v.strictObject({
-  slug: teamSlugSchema,
+  /** Optional: the new Team's ID stands in for it. */
+  slug: v.optional(teamSlugSchema),
   displayName: displayNameSchema,
 });
 export const teamPatchSchema = v.strictObject({
@@ -143,12 +147,13 @@ export async function createTeam(
   const db = c.get('db');
   const now = c.get('deps').now();
   const id = newId(c);
+  const slug = input.slug ?? id;
   try {
     await db.batch([
       db.insert(publishers).values({
         id,
         kind: 'team',
-        slug: input.slug,
+        slug,
         displayName: input.displayName,
         createdAt: now,
         updatedAt: now,
@@ -161,7 +166,7 @@ export async function createTeam(
     if (isUniqueViolation(error)) throw slugTaken();
     throw error;
   }
-  return teamView({ id, slug: input.slug, displayName: input.displayName, createdAt: now });
+  return teamView({ id, slug, displayName: input.displayName, createdAt: now });
 }
 
 const slugTaken = () => new Problem(409, 'slug-taken', 'Another Team already uses this slug.');
