@@ -21,10 +21,12 @@ import {
   resolvePreviewBGARect as resolvePreviewBGARectOnStage,
   resolvePreviewPortrait,
   resolvePlayfieldParts,
+  type BeMusicPlaybackOptionChange,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
 import { ControlsIdleController } from './controls-idle.ts';
+import type { EmbedPlaybackOptions } from './playback-options.ts';
 import { embedModeOfAutoPlay, embedStageTapPauses } from './track-url.ts';
 
 /** Between HUD redraws (12 a second); a stage, view or seekability change redraws at once. */
@@ -94,6 +96,9 @@ export interface PreviewSkinOptions {
    * shows who has the lanes, and a click on the stage pauses only while AUTO has them (`embedStageTapPauses`).
    */
   readonly onAutoPlayChange?: (autoPlay: boolean) => void;
+  /** The sounds and invisible notes the options menu shows; the hi-speed it shows is the play's own. */
+  readonly playbackOptions?: () => EmbedPlaybackOptions;
+  readonly onPlaybackOptionChange?: (change: BeMusicPlaybackOptionChange) => void;
 }
 
 /** The embed's Be-Music Skin: a DOM playfield and preview HUD, no Canvas of its own. */
@@ -116,6 +121,7 @@ export function createPreviewSkin(chrome: PreviewChrome, options: PreviewSkinOpt
       drawsOnDOM: true,
       drawsBGA: true,
       drawsMines: true,
+      drawsInvisibleNotes: true,
       drawsLaneCover: true,
       drawsMeasureLines: true,
     },
@@ -182,6 +188,8 @@ function mountPreviewGameplay(
     'fullscreen-request': () => chrome.toggleFullscreen(),
     'auto-play-change': (event) =>
       options.onAutoPlayChange?.((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay),
+    'playback-option-change': (event) =>
+      options.onPlaybackOptionChange?.((event as BeMusicUIEvent<'playback-option-change'>).detail),
   };
   for (const [name, listener] of Object.entries(listeners)) hud.addEventListener(name, listener);
   container.append(playfield, hud);
@@ -205,6 +213,10 @@ function mountPreviewGameplay(
       if (options.onAutoPlayChange !== undefined) {
         hud.autoPlay = frame.autoPlay;
         hud.stageTapPauses = embedStageTapPauses(embedModeOfAutoPlay(frame.autoPlay));
+      }
+      if (options.playbackOptions !== undefined) {
+        const { player, locked } = frame.state.view.hiSpeed;
+        hud.playbackOptions = { ...options.playbackOptions(), hiSpeed: player, hiSpeedLocked: locked };
       }
       hud.frame = frame;
     },

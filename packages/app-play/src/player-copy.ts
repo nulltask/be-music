@@ -498,6 +498,7 @@ const en = {
     noChart: 'The track holds no playable chart.',
     noStage: 'The course holds no playable stage.',
     loadingTrack: 'Loading track',
+    preparing: 'Preparing to play…',
     downloading: (size: string) => `Downloading track… ${size}`,
     reading: (current: number, total: number) =>
       total > 0 ? `Reading charts… ${current} / ${total}` : 'Reading charts…',
@@ -988,6 +989,7 @@ const ja: typeof en = {
     noChart: 'この楽曲にプレイできる譜面がありません。',
     noStage: 'このコースにプレイできるステージがありません。',
     loadingTrack: '楽曲を読み込み中',
+    preparing: '再生の準備をしています…',
     downloading: (size) => `楽曲をダウンロードしています… ${size}`,
     reading: (current, total) => (total > 0 ? `譜面を読んでいます… ${current} / ${total}` : '譜面を読んでいます…'),
     readingReleases: (done, total) => `リリースを読んでいます… ${done} / ${total}`,
