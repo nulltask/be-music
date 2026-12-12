@@ -237,6 +237,19 @@ const en = {
       `Load these charts of ${name} to replay the course, then drop its course replay again.`,
     courseFailed: (message: string) => `Course replay failed: ${message}`,
     untitledChart: 'untitled chart',
+    link: {
+      heading: 'Watch a replay',
+      loading: 'Loading the replay and its chart…',
+      missing:
+        'This chart is not in your library or on the Registry. Close this and load the folder or ZIP that holds it; the replay is offered again once the chart is in.',
+      watch: 'Watch',
+      close: 'Close',
+      failures: {
+        'not-found': 'This replay does not exist, or its player keeps it private.',
+        unavailable: 'The Scoreboard could not be reached. Try again later.',
+        unreadable: 'This version of the player cannot read the replay.',
+      },
+    },
     slotsTitle: 'Replay slots',
     slotsAndHistory: 'Replay slots and history',
     historyTitle: 'Replay history',
@@ -719,6 +732,19 @@ const ja: typeof en = {
     loadStages: (name) => `${name} のこれらの譜面を読み込んでから、コースリプレイをもう一度ドロップしてください。`,
     courseFailed: (message) => `コースリプレイに失敗しました: ${message}`,
     untitledChart: '無題の譜面',
+    link: {
+      heading: 'リプレイを見る',
+      loading: 'リプレイと譜面を読み込んでいます…',
+      missing:
+        'この譜面はライブラリーにも Registry にもありません。閉じてから、譜面の入ったフォルダーか ZIP を読み込んでください。譜面が見つかると、もう一度リプレイを案内します。',
+      watch: '見る',
+      close: '閉じる',
+      failures: {
+        'not-found': 'このリプレイは存在しないか、プレイヤーが非公開にしています。',
+        unavailable: 'Scoreboard に接続できませんでした。あとでもう一度試してください。',
+        unreadable: 'このバージョンのプレイヤーではリプレイを読めません。',
+      },
+    },
     slotsTitle: 'リプレイスロット',
     slotsAndHistory: 'リプレイスロットと履歴',
     historyTitle: 'リプレイ履歴',

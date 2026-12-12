@@ -41,6 +41,30 @@ Manual seeking requires `PlaySceneOptions.allowSeek: 'practice'`. The first seek
 
 A [PRACTICE](./play-options.md#practice) play records no replay either: the engine builds no log while `PlayerOptions.practice` is set, so it is never saved, auto-saved or sent. Its range still reaches the engine as chart times, `practice.startMs` and `practice.endMs` in milliseconds: the bars picked on the chart's score, from the first bar's line to the line closing the last (`chartScoreRangeTimes` in `@be-music/player-ui`), or the whole chart with no bars picked. Replays recorded before are unchanged: none of them holds a PRACTICE range.
 
+## Replay links
+
+`https://play.be-music.app/?replay=<score ID>` offers the replay of a Scoreboard play. The **Watch the replay** button of a score page opens this link (`services/replay-link.ts`, `replay-link-dialog.ts`).
+
+```mermaid
+flowchart TD
+  opened["?replay=score ID"] --> fetch[Read the replay]
+  fetch -->|failed| reason[Say why]
+  fetch --> library{Chart in the library?}
+  library -->|yes| ready[Watch button]
+  library -->|no| registry{On the Registry?}
+  registry -->|yes| load[Load the release] --> ready
+  registry -->|no| missing[Name the chart and wait]
+  missing -->|chart loaded| ready
+  ready -->|press| play[Replay playback]
+```
+
+- **Source.** The parameter is a score ID, never a URL. The player reads the replay from the Scoreboard API on its own origin (`GET /api/v0/scores/{id}/replay`), with the player's session, so players can also watch their own hidden plays. No sign-in is needed for a public replay.
+- **Chart.** The link accepts a chart only by its file's SHA-256 or, for another file of the same title, its chart fingerprint. Unlike a dropped replay it never falls back to the recorded path or the title, so it cannot play a different chart. When the library lacks the chart, the player asks the Registry (`GET /v0/charts/resolve`) and loads the newest release that delivers it, for that visit.
+- **Missing chart.** The dialog names the chart. The link stays in the address, and the dialog comes back with its button once the library holds the chart.
+- **Start.** The replay starts from the **Watch** button, because browsers do not let a page play sound before the viewer acts on it. Starting or turning down the replay removes the parameter from the address. Playback keeps no record and sends nothing, as for a dropped replay.
+
+Course runs have no link yet; download their replay and drop it on the player.
+
 ## Replay slots
 
 Be-Music saves completed manual plays and course runs in local replay history. A chart or course has four slots that can each select one replay from that history. Several slots can select the same replay.
