@@ -107,19 +107,20 @@ export function previewContentAccessApplication(contentHost: string, policyId: s
 export const PREVIEW_REGISTRY_ACCESS_APP_NAME = 'Be-Music preview: Registry for the player';
 
 /**
- * The paths of the preview Registry the player reads from its own origin: the public API (`/v0/`) and the files of a
- * draft's preview link (`/preview/`). A cross-origin `fetch` carries no Access session, so Access would answer it with
- * its sign-in page.
+ * The paths of the preview Registry read without an Access session. The player reads the public API (`/v0/`) and the
+ * files of a draft's preview link (`/preview/`) from its own origin, and a cross-origin `fetch` carries no session.
+ * Bemuse reads the Bemuse catalogs (`/bemuse/`) the same way, and beatoraja the difficulty tables (`/tables/`)
+ * outside a browser.
  */
-export function previewRegistryAccessPaths(registryHost: string): [string, string] {
-  return [`${registryHost}/v0/*`, `${registryHost}/preview/*`];
+export function previewRegistryAccessPaths(registryHost: string): [string, string, string, string] {
+  return [`${registryHost}/v0/*`, `${registryHost}/preview/*`, `${registryHost}/bemuse/*`, `${registryHost}/tables/*`];
 }
 
 /**
  * The Access application that opens those paths to anyone, with the bypass policy of the user content host. The
- * Registry's pages stay behind the preview application, and so does signing in to Accounts, so only the allowed people
- * hold a session or an access token. The API authorizes each request as it does in production, and a preview link is a
- * signed token that expires.
+ * Registry's other pages stay behind the preview application, and so does signing in to Accounts, so only the allowed
+ * people hold a session or an access token. The API and the author pages of a table (`/tables/{id}/edit` and its forms)
+ * authorize each request as they do in production, and a preview link is a signed token that expires.
  */
 export function previewRegistryAccessApplication(registryHost: string, policyId: string) {
   const paths = previewRegistryAccessPaths(registryHost);

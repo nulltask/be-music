@@ -68,17 +68,18 @@ secrets and accounts.
 flowchart LR
   M[main] --> PR[production<br/>*.be-music.app]
   V[devel] --> PV[preview<br/>*.preview.be-music.app]
-  B[other branches] --> BV[preview versions<br/>*.be-music.workers.dev]
 ```
 
-- **Branch preview URLs** are not registered OIDC clients. Authentication is supported at the fixed production and preview origins; register another exact client/callback explicitly to add a deployment.
+- **Other branches** are not deployed and have no preview URL. Authentication is supported at the fixed production and preview origins; register another exact client/callback explicitly to add a deployment.
 - **Third-party services** have separate preview credentials: their own Discord and Google OAuth applications, and
   Stripe test-mode keys for `donate-preview`. Discord's redirect URI is
   `https://be-music.app/api/auth/callback/discord` in production and
   `https://preview.be-music.app/api/auth/callback/discord` in preview. Google's redirect URI is
   `https://be-music.app/api/auth/callback/google` in production and
   `https://preview.be-music.app/api/auth/callback/google` in preview.
-- **Visibility**: preview hosts are kept out of search engines and sit behind Cloudflare Access (section 2.1).
+- **Visibility**: preview hosts sit behind Cloudflare Access (section 2.1), which also keeps search engines out. The
+  Player and the Registry, parts of which stay public, send `X-Robots-Tag: noindex` on every preview response,
+  including the user content host's.
 - **Certificates**: hosts two levels below `be-music.app` (`play.preview.be-music.app`) are not covered by the zone's
   universal certificate (`*.be-music.app`). Worker custom domains issue one certificate per hostname; check this on the
   first preview host.
@@ -102,8 +103,8 @@ flowchart LR
   through its `ACCOUNTS` Service Binding to the Dashboard Worker (`@be-music/service-auth-client`), not the public
   network. A Worker without the binding uses `fetch`, which Access would block. Donate, in its own repository, needs
   the same binding before its preview host can go behind Access.
-- **No other way in**: `play-preview`, `scoreboard-preview` and `dashboard-preview` turn off `workers.dev` and
-  version preview URLs, so they answer only on their custom domains.
+- **No other way in**: `play-preview`, `scoreboard-preview`, `dashboard-preview` and `registry-preview` turn off
+  `workers.dev` and version preview URLs, so they answer only on their custom domains.
 - **The web app manifest** is requested with credentials (`crossorigin="use-credentials"`), so the Player still
   installs behind Access.
 - **One host stays public**: the preview's user content host (`usercontent.preview.be-music.app`) has an Access
@@ -111,10 +112,12 @@ flowchart LR
   browser read published files anonymously and cannot sign in to Access; the host serves only files of published
   releases ([ADR 0048](./adr/0048-user-content-subdomain.md)). `access-apply.ts` creates it when `USER_CONTENT_DOMAIN`
   is a subdomain of the site.
-- **Two paths of the Registry stay public**: `registry.preview.be-music.app/v0/*` and `/preview/*` have an Access
-  application with the same Bypass policy. The Player reads the Registry's API and a draft's preview link from its own
-  origin, and a cross-origin `fetch` carries no Access session. The Registry's pages and signing in to Accounts stay
-  behind Access, the API authorizes each request as in production, and a preview link is a signed token that expires.
+- **Four paths of the Registry stay public**: `registry.preview.be-music.app/v0/*`, `/preview/*`, `/bemuse/*` and
+  `/tables/*` have an Access application with the same Bypass policy. The Player reads the Registry's API and a draft's
+  preview link from its own origin, and Bemuse reads the Bemuse catalogs from its own; a cross-origin `fetch` carries no
+  Access session. beatoraja reads the difficulty tables outside a browser and cannot sign in to Access. The Registry's
+  other pages and signing in to Accounts stay behind Access. The API and a table's author pages, which also live under
+  `/tables/`, authorize each request as in production, and a preview link is a signed token that expires.
 - **The Scoreboard summary stays public**: `scoreboard.preview.be-music.app/api/v0/me/summary` has an Access
   application with the same Bypass policy, because the Dashboard's page reads it from its own origin. The summary
   answers only a Scoreboard session, and the Scoreboard's pages and signing in to Accounts stay behind Access.
