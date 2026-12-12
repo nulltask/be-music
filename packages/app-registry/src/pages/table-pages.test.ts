@@ -58,6 +58,12 @@ describe('Difficulty table pages', () => {
     expect(await (await registry.request('/difficulty-tables')).text()).not.toContain('page-table');
 
     let page = await (await registry.request(edit, { as })).text();
+    expect(page).toContain('data-editor="entries"');
+    const suggestions = `/tables/${id}/release-suggestions?q=Page`;
+    expect(await (await registry.request(suggestions, { as })).json()).toMatchObject({ items: [{ id: release.id }] });
+    expect((await registry.request(suggestions)).status).toBe(404);
+    expect((await registry.request('/users/table-page')).status).toBe(200);
+    expect(await (await registry.request('/users/table-page')).text()).not.toContain('/difficulty-tables/page-table');
     const added = await post(`/tables/${id}/release`, as, {
       generation: generationOn(page),
       releaseId: release.id,
@@ -92,6 +98,9 @@ describe('Difficulty table pages', () => {
     const published = await post(`/tables/${id}/publish`, as, { generation: generationOn(page) });
     expect(published.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
 
+    const profile = await (await registry.request('/users/table-page')).text();
+    expect(profile).toContain('href="/difficulty-tables/page-table"');
+    expect(profile).toContain('Page Song');
     const table = await (await registry.request('/tables/page-table/')).text();
     expect(table).toContain('<meta name="bmstable" content="header.json"');
     expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));

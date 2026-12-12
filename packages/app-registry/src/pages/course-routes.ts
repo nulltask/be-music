@@ -46,7 +46,13 @@ async function editPage(
 ) {
   const [course, draft] = await Promise.all([loadCourse(c, actor, id), loadCourseDraft(c, actor, id)]);
   const frame = await frameFor(c, actor);
-  return page(c, frame, draft.definition.name, courseEditBody(frame.locale, { course, draft, ...extra }), status);
+  return page(
+    c,
+    frame,
+    draft.definition.name,
+    courseEditBody(frame.locale, { issuer: c.env.AUTH_ISSUER, course, draft, ...extra }),
+    status,
+  );
 }
 
 /** The draft fields of the edit form, as the API's draft patch. */
@@ -106,6 +112,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       frame,
       browseText(frame.locale).mine.courses,
       coursesBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         context: frame.context,
         courses: await listMyCourses(c, author.actor, frame.context?.current.id),
       }),
@@ -213,6 +220,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       frame,
       course.name,
       coursePublicBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         course,
         followURL: followURL(c, 'course', course.id),
         chartLinks: await listedChartLinks(c, course.currentRevision.definition.stages),

@@ -1,3 +1,5 @@
+import { publisherLabel } from './publisher-label.ts';
+import { actionIcon } from './action-icon.ts';
 import {
   serviceOrigins,
   SERVICE_STYLESHEET_PATH,
@@ -31,6 +33,7 @@ export function signInHref(requestURL: string): string {
 }
 
 export interface PageFrame {
+  issuer?: string | undefined;
   locale: Locale;
   requestURL: string;
   account?: ServiceHeaderAccount;
@@ -130,6 +133,7 @@ export function authorSectionOf(path: string): AuthorSection | undefined {
 export function sectionOf(path: string): Section | undefined {
   if (authorSectionOf(path) !== undefined) return undefined;
   if (/^\/(?:artists|teams)\/[^/]+\/tracks\//.test(path)) return 'tracks';
+  if (path.startsWith('/users/')) return 'artists';
   if (path.startsWith('/tables/')) return 'tables';
   return SECTIONS.find(([, start]) => path === start || path.startsWith(`${start}/`))?.[0];
 }
@@ -138,7 +142,12 @@ export function sectionOf(path: string): Section | undefined {
  * The context switcher: who the Account acts as, and a menu that posts the Publisher to act as and returns here.
  * Nothing for an Account with one Publisher, which has nothing to switch to.
  */
-export function contextSwitcher(locale: Locale, context: PublisherContext | undefined, returnTo: string) {
+export function contextSwitcher(
+  locale: Locale,
+  context: PublisherContext | undefined,
+  returnTo: string,
+  issuer?: string,
+) {
   if (context === undefined) return nothing;
   const t = publisherText(locale);
   const several = context.options.length > 1;
@@ -146,7 +155,9 @@ export function contextSwitcher(locale: Locale, context: PublisherContext | unde
     id: 'publisher-context',
     label: t.context.switch,
     width: 'w-64',
-    trigger: html`<span class="font-medium">${entityLabel(context.current.kind, context.current.displayName)}</span>
+    trigger: html`<span class="font-medium"
+        >${publisherLabel({ ...context.current, name: context.current.displayName }, issuer)}</span
+      >
       <span aria-hidden="true">▾</span>`,
     content: html`${
         several
@@ -163,7 +174,9 @@ export function contextSwitcher(locale: Locale, context: PublisherContext | unde
                 >
                   <span class=${current ? '' : 'invisible'} aria-hidden="true">✓</span>
                   <span class="grid min-w-0">
-                    <span class="truncate">${entityLabel(publisher.kind, publisher.displayName)}</span>
+                    <span class="truncate"
+                      >${publisherLabel({ ...publisher, name: publisher.displayName }, issuer)}</span
+                    >
                     <span class="text-muted-foreground text-xs"
                       >${t.context.kinds[publisher.kind]}${
                         publisher.role === undefined ? '' : ` · ${t.roles[publisher.role]}`
@@ -224,8 +237,8 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
         </form>
       </section>
       <footer>
-        <form method="dialog"><button class="btn" data-variant="outline">${t.cancel}</button></form>
-        <button class="btn" type="submit" form="new-team-form">${t.create}</button>
+        <form method="dialog"><button class="btn" data-variant="outline">${actionIcon('X')} ${t.cancel}</button></form>
+        <button class="btn" type="submit" form="new-team-form">${actionIcon('Plus')} ${t.create}</button>
       </footer>
     </div>
   </dialog>`;
@@ -235,11 +248,18 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
  * The Publisher a create form starts under, in place of a choice: the context's, shown and sent as `name`. The form
  * keeps the Publisher its page showed even when the context changes in another tab meanwhile.
  */
-export function contextPublisherField(label: string, name: string, context: PublisherContext | undefined) {
+export function contextPublisherField(
+  label: string,
+  name: string,
+  context: PublisherContext | undefined,
+  issuer?: string,
+) {
   if (context === undefined) return nothing;
   return html`<div class="grid gap-1 text-sm">
     ${label}
-    <span class="flex h-9 items-center font-medium">${context.current.displayName}</span>
+    <span class="flex h-9 items-center font-medium"
+      >${publisherLabel({ ...context.current, name: context.current.displayName }, issuer)}</span
+    >
     <input type="hidden" name=${name} value=${context.current.id} />
   </div>`;
 }
@@ -364,7 +384,9 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                   crumbs.length === 0
                     ? nothing
                     : html`<div class="bg-muted/60 border-t">
-                        <div class="mx-auto max-w-5xl px-4 py-2">${breadcrumbs(frame.locale, crumbs)}</div>
+                        <div class="mx-auto max-w-5xl px-4 py-2">
+                          ${breadcrumbs(frame.locale, crumbs, frame.issuer)}
+                        </div>
                       </div>`
                 }`,
             ),
@@ -388,7 +410,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                           >`,
                       )}
                     </nav>
-                    ${contextSwitcher(frame.locale, frame.context, requestPath)}
+                    ${contextSwitcher(frame.locale, frame.context, requestPath, frame.issuer)}
                   </div>`
             }
             ${body}

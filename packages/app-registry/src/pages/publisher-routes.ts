@@ -1,9 +1,10 @@
+import { artistAvatarURL } from '../browse/browse.ts';
 import type { Hono } from 'hono';
 import * as v from 'valibot';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
-import { artistPatchSchema, ensureArtist, updateMyArtist } from '../publishers/artists.ts';
+import { artistPatchSchema, ensureArtist, searchArtists, updateMyArtist } from '../publishers/artists.ts';
 import { contextReturnPath, publisherContextCookie, publisherContextOf } from '../publishers/context.ts';
 import { acceptInvitation, createInvitation, listInvitations } from '../publishers/invitations.ts';
 import {
@@ -42,6 +43,7 @@ async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise
   return {
     team,
     role,
+    issuer: c.env.AUTH_ISSUER,
     actorSub: actor.sub,
     members,
     invitations,
@@ -81,6 +83,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       frame,
       publisherText(frame.locale).settings,
       settingsBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
         artist,
         publishers,
         ...(notice === 'saved' || notice === 'joined' || notice === 'left' ? { notice } : {}),
@@ -158,7 +161,22 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     return seeOther(c, account === author.actor.sub ? '/settings?notice=left' : `/teams/${id}/manage?notice=saved`);
   });
 
-  // The invitation's token is shown on the page that answers this form, once; it is never stored in the clear.
+  pages.get('/teams/:id/artist-suggestions', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    await requireTeamRole(c, idParam(c), author.actor, TEAM_PERMISSIONS.inviteMembers);
+    const q = c.req.query('q')?.trim().replace(/^@/, '').slice(0, 64);
+    c.header('cache-control', 'private, no-store');
+    const items = q ? (await searchArtists(c, { q }, 8)).items : [];
+    return c.json({
+      items: items.map((a) => ({
+        id: a.slug,
+        label: a.displayName + ' · @' + a.slug,
+        avatarURL: artistAvatarURL(c.env.AUTH_ISSUER, a.slug),
+      })),
+    });
+  });
+  // Show the invitation token once. Only its hash is stored.
   pages.post('/teams/:id/invitations', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
