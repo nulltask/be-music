@@ -1,5 +1,6 @@
 import { configuredServiceOrigins, type ServiceName } from '@be-music/service-web-theme';
 import {
+  PLAY_AVATAR_PATH,
   parseServiceOriginsMetaContent,
   SERVICE_ORIGINS_META_NAME,
   type PlayServiceOrigins,
@@ -59,13 +60,19 @@ export function registryOrigin(hostname: string, origins: PlayServiceOrigins = p
   return `https://registry.${scoreboardSite(hostname)}`;
 }
 
-/** An avatar URL from the Scoreboard API, made absolute: a Scoreboard path resolves against {@link scoreboardLink}. */
+/** Use the preview Worker for the two local avatar routes. Keep third-party URLs unchanged. */
 export function scoreboardAvatarURL(
   url: string,
   hostname: string,
   origins: PlayServiceOrigins = pageServiceOrigins(),
 ): string {
-  return url.startsWith('/') ? scoreboardLink(url, hostname, origins) : url;
+  const absolute = url.startsWith('/') ? scoreboardLink(url, hostname, origins) : url;
+  if (origins.sameOriginAvatars && URL.canParse(absolute)) {
+    const avatar = new URL(absolute);
+    const expected = avatar.pathname.startsWith('/profiles/') ? origins.dashboard : origins.scoreboard;
+    if (avatar.origin === expected && PLAY_AVATAR_PATH.test(avatar.pathname)) return avatar.pathname + avatar.search;
+  }
+  return absolute;
 }
 
 /** `be-music.app` for `play.be-music.app`, `preview.be-music.app` for `play.preview.be-music.app`, else undefined. */
