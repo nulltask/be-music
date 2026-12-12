@@ -88,9 +88,7 @@ describe('local data viewer', () => {
       'Each chart’s parse result, by the SHA-256 of its file',
     );
     expect(describeDatabase('be-music-folders', 'folders')).toBe('The remembered folders');
-    expect(describeDatabase('be-music-folder-snapshots')).toBe(
-      'What each remembered folder held when it was last loaded, so its charts are listed at once',
-    );
+    expect(describeDatabase('be-music-folder-snapshots')).toBe('Cached folder contents for faster chart listings');
     expect(describeDatabase('be-music-folder-snapshots', 'snapshots')).toBe(
       'Each folder’s file listing, and the size, modification time and parse key of its chart files',
     );
