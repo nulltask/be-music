@@ -40,11 +40,18 @@ document.addEventListener('pointerdown', (event) => {
   const form = document.querySelector<HTMLFormElement>('form[data-package-move]');
   if (!grip || !list || !form) return;
   const rows = [...list.querySelectorAll<HTMLElement>(':scope > li')];
-  startReorder(event, grip, rows, rows.indexOf(grip.closest('li')!), (to) => {
-    const target = rows[to]?.querySelector<HTMLElement>('[data-package-release]');
-    if (!target) return;
-    form.querySelector<HTMLInputElement>('[name=releaseId]')!.value = grip.dataset.packageRelease!;
-    form.querySelector<HTMLInputElement>('[name=targetId]')!.value = target.dataset.packageRelease!;
-    form.requestSubmit();
-  });
+  startReorder(
+    event,
+    grip,
+    rows,
+    rows.indexOf(grip.closest('li')!),
+    { title: grip.dataset.dragTitle ?? grip.dataset.packageRelease! },
+    (to) => {
+      const target = rows[to]?.querySelector<HTMLElement>('[data-package-release]');
+      if (!target) return;
+      form.querySelector<HTMLInputElement>('[name=releaseId]')!.value = grip.dataset.packageRelease!;
+      form.querySelector<HTMLInputElement>('[name=targetId]')!.value = target.dataset.packageRelease!;
+      form.requestSubmit();
+    },
+  );
 });

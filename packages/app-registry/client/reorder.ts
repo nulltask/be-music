@@ -1,9 +1,12 @@
+import { dragPreview, type DragItem } from './drag-preview.ts';
+
 // Pointer capture keeps touch and mouse drags on the grip. Only the drop changes the underlying list.
 export function startReorder(
   event: PointerEvent,
   grip: HTMLElement,
   rows: HTMLElement[],
   from: number,
+  item: DragItem,
   move: (to: number) => void,
 ) {
   if (!event.isPrimary || event.button !== 0 || rows.length < 2 || !rows[from]) return;
@@ -17,8 +20,7 @@ export function startReorder(
   let x = event.clientX;
   let to = from;
   let frame = 0;
-  let dragging = false;
-  const origin = source.getBoundingClientRect().top;
+  let preview: ReturnType<typeof dragPreview> | undefined;
   const list = source.parentElement!;
   grip.setPointerCapture(pointer);
 
@@ -38,7 +40,7 @@ export function startReorder(
           to < from ? 'shadow-[inset_0_3px_0_currentColor]' : 'shadow-[inset_0_-3px_0_currentColor]',
         );
     }
-    grip.style.translate = '0 ' + (y - start + origin - source.getBoundingClientRect().top) + 'px';
+    preview?.place(x, y);
   }
 
   function scroll() {
@@ -60,9 +62,8 @@ export function startReorder(
     abort.abort();
     cancelAnimationFrame(frame);
     clearTarget();
-    source.classList.remove('bg-muted');
-    grip.classList.remove('relative', 'z-20', 'bg-background', 'shadow-sm');
-    grip.style.removeProperty('translate');
+    source.classList.remove('opacity-50');
+    preview?.remove();
     if (grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer);
   }
   grip.addEventListener(
@@ -71,11 +72,10 @@ export function startReorder(
       if (e.pointerId !== pointer) return;
       y = e.clientY;
       x = e.clientX;
-      if (!dragging) {
+      if (!preview) {
         if (Math.abs(y - start) < 4) return;
-        dragging = true;
-        source.classList.add('bg-muted');
-        grip.classList.add('relative', 'z-20', 'bg-background', 'shadow-sm');
+        preview = dragPreview(from + 1, item);
+        source.classList.add('opacity-50');
       }
       update();
       if (!frame) frame = requestAnimationFrame(scroll);
@@ -88,7 +88,7 @@ export function startReorder(
       if (e.pointerId !== pointer) return;
       x = e.clientX;
       y = e.clientY;
-      if (dragging) update();
+      if (preview) update();
       finish();
       if (to >= 0 && to !== from && grip.isConnected) move(to);
     },
@@ -109,6 +109,7 @@ export function startReorder(
     options,
   );
   window.addEventListener('blur', finish, options);
+  document.addEventListener('htmx:before:swap', finish, options);
   document.addEventListener(
     'keydown',
     (e) => {
