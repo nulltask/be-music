@@ -134,7 +134,7 @@ export function resolveServiceHeader(input: ServiceHeaderInput) {
       newTab: account !== undefined && input.accountNewTab === true,
       label: identity?.label ?? t.signIn,
       ariaLabel: identity?.ariaLabel,
-      title: identity?.title,
+      tooltip: identity?.tooltip,
       avatarURL: account?.avatarURL,
       iconHTML: CHEVRON_ICON,
     },

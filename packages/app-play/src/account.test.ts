@@ -6,10 +6,8 @@ import {
   accountSignInPath,
   describeAccountChip,
   describeScoreboardAccount,
-  describeProfileError,
   describeScoreboardAccountForm,
   describeStartAccount,
-  saveProfile,
   shouldTurnOnSubmitting,
   loadScoreboardAccount,
   readScoreboardAccount,
@@ -133,38 +131,6 @@ describe('describeStartAccount', () => {
   });
 });
 
-describe('saveProfile', () => {
-  test('patches the account and explains what the server refused', async () => {
-    const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
-    const answer = (status: number, body: unknown) =>
-      (async (input: RequestInfo | URL, init?: RequestInit) => {
-        sent.push({ url: String(input), init });
-        return new Response(JSON.stringify(body), { status });
-      }) as typeof fetch;
-    expect(await saveProfile({ handle: 'taro_dj', displayName: 'Taro' }, answer(200, {}))).toEqual({ ok: true });
-    expect(sent[0]).toMatchObject({ url: '/api/v0/me', init: { method: 'PATCH' } });
-    expect(JSON.parse(String(sent[0]!.init!.body))).toEqual({ handle: 'taro_dj', displayName: 'Taro' });
-    expect(await saveProfile({ handle: 'x', displayName: 'Taro' }, answer(409, { error: 'handle-taken' }))).toEqual({
-      ok: false,
-      error: 'That handle is taken.',
-      code: 'handle-taken',
-    });
-  });
-});
-
-describe('describeProfileError', () => {
-  test('names each refusal, and falls back to the code', () => {
-    expect(describeProfileError('invalid-handle')).toBe('Handles are 3 to 15 letters, digits or _.');
-    expect(describeProfileError('invalid-handle', 'reserved')).toBe('That handle is reserved. Pick another.');
-    expect(describeProfileError('invalid-display-name', 'empty')).toBe('The name cannot be empty.');
-    expect(describeProfileError('invalid-display-name', 'length')).toBe('Names are at most 32 characters.');
-    expect(describeProfileError('invalid-display-name', 'control')).toBe(
-      'Names cannot contain line breaks or control characters.',
-    );
-    expect(describeProfileError('http-500')).toBe('Something went wrong (http-500).');
-  });
-});
-
 describe('account sign-in', () => {
   test('sends Google and Discord through the same Accounts URL as a passkey', () => {
     expect(accountSignInPath('/play?chart=1')).toBe('/api/auth/sign-in?returnTo=%2Fplay%3Fchart%3D1');
@@ -172,6 +138,10 @@ describe('account sign-in', () => {
       '/api/auth/sign-in?returnTo=%2Fplay%3Fchart%3D1&method=google',
     );
     expect(accountSignInPath('/settings', 'discord')).toBe('/api/auth/sign-in?returnTo=%2Fsettings&method=discord');
+    // A guest signing in to another account asks Accounts for its login page.
+    expect(accountSignInPath('/', 'google', true)).toBe(
+      '/api/auth/sign-in?returnTo=%2F&method=google&choose_account=1',
+    );
     expect(accountProviderFromAction('sign-in-google')).toBe('google');
     expect(accountProviderFromAction('sign-up-discord')).toBe('discord');
     expect(accountProviderFromAction('sign-in')).toBeUndefined();

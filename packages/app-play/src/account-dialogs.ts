@@ -6,7 +6,6 @@ import {
   accountProviderFromAction,
   signInWithAccountProvider,
   signInToScoreboard,
-  signUpForScoreboard,
   type AccountActionResult,
 } from './account.ts';
 import { playerLang, playerText } from './player-copy.ts';
@@ -18,7 +17,9 @@ const DIALOG_IDS = { 'sign-in': '#scoreboard-sign-in', 'sign-up': '#scoreboard-s
 
 /** What the dialogs report back: any change to the account, and a sign-in or sign-up that went through. */
 export interface AccountDialogHandlers {
-  /** The account may have changed (also after a sign-up that stopped half-way): re-read it. */
+  /** Whether a guest is signed in: signing in then means another account than the guest's. */
+  isGuest(): boolean;
+  /** The account may have changed (also after a step that failed): re-read it. */
   onChanged(): void;
   /** The player is signed in to a kept account now. */
   onSignedIn(): void;
@@ -63,7 +64,13 @@ export function wireAccountDialogs(handlers: AccountDialogHandlers): (dialog: Ac
     else if (action === 'open-sign-up') open('sign-up');
     else if (action === 'sign-in') {
       const dialog = button.closest('dialog');
-      void run(button, dialog, signInToScoreboard, () => playerText().account.signInFailed, handlers);
+      const signIn = () => signInToScoreboard(handlers.isGuest());
+      void run(button, dialog, signIn, () => playerText().account.signInFailed, handlers);
+    } else if (action === 'sign-up') {
+      // Accounts makes the account and its passkey, then asks for the handle and the name.
+      const dialog = button.closest('dialog');
+      const signUp = () => signInToScoreboard(handlers.isGuest());
+      void run(button, dialog, signUp, () => playerText().account.signUpFailed, handlers);
     } else {
       const provider = accountProviderFromAction(action);
       if (provider !== undefined) {
@@ -71,31 +78,12 @@ export function wireAccountDialogs(handlers: AccountDialogHandlers): (dialog: Ac
         void run(
           button,
           dialog,
-          () => signInWithAccountProvider(provider),
+          () => signInWithAccountProvider(provider, handlers.isGuest()),
           () => playerText().account.signInFailed,
           handlers,
         );
       }
     }
-  });
-
-  document.addEventListener('submit', (event) => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement) || !form.matches('[data-auth-sign-up-form]')) return;
-    event.preventDefault();
-    const data = new FormData(form);
-    const text = (name: string) => {
-      const value = data.get(name);
-      return typeof value === 'string' ? value.trim() : '';
-    };
-    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    void run(
-      submit,
-      form.closest('dialog'),
-      () => signUpForScoreboard({ handle: text('handle'), displayName: text('displayName') }),
-      () => playerText().account.signUpFailed,
-      handlers,
-    );
   });
 
   return open;
@@ -118,11 +106,7 @@ async function run(
       handlers.onSignedIn();
       handlers.onChanged();
     } else {
-      const ready =
-        result.error.startsWith(playerText().account.accountReadyPrefix) ||
-        result.error.startsWith('Your account is ready');
-      say(dialog, ready ? result.error : `${failure()}: ${result.error}`);
-      // A half-made account (saved, no passkey yet) is still an account: show it.
+      say(dialog, `${failure()}: ${result.error}`);
       handlers.onChanged();
     }
   } catch (error) {

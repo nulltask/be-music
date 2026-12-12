@@ -102,6 +102,9 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'open-sign-in'() {
     openAccountDialog('sign-in');
   },
+  async 'sign-up'() {
+    location.assign(accountSignInPath('/settings'));
+  },
   async 'open-sign-up'() {
     location.assign(accountSignInPath('/settings'));
   },

@@ -59,12 +59,15 @@ export type AccountProvider = 'google' | 'discord';
 
 /**
  * Accounts sign-in for this page. `method` asks Accounts to start Google or Discord; omitted, the
- * login page offers a passkey, as {@link signInToScoreboard} does.
+ * login page offers a passkey, as {@link signInToScoreboard} does. `chooseAccount` has Accounts show its login page to
+ * a guest, who would otherwise come straight back as the same guest (`CHOOSE_ACCOUNT_PARAM` of
+ * `@be-music/service-auth-client`, which this browser bundle does not import).
  */
-export function accountSignInPath(returnTo: string, method?: AccountProvider): string {
+export function accountSignInPath(returnTo: string, method?: AccountProvider, chooseAccount = false): string {
   const params = new URLSearchParams();
   if (returnTo !== '') params.set('returnTo', returnTo);
   if (method !== undefined) params.set('method', method);
+  if (chooseAccount) params.set('choose_account', '1');
   const query = params.toString();
   return query === '' ? '/api/auth/sign-in' : `/api/auth/sign-in?${query}`;
 }
@@ -84,66 +87,19 @@ export function accountProviderFromAction(action: string | undefined): AccountPr
   return undefined;
 }
 
-/** Open Accounts to sign in with any method it offers; the OIDC callback returns to this player. */
-export async function signInToScoreboard(): Promise<AccountActionResult> {
-  location.assign(accountSignInPath(`${location.pathname}${location.search}`));
+/**
+ * Open Accounts to sign in, or to start an account, with any method it offers; the OIDC callback returns to this
+ * player. Accounts asks a new account for its handle and name. `guest` is whether a guest is signed in here.
+ */
+export async function signInToScoreboard(guest: boolean): Promise<AccountActionResult> {
+  location.assign(accountSignInPath(`${location.pathname}${location.search}`, undefined, guest));
   return { ok: true };
 }
 
 /** Open Accounts and start Google or Discord. The session and return path match a passkey sign-in. */
-export async function signInWithAccountProvider(method: AccountProvider): Promise<AccountActionResult> {
-  location.assign(accountSignInPath(`${location.pathname}${location.search}`, method));
+export async function signInWithAccountProvider(method: AccountProvider, guest: boolean): Promise<AccountActionResult> {
+  location.assign(accountSignInPath(`${location.pathname}${location.search}`, method, guest));
   return { ok: true };
-}
-
-/** The handle and name a new account is made with. */
-export interface SignUpDetails {
-  handle: string;
-  displayName: string;
-}
-
-/** Save a signed-in player's profile when possible, then open the central Accounts sign-in. */
-export async function signUpForScoreboard(
-  details: SignUpDetails,
-  doFetch: typeof fetch = fetch,
-): Promise<AccountActionResult> {
-  const saved = await saveProfile(details, doFetch);
-  if (!saved.ok && saved.code !== 'sign-in-required') return saved;
-  location.assign('/api/auth/sign-in');
-  return { ok: true };
-}
-
-/** Saves the handle and name of the signed-in account (`PATCH /api/v0/me`). */
-export async function saveProfile(details: SignUpDetails, doFetch: typeof fetch = fetch): Promise<AccountActionResult> {
-  const response = await doFetch('/api/v0/me', {
-    method: 'PATCH',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(details),
-  });
-  if (response.ok) return { ok: true };
-  const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
-  const code = body.error ?? `http-${response.status}`;
-  return { ok: false, error: describeProfileError(code, body.detail), code };
-}
-
-/** A message for an error the account API answered when saving a handle and name (`{ error, detail? }`). */
-export function describeProfileError(error: string, detail?: string): string {
-  const copy = playerText().account;
-  switch (error) {
-    case 'invalid-handle':
-      return detail === 'reserved' ? copy.handleReserved : copy.handleFormat;
-    case 'invalid-display-name':
-      if (detail === 'empty') return copy.nameEmpty;
-      if (detail === 'length') return copy.nameLength;
-      return copy.nameCharacters;
-    case 'handle-taken':
-      return copy.handleTaken;
-    case 'sign-in-required':
-      return copy.signInFirst;
-    default:
-      return copy.somethingWrong(error);
-  }
 }
 
 export async function signOutOfScoreboard(): Promise<AccountActionResult> {

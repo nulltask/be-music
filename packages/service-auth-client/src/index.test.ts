@@ -198,6 +198,30 @@ describe('sign-ins at once', () => {
     expect(pairs(response)).toEqual([`__Host-be-music.oidc.${first.state}=`, '__Host-be-music.sso-check=checked']);
   });
 
+  test('shows the page after a silent sign-in the provider failed, and pauses the next ones', async () => {
+    const callback = (state: string) => {
+      const url = new URL('/api/auth/callback', env.PUBLIC_ORIGIN);
+      url.searchParams.set('error', 'server_error');
+      url.searchParams.set('state', state);
+      return url;
+    };
+    const silent = await start('automatic=1&returnTo=/tracks');
+    const response = (await handleAuth(
+      new Request(callback(silent.state), { headers: { cookie: silent.transaction } }),
+      bound,
+    ))!;
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/tracks');
+    expect(pairs(response)).toContain('__Host-be-music.sso-check=checked');
+    // One the user started still says that it failed.
+    const manual = await start('returnTo=/tracks');
+    const failed = await handleAuth(
+      new Request(callback(manual.state), { headers: { cookie: manual.transaction } }),
+      bound,
+    );
+    expect(failed?.status).toBe(400);
+  });
+
   test('pauses silent sign-ins after a callback it cannot verify', async () => {
     const response = (await handleAuth(
       new Request(`${env.PUBLIC_ORIGIN}/api/auth/callback?code=x&state=unknown`),

@@ -108,7 +108,7 @@ test('Dashboard server templates render localized navigation without client Java
   await page.goto('/__dashboard-ui-test');
   await expect(page.getByRole('heading', { name: 'ダッシュボード', exact: true })).toBeVisible();
   await expect(page.locator('main [data-state]')).toHaveAttribute('data-state', 'anonymous');
-  await expect(page.locator('main nav a')).toHaveCount(2);
+  await expect(page.locator('main nav a')).toHaveCount(3);
   await expect(page.locator('main nav a').first()).toHaveAttribute('href', 'https://play.preview.be-music.app/');
   await expect(page.locator('script')).toHaveCount(0);
   await page.locator('[popovertarget="language-menu"]').click();
@@ -153,7 +153,7 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await expect(page.locator('body > footer')).toContainText('パブリックベータ');
     await page.locator('[data-account-action="open-sign-in"]').click();
-    await expect(page.locator('dialog[open]')).toBeVisible();
+    await expect(page.locator('dialog[open] [data-auth-action="close"]')).toBeVisible();
     await page.locator('dialog[open] [data-auth-action="close"]').click();
     const signedIn = await page.request.post(origin + '/api/auth/sign-in/anonymous', { data: {}, headers: { origin } });
     expect(signedIn.ok()).toBe(true);
@@ -162,12 +162,15 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     const identity = (await me.json()) as { handle: string };
     await page.goto(origin + '/?lang=en');
     const account = page.locator('[popovertarget="account-menu"]');
-    await expect(account).toContainText('@' + identity.handle);
+    await expect(account).toHaveAttribute('data-tooltip', `@${identity.handle} (guest)`);
+    await expect(account).not.toContainText(identity.handle);
     await expect(account.locator('img')).toHaveAttribute('width', '24');
     await account.click();
     await expect(page.locator('#account-menu [data-account-identity]')).toBeVisible();
     await expect(page.locator('#account-menu [data-account-identity]')).toContainText('@' + identity.handle);
     await expect(page.locator('#account-menu .badge')).toHaveText('guest');
+    // The tooltip does not show from behind the open menu.
+    expect(await account.evaluate((button) => getComputedStyle(button, '::before').display)).toBe('none');
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-menu')).toBeHidden();
     await expect(account).toBeFocused();
@@ -176,12 +179,11 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
   }
 });
 
-test('Play uses the shared auth panel without losing sign-up edits during language changes', async ({
+test('Play uses the shared auth panel, and leaves the handle and name of a new account to Accounts', async ({
   player,
 }, info) => {
   const { page } = player;
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
-  await page.route('**/api/v0/me', (route) => route.fulfill({ status: 409, json: { error: 'handle-taken' } }));
   await page.route('**/api/auth/sign-in?*', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Accounts route reached</h1>' }),
   );
@@ -193,25 +195,14 @@ test('Play uses the shared auth panel without losing sign-up edits during langua
   await signIn.locator('[data-auth-action="open-sign-up"]').click();
   const signUp = page.locator('#scoreboard-sign-up');
   await expect(signUp).toHaveAttribute('open', '');
-  const handle = signUp.locator('input[name="handle"]');
-  const name = signUp.locator('input[name="displayName"]');
-  await handle.fill('alice_test');
-  await name.fill('Alice');
   await page.setViewportSize({ width: 390, height: 600 });
-  await signUp.getByRole('button', { name: 'Create passkey', exact: true }).click();
-  await expect(signUp.locator('[data-auth-status]')).toBeVisible();
-  await expect(signUp.locator('[data-auth-status]')).toContainText('taken');
-  await expect(signUp.getByRole('button', { name: 'Create passkey', exact: true })).toBeEnabled();
+  const passkey = signUp.getByRole('button', { name: 'Sign up with a passkey', exact: true });
+  await expect(passkey).toBeVisible();
+  await expect(signUp.locator('input')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('shared-auth-panel.png') });
-  await handle.focus();
-  const original = await handle.elementHandle();
   await page.locator('#language-menu a[lang="ja"]').dispatchEvent('click');
   await expect(signUp.getByRole('heading', { name: 'アカウントを作成', exact: true })).toBeVisible();
   await expect(signUp.getByRole('button', { name: 'Google で登録', exact: true })).toBeVisible();
-  await expect(handle).toHaveValue('alice_test');
-  await expect(name).toHaveValue('Alice');
-  await expect(handle).toBeFocused();
-  expect(await handle.evaluate((current, previous) => current === previous, original)).toBe(true);
   await signUp.locator('[data-auth-action="close"]').click();
   await expect(signUp).not.toHaveAttribute('open', '');
   await page.locator('[popovertarget="language-menu"]').click();
