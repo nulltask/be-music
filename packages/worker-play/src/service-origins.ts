@@ -1,7 +1,9 @@
+import { playEnvironment } from './app-environment.ts';
 import { SERVICE_ORIGINS_META_NAME, serviceOriginsMetaContent } from '@be-music/app-play/service-origins';
 
 /** The bindings (cloudflare.config.ts) that name each service's public origin. */
 export interface ServiceOriginBindings {
+  PLAY_ENVIRONMENT?: string;
   /** The issuer, `https://<dashboard host>/api/auth`: Accounts runs in the Dashboard Worker. */
   AUTH_ISSUER: string;
   PUBLIC_ORIGIN: string;
@@ -27,6 +29,7 @@ function originOf(value: string): string | undefined {
  */
 export function serviceOriginsMetaHTML(env: ServiceOriginBindings): string {
   const content = serviceOriginsMetaContent({
+    sameOriginAvatars: playEnvironment(env) === 'preview',
     dashboard: originOf(env.AUTH_ISSUER),
     play: originOf(env.PUBLIC_ORIGIN),
     scoreboard: originOf(env.API_AUDIENCE),
