@@ -35,28 +35,54 @@ export function parseAllowedEmails(value: string | undefined): string[] {
   return emails;
 }
 
-/** A reusable Access policy: allow the listed addresses, and only after they sign in with the given identity provider. */
-export function previewAccessPolicy(emails: readonly string[], identityProviderId: string) {
+/** The ways to sign in to the preview, by the `type` of their Zero Trust identity provider. */
+export const PREVIEW_ACCESS_LOGIN_METHODS = {
+  github: 'GitHub',
+  /** A code sent by email, for people without a GitHub account. */
+  onetimepin: 'One-time PIN',
+} as const;
+
+/** The IDs of the providers in {@link PREVIEW_ACCESS_LOGIN_METHODS}; throws when the account lacks one of them. */
+export function previewIdentityProviderIds(providers: readonly { id: string; type?: string }[]): string[] {
+  return Object.entries(PREVIEW_ACCESS_LOGIN_METHODS).map(([type, label]) => {
+    const provider = providers.find((candidate) => candidate.type === type);
+    if (!provider) throw new Error(`Add ${label} as a login method in Zero Trust (Settings → Authentication) first.`);
+    return provider.id;
+  });
+}
+
+/**
+ * A reusable Access policy: allow the listed addresses. The application limits how they sign in (`allowed_idps`); a
+ * policy's `require` rules must all hold, so it cannot name one of several login methods.
+ */
+export function previewAccessPolicy(emails: readonly string[]) {
   return {
     name: PREVIEW_ACCESS_POLICY_NAME,
     decision: 'allow',
     include: emails.map((email) => ({ email: { email } })),
-    require: [{ login_method: { id: identityProviderId } }],
+    require: [],
     exclude: [],
     session_duration: '24h',
   };
 }
 
-/** The self-hosted Access application covering every preview host, signing in only through the given provider. */
-export function previewAccessApplication(previewSite: string, policyId: string, identityProviderId: string) {
+/**
+ * The self-hosted Access application covering every preview host, signing in only through the given providers. People
+ * choose one on Access's sign-in page, so it does not redirect to a provider by itself.
+ */
+export function previewAccessApplication(
+  previewSite: string,
+  policyId: string,
+  identityProviderIds: readonly string[],
+) {
   const hosts = previewAccessHosts(previewSite);
   return {
     type: 'self_hosted',
     name: PREVIEW_ACCESS_APP_NAME,
     domain: hosts[0],
     destinations: hosts.map((uri) => ({ type: 'public', uri })),
-    allowed_idps: [identityProviderId],
-    auto_redirect_to_identity: true,
+    allowed_idps: [...identityProviderIds],
+    auto_redirect_to_identity: false,
     app_launcher_visible: false,
     session_duration: '24h',
     policies: [{ id: policyId, precedence: 1 }],

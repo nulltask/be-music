@@ -86,7 +86,8 @@ flowchart LR
 ### 2.1 Preview access
 
 Only allowed people can open the preview. One Cloudflare Access application covers `preview.be-music.app` and
-`*.preview.be-music.app`; its policy allows a list of email addresses, signed in with GitHub. Production stays public.
+`*.preview.be-music.app`; its policy allows a list of email addresses, signed in with GitHub or with
+a one-time PIN sent by email, so testers need no GitHub account. Production stays public.
 
 ```mermaid
 flowchart LR
@@ -127,8 +128,8 @@ flowchart LR
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
   Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS` from the environment or `.env.cloudflare`. The addresses are
-  personal data and stay out of the repository; the rest of the configuration is not secret. Add the GitHub identity
-  provider in Zero Trust (Settings → Authentication) once before the first run.
+  personal data and stay out of the repository; the rest of the configuration is not secret. Add the GitHub and
+  One-time PIN login methods in Zero Trust (Settings → Authentication) once before the first run.
 
 ## 3. Sign-in
 
