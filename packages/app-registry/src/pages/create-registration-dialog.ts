@@ -1,3 +1,4 @@
+import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherText } from './publisher-text.ts';
@@ -28,7 +29,7 @@ export function registrationDialog(
       commandfor=${id}
       data-dialog-open=${id}
     >
-      ${pageText(locale).createNew}
+      ${actionIcon('Plus')} ${pageText(locale).createNew}
     </button>
     <dialog class="dialog" id=${id} aria-labelledby=${headingId}>
       <div class=${wide ? 'w-full max-w-2xl overflow-y-auto' : 'max-w-md overflow-y-auto'}>
@@ -36,7 +37,7 @@ export function registrationDialog(
         <section>${body}</section>
         <footer>
           <form method="dialog">
-            <button class="btn" data-variant="outline">${closeLabel}</button>
+            <button class="btn" data-variant="outline">${actionIcon('X')} ${closeLabel}</button>
           </form>
           ${submit ?? nothing}
         </footer>
@@ -55,7 +56,9 @@ export function createRegistrationDialog(
     id,
     title,
     body: html`<form class="grid gap-3" method="post" action=${action} id=${formId}>${fields}</form>`,
-    submit: html`<button class="btn" type="submit" form=${formId}>${pageText(locale).create}</button>`,
+    submit: html`<button class="btn" type="submit" form=${formId}>
+      ${actionIcon('Plus')} ${pageText(locale).create}
+    </button>`,
     closeLabel: publisherText(locale).cancel,
   });
 }

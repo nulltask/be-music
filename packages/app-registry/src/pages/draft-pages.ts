@@ -1,3 +1,5 @@
+import { publisherLabel } from './publisher-label.ts';
+import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
@@ -22,7 +24,7 @@ import { formatBytes } from './format.ts';
 import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
-import { entityLabel, entityLink } from './entity-icon.ts';
+import { entityLabel } from './entity-icon.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -71,14 +73,20 @@ export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): Temp
   return html`<div class="grid gap-4">
     <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
     <p class="text-muted-foreground">${guest ? t.guestLead : t.signInLead}</p>
-    ${guest ? nothing : html`<p><a class="btn no-underline" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
+    ${guest ? nothing : html`<p><a class="text-sm font-medium underline underline-offset-4" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
   </div>`;
 }
 
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; drafts: DraftSummary[]; termsVersion: string; notice?: 'deleted' },
+  input: {
+    issuer?: string | undefined;
+    context: PublisherContext | undefined;
+    drafts: DraftSummary[];
+    termsVersion: string;
+    notice?: 'deleted';
+  },
 ): TemplateResult {
   const t = pageText(locale);
   const { context } = input;
@@ -112,7 +120,7 @@ export function draftsBody(
                 href: `/drafts/${draft.id}`,
                 titleHint: draft.title ?? t.untitled,
                 details: [
-                  entityLabel(draft.publisher.kind, draft.publisher.displayName),
+                  publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer),
                   formatDate(draft.updatedAt, locale),
                 ],
                 end: stateBadge(t, draft.state),
@@ -182,6 +190,7 @@ export function draftFormError(problem: {
 }
 
 export interface DraftPageInput {
+  issuer?: string | undefined;
   draft: DraftView;
   uploads: UploadSessionView[];
   addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
@@ -240,10 +249,11 @@ export function uploadControls(
         <p class="text-muted-foreground text-sm">${t.uploadLead}</p>
         <div class="flex flex-wrap gap-2">
           <label class="btn" data-variant="outline"
-            >${t.chooseFiles} <input class="sr-only" type="file" multiple
+            >${actionIcon('FilePlus')} ${t.chooseFiles} <input class="sr-only" type="file" multiple
           /></label>
           <label class="btn" data-variant="outline"
-            >${t.chooseFolder} <input class="sr-only" type="file" webkitdirectory data-folder
+            >${actionIcon('FolderPlus')} ${t.chooseFolder}
+            <input class="sr-only" type="file" webkitdirectory data-folder
           /></label>
         </div>
         <div
@@ -297,7 +307,9 @@ function fileList(t: PageText, input: DraftPageInput) {
             </li>`,
         )}
       </ul>
-      <div><button class="btn" data-variant="outline" type="submit">${t.removeFiles}</button></div>
+      <div>
+        <button class="btn" data-variant="outline" type="submit">${actionIcon('Trash2')} ${t.removeFiles}</button>
+      </div>
     </form>
   </details>`;
 }
@@ -321,7 +333,9 @@ function deleteSection(t: PageText, draft: DraftView) {
 function updateControl(t: PageText, draft: DraftView) {
   return html`<form class="grid gap-2" method="post" action=${`/drafts/${draft.id}/update`} data-update>
     <p class="text-muted-foreground text-sm">${t.update.lead}</p>
-    <div><button class="btn" data-variant="outline" type="submit">${t.update.start}</button></div>
+    <div>
+      <button class="btn" data-variant="outline" type="submit">${actionIcon('RefreshCw')} ${t.update.start}</button>
+    </div>
   </form>`;
 }
 
@@ -382,7 +396,7 @@ function scanStatus(t: PageText, input: DraftPageInput) {
     hx-select=${IN_PLACE_TARGET}
     hx-swap=${IN_PLACE_SWAP}
   >
-    <button class="btn" data-variant="outline" data-size="sm" type="submit">${t.cancelScan}</button>
+    <button class="btn" data-variant="outline" data-size="sm" type="submit">${actionIcon('X')} ${t.cancelScan}</button>
   </form>`;
   const retry = html`<form
     method="post"
@@ -392,7 +406,7 @@ function scanStatus(t: PageText, input: DraftPageInput) {
     hx-select=${IN_PLACE_TARGET}
     hx-swap=${IN_PLACE_SWAP}
   >
-    <button class="btn" data-size="sm" type="submit">${t.retryScan}</button>
+    <button class="btn" data-size="sm" type="submit">${actionIcon('RotateCw')} ${t.retryScan}</button>
   </form>`;
   switch (job.state) {
     case 'queued':
@@ -611,6 +625,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         type="submit"
         ?disabled=${settingsLocked(draft)}
       >
+        ${actionIcon(publishes ? 'Upload' : process ? 'Play' : 'Save')}
         ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
       </button>`;
   return settingsDialog(
@@ -761,7 +776,7 @@ function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageI
     hx-swap=${IN_PLACE_SWAP}
   >
     ${addOnPolicyField(locale, input.trackAddOnPolicy)}
-    <div><button class="btn" type="submit">${t.save}</button></div>
+    <div><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></div>
   </form>`;
 }
 
@@ -814,7 +829,7 @@ function settingsOpener(t: PageText, label: string = t.settings.open) {
     commandfor=${SETTINGS_DIALOG_ID}
     data-dialog-open=${SETTINGS_DIALOG_ID}
   >
-    ${label}
+    ${actionIcon('Settings')} ${label}
   </button>`;
 }
 
@@ -835,7 +850,7 @@ function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typ
       <section class="grid gap-4" id="settings">${body}</section>
       <footer>
         <form method="dialog">
-          <button class="btn" data-variant="outline">${t.close}</button>
+          <button class="btn" data-variant="outline">${actionIcon('X')} ${t.close}</button>
         </form>
         ${submit}
       </footer>
@@ -857,6 +872,7 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
       hx-swap=${IN_PLACE_SWAP}
     >
       <button class="btn" data-variant=${action === 'cancel' ? 'outline' : nothing} data-size="sm" type="submit">
+        ${actionIcon(action === 'cancel' ? 'X' : 'RotateCw')}
         ${action === 'cancel' ? t.prepare.cancel : t.prepare.retry}
       </button>
     </form>`;
@@ -895,6 +911,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
       >
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
+          ${actionIcon(draft.state === 'READY' ? 'RotateCw' : 'Play')}
           ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
         </button>
       </form>`;
@@ -911,7 +928,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
           }
           ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
           <form method="post" action=${`/drafts/${draft.id}/try`} target="_blank">
-            <button class="btn" data-variant="outline" type="submit">${t.prepare.tryIt}</button>
+            <button class="btn" data-variant="outline" type="submit">${actionIcon('Play')} ${t.prepare.tryIt}</button>
           </form>`;
   return section(
     'prepare',
@@ -944,11 +961,15 @@ function shareView(t: PageText, visibility: ReleaseView['visibility'], share: Dr
       trackURL === null && playURL === null
         ? nothing
         : html`<div class="flex flex-wrap gap-2">
-            ${trackURL === null ? nothing : html`<a class="btn no-underline" href=${trackURL}>${t.publish.openTrack}</a>`}
+            ${trackURL === null ? nothing : html`<a class="text-sm font-medium underline underline-offset-4" href=${trackURL}>${t.publish.openTrack}</a>`}
             ${
               playURL === null
                 ? nothing
-                : html`<a class="btn no-underline" data-variant="outline" href=${playURL} target="_blank" rel="noopener"
+                : html`<a
+                    class="text-sm font-medium underline underline-offset-4"
+                    href=${playURL}
+                    target="_blank"
+                    rel="noopener"
                     >${t.publish.openPlay}</a
                   >`
             }
@@ -1117,7 +1138,8 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
-        ${draft.publisher.displayName} ${stateBadge(t, draft.state)}
+        ${publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer)}
+        ${stateBadge(t, draft.state)}
       </p>
       ${registrationShown(input) ? settingsOpener(t) : nothing}
       ${

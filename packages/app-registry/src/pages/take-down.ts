@@ -1,3 +1,4 @@
+import { actionIcon } from './action-icon.ts';
 import { html } from '@be-music/service-web-theme/server';
 
 /** The words of one take-down control: the button that opens it, what taking down does, and the confirmation. */
@@ -18,7 +19,7 @@ export const TAKE_DOWN_CONFIRMATION = 'confirm';
 export function takeDownControl(action: string, text: TakeDownText, hidden: Readonly<Record<string, string>> = {}) {
   return html`<details class="grid gap-3" data-take-down>
     <summary class="btn w-fit list-none [&::-webkit-details-marker]:hidden" data-variant="outline">
-      ${text.open}
+      ${actionIcon('CircleOff')} ${text.open}
     </summary>
     <form class="mt-3 grid max-w-prose gap-3" method="post" action=${action}>
       ${Object.entries(hidden).map(([name, value]) => html`<input type="hidden" name=${name} value=${value} />`)}
@@ -27,7 +28,9 @@ export function takeDownControl(action: string, text: TakeDownText, hidden: Read
         ><input class="input" type="checkbox" name=${TAKE_DOWN_CONFIRMATION} value="yes" required />
         ${text.confirm}</label
       >
-      <div><button class="btn" data-variant="destructive" type="submit">${text.submit}</button></div>
+      <div>
+        <button class="btn" data-variant="destructive" type="submit">${actionIcon('CircleOff')} ${text.submit}</button>
+      </div>
     </form>
   </details>`;
 }

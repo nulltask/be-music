@@ -41,6 +41,8 @@ export interface ReleaseSummary {
   artist: string;
   revision: number;
   publisherName: string;
+  publisherKind: 'artist' | 'team';
+  publisherSlug: string;
   visibility: 'public' | 'unlisted' | 'private';
   state: 'published' | 'yanked';
   held: boolean;
@@ -52,12 +54,14 @@ interface SummaryRow {
   artist: string;
   revision: number;
   publisher_name: string;
+  publisher_kind: 'artist' | 'team';
+  publisher_slug: string;
   visibility: ReleaseSummary['visibility'];
   state: ReleaseSummary['state'];
   held_at: number | null;
 }
 
-const SUMMARY_SELECT = `select r.id, t.title, t.artist, r.revision, p.display_name as publisher_name, r.visibility,
+const SUMMARY_SELECT = `select r.id, t.title, t.artist, r.revision, p.display_name as publisher_name,p.kind as publisher_kind,p.slug as publisher_slug, r.visibility,
     r.state, r.held_at
   from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
     join publishers p on p.id = d.publisher_id`;
@@ -68,6 +72,8 @@ const summaryOf = (row: SummaryRow): ReleaseSummary => ({
   artist: row.artist,
   revision: row.revision,
   publisherName: row.publisher_name,
+  publisherKind: row.publisher_kind,
+  publisherSlug: row.publisher_slug,
   visibility: row.visibility,
   state: row.state,
   held: row.held_at !== null,

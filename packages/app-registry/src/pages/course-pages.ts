@@ -1,3 +1,5 @@
+import { publisherLabel } from './publisher-label.ts';
+import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -10,7 +12,7 @@ import { publisherPath } from '../browse/browse.ts';
 import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
-import { entityLabel, entityLink } from './entity-icon.ts';
+import { entityLabel } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -39,7 +41,7 @@ const options = <T extends string>(values: readonly T[], labels: Record<T, strin
 /** The Account's Courses and a form to start one (docs/registry-spec.md section 3.7). */
 export function coursesBody(
   locale: Locale,
-  input: { context: PublisherContext | undefined; courses: CourseView[] },
+  input: { issuer?: string | undefined; context: PublisherContext | undefined; courses: CourseView[] },
 ): TemplateResult {
   const t = courseText(locale);
   const shared = packageText(locale);
@@ -55,7 +57,7 @@ export function coursesBody(
             title: t.newCourse,
             action: '/courses',
             fields: html`
-              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context)}
+              ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context, input.issuer)}
               <label class="grid gap-1 text-sm"
                 >${shared.slug}
                 <input
@@ -89,7 +91,7 @@ export function coursesBody(
                 title: entityLabel('course', course.name),
                 href: `/courses/${course.id}/edit`,
                 titleHint: course.name,
-                details: [t.kinds[course.kind], course.owner.name],
+                details: [t.kinds[course.kind], publisherLabel(course.owner, input.issuer)],
                 end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
               }),
             ),
@@ -98,6 +100,7 @@ export function coursesBody(
 }
 
 export interface CourseEditInput {
+  issuer?: string | undefined;
   course: CourseView;
   draft: CourseDraftView;
   notice?: 'saved' | 'stale';
@@ -121,7 +124,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${definition.name}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
-        ${course.owner.name}
+        ${publisherLabel(course.owner, input.issuer)}
         <span class="badge" data-variant="secondary">${shared.states[course.state]}</span>
         ${course.state === 'published' ? html`<a href=${`/courses/${course.slug}`}>${shared.publicPage}</a>` : nothing}
       </p>
@@ -178,6 +181,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
               value=${definition.keyMode === undefined ? '' : String(definition.keyMode)}
           /></label>
         </div>
+        <div data-editor="stages" data-title=${t.stages}></div>
         <label class="grid gap-1 text-sm"
           >${t.stages}
           <textarea class="textarea font-mono" name="stages" rows="6">${stageLines(definition.stages)}</textarea>
@@ -202,12 +206,13 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
           </div>
           <span class="text-muted-foreground">${t.constraintsLead}</span>
         </fieldset>
+        <div data-editor="trophies" data-title=${t.trophies}></div>
         <label class="grid gap-1 text-sm"
           >${t.trophies}
           <textarea class="textarea" name="trophies" rows="3">${trophyLines(definition.trophies)}</textarea>
           <span class="text-muted-foreground">${t.trophiesLead}</span>
         </label>
-        <p><button class="btn" type="submit">${shared.save}</button></p>
+        <p><button class="btn" type="submit">${actionIcon('Save')} ${shared.save}</button></p>
       </form>`,
     )}
     ${card(
@@ -222,7 +227,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
         >
           ${generation}
           <input class="input" type="file" name="files" multiple required accept=".bms,.bme,.bml,.pms,.bmson" />
-          <button class="btn" type="submit">${shared.add}</button>
+          <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>`,
     )}
     ${card(
@@ -235,7 +240,9 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
         <div class="flex flex-wrap gap-2">
           <form method="post" action=${`/courses/${course.id}/publish`}>
             ${generation}
-            <button class="btn" type="submit" ?disabled=${definition.stages.length === 0}>${shared.publish}</button>
+            <button class="btn" type="submit" ?disabled=${definition.stages.length === 0}>
+              ${actionIcon('Upload')} ${shared.publish}
+            </button>
           </form>
         </div>
         ${
@@ -253,7 +260,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
 /** A Course's public page: its stages, fingerprints, exports and the link that adds it to Be-Music Play. */
 export function coursePublicBody(
   locale: Locale,
-  input: { course: CourseView; followURL: string; chartLinks?: ChartLinks },
+  input: { issuer?: string | undefined; course: CourseView; followURL: string; chartLinks?: ChartLinks },
 ): PageContent {
   const browse = browseText(locale);
   const t = courseText(locale);
@@ -264,15 +271,20 @@ export function coursePublicBody(
   const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
   const crumbs: PageContent['crumbs'] = [
     { label: browse.nav.courses, href: '/courses', kind: 'course' },
-    { label: course.owner.name, href: publisherPath(course.owner), kind: course.owner.kind },
+    {
+      label: course.owner.name,
+      artistSlug: course.owner.slug,
+      href: publisherPath(course.owner),
+      kind: course.owner.kind,
+    },
     { label: course.name, kind: 'course' },
   ];
   const body = html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('course', course.name)}</h1>
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
-      <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner)}</p>
+      <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner, input.issuer)}</p>
       <p class="flex flex-wrap items-center gap-3">
-        <a class="btn no-underline" href=${input.followURL}>${shared.follow}</a>
+        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
         <span class="text-sm">${t.exports}:</span>
         ${lr2 ? html`<a class="text-sm" href=${exportURL('lr2crs')}>LR2 (.lr2crs)</a>` : nothing}
         ${course.kind === 'nonstop' ? nothing : html`<a class="text-sm" href=${exportURL('beatoraja')}>beatoraja</a>`}
@@ -302,7 +314,9 @@ export function coursePublicBody(
           end:
             link === undefined
               ? nothing
-              : html`<a class="btn" data-size="sm" data-variant="ghost" href=${link.tryURL} data-try>${browse.try}</a>`,
+              : html`<a class="text-sm font-medium underline underline-offset-4" href=${link.tryURL} data-try
+                  >${browse.try}</a
+                >`,
           extra: html`<details>
             <summary class="text-muted-foreground cursor-pointer">${t.hashes}</summary>
             ${stage.md5 === undefined ? nothing : html`<div><code class="break-all">md5 ${stage.md5}</code></div>`}

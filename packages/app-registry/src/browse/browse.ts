@@ -155,7 +155,7 @@ export async function browseArtists(
   limit = DEFAULT_PAGE_SIZE,
 ): Promise<{ items: PublisherListing[]; nextCursor: string | null }> {
   const { q, cursor } = parseQuery(artistQuerySchema, query);
-  const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`, LISTED_RELEASE];
+  const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`];
   const params: string[] = [];
   if (q) {
     conditions.push(`(p.slug like ? escape '\\' or p.display_name like ? escape '\\')`);
@@ -166,9 +166,13 @@ export async function browseArtists(
     params.push(cursor);
   }
   const rows = await c.env.DB.prepare(
-    `select p.id, p.kind, p.slug, p.display_name as name, count(distinct d.track_id) as tracks
-     from publishers p join distributions d on d.publisher_id = p.id join releases r on r.id = d.current_release_id
-     where ${conditions.join(' and ')} group by p.id order by p.id desc limit ${limit + 1}`,
+    `select p.id, p.kind, p.slug, p.display_name as name, count(distinct case when ${LISTED_RELEASE} then d.track_id end) as tracks
+     from publishers p left join distributions d on d.publisher_id = p.id left join releases r on r.id = d.current_release_id
+     where ${conditions.join(' and ')} group by p.id having tracks > 0
+       or exists(select 1 from courses where owner_publisher_id=p.id and state='published' and visibility='public')
+       or exists(select 1 from packages where owner_publisher_id=p.id and state='published' and visibility='public')
+       or exists(select 1 from difficulty_tables where owner_publisher_id=p.id and state='published' and visibility='public')
+     order by p.id desc limit ${limit + 1}`,
   )
     .bind(...params)
     .all<{ id: string; kind: PublisherKind; slug: string; name: string; tracks: number }>();
