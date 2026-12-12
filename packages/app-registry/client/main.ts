@@ -1,3 +1,4 @@
+import { mountEditor } from './editor.ts';
 import { mountDialogOpeners, openDialogOfFragment, openDialogsOnLoad } from './dialog.ts';
 import { guardForms } from './forms.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
@@ -19,7 +20,9 @@ animateJobProgress(document);
 // Forms that act on the page and the poll of a page that waits for a job update it in place (src/pages/in-place.ts).
 mountInPlaceUpdates((opensDialog) => {
   animateJobProgress(document);
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
   if (opensDialog) openDialogsOnLoad(document);
 });
-// A field that suggests Releases by title or artist (the Package page's entries).
+// Mount suggestions on server-rendered fields. Each row editor mounts its own.
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
+for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);

@@ -1,7 +1,8 @@
+import { publisherAnchor } from './browse-pages.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import { publisherPath, trackPath, type TrackListing } from '../browse/browse.ts';
+import { trackPath, type TrackListing } from '../browse/browse.ts';
 import { browseText } from './browse-text.ts';
 import { entityLink } from './entity-icon.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
@@ -32,6 +33,7 @@ const TEXT = {
 } as const;
 
 export interface LandingInput {
+  issuer?: string | undefined;
   /**
    * Who reads the page. A visitor signs in to register; a guest account cannot register and is asked to keep its
    * account instead; an author goes on to their registrations.
@@ -68,10 +70,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
                     html`<li class="flex flex-wrap items-baseline gap-x-2">
                       ${entityLink('track', trackPath(track.publisher, track.id), track.title)}
                       <span class="text-muted-foreground">${track.artist}</span>
-                      <span class="text-muted-foreground"
-                        >·
-                        ${entityLink(track.publisher.kind, publisherPath(track.publisher), track.publisher.name)}</span
-                      >
+                      <span class="text-muted-foreground">· ${publisherAnchor(track.publisher, input.issuer)}</span>
                       <a class="ms-auto" href=${track.tryURL}>${b.try}</a>
                     </li>`,
                 )}
@@ -88,9 +87,17 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
           input.viewer === 'guest'
             ? nothing
             : input.viewer === 'author'
-              ? html`<p><a class="btn no-underline" href=${REGISTRATIONS_PATH}>${b.nav.register}</a></p>`
+              ? html`<p>
+                  <a class="text-sm font-medium underline underline-offset-4" href=${REGISTRATIONS_PATH}
+                    >${b.nav.register}</a
+                  >
+                </p>`
               : html`<p>
-                  <a class="btn no-underline" href=${accountSignInPath(REGISTRATIONS_PATH)}>${p.signIn}</a>
+                  <a
+                    class="text-sm font-medium underline underline-offset-4"
+                    href=${accountSignInPath(REGISTRATIONS_PATH)}
+                    >${p.signIn}</a
+                  >
                 </p>`
         }
       </section>

@@ -1,3 +1,5 @@
+import { Check, Pause, Play, RotateCw } from 'lucide-static';
+import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
@@ -19,6 +21,9 @@ import {
   type ExistingUpload,
   type UploadStep,
 } from './upload-plan.ts';
+
+const uploadIcon = (svg: string) =>
+  html`<span class="inline-flex [&>svg]:size-4" aria-hidden="true">${unsafeHTML(svg)}</span>`;
 
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 /** A live status with a visual indicator, as the server pages draw it (src/pages/draft-pages.ts). */
@@ -638,7 +643,7 @@ function statusView(state: UploadState, actions: StatusActions) {
                       type="button"
                       @click=${actions.pause}
                     >
-                      ${t.pause}
+                      ${uploadIcon(Pause)} ${t.pause}
                     </button>`
                   : done
                     ? html`<button
@@ -648,10 +653,10 @@ function statusView(state: UploadState, actions: StatusActions) {
                         ?disabled=${state.committing}
                         @click=${actions.commit}
                       >
-                        ${t.commit}
+                        ${uploadIcon(Check)} ${t.commit}
                       </button>`
                     : html`<button class="btn" data-size="sm" type="button" @click=${actions.start}>
-                        ${failed > 0 ? t.retry(failed) : t.resume}
+                        ${uploadIcon(failed > 0 ? RotateCw : Play)} ${failed > 0 ? t.retry(failed) : t.resume}
                       </button>`
               }
             </div>

@@ -1,3 +1,5 @@
+import { actionIcon } from './action-icon.ts';
+import { publisherLabel } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -27,6 +29,7 @@ const can = (role: TeamRole, action: keyof typeof TEAM_PERMISSIONS) =>
   (TEAM_PERMISSIONS[action] as readonly TeamRole[]).includes(role);
 
 export interface SettingsInput {
+  issuer?: string | undefined;
   artist: ArtistView;
   publishers: MyPublishers;
   notice?: 'saved' | 'joined' | 'left';
@@ -52,20 +55,37 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
       'profile',
       t.profile,
       html`<p class="text-sm">
-          <strong>${artist.displayName}</strong> <span class="text-muted-foreground">@${artist.slug}</span> ·
-          <a href=${publisherPath(artist)}>${t.publicPage}</a>
+          <strong
+            >${publisherLabel({ kind: 'artist', slug: artist.slug, name: artist.displayName }, input.issuer)}</strong
+          >
+          <span class="text-muted-foreground">@${artist.slug}</span> ·
+          <a href=${'/users/' + encodeURIComponent(artist.slug)}>${t.publicPage}</a>
         </p>
         <p class="text-muted-foreground text-sm">${t.profileLead} <a href="/api/auth/manage">${t.manageAccount}</a></p>
         <form class="grid gap-3" method="post" action="/settings/artist">
           <label class="grid gap-1 text-sm"
             >${t.bio}
-            <textarea class="textarea" name="bio" rows="4" maxlength="2000">${artist.bio}</textarea>
-          </label>
+            <textarea
+              class="textarea"
+              name="bio"
+              placeholder=${locale === 'ja' ? '活動内容や作品について' : 'Introduce yourself and your work'}
+              rows="4"
+              maxlength="2000"
+            >
+${artist.bio}</textarea
+            ><span class="text-muted-foreground text-xs"
+              >${locale === 'ja' ? '2000文字まで' : 'Up to 2000 characters'}</span
+            ></label
+          >
+          <div data-editor="links"></div>
           <label class="grid gap-1 text-sm"
             >${t.links}
-            <textarea class="textarea font-mono text-xs" name="links" rows="3">${artist.links.join('\n')}</textarea>
-          </label>
-          <div><button class="btn" type="submit">${t.save}</button></div>
+            <textarea class="textarea font-mono text-xs" name="links" rows="3">${artist.links.join('\n')}</textarea
+            ><span class="text-muted-foreground text-xs"
+              >${locale === 'ja' ? '2000文字まで' : 'Up to 2000 characters'}</span
+            ></label
+          >
+          <div><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></div>
         </form>`,
     )}
     ${card(
@@ -82,7 +102,9 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
                     href: publisherPath(team),
                     titleHint: team.displayName,
                     details: [t.roles[team.role]],
-                    end: html`<a class="btn" data-size="sm" data-variant="ghost" href=${`/teams/${team.id}/manage`}
+                    end: html`<a
+                      class="text-sm font-medium underline underline-offset-4"
+                      href=${`/teams/${team.id}/manage`}
                       >${t.manage}</a
                     >`,
                   }),
@@ -106,13 +128,14 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
           <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
-          <button class="btn" type="submit">${t.create}</button>
+          <button class="btn" type="submit">${actionIcon('Plus')} ${t.create}</button>
         </form>
         <p class="text-muted-foreground text-xs" id="slug-hint">${t.slugHint}</p>`,
     )}`;
 }
 
 export interface TeamManageInput {
+  issuer?: string | undefined;
   team: TeamView;
   role: TeamRole;
   actorSub: string;
@@ -132,7 +155,10 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
   const removable = self || (can(role, 'inviteMembers') && (role === 'owner' || member.role === 'editor'));
   const editable = can(role, 'changeRoles');
   return compactRow({
-    title: member.artist === null ? t.noArtist : member.artist.displayName,
+    title:
+      member.artist === null
+        ? t.noArtist
+        : publisherLabel({ kind: 'artist', slug: member.artist.slug, name: member.artist.displayName }, input.issuer),
     href: member.artist === null ? undefined : publisherPath(member.artist),
     titleHint: member.artist?.displayName,
     details: [self ? t.you : nothing, t.roles[member.role], formatDate(member.joinedAt, locale)],
@@ -149,7 +175,9 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
                           html`<option value=${value} ?selected=${value === member.role}>${t.roles[value]}</option>`,
                       )}
                     </select>
-                    <button class="btn" data-size="sm" data-variant="outline" type="submit">${t.changeRole}</button>
+                    <button class="btn" data-size="sm" data-variant="outline" type="submit">
+                      ${actionIcon('UserRoundCog')} ${t.changeRole}
+                    </button>
                   </form>`
                 : nothing
             }
@@ -157,7 +185,7 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
               removable
                 ? html`<form method="post" action=${`${base}/remove`}>
                     <button class="btn" data-size="sm" data-variant="outline" type="submit">
-                      ${self ? t.leave : t.remove}
+                      ${actionIcon('UserRoundMinus')} ${self ? t.leave : t.remove}
                     </button>
                   </form>`
                 : nothing
@@ -203,7 +231,7 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
                 >${t.displayName}
                 <input class="input" name="displayName" required maxlength="64" value=${team.displayName}
               /></label>
-              <button class="btn" type="submit">${t.save}</button>
+              <button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button>
             </form>`,
           )
         : nothing
@@ -246,7 +274,7 @@ function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInpu
               ${invitations.map(
                 (invitation) =>
                   html`<li>
-                    ${invitation.invitee.displayName}
+                    ${publisherLabel({ kind: 'artist', slug: invitation.invitee.slug, name: invitation.invitee.displayName }, input.issuer)}
                     <span class="text-muted-foreground"
                       >@${invitation.invitee.slug} · ${t.roles[invitation.role]} · ${t.expires}
                       ${formatDate(invitation.expiresAt, locale)}</span
@@ -258,7 +286,16 @@ function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInpu
       <p class="text-muted-foreground text-sm">${t.inviteLead}</p>
       <form class="flex flex-wrap items-end gap-2" method="post" action=${`/teams/${input.team.id}/invitations`}>
         <label class="grid gap-1 text-sm"
-          >${t.artistHandle} <input class="input" name="artist" required maxlength="64" autocomplete="off"
+          >${t.artistHandle}
+          <input
+            class="input"
+            name="artist"
+            data-suggest-url=${`/teams/${input.team.id}/artist-suggestions`}
+            data-suggest-list="artist-suggestions"
+            data-suggest-empty=${locale === 'ja' ? '該当するユーザーがいません。' : 'No matching users.'}
+            required
+            maxlength="64"
+            autocomplete="off"
         /></label>
         <label class="grid gap-1 text-sm"
           >${t.role}
@@ -266,8 +303,9 @@ function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInpu
             ${roles.map((value) => html`<option value=${value}>${t.roles[value]}</option>`)}
           </select></label
         >
-        <button class="btn" type="submit">${t.invite}</button>
-      </form>`,
+        <button class="btn" type="submit">${actionIcon('UserRoundPlus')} ${t.invite}</button>
+      </form>
+      <ul hidden class="grid gap-1 rounded-md border p-1 text-sm" id="artist-suggestions" aria-live="polite"></ul>`,
   );
 }
 
@@ -279,7 +317,7 @@ export function invitationBody(locale: Locale, input: { id: string; token: strin
     <p class="text-muted-foreground">${t.acceptLead}</p>
     <form method="post" action=${`/invitations/${input.id}/accept`}>
       <input type="hidden" name="token" value=${input.token} />
-      <button class="btn" type="submit">${t.accept}</button>
+      <button class="btn" type="submit">${actionIcon('Check')} ${t.accept}</button>
     </form>
   </div>`;
 }

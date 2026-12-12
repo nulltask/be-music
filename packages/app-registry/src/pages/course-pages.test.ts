@@ -88,6 +88,15 @@ describe('Course pages', () => {
     const done = await post(`/courses/${id}/publish`, 'course-page', { generation: generationOn(page) });
     expect(done.headers.get('location')).toBe(`/courses/${id}/edit?notice=saved`);
 
+    expect(await (await registry.request('/users/course-page')).text()).toContain('href="/courses/page-dan"');
+    const table = await post('/tables', 'course-page', {
+      ownerPublisherId: draft.publisherId,
+      slug: 'dan-table',
+      name: 'Dan table',
+      symbol: '★',
+    });
+    const search = table.headers.get('location')!.replace('/edit', '/course-suggestions?q=Page');
+    expect(await (await registry.request(search, { as: 'course-page' })).json()).toMatchObject({ items: [{ id }] });
     const publicPage = await (await registry.request('/courses/page-dan')).text();
     expect(publicPage).toContain('Page Dan');
     expect(publicPage).toContain('bmcourse0:');

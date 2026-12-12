@@ -125,7 +125,9 @@ describe('the Publisher context', () => {
 describe('the Account in the header', () => {
   test('shows the avatar Accounts serves, as the other services do', async () => {
     await registry.artistOf('avatar-owner', 'avatar_owner', 'Avatar Owner');
-    expect(await text('/registrations', 'avatar-owner')).not.toContain('class="avatar');
+    const fallback = await text('/registrations', 'avatar-owner');
+    expect(fallback).not.toContain('/profiles/avatar_owner/avatar');
+    expect(fallback).toMatch(/class="avatar [^"]+"\s*>A<\/span\s*>/);
     const avatarURL = 'https://be-music.app/profiles/avatar_owner/avatar?v=g';
     registry.profiles.set('avatar-owner', { handle: 'avatar_owner', displayName: 'Avatar Owner', avatarURL });
     const response = await registry.request('/registrations', { as: 'avatar-owner' });

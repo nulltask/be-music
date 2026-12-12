@@ -1,3 +1,4 @@
+import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
@@ -93,12 +94,23 @@ export function reportBody(locale: Locale, releaseId: string, state: ReportFormS
       <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
       <label class="grid gap-1 text-sm"
         >${t.details}
-        <textarea class="textarea" name="details" rows="6" required maxlength="4000">${state.details ?? ''}</textarea>
-      </label>
+        <textarea
+          class="textarea"
+          name="details"
+          placeholder=${locale === 'ja' ? '問題のある箇所とその理由' : 'Describe the issue and where it occurs'}
+          rows="6"
+          required
+          maxlength="4000"
+        >
+${state.details ?? ''}</textarea
+        ><span class="text-muted-foreground text-xs"
+          >${locale === 'ja' ? '4000文字まで' : 'Up to 4000 characters'}</span
+        ></label
+      >
       <label class="grid gap-1 text-sm"
         >${t.contact} <input class="input" name="contact" maxlength="254" value=${state.contact ?? ''}
       /></label>
-      <div><button class="btn" type="submit">${t.submit}</button></div>
+      <div><button class="btn" type="submit">${actionIcon('Send')} ${t.submit}</button></div>
     </form>
   </div>`;
 }

@@ -55,6 +55,7 @@ export const visitor = (c: AppContext): Promise<Actor | null> => currentActor(c)
 export function listState(c: AppContext, nextCursor: string | null): ListState & { nextCursor: string | null } {
   const q = c.req.query('q')?.trim();
   return {
+    issuer: c.env.AUTH_ISSUER,
     ...(q ? { q } : {}),
     paged: c.req.query('cursor') !== undefined,
     nextCursor,
@@ -89,7 +90,7 @@ async function publisherOfPath(c: AppContext, kind: 'artist' | 'team', slug: str
 
 async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageInput) {
   const frame = await frameFor(c, actor);
-  return page(c, frame, input.name, publicBody(frame.locale, input));
+  return page(c, frame, input.name, publicBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
 }
 
 /**
@@ -171,6 +172,15 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       return seeOther(c, `/packages/${pkg.id}/edit`);
     }
     const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
+    const owners = new Map(
+      (
+        await c.env.DB.prepare(
+          `select id,slug from publishers where id in (select value from json_each(?)) and status='active'`,
+        )
+          .bind(JSON.stringify([...new Set(entries.map((e) => e.publisher.id))]))
+          .all<{ id: string; slug: string }>()
+      ).results.map((row) => [row.id, row.slug]),
+    );
     return publicPage(c, actor, {
       kind: 'package',
       id: pkg.id,
@@ -188,6 +198,9 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         title: entry.title,
         artist: entry.artist,
         publisherName: entry.publisher.name,
+        ...(owners.has(entry.publisher.id)
+          ? { publisher: { ...entry.publisher, slug: owners.get(entry.publisher.id)! } }
+          : {}),
         ...(entry.position === undefined ? {} : { position: entry.position }),
         href: `/tracks/${entry.trackId}`,
         tryURL: playReleaseURL(c, entry.manifestURL),
@@ -198,21 +211,30 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
   for (const kind of ['artist', 'team'] as const) {
     const base = `/${kind}s/:slug`;
 
-    pages.get(base, async (c) => {
+    const profile = async (c: AppContext) => {
       const slug = slugParam(c);
       const publisher = await publisherOfPath(c, kind, slug);
       if (publisher instanceof Response) return publisher;
       const actor = await visitor(c);
-      const [entries, artist, members, following] = await Promise.all([
+      const [entries, artist, members, following, publications] = await Promise.all([
         catalogEntries(c, { kind, id: publisher.id }),
         kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
         kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
         isSubscribed(c, actor, kind, publisher.id),
+        c.env.DB.prepare(`select kind, slug, name from (
+          select 'package' as kind, slug, title as name from packages where owner_publisher_id=?1 and state='published' and visibility='public'
+          union all select 'course', slug, name from courses where owner_publisher_id=?1 and state='published' and visibility='public'
+          union all select 'table', slug, symbol || ' ' || name from difficulty_tables where owner_publisher_id=?1 and state='published' and visibility='public'
+        ) order by name collate nocase, slug`)
+          .bind(publisher.id)
+          .all<{ kind: 'package' | 'course' | 'table'; slug: string; name: string }>(),
       ]);
       return publicPage(c, actor, {
         kind,
         id: publisher.id,
         name: publisher.name,
+        slug,
+        publications: publications.results,
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
         ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
         followURL: followURL(c, kind, publisher.id),
@@ -228,7 +250,9 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           tryURL: playReleaseURL(c, entry.manifestURL),
         })),
       });
-    });
+    };
+    pages.get(base, profile);
+    if (kind === 'artist') pages.get('/users/:slug', profile);
 
     // The Publisher's page lists its tracks.
     pages.get(`${base}/tracks`, (c) => c.redirect(`${publisherPath({ kind, slug: slugParam(c) })}#tracks`, 302));
@@ -254,6 +278,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         frame,
         track.title,
         trackBody(frame.locale, {
+          issuer: c.env.AUTH_ISSUER,
           track,
           followURL: followURL(c, 'track', track.id),
           following: await isSubscribed(c, actor, 'track', track.id),
