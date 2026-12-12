@@ -12,7 +12,7 @@ import { pageText } from './text.ts';
 const TEXT = {
   en: {
     heading: 'Be-Music Registry',
-    lead: 'BMS tracks published by their artists. Try one in Be-Music Play, or follow an artist to get their new releases.',
+    lead: 'Explore BMS tracks published by their artists. Try one in Be-Music Play, or follow an artist to get their new releases.',
     newTracks: 'New tracks',
     noTracks: 'Nothing has been published yet.',
     allTracks: 'All tracks',
@@ -28,7 +28,7 @@ const TEXT = {
     allTracks: 'すべての楽曲',
     explore: '探す',
     publish: '自分の BMS を公開する',
-    publishLead: 'BMS を登録し、自分または Team を公開元にして公開できます。',
+    publishLead: '個人または Team の名義で BMS を登録・公開できます。',
   },
 } as const;
 

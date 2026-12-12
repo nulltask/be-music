@@ -5,10 +5,10 @@
 /** What each `localStorage` key of the player holds. */
 const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.option-settings': 'Every Options dialog setting',
-  'be-music.settings-reset-pending': 'A settings reset still to send to the server',
+  'be-music.settings-reset-pending': 'Settings reset pending server sync',
   'be-music.chart-best-records': 'Best records of each chart, per judge ruleset',
-  'be-music.hi-speed': 'The hi-speed the next play starts at',
-  'be-music.select-position': 'Where the select screen was, to open there on the next visit',
+  'be-music.hi-speed': 'Initial hi-speed for the next play',
+  'be-music.select-position': 'Last position on the select screen, restored on your next visit',
   'be-music.play-tempo': 'Tempo settings',
   'be-music.replay-view': 'Replay view settings',
   'be-music.render-resolution': 'Render resolution',
@@ -54,7 +54,7 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
     stores: { folders: 'The remembered folders' },
   },
   'be-music-folder-snapshots': {
-    description: 'What each remembered folder held when it was last loaded, so its charts are listed at once',
+    description: 'Cached folder contents for faster chart listings',
     stores: {
       folders: 'The folders that have a snapshot',
       snapshots: 'Each folder’s file listing, and the size, modification time and parse key of its chart files',
@@ -244,7 +244,7 @@ export function formatKey(key: IDBValidKey): string {
   return `Binary key, ${formatBytes(key.byteLength)}`;
 }
 
-/** The browser's storage estimate for this origin, and whether it is kept from eviction. */
+/** The browser's storage estimate for this origin, and whether it is protected from automatic deletion. */
 export async function readStorageEstimate(): Promise<{ usage?: number; quota?: number; persisted?: boolean }> {
   const storage = typeof navigator !== 'undefined' ? navigator.storage : undefined;
   if (storage === undefined) return {};

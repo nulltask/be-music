@@ -52,7 +52,7 @@ export async function loadEmbedCourses(collection: BrowserChartCollection, query
   if (bytes === undefined) throw new Error(`Could not read the course file: ${path}`);
   const groups = readCourseFile(path, bytes);
   const definitions = groups.flatMap((group) => group.courses);
-  if (definitions.length === 0) throw new Error(`The file holds no valid fixed course: ${path}`);
+  if (definitions.length === 0) throw new Error(`The file contains no valid fixed course: ${path}`);
   const candidates = await Promise.all(
     collection.charts.map(async (chart) => ({
       chart,

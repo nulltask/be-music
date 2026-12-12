@@ -111,7 +111,7 @@ export async function signOutOfScoreboard(): Promise<AccountActionResult> {
 export function describeScoreboardAccount(account: ScoreboardAccount | undefined): string {
   const copy = playerText().account;
   if (account === undefined) return copy.notSignedIn;
-  // Short enough for the Options dialog row; the "Keep this account" button carries the hint.
+  // Short enough for the Options dialog row; the "Add a sign-in method" button carries the hint.
   if (account.anonymous) return `${account.handle} (${copy.anonymous})`;
   // An account kept with Google or Discord alone has no passkey to count.
   if (account.passkeys === 0) return `${account.displayName} @${account.handle}`;
