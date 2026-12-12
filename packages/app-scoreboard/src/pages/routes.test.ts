@@ -525,6 +525,8 @@ describe('Scoreboard pages', () => {
     expect(ranking.html).toContain('popover="auto"');
     // The card is a tooltip anchored to its icon.
     expect(ranking.html).toMatch(/data-tooltip-for="(info-[^"]+)"[^>]*style="anchor-name:--\1"/);
+    expect(ranking.html).toContain("card.style.setProperty('--tip-x'");
+    expect(ranking.html).toMatch(/card\.dataset\.point = box\.top\s*>= r\.bottom \? 'up' : 'down'/);
     expect(ranking.html).toContain('position-area:block-end span-inline-start');
     expect(ranking.html).toContain('Recorded with');
     // The breadcrumb trail starts at the Scoreboard.

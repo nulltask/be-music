@@ -10,6 +10,7 @@
 /* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
 @import './basecoat.generated.css';
 @import '../../../service-web-theme/src/skeleton.css';
+@import '../../../service-web-theme/src/tooltip.css';
 
 /* Figures line up everywhere: scores, counts, dates and percentages take tabular digits site-wide. */
 @layer base {
@@ -46,4 +47,28 @@ main.htmx-request {
   opacity: 0.6;
   cursor: progress;
   transition: opacity 150ms ease-in 150ms;
+}
+
+/* The browser can flip an anchored card to either side of the trigger. */
+[data-tip-card][data-point] {
+  overflow: visible;
+}
+[data-tip-card][data-point]::after {
+  content: '';
+  position: absolute;
+  left: clamp(10px, var(--tip-x), 100% - 10px);
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  translate: -50% 0;
+  rotate: 45deg;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  background: inherit;
+  pointer-events: none;
+}
+[data-tip-card][data-point='down']::after {
+  top: auto;
+  bottom: -6px;
+  rotate: 225deg;
 }
