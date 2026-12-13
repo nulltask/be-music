@@ -216,10 +216,16 @@ export class PlaySession extends PlaySessionState {
       // An option that does not fit the chart is the player's to change: the host says which, other errors go on.
       throw toPlayOptionMismatch(error, this.options) ?? error;
     }
+    // The ghost's replay is read now, beside the samples, so the play takes the stage in its final layout: a second
+    // playfield that appeared once the play was showing would switch it from one player to two.
+    const ghostReady = prepareGhost(this);
+    this.ghostReadyPromise = ghostReady;
     if (this.entered) {
       // No splash covers the load window: hold the chart clock before its start (see `start()`) and draw the loading
-      // playfield while assets decode, instead of a blank stage.
+      // playfield while assets decode, instead of a blank stage, once the ghost has settled the layout.
       this.startTime = Number.POSITIVE_INFINITY;
+      await ghostReady;
+      if (this.disposed) return;
       this.shown = true;
     }
     // The view's own assets (an LR2 skin's images, fonts and timer spans) load now, before the samples decode.
@@ -255,8 +261,8 @@ export class PlaySession extends PlaySessionState {
         })
         .then(() => this.loadAfterSamples());
     } else {
-      // Behind a splash the samples decode before the play takes the stage.
-      await samplesDecoded;
+      // Behind a splash the samples decode, and the ghost is read, before the play takes the stage.
+      await Promise.all([samplesDecoded, ghostReady]);
       if (this.disposed) return;
       this.assetsReadyPromise = this.loadAfterSamples();
     }
@@ -303,8 +309,8 @@ export class PlaySession extends PlaySessionState {
     });
     analyzing = this.loudness !== undefined;
     updateProgress();
-    // The ghost's replay is read and simulated while the BGA loads; the chart waits for all of them.
-    return Promise.all([this.bgaReadyPromise, prepareGhost(this), this.loudness?.settled]).then(() => undefined);
+    // The chart waits for the BGA, the loudness analysis and the ghost (read since the load began).
+    return Promise.all([this.bgaReadyPromise, this.ghostReadyPromise, this.loudness?.settled]).then(() => undefined);
   }
 
   /**
@@ -793,6 +799,7 @@ export class PlaySession extends PlaySessionState {
     this.hasBGA = false;
     this.bgaMissing = false;
     this.bgaReadyPromise = undefined;
+    this.ghostReadyPromise = undefined;
     this.assetsReadyPromise = undefined;
     this.ghost = undefined;
     this.samplesDecoded = false;
