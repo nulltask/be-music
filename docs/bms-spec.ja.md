@@ -173,6 +173,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] 拡張ヘッダ `#POORBGA` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#SWBGAxx` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#VIDEOFILE` を `bms` 拡張領域へ保持
+- [x] 拡張ヘッダ `#CHARFILE` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#MIDIFILE` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#MATERIALS` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#DIVIDEPROP` を `bms` 拡張領域へ保持

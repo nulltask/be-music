@@ -5,7 +5,7 @@
 // what the app holds already, and leaves the app as it found it.
 
 import type { PlayScene, SelectScene } from '@be-music/player-browser/host';
-import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
+import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../course-result.ts';
 import { describeBar, judgedOf, nameJingle, type TestHookLiveState } from '../test-hook.ts';
@@ -73,7 +73,7 @@ export function liveTestHookState(deps: LiveTestHookDeps): TestHookLiveState {
     loading: deps.elements.loadingOverlay.classList.contains('visible'),
     library: {
       charts: collection.charts.length,
-      courseFolders: (collection.courseFolders ?? []).map((folder) => folder.label),
+      courseFolders: folderLabels(collection.courseFolders ?? []),
     },
     cursor:
       scene.kind === 'select'
@@ -134,4 +134,12 @@ export function nameResultJingle(bytes: Uint8Array | undefined, themes: ResultJi
     lr2: themes.lr2.resultJingles(),
     beatoraja: { ...themes.beatoraja.beatorajaThemeBGM },
   });
+}
+
+/**
+ * The labels of `folders` and of every folder inside them, each before what it lists: a difficulty table is listed
+ * inside the Be-Music Registry folder, and a test names it without knowing where it is listed.
+ */
+function folderLabels(folders: readonly LibraryFolder[]): string[] {
+  return folders.flatMap((folder) => [folder.label, ...folderLabels(folder.folders ?? [])]);
 }
