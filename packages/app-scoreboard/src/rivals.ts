@@ -114,6 +114,16 @@ export async function setRivalOrder(
   return { ok: true };
 }
 
+/** The handles of a player's rivals, for the rival buttons on ranking rows. */
+export async function loadRivalHandles(db: Database, userId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ handle: profile.handle })
+    .from(rival)
+    .innerJoin(profile, eq(profile.userId, rival.rivalUserId))
+    .where(eq(rival.userId, userId));
+  return new Set(rows.map((row) => row.handle));
+}
+
 /** The ids of a player's rivals, as a subquery for `IN`. */
 export function rivalIdsOf(db: Database, userId: string) {
   return db.select({ id: rival.rivalUserId }).from(rival).where(eq(rival.userId, userId));
