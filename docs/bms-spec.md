@@ -173,6 +173,7 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Keep extension header `#POORBGA` in `bms` extension area
 - [x] Keep extension header `#SWBGAxx` in `bms` extension area
 - [x] Keep extension header `#VIDEOFILE` in `bms` extension area
+- [x] Keep extension header `#CHARFILE` in `bms` extension area
 - [x] Keep extension header `#MIDIFILE` in `bms` extension area
 - [x] Keep extension header `#MATERIALS` in `bms` extension area
 - [x] Keep extension header `#DIVIDEPROP` in `bms` extension area

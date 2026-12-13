@@ -1,9 +1,13 @@
 import { zipSync, type Zippable } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { claimProofPrefix } from './drafts/claim-proof.ts';
 import { UPLOAD_BUNDLE_LIMITS } from './drafts/upload-bundles.ts';
+import { UPLOAD_CLAIM_LIMITS } from './drafts/upload-claims.ts';
 import { UPLOAD_LIMITS, UPLOAD_PART_BYTES } from './drafts/uploads.ts';
 import type { Env } from './env.ts';
+import { blobKey } from './storage/blob-key.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -214,6 +218,108 @@ function sendBundle(as: string, draftId: string, files: Zippable) {
 }
 
 const stored = (bytes: number[]): Zippable[string] => [new Uint8Array(bytes), { level: 0 }];
+
+/** A claim of `bytes` at `path`, with the proof a holder of the bytes makes for the draft. */
+function claimOf(draftId: string, path: string, bytes: Uint8Array) {
+  const prefix = claimProofPrefix(draftId);
+  const proved = new Uint8Array(prefix.length + bytes.length);
+  proved.set(prefix);
+  proved.set(bytes, prefix.length);
+  return { path, size: bytes.length, sha256: sha256HexOfBytes(bytes), proof: sha256HexOfBytes(proved) };
+}
+
+function sendClaims(as: string, draftId: string, files: unknown[]) {
+  return registry.request(`/v0/drafts/${draftId}/upload-claims`, { method: 'POST', as, json: { files } });
+}
+
+/** Stores `bytes` as a blob, as an earlier preparation of anyone's would have. */
+async function storeBlob(bytes: Uint8Array) {
+  await env.ARTIFACTS!.put(blobKey(sha256HexOfBytes(bytes)), bytes);
+}
+
+describe('upload claims', () => {
+  test('take a file the Registry holds for whoever proves they have its bytes, and nothing is sent', async () => {
+    const kick = new TextEncoder().encode('RIFF claimed kick');
+    await storeBlob(kick);
+    const draft = await newDraft('claim-amy');
+    const earlier = await uploadFile('claim-amy', draft.id, 'song/kick.wav', new Uint8Array([9]));
+    const response = await sendClaims('claim-amy', draft.id, [claimOf(draft.id, 'song/kick.wav', kick)]);
+    expect(response.status).toBe(200);
+    const { items, deferred } = await json(response);
+    expect(deferred).toEqual([]);
+    expect(items).toMatchObject([{ path: 'song/kick.wav', size: kick.length }]);
+    const listed = await json(await registry.request(`/v0/drafts/${draft.id}/uploads`, { as: 'claim-amy' }));
+    expect(listed.items).toMatchObject([{ id: items[0].id, path: 'song/kick.wav', state: 'completed' }]);
+    // The file of the same path it replaced is gone from staging, and the claimed one was never there.
+    expect(await env.STAGING!.head(`drafts/${draft.id}/uploads/${earlier}`)).toBeNull();
+    expect(await env.STAGING!.head(`drafts/${draft.id}/uploads/${items[0].id}`)).toBeNull();
+    const row = await env.DB.prepare('select source, sha256 from upload_sessions where id = ?')
+      .bind(items[0].id)
+      .first();
+    expect(row).toEqual({ source: 'blob', sha256: sha256HexOfBytes(kick) });
+    const draftNow = await readDraft('claim-amy', draft.id);
+    expect(draftNow.state).toBe('UPLOADING');
+    expect((await commit('claim-amy', draft.id, draftNow.generation)).status).toBe(202);
+  });
+
+  test("leave out a file the Registry does not hold and one whose proof is not the claimant's, alike", async () => {
+    const held = new TextEncoder().encode('RIFF held by the Registry');
+    const unknown = new TextEncoder().encode('RIFF nobody uploaded this');
+    await storeBlob(held);
+    const draft = await newDraft('claim-ben');
+    const other = await newDraft('claim-cat');
+    const response = await sendClaims('claim-ben', draft.id, [
+      claimOf(draft.id, 'song/unknown.wav', unknown),
+      // The hash alone, as a manifest publishes it.
+      { ...claimOf(draft.id, 'song/hash-only.wav', held), proof: '0'.repeat(64) },
+      // A proof made for another draft.
+      { ...claimOf(other.id, 'song/other-draft.wav', held) },
+      // Another size than the blob's.
+      { ...claimOf(draft.id, 'song/size.wav', held), size: held.length + 1 },
+    ]);
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual({ items: [], deferred: [] });
+    expect((await readDraft('claim-ben', draft.id)).state).toBe('DRAFT');
+  });
+
+  test("refuse paths a BMS cannot hold, a colliding path, too many files and someone else's draft", async () => {
+    const bytes = new TextEncoder().encode('RIFF for the refusals');
+    await storeBlob(bytes);
+    const draft = await newDraft('claim-dan');
+    expect((await sendClaims('claim-dan', draft.id, [claimOf(draft.id, '../evil.wav', bytes)])).status).toBe(422);
+    const twice = [claimOf(draft.id, 'a.wav', bytes), claimOf(draft.id, 'A.WAV', bytes)];
+    expect((await sendClaims('claim-dan', draft.id, twice)).status).toBe(422);
+    await uploadFile('claim-dan', draft.id, 'song/a.wav', new Uint8Array([1]));
+    expect((await sendClaims('claim-dan', draft.id, [claimOf(draft.id, 'Song/A.WAV', bytes)])).status).toBe(409);
+    const many = Array.from({ length: UPLOAD_CLAIM_LIMITS.files + 1 }, (_, index) =>
+      claimOf(draft.id, `many/${index}.wav`, bytes),
+    );
+    expect((await sendClaims('claim-dan', draft.id, many)).status).toBe(422);
+    expect((await sendClaims('claim-eve', draft.id, [claimOf(draft.id, 'a.wav', bytes)])).status).toBe(404);
+  });
+
+  test('defer the files past what one request checks, by the sizes they declare', async () => {
+    const draft = await newDraft('claim-fay');
+    const half = Math.floor(UPLOAD_CLAIM_LIMITS.checkedBytes / 2) + 1;
+    const declared = (path: string) => ({ path, size: half, sha256: 'a'.repeat(64), proof: 'b'.repeat(64) });
+    const response = await sendClaims('claim-fay', draft.id, [declared('a.wav'), declared('b.wav'), declared('c.wav')]);
+    expect(await json(response)).toEqual({ items: [], deferred: ['b.wav', 'c.wav'] });
+  });
+
+  test("count a claimed file against the draft's quota", async () => {
+    const bytes = new TextEncoder().encode('RIFF for the quota');
+    await storeBlob(bytes);
+    const draft = await newDraft('claim-gus');
+    await env.DB.prepare(
+      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, state, created_by_account_sub, created_at, expires_at)
+       values ('quota-filler', ?1, 'filler.bin', 'filler.bin', 'quota-filler', '', ?2, 'completed', 'x', 0, 0)`,
+    )
+      .bind(draft.id, UPLOAD_LIMITS.totalBytes)
+      .run();
+    const refused = await sendClaims('claim-gus', draft.id, [claimOf(draft.id, 'song/kick.wav', bytes)]);
+    expect(refused.status).toBe(413);
+  });
+});
 
 describe('upload bundles', () => {
   test('complete each small file of a bundle at once and replace a file of the same path', async () => {

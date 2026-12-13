@@ -1149,4 +1149,14 @@ describe('#WAV and #EXWAV order (#1197)', () => {
     expect(reparsed.bms.exWAV).toEqual(json.bms.exWAV);
     expect(reparsed.bms.exWAVOverridden).toEqual(['02']);
   });
+
+  test('BMS stringify: writes #CHARFILE once, from the field and not from a leftover extra', () => {
+    const json = createEmptyJSON('bms');
+    json.bms.charFile = 'chara/dancer.chp';
+    json.metadata.extras.CHARFILE = 'stale.chp';
+    const output = stringifyBMS(json);
+    expect(output.match(/^#CHARFILE .*$/gm)).toEqual(['#CHARFILE chara/dancer.chp']);
+    expect(parseChart(output).bms.charFile).toBe('chara/dancer.chp');
+    expect(stringifyBMS(createEmptyJSON('bms'))).not.toMatch(/#CHARFILE/);
+  });
 });

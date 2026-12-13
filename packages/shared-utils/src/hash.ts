@@ -28,15 +28,63 @@ export function sha256HexOfBytes(bytes: Uint8Array): string {
   const byteLength = bytes.length;
   const state = new Int32Array(INITIAL_STATE);
   const words = new Int32Array(64);
-  // Whole blocks are read from `bytes` as they are; only the tail (the last partial block, 0x80, zero padding and the
-  // 64-bit big-endian bit length) is copied into one or two padding blocks.
+  // Whole blocks are read from `bytes` as they are; only the tail (the last partial block and its padding) is copied.
   const wholeLength = byteLength - (byteLength % 64);
   for (let offset = 0; offset < wholeLength; offset += 64) {
     compressBlock(state, words, bytes, offset);
   }
-  const tailLength = byteLength - wholeLength;
+  return finishHex(state, words, bytes.subarray(wholeLength), byteLength);
+}
+
+/** A SHA-256 fed in pieces, for bytes that are never in memory together. */
+export interface SHA256Hasher {
+  /** Adds the next bytes of the message. */
+  update(bytes: Uint8Array): void;
+  /** The digest of the bytes added so far, as 64 lowercase hex digits; more bytes may follow. */
+  digestHex(): string;
+}
+
+/** A SHA-256 of a message given piece by piece: the digest is that of the pieces one after another. */
+export function createSHA256(): SHA256Hasher {
+  const state = new Int32Array(INITIAL_STATE);
+  const words = new Int32Array(64);
+  // The bytes after the last whole block, waiting for the rest of theirs.
+  const pending = new Uint8Array(64);
+  let pendingLength = 0;
+  let byteLength = 0;
+  return {
+    update(bytes) {
+      byteLength += bytes.length;
+      let offset = 0;
+      if (pendingLength > 0) {
+        offset = Math.min(64 - pendingLength, bytes.length);
+        pending.set(bytes.subarray(0, offset), pendingLength);
+        pendingLength += offset;
+        if (pendingLength < 64) return;
+        compressBlock(state, words, pending, 0);
+        pendingLength = 0;
+      }
+      const wholeEnd = bytes.length - ((bytes.length - offset) % 64);
+      for (; offset < wholeEnd; offset += 64) {
+        compressBlock(state, words, bytes, offset);
+      }
+      pending.set(bytes.subarray(offset));
+      pendingLength = bytes.length - offset;
+    },
+    digestHex() {
+      return finishHex(new Int32Array(state), words, pending.subarray(0, pendingLength), byteLength);
+    },
+  };
+}
+
+/**
+ * Folds the end of a message into `state` and returns the digest: `rest` is what follows the last whole block (under
+ * 64 bytes), padded here with 0x80, zeros and the 64-bit big-endian bit length of the whole message.
+ */
+function finishHex(state: Int32Array, words: Int32Array, rest: Uint8Array, byteLength: number): string {
+  const tailLength = rest.length;
   const tail = new Uint8Array(tailLength + 9 > 64 ? 128 : 64);
-  tail.set(bytes.subarray(wholeLength));
+  tail.set(rest);
   tail[tailLength] = 0x80;
   const bitLength = byteLength * 8;
   const high = Math.floor(bitLength / 0x100000000);

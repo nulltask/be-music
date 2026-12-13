@@ -1,3 +1,4 @@
+import { blobSize } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
 import {
   BEMUSE_OGG_RECIPE,
@@ -40,6 +41,12 @@ function recipesOfExtension(path: string): readonly ConversionRecipe[] {
   if (LOSSLESS_SOUND_EXTENSIONS.has(extension)) return [WEB_OPUS_RECIPE, BEMUSE_OGG_RECIPE];
   return extension === 'bmp' ? [WEB_WEBP_RECIPE, WEB_PNG_RECIPE] : [];
 }
+
+/**
+ * Whether a source file's extension names a web recipe: a profile of converted files then most likely delivers another
+ * file in its place.
+ */
+export const hasWebRecipe = (path: string): boolean => recipesOfExtension(path).length > 0;
 
 /**
  * The recipes that convert a source file (section 5.3): Opus for a WAV or FLAC sound at least `WEB_SOUND_MIN_MS` long
@@ -101,6 +108,7 @@ export async function startWebConversions(
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
+    destination?: (sha256: string, size: number) => string;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     /** Filled with each result's CRC-32 by its SHA-256 as it is converted, when the compact ZIP is made. */
     crc32s?: Map<string, number>;
@@ -115,7 +123,7 @@ export async function startWebConversions(
   const files = new Map(input.report.files.map((file) => [file.path, file]));
   const relay = input.relay;
   const sizeOf = async (key: string) =>
-    relay === undefined ? ((await input.r2(() => artifacts.head(key)))?.size ?? null) : relay.size(key);
+    relay === undefined ? await input.r2(() => blobSize(artifacts, key)) : relay.size(key);
   const result: WebConversions = {
     sounds: new Map(),
     images: new Map(),
@@ -203,7 +211,7 @@ export async function startWebConversions(
         const converted = output;
         const sha256Out = await sha256HexAsync(converted);
         input.crc32s?.set(sha256Out, crc32Update(0, converted));
-        const key = input.blobKey(sha256Out);
+        const key = input.destination?.(sha256Out, converted.length) ?? input.blobKey(sha256Out);
         if (relay !== undefined && converted.length <= RELAY_FILE_MAX_BYTES) {
           await relay.put({ key, bytes: converted, sha256: sha256Out, contentType: recipe.mediaType });
         } else {

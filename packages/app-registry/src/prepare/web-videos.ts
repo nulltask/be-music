@@ -1,3 +1,4 @@
+import { blobSize } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
 import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS, videoPollDelayMs, type VideoSize } from '../convert/converter.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
@@ -154,7 +155,10 @@ export async function convertWebVideos(
   const convertOne = async (item: (typeof queue)[number]): Promise<DerivedPointer> => {
     const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [item.sha256])).get(item.sha256);
     // A converted blob no release holds may have been collected since: convert it again.
-    if (stored !== undefined && ('kept' in stored || (await artifacts.head(input.blobKey(stored.sha256))) !== null)) {
+    if (
+      stored !== undefined &&
+      ('kept' in stored || (await blobSize(artifacts, input.blobKey(stored.sha256))) === stored.size)
+    ) {
       return stored;
     }
     let pointer: DerivedPointer;
