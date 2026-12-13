@@ -291,6 +291,7 @@ describe('captureOptionSettings', () => {
       lr2Earthquake: 40,
       lr2Acceleration: 'RANDOM',
       autoScratchNotes: 'HIDE',
+      playSide: '2P',
       judgeTimingMs: 0,
       judgeTimingAutoAdjust: 'OFF',
       visualConstant: false,

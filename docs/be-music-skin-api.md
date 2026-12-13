@@ -75,6 +75,7 @@ Every skin declares the fields below. `defineBeMusicSkin` checks the API version
   - `mode`: `'standard'` or `'touch'` (optional; absent means `'standard'`). See the touch layout below.
   - `orientation`: `'landscape'` or `'portrait'` (optional; absent means `'landscape'`). See the portrait layout below.
   - `twoPlayer`: optional flag for independent players or a side-playfield ghost. Pass it to layout and BGA resolution; a double-play lane model alone does not imply two players.
+  - `playSide`: `'2P'` when the player plays a 5 / 7 KEY chart on the 2P side (`supportsPlaySide`: the standard landscape layout, one player); absent on the 1P side. The lanes stand at the stage's right edge with the scratch on their right, and keep their 1P channels and `side`. `resolveCabinetLayout` reflects every panel, and `resolvePlaySideBGARect` gives the BGA rect reflected, so a skin that places its chrome from them needs nothing more; one that places panels by hand reflects them with `mirrorRect`.
   - `stage`: width and height.
   - `lanes`: every lane, with its channel, kind (`white` / `black` / `scratch`, or `wheel-up` / `wheel-down` for the 24 / 48 KEY wheel lanes on each side's outer edge), side, x, and width. The full layout of the chart's play variant (5 / 7 / 9 / 10 / 14 / 24 / 48 KEY) is always present, even for lanes the chart never uses.
   - `playfield`: `left`, `right`, `centerX`, `top`, `judgementY`, and `sides` (the horizontal extent of 1P and, in double play, 2P).

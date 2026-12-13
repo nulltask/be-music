@@ -4,7 +4,7 @@ import type { BattleMode, LaneKeyOverrides, LR2ExtraLevel } from '@be-music/play
  * draws it. `createPlayScene` takes them as its `settings`, `course`, `replay`, `preResolved`, `audio` and `on`.
  */
 
-import type { CourseView, PlayResult, HSFix, RandomMode, SystemSound } from '@be-music/player-scene-model';
+import type { CourseView, PlayResult, HSFix, PlaySide, RandomMode, SystemSound } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import type {
@@ -262,6 +262,12 @@ export interface PlaySessionOptions {
   anyKey?: boolean;
   /** The player's own lane keys over the defaults (`LaneModeOptions.laneKeys`); a replay plays its recorded channels. */
   laneKeys?: LaneKeyOverrides;
+  /**
+   * The side a 5 / 7 KEY single-play chart is played on (`LaneModeOptions.playSide`): `'2P'` plays its lanes with the 2P
+   * side's keys and draws them on the 2P side in the built-in skins. Defaults to `'1P'`. The chart, its judgment and the
+   * replay are the same on either side.
+   */
+  playSide?: PlaySide;
   /** The player's own START / SELECT keys over the defaults; the play records their presses in the replay. */
   controlKeys?: ControlKeyOverrides;
   /** The player's own keys for the play's operations (`control-actions.ts`), over their defaults. */

@@ -324,6 +324,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   lr2Earthquake: PlayOptions['lr2Earthquake'];
   lr2Acceleration: PlayOptions['lr2Acceleration'];
   autoScratchNotes: PlayOptions['autoScratchNotes'];
+  playSide: PlayOptions['playSide'];
   judgeTimingAutoAdjust: PlayOptions['judgeTimingAutoAdjust'];
   judgeAlgorithm: PlayOptions['judgeAlgorithm'];
   longNoteModifier: PlayOptions['longNoteModifier'];

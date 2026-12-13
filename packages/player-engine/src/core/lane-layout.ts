@@ -126,6 +126,12 @@ export interface LaneModeOptions {
   playVariant?: ChartPlayVariant;
   /** The player's own lane keys, over the defaults (`LANE_KEY_CONFIG`). */
   laneKeys?: LaneKeyOverrides;
+  /**
+   * The side the player plays a 5 / 7 KEY single-play chart on. On `'2P'` each lane takes the keys of its 2P
+   * counterpart (`11` the keys of `21`, the scratch `16` those of `26`, the player's own `laneKeys` included), as a
+   * cabinet's 2P side plays a single-play chart. The lanes keep their channels. Other play modes ignore it.
+   */
+  playSide?: '1P' | '2P';
 }
 
 /**
@@ -488,6 +494,29 @@ function applyLaneKeys(
   });
 }
 
+/**
+ * A single-play layout's lanes with the keys of their 2P counterparts (`createLaneBindings`' `playSide` `'2P'`): each
+ * lane takes the definition of the 2P channel of the same key in the double-play layout, then its own channel and side.
+ */
+function bindTo2PSideKeys(
+  definitions: readonly FixedLaneDefinition[],
+  laneKeys: LaneKeyOverrides | undefined,
+): FixedLaneDefinition[] {
+  const doublePlay = new Map(
+    applyLaneKeys(FIXED_BINDINGS_BY_LAYOUT['14'], '14', laneKeys).map((definition) => [definition.channel, definition]),
+  );
+  return definitions.map((definition) => {
+    const counterpart = doublePlay.get(`2${definition.channel.slice(1)}`);
+    if (counterpart === undefined) return definition;
+    return { ...counterpart, channel: definition.channel, side: definition.side };
+  });
+}
+
+/** Whether a lane layout's lanes take the 2P side's keys under `playSide`: the 5 / 7 KEY single-play layouts. */
+function plays2PSideKeys(layoutId: PlayModeLayoutId, playSide: LaneModeOptions['playSide']): boolean {
+  return playSide === '2P' && (layoutId === '5' || layoutId === '7');
+}
+
 export function createLaneBindings(channels: string[], options: LaneModeOptions = {}): LaneBinding[] {
   const existing = new Set(channels.map((channel) => normalizeChannel(channel)));
   if (existing.size === 0 && !options.playVariant?.startsWith('generic-')) {
@@ -495,12 +524,16 @@ export function createLaneBindings(channels: string[], options: LaneModeOptions 
   }
 
   const layoutId = resolveLaneLayout(existing, options);
-  const modeBindings = applyLaneKeys(
-    FIXED_BINDINGS_BY_LAYOUT[layoutId] ?? createFixedBindings(PLAY_MODE_LAYOUTS[layoutId]),
-    layoutId,
-    options.laneKeys,
+  const twoPSide = plays2PSideKeys(layoutId, options.playSide);
+  const fixedBindings = FIXED_BINDINGS_BY_LAYOUT[layoutId] ?? createFixedBindings(PLAY_MODE_LAYOUTS[layoutId]);
+  const modeBindings = twoPSide
+    ? bindTo2PSideKeys(fixedBindings, options.laneKeys)
+    : applyLaneKeys(fixedBindings, layoutId, options.laneKeys);
+  const scratchReverseTokensByChannel = createScratchReverseTokensByChannel(
+    modeBindings,
+    options.platform,
+    twoPSide ? '2P' : '1P',
   );
-  const scratchReverseTokensByChannel = createScratchReverseTokensByChannel(modeBindings, options.platform);
   const bindings: LaneBinding[] = [];
   const usedTokens = new Set<string>();
   const definedChannels = new Set(modeBindings.map((definition) => definition.channel));
@@ -622,19 +655,16 @@ function resolveLaneLayout(existing: ReadonlySet<string>, options: LaneModeOptio
 function createScratchReverseTokensByChannel(
   bindings: readonly FixedLaneDefinition[],
   platform: NodeJS.Platform = resolveDefaultPlatform(),
+  singlePlaySide: '1P' | '2P' = '1P',
 ): Map<string, readonly string[]> {
   const scratchChannels = bindings.filter((binding) => binding.isScratch).map((binding) => binding.channel);
   const tokenMap = new Map<string, readonly string[]>();
+  const left = platform === 'darwin' ? ['option-left', 'alt-left', 'space'] : ['ctrl-left', 'control-left', 'space'];
+  const right = platform === 'darwin' ? ['option-right', 'alt-right'] : ['ctrl-right', 'control-right'];
 
-  if (scratchChannels.includes('16')) {
-    tokenMap.set(
-      '16',
-      platform === 'darwin' ? ['option-left', 'alt-left', 'space'] : ['ctrl-left', 'control-left', 'space'],
-    );
-  }
-  if (scratchChannels.includes('26')) {
-    tokenMap.set('26', platform === 'darwin' ? ['option-right', 'alt-right'] : ['ctrl-right', 'control-right']);
-  }
+  // A single-play chart on the 2P side spins its scratch with the 2P scratch's second key.
+  if (scratchChannels.includes('16')) tokenMap.set('16', singlePlaySide === '2P' ? right : left);
+  if (scratchChannels.includes('26')) tokenMap.set('26', right);
 
   return tokenMap;
 }

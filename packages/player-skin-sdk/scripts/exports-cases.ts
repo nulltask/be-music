@@ -454,6 +454,27 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveTouchLaneLayout(BENCH_CHANNELS_7K, BENCH_CHANNELS_7K.length, '7');
     },
   });
+  define('player-skin-sdk.supportsPlaySide', {
+    run: () => {
+      skinSdkAPI.supportsPlaySide('7');
+    },
+  });
+  define('player-skin-sdk.mirrorRect', {
+    run: () => {
+      skinSdkAPI.mirrorRect({ x: 16, y: 8, w: 240, h: 400 }, 854);
+    },
+  });
+  const benchLanes1P = skinSdkAPI.resolveGameplayLaneGeometry(BENCH_CHANNELS_7K, BENCH_CHANNELS_7K.length, '7');
+  define('player-skin-sdk.placeLanesOn2PSide', {
+    run: () => {
+      skinSdkAPI.placeLanesOn2PSide(benchLanes1P.lanes, benchLanes1P.left, benchLanes1P.right, 854);
+    },
+  });
+  define('player-skin-sdk.resolvePlaySideBGARect', {
+    run: () => {
+      skinSdkAPI.resolvePlaySideBGARect(skinSdkAPI.cabinetStage, 598, 838, false, '2P');
+    },
+  });
   define('player-skin-sdk.supportsTouchLayout', {
     run: () => {
       skinSdkAPI.supportsTouchLayout('7');

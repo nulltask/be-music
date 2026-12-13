@@ -338,6 +338,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     lr2Earthquake: optionDefault('lr2Earthquake'),
     lr2Acceleration: optionDefault('lr2Acceleration'),
     autoScratchNotes: optionDefault('autoScratchNotes'),
+    playSide: optionDefault('playSide'),
     judgeTimingAutoAdjust: optionDefault('judgeTimingAutoAdjust'),
     visualConstant: optionDefault('visualConstant'),
     noteDurationMs: optionDefault('noteDurationMs'),

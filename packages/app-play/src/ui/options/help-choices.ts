@@ -183,6 +183,16 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ],
       ['Alternate', 'Uses whichever of the scratch and spare lanes was hit less recently.'],
     ],
+    'Play side (SP)': [
+      [
+        '1P',
+        'Plays a 5KEY or 7KEY chart on the 1P side: Z S X D C F V and Left Shift, the scratch on the left (default).',
+      ],
+      [
+        '2P',
+        'Plays it on the 2P side: B H N J M K , and Right Shift (your own 2P keys, if set), and the built-in skins draw the lanes on the right with the scratch on their right.',
+      ],
+    ],
     Battle: [
       ['OFF', 'Plays the chart as it is.'],
       ['CHART HEADER', "Under LR2 rules, follows a BMS chart's #PLAYER: 2 plays as COUPLE and 4 as two-player BATTLE."],

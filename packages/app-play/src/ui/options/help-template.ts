@@ -141,6 +141,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
             the nearest note in reach on any lane, a chord takes as many presses as it has notes, and a long note stays
             held until the key that took its head is released. Saves no record.
           </dd>
+          <dt>Play side (SP)</dt>
+          <dd>
+            The side a 5KEY or 7KEY chart is played on: its keys, and where the built-in skins draw its lanes. LR2 and
+            beatoraja skins keep their own 1P / 2P option. The chart, its judgment and its record are the same on either
+            side.
+          </dd>
           <dt>DP flip</dt>
           <dd>Swaps the 1P and 2P sides of a double-play chart.</dd>
           <dt>Auto scratch 1P</dt>
