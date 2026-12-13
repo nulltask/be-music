@@ -89,6 +89,27 @@ const BENCH_PM_CHARA_INPUT = [
   { id: 'dstPMchara2P', src: 'srcPMchara2P', color: 1, type: 0, side: 2 },
   { id: 'dstPMchara1PBG', src: 'srcPMchara1P', color: 1, type: 1 },
 ];
+// A POMYU character file: two motions over one body image, the second with interpolated placement.
+const BENCH_POMYU_CHARA_TEXT = [
+  '#CharBMP\tbody.bmp',
+  '#Size\t100\t200',
+  '#Anime\t50',
+  '#Flame\t7\t34',
+  '#00\t0\t0\t80\t16',
+  '#01\t0\t16\t100\t200',
+  '#02\t100\t0\t10\t20',
+  '#03\t110\t0\t10\t20',
+  '#0A\t0\t0\t100\t200',
+  '#0B\t40\t80\t100\t200',
+  '#Patern\t1\t02030203',
+  '#Patern\t7\t020302\t0A--0B\tFF--80',
+].join('\r\n');
+const BENCH_POMYU_CHARA_AVAILABLE = new Set<skinAPI.PomyuCharaImageSlot>(['charBMP']);
+const BENCH_POMYU_CHARA_FILE = skinAPI.parsePomyuChara(BENCH_POMYU_CHARA_TEXT);
+const BENCH_POMYU_CHARA_SEGMENT = skinAPI.compilePomyuChara(BENCH_POMYU_CHARA_FILE, {
+  color: 1,
+  available: BENCH_POMYU_CHARA_AVAILABLE,
+})!.parts[1].segments[0];
 const BENCH_CUSTOM_OFFSET_INPUT = [
   { name: 'Judgment position', id: 40, x: true, y: true },
   { name: 'Lane cover', id: 41, y: true, a: 1 },
@@ -656,6 +677,41 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.normalizeBeatorajaPmCharas', {
     run: () => {
       skinAPI.normalizeBeatorajaPmCharas(BENCH_PM_CHARA_INPUT);
+    },
+  });
+  define('skin-beatoraja.parsePomyuChara', {
+    run: () => {
+      skinAPI.parsePomyuChara(BENCH_POMYU_CHARA_TEXT);
+    },
+  });
+  define('skin-beatoraja.compilePomyuChara', {
+    run: () => {
+      skinAPI.compilePomyuChara(BENCH_POMYU_CHARA_FILE, { color: 1, available: BENCH_POMYU_CHARA_AVAILABLE });
+    },
+  });
+  define('skin-beatoraja.samplePomyuCharaSegment', {
+    run: () => {
+      skinAPI.samplePomyuCharaSegment(BENCH_POMYU_CHARA_SEGMENT, 1234);
+    },
+  });
+  define('skin-beatoraja.resolvePomyuCharaPlayBinding', {
+    run: () => {
+      skinAPI.resolvePomyuCharaPlayBinding(15, 2);
+    },
+  });
+  define('skin-beatoraja.resolvePomyuCharaChartSources', {
+    run: () => {
+      skinAPI.resolvePomyuCharaChartSources(skinAPI.normalizeBeatorajaPmCharas(BENCH_PM_CHARA_INPUT));
+    },
+  });
+  define('skin-beatoraja.resolvePomyuCharaTypeMotion', {
+    run: () => {
+      skinAPI.resolvePomyuCharaTypeMotion(11);
+    },
+  });
+  define('skin-beatoraja.resolvePomyuCharaStill', {
+    run: () => {
+      skinAPI.resolvePomyuCharaStill(BENCH_POMYU_CHARA_FILE, 1, { color: 1, available: BENCH_POMYU_CHARA_AVAILABLE });
     },
   });
 

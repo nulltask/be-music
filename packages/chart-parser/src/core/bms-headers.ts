@@ -214,6 +214,11 @@ export function pushHeaderLine(
         json.bms.videoFile = value;
       }
       return;
+    case 'CHARFILE':
+      if (value.length > 0) {
+        json.bms.charFile = value;
+      }
+      return;
     case 'MIDIFILE':
       if (value.length > 0) {
         json.bms.midiFile = value;
