@@ -5,7 +5,7 @@ import { loadChartStats, loadCourseStats } from './pages/stats.ts';
 import { loadPlayRanking } from './ranking-plays.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
-import { resolveRivalLimit } from './rivals.ts';
+import { loadRivalHandles, resolveRivalLimit } from './rivals.ts';
 import {
   makeChart,
   makeReplay,
@@ -228,6 +228,66 @@ describe('rivals', () => {
     expect(rivals).toContain('data-account-action="disallow-rivals"');
     const signedOut = await (await fetchApp('/rivals')).text();
     expect(signedOut).not.toContain('data-account-action="disallow-rivals"');
+  });
+
+  test("a chart ranking offers a rival button on every other player's row", async () => {
+    const chart = makeChart(['#00111:0101010101010101', '#00311:01010000']);
+    const me = await signIn();
+    const rival = await signIn();
+    const stranger = await signIn();
+    await submitPlay(me.cookie, chart, 9);
+    await submitPlay(rival.cookie, chart, 8);
+    await submitPlay(stranger.cookie, chart, 3);
+    // Guest plays do not list a chart; the buttons are on a listed chart's ranking only.
+    await env.DB.prepare("update chart set status = 'listed' where chart_fingerprint = ?")
+      .bind(chart.chartFingerprint)
+      .run();
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const page = (cookie?: string) =>
+      fetchApp(
+        `/charts/${encodeURIComponent(chart.chartFingerprint)}?ruleset=lr2&anonymous=1`,
+        cookie !== undefined ? { headers: { cookie } } : undefined,
+      ).then((response) => response.text());
+
+    const signedIn = await page(me.cookie);
+    expect(signedIn).toMatch(new RegExp(`data-account-action="remove-rival"\\s+data-player-handle="${rival.handle}"`));
+    expect(signedIn).toMatch(new RegExp(`data-account-action="add-rival"\\s+data-player-handle="${stranger.handle}"`));
+    // Not on the viewer's own row, and a refusal has somewhere to show.
+    expect(signedIn).not.toContain(`data-player-handle="${me.handle}"`);
+    expect(signedIn).toContain('data-rival-status');
+    const signedOut = await page();
+    expect(signedOut).not.toContain('data-account-action="add-rival"');
+    expect(signedOut).not.toContain('data-rival-status');
+    expect([...(await loadRivalHandles(openDatabase(env.DB), (await rivalFilter(me.handle)).rivalsOf))]).toEqual([
+      rival.handle,
+    ]);
+  });
+
+  test('a course ranking offers the same rival buttons', async () => {
+    const me = await signIn();
+    const rival = await signIn();
+    const stranger = await signIn();
+    const charts = [stageChart('14')];
+    const play = async (cookie: string, hits: number) => {
+      const response = await submitCourse(fetchApp, cookie, courseBody(courseRun(charts, [hits]), charts));
+      expect(response.status).toBe(201);
+      return ((await response.json()) as CourseOutcome).courseFingerprint;
+    };
+    const fingerprint = await play(me.cookie, 10);
+    await play(rival.cookie, 9);
+    await play(stranger.cookie, 8);
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const page = (cookie?: string) =>
+      fetchApp(
+        `/courses/${encodeURIComponent(fingerprint)}?ruleset=lr2&anonymous=1`,
+        cookie !== undefined ? { headers: { cookie } } : undefined,
+      ).then((response) => response.text());
+
+    const signedIn = await page(me.cookie);
+    expect(signedIn).toMatch(new RegExp(`data-account-action="remove-rival"\\s+data-player-handle="${rival.handle}"`));
+    expect(signedIn).toMatch(new RegExp(`data-account-action="add-rival"\\s+data-player-handle="${stranger.handle}"`));
+    expect(signedIn).not.toContain(`data-player-handle="${me.handle}"`);
+    expect(await page()).not.toContain('data-account-action="add-rival"');
   });
 
   test('a course ranking takes the same switch', async () => {
