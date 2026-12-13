@@ -4,6 +4,7 @@ import { loadReplayStats } from '../replay-stats.ts';
 import { chartHref, TableCard } from './components/basics.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { displayRuleset, meta, notFound, pageMessages, withQuery, PAGE_CACHE, type PageContext } from './page.ts';
+import { ReplayStatCells } from './replay-stats.ts';
 import { RULESET_LABELS } from './format.ts';
 
 export async function creatorPage(c: PageContext<'/creators/:kind/:id'>) {
@@ -44,14 +45,7 @@ export async function creatorPage(c: PageContext<'/creators/:kind/:id'>) {
                     <th class="text-start">
                       ${stats.has(chart.fingerprint) ? html`<a class="underline" href=${chartHref(chart.fingerprint)}>${chart.title}</a>` : chart.title}
                     </th>
-                    ${
-                      r
-                        ? html`<td>${r.players}</td>
-                            <td>${r.plays}</td>
-                            <td>${((100 * r.clears) / r.plays).toFixed(1)}%</td>
-                            <td>${r.fast} / ${r.slow}</td>`
-                        : html`<td colspan="4">${t.none}</td>`
-                    }
+                    ${r ? ReplayStatCells(r) : html`<td colspan="4">${t.none}</td>`}
                   </tr>`;
                 })}
               </tbody>`,

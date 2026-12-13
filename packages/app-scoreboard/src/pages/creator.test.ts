@@ -16,6 +16,8 @@ test('catalog charts use exact fingerprints and link only to public results', as
     const body = await (await request(path)).text();
     expect(body).toContain('/charts/' + encodeURIComponent(fingerprint));
     expect(body).toContain('?page=2');
+    expect(body).toContain('0.0%');
+    expect(body).toContain('title="0 / 1"');
     expect((await request(path + '?page=2')).status).toBe(404);
     expect((await request('/creators/draft/1')).status).toBe(404);
   } finally {
