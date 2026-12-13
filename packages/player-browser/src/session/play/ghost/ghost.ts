@@ -21,7 +21,10 @@ import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts
 export interface GhostSource {
   /** What the source is, for logs (`'own-best'`, `'replay-slot'`, `'scoreboard'`, `'replay-file'`). */
   readonly kind: string;
-  /** The pacemaker's name a score graph shows for it (`GHOST` when absent). */
+  /**
+   * The ghost's name: the pacemaker's a score graph shows, and the 2P player's beside a second playfield (`GHOST` when
+   * absent). Read once {@link load} has settled, so a source may name the ghost after what it read (a rival's name).
+   */
   readonly label?: string;
   /** The replay, or `undefined` when there is none to play. Read once, while the play loads. */
   load(): Promise<BeMusicReplay | undefined>;

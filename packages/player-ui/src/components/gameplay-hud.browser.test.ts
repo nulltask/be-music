@@ -130,8 +130,16 @@ test('shows the 2P player’s score and gauge in a two-player play', async () =>
   };
   const value = frame(wideStage, { runtime: { ...frame().runtime, secondPlayer: second } });
   const { root, hud } = await mount({ ...value, state2P: value.state });
-  expect(root.querySelector('[part=second-player]')).not.toBeNull();
+  expect(root.querySelector('[part=second-player] .eyebrow')!.textContent).toBe('2P');
   expect(root.querySelectorAll('be-music-judgment-table')).toHaveLength(2);
+  // A ghost names the 2P player, as a rival ghost names its rival.
+  hud.frame = {
+    ...value,
+    state2P: value.state,
+    runtime: { ...value.runtime, secondPlayer: { ...second, name: 'Rival One' } },
+  };
+  await hud.updateComplete;
+  expect(root.querySelector('[part=second-player] .eyebrow')!.textContent).toBe('Rival One');
   hud.frame = { ...value, runtime: { ...value.runtime, hidesJudgeCounts: true } };
   await hud.updateComplete;
   expect(root.querySelectorAll('be-music-judgment-table')).toHaveLength(0);

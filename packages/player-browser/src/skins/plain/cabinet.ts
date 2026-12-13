@@ -374,7 +374,13 @@ function drawPlayers(
   });
   if (second) {
     const x = rect.x + rect.w - plateW + 4;
-    text(ctx, 'PLAYER 2P', x, rect.y + 11, { size: 9, color: MUTED, weight: 700 });
+    text(ctx, second.name ?? 'PLAYER 2P', x, rect.y + 11, {
+      size: 9,
+      color: MUTED,
+      weight: 700,
+      maxWidth: plateW - 12,
+      nowMs,
+    });
     text(ctx, `EX ${second.exScore ?? 0}`, x, rect.y + 30, { size: 12, weight: 800, maxWidth: plateW - 12 });
   }
 }
