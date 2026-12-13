@@ -126,7 +126,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     };
   }
 
-  const played = await checkPlayedChart(db, {
+  const played = await checkPlayedChart(db, blobs, {
     chartFingerprint,
     playFingerprint,
     playDocument: input.playDocument,

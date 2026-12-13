@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
   makeChart,
+  makeRandomChart,
   makeReplay,
   ORIGIN,
   signInAnonymously,
@@ -217,6 +218,40 @@ describe('POST /api/v0/scores', () => {
     });
     expect(generous).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(generous.body.detail).toMatch(/^total: /);
+  });
+
+  test('takes a play of a `#RANDOM` chart only when it is an outcome of the chart document', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const lines = ['#00115:0101', '#RANDOM 2', '#IF 1', '#00215:01010101', '#ELSE', '#00315:0101', '#ENDIF'];
+    const first = makeRandomChart(lines, 2, 1);
+    const second = makeRandomChart(lines, 2, 2);
+    expect(first.playFingerprint).not.toBe(second.playFingerprint);
+    const verificationOf = async (response: Response) => {
+      expect(response.status).toBe(201);
+      const { scoreId } = (await response.json()) as { scoreId: string };
+      return ((await (await fetchApp(`/api/v0/scores/${scoreId}`)).json()) as { verification: string }).verification;
+    };
+    const send = (chart: TestChart, withChartDocument: boolean) => {
+      const replay = makeReplay(chart, { noteCount: chart === first ? 6 : 4, hits: 2 });
+      return submit(
+        cookie,
+        submissionBody(replay, chart.playDocument, withChartDocument ? chart.chartDocument : undefined),
+      );
+    };
+    // The first outcome registers the chart; the second is composed from the chart document kept in R2.
+    expect(await verificationOf(await send(first, true))).toBe('L5');
+    expect(await verificationOf(await send(second, false))).toBe('L5');
+
+    // Any other notes under the chart's fingerprint: the play document hashes to its play fingerprint, and the replay
+    // holds exactly its notes, but the chart cannot resolve to it.
+    const easy = makeChart(['#00115:01']);
+    const forged: TestChart = { ...easy, chartFingerprint: first.chartFingerprint, chartDocument: first.chartDocument };
+    const replay = makeReplay(forged, { noteCount: 1, hits: 1 });
+    for (const chartDocument of [undefined, forged.chartDocument]) {
+      const response = await submit(cookie, submissionBody(replay, forged.playDocument, chartDocument));
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: 'play-not-a-chart-outcome' });
+    }
   });
 
   test('ranks a play given up with ESC as a failed play, the notes it never reached in its BP (#584)', async () => {
