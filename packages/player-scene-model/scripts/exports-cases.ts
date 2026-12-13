@@ -308,6 +308,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.parseRankingScoreTarget('IR_RANKRATE_25');
     },
   });
+  define('player-scene-model.resolveRivalTargetEXScore', {
+    run: () => {
+      sceneModelAPI.resolveRivalTargetEXScore({ kind: 'NEXT', value: 2 }, [2400, 2210, 1980, 1500], 2000);
+    },
+  });
   define('player-scene-model.resolveRankingTargetIndex', {
     run: () => {
       sceneModelAPI.resolveRankingTargetIndex({ kind: 'NEXT', value: 3 }, 1234, 600);
