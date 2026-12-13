@@ -1,17 +1,26 @@
-import { Sprite, Texture, type Container } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import {
   centerToAnchor,
+  compilePomyuChara,
   evaluateBeatorajaLuaNumber,
   imageFrameAt,
   imageFrameRect,
   imageRefFrame,
+  POMYU_CHARA_TYPE,
+  resolvePomyuCharaPlayBinding,
+  resolvePomyuCharaStill,
+  resolvePomyuCharaTypeMotion,
+  samplePomyuCharaSegment,
   type BeatorajaDestinationGroup,
   type BeatorajaImageElement,
   type BeatorajaImageId,
   type BeatorajaImagesetElement,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaPmCharaElement,
+  type PomyuCharaPart,
+  type PomyuCharaRect,
 } from '@be-music/skin-beatoraja';
+import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import {
   applyBeatorajaStretchRect,
   createCroppedBeatorajaTexture,
@@ -84,6 +93,26 @@ export interface PmCharaEntry {
   /** Full source texture (whole `source[].path` image) — `undefined` when no character pack loaded. */
   baseTexture: ReturnType<BeatorajaTextureCache['get']>;
   sprite: Sprite;
+  /** Whether the chart's character replaces this entry's: `resolvePomyuCharaChartSources`. */
+  chartChara: boolean;
+  /** The chart's character (`#CHARFILE`), built the first frame it is there; it replaces the static sprite. */
+  chara?: PmCharaDrawing;
+}
+
+/** A chart's character on one `pmchara` destination: a sprite per motion line, or one for a still image. */
+interface PmCharaDrawing {
+  readonly source: BeatorajaPomyuChara;
+  readonly size: { readonly w: number; readonly h: number };
+  readonly layers: Container;
+  readonly parts: {
+    readonly part: PomyuCharaPart;
+    /** The timer the motion runs on; `undefined` runs it on the destination's own timer, which draws it whenever shown. */
+    readonly timer: number | undefined;
+    readonly ops: readonly number[];
+    readonly sprite: Sprite;
+    crop: Texture | undefined;
+  }[];
+  readonly still: { readonly sprite: Sprite; readonly crop: Texture | undefined } | undefined;
 }
 
 /**
@@ -98,6 +127,7 @@ export class BeatorajaImageRenderer {
     | ((act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void)
     | undefined;
   private readonly resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'];
+  private readonly pomyuCharaProvider: (() => BeatorajaPomyuChara | undefined) | undefined;
 
   constructor(
     container: Container,
@@ -110,6 +140,7 @@ export class BeatorajaImageRenderer {
     this.resolveRefValue = options.resolveRefValue ?? (() => 0);
     this.onButtonAction = options.onButtonAction;
     this.resolveIntegerProperty = resolveIntegerProperty;
+    this.pomyuCharaProvider = options.pomyuCharaProvider;
   }
 
   /**
@@ -187,12 +218,56 @@ export class BeatorajaImageRenderer {
     group: BeatorajaDestinationGroup,
     element: BeatorajaPmCharaElement,
     textures: BeatorajaTextureCache,
+    chartChara = false,
   ): PmCharaEntry {
     const baseTexture = textures.get(element.src);
     const sprite = new Sprite({ texture: baseTexture, alpha: 0 });
     this.container.addChild(sprite);
     applyTextureFilterMode(baseTexture, group.filter);
-    return { kind: 'pmchara', group, element, baseTexture, sprite };
+    return { kind: 'pmchara', group, element, baseTexture, sprite, chartChara };
+  }
+
+  /**
+   * The sprites of a chart's character on a destination, right above its static sprite. A play destination (type 0)
+   * gets the motions of its side, each on its play timer; types 6-15 one motion on the destination's own timer; types
+   * 1-5 a still image.
+   */
+  private buildPmCharaDrawing(entry: PmCharaEntry, source: BeatorajaPomyuChara): PmCharaDrawing {
+    const { type, side, color } = entry.element;
+    const layers = new Container();
+    this.container.addChildAt(layers, this.container.getChildIndex(entry.sprite) + 1);
+    const available = new Set(source.textures.keys());
+    const motions = compilePomyuChara(source.file, { color, available });
+    const drawing: PmCharaDrawing = { source, size: source.file.size, layers, parts: [], still: undefined };
+    const sprite = () => layers.addChild(new Sprite({ texture: Texture.EMPTY, visible: false }));
+    const stillOf = resolvePomyuCharaStill(source.file, type, { color: motions?.color ?? 1, available });
+    if (stillOf !== undefined) {
+      const texture = source.textures.get(stillOf.image);
+      const crop = stillOf.rect === undefined ? undefined : updateDynamicCropTexture(undefined, texture, stillOf.rect);
+      const shown = stillOf.rect === undefined ? texture : crop;
+      if (shown === undefined) return drawing;
+      const still = sprite();
+      still.texture = shown;
+      return { ...drawing, still: { sprite: still, crop } };
+    }
+    if (motions === undefined) return drawing;
+    const single = resolvePomyuCharaTypeMotion(type);
+    for (const part of motions.parts) {
+      if (type === POMYU_CHARA_TYPE.PLAY) {
+        const binding = resolvePomyuCharaPlayBinding(part.motion, side);
+        if (binding === undefined) continue;
+        drawing.parts.push({ part, timer: binding.timer, ops: binding.ops, sprite: sprite(), crop: undefined });
+      } else if (single !== undefined && part.motion === single) {
+        drawing.parts.push({ part, timer: undefined, ops: [], sprite: sprite(), crop: undefined });
+      }
+    }
+    return drawing;
+  }
+
+  /** Destroys what an entry built for a chart's character. */
+  disposePmCharaEntry(entry: PmCharaEntry): void {
+    if (entry.chara !== undefined) destroyPmCharaDrawing(entry.chara);
+    entry.chara = undefined;
   }
 
   updateImageEntry(
@@ -433,8 +508,23 @@ export class BeatorajaImageRenderer {
    * 9K charts won't have a character pack dropped anyway, so the static rendering is graceful
    * out of the box.
    */
-  updatePmCharaEntry(entry: PmCharaEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
+  updatePmCharaEntry(
+    entry: PmCharaEntry,
+    props: ReturnType<typeof destinationToSpriteProps>,
+    context: BeatorajaRenderContext,
+  ): void {
     const sprite = entry.sprite;
+    const source = entry.chartChara ? this.pomyuCharaProvider?.() : undefined;
+    if (entry.chara !== undefined && entry.chara.source !== source) {
+      destroyPmCharaDrawing(entry.chara);
+      entry.chara = undefined;
+    }
+    if (source !== undefined) {
+      entry.chara ??= this.buildPmCharaDrawing(entry, source);
+      sprite.visible = false;
+      updatePmCharaDrawing(entry, entry.chara, props, context);
+      return;
+    }
     if (!props.visible || entry.baseTexture === undefined || entry.baseTexture === Texture.EMPTY) {
       sprite.visible = false;
       return;
@@ -603,4 +693,106 @@ export function ensureBlackTexture(): Texture {
   ctx.fillRect(0, 0, 1, 1);
   blackTextureCache = Texture.from(canvas);
   return blackTextureCache;
+}
+
+function destroyPmCharaDrawing(drawing: PmCharaDrawing): void {
+  for (const part of drawing.parts) part.crop = destroyTextureView(part.crop);
+  destroyTextureView(drawing.still?.crop);
+  if (!drawing.layers.destroyed) drawing.layers.destroy({ children: true, texture: false, textureSource: false });
+}
+
+/**
+ * Draws a chart's character inside the destination's rectangle, which stands for the character's own canvas
+ * (`#Size`). Each motion line shows the frame of its segment at the time since its timer started.
+ */
+function updatePmCharaDrawing(
+  entry: PmCharaEntry,
+  drawing: PmCharaDrawing,
+  props: ReturnType<typeof destinationToSpriteProps>,
+  context: BeatorajaRenderContext,
+): void {
+  drawing.layers.visible = props.visible;
+  if (!props.visible) return;
+  if (drawing.still !== undefined) {
+    place(drawing.still.sprite, props.x, props.y, props.width, props.height, props.alpha, props.angle);
+    drawing.still.sprite.blendMode = props.blendMode;
+    return;
+  }
+  const scaleX = props.width / drawing.size.w;
+  const scaleY = props.height / drawing.size.h;
+  for (const item of drawing.parts) {
+    item.sprite.visible = false;
+    let elapsed: number;
+    if (item.timer === undefined) {
+      const started = entry.group.timer > 0 ? context.getTimerStart(entry.group.timer) : 0;
+      if (started === undefined) continue;
+      elapsed = context.nowMs - started;
+    } else {
+      const started = context.getTimerStart(item.timer);
+      if (started === undefined || !item.ops.every((op) => opHolds(op, context.activeOps))) continue;
+      elapsed = context.nowMs - started;
+    }
+    let state: ReturnType<typeof samplePomyuCharaSegment>;
+    for (const segment of item.part.segments) {
+      state = samplePomyuCharaSegment(segment, elapsed);
+      if (state !== undefined) break;
+    }
+    if (state === undefined || state.source === undefined || state.w <= 0 || state.h <= 0) continue;
+    const texture = cropOf(item, drawing.source.textures.get(item.part.image), state.source);
+    if (texture === undefined) continue;
+    item.sprite.texture = texture;
+    place(
+      item.sprite,
+      props.x + state.x * scaleX,
+      props.y + state.y * scaleY,
+      state.w * scaleX,
+      state.h * scaleY,
+      (props.alpha * state.alpha) / 255,
+      // Skin angles turn counter-clockwise with y up; Pixi turns clockwise with y down.
+      -state.angle,
+    );
+  }
+}
+
+function cropOf(
+  item: PmCharaDrawing['parts'][number],
+  base: Texture | undefined,
+  rect: PomyuCharaRect,
+): Texture | undefined {
+  const frame = item.crop?.frame;
+  if (
+    frame === undefined ||
+    frame.x !== rect.x ||
+    frame.y !== rect.y ||
+    frame.width !== rect.w ||
+    frame.height !== rect.h
+  ) {
+    item.crop = updateDynamicCropTexture(item.crop, base, rect);
+  }
+  return item.crop;
+}
+
+/** Puts a sprite on a rectangle, turned about the rectangle's centre. */
+function place(
+  sprite: Sprite,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  alpha: number,
+  angle: number,
+): void {
+  sprite.visible = true;
+  sprite.anchor.set(0.5, 0.5);
+  sprite.x = x + width / 2;
+  sprite.y = y + height / 2;
+  sprite.width = width;
+  sprite.height = height;
+  sprite.alpha = alpha;
+  sprite.angle = angle;
+}
+
+/** A draw condition: an op that must be on, or a negative one whose op must be off. */
+function opHolds(op: number, active: ReadonlySet<number>): boolean {
+  return op < 0 ? !active.has(-op) : active.has(op);
 }

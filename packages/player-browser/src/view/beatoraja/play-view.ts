@@ -31,6 +31,7 @@ import { resolveConstantVisibility, resolveWhiteNumber, resolveLaneCover } from 
 
 import {
   buildBaseOpSet,
+  compilePomyuChara,
   normalizeBeatorajaNote,
   normalizeBeatorajaSliders,
   type BeatorajaSkin,
@@ -288,6 +289,7 @@ export class BeatorajaPlayView implements PlayView {
       options.nonstop !== undefined
         ? { stages: options.nonstop.stages, currentSeconds: () => play.currentSeconds() }
         : undefined,
+      { pomyuChara: true },
     );
     const skin = kit.kit.skin;
     this.playfieldSkin = {
@@ -392,6 +394,13 @@ export class BeatorajaPlayView implements PlayView {
       autoPlay: this.options.autoPlay === true,
     });
     await this.chartImages.load();
+    // The character's motions set how long the play timers 900-907 run before they return to neutral.
+    const chara = this.chartImages.pomyuChara();
+    const motions =
+      chara === undefined
+        ? undefined
+        : compilePomyuChara(chara.file, { color: 1, available: new Set(chara.textures.keys()) });
+    if (motions !== undefined) this.bridge.setPmCharaMotionDurationsMs(motions.motionDurationsMs.map((ms) => ms ?? 1));
   }
 
   private createBridge(chart: BeMusicJSON): BeatorajaPlayBridge {
@@ -473,6 +482,7 @@ export class BeatorajaPlayView implements PlayView {
           return seconds !== undefined && Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : undefined;
         },
         chartImageProvider: (id) => this.chartImages.resolve(id),
+        pomyuCharaProvider: () => this.chartImages.pomyuChara(),
         onButtonAction: (act, modifiers) => this.handleSkinButton(act, modifiers),
       },
     );
