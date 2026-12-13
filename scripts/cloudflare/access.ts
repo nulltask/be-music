@@ -8,6 +8,12 @@
  */
 
 /**
+ * How long an allowed person stays signed in to the preview: a month, the longest Access offers, so testers rarely sign
+ * in again. Removing someone from the rule group stops new sign-ins only; revoke their session to end an open one.
+ */
+export const PREVIEW_ACCESS_SESSION_DURATION = '730h';
+
+/**
  * Every preview host of `previewSite` (`preview.<SITE_DOMAIN>`): the Dashboard and Accounts on the apex, every other
  * service on a subdomain.
  */
@@ -60,7 +66,7 @@ export function previewAccessPolicy(groupId: string) {
     include: [{ group: { id: groupId } }],
     require: [],
     exclude: [],
-    session_duration: '24h',
+    session_duration: PREVIEW_ACCESS_SESSION_DURATION,
   };
 }
 
@@ -82,7 +88,7 @@ export function previewAccessApplication(
     allowed_idps: [...identityProviderIds],
     auto_redirect_to_identity: false,
     app_launcher_visible: false,
-    session_duration: '24h',
+    session_duration: PREVIEW_ACCESS_SESSION_DURATION,
     policies: [{ id: policyId, precedence: 1 }],
   };
 }
