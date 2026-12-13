@@ -32,6 +32,11 @@ export const ja: Messages = {
     empty: 'ランキング対象のプレイヤーはまだいません。',
     description: 'ゲストを除くアシストなしの上位 10 人を表示します。この HTML をコピーしてサイトに貼り付けてください。',
   },
+  references: {
+    title: '参考記録',
+    lead: 'LR2 のスコアデータベースまたは beatoraja の score.db を選択してください（64 MiB、10 万譜面まで）。同じファイルハッシュの記録は、今回読み込んだ最高 EX スコアで上書きします。該当する譜面ページでランキングとは別に表示します。',
+    local: 'ファイルは送信しません。同じブラウザープロファイルを使う人はログアウト後も参考記録を閲覧できます。',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: BMS プレイヤーのためのランキング、リプレイ、ライバル',

@@ -1,5 +1,5 @@
 // Generates the modules the Worker bundles but git does not keep: the pages' stylesheet, icons, fonts and client
-// script (src/pages/{styles,icons,fonts,client}.generated.ts). Runs on `pnpm install` (prepare), before `dev` and the deploys,
+// script (src/pages/{styles,icons,fonts,client,reference}.generated.ts). Runs on `pnpm install` (prepare), before `dev` and the deploys,
 // and before the tests (test/global-setup.ts); run it by hand after changing the pages, the icons or client/:
 //   pnpm --filter @be-music/app-scoreboard run generate
 //

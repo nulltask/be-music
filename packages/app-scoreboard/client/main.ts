@@ -1,3 +1,4 @@
+import './references.ts';
 import './local-time.ts';
 import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
 /**
