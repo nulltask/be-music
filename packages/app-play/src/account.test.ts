@@ -2,6 +2,7 @@ import { authPanelTemplate } from '@be-music/service-web-theme/client';
 import { collectResultSync } from '@lit-labs/ssr/lib/render-result.js';
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  accountPlayerName,
   accountProviderFromAction,
   accountSignInPath,
   describeAccountChip,
@@ -38,6 +39,20 @@ describe('describeScoreboardAccount', () => {
 
   test('leaves out the passkey count of an account kept with Google or Discord alone', () => {
     expect(describeScoreboardAccount({ handle: 'p', displayName: 'Q', anonymous: false, passkeys: 0 })).toBe('Q @p');
+  });
+});
+
+describe('accountPlayerName', () => {
+  const account = { handle: 'player_one', displayName: 'Player One', anonymous: false, passkeys: 1 };
+
+  test('names a kept account by its display name, else its handle', () => {
+    expect(accountPlayerName(account)).toBe('Player One');
+    expect(accountPlayerName({ ...account, displayName: ' ' })).toBe('player_one');
+  });
+
+  test('names no one signed out or as a guest', () => {
+    expect(accountPlayerName(undefined)).toBeUndefined();
+    expect(accountPlayerName({ ...account, anonymous: true })).toBeUndefined();
   });
 });
 
