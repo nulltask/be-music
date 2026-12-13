@@ -43,11 +43,13 @@ describe('renderServiceHeader', () => {
     expect(html).toContain(
       '<span class="avatar bg-muted" style="inline-size:24px;block-size:24px"><img src="https://accounts.be-music.app/profiles/alice/avatar?v=g"',
     );
-    // The avatar stands alone: the handle is in the tooltip.
-    expect(html).toContain('data-tooltip="@alice" data-side="bottom" aria-label="@alice のアカウント"');
-    expect(html).not.toMatch(/>\s*@alice/);
-    expect(html).toContain('class="lucide lucide-chevron-down"');
-    expect(html).not.toContain('>Alice</span>');
+    // The avatar stands alone: the handle is in the tooltip, and the name is in the menu it opens.
+    const trigger = html.slice(html.indexOf('popovertarget="account-menu"'), html.indexOf('id="account-menu"'));
+    expect(trigger).toContain('aria-label="@alice のアカウント" data-tooltip="@alice" data-side="bottom"');
+    expect(trigger).not.toMatch(/>\s*@alice/);
+    expect(trigger).toContain('class="lucide lucide-chevron-down"');
+    expect(trigger).not.toContain('>Alice</span>');
+    expect(html).not.toContain('data-service-header="account"');
 
     expect(html).toContain(
       'class="btn" data-size="sm" href="https://play.be-music.app/" title="ブラウザでプレイ" aria-label="プレイ"',
@@ -92,8 +94,12 @@ describe('renderServiceHeader', () => {
       requestURL: '/account',
     });
     expect(guest).toContain('data-tooltip="@x1 (guest)"');
-    expect(guest).not.toContain('>@x1</span>');
-    expect(guest).not.toContain('>&lt;x&gt;</span>');
+    const guestTrigger = guest.slice(guest.indexOf('popovertarget="account-menu"'), guest.indexOf('id="account-menu"'));
+    expect(guestTrigger).not.toContain('>@x1</span>');
+    expect(guestTrigger).not.toContain('>&lt;x&gt;</span>');
+    expect(guest).toContain(
+      '<span class="truncate font-medium">&lt;x&gt;</span><span class="badge" data-variant="outline">guest</span>',
+    );
     expect(guest).toContain('src="/profiles/x1/avatar?v=g"');
     expect(guest).not.toContain('<x>');
     expect(guest.indexOf('aria-label="Account of @x1"')).toBeLessThan(guest.indexOf('href="https://play.example/"'));
@@ -274,4 +280,69 @@ test('a header still reading the account shows a placeholder in its box, never "
   });
   expect(ja).toContain('アカウントを確認しています…');
   expect(ja).not.toContain('ログイン');
+});
+
+test('opens a menu for a signed-in account: service links, Account settings, then Sign out', () => {
+  const account = { handle: 'alice', displayName: 'Alice', anonymous: false };
+  const html = renderServiceHeader({
+    locale: 'en',
+    title: 'Be-Music Registry',
+    homeHref: '/',
+    accountHref: '/api/auth/manage',
+    account,
+    accountMenu: {
+      links: [
+        { kind: 'registrations', label: 'Your registrations', href: '/registrations' },
+        { kind: 'settings', label: 'Profile and Teams', href: '/settings' },
+      ],
+      signOut: { formAction: '/api/auth/sign-out?returnTo=%2F' },
+    },
+    requestURL: '/',
+  });
+  const menu = html.slice(html.indexOf('id="account-menu"'));
+  expect(menu).toContain('data-account-identity');
+  const order = [
+    'href="/registrations"',
+    'href="/settings"',
+    'href="/api/auth/manage"',
+    'data-service-header="sign-out"',
+  ];
+  const positions = order.map((needle) => menu.indexOf(needle));
+  expect(positions.every((position) => position > -1)).toBe(true);
+  expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  expect(menu).toContain('<form method="post" action="/api/auth/sign-out?returnTo=%2F">');
+  expect(menu).toMatch(
+    /<button type="submit"[^>]*data-service-header="sign-out"><span[^>]*><svg class="lucide lucide-log-out"/,
+  );
+  expect(menu).toContain('lucide-folder-open');
+  expect(menu).toContain('lucide-user-cog');
+  expect(menu).not.toContain('target="_blank"');
+
+  // A page that signs out in place gets a button to handle; a service without its own links still offers the Account.
+  const inPlace = renderServiceHeader({
+    locale: 'ja',
+    title: 'Be-Music Play',
+    homeHref: '/',
+    accountHref: '/api/auth/manage',
+    accountNewTab: true,
+    account,
+    accountMenu: { signOut: { button: true } },
+    requestURL: '/',
+  });
+  expect(inPlace).toContain(
+    'href="/api/auth/manage" data-account-menu="account-settings" target="_blank" rel="noopener"',
+  );
+  expect(inPlace).toMatch(/<button type="button"[^>]*data-service-header="sign-out">/);
+  expect(inPlace).toContain('ログアウト');
+  expect(inPlace).not.toContain('<form');
+  const plain = renderServiceHeader({
+    locale: 'en',
+    title: 'T',
+    homeHref: '/',
+    accountHref: '/account',
+    account,
+    requestURL: '/',
+  });
+  expect(plain).toContain('data-account-menu="account-settings"');
+  expect(plain).not.toContain('data-service-header="sign-out"');
 });

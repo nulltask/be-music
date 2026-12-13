@@ -1,12 +1,21 @@
 import { accountIdentityTemplate } from './account-identity-template.ts';
 import { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
-import { serviceSwitcherTemplate, languageMenuTemplate } from './popover-template.ts';
+import { serviceSwitcherTemplate, languageMenuTemplate, popoverTemplate } from './popover-template.ts';
 import type { Locale } from './locale.ts';
 import { html, nothing, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { resolveServiceHeader, type HeaderAction, type ServiceHeaderInput } from './header-model.ts';
+import {
+  resolveServiceHeader,
+  type HeaderAction,
+  type ServiceHeaderAccount,
+  type ServiceHeaderInput,
+  type ServiceHeaderView,
+} from './header-model.ts';
+
+const MENU_ITEM_CLASS =
+  'hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start no-underline';
 
 /** Header markup for clients. A caller can also provide a second row of already-rendered markup. */
 export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTML?: string): TemplateResult {
@@ -23,24 +32,16 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
         ${
           account.loading
             ? accountLoadingTemplate(input.locale, account.loadingLabel, account.iconHTML)
-            : html`<a
-                class="btn"
-                data-size="sm"
-                data-variant="ghost"
-                data-service-header="account"
-                href=${account.href}
-                target=${ifDefined(account.newTab ? '_blank' : undefined)}
-                rel=${ifDefined(account.newTab ? 'noopener' : undefined)}
-                data-tooltip=${ifDefined(account.tooltip)}
-                data-side=${ifDefined(account.tooltip === undefined ? undefined : 'bottom')}
-                aria-label=${ifDefined(account.ariaLabel)}
-              >
-                ${
-                  input.account !== undefined
-                    ? html`${accountIdentityTemplate({ account: input.account, locale: input.locale, variant: 'compact' })}${icon(account.iconHTML, 'text-muted-foreground')}`
-                    : account.label
-                }
-              </a>`
+            : input.account !== undefined && account.signedIn
+              ? accountMenuTemplate(input.locale, input.account, view.account)
+              : html`<a
+                  class="btn"
+                  data-size="sm"
+                  data-variant="ghost"
+                  data-service-header="account"
+                  href=${account.href}
+                  >${account.label}</a
+                >`
         }
         ${repeat(view.actions, (action) => action.key, actionTemplate)}
         ${languageMenuTemplate({ label: language.label, choices: language.choices, buttonSize: 'icon-sm' })}
@@ -48,6 +49,56 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
     </div>
     ${secondaryRowHTML === undefined ? nothing : unsafeHTML(secondaryRowHTML)}
   </header>`;
+}
+
+/**
+ * The signed-in account control: the avatar opens a menu with who is signed in, the service's own links, Account
+ * settings and Sign out, rather than going straight to Account settings.
+ */
+function accountMenuTemplate(
+  locale: Locale,
+  identity: ServiceHeaderAccount,
+  account: ServiceHeaderView['account'],
+): TemplateResult {
+  const { links, signOut } = account.menu;
+  return popoverTemplate({
+    id: 'account-menu',
+    label: account.ariaLabel ?? account.label,
+    tooltip: account.tooltip,
+    width: 'w-56',
+    trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${icon(account.iconHTML, 'text-muted-foreground')}`,
+    content: html`<div class="border-b px-2 py-2">
+        ${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}
+      </div>
+      <nav class="grid pt-1" aria-label=${account.ariaLabel ?? account.label} hx-boost="false">
+        ${repeat(
+          links,
+          (link) => link.key,
+          (link) =>
+            html`<a
+              class=${MENU_ITEM_CLASS}
+              href=${link.href}
+              data-account-menu=${link.key}
+              target=${ifDefined(link.newTab ? '_blank' : undefined)}
+              rel=${ifDefined(link.newTab ? 'noopener' : undefined)}
+              >${icon(link.iconHTML)}${link.label}</a
+            >`,
+        )}
+        ${
+          signOut === undefined
+            ? nothing
+            : signOut.formAction === undefined
+              ? html`<button type="button" class=${MENU_ITEM_CLASS} data-service-header="sign-out">
+                  ${icon(signOut.iconHTML)}${signOut.label}
+                </button>`
+              : html`<form method="post" action=${signOut.formAction}>
+                  <button type="submit" class=${MENU_ITEM_CLASS} data-service-header="sign-out">
+                    ${icon(signOut.iconHTML)}${signOut.label}
+                  </button>
+                </form>`
+        }
+      </nav>`,
+  });
 }
 
 /**

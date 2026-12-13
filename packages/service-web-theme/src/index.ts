@@ -15,7 +15,12 @@ export {
   type ServiceFooterInput,
   type ServiceName,
 } from './footer.ts';
-export type { ServiceHeaderAccount, ServiceHeaderInput } from './header-model.ts';
+export type {
+  ServiceAccountMenu,
+  ServiceAccountMenuLink,
+  ServiceHeaderAccount,
+  ServiceHeaderInput,
+} from './header-model.ts';
 export { PUBLIC_BETA_DELETION, PUBLIC_BETA_LABEL, publicBetaNotice } from './public-beta.ts';
 export {
   LOCALE_COOKIE,
