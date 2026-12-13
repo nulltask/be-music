@@ -1,4 +1,4 @@
-import type { PageContent } from './template.ts';
+import { Card } from './components/cards.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { openDatabase } from '../db/client.ts';
 import {
@@ -28,16 +28,6 @@ import { Layout, PageHeader } from './layout.ts';
 import { displayRuleset, meta, notFound, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
 
 export const eventHref = (eventId: string): string => `/events/${encodeURIComponent(eventId)}`;
-
-function Card(props: { title: string; description?: string; children: PageContent }) {
-  return html`<section class="card gap-4" data-size="sm">
-    <header>
-      <h2>${props.title}</h2>
-      ${props.description !== undefined ? html`<p>${props.description}</p>` : null}
-    </header>
-    <div class="space-y-4 px-4">${props.children}</div>
-  </section>`;
-}
 
 const Period = (period: { startsAt: number; endsAt: number }) =>
   html`${LocalTime({ at: period.startsAt })} – ${LocalTime({ at: period.endsAt })}`;
