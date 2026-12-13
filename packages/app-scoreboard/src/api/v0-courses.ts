@@ -53,6 +53,7 @@ const COURSE_REJECTIONS = [
   'chart-document-not-a-document',
   'chart-document-fingerprint-mismatch',
   'chart-play-options-mismatch',
+  'replay-chart-mismatch',
   'course-ruleset-mismatch',
   'stage-chart-required',
   'stage-chart-invalid',

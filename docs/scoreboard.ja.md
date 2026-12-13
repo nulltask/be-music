@@ -87,7 +87,29 @@ Accounts はゲスト、パスキー、設定済みの Discord / Google を提�
 - L3: play document と、登録時の chart document が申告した fingerprint と一致するか確認します。続けて play document でリプレイの譜面指定ゲームプレイプログラムも確認します。`chart.chartPlayOptions` は、文書の `playOptions` をそのプレイに合わせて絞ったもの（コースのステージは NOTES COPY を外し、NONSTOP は何も適用しない）でなければならず、違えば `chart-play-options-mismatch` で拒否します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)、`src/scores/chart-play-options.ts`）。`play.playerChartPlayOptions` は文書の `playOptions` が宣言していないオプションをちょうど示さなければならず、記録を残さないプレイヤーの NOTES COPY を譜面のものと偽れません（#1243）。
 - L4: chart と play の fingerprint が同一、または検証済みの play fingerprint と一致する場合に成立します。新しい制御構文の分岐結果の合成は未実装です。
 
-L5（リプレイのノーツと play document の時刻の同値性）と、入力の異常検知は未実装です。実装は `src/scores/played-chart.ts` を参照してください。
+- L5: リプレイの `chart` セクションを play document と照合します（`@be-music/player-engine/replay` の `verifyReplayChart`。`src/scores/played-chart.ts` から呼びます）。L1 の再計算は、リプレイ自身が持つノーツ、判定ランク、TOTAL に対して入力を判定します。このレイヤーがなければ、本物の fingerprint を付けたまま、ノーツを入力の時刻へ動かす、ノーツを減らす、判定幅を広げるといった書き換えが通ります。食い違うリプレイは `replay-chart-mismatch` で拒否し、コースでは `detail` にステージを入れます。
+
+L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` から各ノーツの時刻を組み立て直し、次の項目を比べます。
+
+| リプレイの項目 | 一致させる対象                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `laneMode`     | 文書の `laneMode`                                                                                                                                                                      |
+| ノーツ         | 元のレーン（`sourceChannel`）ごとに、個数と先頭の時刻。ロングノート系のオプションがなく、コースでもないときは、種別、終端の時刻、ロングノートの方式も。`freezone` は文書が示す位置だけ |
+| 地雷           | レーンと時刻。地雷を増減するオプションがあるときは比べません                                                                                                                           |
+| `judgeRank`    | 文書の `#RANK` または `#DEFEXRANK`、そこから決まるパーセント、`#EXRANK` の変更                                                                                                         |
+| `total`        | 文書の `#TOTAL` または bmson の `total`。なければなし                                                                                                                                  |
+| 逆走の項目     | 存在しないこと。逆走する譜面は照合しません                                                                                                                                             |
+
+文書は丸めた 10 進数を持つので、時刻は 100 µs と時刻の 0.002 %、さらに fingerprint の小節長の丸めが許す分までずれてもかまいません（[fingerprint-spec.ja.md](./fingerprint-spec.ja.md)）。レーン配置がノーツをどこへ置いたか、ロングノート系のオプションが作る終端、地雷のダメージは見ません。
+
+照合を通ったプレイは、L4 も成立していれば `L5` として保存します。次のプレイは照合できず、元のレイヤーのままです。
+
+- アシストを使ったプレイ。オプションがノーツを変えます。
+- NONSTOP のコース。サーバーがステージの譜面から譜面を組み立て直して確かめます（6.1 節）。
+- 譜面の NOTES オプションを適用したプレイ（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
+- 負の BPM や STOP を含む譜面。文書からは進行が決まりません。
+
+穴は 2 つ残ります。新しい `#RANDOM` の結果は L3 で保存され、その play document をサーバーは chart document から導けません。また、作られた入力と人の入力を見分けるレイヤーはなく、入力の異常検知は未実装です。クライアントが付ける署名はどちらの穴も塞ぎません。クライアントのコードも、そこに入れた鍵も公開されているからです。
 
 ## 6. スコアのルール
 

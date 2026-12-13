@@ -301,18 +301,19 @@ const en: HelpContent = {
           calculates the score itself, under three rulesets: LR2, beatoraja and That-Which-Must-Not-Be-Named. Each
           ruleset has its own result.
         </p>
-        <p>Two levels show how far the chart in the replay was checked:</p>
+        <p>Three levels show how far the chart in the replay was checked:</p>
         ${Terms({
           rows: [
             ['L3', 'The chart in the replay matches its fingerprint.'],
             ['L4', 'The play fingerprint matches the chart fingerprint or a previously recorded branch of the chart.'],
+            ['L5', 'The notes, judge rank and TOTAL in the replay also match the chart played.'],
           ],
         })}
-        <p>The Scoreboard does not check:</p>
-        <ul class="list-disc space-y-0.5 ps-5">
-          <li>whether a person played</li>
-          <li>whether the note times in the replay match the chart</li>
-        </ul>`,
+        <p>
+          The Scoreboard refuses a replay whose notes, judge rank or TOTAL differ from the chart. A play stays at L4
+          where it cannot compare them: plays with an assist, NONSTOP courses and charts with a negative BPM or STOP.
+        </p>
+        <p>The Scoreboard does not check whether a person played.</p>`,
     })}${Section({
       id: 'visibility',
       t: t,
@@ -460,18 +461,19 @@ const ja: HelpContent = {
           は、アプリが送ってきたスコアをそのまま載せず、リプレイに記録された打鍵を判定し直して計算します。判定には
           LR2、beatoraja、名前を言ってはいけないあのゲームの 3 つのルールを使い、結果をルールごとに表示します。
         </p>
-        <p>リプレイの譜面をどこまで確認できたかは、次の 2 段階で表します。</p>
+        <p>リプレイの譜面をどこまで確認できたかは、次の 3 段階で表します。</p>
         ${Terms({
           rows: [
             ['L3', 'リプレイに含まれる譜面が譜面 ID と一致します。'],
             ['L4', 'プレイのフィンガープリントが、譜面 ID または過去に記録した分岐のフィンガープリントと一致します。'],
+            ['L5', 'さらに、リプレイのノーツ・判定ランク・TOTAL が、遊んだ譜面と一致します。'],
           ],
         })}
-        <p>次の 2 点は確認していません。</p>
-        <ul class="list-disc space-y-0.5 ps-5">
-          <li>人が演奏したかどうか</li>
-          <li>リプレイのノーツの時刻が、譜面と一致するかどうか</li>
-        </ul>`,
+        <p>
+          ノーツ・判定ランク・TOTAL が譜面と食い違うリプレイは受け付けません。アシストを使ったプレイ、NONSTOP
+          のコース、負の BPM や STOP を含む譜面は照合できないため、L4 のままです。
+        </p>
+        <p>人が演奏したかどうかは確認していません。</p>`,
     })}${Section({
       id: 'visibility',
       t: t,

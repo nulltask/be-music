@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { verifyReplayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
 import { chart, chartAlias } from '../db/schema.ts';
 import { checkFingerprintDocument } from '../submission/documents.ts';
@@ -16,8 +16,11 @@ export interface PlayedChart {
   /** The chart document to register, when the chart is new. */
   registration: { document: unknown } | undefined;
   /** Highest verification layer the play passed (docs/scoreboard.md section 5.3). */
-  verification: 'L3' | 'L4';
+  verification: PlayVerification;
 }
+
+/** The verification layers a stored play can have passed, lowest first. */
+export type PlayVerification = 'L3' | 'L4' | 'L5';
 
 export type PlayedChartCheck = ({ ok: true } & PlayedChart) | { ok: false; httpStatus: 409 | 422; reason: string };
 
@@ -56,6 +59,34 @@ export async function checkPlayedChart(
   const verification =
     chartFingerprint === playFingerprint || knownPlayFingerprints.includes(playFingerprint) ? 'L4' : 'L3';
   return { ok: true, chartFingerprint, playFingerprint, known, registration, verification };
+}
+
+export type ReplayChartCheck =
+  | { ok: true; verification: PlayVerification }
+  | { ok: false; reason: 'replay-chart-mismatch'; detail: string };
+
+/**
+ * Checks the chart a replay carries against its play document (verification layer L5, docs/scoreboard.md section 5.3,
+ * `verifyReplayChart`): the play is re-judged from the replay's own notes, judge rank and TOTAL, so they must be the
+ * chart's. A mismatch refuses the play. A play that passes moves from L4 to L5; one the check does not cover (an
+ * assisted play, a chart with a negative BPM) and one whose play document is not known to be an outcome of its chart
+ * (L3) keep their layer.
+ */
+export function checkReplayChart(
+  replay: Pick<BeMusicReplay, 'chart' | 'play'>,
+  playDocument: unknown,
+  verification: PlayVerification,
+): ReplayChartCheck {
+  const result = verifyReplayChart(replay, playDocument);
+  if (result.status === 'mismatch') {
+    return { ok: false, reason: 'replay-chart-mismatch', detail: `${result.reason}: ${result.detail}` };
+  }
+  return { ok: true, verification: result.status === 'verified' && verification === 'L4' ? 'L5' : verification };
+}
+
+/** The lowest of several plays' layers: what a course run's stages all passed (L4 for a run without stage plays). */
+export function lowestVerification(layers: readonly PlayVerification[]): PlayVerification {
+  return layers.includes('L3') ? 'L3' : layers.includes('L4') || layers.length === 0 ? 'L4' : 'L5';
 }
 
 export function chartDocumentKey(chartFingerprint: string): string {

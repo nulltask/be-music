@@ -130,7 +130,9 @@ const en: AboutContent = {
           <li>Plays with an assist (auto scratch, a widened judgment window) are <strong>ranked apart</strong>.</li>
           <li>
             At <strong>L3</strong>, the chart in the replay matches its fingerprint. At <strong>L4</strong>, the play
-            fingerprint also matches the chart fingerprint or a previously recorded branch of the chart.
+            fingerprint also matches the chart fingerprint or a previously recorded branch of the chart. At
+            <strong>L5</strong>, the notes, judge rank and TOTAL in the replay match the chart played too; a replay
+            where they differ is refused.
           </li>
         </ul>
         <p>
@@ -285,7 +287,9 @@ const ja: AboutContent = {
           <li>
             リプレイに含まれる譜面が譜面 ID と一致すると
             <strong>L3</strong> です。さらに、プレイのフィンガープリントが譜面 ID
-            または過去に記録した分岐のフィンガープリントと一致すると <strong>L4</strong> になります。
+            または過去に記録した分岐のフィンガープリントと一致すると
+            <strong>L4</strong> になります。リプレイのノーツ・判定ランク・TOTAL も遊んだ譜面と一致すると
+            <strong>L5</strong> です。食い違うリプレイは受け付けません。
           </li>
         </ul>
         <p>機械的に作られた打鍵を人の打鍵と確実に見分けることはできず、Scoreboard もそれを確かめません。</p>`,
