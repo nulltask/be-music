@@ -235,19 +235,19 @@ describe('fetchScoreboardTopReplay', () => {
     });
     const fetched = await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl });
     expect(fetched?.replay.chart.chartFingerprint).toBe(replay.chart.chartFingerprint);
-    expect(fetched?.playerName).toBe('Rival One');
+    expect(fetched?.playerName).toBe('@rival');
     expect(urls).toEqual([
       '/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1',
       '/api/v0/scores/score%201/replay',
     ]);
   });
 
-  test('names the run by its player’s handle when they have no display name', async () => {
+  test('names the run by its player’s display name when they have no handle', async () => {
     const { fetchImpl } = routes({
-      '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's', handle: 'rival', displayName: ' ' }] }),
+      '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's', handle: ' ', displayName: 'Rival One' }] }),
       '/api/v0/scores/': () => new Response(serializeReplay(recordedReplay())),
     });
-    expect((await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl }))?.playerName).toBe('rival');
+    expect((await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl }))?.playerName).toBe('Rival One');
     const nameless = routes({
       '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's' }] }),
       '/api/v0/scores/': () => new Response(serializeReplay(recordedReplay())),

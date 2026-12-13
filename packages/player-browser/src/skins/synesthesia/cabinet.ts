@@ -1,5 +1,8 @@
 import {
+  firstScoreCaption,
   formatScoreDiff,
+  namesPlayersOnScore,
+  secondScoreCaption,
   isSplitPlayfield,
   resolveScratchAngle,
   resolveCabinetLayout,
@@ -78,7 +81,7 @@ export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layo
   drawKeys(draw, cabinet.keys, layout, runtime);
   drawGauge(draw, cabinet, runtime);
   if (cabinet.center) drawCenter(draw, cabinet.center, runtime);
-  drawFigure(draw, cabinet.score, cabinet.secondSide ? '1P SCORE' : 'SCORE', String(Math.max(0, runtime.score ?? 0)));
+  drawFigure(draw, cabinet.score, firstScoreCaption(cabinet, runtime), String(Math.max(0, runtime.score ?? 0)));
   drawFigure(
     draw,
     cabinet.hiSpeed,
@@ -88,10 +91,15 @@ export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layo
   const pace = resolveScorePace(runtime);
   if (cabinet.graph) drawGraph(draw, cabinet.graph, pace, runtime);
   drawStage(draw, cabinet.stage, runtime, cabinet.controls);
-  if (cabinet.doublePlay) drawChartStack(draw, cabinet.players, runtime);
+  if (cabinet.doublePlay) drawChartStack(draw, cabinet.players, runtime, !namesPlayersOnScore(cabinet));
   else drawPlayers(draw, cabinet.players, runtime);
   if (cabinet.secondSide && runtime.secondPlayer) {
-    drawFigure(draw, cabinet.secondSide.score, '2P SCORE', String(runtime.secondPlayer.score ?? 0));
+    drawFigure(
+      draw,
+      cabinet.secondSide.score,
+      secondScoreCaption(cabinet, runtime),
+      String(runtime.secondPlayer.score ?? 0),
+    );
     drawFigure(
       draw,
       cabinet.secondSide.hiSpeed,
@@ -212,7 +220,7 @@ function drawCenter(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): voi
 
 function drawFigure(draw: CabinetDraw, rect: BeMusicRect, caption: string, value: string): void {
   frame(draw, rect);
-  addHUDText(draw.layer, caption, rect.x + 10, rect.y + 7, labelStyle(), draw.pool);
+  addHUDText(draw.layer, caption, rect.x + 10, rect.y + 7, { ...labelStyle(), maxWidth: rect.w - 20 }, draw.pool);
   // A short double-play row keeps the figure under its caption.
   const short = rect.h < 44;
   addHUDNumber(
@@ -378,7 +386,8 @@ function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): vo
   const plateX = rect.x + 8;
   addHUDText(
     layer,
-    (runtime.playerName ?? 'PLAYER 1P').toUpperCase(),
+    // A name keeps its case: a handle is spelled as its player chose.
+    runtime.playerName ?? 'PLAYER 1P',
     plateX,
     rect.y + 6,
     { ...labelStyle(), maxWidth: plateW - 8 },
@@ -462,8 +471,11 @@ function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): vo
   }
 }
 
-/** The double-play chart panel, narrow: the title and artist over the difficulty, the level and the player's name. */
-function drawChartStack(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void {
+/**
+ * The double-play chart panel, narrow: the title and artist over the difficulty, the level and, unless the score panels
+ * name the players (`namesPlayer` false), the player's name.
+ */
+function drawChartStack(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, namesPlayer: boolean): void {
   const { graphics, layer, pool, accent } = draw;
   frame(draw, rect);
   const inner = rect.w - 16;
@@ -501,10 +513,10 @@ function drawChartStack(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime):
   }
   const level = runtime.chart?.playLevel;
   addHUDText(layer, level === undefined ? 'Lv.-' : `Lv.${level}`, x, rect.y + 41, displayStyle(9, SYN_WHITE), pool);
-  if (runtime.playerName) {
+  if (namesPlayer && runtime.playerName) {
     addHUDText(
       layer,
-      runtime.playerName.toUpperCase(),
+      runtime.playerName,
       rect.x + rect.w - 8,
       rect.y + 43,
       { ...labelStyle(), size: 7, anchorX: 1, maxWidth: Math.max(20, rect.x + rect.w - 8 - (x + 46)) },

@@ -45,9 +45,10 @@ describe('describeScoreboardAccount', () => {
 describe('accountPlayerName', () => {
   const account = { handle: 'player_one', displayName: 'Player One', anonymous: false, passkeys: 1 };
 
-  test('names a kept account by its display name, else its handle', () => {
-    expect(accountPlayerName(account)).toBe('Player One');
-    expect(accountPlayerName({ ...account, displayName: ' ' })).toBe('player_one');
+  test('names a kept account by its @handle, else its display name', () => {
+    expect(accountPlayerName(account)).toBe('@player_one');
+    expect(accountPlayerName({ ...account, handle: ' ' })).toBe('Player One');
+    expect(accountPlayerName({ ...account, handle: '', displayName: '' })).toBeUndefined();
   });
 
   test('names no one signed out or as a guest', () => {
