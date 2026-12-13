@@ -10,6 +10,16 @@ import { HelpTip } from './help-tip.ts';
 import { type Messages } from '../i18n/index.ts';
 import { Icon } from './icon.ts';
 
+export function Card(props: { title: string; description?: string; children: PageContent }) {
+  return html`<section class="card gap-4" data-size="sm">
+    <header>
+      <h2>${props.title}</h2>
+      ${props.description !== undefined ? html`<p>${props.description}</p>` : null}
+    </header>
+    <div class="space-y-4 px-4">${props.children}</div>
+  </section>`;
+}
+
 /** A titled block of details: label / value rows. */
 export function Details(props: { title: string; rows: Array<[PageContent, PageContent]> }) {
   return html`<section class="card gap-4" data-size="sm">

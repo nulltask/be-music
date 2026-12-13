@@ -99,7 +99,12 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
                   >
                     ${relation.blocked ? t.player.unblock : t.player.block}
                   </button>
-                  <p class="text-destructive text-sm" data-rival-status role="status" hidden></p>
+                  <be-music-status
+                    class="text-destructive text-sm"
+                    data-rival-status
+                    role="status"
+                    hidden
+                  ></be-music-status>
                 </div>`
           }${Stats({
             items: [

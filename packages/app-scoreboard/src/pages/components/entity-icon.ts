@@ -1,5 +1,6 @@
 import { html, nothing, unsafeHTML } from '@be-music/service-web-theme/server';
 import {
+  CalendarRange,
   CircleHelp,
   Code,
   FileMusic,
@@ -29,6 +30,7 @@ export type EntityKind =
   | 'settings'
   | 'rivals'
   | 'table'
+  | 'event'
   | 'api'
   | 'about'
   | 'help';
@@ -40,6 +42,7 @@ const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string; label:
   player: { svg: User, color: 'text-violet-600 dark:text-violet-400', label: 'Player' },
   score: { svg: Trophy, color: 'text-emerald-600 dark:text-emerald-400', label: 'Score' },
   latest: { svg: History, color: 'text-muted-foreground', label: 'Latest' },
+  event: { svg: CalendarRange, color: 'text-rose-600 dark:text-rose-400', label: 'Event' },
   table: { svg: Table, color: 'text-amber-600 dark:text-amber-400', label: 'Difficulty table' },
   rivals: { svg: Users, color: 'text-violet-600 dark:text-violet-400', label: 'Rivals' },
   settings: { svg: Settings, color: 'text-muted-foreground', label: 'Settings' },

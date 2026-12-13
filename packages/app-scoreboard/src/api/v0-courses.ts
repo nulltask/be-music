@@ -316,6 +316,7 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       const query = c.req.valid('query');
       const rivals = isOn(query.rivals);
       const userId = c.get('userId');
+      if (rivals) c.header('cache-control', 'private, no-store');
       if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const ranking = await loadCourseRanking(
         c.get('db'),

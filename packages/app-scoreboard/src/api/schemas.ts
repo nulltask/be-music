@@ -166,6 +166,63 @@ export const tableProgressResponse = v.object({
   ),
 });
 
+export const eventBody = v.object({
+  title: described(v.string(), 'Up to 80 characters.'),
+  description: v.optional(described(v.string(), 'Up to 500 characters.')),
+  ruleset: described(v.string(), 'The ruleset the event ranks under: one the Scoreboard ranks.'),
+  startsAt: epochMs('When plays start to count'),
+  endsAt: epochMs('When plays stop counting; after the start by at most 92 days, and in the future'),
+  charts: described(
+    v.pipe(v.array(v.string()), v.maxLength(50)),
+    'One to ten charts the Scoreboard has a play of: chart fingerprints or links to their pages.',
+  ),
+});
+
+const eventSummary = v.object({
+  id: v.string(),
+  title: v.string(),
+  description: v.string(),
+  ruleset: v.string(),
+  startsAt: epochMs('When plays start to count'),
+  endsAt: epochMs('When plays stop counting'),
+  owner: player,
+  entryCount: described(v.pipe(v.number(), v.integer()), 'Players who joined.'),
+});
+
+export const eventsResponse = v.object({ events: v.array(eventSummary) });
+
+export const eventResponse = v.object({
+  ...eventSummary.entries,
+  charts: v.array(
+    v.object({
+      chartFingerprint: v.string(),
+      title: v.nullable(v.string()),
+      artist: v.nullable(v.string()),
+      noteCount: v.pipe(v.number(), v.integer()),
+    }),
+  ),
+  maxEX: described(v.pipe(v.number(), v.integer()), 'The most EX score a player can total.'),
+  ranking: described(
+    v.array(
+      v.object({
+        rank: v.pipe(v.number(), v.integer()),
+        handle: v.string(),
+        displayName: v.string(),
+        anonymous: v.boolean(),
+        avatarUrl: v.string(),
+        totalEX: v.pipe(v.number(), v.integer()),
+        charts: described(
+          v.array(v.nullable(v.object({ exScore: v.pipe(v.number(), v.integer()), scoreId: v.string() }))),
+          'One per chart, in the event’s order: the best play in the period, or null.',
+        ),
+      }),
+    ),
+    'The players who joined, by total EX score; equal totals share a rank.',
+  ),
+  isOwner: described(v.boolean(), 'Whether the caller owns the event.'),
+  joined: described(v.boolean(), 'Whether the caller has joined.'),
+});
+
 export const rivalsResponse = v.object({
   rivals: described(v.array(rivalPlayer), 'The players I follow as rivals, oldest first.'),
   limit: described(v.pipe(v.number(), v.integer()), 'How many rivals I may have.'),

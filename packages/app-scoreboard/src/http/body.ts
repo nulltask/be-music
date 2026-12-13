@@ -49,9 +49,13 @@ export async function readJSONBody(request: Request, limits: BodyLimits): Promis
   }
 }
 
-class BodyTooLargeError extends Error {}
+class BodyTooLargeError extends Error {
+  constructor() {
+    super('Body exceeds the byte limit');
+  }
+}
 
-function byteLimit(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
+export function byteLimit(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
   let total = 0;
   return new TransformStream({
     transform(chunk, controller) {

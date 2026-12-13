@@ -5699,6 +5699,1276 @@
           }
         ]
       }
+    },
+    "/me/events": {
+      "get": {
+        "operationId": "getMeEvents",
+        "tags": [
+          "Events"
+        ],
+        "summary": "My events",
+        "description": "The events I own or have joined, the latest to end first.",
+        "responses": {
+          "200": {
+            "description": "My events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "ruleset": {
+                            "type": "string"
+                          },
+                          "startsAt": {
+                            "type": "integer",
+                            "description": "When plays start to count (epoch ms)."
+                          },
+                          "endsAt": {
+                            "type": "integer",
+                            "description": "When plays stop counting (epoch ms)."
+                          },
+                          "owner": {
+                            "type": "object",
+                            "properties": {
+                              "handle": {
+                                "type": "string"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "handle",
+                              "displayName"
+                            ]
+                          },
+                          "entryCount": {
+                            "type": "integer",
+                            "description": "Players who joined."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "description",
+                          "ruleset",
+                          "startsAt",
+                          "endsAt",
+                          "owner",
+                          "entryCount"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "events"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events": {
+      "post": {
+        "operationId": "postEvents",
+        "tags": [
+          "Events"
+        ],
+        "summary": "Create an event",
+        "description": "A ranking over one to ten charts and a period of up to 92 days, under one ruleset. The owner is entered. A guest account cannot own an event. Share `/events/{id}` to let others join.",
+        "responses": {
+          "201": {
+            "description": "The event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "ruleset": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "integer",
+                      "description": "When plays start to count (epoch ms)."
+                    },
+                    "endsAt": {
+                      "type": "integer",
+                      "description": "When plays stop counting (epoch ms)."
+                    },
+                    "owner": {
+                      "type": "object",
+                      "properties": {
+                        "handle": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "handle",
+                        "displayName"
+                      ]
+                    },
+                    "entryCount": {
+                      "type": "integer",
+                      "description": "Players who joined."
+                    },
+                    "charts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chartFingerprint": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "artist": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "noteCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "chartFingerprint",
+                          "title",
+                          "artist",
+                          "noteCount"
+                        ]
+                      }
+                    },
+                    "maxEX": {
+                      "type": "integer",
+                      "description": "The most EX score a player can total."
+                    },
+                    "ranking": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "totalEX": {
+                            "type": "integer"
+                          },
+                          "charts": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "exScore": {
+                                      "type": "integer"
+                                    },
+                                    "scoreId": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "exScore",
+                                    "scoreId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": "One per chart, in the event’s order: the best play in the period, or null."
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "totalEX",
+                          "charts"
+                        ]
+                      },
+                      "description": "The players who joined, by total EX score; equal totals share a rank."
+                    },
+                    "isOwner": {
+                      "type": "boolean",
+                      "description": "Whether the caller owns the event."
+                    },
+                    "joined": {
+                      "type": "boolean",
+                      "description": "Whether the caller has joined."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "ruleset",
+                    "startsAt",
+                    "endsAt",
+                    "owner",
+                    "entryCount",
+                    "charts",
+                    "maxEX",
+                    "ranking",
+                    "isOwner",
+                    "joined"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The event cannot be created as described. `detail` names a chart the Scoreboard has no play of.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "invalid-event-title",
+                        "invalid-event-description",
+                        "invalid-event-ruleset",
+                        "invalid-event-period",
+                        "invalid-event-charts"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest account cannot own an event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "I own as many events as the limit allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "event-limit"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "Up to 80 characters."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Up to 500 characters."
+                  },
+                  "ruleset": {
+                    "type": "string",
+                    "description": "The ruleset the event ranks under: one the Scoreboard ranks."
+                  },
+                  "startsAt": {
+                    "type": "integer",
+                    "description": "When plays start to count (epoch ms)."
+                  },
+                  "endsAt": {
+                    "type": "integer",
+                    "description": "When plays stop counting; after the start by at most 92 days, and in the future (epoch ms)."
+                  },
+                  "charts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "description": "One to ten charts the Scoreboard has a play of: chart fingerprints or links to their pages."
+                  }
+                },
+                "required": [
+                  "title",
+                  "ruleset",
+                  "startsAt",
+                  "endsAt",
+                  "charts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{id}": {
+      "get": {
+        "operationId": "getEventsById",
+        "tags": [
+          "Events"
+        ],
+        "summary": "An event and its ranking",
+        "description": "For each player who joined: their best EX score on each chart among the unassisted plays accepted in the period, under the event’s ruleset, and the sum. `isOwner` and `joined` describe the caller.",
+        "responses": {
+          "200": {
+            "description": "The event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "ruleset": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "integer",
+                      "description": "When plays start to count (epoch ms)."
+                    },
+                    "endsAt": {
+                      "type": "integer",
+                      "description": "When plays stop counting (epoch ms)."
+                    },
+                    "owner": {
+                      "type": "object",
+                      "properties": {
+                        "handle": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "handle",
+                        "displayName"
+                      ]
+                    },
+                    "entryCount": {
+                      "type": "integer",
+                      "description": "Players who joined."
+                    },
+                    "charts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chartFingerprint": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "artist": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "noteCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "chartFingerprint",
+                          "title",
+                          "artist",
+                          "noteCount"
+                        ]
+                      }
+                    },
+                    "maxEX": {
+                      "type": "integer",
+                      "description": "The most EX score a player can total."
+                    },
+                    "ranking": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "totalEX": {
+                            "type": "integer"
+                          },
+                          "charts": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "exScore": {
+                                      "type": "integer"
+                                    },
+                                    "scoreId": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "exScore",
+                                    "scoreId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": "One per chart, in the event’s order: the best play in the period, or null."
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "totalEX",
+                          "charts"
+                        ]
+                      },
+                      "description": "The players who joined, by total EX score; equal totals share a rank."
+                    },
+                    "isOwner": {
+                      "type": "boolean",
+                      "description": "Whether the caller owns the event."
+                    },
+                    "joined": {
+                      "type": "boolean",
+                      "description": "Whether the caller has joined."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "ruleset",
+                    "startsAt",
+                    "endsAt",
+                    "owner",
+                    "entryCount",
+                    "charts",
+                    "maxEX",
+                    "ranking",
+                    "isOwner",
+                    "joined"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No event has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteEventsById",
+        "tags": [
+          "Events"
+        ],
+        "summary": "Delete my event",
+        "description": "Only its owner can. The plays stay.",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No event has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/events/{id}/entry": {
+      "put": {
+        "operationId": "putEventsByIdEntry",
+        "tags": [
+          "Events"
+        ],
+        "summary": "Join an event",
+        "description": "Any account can, a guest one included, until the event ends. Plays made in the period before joining count too.",
+        "responses": {
+          "200": {
+            "description": "I had joined already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "ruleset": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "integer",
+                      "description": "When plays start to count (epoch ms)."
+                    },
+                    "endsAt": {
+                      "type": "integer",
+                      "description": "When plays stop counting (epoch ms)."
+                    },
+                    "owner": {
+                      "type": "object",
+                      "properties": {
+                        "handle": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "handle",
+                        "displayName"
+                      ]
+                    },
+                    "entryCount": {
+                      "type": "integer",
+                      "description": "Players who joined."
+                    },
+                    "charts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chartFingerprint": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "artist": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "noteCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "chartFingerprint",
+                          "title",
+                          "artist",
+                          "noteCount"
+                        ]
+                      }
+                    },
+                    "maxEX": {
+                      "type": "integer",
+                      "description": "The most EX score a player can total."
+                    },
+                    "ranking": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "totalEX": {
+                            "type": "integer"
+                          },
+                          "charts": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "exScore": {
+                                      "type": "integer"
+                                    },
+                                    "scoreId": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "exScore",
+                                    "scoreId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": "One per chart, in the event’s order: the best play in the period, or null."
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "totalEX",
+                          "charts"
+                        ]
+                      },
+                      "description": "The players who joined, by total EX score; equal totals share a rank."
+                    },
+                    "isOwner": {
+                      "type": "boolean",
+                      "description": "Whether the caller owns the event."
+                    },
+                    "joined": {
+                      "type": "boolean",
+                      "description": "Whether the caller has joined."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "ruleset",
+                    "startsAt",
+                    "endsAt",
+                    "owner",
+                    "entryCount",
+                    "charts",
+                    "maxEX",
+                    "ranking",
+                    "isOwner",
+                    "joined"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "I joined.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "ruleset": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "integer",
+                      "description": "When plays start to count (epoch ms)."
+                    },
+                    "endsAt": {
+                      "type": "integer",
+                      "description": "When plays stop counting (epoch ms)."
+                    },
+                    "owner": {
+                      "type": "object",
+                      "properties": {
+                        "handle": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "handle",
+                        "displayName"
+                      ]
+                    },
+                    "entryCount": {
+                      "type": "integer",
+                      "description": "Players who joined."
+                    },
+                    "charts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chartFingerprint": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "artist": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "noteCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "chartFingerprint",
+                          "title",
+                          "artist",
+                          "noteCount"
+                        ]
+                      }
+                    },
+                    "maxEX": {
+                      "type": "integer",
+                      "description": "The most EX score a player can total."
+                    },
+                    "ranking": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "totalEX": {
+                            "type": "integer"
+                          },
+                          "charts": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "exScore": {
+                                      "type": "integer"
+                                    },
+                                    "scoreId": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "exScore",
+                                    "scoreId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "description": "One per chart, in the event’s order: the best play in the period, or null."
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "totalEX",
+                          "charts"
+                        ]
+                      },
+                      "description": "The players who joined, by total EX score; equal totals share a rank."
+                    },
+                    "isOwner": {
+                      "type": "boolean",
+                      "description": "Whether the caller owns the event."
+                    },
+                    "joined": {
+                      "type": "boolean",
+                      "description": "Whether the caller has joined."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "ruleset",
+                    "startsAt",
+                    "endsAt",
+                    "owner",
+                    "entryCount",
+                    "charts",
+                    "maxEX",
+                    "ranking",
+                    "isOwner",
+                    "joined"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No event has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The event has ended, or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "event-closed",
+                        "event-full"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteEventsByIdEntry",
+        "tags": [
+          "Events"
+        ],
+        "summary": "Leave an event",
+        "description": "The event stops ranking me. My plays stay.",
+        "responses": {
+          "204": {
+            "description": "Left, or never joined."
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      }
     }
   }
 }

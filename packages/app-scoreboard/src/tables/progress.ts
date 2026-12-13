@@ -2,6 +2,7 @@ import { asc, eq, gt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { difficultyTable } from '../db/schema.ts';
 import { isRuleset, RULESET_IDS, type RulesetId } from '../rulesets.ts';
+import { ENTRY_CHART } from './matching.ts';
 import { orderTableLevels } from './format.ts';
 
 export interface DifficultyTableSummary {
@@ -51,11 +52,6 @@ export interface TableProgress {
   levels: TableLevelProgress[];
 }
 
-/** An entry's chart, by the file hashes plays have reported: the SHA-256 first, then the MD5. */
-const ENTRY_CHART = sql`coalesce(
-  (select a.chart_fingerprint from chart_alias a where a.kind = 'sha256' and a.hash = e.sha256),
-  (select a.chart_fingerprint from chart_alias a where a.kind = 'md5' and a.hash = e.md5))`;
-
 function emptyLamps(): Record<RulesetId, LevelLamps> {
   const lamps = {} as Record<RulesetId, LevelLamps>;
   for (const ruleset of RULESET_IDS) lamps[ruleset] = { played: 0, lamps: [] };
@@ -80,7 +76,7 @@ export async function loadTableProgress(
       where e.table_id = ${tableId} group by e.level order by min(e.position)`),
     db.all<{ level: string; ruleset: string; lamp: number; count: number }>(sql`
       select m.level, b.ruleset, b.best_lamp as lamp, count(*) as count
-      from (select e.level, ${ENTRY_CHART} as chart_fingerprint from difficulty_table_entry e
+      from (select e.level, ${sql.raw(ENTRY_CHART)} as chart_fingerprint from difficulty_table_entry e
         where e.table_id = ${tableId}) m
       join best_score b on b.chart_fingerprint = m.chart_fingerprint and b.user_id = ${userId} and b.assisted = 0
       group by m.level, b.ruleset, b.best_lamp`),
@@ -127,7 +123,7 @@ export async function loadTableLevelCharts(
     lamp: number | null;
   }>(sql`
     select m.position, m.title, m.artist, m.chart_fingerprint, b.ruleset, b.best_lamp as lamp
-    from (select e.position, e.title, e.artist, ${ENTRY_CHART} as chart_fingerprint from difficulty_table_entry e
+    from (select e.position, e.title, e.artist, ${sql.raw(ENTRY_CHART)} as chart_fingerprint from difficulty_table_entry e
       where e.table_id = ${tableId} and e.level = ${level}) m
     left join best_score b on b.chart_fingerprint = m.chart_fingerprint and b.user_id = ${userId} and b.assisted = 0
     order by m.position`);
