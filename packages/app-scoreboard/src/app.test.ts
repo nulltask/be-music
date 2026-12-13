@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
   makeChart,
+  makeRandomChart,
   makeReplay,
   ORIGIN,
   signInAnonymously,
@@ -74,7 +75,7 @@ async function userIdOf(cookie: string): Promise<string> {
 /** `count` distinct charts, told apart by where their last two notes fall; `lane` keeps one set apart from another. */
 function makeCharts(count: number, lane: string): TestChart[] {
   return Array.from({ length: count }, (_, index) =>
-    makeChart(['#00111:01', `#${String(index + 2).padStart(3, '0')}${lane}:0101`]),
+    makeChart(['#00111:0101010101010101', `#${String(index + 2).padStart(3, '0')}${lane}:0101`]),
   );
 }
 
@@ -148,15 +149,15 @@ describe('POST /api/v0/scores', () => {
       chart.chartDocument,
     );
 
-    // The play's length is kept: to the last input, 50 ms after the tenth note at 5.5 s.
+    // The play's length is kept: to the last input, 50 ms after the tenth note at 7 s.
     const db = openDatabase(env.DB);
     const stored0 = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
-    expect(stored0?.durationMs).toBe(5_550);
+    expect(stored0?.durationMs).toBe(7_050);
     // A play stored before lengths were kept gets it back from its replay.
     await db.update(score).set({ durationMs: null }).where(eq(score.id, body.scoreId));
     expect(await backfillPlayedFiles(db, env.BLOBS)).toBeGreaterThanOrEqual(1);
     const backfilled = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
-    expect(backfilled?.durationMs).toBe(5_550);
+    expect(backfilled?.durationMs).toBe(7_050);
 
     // Sending the same replay again returns the stored play instead of a second one.
     const again = await submitPlay(cookie, chart, 10);
@@ -184,6 +185,73 @@ describe('POST /api/v0/scores', () => {
     const response = await submit(cookie, submissionBody(replay, tampered, chart.chartDocument));
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: 'play-document-fingerprint-mismatch' });
+  });
+
+  test('rejects a replay whose chart is not the one its play document describes', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const send = async (edit: (replay: ReturnType<typeof makeReplay>) => void) => {
+      const replay = makeReplay(chart, { noteCount: 10, hits: 3 });
+      edit(replay);
+      const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));
+      return { status: response.status, body: (await response.json()) as { error: string; detail?: string } };
+    };
+    // A note moved onto a late press, so that the server would judge that press dead on.
+    const moved = await send((replay) => {
+      replay.chart.notes[9]!.timeUs += 150_000;
+    });
+    expect(moved).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
+    expect(moved.body.detail).toMatch(/^notes: /);
+    // The notes never pressed taken out, which would leave a full combo.
+    const dropped = await send((replay) => {
+      replay.chart.notes.length = 3;
+      replay.chart.noteCount = 3;
+    });
+    expect(dropped).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
+    // Wider judgment windows and a more generous gauge than the chart declares.
+    const widened = await send((replay) => {
+      replay.chart.judgeRank = { percent: 400 };
+    });
+    expect(widened).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
+    expect(widened.body.detail).toMatch(/^judge-rank: /);
+    const generous = await send((replay) => {
+      replay.chart.total = 9_999;
+    });
+    expect(generous).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
+    expect(generous.body.detail).toMatch(/^total: /);
+  });
+
+  test('takes a play of a `#RANDOM` chart only when it is an outcome of the chart document', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const lines = ['#00115:0101', '#RANDOM 2', '#IF 1', '#00215:01010101', '#ELSE', '#00315:0101', '#ENDIF'];
+    const first = makeRandomChart(lines, 2, 1);
+    const second = makeRandomChart(lines, 2, 2);
+    expect(first.playFingerprint).not.toBe(second.playFingerprint);
+    const verificationOf = async (response: Response) => {
+      expect(response.status).toBe(201);
+      const { scoreId } = (await response.json()) as { scoreId: string };
+      return ((await (await fetchApp(`/api/v0/scores/${scoreId}`)).json()) as { verification: string }).verification;
+    };
+    const send = (chart: TestChart, withChartDocument: boolean) => {
+      const replay = makeReplay(chart, { noteCount: chart === first ? 6 : 4, hits: 2 });
+      return submit(
+        cookie,
+        submissionBody(replay, chart.playDocument, withChartDocument ? chart.chartDocument : undefined),
+      );
+    };
+    // The first outcome registers the chart; the second is composed from the chart document kept in R2.
+    expect(await verificationOf(await send(first, true))).toBe('L5');
+    expect(await verificationOf(await send(second, false))).toBe('L5');
+
+    // Any other notes under the chart's fingerprint: the play document hashes to its play fingerprint, and the replay
+    // holds exactly its notes, but the chart cannot resolve to it.
+    const easy = makeChart(['#00115:01']);
+    const forged: TestChart = { ...easy, chartFingerprint: first.chartFingerprint, chartDocument: first.chartDocument };
+    const replay = makeReplay(forged, { noteCount: 1, hits: 1 });
+    for (const chartDocument of [undefined, forged.chartDocument]) {
+      const response = await submit(cookie, submissionBody(replay, forged.playDocument, chartDocument));
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: 'play-not-a-chart-outcome' });
+    }
   });
 
   test('ranks a play given up with ESC as a failed play, the notes it never reached in its BP (#584)', async () => {
@@ -510,7 +578,7 @@ describe('rulesets the Scoreboard does not rank', () => {
 
 describe('GET /api/v0/scores/:id', () => {
   test('returns the play and its public replay', async () => {
-    const chart = makeChart(['#00111:01', '#00211:01', '#00311:01', '#00411:01', '#00511:01', '#00611:01']);
+    const chart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00511:01', '#00611:01']);
     const cookie = await signInAnonymously(fetchApp);
     const accepted = (await (await submitPlay(cookie, chart, 7)).json()) as { scoreId: string };
 
@@ -523,7 +591,7 @@ describe('GET /api/v0/scores/:id', () => {
     expect(detail).toMatchObject({
       chartFingerprint: chart.chartFingerprint,
       playedRuleset: 'lr2',
-      verification: 'L4',
+      verification: 'L5',
     });
     expect(detail.results).toHaveLength(3);
     // The final gauge is stored per ruleset, as a percentage.
@@ -544,7 +612,7 @@ describe('GET /api/v0/scores/:id', () => {
 describe('reassignScores', () => {
   test('moves plays to the linked account and rebuilds its personal bests', async () => {
     const { reassignScores } = await import('./scores/reassign.ts');
-    const chart = makeChart(['#00111:0101', '#00211:0101', '#00311:01']);
+    const chart = makeChart(['#00112:01010101', '#00212:01010101', '#00312:0101']);
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
     await submitPlay(anonymous, chart, 9);
@@ -648,7 +716,7 @@ describe('accounts', () => {
     };
     expect(before).toMatchObject({ displayName: 'Anonymous', anonymous: true, passkeys: 0 });
 
-    const chart = makeChart(['#00111:01', '#00211:0101', '#00311:010101']);
+    const chart = makeChart(['#00113:01010101', '#00213:01010101', '#00313:0101']);
     expect((await submitPlay(cookie, chart, 8)).status).toBe(201);
     const ranking = `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2`;
     expect(((await (await fetchApp(ranking)).json()) as { players: number }).players).toBe(0);

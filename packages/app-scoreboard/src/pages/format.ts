@@ -203,9 +203,5 @@ export function showsGauge(clearLamp: number): boolean {
 
 /** What a verification layer means (docs/scoreboard.md section 5.3), for its tooltip and the info panel. */
 export function verificationMeaning(verification: string): string {
-  return verification === 'L4'
-    ? en.playInfo.verification.L4
-    : verification === 'L3'
-      ? en.playInfo.verification.L3
-      : verification;
+  return en.playInfo.verification[verification] ?? verification;
 }
