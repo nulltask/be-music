@@ -93,6 +93,7 @@ import type { TestHookRecorder } from '../test-hook.ts';
 import { nameResultJingle, type LiveTestHookDeps } from '../services/test-hook.ts';
 
 const gamereplay = logger('gameplay');
+const ghostLog = (message: string): void => gamereplay.info(message);
 
 /** What the app is made with: the page's elements, the device it runs on, and the test hook's recorder when enabled. */
 export interface PlayAppOptions {
@@ -648,9 +649,9 @@ export class PlayApp {
         replayFile: this.ghostReplayFile,
         // The top run under the ruleset the play is judged by.
         fetchScoreboardTopReplay: (chartFingerprint) =>
-          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
+          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset, { log: ghostLog }),
         fetchRivalTopReplay: (chartFingerprint) =>
-          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset, { rivals: true }),
+          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset, { rivals: true, log: ghostLog }),
       },
       // The ranking under the ruleset the play is judged by, as the ghost's top run is.
       fetchRankingPage: (chartFingerprint, offset, limit, board) =>

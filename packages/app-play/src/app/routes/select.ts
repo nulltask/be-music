@@ -375,7 +375,8 @@ export class SelectRoute {
         maniaOptions: () => this.optionsDialog.openLR2ManiaOptions(),
         // LR2's key 4 held: the chart's ranking on the Scoreboard (LR2's IR).
         ranking: (chart) => {
-          window.open(chartRankingURL(chart, location.hostname), '_blank', 'noopener');
+          const url = chartRankingURL(chart, location.hostname);
+          if (url !== undefined) window.open(url, '_blank', 'noopener');
         },
         // LR2's F3 + the arrows: the player's own difficulty or level for the chart, kept for the next visit.
         levelEdit: (chart, part, step) => {

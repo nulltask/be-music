@@ -1,6 +1,10 @@
 import { type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { RecordPlay } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
+import { computeChartFingerprint } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser';
+import { createEmptyJSON } from '@be-music/chart-source';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import {
   chartReplaySlotTarget,
   compressReplayText,
@@ -14,6 +18,7 @@ import {
   qualifiesReplayAutoSave,
   replaySlotKey,
   ReplaySlotStore,
+  libraryChartReplaySlotTarget,
   resolveReplayAutoSaveSlots,
   type ReplayHistoryRecord,
   type ReplaySlotBackend,
@@ -93,6 +98,22 @@ describe('replay slot keys and targets', () => {
     });
     expect(chartReplaySlotTarget({ sha256: 'ab' })).toEqual({ kind: 'chart', id: 'sha256:ab' });
     expect(chartReplaySlotTarget({})).toBeUndefined();
+  });
+
+  test('takes a library chart by the chart it holds now, as a Registry chart that loads in place', () => {
+    // A Registry chart is listed with an empty placeholder chart, then gets its parsed chart in place.
+    const placeholder = createEmptyJSON('bms');
+    placeholder.metadata.bpm = 150;
+    const row = { id: 'registry:x', chart: placeholder, chartPath: 'release/song_N.bms' } as LibraryChart;
+    const listed = libraryChartReplaySlotTarget(row);
+    expect(listed).toEqual({ kind: 'chart', id: computeChartFingerprint(placeholder, { chartPath: row.chartPath }) });
+
+    const parsed = parseBMS('#BPM 150\n#00111:01010101\n');
+    Object.assign(row, { chart: parsed, chartPath: 'release/folder/song_N.bms' });
+    const loaded = libraryChartReplaySlotTarget(row);
+    expect(loaded).toEqual({ kind: 'chart', id: computeChartFingerprint(parsed, { chartPath: row.chartPath }) });
+    expect(loaded).not.toEqual(listed);
+    expect(libraryChartReplaySlotTarget(row)).toEqual(loaded);
   });
 });
 

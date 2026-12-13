@@ -1,4 +1,4 @@
-import { computeChartFingerprint } from '@be-music/chart-model';
+import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import {
   computeCourseFingerprint,
   parseCourseReplay,
@@ -110,23 +110,13 @@ export function replaySlotTargetOfReplay(replay: BeMusicReplay): ReplaySlotTarge
   return chartReplaySlotTarget(replay.chart);
 }
 
-const libraryChartTargets = new WeakMap<LibraryChart, ReplaySlotTarget | null>();
-
 /**
- * The slot target of a library chart: its chart fingerprint, as a play of it records it (computed once per chart).
+ * The slot target of a library chart: its chart fingerprint, as a play of it records it (`libraryChartFingerprint`).
  * `undefined` for a chart that cannot be fingerprinted, whose slots are then out of reach from the select screen.
  */
 export function libraryChartReplaySlotTarget(chartEntry: LibraryChart): ReplaySlotTarget | undefined {
-  let target = libraryChartTargets.get(chartEntry);
-  if (target === undefined) {
-    try {
-      target = { kind: 'chart', id: computeChartFingerprint(chartEntry.chart, { chartPath: chartEntry.chartPath }) };
-    } catch {
-      target = null;
-    }
-    libraryChartTargets.set(chartEntry, target);
-  }
-  return target ?? undefined;
+  const id = libraryChartFingerprint(chartEntry);
+  return id === undefined ? undefined : { kind: 'chart', id };
 }
 
 /**
