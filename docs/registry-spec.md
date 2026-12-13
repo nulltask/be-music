@@ -152,6 +152,7 @@ During or after the upload, enter the track information, rights, release visibil
 - Support ZIP (required), folder selection (required where the browser supports it) and multiple file selection. RAR, 7z and LZH may come later; say in the browser that an archive is unsupported.
 - Feature-detect `webkitdirectory` and `File.webkitRelativePath` for folder selection. For drops use `webkitGetAsEntry()` and recurse until `readEntries()` returns nothing (reuse `dropEntries` from `@be-music/player-browser`, moving it into a shared browser module if needed). Keep relative paths and upload each file (§5.1). Do not require the File System Access API. Always keep plain ZIP input.
 - Store the upload session ID, part numbers and ETags in IndexedDB. On a return visit, check them against the server and resend only the missing parts. When files must be picked again, say so, and match them by size, hash and so on.
+- A file the Registry already holds is not sent: the browser hashes it and claims it (§5.1), and the status says how many files and bytes were left out. Files under 1 KiB and partly sent files skip this.
 - Target the latest stable desktop Chrome / Edge, Safari and Firefox. On iOS and Android, ZIP upload is the minimum goal; say that folder selection is unsupported. Record the versions tested.
 - An upload outlives the ten-minute session ([Services and environments](./services.md) §3). A request refused with 401 renews the session in a hidden frame that signs in through Accounts without a prompt and lands on `/session-renewed`, the one page that may be framed (by the Registry only), and is sent again. When that fails, the upload pauses and asks the author to sign in again in another tab, then resumes from the parts already sent.
 - A form on the author pages also outlives the session. Before it posts, the client script asks `/api/auth/get-session` when the session ends; one that ends within a minute is renewed in the same hidden frame first, and the form posts once the session is good. When the renewal fails, the form keeps what was typed and asks the author to sign in again in another tab, then send it again. A page navigation needs none of this: it signs in again on its own.
@@ -485,7 +486,7 @@ interface BMSReleaseManifestV0 {
 - `sourceFiles` lists the originals the published profiles can reference. Originals that are not published (assets before conversion and so on) stay in a separate internal source inventory. Even when only an optimized profile is published, the original charts are published for delivery, with their MD5 / SHA-256 and chart fingerprint.
 - Include `SourceFile.url` only when access to the original is allowed. It is always required for the entry a `Chart.sourcePath` names. Logical asset paths may reference source entries without a URL. If even the paths and digests of unpublished originals must stay secret, refuse the registration or leave it to a future specification.
 - With `originalDownload=false`, omit `originalArchive` and publish no original profile. The license screen still states that the original charts, and the converted assets needed to play, can be fetched.
-- With `originalDownload=true`, the preparation packs every uploaded file into `originalArchive`: a ZIP of stored (uncompressed) entries under their paths, with UTF-8 names and one fixed timestamp, so the same files always make the same blob. The Delivery Worker serves it with `Content-Disposition: attachment` named after the track, and the track page links it. A Release published before the archive existed gets one from the Cron sweep, one Release at a time: the archive is listed with the Release's blobs, while its immutable manifest keeps its digest and does not name it.
+- With `originalDownload=true`, the preparation packs every uploaded file into `originalArchive`: a ZIP of stored (uncompressed) entries under their paths, with UTF-8 names and one fixed timestamp, so the same files always make the same bytes. The Registry does not store the ZIP. Every byte of such a ZIP follows from its files' paths, sizes and CRC-32s, so the preparation stores that list as the ZIP's index (`archives/{sha256}.json`, by the SHA-256 the ZIP has) and the Delivery Worker makes the ZIP, or any byte range of it, from the files' blobs as it is read. `originalArchive` describes it as any blob: its SHA-256, its size and its URL, with `Range` and `ETag` as for a stored file. Publishing checks that the index and the blobs of the files it names are there. The Delivery Worker serves it with `Content-Disposition: attachment` named after the track, and the track page links it. A ZIP stored whole before the Registry kept indexes has no index and is served as the stored blob. A Release published before the archive existed gets one from the Cron sweep, one Release at a time: the archive is listed with the Release's blobs, while its immutable manifest keeps its digest and does not name it.
 - With both `originalDownload=true` and `derivatives=true`, the preparation also packs `compactArchive`, the compact version: a ZIP made the same way of every uploaded file, each one the download profile (`native-web`) converted replaced by what it became, under the extension of what it now is (`kick.wav` as `kick.ogg`, `bg.bmp` as `bg.png`). The charts are not changed: LR2 and beatoraja look a sound up as Ogg and an image up as PNG when the name a chart gives is missing ([asset lookup](./format-compat-bms.md#219-asset-file-lookup)). A file whose new name another uploaded file has already, in any case, stays as it was uploaded. Without a converted file there is no compact version. The Delivery Worker names it after the track with ` (compact)`, and the track page links it beside the originals. A reader may download it only while the Release's rights still hold both permissions. Releases published before it get none.
 - With `derivatives=false`, generate no converted audio, images, previews, BGA and so on; publishing is possible only when the original assets play on the web as they are. With both `originalDownload=false` and `derivatives=false`, neither an original nor an optimized profile can be made, so v0 cannot publish unless the charts play on their own. The author pages explain why and offer to add either permission.
 - `bemuseDistribution=true` means web playback, the necessary conversions and fetching by third-party players are allowed. Without it, omit `distributions.bemuse`.
@@ -524,6 +525,8 @@ Be-Music Play fetches a bundle whole when a play first reads one of its slices, 
 Never rewrite an original BMS to replace file names. The player's resolver maps logical paths to converted assets. Only when a converted BMS is needed for compatibility is it a derived chart with its own hash.
 
 Be-Music Play fetches a single bundle slice with one HTTP Range request when it needs only that slice and the slice occupies at most one quarter of the bundle. When it needs multiple slices from a bundle, it fetches the bundle once and uses its slices. If a server returns the whole bundle to a range request, the player extracts and verifies the requested slice.
+
+For new bundled originals and converted sounds and images, the individual `blobs/{sha256}` object has a zero-byte body. R2 metadata records the bundle SHA-256, total size, offset and length. Individual reads stay within this range. Existing files and references remain usable. GC must retain the bundles of live references ([ADR 0053](./adr/0053-registry-bundle-slices.md)).
 
 ### 4.6 URL examples
 
@@ -579,6 +582,30 @@ MUST: use the R2 multipart API. The Upload Worker streams parts from the browser
 Start with the authenticated Upload Worker. Presigned PUT / UploadPart directly to R2 may come after load measurements. Signed URLs must then be short-lived, fixed to one key and part, with CORS limited to the exact origin and verification and quota after completion. Never give long-lived R2 credentials to the browser.
 
 Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. The Worker holds a bundle's files whole, so it computes each one's SHA-256 there, has R2 check it on the way in and records it with the upload; the scan then reads only the charts among them. A file sent on its own goes out in parts, three of a file at a time, so the pause while the Worker stores each part in R2 does not leave the connection idle. Each file's session belongs to the draft; after all files arrive, the browser commits the inventory and starts the scan. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
+
+A file the Registry already holds as a blob is not sent again. Before sending a file of 1 KiB or more, the browser hashes it in a Web Worker and claims it with `POST /v0/drafts/:id/upload-claims`:
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant W as Upload Worker
+  participant R as R2 ARTIFACTS
+  B->>B: SHA-256 and proof of each file
+  B->>W: upload-claims (path, size, sha256, proof)
+  W->>R: Read blobs/{sha256}
+  W->>W: Compare size and proof
+  W-->>B: items (taken), deferred
+  B->>W: Send only the other files
+```
+
+- **Scope**: every blob of the Registry, whichever publisher stored it. A hash alone claims nothing, because a published manifest lists the SHA-256 of every original, including those nobody may download.
+- **Proof of possession**: `proof` is the SHA-256 of `be-music-registry-claim-v1\n{draftId}\n` (UTF-8) followed by the file's bytes. Only someone with the whole file can compute it, and it is good for that draft alone. The Worker reads the blob to check it.
+- **Answer**: `items` lists the claims taken. A blob that is missing, has another size or does not match the proof is left out in the same way, with no reason given. `deferred` lists paths the request did not get to: a request checks up to 512 MiB, counted from the sizes the claims declare, so the answer does not depend on what the Registry holds. The first file is always checked. The browser claims deferred files again and sends the others the usual way.
+- **Limits**: 200 files and 64 KiB of JSON per request, under the upload rate limit. A claimed file counts toward the draft's quota like a sent one and replaces an earlier file of the same path. Each request leaves one `upload.claim` audit row.
+- **Session**: a claimed file is an `upload_sessions` row with `source = 'blob'`, completed, with its SHA-256; nothing is written to staging. The scan and the preparation read such a file from `blobs/{sha256}` and never store it again. When the blob is gone by then, the job fails for good and names the file to upload again.
+- **Failure**: claiming only saves a transfer. When hashing or the request fails, the browser sends the files as before; only a lost session pauses the upload.
+
+A blob a completed `source = 'blob'` session of a live draft names is referenced: blob GC (§9.3) must keep it.
 
 ### 5.2 Validation and analysis
 
@@ -727,8 +754,9 @@ So the v0 Registry works as follows:
 - Spread the small R2 calls over relays (`BlobRelayObject`, `src/storage/relay.ts`). A call to a Durable Object is an invocation with six connections of its own, so a job hands batches to `RELAY_INSTANCES` relays: a relay copies up to `RELAY_BATCH_ITEMS` staged uploads into blobs and returns their bytes, stores as many conversions, or tells the sizes of `RELAY_BATCH_KEYS` stored objects. A file over `RELAY_FILE_MAX_BYTES`, a bundle and a ZIP stay with the job. Without the binding the job makes every call itself.
 - Publishing checks that every blob of the release is stored, through the relays or with `R2_CONCURRENCY` requests at once. The publication a preparation makes itself (§3.1) skips the check: that job stored the blobs a moment before.
 - The video conversion is looked at after one second and then at growing pauses up to five (`videoPollDelayMs`), so a short video is not waited for longer than it takes.
-- Read each uploaded file once in the preparation. It stores the file as a blob and converts it from the bytes it read, without asking first whether the blob exists. It reads the small originals in the order of their bundles and stores each bundle of originals once its last file arrives, so a profile delivering the originals takes those bundles as they are. A profile with converted images bundles other files, and its bundles leave the originals' ones unused. Other small files and the results stay in memory for the bundles (`BUNDLE_CACHE_BYTES`), so the bundles read only what did not fit. The videos are stored first and convert while the other files are stored and converted.
-- The preparation computes each original's CRC-32 as it stores the file, so the originals' ZIP reads each file twice, for its SHA-256 and to store it, instead of three times. Each of those reads keeps the next small files in flight (`R2_CONCURRENCY`) rather than reading one file after another.
+- Read each uploaded file once in the preparation. It converts the bytes as it reads them. Small assets and conversion results are stored temporarily under the preparation attempt until the profiles settle. The job writes the final file or bundle reference before deleting that temporary copy. It reads the small originals in the order of their bundles and stores each bundle of originals once its last file arrives, so a profile delivering the originals takes those bundles as they are. Where no profile delivers every original as it is (derivatives without `originalDownload`), a profile of converted files groups its files differently from the first file a recipe takes (WAV, FLAC or BMP, by extension) on, so only the bundles of originals that close before that file are made: the others would be blobs no release names. Other small files and the results stay in memory for the bundles (`BUNDLE_CACHE_BYTES`), so the bundles read only what did not fit. The videos are stored first and convert while the other files are stored and converted.
+- Once every file is stored as a blob, the preparation lets go of the staged copies: each upload session of the inventory becomes one of the blob of its SHA-256 (`source = 'blob'`, as a claimed file, §5.1) and its staged object is deleted. The scan and a later preparation of the draft read the files from the blobs. The sessions change before the objects are deleted, so a run that stops in between leaves staged copies nothing reads, which go with the draft's other staging (§9.3).
+- The preparation computes each original's CRC-32 as it stores the file, so the originals' ZIP reads each file once, for the ZIP's SHA-256, and stores only its index (§4.4). That read keeps the next small files in flight (`R2_CONCURRENCY`) rather than reading one file after another.
 - A preparation runs as one Worker invocation, a Workflow step, and a BMS of a thousand files makes several thousand R2, D1 and converter calls. The Worker raises its subrequest limit (`limits.subrequests`), since the default stopped such a preparation midway.
 - Measured on 2026-12-10 in Miniflare with 20 ms added to every R2 call:
   - A draft of 600 keysounds and 20 BMPs sent in upload bundles scanned in 0.8 s instead of 17.4 s: 3.2 s from the parallel reads, the rest from the SHA-256 the upload computed (§5.1). It prepared in 18 s instead of 82 s.
@@ -1013,47 +1041,47 @@ A subscribing client saves the first page’s `ETag` and sends it in `If-None-Ma
 
 The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them to the Storage ownership table of [Services and environments](./services.md)). Accounts and profiles live in Accounts' D1, a separate database, so no foreign key can reach them. Refer to an account by its OIDC `sub` (column `account_sub`) and check its existence and state when verifying tokens and in consistency audits. Do not copy display names, handles or avatars; if needed, keep a read projection as the Scoreboard does ([ADR 0009](./adr/0009-accounts-profiles.md)). The tables below are logical. Define the schema with drizzle and apply migrations with `scripts/cloudflare/d1-migrate.ts`. Artists and Teams reference the shared publishers table. UUID v7 is TEXT, sizes and times INTEGER, JSON TEXT stored after validation. Define FK, UNIQUE, CHECK and indexes in the migrations.
 
-| Table                          | Main columns and constraints                                                                                                                        |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                          |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                    |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                              |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                          |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                              |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                   |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                            |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                    |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                    |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                 |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                          |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                       |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                 |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                       |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                     |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                        |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                         |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                        |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)        |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                         |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                 |
-| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                             |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at; one session per file path for folder input                                       |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                             |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                   |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                   |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                   |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                               |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                         |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                              |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                   |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                        |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                       |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)  |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                  |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                             |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                               |
+| Table                          | Main columns and constraints                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                           |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                     |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                               |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                           |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                               |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                    |
+| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                             |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                     |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                     |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                  |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                           |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                        |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at  |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                  |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                        |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                      |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                         |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                          |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                         |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)         |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                          |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                  |
+| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                              |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source (`staging`, or `blob` for a claimed file, §5.1); one session per file path |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                              |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                    |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                    |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                    |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                 |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                          |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                               |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                    |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                         |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                        |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)   |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                   |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                              |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                |
 
 There is no table for external sources (§3.5).
 
@@ -1117,22 +1145,45 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 
 ### 9.3 Initial limits (product proposals, not Cloudflare limits)
 
-| Item                | Initial value                                       |
-| ------------------- | --------------------------------------------------- |
-| Compressed upload   | 512 MiB per distribution                            |
-| Total extracted     | 2 GiB per distribution                              |
-| Files               | 10,000 per distribution                             |
-| Single file         | 512 MiB                                             |
-| Charts              | 200 per distribution                                |
-| Compression ratio   | 200×, together with a cap on the total extracted    |
-| Concurrent prepares | 1 per publisher; global value set by operations     |
-| Unfinished uploads  | Aborted after 24 hours                              |
-| Unpublished staging | 7 days after the last action (excluding processing) |
-| Manifest            | 8 MiB                                               |
+| Item                | Initial value                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Compressed upload   | 512 MiB per distribution                                                                                                             |
+| Total extracted     | 2 GiB per distribution                                                                                                               |
+| Files               | 10,000 per distribution                                                                                                              |
+| Single file         | 512 MiB                                                                                                                              |
+| Charts              | 200 per distribution                                                                                                                 |
+| Compression ratio   | 200×, together with a cap on the total extracted                                                                                     |
+| Concurrent prepares | 1 per publisher; global value set by operations                                                                                      |
+| Unfinished uploads  | Aborted after 24 hours                                                                                                               |
+| Unpublished staging | 7 days after the last action (excluding processing); the uploaded files leave staging once a preparation stored them as blobs (§5.4) |
+| Manifest            | 8 MiB                                                                                                                                |
 
 Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
 
-GC collects unreferenced blobs by mark and sweep. It respects leases of jobs in progress, public and private releases and anything held for audit, gives deletion candidates a grace period and checks them again just before deleting. R2 lifecycle rules only help with staging; never put a blanket expiry on public blobs.
+### 9.3.1 Blob and ZIP index candidates
+
+A moderator can request a read-only inventory of D1 and R2 with `GET /v0/admin/gc/report`. It runs independently of scheduled cleanup and has no deletion path or switch. See the [operations guide](./registry-operations.md#51-estimating-reclaimable-storage).
+
+```mermaid
+flowchart TD
+  R[All releases] --> M[Manifests]
+  D[Unpublished drafts] --> M
+  R --> L[Delivery records]
+  D --> S[Completed claims]
+  M --> Z[ZIP indexes or legacy ZIPs]
+  L --> Z
+  M --> F[Originals and delivered files]
+  L --> F
+  S --> F
+  Z --> F
+  F --> B[Backing bundles]
+```
+
+- Read the publication and enriched manifests of all releases, including private, held and yanked ones. Retain originals without URLs. Follow `release_blobs` as well for backfilled ZIPs. Retain both forms when an index and a legacy ZIP coexist.
+- For each unpublished draft, including archived registrations, protect the latest successful preparation of its current generation and completed `source='blob'` sessions. A conversion cache entry alone does not keep a file alive.
+- Retain every ZIP member and every bundle backing an individual file. First list `blobs/` with metadata to find backing bundles, then list it again to count each object once. This covers bundles that sort before their members.
+
+The estimate cannot provide a consistent snapshot across D1 and R2. A future sweep must record when an object was first observed unreferenced, wait a grace period and check again. Coordinate deletion with claims, publication and preparation to prevent new references during the final check and deletion. Respect active leases and audit holds. Never put a blanket R2 expiry on shared blobs.
 
 ## 10. Security, rights and moderation
 

@@ -275,6 +275,9 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   if (typeof json.bms.videoFile === 'string' && json.bms.videoFile.length > 0) {
     lines.push(`#VIDEOFILE ${json.bms.videoFile}`);
   }
+  if (typeof json.bms.charFile === 'string' && json.bms.charFile.length > 0) {
+    lines.push(`#CHARFILE ${json.bms.charFile}`);
+  }
   if (typeof json.bms.midiFile === 'string' && json.bms.midiFile.length > 0) {
     lines.push(`#MIDIFILE ${json.bms.midiFile}`);
   }
@@ -661,6 +664,7 @@ function isDedicatedBMSExtensionCommand(command: string): boolean {
     upper === 'WAVCMD' ||
     upper === 'POORBGA' ||
     upper === 'VIDEOFILE' ||
+    upper === 'CHARFILE' ||
     upper === 'MIDIFILE' ||
     upper === 'MATERIALS' ||
     upper === 'DIVIDEPROP' ||

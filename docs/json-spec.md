@@ -181,6 +181,7 @@ A full example:
       "01": "02"
     },
     "videoFile": "movie.mp4",
+    "charFile": "dancer.chp",
     "midiFile": "song.mid",
     "materials": "materials.def",
     "divideProp": "lane=2",
@@ -336,6 +337,7 @@ A full example:
 - `poorBGA`: value of `#POORBGA`
 - `swBGA`: Map of `#SWBGAxx`
 - `videoFile`: value of `#VIDEOFILE`
+- `charFile`: value of `#CHARFILE`, the chart's POMYU character (`.chp`)
 - `midiFile`: value of `#MIDIFILE`
 - `materials`: value of `#MATERIALS`
 - `divideProp`: value of `#DIVIDEPROP`

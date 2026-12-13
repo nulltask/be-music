@@ -20,7 +20,7 @@ export const TEST_COURSE: ReplayCourseInfo = {
 };
 const STAGE_COURSE = { kind: 'grade' as const, gaugeSet: 'lr2' as const };
 
-/** Ten notes on lane 11, told apart by `lane` (where the last two fall). */
+/** Ten notes on lane 11, told apart by `lane` (where the last two fall; `17` makes those two FREE ZONE notes). */
 export function stageChart(lane: string): TestChart {
   return makeChart(['#00111:01010101', '#00211:01010101', `#003${lane}:0101`]);
 }

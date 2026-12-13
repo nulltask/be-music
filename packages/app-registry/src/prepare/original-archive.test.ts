@@ -1,6 +1,12 @@
 import { unzipSync } from 'fflate';
 import { describe, expect, test } from 'vite-plus/test';
-import { crc32Update, originalArchiveChunks, originalArchiveSize, type ArchiveEntry } from './original-archive.ts';
+import {
+  crc32Update,
+  originalArchiveChunks,
+  originalArchiveParts,
+  originalArchiveSize,
+  type ArchiveEntry,
+} from './original-archive.ts';
 
 const encoder = new TextEncoder();
 const files: Record<string, Uint8Array> = {
@@ -65,5 +71,47 @@ describe('the original archive', () => {
 
   test('refuses files a 32-bit ZIP cannot hold', () => {
     expect(() => originalArchiveSize([{ path: 'a', size: 0xffffffff }])).toThrow(RangeError);
+  });
+});
+
+describe('originalArchiveParts', () => {
+  const entries = Object.entries(files).map(([path, bytes]) => ({ path, size: bytes.length, crc32: crcOf(bytes) }));
+  const contents = Object.values(files);
+  /** The bytes the parts stand for. */
+  const bytesOf = (range?: { offset: number; length: number }) => {
+    const pieces = [...originalArchiveParts(entries, range)].map((part) =>
+      'bytes' in part ? part.bytes : contents[part.entry]!.subarray(part.offset, part.offset + part.length),
+    );
+    const joined = new Uint8Array(pieces.reduce((total, piece) => total + piece.length, 0));
+    let offset = 0;
+    for (const piece of pieces) {
+      joined.set(piece, offset);
+      offset += piece.length;
+    }
+    return joined;
+  };
+
+  test('lays out the archive originalArchiveChunks writes', async () => {
+    expect(bytesOf()).toEqual(await archiveOf(files));
+  });
+
+  test('gives any byte range of it, naming only the stretches of the files the range covers', async () => {
+    const archive = await archiveOf(files);
+    for (let offset = 0; offset < archive.length; offset += 37) {
+      for (const length of [1, 29, 30, 31, 500, archive.length]) {
+        expect(bytesOf({ offset, length }), `${offset}+${length}`).toEqual(archive.subarray(offset, offset + length));
+      }
+    }
+    // The second file alone: nothing of the first or the third, and no header.
+    const second = 30 + encoder.encode(entries[0]!.path).length + entries[0]!.size + 30;
+    const start = second + encoder.encode(entries[1]!.path).length + 10;
+    expect([...originalArchiveParts(entries, { offset: start, length: 100 })]).toEqual([
+      { entry: 1, offset: 10, length: 100 },
+    ]);
+    expect([...originalArchiveParts(entries, { offset: archive.length, length: 10 })]).toEqual([]);
+  });
+
+  test('refuses files a 32-bit ZIP cannot hold', () => {
+    expect(() => [...originalArchiveParts([{ path: 'a', size: 0xffffffff, crc32: 0 }])]).toThrow(RangeError);
   });
 });

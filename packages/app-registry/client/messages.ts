@@ -9,6 +9,8 @@ const MESSAGES = {
   en: {
     progress: (done: number, files: number, sent: number, total: number) =>
       `${done} of ${files} files, ${formatBytes(sent)} of ${formatBytes(total)}`,
+    reused: (files: number, bytes: number) =>
+      `${files} ${files === 1 ? 'file was' : 'files were'} already in the Registry and ${files === 1 ? 'was' : 'were'} not sent (${formatBytes(bytes)}).`,
     pause: 'Pause',
     resume: 'Resume',
     retry: (failed: number) => `Retry ${failed} failed ${failed === 1 ? 'file' : 'files'}`,
@@ -30,6 +32,8 @@ const MESSAGES = {
   ja: {
     progress: (done: number, files: number, sent: number, total: number) =>
       `${files} ファイル中 ${done} 完了、${formatBytes(total)} 中 ${formatBytes(sent)}`,
+    reused: (files: number, bytes: number) =>
+      `${files} ファイルは Registry に既にあるため、送信を省きました（${formatBytes(bytes)}）。`,
     pause: '一時停止',
     resume: '再開',
     retry: (failed: number) => `失敗した ${failed} ファイルを再試行`,

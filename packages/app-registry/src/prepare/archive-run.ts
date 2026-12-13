@@ -1,13 +1,16 @@
+import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import type { ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { archiveIndexKey } from '../storage/blob-key.ts';
 import { blobURL } from './manifest.ts';
 import {
   crc32Update,
   ORIGINAL_ARCHIVE_MEDIA_TYPE,
   originalArchiveChunks,
+  originalArchiveParts,
   originalArchiveSize,
   type ArchiveEntryWithCRC,
 } from './original-archive.ts';
@@ -78,6 +81,13 @@ export interface ArchiveSourceFile {
 /** Files up to this size are read ahead whole while the archive takes the ones before them. */
 export const ARCHIVE_READ_AHEAD_FILE_BYTES = 1024 * 1024;
 
+/** A blob to read, whole or the stretch `range` gives; `size` is how many bytes that is. */
+interface BlobRead {
+  sha256: string;
+  size: number;
+  range?: { offset: number; length: number };
+}
+
 /**
  * A reader of `files` in their order that keeps the next `window` small files in flight, so a BMS of many small
  * files is read `window` at a time instead of one after another. Larger files are streamed when their turn comes, so
@@ -85,8 +95,8 @@ export const ARCHIVE_READ_AHEAD_FILE_BYTES = 1024 * 1024;
  * without a request of its own.
  */
 function readingAhead(
-  files: readonly ArchiveSourceFile[],
-  blobOf: (sha256: string) => Promise<R2ObjectBody>,
+  files: readonly BlobRead[],
+  blobOf: (file: BlobRead) => Promise<BlobBody>,
   window: number,
   stored?: Pick<StoredBlobReader, 'small'>,
 ): (index: number) => AsyncIterable<Uint8Array> {
@@ -98,8 +108,8 @@ function readingAhead(
       const file = files[next]!;
       if (file.size > ARCHIVE_READ_AHEAD_FILE_BYTES) continue;
       const bytes =
-        stored?.small(file.sha256, file.size) ??
-        blobOf(file.sha256).then(async (object) => new Uint8Array(await object.arrayBuffer()));
+        (file.range === undefined ? stored?.small(file.sha256, file.size) : undefined) ??
+        blobOf(file).then(async (object) => new Uint8Array(await object.arrayBuffer()));
       // Awaited when its turn comes; a failure before then must not go unhandled.
       bytes.catch(() => undefined);
       pending.set(next, bytes);
@@ -109,7 +119,7 @@ function readingAhead(
     fill(index);
     const bytes = pending.get(index);
     if (bytes === undefined) {
-      yield* piecesOf((await blobOf(files[index]!.sha256)).body);
+      yield* piecesOf((await blobOf(files[index]!)).body);
       return;
     }
     pending.delete(index);
@@ -117,12 +127,107 @@ function readingAhead(
   };
 }
 
+/** A file of a served ZIP: where it is in the ZIP, the blob that holds its bytes and their CRC-32. */
+export interface ArchiveIndexEntry extends ArchiveEntryWithCRC {
+  sha256: string;
+}
+
 /**
- * Makes the ZIP of `files` from their blobs in `bucket` and stores it as a blob (docs/registry-spec.md section 4.4):
+ * What the Registry keeps of a ZIP instead of the ZIP: its files in the order it holds them. The ZIP's layout follows
+ * from this alone (`originalArchiveParts`), so any byte range of it is served from the files' blobs.
+ */
+export interface ArchiveIndex {
+  version: 1;
+  entries: ArchiveIndexEntry[];
+}
+
+/** The index of the ZIP with this SHA-256, or null when the Registry keeps none (a ZIP stored whole, or no ZIP). */
+export async function readArchiveIndex(bucket: R2Bucket, sha256: string): Promise<ArchiveIndex | null> {
+  const object = await bucket.get(archiveIndexKey(sha256));
+  if (object === null) return null;
+  const index = await object.json<ArchiveIndex>().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
+  if (index?.version !== 1 || !Array.isArray(index.entries) || index.entries.length > 65535) return null;
+  for (const entry of index.entries) {
+    if (
+      typeof entry?.path !== 'string' ||
+      !Number.isSafeInteger(entry.size) ||
+      entry.size < 0 ||
+      !Number.isInteger(entry.crc32) ||
+      entry.crc32 < 0 ||
+      entry.crc32 > 0xffffffff ||
+      typeof entry.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(entry.sha256)
+    )
+      return null;
+  }
+  return index;
+}
+
+/** The length of the ZIP an index describes. */
+export const archiveSizeOf = (index: ArchiveIndex): number => originalArchiveSize(index.entries);
+
+/**
+ * The bytes of the ZIP an index describes, or of one byte range of it, read from the files' blobs as the stream is
+ * read: small files `R2_CONCURRENCY` at a time, a large one as a stream of its own. A blob that is missing fails the
+ * stream.
+ */
+export function archiveStream(
+  bucket: R2Bucket,
+  blobKey: (sha256: string) => string,
+  index: ArchiveIndex,
+  range?: { offset: number; length: number },
+): ReadableStream<Uint8Array> {
+  const parts = [...originalArchiveParts(index.entries, range)];
+  const reads: BlobRead[] = [];
+  const readOf = new Map<number, number>();
+  for (const [at, part] of parts.entries()) {
+    if ('bytes' in part || part.length === 0) continue;
+    const entry = index.entries[part.entry]!;
+    readOf.set(at, reads.length);
+    reads.push({
+      sha256: entry.sha256,
+      size: part.length,
+      ...(part.offset === 0 && part.length === entry.size
+        ? {}
+        : { range: { offset: part.offset, length: part.length } }),
+    });
+  }
+  const read = readingAhead(
+    reads,
+    async (file) => {
+      const object = await readBlob(bucket, blobKey(file.sha256), file.range);
+      if (object === null) throw new Error(`The blob ${file.sha256} is missing.`);
+      return object;
+    },
+    R2_CONCURRENCY,
+  );
+  const chunks = (async function* () {
+    for (const [at, part] of parts.entries()) {
+      if ('bytes' in part) yield part.bytes;
+      // An empty file has no bytes to ask R2 for.
+      else if (part.length > 0) yield* read(readOf.get(at)!);
+    }
+  })();
+  const length = parts.reduce((sum, part) => sum + ('bytes' in part ? part.bytes.length : part.length), 0);
+  const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
+  if (FixedLengthStream === undefined) return streamOf(chunks);
+  const fixed = new FixedLengthStream(length);
+  void streamOf(chunks)
+    .pipeTo(fixed.writable)
+    .catch(() => undefined);
+  return fixed.readable;
+}
+
+/**
+ * Describes the ZIP of `files` from their blobs in `bucket` without storing it (docs/registry-spec.md section 4.4):
  * one read for each file's CRC-32 (none for a file `crc32s` gives, which the preparation computed as it stored the
- * file), one for the archive's SHA-256, and one to store it under that SHA-256 (none when the same archive is stored
- * already). Each read keeps the next small files in flight, and takes a small file from `stored` when it has it.
- * `onStep` is called before each file of each read, with how many of all those steps came before.
+ * file) and one for the ZIP's SHA-256, then the ZIP's index is stored under that SHA-256 (not when it is there
+ * already). The ZIP itself is made of the files' blobs when it is downloaded (`archiveStream`). Each read keeps the
+ * next small files in flight, and takes a small file from `stored` when it has it. `onStep` is called before each
+ * file of each read, with how many of all those steps came before.
  */
 export async function buildOriginalArchive(
   bucket: R2Bucket,
@@ -133,16 +238,16 @@ export async function buildOriginalArchive(
   stored?: Pick<StoredBlobReader, 'small'>,
 ): Promise<BlobDescriptor> {
   const files = [...sourceFiles].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const blobOf = async (sha256: string) => {
-    const object = await bucket.get(blobKey(sha256));
-    if (object === null) throw new Error(`The blob ${sha256} is missing.`);
+  const blobOf = async (file: BlobRead) => {
+    const object = await readBlob(bucket, blobKey(file.sha256));
+    if (object === null) throw new Error(`The blob ${file.sha256} is missing.`);
     return object;
   };
   // One read for each content not given, however many paths it has.
   const unknown = [
     ...new Map(files.filter((file) => !crc32s.has(file.sha256)).map((file) => [file.sha256, file])).values(),
   ];
-  const total = unknown.length + files.length * 2;
+  const total = unknown.length + files.length;
   const crcs = new Map(crc32s);
   const readUnknown = readingAhead(unknown, blobOf, R2_CONCURRENCY, stored);
   for (const [index, file] of unknown.entries()) {
@@ -151,50 +256,41 @@ export async function buildOriginalArchive(
     for await (const piece of readUnknown(index)) crc = crc32Update(crc, piece);
     crcs.set(file.sha256, crc);
   }
-  const entries: (ArchiveEntryWithCRC & { index: number })[] = files.map((file, index) => ({
+  const entries: ArchiveIndexEntry[] = files.map((file) => ({
     path: file.path,
     size: file.size,
+    sha256: file.sha256,
     crc32: crcs.get(file.sha256)!,
-    index,
   }));
   const size = originalArchiveSize(entries);
-  const chunks = (pass: number) => {
-    const read = readingAhead(files, blobOf, R2_CONCURRENCY, stored);
-    return originalArchiveChunks(
-      entries,
-      (entry) => read((entry as (typeof entries)[number]).index),
-      (index) => onStep(unknown.length + files.length * pass + index, total),
-    );
-  };
+  const indexOf = new Map(entries.map((entry, index) => [entry, index]));
+  const read = readingAhead(files, blobOf, R2_CONCURRENCY, stored);
+  const chunks = originalArchiveChunks(
+    entries,
+    (entry) => read(indexOf.get(entry as ArchiveIndexEntry)!),
+    (index) => onStep(unknown.length + index, total),
+  );
   const DigestStream = (crypto as { DigestStream?: DigestStreamConstructor }).DigestStream;
   let sha256: string;
   if (DigestStream === undefined) {
-    sha256 = await sha256HexAsync(await joined(chunks(0), size));
+    sha256 = await sha256HexAsync(await joined(chunks, size));
   } else {
     const digest = new DigestStream('SHA-256');
-    await streamOf(chunks(0)[Symbol.asyncIterator]()).pipeTo(digest);
+    await streamOf(chunks[Symbol.asyncIterator]()).pipeTo(digest);
     sha256 = hex(await digest.digest);
   }
-  if ((await bucket.head(blobKey(sha256))) === null) {
-    const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-    let body: ReadableStream<Uint8Array> | Uint8Array;
-    if (FixedLengthStream === undefined) {
-      body = await joined(chunks(1), size);
-    } else {
-      const fixed = new FixedLengthStream(size);
-      void streamOf(chunks(1)[Symbol.asyncIterator]())
-        .pipeTo(fixed.writable)
-        .catch(() => undefined);
-      body = fixed.readable;
-    }
-    await bucket.put(blobKey(sha256), body, { sha256, httpMetadata: { contentType: ORIGINAL_ARCHIVE_MEDIA_TYPE } });
+  if ((await bucket.head(archiveIndexKey(sha256))) === null) {
+    const index: ArchiveIndex = { version: 1, entries };
+    await bucket.put(archiveIndexKey(sha256), JSON.stringify(index), {
+      httpMetadata: { contentType: 'application/json' },
+    });
   }
   return { sha256, size, mediaType: ORIGINAL_ARCHIVE_MEDIA_TYPE, url: blobURL(sha256) };
 }
 
 /**
- * The ZIP of a draft's original files, from the blobs the preparation stored, as the job's `archive` stage. `crc32s`
- * holds the CRC-32 of the files the preparation computed as it stored them, by SHA-256.
+ * The ZIP of a draft's original files, described from the blobs the preparation stored, as the job's `archive` stage.
+ * `crc32s` holds the CRC-32 of the files the preparation computed as it stored them, by SHA-256.
  */
 export async function storeOriginalArchive(
   runner: JobRunner,

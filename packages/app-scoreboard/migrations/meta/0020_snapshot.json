@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cba4afd1-5858-4733-9395-856c074b7b34",
+  "id": "7db012a2-b4e3-458c-9579-3f8df4279ff3",
   "prevId": "1d2f03ca-e641-4af8-95a0-d32e66fdf90e",
   "tables": {
     "account": {
@@ -840,6 +840,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "input_signature": {
+          "name": "input_signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "matching_score_id": {
+          "name": "matching_score_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "submission_id": {
           "name": "submission_id",
           "type": "text",
@@ -978,6 +992,24 @@
           ],
           "isUnique": true
         },
+        "course_score_input_signature_idx": {
+          "name": "course_score_input_signature_idx",
+          "columns": [
+            "input_signature",
+            "user_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"course_score\".\"input_signature\" is not null"
+        },
+        "course_score_matching_score_idx": {
+          "name": "course_score_matching_score_idx",
+          "columns": [
+            "matching_score_id"
+          ],
+          "isUnique": false,
+          "where": "\"course_score\".\"matching_score_id\" is not null"
+        },
         "course_score_user_course_idx": {
           "name": "course_score_user_course_idx",
           "columns": [
@@ -1012,6 +1044,19 @@
         }
       },
       "foreignKeys": {
+        "course_score_matching_score_id_course_score_id_fk": {
+          "name": "course_score_matching_score_id_course_score_id_fk",
+          "tableFrom": "course_score",
+          "tableTo": "course_score",
+          "columnsFrom": [
+            "matching_score_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "course_score_user_id_user_id_fk": {
           "name": "course_score_user_id_user_id_fk",
           "tableFrom": "course_score",
@@ -1442,14 +1487,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "allow_rivals": {
-          "name": "allow_rivals",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -1495,148 +1532,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "rival": {
-      "name": "rival",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "rival_user_id": {
-          "name": "rival_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "rival_followed_idx": {
-          "name": "rival_followed_idx",
-          "columns": [
-            "rival_user_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "rival_user_id_user_id_fk": {
-          "name": "rival_user_id_user_id_fk",
-          "tableFrom": "rival",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rival_rival_user_id_user_id_fk": {
-          "name": "rival_rival_user_id_user_id_fk",
-          "tableFrom": "rival",
-          "tableTo": "user",
-          "columnsFrom": [
-            "rival_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rival_user_id_rival_user_id_pk": {
-          "columns": [
-            "user_id",
-            "rival_user_id"
-          ],
-          "name": "rival_user_id_rival_user_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "rival_block": {
-      "name": "rival_block",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "blocked_user_id": {
-          "name": "blocked_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "rival_block_user_id_user_id_fk": {
-          "name": "rival_block_user_id_user_id_fk",
-          "tableFrom": "rival_block",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rival_block_blocked_user_id_user_id_fk": {
-          "name": "rival_block_blocked_user_id_user_id_fk",
-          "tableFrom": "rival_block",
-          "tableTo": "user",
-          "columnsFrom": [
-            "blocked_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rival_block_user_id_blocked_user_id_pk": {
-          "columns": [
-            "user_id",
-            "blocked_user_id"
-          ],
-          "name": "rival_block_user_id_blocked_user_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "score": {
       "name": "score",
       "columns": {
@@ -1645,6 +1540,20 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true,
+          "autoincrement": false
+        },
+        "input_signature": {
+          "name": "input_signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "matching_score_id": {
+          "name": "matching_score_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "submission_id": {
@@ -1821,6 +1730,24 @@
           ],
           "isUnique": true
         },
+        "score_input_signature_idx": {
+          "name": "score_input_signature_idx",
+          "columns": [
+            "input_signature",
+            "user_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"score\".\"input_signature\" is not null"
+        },
+        "score_matching_score_idx": {
+          "name": "score_matching_score_idx",
+          "columns": [
+            "matching_score_id"
+          ],
+          "isUnique": false,
+          "where": "\"score\".\"matching_score_id\" is not null"
+        },
         "score_user_chart_idx": {
           "name": "score_user_chart_idx",
           "columns": [
@@ -1871,6 +1798,19 @@
         }
       },
       "foreignKeys": {
+        "score_matching_score_id_score_id_fk": {
+          "name": "score_matching_score_id_score_id_fk",
+          "tableFrom": "score",
+          "tableTo": "score",
+          "columnsFrom": [
+            "matching_score_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "score_user_id_user_id_fk": {
           "name": "score_user_id_user_id_fk",
           "tableFrom": "score",

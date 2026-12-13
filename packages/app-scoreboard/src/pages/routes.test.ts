@@ -7,6 +7,7 @@ import { chart as chartTable } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import {
   makeChart,
+  makeRandomChart,
   makeReplay,
   ORIGIN,
   signInAnonymously,
@@ -243,7 +244,7 @@ describe('API reference', () => {
 });
 
 describe('Scoreboard pages', () => {
-  const chart = makeChart(['#00111:0101', '#00211:010101', '#00311:01010101']);
+  const chart = makeChart(['#00111:0101', '#00211:01010101', '#00311:01010101']);
   const evil = '<script>alert(1)</script>';
   let firstScore: string;
   let firstHandle: string;
@@ -291,7 +292,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('the anonymous filter brings in anonymous players', async () => {
-    const other = makeChart(['#00111:01010101', '#00211:01']);
+    const other = makeChart(['#00111:01010101', '#00211:0101010101', '#00311:01']);
     const carol = await signInAnonymously(fetchApp);
     await submit(carol, other, 5, 'Only Carol');
 
@@ -313,7 +314,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('a play shows what it changed on the player’s best, and the chart’s mode and level', async () => {
-    const levelled = makeChart(['#00111:0101', '#00211:01010101']);
+    const levelled = makeChart(['#00111:0101', '#00211:01010101', '#00318:01010101']);
     const dave = await signInAnonymously(fetchApp);
     await claimAccount(openDatabase(env.DB), await userIdOf(dave));
     const replay = makeReplay(levelled, { noteCount: 10, hits: 3 });
@@ -348,14 +349,8 @@ describe('Scoreboard pages', () => {
   test('the chart page shows the LN mode only for a chart with long notes', async () => {
     const heidi = await signInAnonymously(fetchApp);
     const lnMode = 'LN — the start is judged; hold to the end';
-    const submitWith = async (target: TestChart, longNotes: boolean, hits = 5) => {
+    const submitWith = async (target: TestChart, hits = 5) => {
       const replay = makeReplay(target, { noteCount: 10, hits });
-      if (longNotes) {
-        const first = replay.chart.notes[0]!;
-        first.type = 'long';
-        first.endTimeUs = first.timeUs + 200_000;
-        first.lnMode = 1;
-      }
       const response = await fetchApp('/api/v0/scores', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie: heidi },
@@ -366,35 +361,39 @@ describe('Scoreboard pages', () => {
     const chartPage = (target: TestChart) => page(`/charts/${encodeURIComponent(target.chartFingerprint)}`, heidi);
     const db = openDatabase(env.DB);
 
-    const plain = makeChart(['#00111:01', '#00211:0101', '#00311:010101']);
-    await submitWith(plain, false);
+    // One chart whose `#RANDOM` makes its first note a tap or a long note.
+    const branching = ['#LNOBJ ZZ', '#RANDOM 2', '#IF 1', '#00112:01', '#ENDIF', '#IF 2', '#00112:01ZZ', '#ENDIF'];
+    const outcome = (value: number) =>
+      makeRandomChart([...branching, '#00212:0101', '#00312:01010101010101'], 2, value);
+    const plain = outcome(1);
+    await submitWith(plain);
     const plainPage = (await chartPage(plain)).html;
     expect(plainPage).toContain('>Notes<');
     expect(plainPage).not.toContain(lnMode);
     expect(plainPage).not.toContain('>LN mode');
 
-    const held = makeChart(['#00111:01', '#00211:0101', '#00311:01010101']);
-    await submitWith(held, true);
+    const held = makeChart(['#LNOBJ ZZ', '#00113:01ZZ', '#00213:0101', '#00313:01010101010101']);
+    await submitWith(held);
     expect((await chartPage(held)).html).toContain(lnMode);
 
     // A later play with long notes (another `#RANDOM` outcome) shows it on a chart that had none so far.
-    await submitWith(plain, true, 6);
+    await submitWith(outcome(2), 6);
     expect((await chartPage(plain)).html).toContain(lnMode);
 
     // A chart registered before this was kept still shows it, until its next play tells.
-    const older = makeChart(['#00111:0101', '#00211:01', '#00311:010101']);
-    await submitWith(older, false);
+    const older = makeChart(['#00114:0101', '#00214:01', '#00314:01010101010101']);
+    await submitWith(older);
     await db
       .update(chartTable)
       .set({ hasLongNotes: null })
       .where(eq(chartTable.chartFingerprint, older.chartFingerprint));
     expect((await chartPage(older)).html).toContain(lnMode);
-    await submitWith(older, false, 6);
+    await submitWith(older, 6);
     expect((await chartPage(older)).html).not.toContain(lnMode);
   });
 
   test('a chart not listed yet keeps out of search engines and shows each player only their own record', async () => {
-    const lonely = makeChart(['#00111:01', '#00211:0101', '#00311:01']);
+    const lonely = makeChart(['#00115:01', '#00215:0101', '#00315:01010101010101']);
     const erin = await signInAnonymously(fetchApp);
     const scoreId = await submit(erin, lonely, 4, 'Lonely chart');
     const chartPath = new URL(
@@ -433,7 +432,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('a player hides a play and shows it again; hidden, only they see it, and it leaves the rankings', async () => {
-    const hideable = makeChart(['#00111:0101', '#00211:0101', '#00311:0101']);
+    const hideable = makeChart(['#00112:0101', '#00212:0101', '#00312:010101010101']);
     const db = openDatabase(env.DB);
     const frank = await signInAnonymously(fetchApp);
     const grace = await signInAnonymously(fetchApp);
