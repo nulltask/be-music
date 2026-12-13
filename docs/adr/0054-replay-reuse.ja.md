@@ -1,4 +1,4 @@
-[English](./0051-replay-reuse.md)
+[English](./0054-replay-reuse.md)
 
 # リプレイの入力が一致しても順位は変えず、記録だけを残す
 

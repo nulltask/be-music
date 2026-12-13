@@ -8,6 +8,7 @@ import {
   mediaTypeOf,
   PASSTHROUGH_RECIPE,
   planBundles,
+  planBundlesBeforeReplaced,
   type ManifestInput,
 } from './manifest.ts';
 
@@ -202,5 +203,35 @@ describe('mediaTypeOf', () => {
     expect(mediaTypeOf('a.OGG')).toBe('audio/ogg');
     expect(mediaTypeOf('x.svg')).toBe('application/octet-stream');
     expect(mediaTypeOf('x.html')).toBe('application/octet-stream');
+  });
+});
+
+describe('planBundlesBeforeReplaced', () => {
+  const limits = { fileMaxBytes: 10, bundleMaxBytes: 16 };
+  const file = (n: number, size: number) => ({ sha256: sha(n), size });
+  const files = [file(1, 8), file(2, 8), file(3, 6), file(4, 4), file(5, 9), file(6, 9)];
+
+  test('plans every bundle when no file is replaced', () => {
+    expect(planBundlesBeforeReplaced(files, () => false, limits)).toEqual(planBundles(files, limits));
+  });
+
+  test('keeps the bundles closed before the first replaced file', () => {
+    // The third bundle is open at the last file, and the second closes at the fifth.
+    expect(planBundlesBeforeReplaced(files, (index) => index === 5, limits)).toEqual([
+      [file(1, 8), file(2, 8)],
+      [file(3, 6), file(4, 4)],
+    ]);
+    expect(planBundlesBeforeReplaced(files, (index) => index === 4, limits)).toEqual([[file(1, 8), file(2, 8)]]);
+    expect(planBundlesBeforeReplaced(files, (index) => index === 3, limits)).toEqual([[file(1, 8), file(2, 8)]]);
+    // The first bundle would close at the third file, which is not reached.
+    expect(planBundlesBeforeReplaced(files, (index) => index === 2, limits)).toEqual([]);
+    expect(planBundlesBeforeReplaced(files, (index) => index === 0, limits)).toEqual([]);
+  });
+
+  test('stops at a replaced file too large to be bundled itself', () => {
+    const withLarge = [file(1, 8), file(2, 8), file(7, 11), file(3, 6), file(4, 4), file(5, 9)];
+    expect(planBundlesBeforeReplaced(withLarge, (index) => index === 2, limits)).toEqual([]);
+    expect(planBundlesBeforeReplaced(withLarge, (index) => index === 3, limits)).toEqual([]);
+    expect(planBundlesBeforeReplaced(withLarge, (index) => index === 4, limits)).toEqual([[file(1, 8), file(2, 8)]]);
   });
 });

@@ -1,4 +1,4 @@
-[日本語版](./0051-replay-reuse.ja.md)
+[日本語版](./0054-replay-reuse.ja.md)
 
 # Record matching replay inputs without changing rankings
 

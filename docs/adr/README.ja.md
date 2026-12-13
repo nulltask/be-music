@@ -81,4 +81,7 @@
 - [0048: ユーザーのファイルをサイトのサブドメインから配信する](./0048-user-content-subdomain.ja.md)
 - [0049: AUTO は手動プレイのレーンをその場で引き受ける](./0049-auto-takeover-of-a-manual-play.ja.md)
 - [0050: ログイン状態をサイト全体の Cookie 1 つで共有する](./0050-shared-sign-in-state.ja.md)
-- [0051: リプレイの入力が一致しても順位は変えず、記録だけを残す](./0051-replay-reuse.ja.md)
+- [0051: Registry が持っているファイルは、所持を証明すればアップロードを省く](./0051-registry-upload-claims.ja.md)
+- [0052: リリースの ZIP は目録だけを持ち、読まれるときに組み立てる](./0052-registry-archives-made-on-read.ja.md)
+- [0053: 小さな素材の本体を配信用バンドルに保存する](./0053-registry-bundle-slices.ja.md)
+- [0054: リプレイの入力が一致しても順位は変えず、記録だけを残す](./0054-replay-reuse.ja.md)
