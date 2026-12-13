@@ -442,8 +442,11 @@ export const en = {
     lead: 'Play against a rival’s best: pick RIVAL as the score target or the ghost in Be-Music Play.',
     yourRivals: 'Your rivals',
     yourRivalsLead: (count: number, limit: number) =>
-      `${count} of ${limit}. Add a rival from their player page or their row in a ranking. Rivals are one-way, and nobody is told.`,
+      `${count} of ${limit}. Add a rival from their player page or their row in a ranking. Rivals are one-way, and nobody is told. Their order sets who RIVAL 1, RIVAL 2 and so on are; a new rival goes last.`,
     noRivals: 'You have no rivals yet.',
+    numberHelp: (n: number) => `RIVAL ${n} in Be-Music Play`,
+    moveUp: (name: string) => `Move ${name} up`,
+    moveDown: (name: string) => `Move ${name} down`,
     remove: 'Remove',
     allow: 'Who can add you',
     allowOnLead: 'Other players can add you as a rival.',

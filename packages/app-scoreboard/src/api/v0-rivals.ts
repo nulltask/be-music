@@ -10,6 +10,7 @@ import {
   removeRival,
   resolveRivalLimit,
   setAllowRivals,
+  setRivalOrder,
   unblockPlayer,
 } from '../rivals.ts';
 import { blocksResponse, errorResponse, rivalSettingsBody, rivalsResponse } from './schemas.ts';
@@ -46,7 +47,8 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
     describeRoute({
       tags: ['Rivals'],
       summary: 'My rivals',
-      description: 'The players I follow as rivals, oldest first, with the limit and whether others may add me.',
+      description:
+        'The players I follow as rivals, in my order, with the limit and whether others may add me. A new rival goes last.',
       responses: { 200: json('My rivals.', rivalsResponse), 401: signInRequired },
     }),
     async (c) => {
@@ -60,16 +62,27 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
     '/me/rivals',
     describeRoute({
       tags: ['Rivals'],
-      summary: 'Let others add me as a rival, or not',
-      description: 'Turning it off also removes me from the rivals of every player who had added me.',
-      responses: { 200: json('My rivals and the setting after the change.', rivalsResponse), 401: signInRequired },
+      summary: 'Change my rival settings: who may add me, and the order of my rivals',
+      description:
+        'Turning `allowRivals` off also removes me from the rivals of every player who had added me. `order` lists every rival once, in the order I want them.',
+      responses: {
+        200: json('My rivals and the setting after the change.', rivalsResponse),
+        400: json('`order` names a player who is not my rival, or one twice.', errorResponse(['invalid-rival-order'])),
+        401: signInRequired,
+        409: json('`order` leaves out one of my rivals: read them again.', errorResponse(['rival-order-stale'])),
+      },
       requestBody: { required: true, content: { 'application/json': { schema: resolver(rivalSettingsBody) } } },
     }),
     validator('json', rivalSettingsBody),
     async (c) => {
       const userId = c.get('userId');
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
-      await setAllowRivals(c.get('db'), userId, c.req.valid('json').allowRivals);
+      const { allowRivals, order } = c.req.valid('json');
+      if (order !== undefined) {
+        const result = await setRivalOrder(c.get('db'), userId, order);
+        if (!result.ok) return c.json({ error: result.error }, result.status);
+      }
+      if (allowRivals !== undefined) await setAllowRivals(c.get('db'), userId, allowRivals);
       return c.json(await rivalsOf(c, userId), 200, noStore);
     },
   );

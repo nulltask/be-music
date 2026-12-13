@@ -363,10 +363,11 @@ A player follows other players as **rivals** and plays against their bests: the 
 
 - **Rivals** are one-way and need no approval, and the rival is not told (`rival`, `src/rivals.ts`).
   - `PUT` / `DELETE /me/rivals/{handle}` adds and removes one; `GET /me/rivals` lists them with the limit (`RIVAL_LIMIT`, 100 by default). A guest account can have rivals and be one.
+  - The rivals are in the order the player sets (`rival.position`); a new rival goes last. `PATCH /me/rivals` with `order`, every rival's handle once, sets it: a handle that is not a rival or is named twice answers `400 invalid-rival-order`, and a list that leaves a rival out (one added since it was read) `409 rival-order-stale`. The `RIVAL_<n>` targets read the n-th.
   - A player controls who follows them. `PATCH /me/rivals` with `allowRivals: false` (`profile.allow_rivals`) stops new followers and drops the existing ones. `PUT /me/blocks/{handle}` (`rival_block`) does the same for one player. Adding a player who does not allow it and one who blocks the caller both answer `403 rivals-not-allowed`, so a block does not show.
   - `rivals=1` on a chart's or a course's ranking keeps only the caller's rivals, guests among them included, ranked among themselves; the caller is left out. It needs a session (`401` without one).
   - Pages: a signed-in player adds or removes a rival from the button on the other player's page, or from the button on that player's row in a chart's or a course's ranking. The rival is not told either way.
-- **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`). The rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`) read the same route with `rivals=1` and pick a score among the rivals and the player's own best as beatoraja does ([Score target](./play-options.md#score-target)).
+- **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`). The rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`) read the same route with `rivals=1` and pick a score among the rivals and the player's own best as beatoraja does; `RIVAL_<n>` reads `GET /me/rivals` too and takes the n-th rival's entry by handle ([Score target](./play-options.md#score-target)).
 - **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). `RIVAL TOP` does the same on the ranking of the player's rivals. A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
 
 A skin's rival slots are not filled yet: the rivals reach a play as a target and a ghost only.
@@ -397,7 +398,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
   clear lamps of their unassisted bests under each of the three rulesets side by side, whatever the display ruleset.
   `?level=` lists that level's charts with the three lamps. The profile links to every table that has been read.
 - `/events` — the signed-in player's events (owned or joined) and the form that creates one; `/events/:id` — an event's period, ruleset and charts, the button that joins or leaves, and its ranking with each player's total and per-chart EX scores linked to the plays. Both stay out of search engines.
-- `/rivals` — the signed-in player's rivals, the switch that lets others add them, and the players they block. It is
+- `/rivals` — the signed-in player's rivals, numbered in their order with buttons that move each one up or down, the
+  switch that lets others add them, and the players they block. It is
   on the Scoreboard because Accounts owns `/settings` in OIDC deployments.
 - `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs,
   guests and rivals behind the chart page's switches), its stages linked to their chart pages, its run counts,

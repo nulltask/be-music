@@ -236,15 +236,36 @@ export async function fetchScoreboardRankingPage(
   }).catch(() => undefined);
   if (response === undefined || !response.ok) return undefined;
   const body = (await response.json().catch(() => undefined)) as
-    | { entries?: { exScore?: unknown }[]; players?: unknown }
+    | { entries?: { exScore?: unknown; handle?: unknown }[]; players?: unknown }
     | undefined;
   if (!Array.isArray(body?.entries) || typeof body.players !== 'number') return undefined;
   const exScores: number[] = [];
+  const handles: string[] = [];
   for (const entry of body.entries) {
     if (typeof entry.exScore !== 'number') return undefined;
     exScores.push(entry.exScore);
+    if (typeof entry.handle === 'string') handles.push(entry.handle);
   }
-  return { exScores, players: body.players };
+  // Each entry's player too, when every entry names one: RIVAL_<n> looks one rival up by handle.
+  return handles.length === exScores.length && handles.length > 0
+    ? { exScores, handles, players: body.players }
+    : { exScores, players: body.players };
+}
+
+/**
+ * The handles of the signed-in player's rivals, in the order the player set on the Scoreboard (`GET /api/v0/me/rivals`),
+ * which `RIVAL_<n>` counts in. `undefined` when they cannot be read: signed out, or no network.
+ */
+export async function fetchScoreboardRivalOrder(
+  options: Pick<ScoreboardClientOptions, 'fetch'> = {},
+): Promise<string[] | undefined> {
+  const doFetch = options.fetch ?? fetch.bind(globalThis);
+  const response = await doFetch('/api/v0/me/rivals', { credentials: 'same-origin' }).catch(() => undefined);
+  if (response === undefined || !response.ok) return undefined;
+  const body = (await response.json().catch(() => undefined)) as { rivals?: { handle?: unknown }[] } | undefined;
+  if (!Array.isArray(body?.rivals)) return undefined;
+  const handles = body.rivals.map((rival) => rival.handle);
+  return handles.every((handle): handle is string => typeof handle === 'string') ? handles : undefined;
 }
 
 /**
