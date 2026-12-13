@@ -40,6 +40,19 @@ BENCH_COLOR_KEY_CHART.bms.exBMP['01'] = '0,127,127,127 image.png';
 const BENCH_FINGERPRINT_OPTIONS: chartAPI.BeMusicFingerprintOptions = { chartPath: 'sample.bms' };
 const BENCH_FINGERPRINT_DOCUMENTS = new WeakMap<object, chartAPI.BeMusicFingerprintDocument>();
 
+/** The play document of the bench chart's content outside control flow, to look for among its chart document's outcomes. */
+function getBenchPlayDocument(
+  json: Parameters<typeof chartAPI.createPlayFingerprintDocument>[0],
+): chartAPI.BeMusicPlayFingerprintDocument {
+  let document = BENCH_PLAY_DOCUMENTS.get(json);
+  if (!document) {
+    document = chartAPI.createPlayFingerprintDocument(json, BENCH_FINGERPRINT_OPTIONS);
+    BENCH_PLAY_DOCUMENTS.set(json, document);
+  }
+  return document;
+}
+const BENCH_PLAY_DOCUMENTS = new WeakMap<object, chartAPI.BeMusicPlayFingerprintDocument>();
+
 function getBenchFingerprintDocument(
   json: Parameters<typeof chartAPI.createChartFingerprintDocument>[0],
 ): chartAPI.BeMusicFingerprintDocument {
@@ -680,6 +693,14 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.computeFingerprintOfDocument', {
     run: (fixtures) => {
       chartAPI.computeFingerprintOfDocument(getBenchFingerprintDocument(fixtures.sampleBmsJSON));
+    },
+  });
+  define('chart-model.matchChartDocumentOutcome', {
+    run: (fixtures) => {
+      chartAPI.matchChartDocumentOutcome(
+        getBenchFingerprintDocument(fixtures.sampleBmsJSON),
+        getBenchPlayDocument(fixtures.sampleBmsJSON),
+      );
     },
   });
   define('chart-model.computePlayFingerprint', {
