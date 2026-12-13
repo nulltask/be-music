@@ -125,6 +125,39 @@ Cloudflare はレート制限を拠点ごとに数えるので、制限はおお
 
 `409 invalid-state` はジョブや ZIP 補完の終了を待ち、更新が少ない時間に再実行する。`409 artifact-missing` は参照元と保存先の欠損を調べる。保持するハッシュが 10 万件を超える場合は `503` で停止する。失敗時に途中までの件数は返さない。
 
+### 5.2 既存データの移行
+
+モデレーターとして対象環境の Registry にサインインし、ブラウザのコンソールで次の照合を実行する。既定では読み取りだけを行う。毎回 §5.1 と同じ全体集計を行い、1 回につき ZIP 1 件または個別ファイル最大 500 件を検証する。R2 の読み取り回数が多いため、並列実行は避ける。
+
+```js
+async function migrateStorage(kind, apply = false, after) {
+  let objects = 0;
+  let bytesSaved = 0;
+  do {
+    const response = await fetch('/v0/admin/storage/migrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, apply, after }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const page = await response.json();
+    objects += page.objects;
+    bytesSaved += page.bytesSaved;
+    after = page.next;
+    console.log({ kind, objects, bytesSaved, after });
+  } while (after);
+}
+await migrateStorage('archives');
+await migrateStorage('files');
+```
+
+`objects` は照合した件数、`bytesSaved` は新たな目録のサイズを差し引いた R2 本体の削減バイト数。照合時は見込み値になる。ほかのファイルとして使用中の ZIP と、バンドル自体は置き換えない。
+
+1. §5.1 の値を記録し、ジョブと ZIP 補完処理が終わってから受付を停止する（§4）。作業中は公開、ほかの移行、R2 の直接操作を避ける。
+2. 適用すると、目録の保存と再確認後に旧 ZIP 本体を削除し、個別ファイルは検証した ETag が一致するときだけ範囲参照で上書きする。実行する場合は `await migrateStorage('archives', true)`、続いて `await migrateStorage('files', true)` を実行する。
+3. エラー時は原因を確認し、直前に成功したページの `after` を第 3 引数に渡して再開する。途中で適用した変更は残る。先頭から再実行しても移行済みの項目は対象外になる。
+4. 両方の照合を再実行し、§5.1 の集計、代表的な ZIP の SHA-256 と範囲取得を確認してから受付を再開する。
+
 ## 6. インシデント
 
 どのインシデントも、始まった時刻、利用者に見えていること、自分が変えたことを書き留めるところから始めます。シークレット、署名付き URL、個人データ、原本の中身はログに残しません（仕様 §10）。

@@ -193,10 +193,36 @@ describe('publish', () => {
 
     // A ZIP stored whole, as a Release prepared before the Registry kept indexes has it, is served as it was.
     await env.ARTIFACTS!.put(blobKey(archive.sha256), zip);
+    const indexKey = archiveIndexKey(archive.sha256);
+    const savedIndex = await (await env.ARTIFACTS!.get(indexKey))!.text();
     await env.ARTIFACTS!.delete(archiveIndexKey(archive.sha256));
     const stored = await registry.request(archive.url, { headers: { range: 'bytes=20-99' } });
     expect(stored.status).toBe(206);
     expect(new Uint8Array(await stored.arrayBuffer())).toEqual(zip.subarray(20, 100));
+
+    // Either lookup of a legacy ZIP can race the switch to a verified index.
+    for (const phase of ['head', 'get']) {
+      const key = blobKey(archive.sha256);
+      await env.ARTIFACTS!.put(key, zip);
+      await env.ARTIFACTS!.delete(indexKey);
+      const bucket = new Proxy(env.ARTIFACTS!, {
+        get(target, name) {
+          if (name !== 'head' && name !== 'get') throw new Error('Unexpected bucket method');
+          return async (path: string, options?: R2GetOptions) => {
+            if (name === phase && path === key) {
+              await target.put(indexKey, savedIndex);
+              await target.delete(key);
+            }
+            return name === 'head' ? target.head(path) : target.get(path, options);
+          };
+        },
+      });
+      const during = await createTestRegistry({ ...env, ARTIFACTS: bucket }).request(archive.url, {
+        headers: { range: 'bytes=20-99' },
+      });
+      expect(during.status).toBe(206);
+      expect(new Uint8Array(await during.arrayBuffer())).toEqual(zip.subarray(20, 100));
+    }
   });
 
   test('publishes a draft whose ZIP was stored whole, and refuses one whose ZIP has neither index nor blob', async () => {
