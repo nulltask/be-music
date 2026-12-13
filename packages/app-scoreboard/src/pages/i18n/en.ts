@@ -29,6 +29,11 @@ export const en = {
     chart: 'Chart',
     none: 'No public results',
   },
+  widget: {
+    title: 'Embed ranking',
+    empty: 'No ranked players yet.',
+    description: 'Top ten non-guest players without assists. Copy this HTML into your site.',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: rankings, replays and rivals for BMS players',

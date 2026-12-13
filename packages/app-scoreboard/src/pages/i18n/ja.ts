@@ -27,6 +27,11 @@ export const ja: Messages = {
     chart: '譜面',
     none: '公開記録なし',
   },
+  widget: {
+    title: 'ランキングを埋め込む',
+    empty: 'ランキング対象のプレイヤーはまだいません。',
+    description: 'ゲストを除くアシストなしの上位 10 人を表示します。この HTML をコピーしてサイトに貼り付けてください。',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: BMS プレイヤーのためのランキング、リプレイ、ライバル',
