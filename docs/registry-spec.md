@@ -152,6 +152,7 @@ During or after the upload, enter the track information, rights, release visibil
 - Support ZIP (required), folder selection (required where the browser supports it) and multiple file selection. RAR, 7z and LZH may come later; say in the browser that an archive is unsupported.
 - Feature-detect `webkitdirectory` and `File.webkitRelativePath` for folder selection. For drops use `webkitGetAsEntry()` and recurse until `readEntries()` returns nothing (reuse `dropEntries` from `@be-music/player-browser`, moving it into a shared browser module if needed). Keep relative paths and upload each file (§5.1). Do not require the File System Access API. Always keep plain ZIP input.
 - Store the upload session ID, part numbers and ETags in IndexedDB. On a return visit, check them against the server and resend only the missing parts. When files must be picked again, say so, and match them by size, hash and so on.
+- A file the Registry already holds is not sent: the browser hashes it and claims it (§5.1), and the status says how many files and bytes were left out. Files under 1 KiB and partly sent files skip this.
 - Target the latest stable desktop Chrome / Edge, Safari and Firefox. On iOS and Android, ZIP upload is the minimum goal; say that folder selection is unsupported. Record the versions tested.
 - An upload outlives the ten-minute session ([Services and environments](./services.md) §3). A request refused with 401 renews the session in a hidden frame that signs in through Accounts without a prompt and lands on `/session-renewed`, the one page that may be framed (by the Registry only), and is sent again. When that fails, the upload pauses and asks the author to sign in again in another tab, then resumes from the parts already sent.
 - A form on the author pages also outlives the session. Before it posts, the client script asks `/api/auth/get-session` when the session ends; one that ends within a minute is renewed in the same hidden frame first, and the form posts once the session is good. When the renewal fails, the form keeps what was typed and asks the author to sign in again in another tab, then send it again. A page navigation needs none of this: it signs in again on its own.
@@ -579,6 +580,30 @@ MUST: use the R2 multipart API. The Upload Worker streams parts from the browser
 Start with the authenticated Upload Worker. Presigned PUT / UploadPart directly to R2 may come after load measurements. Signed URLs must then be short-lived, fixed to one key and part, with CORS limited to the exact origin and verification and quota after completion. Never give long-lived R2 credentials to the browser.
 
 Folder input is a file inventory with relative paths plus per-file uploads (small files by streamed PUT, large ones by multipart). Small files may travel together: `POST /v0/drafts/:id/upload-bundles` takes a ZIP of stored (uncompressed) entries of at most 16 MiB of files and 500 entries, and completes each file as its own upload, so a folder of thousands of keysounds costs a few requests instead of three per file. A compressed entry is refused, so no entry expands beyond the body. The rate limit counts a bundle as one upload. The Worker holds a bundle's files whole, so it computes each one's SHA-256 there, has R2 check it on the way in and records it with the upload; the scan then reads only the charts among them. A file sent on its own goes out in parts, three of a file at a time, so the pause while the Worker stores each part in R2 does not leave the connection idle. Each file's session belongs to the draft; after all files arrive, the browser commits the inventory and starts the scan. Generating a streaming ZIP in a Web Worker / OPFS is allowed as an option, never required. Never hold a huge Blob whole in memory. Keep the original files' bytes, and keep a generated ZIP apart from "the original ZIP the author supplied".
+
+A file the Registry already holds as a blob is not sent again. Before sending a file of 1 KiB or more, the browser hashes it in a Web Worker and claims it with `POST /v0/drafts/:id/upload-claims`:
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant W as Upload Worker
+  participant R as R2 ARTIFACTS
+  B->>B: SHA-256 and proof of each file
+  B->>W: upload-claims (path, size, sha256, proof)
+  W->>R: Read blobs/{sha256}
+  W->>W: Compare size and proof
+  W-->>B: items (taken), deferred
+  B->>W: Send only the other files
+```
+
+- **Scope**: every blob of the Registry, whichever publisher stored it. A hash alone claims nothing, because a published manifest lists the SHA-256 of every original, including those nobody may download.
+- **Proof of possession**: `proof` is the SHA-256 of `be-music-registry-claim-v1\n{draftId}\n` (UTF-8) followed by the file's bytes. Only someone with the whole file can compute it, and it is good for that draft alone. The Worker reads the blob to check it.
+- **Answer**: `items` lists the claims taken. A blob that is missing, has another size or does not match the proof is left out in the same way, with no reason given. `deferred` lists paths the request did not get to: a request checks up to 512 MiB, counted from the sizes the claims declare, so the answer does not depend on what the Registry holds. The first file is always checked. The browser claims deferred files again and sends the others the usual way.
+- **Limits**: 200 files and 64 KiB of JSON per request, under the upload rate limit. A claimed file counts toward the draft's quota like a sent one and replaces an earlier file of the same path. Each request leaves one `upload.claim` audit row.
+- **Session**: a claimed file is an `upload_sessions` row with `source = 'blob'`, completed, with its SHA-256; nothing is written to staging. The scan and the preparation read such a file from `blobs/{sha256}` and never store it again. When the blob is gone by then, the job fails for good and names the file to upload again.
+- **Failure**: claiming only saves a transfer. When hashing or the request fails, the browser sends the files as before; only a lost session pauses the upload.
+
+A blob a completed `source = 'blob'` session of a live draft names is referenced: blob GC (§9.3) must keep it.
 
 ### 5.2 Validation and analysis
 
@@ -1013,47 +1038,47 @@ A subscribing client saves the first page’s `ETag` and sends it in `If-None-Ma
 
 The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them to the Storage ownership table of [Services and environments](./services.md)). Accounts and profiles live in Accounts' D1, a separate database, so no foreign key can reach them. Refer to an account by its OIDC `sub` (column `account_sub`) and check its existence and state when verifying tokens and in consistency audits. Do not copy display names, handles or avatars; if needed, keep a read projection as the Scoreboard does ([ADR 0009](./adr/0009-accounts-profiles.md)). The tables below are logical. Define the schema with drizzle and apply migrations with `scripts/cloudflare/d1-migrate.ts`. Artists and Teams reference the shared publishers table. UUID v7 is TEXT, sizes and times INTEGER, JSON TEXT stored after validation. Define FK, UNIQUE, CHECK and indexes in the migrations.
 
-| Table                          | Main columns and constraints                                                                                                                        |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                          |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                    |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                              |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                          |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                              |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                   |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                            |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                    |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                    |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                 |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                          |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                       |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                 |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                       |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                     |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                        |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                         |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                        |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)        |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                         |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                 |
-| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                             |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at; one session per file path for folder input                                       |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                             |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                   |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                   |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                   |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                               |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                         |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                              |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                   |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                        |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                       |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)  |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                  |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                             |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                               |
+| Table                          | Main columns and constraints                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                           |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                     |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                               |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                           |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                               |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                    |
+| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                             |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                     |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                     |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                  |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                           |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                        |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at  |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                  |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                        |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                      |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                         |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                          |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                         |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)         |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                          |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                  |
+| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                              |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source (`staging`, or `blob` for a claimed file, §5.1); one session per file path |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                              |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                    |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                    |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                    |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                 |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                          |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                               |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                    |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                         |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                        |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)   |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                   |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                              |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                |
 
 There is no table for external sources (§3.5).
 
@@ -1132,7 +1157,7 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 
 Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
 
-GC collects unreferenced blobs by mark and sweep. It respects leases of jobs in progress, public and private releases and anything held for audit, gives deletion candidates a grace period and checks them again just before deleting. R2 lifecycle rules only help with staging; never put a blanket expiry on public blobs.
+GC collects unreferenced blobs by mark and sweep. It respects leases of jobs in progress, public and private releases, files a draft claimed (§5.1) and anything held for audit, gives deletion candidates a grace period and checks them again just before deleting. R2 lifecycle rules only help with staging; never put a blanket expiry on public blobs.
 
 ## 10. Security, rights and moderation
 

@@ -10,7 +10,11 @@ const packageDir = resolve(import.meta.dirname, '..');
 const output = join(packageDir, 'src/pages/client.generated.ts');
 
 const result = await build({
-  entryPoints: [join(packageDir, 'client/main.ts'), join(packageDir, 'client/upload-zip-worker.ts')],
+  entryPoints: [
+    join(packageDir, 'client/main.ts'),
+    join(packageDir, 'client/upload-zip-worker.ts'),
+    join(packageDir, 'client/upload-hash-worker.ts'),
+  ],
   outdir: packageDir,
   bundle: true,
   minify: true,
@@ -24,6 +28,7 @@ const result = await build({
 });
 const js = result.outputFiles.find(({ path }) => basename(path) === 'main.js')!.text;
 const zipWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-zip-worker.js')!.text;
+const hashWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-hash-worker.js')!.text;
 const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
 writeFileSync(
   output,
@@ -33,6 +38,7 @@ writeFileSync(
     `export const CLIENT_JS_HASH = '${hash}';`,
     `export const CLIENT_JS = ${JSON.stringify(js)};`,
     `export const UPLOAD_ZIP_JS = ${JSON.stringify(zipWorker)};`,
+    `export const UPLOAD_HASH_JS = ${JSON.stringify(hashWorker)};`,
     '',
   ].join('\n'),
 );

@@ -81,3 +81,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0048: Serve user content from a subdomain of the site](./0048-user-content-subdomain.md)
 - [0049: AUTO takes the lanes of a manual play in place](./0049-auto-takeover-of-a-manual-play.md)
 - [0050: Share the sign-in state across the site in one cookie](./0050-shared-sign-in-state.md)
+- [0051: Skip the upload of a file the Registry holds, on proof of possession](./0051-registry-upload-claims.md)

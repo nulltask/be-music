@@ -186,6 +186,13 @@ export const drafts = sqliteTable(
 export const UPLOAD_SESSION_STATES = ['open', 'completed', 'aborted'] as const;
 export type UploadSessionState = (typeof UPLOAD_SESSION_STATES)[number];
 
+/**
+ * Where a session's bytes are: in staging under `r2_key`, as the browser sent them, or in the artifacts bucket as the
+ * blob of its SHA-256, which the Registry held already (a claimed file, docs/registry-spec.md section 5.1).
+ */
+export const UPLOAD_SESSION_SOURCES = ['staging', 'blob'] as const;
+export type UploadSessionSource = (typeof UPLOAD_SESSION_SOURCES)[number];
+
 /** One file of a draft, uploaded through an R2 multipart upload under a key the client never chooses. */
 export const uploadSessions = sqliteTable(
   'upload_sessions',
@@ -205,6 +212,8 @@ export const uploadSessions = sqliteTable(
      * the Worker holds, so the scan need not read it again. Null for a multipart upload, which the scan hashes.
      */
     sha256: text('sha256'),
+    /** `blob` for a claimed file: nothing is in staging, `r2_key` is unused and `sha256` names the blob. */
+    source: text('source', { enum: UPLOAD_SESSION_SOURCES }).notNull().default('staging'),
     state: text('state', { enum: UPLOAD_SESSION_STATES }).notNull().default('open'),
     createdByAccountSub: text('created_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),

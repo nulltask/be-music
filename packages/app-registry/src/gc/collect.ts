@@ -9,6 +9,9 @@ export const CATALOG_SNAPSHOT_GRACE_MS = 60 * 60 * 1000;
 /** An unused preparation is kept this long, like other unpublished staging (section 9.3). */
 export const PREPARATION_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
+// No run here deletes `blobs/`. One that does must keep every blob a completed `source = 'blob'` upload session of a
+// live draft names: the draft claimed it instead of sending the file (docs/registry-spec.md section 5.1, ADR 0051).
+
 export interface CollectResult {
   manifests: number;
   catalogs: number;
