@@ -161,6 +161,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['Alternate', 'スクラッチのレーンと予備のレーンのうち、最後に叩いてから長く空いているほうに置きます。'],
     ],
+    'Play side (SP)': [
+      ['1P', '5 鍵と 7 鍵の譜面を 1P 側で遊びます。Z S X D C F V と左 Shift で、スクラッチは左です (既定)。'],
+      [
+        '2P',
+        '2P 側で遊びます。B H N J M K , と右 Shift (2P のキーを設定していればそのキー) で、内蔵スキンはレーンを右に、スクラッチをその右に描きます。',
+      ],
+    ],
     Battle: [
       ['OFF', '譜面をそのまま遊びます。'],
       ['CHART HEADER', 'LR2 のルールで BMS 譜面の #PLAYER に従います。2 は COUPLE、4 は 2 人プレイの BATTLE です。'],

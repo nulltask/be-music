@@ -80,6 +80,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   '7-to-9 scratch': '7to9 のスクラッチ',
   'Reuse previous arrangement': '前回の配置を使う',
   'New arrangement': '新しい配置',
+  'Play side (SP)': 'プレイサイド (SP)',
   'DP flip': 'DP フリップ',
   'Auto scratch 1P': 'オートスクラッチ 1P',
   'Auto scratch 2P': 'オートスクラッチ 2P',

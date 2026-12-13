@@ -75,6 +75,7 @@
   - `mode`: `'standard'` または `'touch'`（省略可。無ければ `'standard'`）。下のタッチレイアウトを参照してください。
   - `orientation`: `'landscape'` または `'portrait'`（省略可。無ければ `'landscape'`）。下の縦向きレイアウトを参照してください。
   - `twoPlayer`: 独立した 2 人プレイや、2 つ目のプレイフィールドのゴーストを示す省略可能なフラグです。レイアウトと BGA の解決に渡します。DP のレーンモデルだけでは 2 人プレイを意味しません。
+  - `playSide`: プレイヤーが 5 / 7 KEY の譜面を 2P 側で遊ぶとき `'2P'` です（`supportsPlaySide`: 横向きの標準レイアウトで 1 人のとき）。1P 側では省略されます。レーンはステージの右端に立ち、スクラッチはその右です。チャンネルと `side` は 1P のままです。`resolveCabinetLayout` はすべてのパネルを左右反転し、`resolvePlaySideBGARect` は反転した BGA の矩形を返すので、これらから配置するスキンは何もしなくてかまいません。パネルを自分で配置するスキンは `mirrorRect` で反転してください。
   - `stage`: 幅と高さ。
   - `lanes`: 全レーン。チャンネル、種類（`white` / `black` / `scratch`、24 / 48 KEY で各サイドの外側に置くホイールレーンは `wheel-up` / `wheel-down`）、サイド、x、幅を持ちます。譜面のプレイバリアント（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）の全レーンが、譜面で使われないレーンも含めて常に並びます。
   - `playfield`: `left`、`right`、`centerX`、`top`、`judgementY`、`sides`（1P と、DP なら 2P の水平範囲）。
