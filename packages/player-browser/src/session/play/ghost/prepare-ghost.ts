@@ -77,7 +77,7 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
       return;
     }
     const timeline = buildGhostTimeline(replay);
-    ctx.ghost = new SidePlayfieldGhost(timeline, side, buildGhostField(timeline, ctx), ctx);
+    ctx.ghost = new SidePlayfieldGhost(timeline, side, buildGhostField(timeline, ctx), ctx, label);
   } catch (error) {
     log.warn(`ghost (${source.kind}) could not be read; playing without it`, error);
   }

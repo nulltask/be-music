@@ -99,9 +99,17 @@ export interface PlayfieldRuntime {
    * KEY chart's lanes on the 2P side for `'2P'`; LR2 and beatoraja skins place lanes by their own options.
    */
   readonly playSide?: PlaySide;
-  /** The 2P player of a two-player play (LR2 BATTLE): its scores, play state and the engine's gauge for it. */
+  /**
+   * The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side): its scores, play state, the
+   * engine's gauge for it, and its name where it has one (a ghost's, such as the rival who set its run).
+   */
   readonly secondPlayer:
-    | { readonly score: ScoreSummary; readonly playState: PlayState; readonly gauge?: PlayerGaugeSummary }
+    | {
+        readonly score: ScoreSummary;
+        readonly playState: PlayState;
+        readonly gauge?: PlayerGaugeSummary;
+        readonly name?: string;
+      }
     | undefined;
   /** The score readout, easing toward the score after each judgment. */
   readonly displayedScore: number;

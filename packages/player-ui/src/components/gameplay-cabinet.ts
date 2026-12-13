@@ -191,7 +191,9 @@ export function renderGameplayCabinet({
       ${
         second
           ? html`<div class="plate" part="second-player" aria-label="2P">
-              <span class="eyebrow">Player 2P</span><strong>EX ${second.score.exScore}</strong>
+              <span class="eyebrow" title=${r.secondPlayer?.name ?? nothing}
+                >${r.secondPlayer?.name ?? 'Player 2P'}</span
+              ><strong>EX ${second.score.exScore}</strong>
             </div>`
           : nothing
       }

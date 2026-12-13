@@ -443,7 +443,14 @@ function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): vo
   });
   if (second) {
     const x = rect.x + rect.w - 10;
-    addHUDText(layer, 'PLAYER 2P', x, rect.y + 6, { ...labelStyle(), anchorX: 1 }, pool);
+    addHUDText(
+      layer,
+      second.name ?? 'PLAYER 2P',
+      x,
+      rect.y + 6,
+      { ...labelStyle(), anchorX: 1, maxWidth: plateW - 12 },
+      pool,
+    );
     addHUDNumber(
       layer,
       `EX ${Math.max(0, second.exScore)}`,

@@ -355,6 +355,11 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'Among your rivals and your own best: your own best (1), or the score one (2) or two (3) places above it. As in beatoraja.',
         'RIVAL NEXT n',
       ],
+      [
+        ['RIVAL 1', 'RIVAL 2', 'RIVAL 3'],
+        'The best of your nth Scoreboard rival in the order you set on the Rivals page. No target when that rival has not played the chart.',
+        'RIVAL n',
+      ],
       ['SCORE RATE', 'Target score rate (%) of the maximum score.'],
     ],
     Ghost: [

@@ -6,6 +6,7 @@ import { isOn } from '../http/query.ts';
 import { countPlayers, loadRanking } from '../ranking.ts';
 import { loadChartFiles, loadPlayRanking, type ChartFile } from '../ranking-plays.ts';
 import { RankingList } from './components/lists.ts';
+import { loadRivalHandles } from '../rivals.ts';
 import { Details, DistributionCard, Elsewhere, Stats } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import { chartsetHref, Filters, LocalTime, SectionHeading, Segmented, Toggle } from './components/basics.ts';
@@ -66,7 +67,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const { rivalsOf: _rivalsOf, ...everyoneFilter } = filter;
   const page = { offset: 0, limit: RANKING_LIMIT };
   // Everything below depends only on the chart: ask D1 for it at once rather than one query after another.
-  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats] = await Promise.all([
+  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats, rivals] = await Promise.all([
     // The kept personal bests answer the plain ranking; every play and one file's plays need the plays themselves.
     // Each row's play info comes with the ranking: no second round trip for the info popovers.
     everyPlay || fileSha256 !== undefined || device !== undefined
@@ -86,6 +87,8 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
     loadChartsetOf(db, found.chartsetId),
     loadChartFiles(db, chartFingerprint),
     listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
+    // The viewer's rivals, for the rival buttons on the other players' rows of a listed chart.
+    viewer !== null && listed ? loadRivalHandles(db, viewer.userId) : undefined,
   ]);
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
@@ -236,6 +239,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                 noteCount: found.noteCount,
                 highlight: viewer?.handle,
                 everyPlay: everyPlay,
+                ...(rivals !== undefined ? { rivals } : {}),
                 ...(listed ? {} : { empty: viewer === null ? t.chart.notListedSignIn : t.chart.notListedEmpty }),
               },
               messages,

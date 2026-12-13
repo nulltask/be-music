@@ -47,6 +47,9 @@ export function describeAccountError(
       return m.rivalsNotAllowed;
     case 'rival-limit':
       return m.rivalLimit;
+    case 'invalid-rival-order':
+    case 'rival-order-stale':
+      return m.rivalOrderStale;
     case 'cannot-rival-yourself':
     case 'cannot-block-yourself':
       return m.notYourself;

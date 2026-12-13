@@ -3,15 +3,23 @@
 // it takes.
 import {
   resolveRankingTargetIndex,
+  resolveRivalIndexTargetEXScore,
   resolveRivalTargetEXScore,
   type RankingScoreTarget,
 } from '@be-music/player-scene-model';
 
-/** A stretch of a ranking: its entries' EX scores from `offset`, best first, and how many players the ranking has. */
+/**
+ * A stretch of a ranking: its entries' EX scores from `offset`, best first, and how many players the ranking has.
+ * `handles`, when the ranking names its players, holds each entry's handle in the same order.
+ */
 export interface RankingPage {
   readonly exScores: readonly number[];
+  readonly handles?: readonly string[];
   readonly players: number;
 }
+
+/** Reads the handles of the player's rivals in their own order; `undefined` when they cannot be read. */
+export type FetchRivalOrder = () => Promise<readonly string[] | undefined>;
 
 /** Reads the ranking's entries from `offset`, at most `limit` of them; `undefined` when it cannot be read. */
 export type FetchRankingPage = (offset: number, limit: number) => Promise<RankingPage | undefined>;
@@ -94,4 +102,31 @@ export async function resolveRivalRankingTargetEXScore(
     if (page.exScores.length === 0 || exScores.length >= page.players) break;
   }
   return resolveRivalTargetEXScore(target, exScores, bestEXScore);
+}
+
+/**
+ * The EX score a `RIVAL_<n>` target paces towards: the n-th rival in the player's own order (`fetchOrder`), looked up
+ * by handle in the ranking of the player's rivals (`fetchPage`), as `resolveRivalIndexTargetEXScore` picks it.
+ * `undefined` when either cannot be read (signed out), the player has fewer rivals, or that rival has no score on the
+ * chart.
+ */
+export async function resolveRivalIndexRankingTargetEXScore(
+  target: Pick<RankingScoreTarget, 'value'>,
+  fetchOrder: FetchRivalOrder,
+  fetchPage: FetchRankingPage,
+): Promise<number | undefined> {
+  const order = await fetchOrder();
+  const wanted = order?.[target.value - 1];
+  if (order === undefined || wanted === undefined) return undefined;
+  const exScores = new Map<string, number>();
+  let read = 0;
+  // The rivals ranking holds at most the rival limit; read it until the rival turns up or it ends.
+  while (!exScores.has(wanted)) {
+    const page = await fetchPage(read, RANKING_PAGE_SIZE);
+    if (page === undefined || page.handles === undefined) return undefined;
+    page.handles.forEach((handle, at) => exScores.set(handle, page.exScores[at]!));
+    read += page.exScores.length;
+    if (page.exScores.length === 0 || read >= page.players) break;
+  }
+  return resolveRivalIndexTargetEXScore(target, order, exScores);
 }

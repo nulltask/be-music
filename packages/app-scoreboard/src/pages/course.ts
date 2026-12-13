@@ -21,6 +21,7 @@ import {
   type PageContext,
 } from './page.ts';
 import { loadCourseStats } from './stats.ts';
+import { loadRivalHandles } from '../rivals.ts';
 
 /** A course's ranking under the display ruleset, its stages with links to their charts, its figures and details. */
 export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) {
@@ -38,11 +39,13 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
   const rivalsOnly = viewer !== null && isOn(c.req.query('rivals'));
   const rankingFilter =
     rivalsOnly && viewer !== null ? { ...filter, includeAnonymous: true, rivalsOf: viewer.userId } : filter;
-  const [ranking, stats, named] = await Promise.all([
+  const [ranking, stats, named, rivals] = await Promise.all([
     loadCourseRanking(db, rankingFilter, { offset: 0, limit: RANKING_LIMIT }),
     loadCourseStats(db, rankingFilter),
     // Players with an account: a course none of them ran stays out of search engines, as a chart not listed yet does.
     includeAnonymous || rivalsOnly ? countCoursePlayers(db, { ...filter, includeAnonymous: false }) : undefined,
+    // The viewer's rivals, for the rival buttons on the other players' rows.
+    viewer !== null ? loadRivalHandles(db, viewer.userId) : undefined,
   ]);
   const namedPlayers = named ?? ranking.players;
   c.header('cache-control', PAGE_CACHE);
@@ -113,7 +116,14 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
                     )
                   : null
               }`,
-            })}${CourseRankingList({ entries: ranking.entries, highlight: c.get('viewer')?.handle }, messages)}
+            })}${CourseRankingList(
+              {
+                entries: ranking.entries,
+                highlight: viewer?.handle,
+                ...(rivals !== undefined ? { rivals } : {}),
+              },
+              messages,
+            )}
           </section>
           <section class="space-y-3" aria-labelledby="stages">
             ${SectionHeading({

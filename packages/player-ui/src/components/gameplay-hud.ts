@@ -195,7 +195,7 @@ export class BeMusicGameplayHUDElement extends FrameElement<BeMusicDOMGameplayFr
           ${
             second
               ? html`<div class="hud-second" part="second-player" aria-label="2P">
-                  <span class="eyebrow">2P</span>
+                  <span class="eyebrow" title=${r.secondPlayer?.name ?? nothing}>${r.secondPlayer?.name ?? '2P'}</span>
                   <be-music-score-summary
                     compact
                     exportparts="summary:score-summary,value:score-value"

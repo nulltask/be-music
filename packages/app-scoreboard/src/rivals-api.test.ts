@@ -5,7 +5,8 @@ import { loadChartStats, loadCourseStats } from './pages/stats.ts';
 import { loadPlayRanking } from './ranking-plays.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
-import { resolveRivalLimit } from './rivals.ts';
+import { loadRivalHandles, resolveRivalLimit } from './rivals.ts';
+import { movedRivalOrder } from './pages/rivals.ts';
 import {
   makeChart,
   makeReplay,
@@ -77,6 +78,15 @@ async function submitPlay(cookie: string, chart: TestChart, hits: number) {
   expect(response.status).toBe(201);
 }
 
+describe('movedRivalOrder', () => {
+  test('moves one rival a place and keeps the others in order', () => {
+    const players = ['a', 'b', 'c'].map((handle) => ({ handle }));
+    expect(movedRivalOrder(players, 1, 0)).toEqual(['b', 'a', 'c']);
+    expect(movedRivalOrder(players, 1, 2)).toEqual(['a', 'c', 'b']);
+    expect(movedRivalOrder(players, 0, 0)).toEqual(['a', 'b', 'c']);
+  });
+});
+
 describe('resolveRivalLimit', () => {
   test('takes a positive whole number and falls back to 100', () => {
     expect(resolveRivalLimit('25')).toBe(25);
@@ -107,6 +117,52 @@ describe('rivals', () => {
 
     expect((await call(me.cookie, 'DELETE', `/me/rivals/${other.handle}`)).status).toBe(204);
     expect(handles((await (await call(me.cookie, 'GET', '/me/rivals')).json()) as Rivals)).toEqual([]);
+  });
+
+  test('a player puts their rivals in order; a new one goes last', async () => {
+    const me = await signIn();
+    const [a, b, c] = [await signIn(), await signIn(), await signIn()];
+    for (const rival of [a, b]) await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const list = async () => handles((await (await call(me.cookie, 'GET', '/me/rivals')).json()) as Rivals);
+    expect(await list()).toEqual([a.handle, b.handle]);
+
+    const reordered = await call(me.cookie, 'PATCH', '/me/rivals', { order: [b.handle, a.handle.toUpperCase()] });
+    expect(reordered.status).toBe(200);
+    expect(handles((await reordered.json()) as Rivals)).toEqual([b.handle, a.handle]);
+    // A new rival goes after the ones already ordered; removing one keeps the others' order.
+    await call(me.cookie, 'PUT', `/me/rivals/${c.handle}`);
+    expect(await list()).toEqual([b.handle, a.handle, c.handle]);
+    await call(me.cookie, 'DELETE', `/me/rivals/${a.handle}`);
+    expect(await list()).toEqual([b.handle, c.handle]);
+    // Setting the order leaves the allow setting alone, and the other way round.
+    const both = (await (
+      await call(me.cookie, 'PATCH', '/me/rivals', { order: [c.handle, b.handle] })
+    ).json()) as Rivals;
+    expect(both).toMatchObject({ allowRivals: true });
+    await call(me.cookie, 'PATCH', '/me/rivals', { allowRivals: false });
+    expect(await list()).toEqual([c.handle, b.handle]);
+    await call(me.cookie, 'PATCH', '/me/rivals', { allowRivals: true });
+  });
+
+  test('refuses an order that is not every rival once', async () => {
+    const me = await signIn();
+    const [a, b, stranger] = [await signIn(), await signIn(), await signIn()];
+    for (const rival of [a, b]) await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const patch = (order: string[]) => call(me.cookie, 'PATCH', '/me/rivals', { order });
+    const refused = async (order: string[], status: number, error: string) => {
+      const response = await patch(order);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
+    };
+    await refused([a.handle, stranger.handle], 400, 'invalid-rival-order');
+    await refused([a.handle, a.handle], 400, 'invalid-rival-order');
+    // A list made before a rival was added elsewhere leaves that rival out.
+    await refused([b.handle], 409, 'rival-order-stale');
+    expect(handles((await (await call(me.cookie, 'GET', '/me/rivals')).json()) as Rivals)).toEqual([
+      a.handle,
+      b.handle,
+    ]);
+    expect((await fetchApp('/api/v0/me/rivals', { method: 'PATCH', body: '{"order":[]}' })).status).not.toBe(200);
   });
 
   test('refuses oneself and a handle nobody has', async () => {
@@ -225,9 +281,72 @@ describe('rivals', () => {
 
     const rivals = await (await fetchApp('/rivals', { headers: { cookie: me.cookie } })).text();
     expect(rivals).toContain(`data-player-handle="${other.handle}"`);
+    // One rival: both move buttons are there, and neither has an order to send.
+    expect(rivals).toContain('data-account-action="reorder-rivals"');
+    expect(rivals).not.toContain('data-rival-order=');
     expect(rivals).toContain('data-account-action="disallow-rivals"');
     const signedOut = await (await fetchApp('/rivals')).text();
     expect(signedOut).not.toContain('data-account-action="disallow-rivals"');
+  });
+
+  test("a chart ranking offers a rival button on every other player's row", async () => {
+    const chart = makeChart(['#00111:0101010101010101', '#00311:01010000']);
+    const me = await signIn();
+    const rival = await signIn();
+    const stranger = await signIn();
+    await submitPlay(me.cookie, chart, 9);
+    await submitPlay(rival.cookie, chart, 8);
+    await submitPlay(stranger.cookie, chart, 3);
+    // Guest plays do not list a chart; the buttons are on a listed chart's ranking only.
+    await env.DB.prepare("update chart set status = 'listed' where chart_fingerprint = ?")
+      .bind(chart.chartFingerprint)
+      .run();
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const page = (cookie?: string) =>
+      fetchApp(
+        `/charts/${encodeURIComponent(chart.chartFingerprint)}?ruleset=lr2&anonymous=1`,
+        cookie !== undefined ? { headers: { cookie } } : undefined,
+      ).then((response) => response.text());
+
+    const signedIn = await page(me.cookie);
+    expect(signedIn).toMatch(new RegExp(`data-account-action="remove-rival"\\s+data-player-handle="${rival.handle}"`));
+    expect(signedIn).toMatch(new RegExp(`data-account-action="add-rival"\\s+data-player-handle="${stranger.handle}"`));
+    // Not on the viewer's own row, and a refusal has somewhere to show.
+    expect(signedIn).not.toContain(`data-player-handle="${me.handle}"`);
+    expect(signedIn).toContain('data-rival-status');
+    const signedOut = await page();
+    expect(signedOut).not.toContain('data-account-action="add-rival"');
+    expect(signedOut).not.toContain('data-rival-status');
+    expect([...(await loadRivalHandles(openDatabase(env.DB), (await rivalFilter(me.handle)).rivalsOf))]).toEqual([
+      rival.handle,
+    ]);
+  });
+
+  test('a course ranking offers the same rival buttons', async () => {
+    const me = await signIn();
+    const rival = await signIn();
+    const stranger = await signIn();
+    const charts = [stageChart('14')];
+    const play = async (cookie: string, hits: number) => {
+      const response = await submitCourse(fetchApp, cookie, courseBody(courseRun(charts, [hits]), charts));
+      expect(response.status).toBe(201);
+      return ((await response.json()) as CourseOutcome).courseFingerprint;
+    };
+    const fingerprint = await play(me.cookie, 10);
+    await play(rival.cookie, 9);
+    await play(stranger.cookie, 8);
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const page = (cookie?: string) =>
+      fetchApp(
+        `/courses/${encodeURIComponent(fingerprint)}?ruleset=lr2&anonymous=1`,
+        cookie !== undefined ? { headers: { cookie } } : undefined,
+      ).then((response) => response.text());
+
+    const signedIn = await page(me.cookie);
+    expect(signedIn).toMatch(new RegExp(`data-account-action="remove-rival"\\s+data-player-handle="${rival.handle}"`));
+    expect(signedIn).toMatch(new RegExp(`data-account-action="add-rival"\\s+data-player-handle="${stranger.handle}"`));
+    expect(signedIn).not.toContain(`data-player-handle="${me.handle}"`);
+    expect(await page()).not.toContain('data-account-action="add-rival"');
   });
 
   test('a course ranking takes the same switch', async () => {

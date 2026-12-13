@@ -153,6 +153,13 @@ export async function submitToScoreboard(
   return { status: 'failed', httpStatus: response.status, error: (await readError(response)) ?? 'unknown' };
 }
 
+/** The top run on a chart's Scoreboard ranking: its replay and the name of the player who set it. */
+export interface ScoreboardTopRun {
+  readonly replay: BeMusicReplay;
+  /** The player's display name, else their handle; absent when the ranking names neither. */
+  readonly playerName?: string;
+}
+
 /**
  * Fetches the replay of the top run on a chart's Scoreboard ranking under `ruleset` (unassisted plays): the ranking's
  * first entry (`GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1`), then the replay of the score that set it
@@ -164,7 +171,7 @@ export async function fetchScoreboardTopReplay(
   chartFingerprint: string,
   ruleset: RulesetId,
   options: Pick<ScoreboardClientOptions, 'fetch'> & { rivals?: boolean; log?: (message: string) => void } = {},
-): Promise<BeMusicReplay | undefined> {
+): Promise<ScoreboardTopRun | undefined> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
   const board = options.rivals === true ? 'rivals’ ranking' : 'ranking';
   const none = (reason: string): undefined => {
@@ -183,9 +190,12 @@ export async function fetchScoreboardTopReplay(
         ? `the ${board} needs a session (HTTP 401)`
         : `the ${board} could not be read (HTTP ${ranking.status})`,
     );
-  const body = (await ranking.json().catch(() => undefined)) as { entries?: { exScoreId?: unknown }[] } | undefined;
+  const body = (await ranking.json().catch(() => undefined)) as
+    | { entries?: { exScoreId?: unknown; displayName?: unknown; handle?: unknown }[] }
+    | undefined;
   if (body === undefined) return none(`the ${board} is not JSON`);
-  const scoreId = body.entries?.[0]?.exScoreId;
+  const top = body.entries?.[0];
+  const scoreId = top?.exScoreId;
   if (typeof scoreId !== 'string' || scoreId.length === 0) return none(`the ${board} has no unassisted run`);
   const replay = await doFetch(`/api/v0/scores/${encodeURIComponent(scoreId)}/replay`, { credentials: 'same-origin' });
   if (!replay.ok)
@@ -195,7 +205,10 @@ export async function fetchScoreboardTopReplay(
         : `the replay of score ${scoreId} could not be read (HTTP ${replay.status})`,
     );
   // The browser undoes the `content-encoding: gzip` the replay is served with.
-  return parseReplay(await replay.text());
+  const playerName = [top?.displayName, top?.handle].find(
+    (name): name is string => typeof name === 'string' && name.trim().length > 0,
+  );
+  return { replay: parseReplay(await replay.text()), ...(playerName !== undefined ? { playerName } : {}) };
 }
 
 /**
@@ -223,15 +236,36 @@ export async function fetchScoreboardRankingPage(
   }).catch(() => undefined);
   if (response === undefined || !response.ok) return undefined;
   const body = (await response.json().catch(() => undefined)) as
-    | { entries?: { exScore?: unknown }[]; players?: unknown }
+    | { entries?: { exScore?: unknown; handle?: unknown }[]; players?: unknown }
     | undefined;
   if (!Array.isArray(body?.entries) || typeof body.players !== 'number') return undefined;
   const exScores: number[] = [];
+  const handles: string[] = [];
   for (const entry of body.entries) {
     if (typeof entry.exScore !== 'number') return undefined;
     exScores.push(entry.exScore);
+    if (typeof entry.handle === 'string') handles.push(entry.handle);
   }
-  return { exScores, players: body.players };
+  // Each entry's player too, when every entry names one: RIVAL_<n> looks one rival up by handle.
+  return handles.length === exScores.length && handles.length > 0
+    ? { exScores, handles, players: body.players }
+    : { exScores, players: body.players };
+}
+
+/**
+ * The handles of the signed-in player's rivals, in the order the player set on the Scoreboard (`GET /api/v0/me/rivals`),
+ * which `RIVAL_<n>` counts in. `undefined` when they cannot be read: signed out, or no network.
+ */
+export async function fetchScoreboardRivalOrder(
+  options: Pick<ScoreboardClientOptions, 'fetch'> = {},
+): Promise<string[] | undefined> {
+  const doFetch = options.fetch ?? fetch.bind(globalThis);
+  const response = await doFetch('/api/v0/me/rivals', { credentials: 'same-origin' }).catch(() => undefined);
+  if (response === undefined || !response.ok) return undefined;
+  const body = (await response.json().catch(() => undefined)) as { rivals?: { handle?: unknown }[] } | undefined;
+  if (!Array.isArray(body?.rivals)) return undefined;
+  const handles = body.rivals.map((rival) => rival.handle);
+  return handles.every((handle): handle is string => typeof handle === 'string') ? handles : undefined;
 }
 
 /**

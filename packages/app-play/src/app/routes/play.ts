@@ -63,7 +63,9 @@ import type { RecordsService } from '../../services/records.ts';
 import { libraryChartReplaySlotTarget } from '../../services/replay-slots.ts';
 import {
   resolveRankingTargetEXScore,
+  resolveRivalIndexRankingTargetEXScore,
   resolveRivalRankingTargetEXScore,
+  type FetchRivalOrder,
   type RankingPage,
 } from '../../services/ranking-target.ts';
 import type { BeatorajaPlayEntry, BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
@@ -159,6 +161,8 @@ export interface PlayRouteDeps {
     limit: number,
     board: RankingScoreTarget['board'],
   ) => Promise<RankingPage | undefined>;
+  /** Reads the player's rivals in their own order, for `RIVAL_<n>`; without it that target shows nothing. */
+  readonly fetchRivalOrder?: FetchRivalOrder;
   /** The Options dialog: the compressor's tuned parameters, and the hi-speed slider. */
   readonly optionsDialog: OptionsDialog;
   /** The compressor architecture every play mounts with (`?compressor=`). */
@@ -238,6 +242,7 @@ export class PlayRoute {
   private readonly guiState: PlayRouteDeps['guiState'];
   private readonly ghostSources: PlayRouteDeps['ghostSources'];
   private readonly fetchRankingPage: PlayRouteDeps['fetchRankingPage'];
+  private readonly fetchRivalOrder: PlayRouteDeps['fetchRivalOrder'];
   private readonly optionsDialog: PlayRouteDeps['optionsDialog'];
   private readonly compressorMode: PlayRouteDeps['compressorMode'];
   private readonly deviceProfile: PlayRouteDeps['deviceProfile'];
@@ -275,6 +280,7 @@ export class PlayRoute {
     this.guiState = deps.guiState;
     this.ghostSources = deps.ghostSources;
     this.fetchRankingPage = deps.fetchRankingPage;
+    this.fetchRivalOrder = deps.fetchRivalOrder;
     this.optionsDialog = deps.optionsDialog;
     this.compressorMode = deps.compressorMode;
     this.deviceProfile = deps.deviceProfile;
@@ -346,6 +352,12 @@ export class PlayRoute {
     return (target) => {
       const best = this.records.lookupChartBestRecord(chartEntry)?.exScore;
       const page = (offset: number, limit: number) => fetchPage(chart.id, offset, limit, target.board);
+      if (target.kind === 'INDEX') {
+        const fetchOrder = this.fetchRivalOrder;
+        return fetchOrder === undefined
+          ? Promise.resolve(undefined)
+          : resolveRivalIndexRankingTargetEXScore(target, fetchOrder, page);
+      }
       return target.board === 'rivals'
         ? resolveRivalRankingTargetEXScore(target, best, page)
         : resolveRankingTargetEXScore(target, best ?? 0, page);

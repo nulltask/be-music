@@ -38,7 +38,7 @@ import { resolveChartSource } from '@be-music/player-browser/collection';
 import { logger } from '@be-music/player-browser';
 import { BeatorajaSkinOptionsPanel, type BeatorajaSkinOptionsPanelDeps } from '../ui/beatoraja-skin-options.ts';
 import { ScoreboardPanel } from '../scoreboard-ui.ts';
-import { fetchScoreboardRankingPage, fetchScoreboardTopReplay } from '../scoreboard.ts';
+import { fetchScoreboardRankingPage, fetchScoreboardRivalOrder, fetchScoreboardTopReplay } from '../scoreboard.ts';
 import { GhostReplayFile } from '../services/ghost.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../fullscreen.ts';
 import { bindPlayerHeader, runPlayerHeaderAction, setPlayerHeaderSettingsOpen } from '../player-header.ts';
@@ -658,6 +658,7 @@ export class PlayApp {
         fetchScoreboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit, {
           rivals: board === 'rivals',
         }),
+      fetchRivalOrder: () => fetchScoreboardRivalOrder(),
       optionsDialog: this.optionsDialog,
       compressorMode: this.compressorMode,
       deviceProfile,

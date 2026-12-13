@@ -149,6 +149,11 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     if (!confirm(t.confirmDeleteEvent)) return;
     if (await changeEvent(button, 'DELETE', '', false)) location.assign('/events');
   },
+  async 'reorder-rivals'(button) {
+    const order = JSON.parse(button.dataset.rivalOrder ?? 'null') as unknown;
+    if (!Array.isArray(order)) return;
+    await patchRivals({ order });
+  },
   async 'allow-rivals'() {
     await setAllowRivals(true);
   },
@@ -210,10 +215,15 @@ async function changeEvent(
 
 /** Lets other players add this one as a rival, or stops it, then updates the page. */
 async function setAllowRivals(allowRivals: boolean): Promise<void> {
+  await patchRivals({ allowRivals });
+}
+
+/** Changes the rival settings (who may add this player, the order of their rivals), then updates the page. */
+async function patchRivals(body: { allowRivals?: boolean; order?: unknown[] }): Promise<void> {
   const result = await callAccountAPI('/api/v0/me/rivals', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ allowRivals }),
+    body: JSON.stringify(body),
   });
   if (!result.ok) return say(result.message, '[data-rival-status]');
   await refresh();

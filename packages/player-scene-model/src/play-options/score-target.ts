@@ -20,9 +20,9 @@ const RANK_TARGETS = {
 
 /**
  * The targets offered, in beatoraja's default `targetlist` order: the rank borders, MAX, NEXT RANK, the ranking
- * targets (`IR_*`) and the rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`). `SCORE_RATE` comes last: beatoraja's
- * `RATE_<n>`, with the rate held by `scoreTargetRate`. beatoraja's `RIVAL_<n>` (the n-th rival of its list) is not
- * offered: the Scoreboard's rivals have no order a player sets.
+ * targets (`IR_*`) and the rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`). Two targets beatoraja accepts but leaves
+ * out of that list follow: `RIVAL_<n>`, the n-th rival in the order the player sets on the Scoreboard, and
+ * `SCORE_RATE`, beatoraja's `RATE_<n>`, with the rate held by `scoreTargetRate`.
  */
 export const SCORE_TARGET_IDS = [
   'RATE_A-',
@@ -66,6 +66,9 @@ export const SCORE_TARGET_IDS = [
   'RIVAL_NEXT_1',
   'RIVAL_NEXT_2',
   'RIVAL_NEXT_3',
+  'RIVAL_1',
+  'RIVAL_2',
+  'RIVAL_3',
   'SCORE_RATE',
 ] as const;
 
@@ -101,11 +104,12 @@ function rateBorder(maxEXScore: number, rate: number): number {
 
 /**
  * A ranking target: the place `value` ranks above the player, the rank `value`, or the top `value` percent, on the
- * chart's whole ranking (`board` `'ranking'`) or among the player's rivals (`'rivals'`, which has no RANKRATE).
+ * chart's whole ranking (`board` `'ranking'`) or among the player's rivals (`'rivals'`, which has no RANKRATE). INDEX,
+ * on the rivals only, is the `value`-th rival in the player's own order, whatever their score.
  */
 export interface RankingScoreTarget {
   readonly board: 'ranking' | 'rivals';
-  readonly kind: 'NEXT' | 'RANK' | 'RANKRATE';
+  readonly kind: 'NEXT' | 'RANK' | 'RANKRATE' | 'INDEX';
   readonly value: number;
   /** The target's name, as beatoraja's `InternetRankingTargetProperty` and `RivalTargetProperty` word it. */
   readonly label: string;
@@ -113,6 +117,12 @@ export interface RankingScoreTarget {
 
 /** The ranking or rival target `id` names, or `undefined` for any other target. */
 export function parseRankingScoreTarget(id: ScoreTargetId): RankingScoreTarget | undefined {
+  const indexed = /^RIVAL_(\d+)$/.exec(id);
+  if (indexed !== null) {
+    // beatoraja names it after the rival ("RIVAL <name>"); the option list has no rival to name, so it keeps the place.
+    const value = Number(indexed[1]);
+    return { board: 'rivals', kind: 'INDEX', value, label: `RIVAL ${value}` };
+  }
   const rival = /^RIVAL_(NEXT|RANK)_(\d+)$/.exec(id);
   if (rival !== null) {
     const kind = rival[1] as 'NEXT' | 'RANK';
@@ -142,6 +152,8 @@ export function resolveRivalTargetEXScore(
   rivalEXScores: readonly number[],
   ownEXScore: number | undefined,
 ): number | undefined {
+  // INDEX picks one rival by their place in the player's order, not by score: resolveRivalIndexTargetEXScore.
+  if (target.kind === 'INDEX') return undefined;
   const scores = rivalEXScores
     .filter((exScore) => Number.isFinite(exScore))
     .map((exScore) => ({ exScore, own: false }));
@@ -157,6 +169,23 @@ export function resolveRivalTargetEXScore(
 }
 
 /**
+ * The EX score of the `value`-th rival (from 1) in the player's own order (`rivalHandles`), as beatoraja's
+ * `RivalTargetProperty` reads `RIVAL_<n>`: that rival's best on the chart (`exScores`, by handle), whatever the other
+ * rivals scored. `undefined` when the player has fewer rivals (beatoraja's NO RIVAL) or that rival has no score on the
+ * chart (its NO DATA); the play then shows no target, where beatoraja shows the name with a stale score.
+ */
+export function resolveRivalIndexTargetEXScore(
+  target: Pick<RankingScoreTarget, 'value'>,
+  rivalHandles: readonly string[],
+  exScores: ReadonlyMap<string, number>,
+): number | undefined {
+  if (!Number.isInteger(target.value) || target.value < 1) return undefined;
+  const handle = rivalHandles[target.value - 1];
+  const exScore = handle === undefined ? undefined : exScores.get(handle);
+  return exScore !== undefined && Number.isFinite(exScore) ? exScore : undefined;
+}
+
+/**
  * Where a ranking target's score is on a ranking of `players` entries sorted by EX score, best first, as beatoraja's
  * `getTargetRank` picks it; `undefined` on an empty ranking. `ownIndex` is the first entry whose EX score is the
  * player's best or lower, or `undefined` when every entry is above it. NEXT is `value` places above that entry, and
@@ -167,7 +196,7 @@ export function resolveRankingTargetIndex(
   players: number,
   ownIndex: number | undefined,
 ): number | undefined {
-  if (!Number.isFinite(players) || players <= 0) return undefined;
+  if (!Number.isFinite(players) || players <= 0 || target.kind === 'INDEX') return undefined;
   const count = Math.trunc(players);
   if (target.kind === 'RANK') return Math.min(count, target.value) - 1;
   if (target.kind === 'RANKRATE') return Math.min(count - 1, Math.trunc((count * target.value) / 100));

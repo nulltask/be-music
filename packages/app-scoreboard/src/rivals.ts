@@ -29,6 +29,11 @@ export type RivalChange =
   | { ok: false; status: 404; error: 'not-found' }
   | { ok: false; status: 409; error: 'rival-limit' };
 
+export type RivalOrderChange =
+  | { ok: true }
+  | { ok: false; status: 400; error: 'invalid-rival-order' }
+  | { ok: false; status: 409; error: 'rival-order-stale' };
+
 export type BlockChange =
   | { ok: true; created: boolean }
   | { ok: false; status: 400; error: 'cannot-block-yourself' }
@@ -66,7 +71,7 @@ async function findPlayer(db: Database, handle: string) {
   return found;
 }
 
-/** A player's rivals, oldest first. */
+/** A player's rivals in the order they put them: a new rival goes last (`RIVAL_<n>` reads the n-th). */
 export async function listRivals(db: Database, userId: string): Promise<RivalPlayer[]> {
   const rows = await db
     .select({ ...PLAYER_COLUMNS, since: rival.createdAt })
@@ -74,8 +79,49 @@ export async function listRivals(db: Database, userId: string): Promise<RivalPla
     .innerJoin(profile, eq(profile.userId, rival.rivalUserId))
     .innerJoin(user, eq(user.id, rival.rivalUserId))
     .where(eq(rival.userId, userId))
-    .orderBy(asc(rival.createdAt), asc(profile.handle));
+    .orderBy(asc(rival.position), asc(rival.createdAt), asc(profile.handle));
   return rows.map(toRivalPlayer);
+}
+
+/**
+ * Puts a player's rivals in the order `handles` lists them. The list must name every rival once and nobody else:
+ * a handle that is not a rival, or one named twice, is `invalid-rival-order`; a list that misses a rival, as one made
+ * before a rival was added elsewhere would, is `rival-order-stale`.
+ */
+export async function setRivalOrder(
+  db: Database,
+  userId: string,
+  handles: readonly string[],
+): Promise<RivalOrderChange> {
+  const wanted = handles.map((handle) => handle.toLowerCase());
+  const rows = await db
+    .select({ handle: profile.handle, rivalUserId: rival.rivalUserId })
+    .from(rival)
+    .innerJoin(profile, eq(profile.userId, rival.rivalUserId))
+    .where(eq(rival.userId, userId));
+  const idOf = new Map(rows.map((row) => [row.handle, row.rivalUserId]));
+  if (new Set(wanted).size !== wanted.length || wanted.some((handle) => !idOf.has(handle))) {
+    return { ok: false, status: 400, error: 'invalid-rival-order' };
+  }
+  if (wanted.length !== rows.length) return { ok: false, status: 409, error: 'rival-order-stale' };
+  const [first, ...rest] = wanted.map((handle, position) =>
+    db
+      .update(rival)
+      .set({ position })
+      .where(and(eq(rival.userId, userId), eq(rival.rivalUserId, idOf.get(handle)!))),
+  );
+  if (first !== undefined) await db.batch([first, ...rest]);
+  return { ok: true };
+}
+
+/** The handles of a player's rivals, for the rival buttons on ranking rows. */
+export async function loadRivalHandles(db: Database, userId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ handle: profile.handle })
+    .from(rival)
+    .innerJoin(profile, eq(profile.userId, rival.rivalUserId))
+    .where(eq(rival.userId, userId));
+  return new Set(rows.map((row) => row.handle));
 }
 
 /** The ids of a player's rivals, as a subquery for `IN`. */
@@ -104,8 +150,10 @@ export async function addRival(
   if (target.userId === userId) return { ok: false, status: 400, error: 'cannot-rival-yourself' };
   // Check permission and capacity in the write, so a concurrent block or opt-out cannot leave a follower.
   const added = await db.all(sql`
-    insert into rival (user_id, rival_user_id, created_at)
-    select ${userId}, p.user_id, ${options.now} from profile p
+    insert into rival (user_id, rival_user_id, position, created_at)
+    select ${userId}, p.user_id,
+      coalesce((select max(position) + 1 from rival where user_id = ${userId}), 0), ${options.now}
+    from profile p
     where p.user_id = ${target.userId} and p.allow_rivals = 1
       and not exists (select 1 from rival_block where user_id = p.user_id and blocked_user_id = ${userId})
       and (select count(*) from rival where user_id = ${userId}) < ${options.limit}

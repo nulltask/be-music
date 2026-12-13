@@ -21,6 +21,7 @@ import {
   rememberStartAccountState,
   startAccountPlaceholder,
   type AccountChip,
+  accountPlayerName,
   describeScoreboardAccountForm,
   describeStartAccount,
   shouldTurnOnSubmitting,
@@ -326,7 +327,7 @@ export class ScoreboardPanel {
     }
     this.shownAccount = account;
     this.accountReady = true;
-    this.signedInName = account !== undefined && !account.anonymous ? account.displayName : undefined;
+    this.signedInName = accountPlayerName(account);
     const state = describeAccountChip(account).state;
     // A player who is signed in takes part: submitting turns on when they arrive signed in or sign in, not on every
     // refresh, so unticking it during a session sticks.
