@@ -1160,7 +1160,30 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 
 Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
 
-GC collects unreferenced blobs by mark and sweep. It respects leases of jobs in progress, public and private releases, files a draft claimed (§5.1) and anything held for audit, gives deletion candidates a grace period and checks them again just before deleting. R2 lifecycle rules only help with staging; never put a blanket expiry on public blobs.
+### 9.3.1 Blob and ZIP index candidates
+
+A moderator can request a read-only inventory of D1 and R2 with `GET /v0/admin/gc/report`. It runs independently of scheduled cleanup and has no deletion path or switch. See the [operations guide](./registry-operations.md#51-estimating-reclaimable-storage).
+
+```mermaid
+flowchart TD
+  R[All releases] --> M[Manifests]
+  D[Unpublished drafts] --> M
+  R --> L[Delivery records]
+  D --> S[Completed claims]
+  M --> Z[ZIP indexes or legacy ZIPs]
+  L --> Z
+  M --> F[Originals and delivered files]
+  L --> F
+  S --> F
+  Z --> F
+  F --> B[Backing bundles]
+```
+
+- Read the publication and enriched manifests of all releases, including private, held and yanked ones. Retain originals without URLs. Follow `release_blobs` as well for backfilled ZIPs. Retain both forms when an index and a legacy ZIP coexist.
+- For each unpublished draft, including archived registrations, protect the latest successful preparation of its current generation and completed `source='blob'` sessions. A conversion cache entry alone does not keep a file alive.
+- Retain every ZIP member and every bundle backing an individual file. First list `blobs/` with metadata to find backing bundles, then list it again to count each object once. This covers bundles that sort before their members.
+
+The estimate cannot provide a consistent snapshot across D1 and R2. A future sweep must record when an object was first observed unreferenced, wait a grace period and check again. Coordinate deletion with claims, publication and preparation to prevent new references during the final check and deletion. Respect active leases and audit holds. Never put a blanket R2 expiry on shared blobs.
 
 ## 10. Security, rights and moderation
 
