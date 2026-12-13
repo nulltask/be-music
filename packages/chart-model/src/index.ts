@@ -108,6 +108,12 @@ export {
 } from './resolved-notes.ts';
 
 export {
+  CHART_DOCUMENT_OUTCOME_LIMIT,
+  matchChartDocumentOutcome,
+  type ChartDocumentOutcomeMatch,
+} from './fingerprint-compose.ts';
+
+export {
   canonicalizeFingerprintDocument,
   computeChartFingerprint,
   computeFingerprintOfDocument,
