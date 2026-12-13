@@ -141,6 +141,13 @@
       "when": 1797171770349,
       "tag": "0020_replay_reuse",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797171771349,
+      "tag": "0021_rivals",
+      "breakpoints": true
     }
   ]
 }

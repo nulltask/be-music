@@ -1,6 +1,6 @@
 /**
  * The score graph's targets, as beatoraja 0.8.9's `TargetProperty` defines them: a rank border, MAX, the next rank
- * above the best record, a score rate, or a place on the chart's ranking. A target is an EX score for the chart's note
+ * above the best record, a score rate, a place on the chart's ranking, or a place among the player's rivals. A target is an EX score for the chart's note
  * count; the pacemaker paces towards it.
  */
 
@@ -19,9 +19,10 @@ const RANK_TARGETS = {
 } as const;
 
 /**
- * The targets offered, in beatoraja's default `targetlist` order: the rank borders, MAX, NEXT RANK and the ranking
- * targets (`IR_*`). `SCORE_RATE` comes last: beatoraja's `RATE_<n>`, with the rate held by `scoreTargetRate`.
- * beatoraja's `RIVAL_*` targets are not offered: the Scoreboard has no rivals.
+ * The targets offered, in beatoraja's default `targetlist` order: the rank borders, MAX, NEXT RANK, the ranking
+ * targets (`IR_*`) and the rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`). `SCORE_RATE` comes last: beatoraja's
+ * `RATE_<n>`, with the rate held by `scoreTargetRate`. beatoraja's `RIVAL_<n>` (the n-th rival of its list) is not
+ * offered: the Scoreboard's rivals have no order a player sets.
  */
 export const SCORE_TARGET_IDS = [
   'RATE_A-',
@@ -59,6 +60,12 @@ export const SCORE_TARGET_IDS = [
   'IR_RANKRATE_40',
   'IR_RANKRATE_45',
   'IR_RANKRATE_50',
+  'RIVAL_RANK_1',
+  'RIVAL_RANK_2',
+  'RIVAL_RANK_3',
+  'RIVAL_NEXT_1',
+  'RIVAL_NEXT_2',
+  'RIVAL_NEXT_3',
   'SCORE_RATE',
 ] as const;
 
@@ -92,23 +99,61 @@ function rateBorder(maxEXScore: number, rate: number): number {
   return Math.ceil(Math.fround(Math.fround(maxEXScore * Math.fround(rate)) / 100));
 }
 
-/** A ranking target: the place `value` ranks above the player, the rank `value`, or the top `value` percent. */
+/**
+ * A ranking target: the place `value` ranks above the player, the rank `value`, or the top `value` percent, on the
+ * chart's whole ranking (`board` `'ranking'`) or among the player's rivals (`'rivals'`, which has no RANKRATE).
+ */
 export interface RankingScoreTarget {
+  readonly board: 'ranking' | 'rivals';
   readonly kind: 'NEXT' | 'RANK' | 'RANKRATE';
   readonly value: number;
-  /** The target's name, as beatoraja's `InternetRankingTargetProperty` words it. */
+  /** The target's name, as beatoraja's `InternetRankingTargetProperty` and `RivalTargetProperty` word it. */
   readonly label: string;
 }
 
-/** The ranking target `id` names, or `undefined` for any other target. */
+/** The ranking or rival target `id` names, or `undefined` for any other target. */
 export function parseRankingScoreTarget(id: ScoreTargetId): RankingScoreTarget | undefined {
+  const rival = /^RIVAL_(NEXT|RANK)_(\d+)$/.exec(id);
+  if (rival !== null) {
+    const kind = rival[1] as 'NEXT' | 'RANK';
+    const value = Number(rival[2]);
+    // beatoraja names the first rank "RIVAL TOP".
+    const label = kind === 'NEXT' ? `RIVAL NEXT ${value}` : value > 1 ? `RIVAL RANK ${value}` : 'RIVAL TOP';
+    return { board: 'rivals', kind, value, label };
+  }
   const match = /^IR_(NEXT|RANK|RANKRATE)_(\d+)$/.exec(id);
   if (match === null) return undefined;
   const kind = match[1] as RankingScoreTarget['kind'];
   const value = Number(match[2]);
   const label =
     kind === 'NEXT' ? `IR NEXT ${value}RANK` : kind === 'RANK' ? `IR RANK ${value}` : `IR RANK TOP ${value}%`;
-  return { kind, value, label };
+  return { board: 'ranking', kind, value, label };
+}
+
+/**
+ * The EX score a rival target paces towards, as beatoraja's `RivalTargetProperty` picks it; `undefined` when neither a
+ * rival nor the player has a score on the chart. The rivals' best EX scores and the player's own best (when there is
+ * one) are sorted best first, a rival ahead of the player on a tie. RANK takes the place `value`, or the last when
+ * there are fewer. NEXT counts up from the player's own place by `value - 1`, so NEXT 1 is the player's own best and
+ * NEXT 2 the score just above it; without a best of the player's own it counts up from the last place instead.
+ */
+export function resolveRivalTargetEXScore(
+  target: Pick<RankingScoreTarget, 'kind' | 'value'>,
+  rivalEXScores: readonly number[],
+  ownEXScore: number | undefined,
+): number | undefined {
+  const scores = rivalEXScores
+    .filter((exScore) => Number.isFinite(exScore))
+    .map((exScore) => ({ exScore, own: false }));
+  if (ownEXScore !== undefined && Number.isFinite(ownEXScore)) scores.push({ exScore: ownEXScore, own: true });
+  if (scores.length === 0) return undefined;
+  // A stable sort: the player's own score, added last, stays behind a rival's equal one.
+  scores.sort((left, right) => right.exScore - left.exScore);
+  const index = Math.max(0, Math.trunc(target.value) - 1);
+  if (target.kind === 'RANK') return scores[Math.min(index, scores.length - 1)]!.exScore;
+  const own = scores.findIndex((entry) => entry.own);
+  const from = own < 0 ? scores.length - 1 : own;
+  return scores[Math.max(from - index, 0)]!.exScore;
 }
 
 /**

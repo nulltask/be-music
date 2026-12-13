@@ -1855,7 +1855,7 @@
           "Rankings"
         ],
         "summary": "A chart’s ranking",
-        "description": "Players by best EX-Score under one ruleset; ties share a rank.",
+        "description": "Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.",
         "responses": {
           "200": {
             "description": "A page of the ranking.",
@@ -1976,6 +1976,32 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "`rivals` was asked for without a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2037,6 +2063,21 @@
               "default": "0"
             },
             "description": "Only players who played the chart under this ruleset at least once."
+          },
+          {
+            "in": "query",
+            "name": "rivals",
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "0"
+            },
+            "description": "Only my rivals, ranked among themselves (I am left out). Needs a session."
           },
           {
             "in": "query",
@@ -3999,7 +4040,7 @@
           "Courses"
         ],
         "summary": "A course’s ranking",
-        "description": "Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned.",
+        "description": "Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned. With `rivals`, only my rivals, guests among them included.",
         "responses": {
           "200": {
             "description": "A page of the ranking.",
@@ -4149,6 +4190,32 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "`rivals` was asked for without a session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4210,6 +4277,21 @@
               "default": "0"
             },
             "description": "Only players who played the chart under this ruleset at least once."
+          },
+          {
+            "in": "query",
+            "name": "rivals",
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "0"
+            },
+            "description": "Only my rivals, ranked among themselves (I am left out). Needs a session."
           },
           {
             "in": "query",
@@ -4437,6 +4519,933 @@
             },
             "in": "path",
             "name": "courseFingerprint",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/me/rivals": {
+      "get": {
+        "operationId": "getMeRivals",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "My rivals",
+        "description": "The players I follow as rivals, oldest first, with the limit and whether others may add me.",
+        "responses": {
+          "200": {
+            "description": "My rivals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rivals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I follow as rivals, oldest first."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "How many rivals I may have."
+                    },
+                    "allowRivals": {
+                      "type": "boolean",
+                      "description": "Whether other players may add me as a rival."
+                    }
+                  },
+                  "required": [
+                    "rivals",
+                    "limit",
+                    "allowRivals"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchMeRivals",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Let others add me as a rival, or not",
+        "description": "Turning it off also removes me from the rivals of every player who had added me.",
+        "responses": {
+          "200": {
+            "description": "My rivals and the setting after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rivals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I follow as rivals, oldest first."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "How many rivals I may have."
+                    },
+                    "allowRivals": {
+                      "type": "boolean",
+                      "description": "Whether other players may add me as a rival."
+                    }
+                  },
+                  "required": [
+                    "rivals",
+                    "limit",
+                    "allowRivals"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allowRivals": {
+                    "type": "boolean",
+                    "description": "Whether other players may add me as a rival."
+                  }
+                },
+                "required": [
+                  "allowRivals"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rivals/{handle}": {
+      "put": {
+        "operationId": "putMeRivalsByHandle",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Add a rival",
+        "description": "One way, without approval; the player is not told. A player who does not allow rivals and one who blocks me answer alike.",
+        "responses": {
+          "200": {
+            "description": "The player was my rival already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rivals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I follow as rivals, oldest first."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "How many rivals I may have."
+                    },
+                    "allowRivals": {
+                      "type": "boolean",
+                      "description": "Whether other players may add me as a rival."
+                    }
+                  },
+                  "required": [
+                    "rivals",
+                    "limit",
+                    "allowRivals"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The player is now my rival.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rivals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I follow as rivals, oldest first."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "How many rivals I may have."
+                    },
+                    "allowRivals": {
+                      "type": "boolean",
+                      "description": "Whether other players may add me as a rival."
+                    }
+                  },
+                  "required": [
+                    "rivals",
+                    "limit",
+                    "allowRivals"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The handle is my own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "cannot-rival-yourself"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The player cannot be added as a rival.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rivals-not-allowed"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No player has this handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "I have as many rivals as the limit allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rival-limit"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteMeRivalsByHandle",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Remove a rival",
+        "responses": {
+          "204": {
+            "description": "The player is not my rival (any more)."
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No player has this handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/me/blocks": {
+      "get": {
+        "operationId": "getMeBlocks",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "The players I block",
+        "responses": {
+          "200": {
+            "description": "My blocks, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I block, oldest first."
+                    }
+                  },
+                  "required": [
+                    "blocks"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/blocks/{handle}": {
+      "put": {
+        "operationId": "putMeBlocksByHandle",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Block a player",
+        "description": "The player loses me as a rival and cannot add me again. They are not told.",
+        "responses": {
+          "200": {
+            "description": "The player was blocked already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I block, oldest first."
+                    }
+                  },
+                  "required": [
+                    "blocks"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The player is now blocked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "integer",
+                            "description": "When the player was added (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "since"
+                        ]
+                      },
+                      "description": "The players I block, oldest first."
+                    }
+                  },
+                  "required": [
+                    "blocks"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The handle is my own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "cannot-block-yourself"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No player has this handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteMeBlocksByHandle",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Lift a block",
+        "responses": {
+          "204": {
+            "description": "The player is not blocked (any more)."
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No player has this handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "handle",
             "required": true
           }
         ]

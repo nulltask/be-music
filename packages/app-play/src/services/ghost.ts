@@ -1,7 +1,7 @@
 // The replay ghost's play options (the Options dialog's Replay / ghost folder) and its sources. "Ghost" picks the replay a
 // ghost plays: none (OFF), the player's own best on the chart (the replay slot keeping the highest EX score, which the
-// default auto-save rule of slot 1 keeps up to date), one replay slot, the Scoreboard's top run on the chart, or a
-// replay file the player picked. "Ghost mode" picks how it shows: a second playfield, a pacemaker alone, or a pacemaker
+// default auto-save rule of slot 1 keeps up to date), one replay slot, the Scoreboard's top run on the chart, the top
+// run among the player's rivals, or a replay file the player picked. "Ghost mode" picks how it shows: a second playfield, a pacemaker alone, or a pacemaker
 // with the recorded inputs over the player's own lanes. Whether a play can show the pick is worked out here, so the
 // Options dialog can say why not, and the play route asks for a ghost only where it shows.
 
@@ -25,6 +25,7 @@ export const GHOST_SOURCES = [
   'REPLAY_SLOT_3',
   'REPLAY_SLOT_4',
   'SCOREBOARD_TOP',
+  'RIVAL_TOP',
   'REPLAY_FILE',
 ] as const;
 export type GhostSourceSetting = (typeof GHOST_SOURCES)[number];
@@ -153,6 +154,11 @@ export function createScoreboardGhostSource(fetchTopReplay: () => Promise<BeMusi
   return { kind: 'scoreboard', label: 'TOP', load: fetchTopReplay };
 }
 
+/** The ghost source of the top run among the player's Scoreboard rivals on the chart, fetched when the play loads. */
+export function createRivalGhostSource(fetchTopReplay: () => Promise<BeMusicReplay | undefined>): GhostSource {
+  return { kind: 'scoreboard', label: 'RIVAL', load: fetchTopReplay };
+}
+
 /**
  * The replay file the player picked as a ghost (Options dialog → Replay / ghost → "Ghost replay file…"), held for this
  * visit only. It is the ghost of the chart it was recorded on, wherever "Ghost" is REPLAY FILE.
@@ -195,6 +201,8 @@ export interface GhostSourceDeps {
   readonly replays?: Pick<ReplaySlotStore, 'slots' | 'read'>;
   /** Fetches the Scoreboard's top run on a chart, by its chart fingerprint. */
   readonly fetchScoreboardTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
+  /** Fetches the top run among the signed-in player's rivals on a chart, by its chart fingerprint. */
+  readonly fetchRivalTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
   /** The picked replay file. */
   readonly replayFile?: Pick<GhostReplayFile, 'replayFor'>;
 }
@@ -211,14 +219,19 @@ export function createGhostSource(
   if (slot !== undefined) return deps.replays && createReplaySlotGhostSource(deps.replays, target, slot);
   if (setting === 'REPLAY_FILE') return deps.replayFile && createReplayFileGhostSource(deps.replayFile, target);
   // The Scoreboard keys charts by their chart fingerprint; a chart with only a file hash is not on it.
+  if (target.id.startsWith('sha256:')) return undefined;
+  if (setting === 'RIVAL_TOP') {
+    const fetchRivalTop = deps.fetchRivalTopReplay;
+    return fetchRivalTop && createRivalGhostSource(() => fetchRivalTop(target.id));
+  }
   const fetchTop = deps.fetchScoreboardTopReplay;
-  if (fetchTop === undefined || target.id.startsWith('sha256:')) return undefined;
-  return createScoreboardGhostSource(() => fetchTop(target.id));
+  return fetchTop && createScoreboardGhostSource(() => fetchTop(target.id));
 }
 
 /**
  * Whether the source a "Ghost" setting names holds a replay of the chart, as far as is known without reading it:
- * `exists` lists which replay slots of the chart are kept. A Scoreboard run is only known once fetched (`undefined`).
+ * `exists` lists which replay slots of the chart are kept. A Scoreboard run, a rival's included, is only known once
+ * fetched (`undefined`).
  */
 export function ghostSourceHasReplay(
   setting: Exclude<GhostSourceSetting, 'OFF'>,

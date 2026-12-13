@@ -94,7 +94,7 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
       .select({ lamp: bestScore.bestLamp, count: count() })
       .from(bestScore)
       .innerJoin(user, eq(user.id, bestScore.userId))
-      .where(and(...filterConditions(filter)))
+      .where(and(...filterConditions(db, filter)))
       .groupBy(bestScore.bestLamp),
   ]);
   return {

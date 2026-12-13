@@ -110,7 +110,8 @@ flowchart LR
 ```
 
 - **Options.** Options → Play options → **Replay / ghost**:
-  - **Ghost** picks the source: OFF (default), OWN BEST, REPLAY SLOT 1-4, SCOREBOARD TOP or REPLAY FILE.
+  - **Ghost** picks the source: OFF (default), OWN BEST, REPLAY SLOT 1-4, SCOREBOARD TOP, RIVAL TOP or
+    REPLAY FILE.
   - **Ghost mode** picks the presentation: SECOND PLAYFIELD (default), PACEMAKER, or PACEMAKER + LANES.
   - **Ghost status** says whether the bar under the cursor would show the pick, or why not: the mode needs the built-in
     skins, the chart has no room for a second playfield, or the source keeps no replay of the chart.
@@ -128,6 +129,8 @@ flowchart LR
     judged by (unassisted plays): `GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1`, then
     `GET /api/v0/scores/:id/replay`. A chart that is not on the Scoreboard, or a replay that cannot be read, plays
     without a ghost.
+  - RIVAL TOP is the replay of the best run on the chart among the signed-in player's Scoreboard rivals, read the same
+    way with `rivals=1`. A signed-out player, or one whose rivals have not played the chart, plays without a ghost.
   - REPLAY FILE is the picked file, when it was recorded on the chart.
 
   The play reads the source while it loads; the chart waits for it as it waits for the BGA.
