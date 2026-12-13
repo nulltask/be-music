@@ -62,7 +62,8 @@ test('a preparation and a publication go through the relays, and deliver the sam
   const draft = await steps.readyDraft('relay', { files, rights });
   // Every file is copied by a relay, and every conversion stored by one: two a sound, two the image.
   expect(relayed['staging.get']).toBe(count);
-  expect(relayed['artifacts.put']).toBe(count + (SOUNDS + 1) * 2 + 2);
+  // Each of the three profiles also stores a zero-byte reference for each asset.
+  expect(relayed['artifacts.put']).toBe(count + (SOUNDS + 1) * 2 + 2 + 3 * (SOUNDS + 2));
   // The job itself reads the scan report, and stores the few large objects: bundles, ZIPs, the Bemuse export.
   expect(direct['staging.get']).toBe(2);
   expect(direct['artifacts.put']).toBeLessThan(count);

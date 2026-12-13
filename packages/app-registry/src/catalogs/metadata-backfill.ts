@@ -1,3 +1,4 @@
+import { readBlob } from '../storage/blob-read.ts';
 import {
   computeManifestDigest,
   createUUIDv7,
@@ -49,7 +50,7 @@ async function fillChart(bucket: R2Bucket, chart: Chart): Promise<Chart> {
   )
     return chart;
   if (chart.format === 'lrx') return chart;
-  const object = await bucket.get(blobKey(chart.sha256));
+  const object = await readBlob(bucket, blobKey(chart.sha256));
   if (object === null) throw new Error(`Chart ${chart.chartId} is missing from release storage.`);
   if (object.size > MAX_CHART_BYTES) {
     await object.body.cancel();

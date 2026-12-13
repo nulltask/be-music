@@ -6,14 +6,18 @@ import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing, render } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
+import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
+import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { messages } from './messages.ts';
 import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
+  claimBatchLength,
   distributionPathOf,
   partRange,
+  planClaims,
   planSends,
   planUploads,
   UNSUPPORTED_ARCHIVES,
@@ -53,7 +57,7 @@ interface DistributionFile {
   lastModified?: number;
 }
 
-type FileState = 'waiting' | 'packing' | 'sending' | 'done' | 'failed';
+type FileState = 'waiting' | 'checking' | 'packing' | 'sending' | 'done' | 'failed';
 
 interface FileProgress {
   path: string;
@@ -68,6 +72,8 @@ interface UploadState {
   files: FileProgress[];
   running: boolean;
   notice?: string;
+  /** The files the Registry held already, which were not sent (section 5.1). */
+  reused: { files: number; bytes: number };
   error?: string;
   /** The session ended and could not be renewed: the upload waits for the author to sign in again. */
   signedOut?: boolean;
@@ -265,7 +271,7 @@ export function mountUpload(root: HTMLElement): void {
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
   let picked: DistributionFile[] = [];
   let controller: AbortController | undefined;
-  const state: UploadState = { files: [], running: false, committing: false };
+  const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
   const registration = watchRegistration(isBusy, () => update());
@@ -379,6 +385,110 @@ export function mountUpload(root: HTMLElement): void {
     }
   }
 
+  /**
+   * Claims the files of `indices` (docs/registry-spec.md section 5.1): each is hashed in a worker, with the proof that
+   * the page has its bytes, and the Registry answers which it holds already. Those are done without being sent; the
+   * others, and any the page could not hash or claim, go to `send`. Only a lost session stops the upload.
+   */
+  async function claimFiles(indices: readonly number[], send: (indices: ReadonlySet<number>) => void) {
+    if (indices.length === 0) return;
+    const signal = controller?.signal;
+    const prefix = claimProofPrefix(draftId);
+    const waiting: { index: number; path: string; size: number; sha256: string; proof: string }[] = [];
+    let hashed = 0;
+    let asking: Promise<void> = Promise.resolve();
+    /** Claims the batches that are ready, one request at a time, while the next files are hashed. */
+    const ask = (final: boolean) => {
+      asking = asking.then(async () => {
+        for (let count = claimBatchLength(waiting, final); count > 0; count = claimBatchLength(waiting, final)) {
+          const batch = waiting.splice(0, count);
+          let taken = new Set<string>();
+          let deferred = new Set<string>();
+          try {
+            const response = await retrying(() =>
+              postJSON(`/v0/drafts/${draftId}/upload-claims`, {
+                files: batch.map(({ path, size, sha256, proof }) => ({ path, size, sha256, proof })),
+              }),
+            );
+            const answer = (await response.json()) as { items: { path: string }[]; deferred: string[] };
+            taken = new Set(answer.items.map((item) => item.path));
+            // A request that got to none of its files would be asked for ever: its files are sent instead.
+            if (answer.deferred.length < batch.length) deferred = new Set(answer.deferred);
+          } catch (error) {
+            if (signal?.aborted) return;
+            if (error instanceof RequestError && error.status === 401) throw error;
+            // Claiming only saves sending: whatever else went wrong, the files are sent.
+          }
+          const missed = new Set<number>();
+          for (const file of batch) {
+            const progress = state.files[file.index]!;
+            if (taken.has(file.path)) {
+              progress.sent = progress.size;
+              progress.state = 'done';
+              state.reused.files += 1;
+              state.reused.bytes += progress.size;
+            } else if (deferred.has(file.path)) {
+              waiting.unshift(file);
+            } else {
+              progress.state = 'waiting';
+              missed.add(file.index);
+            }
+          }
+          send(missed);
+          update();
+        }
+      });
+      // Awaited at the end; a failure meanwhile must not go unhandled.
+      asking.catch(() => undefined);
+    };
+    let worker: Worker;
+    try {
+      worker = new Worker('/assets/upload-hash.js');
+    } catch {
+      send(new Set(indices));
+      return;
+    }
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const failed = () => reject(new Error('The hash worker stopped.'));
+        worker.addEventListener('error', failed, { once: true });
+        worker.addEventListener('messageerror', failed, { once: true });
+        signal?.addEventListener('abort', () => resolve(), { once: true });
+        worker.addEventListener('message', (event: MessageEvent<HashResult>) => {
+          const result = event.data;
+          const index = indices[result.id]!;
+          hashed += 1;
+          if ('error' in result) {
+            state.files[index]!.state = 'waiting';
+            send(new Set([index]));
+          } else {
+            const { path, file } = picked[index]!;
+            waiting.push({ index, path, size: file.size, sha256: result.sha256, proof: result.proof });
+          }
+          const next = indices[result.id + 1];
+          if (next !== undefined) state.files[next]!.state = 'checking';
+          ask(hashed === indices.length);
+          update();
+          if (hashed === indices.length) resolve();
+        });
+        state.files[indices[0]!]!.state = 'checking';
+        update();
+        indices.forEach((index, id) => {
+          worker.postMessage({ id, file: picked[index]!.file, prefix } satisfies HashRequest);
+        });
+      });
+    } catch {
+      // The worker answers in the order asked: the files it did not get to are sent, those hashed are still claimed.
+      const rest = indices.slice(hashed);
+      for (const index of rest) state.files[index]!.state = 'waiting';
+      send(new Set(rest));
+      ask(true);
+    } finally {
+      worker.terminate();
+    }
+    await asking;
+  }
+
   async function sendFile(step: UploadStep, entry: DistributionFile, progress: FileProgress) {
     if (step.kind === 'skip') {
       progress.sent = progress.size;
@@ -444,20 +554,49 @@ export function mountUpload(root: HTMLElement): void {
         state.files[index]!.sent = state.files[index]!.size;
         state.files[index]!.state = 'done';
       });
-      const { bundles, singles } = planSends(
-        steps,
-        picked.map((entry) => entry.file.size),
-      );
-      // Large files first, so their parts go out while the bundles of small files fill the other requests.
-      const queue = [
-        ...singles.map((index) => ({
-          indices: [index],
-          send: () => sendFile(steps[index]!, picked[index]!, state.files[index]!),
-        })),
-        ...bundles.map((indices) => ({ indices, send: () => sendBundle(indices) })),
-      ];
+      const sizes = picked.map((entry) => entry.file.size);
+      // The files to claim are hashed first and sent only if the Registry does not hold them; the others go out now.
+      const claiming = planClaims(steps, sizes);
+      const held = new Set(claiming);
+      const queue: { indices: number[]; send: () => Promise<void> }[] = [];
+      let filling = claiming.length > 0;
+      const wake: (() => void)[] = [];
+      const woken = () => {
+        for (const resolve of wake.splice(0)) resolve();
+      };
+      controller.signal.addEventListener('abort', woken, { once: true });
+      /** Queues the sends of the files of `indices`: large files first, so their parts go out beside the bundles. */
+      const enqueue = (indices: ReadonlySet<number>) => {
+        const { bundles, singles } = planSends(steps, sizes, indices);
+        queue.push(
+          ...singles.map((index) => ({
+            indices: [index],
+            send: () => sendFile(steps[index]!, picked[index]!, state.files[index]!),
+          })),
+          ...bundles.map((indices) => ({ indices, send: () => sendBundle(indices) })),
+        );
+        woken();
+      };
+      enqueue(new Set(steps.map((_, index) => index).filter((index) => !held.has(index))));
+      const claims = claimFiles(claiming, enqueue)
+        .catch((error: unknown) => {
+          if (!(error instanceof RequestError && error.status === 401)) throw error;
+          // As for a send: every other request would be refused too.
+          state.signedOut = true;
+          controller?.abort();
+        })
+        .finally(() => {
+          filling = false;
+          woken();
+        });
       const worker = async () => {
-        for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
+        for (;;) {
+          const job = queue.shift();
+          if (job === undefined) {
+            if (!filling || controller?.signal.aborted) return;
+            await new Promise<void>((resolve) => wake.push(resolve));
+            continue;
+          }
           try {
             await job.send();
           } catch (error) {
@@ -476,14 +615,14 @@ export function mountUpload(root: HTMLElement): void {
           update();
         }
       };
-      await Promise.all(Array.from({ length: CONCURRENT_SENDS }, worker));
+      await Promise.all([claims, ...Array.from({ length: CONCURRENT_SENDS }, worker)]);
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
     } finally {
       state.running = false;
       for (const file of state.files) {
-        if (file.state === 'sending' || file.state === 'packing') file.state = 'waiting';
+        if (file.state === 'sending' || file.state === 'packing' || file.state === 'checking') file.state = 'waiting';
       }
       update();
     }
@@ -530,6 +669,7 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
       picked = await distributionFiles(await read());
       state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
+      state.reused = { files: 0, bytes: 0 };
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
       return;
@@ -594,7 +734,8 @@ function statusView(state: UploadState, actions: StatusActions) {
   const activePath = state.running
     ? (
         state.files.find((file) => file.state === 'sending') ??
-        state.files.find((file) => file.state === 'packing' && file.packed !== file.size)
+        state.files.find((file) => file.state === 'packing' && file.packed !== file.size) ??
+        state.files.find((file) => file.state === 'checking')
       )?.path
     : undefined;
   return html`
@@ -632,6 +773,13 @@ function statusView(state: UploadState, actions: StatusActions) {
                     <code>${activePath?.split('/').at(-1) ?? nothing}</code>
                   </p>`
                 : nothing
+            }
+            ${
+              state.reused.files === 0
+                ? nothing
+                : html`<p class="text-muted-foreground text-sm" data-upload-reused>
+                    ${t.reused(state.reused.files, state.reused.bytes)}
+                  </p>`
             }
             <div class="flex flex-wrap gap-2">
               ${

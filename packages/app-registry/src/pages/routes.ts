@@ -49,7 +49,7 @@ import { landingBody } from './landing-pages.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
-import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_ZIP_JS } from './client.generated.ts';
+import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_HASH_JS, UPLOAD_ZIP_JS } from './client.generated.ts';
 import {
   archivedDraftsBody,
   draftBody,
@@ -496,6 +496,13 @@ export function createPages() {
 
   pages.get('/assets/upload-zip.js', (c) =>
     c.body(UPLOAD_ZIP_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
+  pages.get('/assets/upload-hash.js', (c) =>
+    c.body(UPLOAD_HASH_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',

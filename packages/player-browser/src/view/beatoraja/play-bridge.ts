@@ -267,7 +267,7 @@ export class BeatorajaPlayBridge {
   private readonly texts: BeatorajaPlayTextInput;
   private readonly play: PlayInput;
   private readonly lastNoteBeats: { 1?: number; 2?: number };
-  private readonly pmCharaMotionDurationsMs: readonly number[] | undefined;
+  private pmCharaMotionDurationsMs: readonly number[] | undefined;
   private nowMs = 0;
   private hasJudgment = false;
   private characterJudge: string | undefined;
@@ -425,6 +425,11 @@ export class BeatorajaPlayBridge {
    * Takes one frame of the play — the lane ends now due, the engine's frame, the events since the last frame and the
    * play state, in that order — and returns the context the skin view reads (the same object and op set each time).
    */
+  /** The lengths of the character's eight play motions (timers 900-907), once the chart's character has loaded. */
+  public setPmCharaMotionDurationsMs(durations: readonly number[]): void {
+    this.pmCharaMotionDurationsMs = durations;
+  }
+
   public update(frame: BeatorajaPlayBridgeFrame): BeatorajaRenderContext {
     this.nowMs = frame.nowMs;
     // The scene starts with the play's scene start when this frame carries it, else with the frame.

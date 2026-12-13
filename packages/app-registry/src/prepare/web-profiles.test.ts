@@ -8,11 +8,20 @@ import {
 } from '../convert/recipes.ts';
 import { bmpText, wavText } from '../test-support/support.ts';
 import { PASSTHROUGH_RECIPE } from './manifest.ts';
-import { planWebProfiles, webRecipesFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
+import { hasWebRecipe, planWebProfiles, webRecipesFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
 
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 const sha = (n: number) => n.toString(16).padStart(64, '0');
 const file = (n: number, mediaType: string) => ({ sha256: sha(n), size: n, mediaType });
+
+describe('hasWebRecipe', () => {
+  test('names the lossless sounds and BMP images, whatever the case of the extension', () => {
+    expect(['song/kick.wav', 'song/Kick.WAV', 'a.flac', 'bg.BMP'].map(hasWebRecipe)).toEqual([true, true, true, true]);
+    expect(['a.ogg', 'a.mp3', 'bg.png', 'movie.mpg', 'a.bms', 'wav'].map(hasWebRecipe)).toEqual(
+      Array.from({ length: 6 }, () => false),
+    );
+  });
+});
 
 describe('webRecipesFor', () => {
   test('converts a lossless sound to Vorbis, and to Opus when it is long enough', () => {

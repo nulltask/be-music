@@ -274,6 +274,7 @@ export const en = {
     unknown: 'unknown',
     unknownApp: 'unknown app',
     verification: {
+      L5: 'L5 — the replay’s notes, judge rank and TOTAL match the chart played',
       L4: 'L4 — play fingerprint matches the chart or a known branch',
       L3: 'L3 — the chart played matches its fingerprint',
     } as Readonly<Record<string, string>>,

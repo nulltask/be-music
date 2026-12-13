@@ -267,6 +267,7 @@ export const ja: Messages = {
     unknown: '不明',
     unknownApp: '不明なアプリ',
     verification: {
+      L5: 'L5 — リプレイのノーツ・判定ランク・TOTAL が遊んだ譜面と一致',
       L4: 'L4 — プレイが譜面または記録済みの分岐と一致',
       L3: 'L3 — 遊んだ譜面が譜面 ID と一致',
     },

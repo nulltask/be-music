@@ -1,8 +1,10 @@
 import { computeManifestDigest } from '@be-music/registry-schema';
-import { sha256Hex } from '@be-music/shared-utils/hash';
+import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
+import { blobKey } from './prepare/run.ts';
+import { archiveIndexKey } from './storage/blob-key.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
@@ -156,6 +158,125 @@ describe('publish', () => {
     expect(closedManifest.distributions?.originalArchive).toBeUndefined();
     expect((await json(await registry.request(`/v0/releases/${closed.id}`))).originalArchive).toBeUndefined();
     expect(await trackPage(closedManifest.trackId)).not.toContain('data-original-archive');
+  });
+
+  test("makes the ZIP of the files' blobs as it is read, whole or a byte range, and stores none", async () => {
+    const { release } = await published('pub-zip-range', { rights: { ...WEB_ONLY, originalDownload: true } });
+    const manifest = await json(await registry.request(pathOf(release.manifestURL)));
+    const archive = manifest.distributions.originalArchive;
+    expect(await env.ARTIFACTS!.head(blobKey(archive.sha256))).toBeNull();
+    expect(await env.ARTIFACTS!.head(archiveIndexKey(archive.sha256))).not.toBeNull();
+    const whole = await registry.request(archive.url);
+    expect(whole.headers.get('content-length')).toBe(String(archive.size));
+    expect(whole.headers.get('etag')).toBe(`"${archive.sha256}"`);
+    expect(whole.headers.get('accept-ranges')).toBe('bytes');
+    const zip = new Uint8Array(await whole.arrayBuffer());
+    expect(zip.length).toBe(archive.size);
+    expect(sha256HexOfBytes(zip)).toBe(archive.sha256);
+
+    // A download resumes: any range is the same bytes, read from the stretches of the blobs it covers.
+    const part = await registry.request(archive.url, { headers: { range: 'bytes=20-99' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe(`bytes 20-99/${archive.size}`);
+    expect(part.headers.get('content-length')).toBe('80');
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(zip.subarray(20, 100));
+    const tail = await registry.request(archive.url, { headers: { range: 'bytes=-22' } });
+    expect(new Uint8Array(await tail.arrayBuffer())).toEqual(zip.subarray(zip.length - 22));
+    const past = await registry.request(archive.url, { headers: { range: `bytes=${archive.size}-` } });
+    expect(past.status).toBe(416);
+    const head = await registry.request(archive.url, { method: 'HEAD' });
+    expect(head.headers.get('content-length')).toBe(String(archive.size));
+    expect(await head.text()).toBe('');
+    expect((await registry.request(archive.url, { headers: { 'if-none-match': `"${archive.sha256}"` } })).status).toBe(
+      304,
+    );
+
+    // A ZIP stored whole, as a Release prepared before the Registry kept indexes has it, is served as it was.
+    await env.ARTIFACTS!.put(blobKey(archive.sha256), zip);
+    await env.ARTIFACTS!.delete(archiveIndexKey(archive.sha256));
+    const stored = await registry.request(archive.url, { headers: { range: 'bytes=20-99' } });
+    expect(stored.status).toBe(206);
+    expect(new Uint8Array(await stored.arrayBuffer())).toEqual(zip.subarray(20, 100));
+  });
+
+  test('publishes a draft whose ZIP was stored whole, and refuses one whose ZIP has neither index nor blob', async () => {
+    const rights = { ...WEB_ONLY, originalDownload: true };
+    const files = { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(202, 'legacy') };
+    const draft = await steps.readyDraft('pub-zip-old', { rights, files });
+    const { manifest } = await json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'pub-zip-old' }));
+    const archive = manifest.distributions.originalArchive;
+    await env.ARTIFACTS!.delete(archiveIndexKey(archive.sha256));
+    const refused = await publish('pub-zip-old', draft.id, draft.generation);
+    expect(refused.status).toBe(409);
+    expect((await json(refused)).code).toBe('artifact-missing');
+
+    // The stored ZIP stands in for the index, when it is as long as the manifest says.
+    await env.ARTIFACTS!.put(blobKey(archive.sha256), new Uint8Array(archive.size));
+    expect((await publish('pub-zip-old', draft.id, draft.generation)).status).toBe(201);
+    expect(await env.DB.prepare('select r2_key from blobs where sha256 = ?').bind(archive.sha256).first('r2_key')).toBe(
+      blobKey(archive.sha256),
+    );
+  });
+
+  test('refuses a missing compact ZIP member even when its profile delivers a bundle', async () => {
+    const as = 'pub-zip-member';
+    const draft = await steps.readyDraft(as, {
+      rights: { ...WEB_ONLY, originalDownload: true, derivatives: true },
+      files: {
+        'song/a.bms': TEST_CHART + '\n#WAV02 snare.wav',
+        'song/kick.wav': wavText(260, 'kick'),
+        'song/snare.wav': wavText(280, 'snare'),
+      },
+    });
+    const { manifest } = await json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as }));
+    const profile = manifest.profiles.find((item: { id: string }) => item.id === 'native-web');
+    const member = profile.assets[0].bundleSlice.sha256;
+    const key = blobKey(member);
+    const object = (await env.ARTIFACTS!.get(key))!;
+    const bytes = await object.arrayBuffer();
+    await env.ARTIFACTS!.delete(key);
+    try {
+      const refused = await publish(as, draft.id, draft.generation);
+      expect(refused.status).toBe(409);
+      expect((await json(refused)).code).toBe('artifact-missing');
+    } finally {
+      await env.ARTIFACTS!.put(key, bytes, { customMetadata: object.customMetadata ?? {} });
+    }
+  });
+
+  test('delivers individual originals and ZIP ranges from a bundle without exposing adjacent bytes', async () => {
+    const files = {
+      'song/a.bms': TEST_CHART + '\n#WAV02 snare.wav\n#00211:02',
+      'song/kick.wav': 'RIFF-start-member',
+      'song/snare.wav': 'RIFF-end-member',
+    };
+    const { release, draft } = await published('pub-slices', {
+      rights: { ...WEB_ONLY, originalDownload: true },
+      files,
+    });
+    const manifest = await json(await registry.request(pathOf(release.manifestURL)));
+    const file = manifest.sourceFiles.find((item: { path: string }) => item.path === 'song/snare.wav');
+    const meta = await env.ARTIFACTS!.head(blobKey(file.sha256));
+    expect(meta?.size).toBe(0);
+    expect(meta?.customMetadata?.offset).toBe(String(files['song/kick.wav'].length));
+    expect(
+      (await env.ARTIFACTS!.list({ prefix: `drafts/${draft.id}/` })).objects.filter((o) => o.key.includes('/members/')),
+    ).toEqual([]);
+    const full = await registry.request(file.url);
+    expect(full.headers.get('content-length')).toBe(String(file.size));
+    expect(await full.text()).toBe(files['song/snare.wav']);
+    const first = manifest.sourceFiles.find((item: { path: string }) => item.path === 'song/kick.wav');
+    const part = await registry.request(first.url, { headers: { range: 'bytes=4-999' } });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe(files['song/kick.wav'].slice(4));
+    const archive = manifest.distributions.originalArchive;
+    const zip = new Uint8Array(await (await registry.request(archive.url)).arrayBuffer());
+    expect(sha256HexOfBytes(zip)).toBe(archive.sha256);
+    const at = Buffer.from(zip).indexOf(files['song/snare.wav']);
+    expect(at).toBeGreaterThan(0);
+    expect(
+      await (await registry.request(archive.url, { headers: { range: `bytes=${at + 5}-${at + 7}` } })).text(),
+    ).toBe('end');
   });
 
   test('serves the compact version as a ZIP named after the track, linked from the track page', async () => {

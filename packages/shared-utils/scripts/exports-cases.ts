@@ -321,6 +321,13 @@ export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
       hashAPI.sha256HexOfBytes(eagerEntry);
     },
   });
+  define('shared-utils.hash.createSHA256', {
+    run: () => {
+      const hasher = hashAPI.createSHA256();
+      hasher.update(eagerEntry);
+      hasher.digestHex();
+    },
+  });
   define('shared-utils.hash.md5HexOfBytes', {
     run: () => {
       hashAPI.md5HexOfBytes(eagerEntry);

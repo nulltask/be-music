@@ -143,11 +143,38 @@ export function planBundles(
     bundleMaxBytes: BUNDLE_MAX_BYTES,
   },
 ): { sha256: string; size: number }[][] {
+  return groupSmallFiles(files, limits);
+}
+
+/**
+ * The bundles of `files` that a profile still has when it delivers other files in place of those `replaced` names:
+ * the ones `planBundles` closes before it reaches the first such file. Whatever takes that file's place has another
+ * size, so the bundle it would be in and every later one come out differently. Without a replaced file these are the
+ * bundles of `planBundles`.
+ */
+export function planBundlesBeforeReplaced(
+  files: readonly { sha256: string; size: number }[],
+  replaced: (index: number) => boolean,
+  limits: { fileMaxBytes: number; bundleMaxBytes: number } = {
+    fileMaxBytes: BUNDLE_FILE_MAX_BYTES,
+    bundleMaxBytes: BUNDLE_MAX_BYTES,
+  },
+): { sha256: string; size: number }[][] {
+  return groupSmallFiles(files, limits, replaced);
+}
+
+function groupSmallFiles(
+  files: readonly { sha256: string; size: number }[],
+  limits: { fileMaxBytes: number; bundleMaxBytes: number },
+  stop?: (index: number) => boolean,
+): { sha256: string; size: number }[][] {
   const groups: { sha256: string; size: number }[][] = [];
   const seen = new Set<string>();
   let group: { sha256: string; size: number }[] = [];
   let bytes = 0;
-  for (const { sha256, size } of files) {
+  for (const [index, { sha256, size }] of files.entries()) {
+    // The group still open would hold or end at this file: only the groups closed so far are sure.
+    if (stop?.(index) === true) return groups.filter((files) => files.length > 1);
     if (size === 0 || size > limits.fileMaxBytes || seen.has(sha256)) continue;
     seen.add(sha256);
     if (bytes + size > limits.bundleMaxBytes) {
