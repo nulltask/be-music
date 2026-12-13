@@ -84,3 +84,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0051: Skip the upload of a file the Registry holds, on proof of possession](./0051-registry-upload-claims.md)
 - [0052: Keep an index of a release's ZIP and make the ZIP when it is read](./0052-registry-archives-made-on-read.md)
 - [0053: Store small assets in their delivery bundles](./0053-registry-bundle-slices.md)
+- [0054: Record matching replay inputs without changing rankings](./0054-replay-reuse.md)
