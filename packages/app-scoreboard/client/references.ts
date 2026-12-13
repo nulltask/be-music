@@ -27,7 +27,7 @@ const labels = {
   },
 };
 
-function records(hashes: string[], write?: ReferenceScore[]): Promise<ReferenceScore[]> {
+function records(hashes: string[], write?: ReferenceScore[] | 'clear'): Promise<ReferenceScore[]> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('be-music.reference-scores', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('scores', { keyPath: 'hash' });
@@ -46,8 +46,8 @@ function records(hashes: string[], write?: ReferenceScore[]): Promise<ReferenceS
         reject(tx.error);
       };
       if (write) {
-        if (write.length === 0) store.clear();
-        for (const row of write) store.put(row);
+        if (write === 'clear') store.clear();
+        else for (const row of write) store.put(row);
       }
       if (hashes.length) {
         for (const hash of hashes) {
@@ -127,7 +127,7 @@ class ReferenceScores extends LitElement {
     if (hashes === '') return;
     void this.load(hashes?.split(',') ?? []);
   }
-  private async load(hashes: string[], write?: ReferenceScore[]) {
+  private async load(hashes: string[], write?: ReferenceScore[] | 'clear') {
     try {
       this.rows = await records(hashes, write);
       this.page = 0;
@@ -232,7 +232,7 @@ class ReferenceScores extends LitElement {
           ? html`<button
               ?disabled=${this.busy}
               @click=${() => {
-                if (confirm(t.confirm)) void this.load([], []);
+                if (confirm(t.confirm)) void this.load([], 'clear');
               }}
             >
               ${t.remove}
