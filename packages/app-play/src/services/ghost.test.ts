@@ -158,6 +158,23 @@ describe('createGhostSource', () => {
     expect([top?.kind, top?.label]).toEqual(['scoreboard', 'TOP']);
     await top?.load();
     expect(fetched).toEqual([TARGET.id]);
+    const rival = createGhostSource('RIVAL_TOP', TARGET, {
+      fetchRivalTopReplay: (fingerprint) => {
+        fetched.push(`rival ${fingerprint}`);
+        return Promise.resolve(undefined);
+      },
+    });
+    expect([rival?.kind, rival?.label]).toEqual(['scoreboard', 'RIVAL']);
+    await rival?.load();
+    expect(fetched).toEqual([TARGET.id, `rival ${TARGET.id}`]);
+    expect(createGhostSource('RIVAL_TOP', TARGET, {})).toBeUndefined();
+    expect(
+      createGhostSource(
+        'RIVAL_TOP',
+        { kind: 'chart', id: 'sha256:abc' },
+        { fetchRivalTopReplay: () => Promise.resolve(undefined) },
+      ),
+    ).toBeUndefined();
     // A chart named only by its file hash is not on the Scoreboard.
     expect(
       createGhostSource(

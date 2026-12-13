@@ -1035,6 +1035,7 @@ export function buildReplayViewFolder(this: OptionsDialog): void {
     'REPLAY SLOT 3': 'REPLAY_SLOT_3',
     'REPLAY SLOT 4': 'REPLAY_SLOT_4',
     'SCOREBOARD TOP': 'SCOREBOARD_TOP',
+    'RIVAL TOP': 'RIVAL_TOP',
     'REPLAY FILE': 'REPLAY_FILE',
   });
   this.ghostController.on('change', refresh);

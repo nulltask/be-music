@@ -1,7 +1,11 @@
 // The score target's ranking places (`IR_*`): the EX score at a place on a chart's Scoreboard ranking, read a page at
 // a time. beatoraja reads its IR ranking whole; the Scoreboard pages it, so the place is found with as few pages as
 // it takes.
-import { resolveRankingTargetIndex, type RankingScoreTarget } from '@be-music/player-scene-model';
+import {
+  resolveRankingTargetIndex,
+  resolveRivalTargetEXScore,
+  type RankingScoreTarget,
+} from '@be-music/player-scene-model';
 
 /** A stretch of a ranking: its entries' EX scores from `offset`, best first, and how many players the ranking has. */
 export interface RankingPage {
@@ -69,4 +73,25 @@ async function findFirstAtOrBelow(
   if (entries === undefined) return 'unread';
   const at = entries.findIndex((entry) => entry <= exScore);
   return at < 0 ? undefined : low * RANKING_PAGE_SIZE + at;
+}
+
+/**
+ * The EX score a rival target (`RIVAL_*`) paces towards: every rival's best on the chart, read from the ranking of
+ * the player's rivals (`fetchPage`), and the player's own best `bestEXScore` when they have one, picked as beatoraja
+ * does (`resolveRivalTargetEXScore`). `undefined` when the rivals cannot be read (signed out), or when neither a rival
+ * nor the player has a score.
+ */
+export async function resolveRivalRankingTargetEXScore(
+  target: RankingScoreTarget,
+  bestEXScore: number | undefined,
+  fetchPage: FetchRankingPage,
+): Promise<number | undefined> {
+  const exScores: number[] = [];
+  for (;;) {
+    const page = await fetchPage(exScores.length, RANKING_PAGE_SIZE);
+    if (page === undefined) return undefined;
+    exScores.push(...page.exScores);
+    if (page.exScores.length === 0 || exScores.length >= page.players) break;
+  }
+  return resolveRivalTargetEXScore(target, exScores, bestEXScore);
 }

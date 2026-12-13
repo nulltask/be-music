@@ -216,20 +216,22 @@ Options ダイアログの View タブの Effects に、beatoraja の表示設�
 
 ## スコアターゲット
 
-Options ダイアログの Replay / ghost フォルダにある **Target (beatoraja)** で、ペースメーカーが目指すスコアを選びます。beatoraja 0.8.9 の `TargetProperty` に基づく **RANK A-** から **RANK MAX-**、**MAX**、**NEXT RANK**、ランキングのターゲット（**IR NEXT**、**IR RANK**、**IR RANK TOP**）、**SCORE RATE** です。既定は **RANK AAA** で、この設定ができる前からスコアグラフが基準にしていたラインです。どのルールでもプレイ中に反映します。
+Options ダイアログの Replay / ghost フォルダにある **Target (beatoraja)** で、ペースメーカーが目指すスコアを選びます。beatoraja 0.8.9 の `TargetProperty` に基づく **RANK A-** から **RANK MAX-**、**MAX**、**NEXT RANK**、ランキングのターゲット（**IR NEXT**、**IR RANK**、**IR RANK TOP**）、ライバルのターゲット（**RIVAL TOP**、**RIVAL RANK**、**RIVAL NEXT**）、**SCORE RATE** です。既定は **RANK AAA** で、この設定ができる前からスコアグラフが基準にしていたラインです。どのルールでもプレイ中に反映します。
 
-| ターゲット           | EX スコア                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| RANK A-、A、A+       | 最大値の 27 分の 17、18、19                                                                      |
-| RANK AA-、AA、AA+    | 27 分の 20、21、22                                                                               |
-| RANK AAA-、AAA、AAA+ | 27 分の 23、24、25                                                                               |
-| RANK MAX-            | 27 分の 26                                                                                       |
-| MAX                  | 最大値（ノーツ数の 2 倍）                                                                        |
-| NEXT RANK            | 27 分の 15 から上で、自己ベストの EX スコアがまだ届いていない最初の境界。MAX- を超えていれば MAX |
-| IR NEXT nRANK        | その譜面のランキングで、プレイヤーの n 位上のスコア（n: 1〜5、10）                               |
-| IR RANK n            | ランキングの n 位のスコア。人数が足りなければ最下位（n: 1、5、10〜50）                           |
-| IR RANK TOP n%       | ランキングの上位 n% の位置のスコア（n: 5〜50 を 5 刻み）                                         |
-| SCORE RATE           | 最大値の **Target score rate (%)**（0〜100、既定 90）                                            |
+| ターゲット              | EX スコア                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| RANK A-、A、A+          | 最大値の 27 分の 17、18、19                                                                      |
+| RANK AA-、AA、AA+       | 27 分の 20、21、22                                                                               |
+| RANK AAA-、AAA、AAA+    | 27 分の 23、24、25                                                                               |
+| RANK MAX-               | 27 分の 26                                                                                       |
+| MAX                     | 最大値（ノーツ数の 2 倍）                                                                        |
+| NEXT RANK               | 27 分の 15 から上で、自己ベストの EX スコアがまだ届いていない最初の境界。MAX- を超えていれば MAX |
+| IR NEXT nRANK           | その譜面のランキングで、プレイヤーの n 位上のスコア（n: 1〜5、10）                               |
+| IR RANK n               | ランキングの n 位のスコア。人数が足りなければ最下位（n: 1、5、10〜50）                           |
+| IR RANK TOP n%          | ランキングの上位 n% の位置のスコア（n: 5〜50 を 5 刻み）                                         |
+| RIVAL TOP、RIVAL RANK n | ライバルと自己ベストを並べたときの n 位のスコア（n: 1〜3。1 位が RIVAL TOP）                     |
+| RIVAL NEXT n            | ライバルの中での自己ベストの位置から n − 1 位上のスコア（n: 1〜3）                               |
+| SCORE RATE              | 最大値の **Target score rate (%)**（0〜100、既定 90）                                            |
 
 境界は整数に切り上げます。beatoraja は単精度で計算する（`rate = 100 × n / 27` として `ceil(ノーツ数 × 2 × rate / 100)`）ため、Be-Music も同じ丸めにしています。境界がちょうど整数になる譜面では、beatoraja と同じく 1 大きくなることがあります。
 
@@ -245,7 +247,14 @@ Options ダイアログの Replay / ghost フォルダにある **Target (beator
 
 ランキングはプレイの開始時に読むので、beatoraja と同じく、ターゲットはプレイが始まって少ししてから表示されます。それまでの間と、ランキングがない譜面（ランクインした人がいない、Scoreboard がキーにできない譜面、通信できない）では、ターゲットを表示しません。内蔵スキンのスコアグラフは RANK AAA を基準に進み、スキンのターゲットの数値は 0 のままです。ランキングは Scoreboard のページが既定で表示するもので、アシストなしのプレイが対象です。匿名プレイヤーは含みません。ターゲットの名前は beatoraja のターゲット名です。beatoraja はランキング上のプレイヤー名を表示します。
 
-提供していないもの: beatoraja の `RIVAL_*` です。その譜面でのライバルのスコアが必要ですが、Scoreboard にはまだライバルがありません。
+ライバルのターゲットは、その譜面での Scoreboard のライバルのスコアを読みます（[Scoreboard 9 章](./scoreboard.ja.md#9-ライバルターゲットゴースト)）。beatoraja がダウンロード済みのライバルのスコアデータベースを読む箇所です（[`RivalTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java)）[V]。プレイを判定するルールでの各ライバルのベスト EX スコアと、自己ベストがあればそれを、高い順に並べます。同点ならライバルが自分より上です。
+
+- **RIVAL TOP** と **RIVAL RANK n** は、その並びの n 位です。n 位までいなければ最下位です。
+- **RIVAL NEXT n** は、自分の位置から n − 1 位上がります。1 位より上には行きません。そのため beatoraja と同じく、**RIVAL NEXT 1** は自己ベスト、**RIVAL NEXT 2** はその 1 つ上のスコアです。自己ベストがなければ、最下位から数えます。
+
+ライバルのスコアは、ランキングと同じくプレイの開始時に読みます。ログインしていないときと、ライバルにも自分にもその譜面のスコアがないときは、ターゲットを表示しません。ゲストとして遊んでいるライバルも数えます。ターゲットの名前は beatoraja のターゲット名です。beatoraja はライバルの名前を表示します。
+
+提供していないもの: beatoraja の `RIVAL_<n>`（自分の一覧の n 番目のライバル）です。Scoreboard のライバルには、プレイヤーが決める順番がありません。
 
 出典: beatoraja [`TargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L87-L158) と [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L72-L76)。[#1132](https://github.com/nulltask/be-music/issues/1132) で追跡しています。
 
