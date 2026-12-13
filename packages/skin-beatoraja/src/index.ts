@@ -157,6 +157,28 @@ export type { BeatorajaSongListLayout, BeatorajaSongListRowRect } from './elemen
 export { BEATORAJA_SONGLIST_BAR_COUNT, parseBeatorajaSongList } from './elements/song-list.ts';
 export type { BeatorajaPmCharaElement, BeatorajaPmCharaSide, BeatorajaPmCharaType } from './elements/pm-chara.ts';
 export { normalizeBeatorajaPmCharas } from './elements/pm-chara.ts';
+export type {
+  PomyuCharaFile,
+  PomyuCharaImageSlot,
+  PomyuCharaKeyframe,
+  PomyuCharaLayer,
+  PomyuCharaMotions,
+  PomyuCharaPart,
+  PomyuCharaPatternLine,
+  PomyuCharaRect,
+  PomyuCharaSegment,
+} from './pomyu-chara.ts';
+export {
+  compilePomyuChara,
+  parsePomyuChara,
+  POMYU_CHARA_MOTION,
+  POMYU_CHARA_TYPE,
+  resolvePomyuCharaChartSources,
+  resolvePomyuCharaPlayBinding,
+  resolvePomyuCharaStill,
+  resolvePomyuCharaTypeMotion,
+  samplePomyuCharaSegment,
+} from './pomyu-chara.ts';
 export {
   buildDefaultSkinConfigFiles,
   describeMissingWildcardDirectory,
