@@ -142,6 +142,19 @@ describe('liveTestHookState', () => {
     });
   });
 
+  test('lists the course folders inside a folder of folders after it', () => {
+    const { deps } = harness();
+    deps.library.collection.courseFolders = [
+      {
+        label: 'Registry',
+        charts: [],
+        folders: [{ label: 'Tables', charts: [], folders: [{ label: 'Table', charts: [], courses: [dan()] }] }],
+      },
+      { label: 'courses', charts: [], courses: [dan()] },
+    ];
+    expect(liveTestHookState(deps).library.courseFolders).toEqual(['Registry', 'Tables', 'Table', 'courses']);
+  });
+
   test("reports the select screen's cursor: its folders, the bar under it with its record, and the list's shape", () => {
     const h = harness();
     h.records.chartBestRecords.set('lr2:path:a.bms', { lamp: 'HARD' });
