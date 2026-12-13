@@ -4,6 +4,13 @@ import type { Messages } from './i18n/index.ts';
 import { Card } from './components/cards.ts';
 import { RULESET_LABELS } from './format.ts';
 
+export function ReplayStatCells(r: ReplayStats) {
+  return html`<td class="p-2">${r.players}</td>
+    <td class="p-2">${r.plays}</td>
+    <td class="p-2" title=${r.clears + ' / ' + r.plays}>${((100 * r.clears) / r.plays).toFixed(1)}%</td>
+    <td class="p-2 whitespace-nowrap">${r.fast} / ${r.slow}</td>`;
+}
+
 export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
   const t = messages.insights;
   const max = Math.max(1, ...rows.flatMap((row) => row.failures));
@@ -18,7 +25,7 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
               <table class="w-full text-sm tabular-nums">
                 <thead>
                   <tr>
-                    ${[t.rules, t.plays, t.players, t.clear, t.timing].map((label) => html`<th class="p-2 text-start">${label}</th>`)}
+                    ${[t.rules, t.players, t.plays, t.clear, t.timing].map((label) => html`<th class="p-2 text-start">${label}</th>`)}
                   </tr>
                 </thead>
                 <tbody>
@@ -26,12 +33,7 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
                     (r) =>
                       html`<tr class="border-t">
                         <th class="p-2 text-start">${RULESET_LABELS[r.ruleset]}</th>
-                        <td class="p-2">${r.plays}</td>
-                        <td class="p-2">${r.players}</td>
-                        <td class="p-2" title=${r.clears + ' / ' + r.plays}>
-                          ${((100 * r.clears) / r.plays).toFixed(1)}%
-                        </td>
-                        <td class="p-2 whitespace-nowrap">${r.fast} / ${r.slow}</td>
+                        ${ReplayStatCells(r)}
                       </tr>`,
                   )}
                 </tbody>

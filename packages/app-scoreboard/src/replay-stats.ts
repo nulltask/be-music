@@ -1,6 +1,9 @@
+import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import { sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { isRuleset, RULESET_IDS, type RulesetId } from './rulesets.ts';
+
+const clears = CLEAR_LAMPS.filter((lamp) => compareClearLamps(lamp, 'FAILED') > 0).map(clearLampRank);
 
 export interface ReplayStats {
   ruleset: RulesetId;
@@ -21,7 +24,7 @@ export async function loadReplayStats(
   const segments = Array.from({ length: 10 }, (_, i) => sql`count(case when r.failure_segment = ${i} then 1 end)`);
   const rows = await db.all<Omit<ReplayStats, 'failures'> & { fingerprint: string; bins: string }>(sql`
  select c.chart_fingerprint as fingerprint, r.ruleset, count(*) as plays, count(distinct s.user_id) as players,
- count(case when r.clear_lamp > 1 then 1 end) as clears,
+ count(case when r.clear_lamp in (select value from json_each(${JSON.stringify(clears)})) then 1 end) as clears,
  coalesce(sum(json_extract(r.judges,'$.fast')),0) as fast, coalesce(sum(json_extract(r.judges,'$.slow')),0) as slow,
  json_array(${sql.join(segments, sql`,`)}) as bins
  from chart c join score s on s.chart_fingerprint=c.chart_fingerprint

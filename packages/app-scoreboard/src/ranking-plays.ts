@@ -9,8 +9,9 @@ import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.t
 export interface PlayRankingOptions {
   /** Every play gets its own row, so a player can appear more than once. Off: each player's best play. */
   everyPlay: boolean;
-  /** Only plays of this chart file (its SHA-256). */
+  /** Input sources that produced events in the replay. */
   device?: DeviceClass;
+  /** Only plays of this chart file (its SHA-256). */
   fileSha256?: string;
 }
 

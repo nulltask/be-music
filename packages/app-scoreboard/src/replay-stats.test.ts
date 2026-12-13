@@ -18,6 +18,16 @@ test('only listed charts expose ranked results and survival failure positions', 
       .bind(JSON.stringify({ fast: 3, slow: 1 }))
       .run();
     expect((await stats())![0]).toMatchObject({ fast: 3, slow: 1, clears: 1 });
+    for (const [lamp, expected] of [
+      [0, 0],
+      [1, 0],
+      [2, 1],
+      [10, 1],
+      [999, 0],
+    ] as const) {
+      await env.DB.prepare("update score_result set clear_lamp=? where ruleset='lr2'").bind(lamp).run();
+      expect((await stats())![0]!.clears).toBe(expected);
+    }
     for (const change of ['hidden=1', 'hidden=0, assisted=1', "assisted=0, unranked='tempo'"]) {
       await env.DB.prepare('update score set ' + change).run();
       expect(await stats()).toBeUndefined();
