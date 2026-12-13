@@ -3,7 +3,7 @@
 // library; and a course replay (`*.bmcourse.json`, dropped or kept in a course's replay slot) played back as its course,
 // once every stage's chart is.
 
-import { computeChartFingerprint } from '@be-music/chart-model';
+import { libraryChartFingerprint } from '../../services/library-chart-fingerprint.ts';
 import { logger } from '@be-music/player-browser';
 import { playerText } from '../../player-copy.ts';
 import type { BrowserDroppedFile } from '@be-music/player-browser/collection';
@@ -207,7 +207,7 @@ export class ReplayRoute {
       this.library.collection.charts,
       async (chartEntry, needFingerprint) => {
         const hashes = await this.records.resolveChartHashes(chartEntry);
-        const chartFingerprint = needFingerprint ? fingerprintOf(chartEntry) : undefined;
+        const chartFingerprint = needFingerprint ? libraryChartFingerprint(chartEntry) : undefined;
         return { ...hashes, ...(chartFingerprint !== undefined ? { chartFingerprint } : {}) };
       },
     );
@@ -253,7 +253,7 @@ export class ReplayRoute {
     }
     const { chartFingerprint, title } = replay.chart;
     if (chartFingerprint === undefined) return undefined;
-    return charts.find((entry) => entry.title === title && fingerprintOf(entry) === chartFingerprint);
+    return charts.find((entry) => entry.title === title && libraryChartFingerprint(entry) === chartFingerprint);
   }
 
   /**
@@ -295,13 +295,4 @@ export function describeReplayChart(replay: Pick<BeMusicReplay, 'chart' | 'play'
   return (
     sha256 ?? (typeof chartPath === 'string' && chartPath.length > 0 ? chartPath : playerText().replay.untitledChart)
   );
-}
-
-/** A loaded chart's Be-Music chart fingerprint, for a course replay stage named by it alone. */
-function fingerprintOf(chartEntry: LibraryChart): string | undefined {
-  try {
-    return computeChartFingerprint(chartEntry.chart, { chartPath: chartEntry.chartPath });
-  } catch {
-    return undefined;
-  }
 }

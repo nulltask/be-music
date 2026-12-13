@@ -1,4 +1,5 @@
-import { computeChartFingerprint, type ChartPlayVariant } from '@be-music/chart-model';
+import type { ChartPlayVariant } from '@be-music/chart-model';
+import { libraryChartFingerprint, seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
   BrowserChartCollectionStore,
@@ -155,6 +156,8 @@ export class RegistryCatalogCharts {
     if (variant.startsWith('generic-')) chart.bmson.info = { modeHint: `${variant}keys` };
     else seedLibraryChartPlayVariant(row, variant as ChartPlayVariant);
     seedChartFileHashes(chart, { sha256: summary.sha256, md5: summary.md5 });
+    // The placeholder stands for the chart the catalog names until the chart is read (`load`).
+    seedPlaceholderChartFingerprint(chart, summary.chartFingerprint);
     return row;
   }
 
@@ -203,7 +206,7 @@ export class RegistryCatalogCharts {
     const parsed = collection.charts[0];
     const source = parsed === undefined ? undefined : resolveChartSource(collection, parsed);
     if (parsed === undefined || source === undefined) throw new Error('Could not open the selected Registry chart.');
-    const fingerprint = computeChartFingerprint(parsed.chart, { chartPath: parsed.chartPath });
+    const fingerprint = libraryChartFingerprint(parsed);
     if (fingerprint !== chart.chartFingerprint) {
       console.warn(
         `Registry chart ${summary.chartId} reads as ${fingerprint}, the manifest says ${chart.chartFingerprint}`,

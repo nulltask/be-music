@@ -4,7 +4,9 @@ import { md5HexOfBytes } from '@be-music/player-browser/collection';
 import type { BMSReleaseManifestV0, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { expect, test, vi } from 'vite-plus/test';
+import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { libraryChartReplaySlotTarget } from './replay-slots.ts';
 import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 
 const issuer = 'https://registry.example';
@@ -52,6 +54,9 @@ test('lists chart summaries without downloading and loads only the activated cha
   expect(chart.title).toBe('One');
   expect(store.needsLoading(chart)).toBe(true);
   expect(read).not.toHaveBeenCalled();
+  // Before it is read, the listed chart goes by the catalog's fingerprint, not its empty placeholder's.
+  expect(libraryChartFingerprint(chart)).toBe(summary.chartFingerprint);
+  expect(libraryChartReplaySlotTarget(chart)).toEqual({ kind: 'chart', id: summary.chartFingerprint });
 
   await Promise.all([store.load(chart), store.load(chart)]);
   expect(read).toHaveBeenCalledExactlyOnceWith(entry.manifestURL, {
@@ -61,6 +66,8 @@ test('lists chart summaries without downloading and loads only the activated cha
   expect(store.withCollection({ charts: [], sources: [], errors: [] }).sources[0]?.id).toBe(chart.sourceId);
   expect(store.needsLoading(chart)).toBe(false);
   expect(store.charts[0]?.chart.events).toHaveLength(1);
+  // Once read, it goes by its own content, which the catalog names alike.
+  expect(libraryChartFingerprint(chart)).toBe(summary.chartFingerprint);
 
   store.replace([]);
   expect(store.charts).toEqual([]);
