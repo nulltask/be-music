@@ -20,6 +20,15 @@ export const en = {
     rules: 'Ruleset',
     timing: 'FAST / SLOW',
   },
+  creator: {
+    title: 'Chart statistics',
+    lead: 'Public Registry charts under the selected ruleset. Only ranked, unassisted plays count. Select a chart for timing and gauge details.',
+    next: 'Next',
+    previous: 'Previous',
+    unavailable: 'The Registry is unavailable. Try again later.',
+    chart: 'Chart',
+    none: 'No public results',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: rankings, replays and rivals for BMS players',

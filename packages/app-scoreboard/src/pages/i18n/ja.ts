@@ -18,6 +18,15 @@ export const ja: Messages = {
     rules: 'ルールセット',
     timing: 'FAST / SLOW',
   },
+  creator: {
+    title: '譜面統計',
+    lead: 'Registry で公開された譜面について、選択中のルールセットでアシストなしのランキング対象プレイを集計します。譜面を選ぶと判定傾向とゲージの詳細を確認できます。',
+    next: '次へ',
+    previous: '前へ',
+    unavailable: 'Registry に接続できません。しばらくしてからお試しください。',
+    chart: '譜面',
+    none: '公開記録なし',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: BMS プレイヤーのためのランキング、リプレイ、ライバル',

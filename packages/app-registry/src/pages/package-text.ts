@@ -72,6 +72,7 @@ const TEXT = {
     follow: 'Add to Be-Music Play',
     followLead:
       'Following adds new releases to your library in Be-Music Play. Sign in there to keep it on every device.',
+    chartStats: 'Chart statistics',
     catalog: 'Catalog (JSON)',
     bemuse: 'Bemuse music server',
     artist: 'Artist',
@@ -160,6 +161,7 @@ const TEXT = {
     follow: 'Be-Music Play に追加',
     followLead:
       'フォローすると、新しい release が Be-Music Play のライブラリーに加わります。Be-Music Play でログインすると、どの端末でも同じ一覧を使えます。',
+    chartStats: '譜面統計',
     catalog: 'カタログ（JSON）',
     bemuse: 'Bemuse music server',
     artist: 'Artist',
