@@ -5450,6 +5450,255 @@
           }
         ]
       }
+    },
+    "/tables": {
+      "get": {
+        "operationId": "getTables",
+        "tags": [
+          "Difficulty tables"
+        ],
+        "summary": "The difficulty tables",
+        "description": "The BMS difficulty tables the Scoreboard follows, by name. Each is read from its site once a day.",
+        "responses": {
+          "200": {
+            "description": "The tables.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tables": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The Scoreboard’s slug for the table."
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "symbol": {
+                            "type": "string",
+                            "description": "The prefix of the table’s levels, such as `sl`."
+                          },
+                          "sourceURL": {
+                            "type": "string",
+                            "description": "The table’s own page."
+                          },
+                          "entryCount": {
+                            "type": "integer"
+                          },
+                          "updatedAt": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "description": "When the entries were last read (epoch ms)."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "symbol",
+                          "sourceURL",
+                          "entryCount",
+                          "updatedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "tables"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/players/{handle}/tables/{tableId}": {
+      "get": {
+        "operationId": "getPlayersByHandleTablesByTableId",
+        "tags": [
+          "Difficulty tables"
+        ],
+        "summary": "A player’s progress through a difficulty table",
+        "description": "Per level, how many of the table’s charts the player holds each clear lamp on, from their unassisted bests under each ruleset. `lamp` is the stored lamp rank. A chart no play has been submitted of counts as not played.",
+        "responses": {
+          "200": {
+            "description": "The progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "handle": {
+                      "type": "string"
+                    },
+                    "table": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The Scoreboard’s slug for the table."
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "description": "The prefix of the table’s levels, such as `sl`."
+                        },
+                        "sourceURL": {
+                          "type": "string",
+                          "description": "The table’s own page."
+                        },
+                        "entryCount": {
+                          "type": "integer"
+                        },
+                        "updatedAt": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "description": "When the entries were last read (epoch ms)."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "symbol",
+                        "sourceURL",
+                        "entryCount",
+                        "updatedAt"
+                      ]
+                    },
+                    "levels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string"
+                          },
+                          "charts": {
+                            "type": "integer",
+                            "description": "Charts the table lists at this level."
+                          },
+                          "rulesets": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "played": {
+                                  "type": "integer",
+                                  "description": "Charts of the level the player has an unassisted best on."
+                                },
+                                "lamps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "lamp": {
+                                        "type": "integer"
+                                      },
+                                      "count": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "lamp",
+                                      "count"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "played",
+                                "lamps"
+                              ]
+                            },
+                            "description": "The lamps under each ruleset, keyed by ruleset id."
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "charts",
+                          "rulesets"
+                        ]
+                      },
+                      "description": "The table’s levels, in its own order."
+                    }
+                  },
+                  "required": [
+                    "handle",
+                    "table",
+                    "levels"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such player or table.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "tableId",
+            "required": true
+          }
+        ]
+      }
     }
   }
 }

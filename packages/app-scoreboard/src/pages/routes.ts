@@ -21,6 +21,7 @@ import { RULESET_COOKIE, safeReturnPath } from './preferences.ts';
 import { scorePage } from './score.ts';
 import { settingsPage } from './settings.ts';
 import { rivalsPage } from './rivals.ts';
+import { playerTablePage } from './tables.ts';
 import { APP_CSS } from './styles.generated.ts';
 import { topPage } from './top.ts';
 import { loadViewer } from './viewer.ts';
@@ -40,6 +41,7 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.get('/course-scores/:id/card', courseScoreCardImage);
   app.get('/players/:handle', playerPage);
   app.get('/players/:handle/avatar', avatarImage);
+  app.get('/players/:handle/tables/:tableId', playerTablePage);
   app.get('/chartsets/:id', chartsetPage);
   app.get('/settings', settingsPage);
   app.get('/rivals', rivalsPage);

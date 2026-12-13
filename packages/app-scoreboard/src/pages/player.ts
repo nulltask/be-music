@@ -24,6 +24,8 @@ import { loadPlayerStats } from './stats.ts';
 import { resolveFormerHandle } from '../profiles.ts';
 import { movedTo } from './avatar.ts';
 import { loadRivalRelation } from '../rivals.ts';
+import { listDifficultyTables } from '../tables/progress.ts';
+import { PlayerTablesCard } from './tables.ts';
 
 /** A player's figures and newest plays. */
 export async function playerPage(c: PageContext<'/players/:handle'>) {
@@ -40,7 +42,8 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
   const owner = c.get('viewer')?.handle === player.handle ? { ownerUserId: c.get('viewer')!.userId } : {};
   const viewer = c.get('viewer');
   const other = viewer !== null && viewer.userId !== player.userId;
-  const [relation, stats, scores, runs] = await Promise.all([
+  const [tables, relation, stats, scores, runs] = await Promise.all([
+    listDifficultyTables(db),
     // How the viewer stands to this player, for the rival and block buttons on another player's page.
     other ? loadRivalRelation(db, viewer.userId, player.userId) : undefined,
     loadPlayerStats(db, player.userId, ruleset),
@@ -129,7 +132,7 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
               messages,
             )}
           </div>
-          ${Details({
+          ${PlayerTablesCard({ handle: player.handle, tables }, messages)}${Details({
             title: t.player.details,
             rows: [
               [t.player.joined, LocalTime({ at: player.joinedAt })],

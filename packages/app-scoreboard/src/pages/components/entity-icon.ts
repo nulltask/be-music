@@ -8,6 +8,7 @@ import {
   Info,
   ListMusic,
   Settings,
+  Table,
   Trophy,
   User,
   Users,
@@ -27,6 +28,7 @@ export type EntityKind =
   | 'latest'
   | 'settings'
   | 'rivals'
+  | 'table'
   | 'api'
   | 'about'
   | 'help';
@@ -38,6 +40,7 @@ const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string; label:
   player: { svg: User, color: 'text-violet-600 dark:text-violet-400', label: 'Player' },
   score: { svg: Trophy, color: 'text-emerald-600 dark:text-emerald-400', label: 'Score' },
   latest: { svg: History, color: 'text-muted-foreground', label: 'Latest' },
+  table: { svg: Table, color: 'text-amber-600 dark:text-amber-400', label: 'Difficulty table' },
   rivals: { svg: Users, color: 'text-violet-600 dark:text-violet-400', label: 'Rivals' },
   settings: { svg: Settings, color: 'text-muted-foreground', label: 'Settings' },
   api: { svg: Code, color: 'text-muted-foreground', label: 'API' },
