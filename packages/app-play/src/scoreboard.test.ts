@@ -223,15 +223,37 @@ describe('fetchScoreboardTopReplay', () => {
   test('reads the ranking’s first run, then its replay', async () => {
     const replay = recordedReplay();
     const { urls, fetchImpl } = routes({
-      '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 'score 1' }], players: 1, offset: 0, limit: 1 }),
+      '/api/v0/charts/': () =>
+        Response.json({
+          entries: [{ exScoreId: 'score 1', handle: 'rival', displayName: 'Rival One' }],
+          players: 1,
+          offset: 0,
+          limit: 1,
+        }),
       '/api/v0/scores/': () => new Response(serializeReplay(replay)),
     });
     const fetched = await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl });
-    expect(fetched?.chart.chartFingerprint).toBe(replay.chart.chartFingerprint);
+    expect(fetched?.replay.chart.chartFingerprint).toBe(replay.chart.chartFingerprint);
+    expect(fetched?.playerName).toBe('Rival One');
     expect(urls).toEqual([
       '/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1',
       '/api/v0/scores/score%201/replay',
     ]);
+  });
+
+  test('names the run by its player’s handle when they have no display name', async () => {
+    const { fetchImpl } = routes({
+      '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's', handle: 'rival', displayName: ' ' }] }),
+      '/api/v0/scores/': () => new Response(serializeReplay(recordedReplay())),
+    });
+    expect((await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl }))?.playerName).toBe('rival');
+    const nameless = routes({
+      '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's' }] }),
+      '/api/v0/scores/': () => new Response(serializeReplay(recordedReplay())),
+    });
+    const run = await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: nameless.fetchImpl });
+    expect(run?.replay).toBeDefined();
+    expect(run).not.toHaveProperty('playerName');
   });
 
   test('asks for the rivals’ ranking for a rival ghost', async () => {

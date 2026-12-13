@@ -10,6 +10,15 @@ export interface ScoreboardAccount {
   avatarUrl?: string;
 }
 
+/**
+ * The name a play shows for the player: a kept account's display name, else its handle; `undefined` signed out or as a
+ * guest, whose generated name names no one.
+ */
+export function accountPlayerName(account: ScoreboardAccount | undefined): string | undefined {
+  if (account === undefined || account.anonymous) return undefined;
+  return [account.displayName, account.handle].find((name) => typeof name === 'string' && name.trim().length > 0);
+}
+
 export type AccountActionResult = { ok: true } | { ok: false; error: string; code?: string };
 
 /**

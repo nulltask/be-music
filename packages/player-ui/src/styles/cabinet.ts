@@ -313,6 +313,12 @@ export const cabinetStyles: CSSResult = css`
   .plate strong {
     font-size: 1.2em;
   }
+  /* A ghost names the 2P plate (a rival's name): held to the 1P plate's width. */
+  .plate[part~='second-player'] .eyebrow {
+    max-width: calc(var(--px) * 84);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .difficulty {
     padding: 0 calc(var(--px) * 8);
     border-radius: calc(var(--px) * 3);

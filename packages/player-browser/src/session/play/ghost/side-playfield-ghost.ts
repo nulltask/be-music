@@ -169,14 +169,23 @@ export class SidePlayfieldGhost implements GhostPresentation {
   private settleCursor = 0;
   private judgmentCursor = 0;
   private inputCursor = 0;
-  private secondPlayer: { score: ScoreSummary; playState: PlayState } | undefined;
+  private secondPlayer: { score: ScoreSummary; playState: PlayState; name?: string } | undefined;
+  private readonly name: string | undefined;
   private merged: { notes: RuntimeNote[]; liveNotes: readonly RuntimeNote[] } | undefined;
   private mergedDraw: { notes: RuntimeNote[]; liveNotes: readonly RuntimeNote[] } | undefined;
   private mergedMines: { mines: RuntimeMineNote[]; liveMines: readonly RuntimeMineNote[] } | undefined;
   private readonly presented = new PresentedPlayfield();
 
-  public constructor(timeline: GhostTimeline, side: GhostSide, field: GhostField, target: SidePlayfieldGhostTarget) {
+  /** `name` is the ghost's, shown as the 2P player's (the rival who set the run, a replay slot, …). */
+  public constructor(
+    timeline: GhostTimeline,
+    side: GhostSide,
+    field: GhostField,
+    target: SidePlayfieldGhostTarget,
+    name?: string,
+  ) {
     this.timeline = timeline;
+    this.name = name;
     this.side = side;
     this.field = field;
     this.target = target;
@@ -275,7 +284,7 @@ export class SidePlayfieldGhost implements GhostPresentation {
     this.secondPlayer = this.resolveSecondPlayer(-1);
   }
 
-  private resolveSecondPlayer(index: number): { score: ScoreSummary; playState: PlayState } {
+  private resolveSecondPlayer(index: number): { score: ScoreSummary; playState: PlayState; name?: string } {
     const step = index >= 0 ? this.timeline.judgments[index] : undefined;
     const counts = step?.counts;
     const score: ScoreSummary = {
@@ -301,6 +310,6 @@ export class SidePlayfieldGhost implements GhostPresentation {
       combo: step?.combo ?? 0,
       maxCombo: step?.maxCombo ?? 0,
     };
-    return { score, playState };
+    return { score, playState, ...(this.name !== undefined ? { name: this.name } : {}) };
   }
 }
