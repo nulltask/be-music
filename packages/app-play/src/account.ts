@@ -11,12 +11,26 @@ export interface ScoreboardAccount {
 }
 
 /**
- * The name a play shows for the player: a kept account's display name, else its handle; `undefined` signed out or as a
+ * The name a play shows for a Scoreboard player: their handle as `@handle`, else their display name; `undefined` when
+ * neither is set.
+ */
+export function scoreboardPlayerName(player: {
+  readonly handle?: unknown;
+  readonly displayName?: unknown;
+}): string | undefined {
+  const handle = typeof player.handle === 'string' ? player.handle.trim() : '';
+  if (handle.length > 0) return `@${handle}`;
+  const displayName = typeof player.displayName === 'string' ? player.displayName.trim() : '';
+  return displayName.length > 0 ? displayName : undefined;
+}
+
+/**
+ * The name a play shows for the signed-in player (see {@link scoreboardPlayerName}); `undefined` signed out or as a
  * guest, whose generated name names no one.
  */
 export function accountPlayerName(account: ScoreboardAccount | undefined): string | undefined {
   if (account === undefined || account.anonymous) return undefined;
-  return [account.displayName, account.handle].find((name) => typeof name === 'string' && name.trim().length > 0);
+  return scoreboardPlayerName(account);
 }
 
 export type AccountActionResult = { ok: true } | { ok: false; error: string; code?: string };
