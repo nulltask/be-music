@@ -1,4 +1,4 @@
-import type { PageContent } from './template.ts';
+import { Card } from './components/cards.ts';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { openDatabase } from '../db/client.ts';
 import { listBlocks, listRivals, loadAllowRivals, resolveRivalLimit, type RivalPlayer } from '../rivals.ts';
@@ -6,16 +6,6 @@ import { Avatar, Tag } from './components/basics.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { meta, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
 import type { Messages } from './i18n/index.ts';
-
-function Card(props: { title: string; description?: string; children: PageContent }) {
-  return html`<section class="card gap-4" data-size="sm">
-    <header>
-      <h2>${props.title}</h2>
-      ${props.description !== undefined ? html`<p>${props.description}</p>` : null}
-    </header>
-    <div class="space-y-4 px-4">${props.children}</div>
-  </section>`;
-}
 
 /** A list of players, each with one button that acts on them (`data-account-action`, wired by client/main.ts). */
 function PlayerRows(
