@@ -1,5 +1,6 @@
 import type { PageContent } from '../template.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
+import { UserCheck, UserPlus } from 'lucide-static';
 /**
  * The Scoreboard's lists: a chart's ranking, the latest plays, a chartset's charts, one play under every ruleset.
  *
@@ -27,6 +28,7 @@ import {
 import { ABOVE, Avatar, chartHref, Empty, LINK, playerHref, RowLink, scoreHref, Tag } from './basics.ts';
 import { EntityIcon } from './entity-icon.ts';
 import { HelpTip } from './help-tip.ts';
+import { Icon } from './icon.ts';
 import { InfoButton, When } from './play-info.ts';
 import { type Messages } from '../i18n/index.ts';
 
@@ -219,8 +221,60 @@ export function ChartLevel(props: { laneMode: string | null; playLevel: string |
 }
 
 /**
+ * The rival buttons of a ranking: the handles of the signed-in viewer's rivals. A list given it puts a button on every
+ * other player's row and a status line above the rows for a refusal; a signed-out page passes none.
+ */
+export type RankingRivals = ReadonlySet<string>;
+
+/**
+ * Adds the row's player as a rival of the viewer, or removes them. It sits above the row's link, and the page's client
+ * script sends it to the rivals API and updates the page (`data-account-action`, as the player page's button does).
+ */
+export function RivalButton(props: { handle: string; displayName: string; rival: boolean }, messages: Messages) {
+  const t = messages;
+  const label = props.rival ? t.lists.removeRival(props.displayName) : t.lists.addRival(props.displayName);
+  return html`<button
+    type="button"
+    class=${`btn ${ABOVE} ${props.rival ? 'text-primary' : 'text-muted-foreground'}`}
+    data-variant="ghost"
+    data-size="icon-sm"
+    data-account-action=${props.rival ? 'remove-rival' : 'add-rival'}
+    data-player-handle=${props.handle}
+    aria-label=${label}
+    aria-pressed=${props.rival ? 'true' : 'false'}
+    title=${label}
+  >
+    ${Icon({ svg: props.rival ? UserCheck : UserPlus })}
+  </button>`;
+}
+
+/** Where a ranking's rival buttons report a refusal (`[data-rival-status]`); nothing for a list without them. */
+export function RivalStatus(props: { rivals: RankingRivals | undefined }) {
+  if (props.rivals === undefined) return null;
+  return html`<be-music-status
+    class="text-destructive block text-sm"
+    data-rival-status
+    role="status"
+    hidden
+  ></be-music-status>`;
+}
+
+/** A ranking row's rival button: on another player's row when the viewer is signed in. */
+export function RankingRivalButton(
+  props: { entry: { handle: string; displayName: string }; rivals: RankingRivals | undefined; viewer?: string },
+  messages: Messages,
+) {
+  if (props.rivals === undefined || props.entry.handle === props.viewer) return null;
+  return RivalButton(
+    { handle: props.entry.handle, displayName: props.entry.displayName, rival: props.rivals.has(props.entry.handle) },
+    messages,
+  );
+}
+
+/**
  * A chart's ranking under the display ruleset; a row opens the play it shows. `highlight` marks the viewer's rows.
- * `everyPlay` lists plays rather than players, where a play count per row would only repeat itself.
+ * `everyPlay` lists plays rather than players, where a play count per row would only repeat itself. `rivals` puts the
+ * rival buttons on the other players' rows.
  */
 export function RankingList(
   props: {
@@ -230,6 +284,7 @@ export function RankingList(
     highlight?: string;
     everyPlay?: boolean;
     empty?: string;
+    rivals?: RankingRivals;
   },
   messages: Messages,
 ) {
@@ -237,7 +292,7 @@ export function RankingList(
   if (props.entries.length === 0) {
     return Empty({ title: t.lists.nobody, children: html`${props.empty ?? t.lists.noMatch}` });
   }
-  return List({
+  return html`${RivalStatus({ rivals: props.rivals })}${List({
     label: t.lists.ranking,
     children: html`${props.entries.map((entry) =>
       Row(
@@ -254,7 +309,10 @@ export function RankingList(
           >`,
           title: html`<a class=${`${LINK} ${ABOVE} truncate`} href=${playerHref(entry.handle) ?? nothing}
               >${entry.displayName}</a
-            >${entry.anonymous ? AnonymousMark(messages) : null}`,
+            >${entry.anonymous ? AnonymousMark(messages) : null}${RankingRivalButton(
+              { entry, rivals: props.rivals, viewer: props.highlight },
+              messages,
+            )}`,
           details: [
             LampLabel({ lamp: entry.clearLamp }, messages),
             html`BP ${entry.missCount}`,
@@ -266,7 +324,7 @@ export function RankingList(
         messages,
       ),
     )}`,
-  });
+  })}`;
 }
 
 /**
