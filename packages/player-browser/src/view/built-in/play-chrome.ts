@@ -16,13 +16,14 @@ import {
   formatTargetDiff,
   resolveGameplayLaneGeometry,
   resolveGameplayLayout,
+  resolvePlaySideBGARect,
   resolveCabinetLayout,
   resolveScorePace,
   type BeMusicJudgeDetail,
   type BeMusicTargetDiff,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
-import type { PlayOptions } from '@be-music/player-scene-model';
+import type { PlayOptions, PlaySide } from '@be-music/player-scene-model';
 import { formatGaugeLabel, recentJudgeTimings, resolveGreenNumber } from '@be-music/player-scene-model';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
 import type { PlaySessionOptions } from '../../session/play/play-options.ts';
@@ -97,6 +98,7 @@ export interface LaneGeometryContext {
         laneChannels: readonly string[];
         laneCount: number;
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         playVariant: unknown;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;
@@ -156,6 +158,7 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     cached.playVariant === ctx.play.chartPlayVariant &&
     cached.layoutMode === ctx.layoutMode &&
     cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
+    cached.playSide === ctx.play.playSide &&
     cached.stage === stage
   ) {
     return cached.geometry;
@@ -167,11 +170,13 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     ctx.layoutMode,
     stage,
     ctx.play.secondPlayer !== undefined,
+    ctx.play.playSide,
   );
   ctx.laneGeometryCache = {
     laneChannels: ctx.play.laneChannels,
     laneCount: ctx.play.laneChannels.length,
     twoPlayer: ctx.play.secondPlayer !== undefined,
+    playSide: ctx.play.playSide,
     playVariant: ctx.play.chartPlayVariant,
     layoutMode: ctx.layoutMode,
     stage,
@@ -417,6 +422,7 @@ export interface BeMusicLayoutContext extends LaneGeometryContext {
   beMusicLayout:
     | {
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
@@ -484,7 +490,7 @@ export function needsBGALoadingResize(ctx: LaneGeometryContext): boolean {
   if (!stage?.fitBGAVideoAspect || !ctx.bgaVideoSize) return false;
   const geometry = resolveLaneGeometry(ctx);
   if (geometry.mode === 'touch' && geometry.orientation === 'landscape') return false;
-  const base = stage.resolveBGARect(geometry.right, geometry.left, geometry.twoPlayer);
+  const base = resolvePlaySideBGARect(stage, geometry.left, geometry.right, geometry.twoPlayer, geometry.playSide);
   return resolveVideoBGA(ctx, base, geometry) !== base;
 }
 
@@ -500,7 +506,7 @@ export function collectBGATargets(ctx: BGATargetsContext, out: PlayfieldBGATarge
   if (geometry.mode === 'touch' && geometry.orientation === 'landscape') return;
   const rect = resolveDisplayedBGA(
     ctx,
-    stage.resolveBGARect(geometry.right, geometry.left, geometry.twoPlayer),
+    resolvePlaySideBGARect(stage, geometry.left, geometry.right, geometry.twoPlayer, geometry.playSide),
     geometry,
   );
   const cached = ctx.stageBGATarget;
@@ -526,6 +532,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
     cached.layoutMode === ctx.layoutMode &&
     cached.variant === ctx.play.chartPlayVariant &&
     cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
+    cached.playSide === ctx.play.playSide &&
     cached.stage === stage
   ) {
     return withLiftLines(ctx, cached.layout);
@@ -536,11 +543,13 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
       playVariant: ctx.play.chartPlayVariant,
       layoutMode: ctx.layoutMode,
       twoPlayer: ctx.play.secondPlayer !== undefined,
+      ...(ctx.play.playSide !== undefined ? { playSide: ctx.play.playSide } : {}),
     },
     stage,
   );
   ctx.beMusicLayout = {
     twoPlayer: ctx.play.secondPlayer !== undefined,
+    playSide: ctx.play.playSide,
     layoutMode: ctx.layoutMode,
     channels: ctx.play.laneChannels,
     variant: ctx.play.chartPlayVariant,
