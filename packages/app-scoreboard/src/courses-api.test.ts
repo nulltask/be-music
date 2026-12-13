@@ -508,3 +508,24 @@ describe('reassignScores', () => {
     expect(await mine.json()).toMatchObject({ exScore: 40, exScoreId: best.courseScoreId, playCount: 2 });
   });
 });
+
+test('observes a shifted course run across accounts and still ranks both runs', async () => {
+  const charts = [stageChart('16'), stageChart('15')];
+  const run = async (shift: number) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = courseRun(charts, [10, 10], {
+      tamper(stage, index) {
+        for (const input of stage.inputs) input.timeUs += shift * (index + 1);
+      },
+    });
+    const response = await submitCourse(cookie, courseBody(log, charts));
+    expect(response.status).toBe(201);
+    return (await response.json()) as CourseOutcome;
+  };
+  const original = await run(0);
+  const shifted = await run(1);
+  const db = openDatabase(env.DB);
+  const stored = await db.query.courseScore.findFirst({ where: eq(courseScore.id, shifted.courseScoreId) });
+  expect(stored).toMatchObject({ matchingScoreId: original.courseScoreId, unranked: null });
+  for (const result of shifted.results) expect(result).toMatchObject({ rank: 1, players: 2, exScore: 40 });
+});

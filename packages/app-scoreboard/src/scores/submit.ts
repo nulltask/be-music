@@ -1,3 +1,4 @@
+import { replayObservation } from './replay-reuse.ts';
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -206,6 +207,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     db.insert(score).values({
       id: scoreId,
       submissionId,
+      ...(await replayObservation(score, input.userId, chartFingerprint, [input.replay])),
       userId: input.userId,
       chartFingerprint,
       playFingerprint,
