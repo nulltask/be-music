@@ -535,6 +535,11 @@ export class PlaySessionState extends PlayPresentation {
    */
   bgaReadyPromise: Promise<void> | undefined;
   /**
+   * Resolves once the ghost is read and placed (`prepareGhost`, which never rejects). Started with the load, so the
+   * decide screen covers the read and the play takes the stage in its final layout, a second playfield included.
+   */
+  ghostReadyPromise: Promise<void> | undefined;
+  /**
    * Resolves once the samples have decoded and {@link bgaReadyPromise} has: what {@link start} gates the chart on. A
    * play already on the stage when it loads decodes through its intro, so this can still be pending when it starts.
    */
