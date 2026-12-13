@@ -258,11 +258,15 @@ flowchart TD
 
 ## 7. データモデル（D1）
 
-D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts) です。譜面・別名・楽曲グループ、スコアとルールセット別結果、各自己ベスト、コースと結果、ライバルとブロック、ローカルのユーザー・公開プロフィール・OIDC 対応を保持します。Accounts の認証データと公開プロフィールの所有は[サービス仕様](./services.ja.md)に従います。
+D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts) です。譜面・別名・楽曲グループ、スコアとルールセット別結果、各自己ベスト、コースと結果、ライバルとブロック、難易度表とその掲載譜面、ローカルのユーザー・公開プロフィール・OIDC 対応を保持します。Accounts の認証データと公開プロフィールの所有は[サービス仕様](./services.ja.md)に従います。
 
 - ランキングの取得には `best_scores (chart_fp, ruleset, assisted, best_ex DESC)` のインデックスを使います。
-- 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、難易度表に
+- 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、Scoreboard が取り込む難易度表に
   載った時点で**公開一覧に載ります**。
+- **難易度表**（`difficulty_table`、`difficulty_table_entry`）は、進捗ページ（10 節）のために、Scoreboard が取り込む表を保存します。対象の表は `src/tables/sources.ts` に固定で持ち、Web プレイヤーの既定のコース表と同じです。プレイヤーが表を追加することはできません。
+  - 1 時間ごとの Cron Trigger が、取得から 1 日たった表を 1 つ読み直します。表のページ、その `bmstable` メタが指すヘッダー（`name`、`symbol`、`level_order`）、`data_url` の譜面一覧の順に取得します。`User-Agent` で Scoreboard からのアクセスだと分かるようにしています。読めなかった表は、掲載譜面を残したままエラーを記録します。
+  - 掲載譜面は、ファイルの MD5 と、表にあれば SHA-256 で譜面を指します。`chart_alias` を SHA-256、MD5 の順に引いて譜面に結び付けます。誰もプレイを送信していない譜面には別名がなく、Scoreboard はその譜面を知らないので、未プレイとして数えます。
+  - 表を保存すると、その表に載っている仮登録の譜面を公開一覧に載せます。譜面へのプレイの送信時にも表を確認します。
 - **chartset** は 1 作品の譜面（同梱譜面と差分）をまとめる単位です。まとめ方は BMS Search（https://bmssearch.net）に従います。BMS Search では運営者が譜面を、ファイルの SHA-256 か MD5 で、作品へ手作業で紐付けています。`chartset.id` は BMS Search の作品 ID です。結果は `chart.chartset_id` と `chart.pack_type`（同梱か差分か）に、問い合わせた時刻は `chart.chartset_checked_at` に保存します。
   - 初めて見た譜面は、送信の直後に問い合わせます（`waitUntil`）。
   - 1 時間ごとの Cron Trigger で、最大 20 譜面を問い合わせます。未確認の譜面を先に、次に紐付けのない譜面を前回から 1 週間後、紐付け済みの譜面を 1 か月後に確認し直します。紐付けは後から追加・変更されることがあるためです。
@@ -292,6 +296,8 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET` / `PATCH`  | `/course-scores/{id}`                        |
 | `GET`            | `/course-scores/{id}/replay`                 |
 | `PUT`            | `/course-scores/{id}/card`                   |
+| `GET`            | `/tables`                                    |
+| `GET`            | `/players/{handle}/tables/{tableId}`         |
 | `GET`            | `/courses/{courseFingerprint}`               |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
@@ -320,6 +326,7 @@ Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/servi
 - `/chartsets/:id` — 1 作品の譜面一覧（同梱譜面、次に差分）
 - `/charts/:chartFp` — 譜面のランキング、プレイ数とランプの分布、譜面の詳細（モード、TOTAL、判定ランク、LN モード、ファイルハッシュ）。ログイン中は、**ライバル**のスイッチで自分のライバルだけに絞れます。
 - `/players/:handle` — プロフィールとプレイヤーの統計（プレイ数、譜面数、平均スコアレート、自己ベストのランプと DJ Rank の分布）、最新のプレイとコースのプレイ。ログイン中の閲覧者には、そのプレイヤーをライバルに追加する・外すボタンと、ブロックする・解除するボタンを出します。
+- `/players/:handle/tables/:tableId` — プレイヤーの、1 つの難易度表の進捗。レベルごとに、アシストなしの自己ベストのクリアランプを、表示ルールセットにかかわらず 3 つのルールセットを並べた帯で表示します。`?level=` を付けると、そのレベルの譜面と 3 つのランプを一覧します。プロフィールには、取得済みのすべての表へのリンクを置きます。
 - `/rivals` — ログイン中のプレイヤーのライバル、自分をライバルに追加させるかのスイッチ、ブロックしたプレイヤー。OIDC の構成では `/settings` を Accounts が持つので、Scoreboard に置いています。
 - `/courses/:courseFp` — コースのランキング（各プレイヤーのベスト EX スコア、ランプ、BP、トロフィー。アシストありのプレイ、ゲスト、ライバルは譜面のページと同じスイッチで切り替え）、譜面のページへリンクしたステージ、プレイ数とランプの分布、詳細（種類、制約）。アカウントを持つプレイヤーが誰も遊んでいないコースは検索エンジンに載せません
 - `/course-scores/:id` — コースのプレイをすべてのルールセットで（到達したステージ数、トロフィー）、表示ルールセットでステージごとに（判定、BP、各ステージが引き継いだゲージ、到達しなかったステージ）表示し、リプレイと、本人には非表示にするスイッチを付けます。トップページはプレイの下に最新のコースのプレイを並べます

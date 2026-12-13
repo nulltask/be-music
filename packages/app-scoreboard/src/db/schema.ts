@@ -533,3 +533,50 @@ export const oidcIdentity = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.issuer, table.subject] })],
 );
+
+/**
+ * A BMS difficulty table the Scoreboard follows (docs/scoreboard.md section 7): its header, refreshed from its site.
+ * `id` is the Scoreboard's own slug for it (`src/tables/sources.ts`).
+ */
+export const difficultyTable = sqliteTable('difficulty_table', {
+  id: text('id').primaryKey(),
+  /** The page players share; its `bmstable` meta names the header. */
+  sourceURL: text('source_url').notNull(),
+  name: text('name').notNull(),
+  symbol: text('symbol').notNull().default(''),
+  /** The header's `level_order`; levels it leaves out follow in the order the entries first name them. */
+  levelOrder: text('level_order', { mode: 'json' })
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'`),
+  entryCount: integer('entry_count').notNull().default(0),
+  /** When the table was last asked for, read or not. */
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+  /** When its entries were last stored. */
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
+  /** Why the last read failed; null after a read that worked. */
+  error: text('error'),
+});
+
+/** One chart of a difficulty table, named by its file hashes as the table's `data.json` names it. */
+export const difficultyTableEntry = sqliteTable(
+  'difficulty_table_entry',
+  {
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTable.id, { onDelete: 'cascade' }),
+    /** The entry's place in `data.json`. */
+    position: integer('position').notNull(),
+    md5: text('md5'),
+    sha256: text('sha256'),
+    level: text('level').notNull(),
+    title: text('title').notNull().default(''),
+    artist: text('artist').notNull().default(''),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tableId, table.position] }),
+    index('difficulty_table_entry_level_idx').on(table.tableId, table.level),
+    index('difficulty_table_entry_md5_idx').on(table.md5),
+    index('difficulty_table_entry_sha256_idx').on(table.sha256),
+  ],
+);
