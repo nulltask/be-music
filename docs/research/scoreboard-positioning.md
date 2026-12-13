@@ -17,7 +17,7 @@ Sources: for Be-Music, the implementation in `packages/app-scoreboard`, `package
 ## Summary
 
 - **Ahead**: the server recomputes every result from the replay, ranks one play under three rulesets, keeps every replay and plays it back in the browser, and needs no install.
-- **Behind**: it has few players and little history, no rivals, almost no moderation, no way in for scores from other players, and no progress view per difficulty table.
+- **Behind**: it has few players and little history, almost no moderation, no way in for scores from other players, and no progress view per difficulty table.
 - **Not behind, although it may look so**: ranking score targets and a ghost of the top run both work. The web player builds them from the ranking and replay APIs.
 
 ## Where the Scoreboard is ahead
@@ -36,7 +36,7 @@ Sources: for Be-Music, the implementation in `packages/app-scoreboard`, `package
 ## Where the Scoreboard is behind
 
 - **Players and history.** The other rankings hold many years of scores from large communities. The Scoreboard is a public beta and says its rankings may be reset.
-- **Rivals.** There is no table or route for rivals, and the player does not offer rival score targets. Rankings for desktop players offer rivals as a matter of course.
+- **Rivals.** Rivals exist (one-way, as a score target and a ghost), but a skin's rival slots stay empty and there is no feed of what rivals played. Rankings for desktop players have had rivals for years.
 - **Moderation.** A player can hide their own plays, submissions are rate-limited, and a chart is listed only after two non-guest players have played it. There is no report route, no admin view, no ban, and no detection of unusual input. A recomputed result is not proof that a person played it.
 - **Scores from elsewhere.** Only the web player submits. The terminal player does not, and nothing imports scores from other players. Score trackers accept scores from several players and from score files.
 - **Progress by difficulty table.** The player page shows lamp and rank distributions over all charts. It has no view per table or per level, which lamp viewers and score trackers offer.

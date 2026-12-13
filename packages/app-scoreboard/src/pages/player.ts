@@ -23,6 +23,7 @@ import {
 import { loadPlayerStats } from './stats.ts';
 import { resolveFormerHandle } from '../profiles.ts';
 import { movedTo } from './avatar.ts';
+import { loadRivalRelation } from '../rivals.ts';
 
 /** A player's figures and newest plays. */
 export async function playerPage(c: PageContext<'/players/:handle'>) {
@@ -37,7 +38,11 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
   }
   const ruleset = displayRuleset(c);
   const owner = c.get('viewer')?.handle === player.handle ? { ownerUserId: c.get('viewer')!.userId } : {};
-  const [stats, scores, runs] = await Promise.all([
+  const viewer = c.get('viewer');
+  const other = viewer !== null && viewer.userId !== player.userId;
+  const [relation, stats, scores, runs] = await Promise.all([
+    // How the viewer stands to this player, for the rival and block buttons on another player's page.
+    other ? loadRivalRelation(db, viewer.userId, player.userId) : undefined,
     loadPlayerStats(db, player.userId, ruleset),
     loadRecentScores(db, {
       limit: RECENT_LIMIT,
@@ -66,7 +71,34 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
               >${Avatar({ src: player.avatarUrl, size: 40 })}${player.displayName}</span
             >`,
             children: html`@${player.handle}${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
-          })}${Stats({
+          })}${
+            relation === undefined
+              ? null
+              : html`<div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    class="btn"
+                    data-size="sm"
+                    data-variant=${relation.rival ? 'outline' : 'primary'}
+                    data-account-action=${relation.rival ? 'remove-rival' : 'add-rival'}
+                    data-player-handle=${player.handle}
+                    title=${t.player.rivalHelp}
+                  >
+                    ${relation.rival ? t.player.removeRival : t.player.addRival}</button
+                  ><button
+                    type="button"
+                    class="btn"
+                    data-size="sm"
+                    data-variant="ghost"
+                    data-account-action=${relation.blocked ? 'unblock-player' : 'block-player'}
+                    data-player-handle=${player.handle}
+                    title=${t.player.blockHelp}
+                  >
+                    ${relation.blocked ? t.player.unblock : t.player.block}
+                  </button>
+                  <p class="text-destructive text-sm" data-rival-status role="status" hidden></p>
+                </div>`
+          }${Stats({
             items: [
               [t.player.stats.plays, stats.plays],
               [t.player.stats.charts, stats.charts],

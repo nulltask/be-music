@@ -25,6 +25,13 @@ export function describeAccountError(
       return m.signInRequired;
     case 'not-your-score':
       return m.notYourScore;
+    case 'rivals-not-allowed':
+      return m.rivalsNotAllowed;
+    case 'rival-limit':
+      return m.rivalLimit;
+    case 'cannot-rival-yourself':
+    case 'cannot-block-yourself':
+      return m.notYourself;
     case 'not-found':
       return m.notFound;
     default:

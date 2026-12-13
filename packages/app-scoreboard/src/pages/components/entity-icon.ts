@@ -1,5 +1,17 @@
 import { html, nothing, unsafeHTML } from '@be-music/service-web-theme/server';
-import { CircleHelp, Code, FileMusic, Folder, History, Info, ListMusic, Settings, Trophy, User } from 'lucide-static';
+import {
+  CircleHelp,
+  Code,
+  FileMusic,
+  Folder,
+  History,
+  Info,
+  ListMusic,
+  Settings,
+  Trophy,
+  User,
+  Users,
+} from 'lucide-static';
 
 /**
  * Icons that tell the Scoreboard's kinds of page apart: a chart, a chartset (the charts of one work), a course (charts
@@ -14,6 +26,7 @@ export type EntityKind =
   | 'score'
   | 'latest'
   | 'settings'
+  | 'rivals'
   | 'api'
   | 'about'
   | 'help';
@@ -25,6 +38,7 @@ const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string; label:
   player: { svg: User, color: 'text-violet-600 dark:text-violet-400', label: 'Player' },
   score: { svg: Trophy, color: 'text-emerald-600 dark:text-emerald-400', label: 'Score' },
   latest: { svg: History, color: 'text-muted-foreground', label: 'Latest' },
+  rivals: { svg: Users, color: 'text-violet-600 dark:text-violet-400', label: 'Rivals' },
   settings: { svg: Settings, color: 'text-muted-foreground', label: 'Settings' },
   api: { svg: Code, color: 'text-muted-foreground', label: 'API' },
   about: { svg: Info, color: 'text-muted-foreground', label: 'About' },

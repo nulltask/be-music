@@ -26,6 +26,7 @@ export const rankingQuery = v.object({
   assisted: flagSchema('Rank assisted plays (their own ranking) instead of unassisted ones.'),
   anonymous: flagSchema('Include anonymous players.'),
   played: flagSchema('Only players who played the chart under this ruleset at least once.'),
+  rivals: flagSchema('Only my rivals, ranked among themselves (I am left out). Needs a session.'),
   offset: v.optional(described(v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(0)), 'Entries to skip.'), '0'),
   limit: v.optional(
     described(v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(1), v.maxValue(100)), 'Entries to return.'),
@@ -124,6 +125,28 @@ export const playerSummaryResponse = v.object({
   playTimeMs: described(v.pipe(v.number(), v.integer()), 'Time spent playing, in milliseconds.'),
   courseRuns: described(v.pipe(v.number(), v.integer()), 'Course runs, hidden and unranked ones left out.'),
   lastPlayedAt: v.nullable(epochMs('The newest play')),
+});
+
+const rivalPlayer = v.object({
+  handle: v.string(),
+  displayName: v.string(),
+  anonymous: v.boolean(),
+  avatarUrl: v.string(),
+  since: epochMs('When the player was added'),
+});
+
+export const rivalsResponse = v.object({
+  rivals: described(v.array(rivalPlayer), 'The players I follow as rivals, oldest first.'),
+  limit: described(v.pipe(v.number(), v.integer()), 'How many rivals I may have.'),
+  allowRivals: described(v.boolean(), 'Whether other players may add me as a rival.'),
+});
+
+export const rivalSettingsBody = v.object({
+  allowRivals: described(v.boolean(), 'Whether other players may add me as a rival.'),
+});
+
+export const blocksResponse = v.object({
+  blocks: described(v.array(rivalPlayer), 'The players I block, oldest first.'),
 });
 
 export const profileUpdateBody = v.object({

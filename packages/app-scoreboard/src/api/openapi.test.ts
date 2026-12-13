@@ -20,6 +20,10 @@ describe('OpenAPI document', () => {
       '/courses/{courseFingerprint}/scoreboard/me',
       '/me',
       '/me/avatar',
+      '/me/blocks',
+      '/me/blocks/{handle}',
+      '/me/rivals',
+      '/me/rivals/{handle}',
       '/me/summary',
       '/scores',
       '/scores/{id}',
@@ -29,12 +33,12 @@ describe('OpenAPI document', () => {
     const ranking = spec.paths?.['/charts/{chartFingerprint}/scoreboard']?.get;
     // The query parameters come from the validator the route runs.
     expect(ranking?.parameters?.map((parameter) => ('name' in parameter ? parameter.name : undefined))).toEqual(
-      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'offset', 'limit']),
+      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'rivals', 'offset', 'limit']),
     );
     // A course ranking takes the same filters as a chart's.
     const courseRanking = spec.paths?.['/courses/{courseFingerprint}/scoreboard']?.get;
     expect(courseRanking?.parameters?.map((parameter) => ('name' in parameter ? parameter.name : undefined))).toEqual(
-      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'offset', 'limit']),
+      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'rivals', 'offset', 'limit']),
     );
     // Committed next to the package so API changes show up in review; refresh it with `vp test run -u`.
     await expect(`${JSON.stringify(spec, null, 2)}\n`).toMatchFileSnapshot('../../openapi.json');
