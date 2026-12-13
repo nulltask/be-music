@@ -28,6 +28,7 @@ import {
   DEFAULT_HISPEED,
   HiSpeedTransition,
   type LaneCover,
+  type PlaySide,
   type LaneCoverState,
   type LibraryChart,
   type ReplayViewCursor,
@@ -156,6 +157,8 @@ export class PlaySessionState extends PlayPresentation {
   chartPlayVariant: ChartPlayVariant = '7';
   /** The play variant of the chart a battle mode converted, as LR2's key-mode ops read it. */
   battleSourceVariant: ChartPlayVariant | undefined = undefined;
+  /** The side the player plays a single-play chart on (`PlaySessionOptions.playSide`), as the play started. */
+  playSide: PlaySide | undefined = undefined;
   laneX: Map<string, PlayfieldLaneRect> = new Map();
   /**
    * `playClock()` value captured at `start()`. Theme animations (LR2 timer 0/40/41 — scene-start / READY / play-start)

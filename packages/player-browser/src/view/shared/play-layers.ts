@@ -6,6 +6,7 @@
 import { Container, Graphics, Text, TextStyle, type Texture } from 'pixi.js';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { TimedLandmineNote } from '@be-music/player-engine/display';
+import type { PlaySide } from '@be-music/player-scene-model';
 import { resolveGameplayLaneGeometry, type GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
 import { CORE_TEXT_FONT } from './fonts.ts';
@@ -47,6 +48,7 @@ export class PlayLayers {
   beMusicLayout:
     | {
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
@@ -164,6 +166,7 @@ export class PlayLayers {
         laneChannels: readonly string[];
         laneCount: number;
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         playVariant: unknown;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;

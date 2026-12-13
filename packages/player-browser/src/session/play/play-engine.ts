@@ -118,6 +118,7 @@ export interface PlayEngineContext
       | 'autoScratch2P'
       | 'anyKey'
       | 'laneKeys'
+      | 'playSide'
       | 'chartMD5'
       | 'chartSHA256'
       | 'course'
