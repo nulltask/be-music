@@ -21,6 +21,7 @@ import {
   type SelectScene,
   type SkinAdjust,
 } from '@be-music/player-browser/host';
+import { logger } from '@be-music/player-browser';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import { abortedRecordPlayFromResult, courseStageRecordPlayFromResult } from '@be-music/player-engine/records';
 import {
@@ -79,6 +80,8 @@ import type { NonstopPlay, NonstopRoute } from './nonstop.ts';
 import { disposeKeepingAudioTail, type ResultRoute } from './result.ts';
 import { practiceBestEXScore } from '../../ui/practice-bars-model.ts';
 import type { SelectRoute } from './select.ts';
+
+const ghostLog = logger('gameplay');
 
 /** The chart and play mode of a play start: what R on its result plays again. */
 export interface LastPlay {
@@ -311,11 +314,22 @@ export class PlayRoute {
   ): Pick<PlaySceneSettings, 'ghost' | 'ghostMode'> {
     const { ghost, ghostMode } = this.guiState;
     if (ghost === 'OFF' || this.ghostSources === undefined) return {};
-    if (family !== 'built-in' && ghostModeDrawsOnPlayfield(ghostMode)) return {};
-    if (play.replay !== undefined || play.courseStage !== undefined || play.nonstop !== undefined) return {};
+    const leftOut = (reason: string): Pick<PlaySceneSettings, 'ghost' | 'ghostMode'> => {
+      ghostLog.info(`ghost ${ghost} left out: ${reason}`);
+      return {};
+    };
+    if (family !== 'built-in' && ghostModeDrawsOnPlayfield(ghostMode))
+      return leftOut(`ghost mode ${ghostMode} needs the built-in skin, not ${family}`);
+    if (play.replay !== undefined) return leftOut('a replay plays');
+    if (play.courseStage !== undefined || play.nonstop !== undefined) return leftOut('a course stage or NONSTOP run');
     const target = libraryChartReplaySlotTarget(chartEntry);
-    const source = target !== undefined ? createGhostSource(ghost, target, this.ghostSources) : undefined;
-    return source !== undefined ? { ghost: source, ghostMode: toGhostPresentationMode(ghostMode) } : {};
+    if (target === undefined) return leftOut('the chart has no fingerprint');
+    const source = createGhostSource(ghost, target, this.ghostSources);
+    if (source === undefined)
+      return leftOut(
+        target.id.startsWith('sha256:') ? `the Scoreboard does not know chart ${target.id}` : 'nothing to read it from',
+      );
+    return { ghost: source, ghostMode: toGhostPresentationMode(ghostMode) };
   }
 
   /**

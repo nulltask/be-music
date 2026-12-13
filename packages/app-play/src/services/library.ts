@@ -2,7 +2,7 @@
 // the course folders matched against them: course files, difficulty tables (by URL or a dropped `header.json`) and
 // the player's own courses. A drop's theme files go to the theme loaders, its replays to the replay.
 
-import { computeChartFingerprint } from '@be-music/chart-model';
+import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import { logger } from '@be-music/player-browser';
 import {
   BrowserChartCollectionStore,
@@ -164,17 +164,6 @@ export interface LibraryLoadOrigin {
   readonly readAuxiliaryAfter?: Promise<void>;
   /** The load's charts are in the library: after the first load, and after each time they are read again. */
   readonly onLoaded?: () => void;
-}
-
-function chartFingerprintOrUndefined(chart: {
-  chart: Parameters<typeof computeChartFingerprint>[0];
-  chartPath: string;
-}): string | undefined {
-  try {
-    return computeChartFingerprint(chart.chart, { chartPath: chart.chartPath });
-  } catch {
-    return undefined;
-  }
 }
 
 function isReplayFile(file: BrowserDroppedFile): boolean {
@@ -1007,7 +996,7 @@ export class LibraryService {
       const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
       const loaded = this.collection.charts
         .filter((chart) => sourceIds.has(chart.sourceId))
-        .map((chart) => ({ chartPath: chart.chartPath, fingerprint: chartFingerprintOrUndefined(chart) }));
+        .map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
       for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
         dropLog.warn(
           `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,

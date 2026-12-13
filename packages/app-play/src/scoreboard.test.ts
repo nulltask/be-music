@@ -250,6 +250,27 @@ describe('fetchScoreboardTopReplay', () => {
     const down = routes({});
     await expect(fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: down.fetchImpl })).resolves.toBeUndefined();
   });
+
+  test('says why there is no ghost', async () => {
+    const reasons = async (table: Record<string, () => Response>, rivals = false) => {
+      const messages: string[] = [];
+      const { fetchImpl } = routes(table);
+      await fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl, rivals, log: (m) => messages.push(m) });
+      return messages;
+    };
+    expect(await reasons({ '/api/v0/charts/': () => new Response('', { status: 401 }) }, true)).toEqual([
+      'no rival ghost for bmfp0:chart (lr2): the rivals’ ranking needs a session (HTTP 401)',
+    ]);
+    expect(await reasons({ '/api/v0/charts/': () => Response.json({ entries: [] }) }, true)).toEqual([
+      'no rival ghost for bmfp0:chart (lr2): the rivals’ ranking has no unassisted run',
+    ]);
+    expect(await reasons({ '/api/v0/charts/': () => Response.json({ entries: [{ exScoreId: 's' }] }) })).toEqual([
+      'no Scoreboard ghost for bmfp0:chart (lr2): the replay of score s is private, hidden or gone (HTTP 404)',
+    ]);
+    expect(await reasons({ '/api/v0/charts/': () => new Response('', { status: 500 }) })).toEqual([
+      'no Scoreboard ghost for bmfp0:chart (lr2): the ranking could not be read (HTTP 500)',
+    ]);
+  });
 });
 
 describe('describeScoreboardResult', () => {

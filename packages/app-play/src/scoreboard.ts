@@ -3,7 +3,6 @@ import { scoreboardLink } from './service-links.ts';
 import type { RankingPage } from './services/ranking-target.ts';
 import { playerText } from './player-copy.ts';
 import {
-  computeChartFingerprint,
   computeFingerprintOfDocument,
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
@@ -14,6 +13,7 @@ import {
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { ensureSession, renewSession } from './session-renewal.ts';
+import { libraryChartFingerprint } from './services/library-chart-fingerprint.ts';
 import {
   checkCourseReplayEligibility,
   checkReplayEligibility,
@@ -157,25 +157,43 @@ export async function submitToScoreboard(
  * Fetches the replay of the top run on a chart's Scoreboard ranking under `ruleset` (unassisted plays): the ranking's
  * first entry (`GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1`), then the replay of the score that set it
  * (`GET /api/v0/scores/:id/replay`, gzip-compressed on the wire). `undefined` when the chart has no ranked run or its
- * replay cannot be read; a replay ghost then plays without one. No session is needed for a public replay. With
- * `rivals`, the top run among the signed-in player's rivals instead, which needs a session.
+ * replay cannot be read; a replay ghost then plays without one, and `log` hears why. No session is needed for a public
+ * replay. With `rivals`, the top run among the signed-in player's rivals instead, which needs a session.
  */
 export async function fetchScoreboardTopReplay(
   chartFingerprint: string,
   ruleset: RulesetId,
-  options: Pick<ScoreboardClientOptions, 'fetch'> & { rivals?: boolean } = {},
+  options: Pick<ScoreboardClientOptions, 'fetch'> & { rivals?: boolean; log?: (message: string) => void } = {},
 ): Promise<BeMusicReplay | undefined> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
+  const board = options.rivals === true ? 'rivals’ ranking' : 'ranking';
+  const none = (reason: string): undefined => {
+    options.log?.(
+      `no ${options.rivals === true ? 'rival' : 'Scoreboard'} ghost for ${chartFingerprint} (${ruleset}): ${reason}`,
+    );
+    return undefined;
+  };
   const query = new URLSearchParams({ ruleset, limit: '1', ...(options.rivals === true ? { rivals: '1' } : {}) });
   const ranking = await doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
     credentials: 'same-origin',
   });
-  if (!ranking.ok) return undefined;
+  if (!ranking.ok)
+    return none(
+      ranking.status === 401
+        ? `the ${board} needs a session (HTTP 401)`
+        : `the ${board} could not be read (HTTP ${ranking.status})`,
+    );
   const body = (await ranking.json().catch(() => undefined)) as { entries?: { exScoreId?: unknown }[] } | undefined;
-  const scoreId = body?.entries?.[0]?.exScoreId;
-  if (typeof scoreId !== 'string' || scoreId.length === 0) return undefined;
+  if (body === undefined) return none(`the ${board} is not JSON`);
+  const scoreId = body.entries?.[0]?.exScoreId;
+  if (typeof scoreId !== 'string' || scoreId.length === 0) return none(`the ${board} has no unassisted run`);
   const replay = await doFetch(`/api/v0/scores/${encodeURIComponent(scoreId)}/replay`, { credentials: 'same-origin' });
-  if (!replay.ok) return undefined;
+  if (!replay.ok)
+    return none(
+      replay.status === 404
+        ? `the replay of score ${scoreId} is private, hidden or gone (HTTP 404)`
+        : `the replay of score ${scoreId} could not be read (HTTP ${replay.status})`,
+    );
   // The browser undoes the `content-encoding: gzip` the replay is served with.
   return parseReplay(await replay.text());
 }
@@ -320,11 +338,7 @@ export function courseStageChartFingerprint(stage: {
   chart: BeMusicJSON;
   chartPath: string | undefined;
 }): string | undefined {
-  try {
-    return computeChartFingerprint(stage.chart, { chartPath: stage.chartPath });
-  } catch {
-    return undefined;
-  }
+  return libraryChartFingerprint(stage);
 }
 
 /** The API's answer for one ruleset of a course run (`CourseRulesetOutcome` in `@be-music/app-scoreboard`). */
@@ -462,8 +476,15 @@ async function readError(response: Response): Promise<string | undefined> {
   }
 }
 
-/** The Scoreboard page of `chart`'s ranking (`/charts/:chartFingerprint`), LR2's IR page for it. */
-export function chartRankingURL(chart: Pick<LibraryChart, 'chart' | 'chartPath'>, hostname: string): string {
-  const fingerprint = computeChartFingerprint(chart.chart, { chartPath: chart.chartPath });
+/**
+ * The Scoreboard page of `chart`'s ranking (`/charts/:chartFingerprint`), LR2's IR page for it; `undefined` for a chart
+ * that cannot be fingerprinted.
+ */
+export function chartRankingURL(
+  chart: Pick<LibraryChart, 'chart' | 'chartPath'>,
+  hostname: string,
+): string | undefined {
+  const fingerprint = libraryChartFingerprint(chart);
+  if (fingerprint === undefined) return undefined;
   return scoreboardLink(`/charts/${encodeURIComponent(fingerprint)}`, hostname);
 }

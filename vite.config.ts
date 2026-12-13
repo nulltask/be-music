@@ -221,11 +221,23 @@ const webAudioProperties = ['globalThis', 'window', 'self'].flatMap((object) =>
  * the others share. A service knows neither the UI nor the wiring: it imports no Tweakpane, `ui/` or `app/` module, not
  * even a type, and reaches the app through the deps it is given.
  */
+/**
+ * The web player fingerprints a library chart only through `services/library-chart-fingerprint.ts`: a chart listed
+ * before it is read (a Registry chart's placeholder) would otherwise be fingerprinted from its empty content.
+ */
+const libraryChartFingerprintSources = ['packages/app-play/src/services/library-chart-fingerprint.ts'];
+const libraryChartFingerprintImport = {
+  name: '@be-music/chart-model',
+  importNames: ['computeChartFingerprint'],
+  message:
+    'Fingerprint a library chart with libraryChartFingerprint (services/library-chart-fingerprint.ts), which knows a placeholder from a read chart.',
+};
+const webPlayerImports = { paths: [...engineTypeImports.paths, libraryChartFingerprintImport] };
 const webPlayerServiceSources = ['packages/app-play/src/services/**/*.ts'];
 const webPlayerServiceMessage =
   'A player service imports no Tweakpane, ui/ or app/ module; it takes what it needs as deps.';
 const webPlayerServiceImports = {
-  paths: [...engineTypeImports.paths, { name: 'tweakpane', message: webPlayerServiceMessage }],
+  paths: [...webPlayerImports.paths, { name: 'tweakpane', message: webPlayerServiceMessage }],
   patterns: [
     {
       group: ['tweakpane', 'tweakpane/*', '@tweakpane/core', '@tweakpane/core/*', ...webLayerGroup('ui', 'app')],
@@ -605,7 +617,7 @@ export default defineConfig({
       {
         files: webPlayerSources,
         rules: {
-          'no-restricted-imports': ['error', engineTypeImports],
+          'no-restricted-imports': ['error', webPlayerImports],
           'no-restricted-globals': ['error', ...webAudioGlobals],
           'no-restricted-properties': ['error', ...webAudioProperties],
         },
@@ -614,6 +626,18 @@ export default defineConfig({
         files: webPlayerServiceSources,
         rules: {
           'no-restricted-imports': ['error', webPlayerServiceImports],
+        },
+      },
+      {
+        files: libraryChartFingerprintSources,
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {
+              ...webPlayerServiceImports,
+              paths: webPlayerServiceImports.paths.filter((path) => path !== libraryChartFingerprintImport),
+            },
+          ],
         },
       },
       {
