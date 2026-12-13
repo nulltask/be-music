@@ -84,6 +84,11 @@ export const gameplayStyles: CSSResult = css`
     font-size: 0.8em;
     white-space: nowrap;
   }
+  /* A ghost names the 2P block (a rival's name): cut short rather than widen the HUD. */
+  .hud-second .eyebrow {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .hud h2 {
     font-size: 1.1em;
     margin: 4px 0;

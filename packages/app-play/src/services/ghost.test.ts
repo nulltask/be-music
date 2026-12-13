@@ -167,6 +167,8 @@ describe('createGhostSource', () => {
     expect([rival?.kind, rival?.label]).toEqual(['scoreboard', 'RIVAL']);
     await rival?.load();
     expect(fetched).toEqual([TARGET.id, `rival ${TARGET.id}`]);
+    // Without a run, the rival ghost keeps its generic name.
+    expect(rival?.label).toBe('RIVAL');
     expect(createGhostSource('RIVAL_TOP', TARGET, {})).toBeUndefined();
     expect(
       createGhostSource(
@@ -183,6 +185,21 @@ describe('createGhostSource', () => {
         { fetchScoreboardTopReplay: () => Promise.resolve(undefined) },
       ),
     ).toBeUndefined();
+  });
+
+  test('names a rival ghost after the rival who set the run, once it is read', async () => {
+    const replay = {} as never;
+    const rival = createGhostSource('RIVAL_TOP', TARGET, {
+      fetchRivalTopReplay: () => Promise.resolve({ replay, playerName: 'Rival One' }),
+    });
+    expect(rival?.label).toBe('RIVAL');
+    await expect(rival?.load()).resolves.toBe(replay);
+    expect(rival?.label).toBe('Rival One');
+    const top = createGhostSource('SCOREBOARD_TOP', TARGET, {
+      fetchScoreboardTopReplay: () => Promise.resolve({ replay, playerName: 'Someone' }),
+    });
+    await expect(top?.load()).resolves.toBe(replay);
+    expect(top?.label).toBe('TOP');
   });
 
   test('reads one replay slot', async () => {

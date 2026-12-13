@@ -278,6 +278,8 @@ export const ja: Messages = {
     rankAmongOnCourse: (players) => `このコースの ${players} 人中の順位`,
     stagesReached: (reached, total) => `${reached} / ${total} ステージ`,
     onlyYouRun: 'このプレイは、ランキングとリストではあなたにだけ表示されています。',
+    addRival: (name) => `${name} をライバルに追加`,
+    removeRival: (name) => `${name} をライバルから外す`,
   },
   visibility: {
     sentences: (parts) => parts.join(''),
@@ -432,8 +434,11 @@ export const ja: Messages = {
     lead: 'Be-Music Play のスコアターゲットかゴーストで RIVAL を選ぶと、ライバルのベストと競えます。',
     yourRivals: '自分のライバル',
     yourRivalsLead: (count, limit) =>
-      `${count} / ${limit} 人。相手のプレイヤーページから追加します。ライバルは一方向で、誰にも通知されません。`,
+      `${count} / ${limit} 人。相手のプレイヤーページか、ランキングの行から追加します。ライバルは一方向で、誰にも通知されません。この並び順で RIVAL 1、RIVAL 2 などが決まり、新しく追加したライバルは最後に入ります。`,
     noRivals: 'まだライバルがいません。',
+    numberHelp: (n) => `Be-Music Play の RIVAL ${n}`,
+    moveUp: (name) => `${name} を上へ`,
+    moveDown: (name) => `${name} を下へ`,
     remove: '外す',
     allow: '自分を追加できる人',
     allowOnLead: 'ほかのプレイヤーは、あなたをライバルに追加できます。',

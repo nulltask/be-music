@@ -131,6 +131,8 @@ flowchart LR
     without a ghost.
   - RIVAL TOP is the replay of the best run on the chart among the signed-in player's Scoreboard rivals, read the same
     way with `rivals=1`. A signed-out player, or one whose rivals have not played the chart, plays without a ghost.
+    The ghost goes by the rival's display name (else their handle): the pacemaker's name in the score graph, and the
+    2P plate beside a second playfield.
   - REPLAY FILE is the picked file, when it was recorded on the chart.
 
   The play reads the source while it loads; the chart waits for it as it waits for the BGA.

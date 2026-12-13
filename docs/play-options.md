@@ -227,7 +227,7 @@ Sources: beatoraja [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/
 
 ## Score target
 
-**Target (beatoraja)** in the Options dialog's Replay / ghost folder picks the score the pacemaker aims at, from beatoraja 0.8.9's `TargetProperty`: **RANK A-** to **RANK MAX-**, **MAX**, **NEXT RANK**, the ranking targets (**IR NEXT**, **IR RANK**, **IR RANK TOP**), the rival targets (**RIVAL TOP**, **RIVAL RANK**, **RIVAL NEXT**) or **SCORE RATE**. The default is **RANK AAA**, the line the score graph paced against before the setting existed. It applies live, under every ruleset.
+**Target (beatoraja)** in the Options dialog's Replay / ghost folder picks the score the pacemaker aims at, from beatoraja 0.8.9's `TargetProperty`: **RANK A-** to **RANK MAX-**, **MAX**, **NEXT RANK**, the ranking targets (**IR NEXT**, **IR RANK**, **IR RANK TOP**), the rival targets (**RIVAL TOP**, **RIVAL RANK**, **RIVAL NEXT**, **RIVAL n**) or **SCORE RATE**. The default is **RANK AAA**, the line the score graph paced against before the setting existed. It applies live, under every ruleset.
 
 | Target                  | EX score                                                                                            |
 | ----------------------- | --------------------------------------------------------------------------------------------------- |
@@ -265,7 +265,7 @@ The rival targets read the scores of the player's Scoreboard rivals on the chart
 
 The rivals are read as the play starts, like the ranking. The play shows no target when the player is signed out, or when neither a rival nor the player has a score on the chart. A rival who plays as a guest counts. The target's name is beatoraja's target name; beatoraja shows the rival's name instead.
 
-Not offered: beatoraja's `RIVAL_<n>` targets, the n-th rival of its own list. The Scoreboard's rivals have no order a player sets.
+**RIVAL 1** to **RIVAL 3** are beatoraja's `RIVAL_<n>`: the best of the n-th rival in the player's own list, whatever the other rivals scored. Like SCORE RATE, beatoraja accepts it but leaves it out of its default list ([`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java)) [V]. The list is the order the player sets on the Scoreboard's Rivals page, where a new rival goes last ([Scoreboard, section 9](./scoreboard.md#9-rivals-targets-and-ghosts)); beatoraja's own order comes from its rival accessor, which this was not checked against. When the player has fewer rivals, or that rival has no score on the chart, beatoraja shows NO RIVAL or NO DATA and keeps a stale score ([`RivalTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java)) [V]; Be-Music shows no target, as for any target it cannot compute. The target is named **RIVAL n**, where beatoraja names the rival.
 
 Source: beatoraja [`TargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L87-L158) and [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L72-L76). Tracked in [#1132](https://github.com/nulltask/be-music/issues/1132).
 
