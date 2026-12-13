@@ -9,6 +9,11 @@ export const CATALOG_SNAPSHOT_GRACE_MS = 60 * 60 * 1000;
 /** An unused preparation is kept this long, like other unpublished staging (section 9.3). */
 export const PREPARATION_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
+// No run here deletes `blobs/`. One that does must keep every blob a completed `source = 'blob'` upload session of a
+// live draft names: the draft claimed it instead of sending the file (docs/registry-spec.md section 5.1, ADR 0051). It
+// must also keep every blob the index of a live Release's ZIP names (`archives/`, ADR 0052): the ZIP is made of them.
+// Follow each live slice's bundle metadata as well, even if no current profile lists that bundle (ADR 0053).
+
 export interface CollectResult {
   manifests: number;
   catalogs: number;
@@ -89,7 +94,8 @@ async function unusedPreparations(ctx: CatalogContext, bucket: R2Bucket, now: nu
       keep = (row?.serving ?? 0) > 0 || row?.current === 1;
       verdicts.set(prefix, keep);
     }
-    if (!keep) unused.push(key);
+    // An earlier attempt may have stopped before cleanup, even when the same job later succeeded.
+    if (!keep || /^members\/\d+\/[0-9a-f]{64}$/.test(key.slice(prefix.length))) unused.push(key);
   }
   return unused;
 }

@@ -23,6 +23,7 @@ import {
   normalizeBeatorajaImages,
   normalizeBeatorajaImagesets,
   normalizeBeatorajaPmCharas,
+  resolvePomyuCharaChartSources,
   normalizeBeatorajaNote,
   normalizeBeatorajaJudges,
   normalizeBeatorajaSliders,
@@ -413,7 +414,9 @@ export class BeatorajaPlaySkinView {
     // prior kind on collision. Skins without `pmchara[]` get an empty map and the rest of the
     // pipeline runs unchanged.
     const pmcharaById = new Map<BeatorajaImageId, BeatorajaPmCharaElement>();
-    for (const pmchara of normalizeBeatorajaPmCharas((options.skin as { pmchara?: unknown }).pmchara)) {
+    const pmcharas = normalizeBeatorajaPmCharas((options.skin as { pmchara?: unknown }).pmchara);
+    const chartCharaSources = resolvePomyuCharaChartSources(pmcharas);
+    for (const pmchara of pmcharas) {
       if (
         !claimedBy(pmchara.id) &&
         !bpmGraphById.has(pmchara.id) &&
@@ -690,7 +693,14 @@ export class BeatorajaPlaySkinView {
         }
         const pmcharaElement = pmcharaById.get(group.id);
         if (pmcharaElement !== undefined) {
-          this.entries.push(this.images.buildPmCharaEntry(group, pmcharaElement, options.textures));
+          this.entries.push(
+            this.images.buildPmCharaEntry(
+              group,
+              pmcharaElement,
+              options.textures,
+              chartCharaSources.has(pmcharaElement.src),
+            ),
+          );
           continue;
         }
         // Gauge id matching uses string-coerced equality. Upstream's `JSONSkin.Gauge.id` is
@@ -933,7 +943,7 @@ export class BeatorajaPlaySkinView {
           this.gauges.updateGaugeEntry(entry, props, renderContext);
           break;
         case 'pmchara':
-          this.images.updatePmCharaEntry(entry, props);
+          this.images.updatePmCharaEntry(entry, props, renderContext);
           break;
       }
     }
@@ -998,6 +1008,7 @@ export class BeatorajaPlaySkinView {
           }
           break;
         case 'pmchara':
+          this.images.disposePmCharaEntry(entry);
           entry.sprite.destroy({ children: false, texture: false, textureSource: false });
           break;
       }

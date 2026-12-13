@@ -2037,4 +2037,27 @@ describe('#WAV and #EXWAV share a slot, the later line winning as in nanasigroov
     expect(laterWAV.bms.exWAVOverridden).toEqual(['01']);
     expect(source('#WAV01 plain.wav', '#EXWAV01 v -600 ex.wav', '#ENDIF').bms.exWAVOverridden).toBeUndefined();
   });
+
+  test('BMS: reads #CHARFILE as the character of the chart, in any case', () => {
+    expect(parseChart('#CHARFILE chara/dancer.chp\n').bms.charFile).toBe('chara/dancer.chp');
+    const lower = parseChart('#CharFile dancer.chp\n');
+    expect(lower.bms.charFile).toBe('dancer.chp');
+    expect(lower.metadata.extras.CHARFILE).toBeUndefined();
+    expect(parseChart('#TITLE none\n').bms.charFile).toBeUndefined();
+  });
+
+  test('JSON: keeps charFile and moves a legacy CHARFILE extra into it', () => {
+    const json = parseChart('#CHARFILE dancer.chp\n');
+    expect(parseChart(JSON.stringify(json), 'json').bms.charFile).toBe('dancer.chp');
+    const legacy = parseChart(
+      JSON.stringify({
+        format: BMS_JSON_FORMAT,
+        sourceFormat: 'json',
+        metadata: { bpm: 120, extras: { CHARFILE: 'old.chp' } },
+      }),
+      'json',
+    );
+    expect(legacy.bms.charFile).toBe('old.chp');
+    expect(legacy.metadata.extras.CHARFILE).toBeUndefined();
+  });
 });

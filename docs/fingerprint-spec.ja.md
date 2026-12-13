@@ -287,6 +287,7 @@ bmfp0:<正規 JSON のバイト列の SHA-256 を小文字 16 進で表したも
   - `computePlayFingerprint` は、`resolveBMSControlFlowWithDraws`（または `@be-music/player-engine` の `resolvePlayChart`）が返すような制御構文のない譜面を受け取ります。`computeChartFingerprint` はパーサーの未解決の出力を受け取ります。その `events` には制御構文の外の内容だけが、`bms.controlFlow` には残りが入っています。解決済みの譜面は制御構文を持たないので、そのプレイドキュメントになります。
   - 項目は Resolved レイヤーのリゾルバ（`resolved-notes.ts`、`note-rules.ts`、`timing.ts`、`timelines.ts`、`resolved-chart.ts`）、つまり `resolveChart` が使うものと同じリゾルバで読みます。`fingerprint-items.ts` が加えるのは、正確な座標、スナップ、譜面ドキュメントでの FREE ZONE の先送り、譜面モデルが必要とするバケットごとの再計算だけです。
   - 結果は、`evaluateControlFlow`（`control-flow.ts`）のフレーム操作を 1 組の draws ではなくすべての値クラスについてまとめて動かして列挙し（`fingerprint-control-flow.ts`）、差分、因子、決定木にします（`fingerprint-delta.ts`、`fingerprint-chart-model.ts`）。差分テストは、入れ子や不正な制御構文を含む数千のランダムな譜面について、譜面モデルから組み立てたすべての結果が、同じ draws で `resolveBMSControlFlowWithDraws` が解決した譜面のプレイドキュメントと一致すること、そしてすべての譜面ドキュメントの結果の分布がパーサーのものと一致することを確かめます。
+  - `matchChartDocumentOutcome(chartDocument, playDocument)`（`fingerprint-compose.ts`）は、譜面ファイルを持たない検証側が、play document が chart document の分岐結果のひとつかどうかを確かめるための関数です。文書の分岐の組み合わせを合成し（上限は `CHART_DOCUMENT_OUTCOME_LIMIT` の 256。超えるときは、各因子を、足すノーツと地雷が play document にある分岐に絞ります）、正規化した JSON として play document と比べます。返す値は `outcome`、`not-an-outcome`（すべての組み合わせを合成したときだけ）、`undecidable`（opaque な因子がある、または組み合わせが多すぎる）です。Scoreboard は検証レイヤー L4 に使います（[scoreboard.ja.md](./scoreboard.ja.md) 5.3 節）。
 - パーサーは BMS の値を数値として保持するので、保持された double の最短往復表現のテキストを小数表記の代わりにします（3.1 節）。パーサーが生の文字列で保持するもの（`#EXRANKxx`、`#STP`）は数字の並びから読みます。
 
 ## 7. リプレイ

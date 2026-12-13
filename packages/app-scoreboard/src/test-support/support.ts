@@ -7,8 +7,9 @@ import {
   computePlayFingerprint,
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
+  resolveChart,
 } from '@be-music/chart-model';
-import { parseBMS } from '@be-music/chart-parser/core';
+import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import type { BeMusicReplay, ReplayInputEvent, ReplayNote } from '@be-music/player-engine/replay';
 import type { Env } from '../env.ts';
 
@@ -65,6 +66,26 @@ export interface TestChart {
   playDocument: unknown;
 }
 
+/**
+ * One outcome of a chart with `#RANDOM`: `lines` hold the control flow, and `value` is what its single `#RANDOM range`
+ * drew. The chart fingerprint and document are the whole chart's, the play ones this outcome's, and `json` is the
+ * chart as played.
+ */
+export function makeRandomChart(lines: readonly string[], range: number, value: number): TestChart {
+  const text = ['#PLAYER 1', '#BPM 120', ...lines].join('\n');
+  const source = parseBMS(text);
+  const json = resolveBMSControlFlowWithDraws(source, [{ command: 'RANDOM', range, value }]);
+  const options = { chartPath: undefined };
+  return {
+    text,
+    json,
+    chartFingerprint: computeChartFingerprint(source, options),
+    playFingerprint: computePlayFingerprint(json, options),
+    chartDocument: createChartFingerprintDocument(source, options),
+    playDocument: createPlayFingerprintDocument(json, options),
+  };
+}
+
 /** A chart without control flow (both fingerprints equal) built from `#xxxyy:` object lines. */
 export function makeChart(lines: readonly string[]): TestChart {
   const text = ['#PLAYER 1', '#BPM 120', ...lines].join('\n');
@@ -81,8 +102,8 @@ export function makeChart(lines: readonly string[]): TestChart {
 }
 
 /**
- * A replay of `noteCount` notes on lane 11, one every half second; `hits` of them, from note `skip` on, are pressed
- * dead on (PGREAT), the rest are never pressed.
+ * A replay of `chart`: its notes as the chart places them (`noteCount` of them, which the server checks against the
+ * play document); `hits` of them, from note `skip` on, are pressed dead on (PGREAT), the rest are never pressed.
  */
 export function makeReplay(
   chart: TestChart,
@@ -95,14 +116,25 @@ export function makeReplay(
   },
 ): BeMusicReplay {
   const skip = options.skip ?? 0;
-  const notes: ReplayNote[] = [];
   const inputs: ReplayInputEvent[] = [];
-  for (let index = 0; index < options.noteCount; index += 1) {
-    const timeUs = 1_000_000 + index * 500_000;
-    notes.push({ id: index, channel: '11', type: 'normal', timeUs });
+  const resolved = resolveChart(chart.json);
+  const notes: ReplayNote[] = resolved.notes.map((note, index) => ({
+    id: index,
+    channel: note.channel,
+    timeUs: Math.round(note.seconds * 1e6),
+    ...(note.kind !== 'ln' || note.endSeconds === undefined
+      ? { type: 'normal' }
+      : note.freeZone === true
+        ? { type: 'freezone', endTimeUs: Math.round(note.endSeconds * 1e6) }
+        : { type: 'long', endTimeUs: Math.round(note.endSeconds * 1e6), lnMode: note.lnMode ?? resolved.lnMode }),
+  }));
+  if (notes.length !== options.noteCount) {
+    throw new Error(`makeReplay: the chart has ${notes.length} notes, not ${options.noteCount}`);
+  }
+  for (const [index, { channel, timeUs }] of notes.entries()) {
     if (index >= skip && index < skip + options.hits) {
-      inputs.push({ seq: inputs.length, timeUs, action: 'down', channels: ['11'], source: 0 });
-      inputs.push({ seq: inputs.length, timeUs: timeUs + 50_000, action: 'up', channels: ['11'], source: 0 });
+      inputs.push({ seq: inputs.length, timeUs, action: 'down', channels: [channel], source: 0 });
+      inputs.push({ seq: inputs.length, timeUs: timeUs + 50_000, action: 'up', channels: [channel], source: 0 });
     }
   }
   return {
@@ -113,8 +145,8 @@ export function makeReplay(
     chart: {
       title: 'Test Song',
       sourceFormat: 'bms',
-      laneMode: '7keys',
-      lnMode: 1,
+      laneMode: resolved.layouts[0]!.label,
+      lnMode: resolved.lnMode,
       judgeRank: { percent: 75 },
       noteCount: options.noteCount,
       notes,

@@ -1,0 +1,5 @@
+---
+'@be-music/app-scoreboard': minor
+---
+
+The Scoreboard refuses a replay whose notes, judge rank or TOTAL are not the ones its play document describes (`422 replay-chart-mismatch`), and a play of a chart with `#RANDOM` whose play document is none of the chart document's outcomes (`422 play-not-a-chart-outcome`). The server judged the inputs against the chart data the replay itself carried, so an edited replay could move notes onto its inputs, drop notes or widen the judgment windows under a genuine fingerprint, and any notes could be played under the fingerprint of a chart with `#RANDOM`. A play that passes is stored at the new verification level L5, which the score page and the help explain; a new `#RANDOM` outcome now reaches L4 and L5 instead of staying at L3. The counts a replay reports for its long-note and mine modifiers, which decide whether it ranks as assisted, must be the changes its notes show. Plays with an option that builds another chart (EXTRA NOTE, BATTLE and the like), NONSTOP course runs and charts with a negative BPM or STOP cannot be compared and stay at L4.

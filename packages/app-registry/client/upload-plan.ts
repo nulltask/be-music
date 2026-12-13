@@ -1,3 +1,5 @@
+import { CLAIM_MIN_BYTES } from '../src/drafts/claim-proof.ts';
+
 /** A file the author picked, by its path inside the BMS. */
 export interface PickedFile {
   path: string;
@@ -117,18 +119,19 @@ export const BUNDLE_FILES = 64;
 /**
  * How to send the files that need sending, by their index in `steps`: small files to upload anew in bundles of at most
  * `BUNDLE_BYTES` and `BUNDLE_FILES` (one request each), everything else on its own. A file that is already there is in
- * neither; a partly sent file resumes on its own.
+ * neither; a partly sent file resumes on its own. With `only`, just the files of those indices are planned.
  */
 export function planSends(
   steps: readonly UploadStep[],
   sizes: readonly number[],
+  only?: ReadonlySet<number>,
 ): { bundles: number[][]; singles: number[] } {
   const bundles: number[][] = [];
   const singles: number[] = [];
   let bundle: number[] = [];
   let bytes = 0;
   steps.forEach((step, index) => {
-    if (step.kind === 'skip') return;
+    if (step.kind === 'skip' || only?.has(index) === false) return;
     const size = sizes[index]!;
     if (step.kind === 'resume' || size > BUNDLE_FILE_BYTES) {
       singles.push(index);
@@ -144,4 +147,54 @@ export function planSends(
   });
   if (bundle.length > 0) bundles.push(bundle);
   return { bundles, singles };
+}
+
+/**
+ * The files to claim before anything of them is sent (docs/registry-spec.md section 5.1), by their index in `steps`:
+ * each new file long enough to be worth it, the largest first, since a large file the Registry holds already saves
+ * the most. A partly sent file goes on as it is.
+ */
+export function planClaims(steps: readonly UploadStep[], sizes: readonly number[]): number[] {
+  const indices: number[] = [];
+  steps.forEach((step, index) => {
+    if (step.kind === 'new' && sizes[index]! >= CLAIM_MIN_BYTES) indices.push(index);
+  });
+  return indices.sort((a, b) => sizes[b]! - sizes[a]! || a - b);
+}
+
+/** A hashed file waiting to be claimed. */
+export interface ClaimCandidate {
+  path: string;
+  size: number;
+}
+
+/**
+ * What one claim request holds, within the Registry's own limits (`UPLOAD_CLAIM_LIMITS`, and the JSON body the API
+ * reads, with room to spare): the files, the bytes of their JSON, and the bytes the files declare together.
+ */
+export const CLAIM_BATCH = {
+  files: 200,
+  bodyBytes: 48 * 1024,
+  checkedBytes: 512 * 1024 * 1024,
+} as const;
+
+/** The JSON of one claimed file besides its path: two digests, the size and the keys. */
+const CLAIM_ENTRY_BYTES = 192;
+
+/**
+ * How many of the waiting files, from the first, to claim now: a batch that is full, or with `final` (no more files
+ * are being hashed) whatever waits. 0 while a batch can still grow. A file alone always makes a batch, whatever its
+ * size.
+ */
+export function claimBatchLength(waiting: readonly ClaimCandidate[], final: boolean): number {
+  let body = 0;
+  let checked = 0;
+  for (let count = 0; count < waiting.length; count += 1) {
+    const { path, size } = waiting[count]!;
+    body += CLAIM_ENTRY_BYTES + new TextEncoder().encode(JSON.stringify(path)).length;
+    checked += size;
+    const over = count === CLAIM_BATCH.files || body > CLAIM_BATCH.bodyBytes || checked > CLAIM_BATCH.checkedBytes;
+    if (over && count > 0) return count;
+  }
+  return final || waiting.length === CLAIM_BATCH.files ? waiting.length : 0;
 }

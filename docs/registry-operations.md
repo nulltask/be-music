@@ -108,6 +108,23 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. Drafts are never deleted, so the quota counts the drafts an Account started in the last 24 hours, not the drafts still open. Changing a rate limit or the Container count takes a deploy.
 
+### 5.1 Estimating reclaimable storage
+
+Sign in as a moderator and open `/v0/admin/gc/report` on the Registry. Each manual request reads manifests and ZIP indexes, lists `archives/` once and lists `blobs/` twice. It does not invoke scheduled cleanup.
+
+The response always has `dryRun: true`. Both `blobs` and `archives` give object counts (`objects`) and stored R2 body sizes (`bytes`) for each category. A reference with an empty body counts as zero bytes.
+
+| Category     | Meaning                                             |
+| ------------ | --------------------------------------------------- |
+| `referenced` | Used directly or indirectly by a release or draft   |
+| `recent`     | Unreferenced and written within the last seven days |
+| `candidates` | Unreferenced and written more than seven days ago   |
+| `unknown`    | Unrecognized key format, excluded from candidates   |
+
+`startedAt` and `cutoff` are Unix timestamps in milliseconds. The cutoff uses the object's upload time. The report cannot tell when the last reference disappeared. Never use the estimate to authorize deletion.
+
+For `409 invalid-state`, retry after jobs and ZIP backfills finish during a quiet period. For `409 artifact-missing`, investigate missing references and storage objects. The report stops with `503` above 100,000 marked hashes. Failed requests return no partial counts.
+
 ## 6. Incidents
 
 Start every incident by writing down when it began, what users see and what you changed. Never log secrets, signed URLs, personal data or the contents of originals (spec §10).

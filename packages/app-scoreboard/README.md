@@ -22,7 +22,8 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 
 - OIDC sign-in through the independent Accounts service, with guest accounts, passkeys and configured Discord/Google providers.
 - `POST /api/v0/scores`: submits a replay (gzip). The server checks eligibility and the play and chart fingerprint
-  documents (verification layers L1–L3, and L4 for charts without `#RANDOM`), re-simulates the play under `lr2`,
+  documents (verification layers L1–L4, and L5 where the replay's chart can be compared with the play
+  document), re-simulates the play under `lr2`,
   `beatoraja` and `____`, stores the log in R2 and updates personal bests. A retried play is recognised; the same play
   from a second account is refused.
 - `GET /api/v0/charts/:chartFingerprint/scoreboard` and `.../scoreboard/me`: rankings, with filters for assisted
@@ -41,7 +42,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 - Pages at the root of `scoreboard.be-music.app`: new scores and course runs (top), a score, a chart's rankings, a chartset, a course, a
   course run, and a player.
 
-Not implemented: L4 for new `#RANDOM` outcomes, L5 and rivals. Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
+Not implemented: rivals. Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
 
 The Worker checks submissions in this order (`src/api/v0.ts` and `src/scores/submit.ts`). For the full sequence, including the client, see [docs/scoreboard.md section 5.2](../../docs/scoreboard.md#52-sequence).
 
@@ -52,7 +53,7 @@ flowchart TD
   gate -->|yes| dup{"submission id<br/>already stored?"}
   dup -->|"yes, same player"| r200["200: the stored result"]
   dup -->|"yes, another account"| e409["409"]
-  dup -->|no| docs{"documents match the<br/>fingerprints (L1–L4)?"}
+  dup -->|no| docs{"documents match the<br/>fingerprints and the<br/>replay's chart (L1–L5)?"}
   docs -->|no| reject["409 / 422"]
   docs -->|yes| sim["re-simulate under<br/>lr2 · beatoraja · ____"]
   sim --> store["R2: replay<br/>D1: score, results, bests"]
