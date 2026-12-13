@@ -1,4 +1,6 @@
 import { resolveTableHeaderURL } from '@be-music/player-engine/course';
+import { byteLimit } from '../http/body.ts';
+import { ENTRY_CHART } from './matching.ts';
 import { sql } from 'drizzle-orm';
 import { BMS_SEARCH_USER_AGENT } from '../chartsets/bms-search.ts';
 import type { Database } from '../db/client.ts';
@@ -29,9 +31,8 @@ async function fetchText(fetcher: typeof fetch, url: string): Promise<string> {
   // The same header BMS Search gets: it says where the calls come from.
   const response = await fetcher(url, { headers: { 'user-agent': BMS_SEARCH_USER_AGENT } });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  const text = await response.text();
-  if (text.length > MAX_DOCUMENT_BYTES) throw new Error(`${url} is too large`);
-  return text;
+  if (!response.body) throw new Error(`${url} has no body`);
+  return new Response(response.body.pipeThrough(byteLimit(MAX_DOCUMENT_BYTES))).text();
 }
 
 /**
@@ -48,7 +49,8 @@ export async function fetchDifficultyTable(fetcher: typeof fetch, url: string): 
     if (header === undefined) throw new Error(`${headerURL} is not a difficulty-table header`);
   }
   const charts = parseDifficultyTableData(await fetchText(fetcher, header.dataURL));
-  if (charts === undefined) throw new Error(`${header.dataURL} is not a difficulty-table chart list`);
+  if (charts === undefined || charts.length === 0)
+    throw new Error(`${header.dataURL} is not a difficulty-table chart list`);
   return { header, charts };
 }
 
@@ -112,18 +114,8 @@ export async function storeDifficultyTable(
 const LIST_TABLE_CHARTS = `
   update chart set status = 'listed'
   where status = 'provisional' and chart_fingerprint in (
-    select a.chart_fingerprint from difficulty_table_entry e
-    join chart_alias a on (a.kind = 'sha256' and a.hash = e.sha256) or (a.kind = 'md5' and a.hash = e.md5)
+    select ${ENTRY_CHART} from difficulty_table_entry e
     where e.table_id = ?)`;
-
-/** Whether a difficulty table names the chart, by any file hash a play has reported for it. */
-export async function isChartInDifficultyTable(db: Database, chartFingerprint: string): Promise<boolean> {
-  const rows = await db.all<{ found: number }>(sql`
-    select 1 as found from chart_alias a
-    join difficulty_table_entry e on (a.kind = 'sha256' and a.hash = e.sha256) or (a.kind = 'md5' and a.hash = e.md5)
-    where a.chart_fingerprint = ${chartFingerprint} limit 1`);
-  return rows.length > 0;
-}
 
 /**
  * Reads one table again: the one never read, or the one read longest ago, when that was more than
