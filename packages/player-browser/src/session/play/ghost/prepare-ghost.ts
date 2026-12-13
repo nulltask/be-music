@@ -56,7 +56,11 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
   const source = ctx.options.ghost!;
   try {
     const replay = await source.load();
-    if (replay === undefined || ctx.disposed) return;
+    if (ctx.disposed) return;
+    if (replay === undefined) {
+      log.info(`ghost (${source.kind}) left out: its source holds no replay of this chart`);
+      return;
+    }
     const mode = resolveGhostMode(ctx.options);
     const label = source.label ?? DEFAULT_GHOST_LABEL;
     if (mode === 'pacemaker') {
