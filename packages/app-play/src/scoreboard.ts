@@ -2,6 +2,7 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { scoreboardLink } from './service-links.ts';
 import type { RankingPage } from './services/ranking-target.ts';
 import { playerText } from './player-copy.ts';
+import { scoreboardPlayerName } from './account.ts';
 import {
   computeFingerprintOfDocument,
   createChartFingerprintDocument,
@@ -205,9 +206,7 @@ export async function fetchScoreboardTopReplay(
         : `the replay of score ${scoreId} could not be read (HTTP ${replay.status})`,
     );
   // The browser undoes the `content-encoding: gzip` the replay is served with.
-  const playerName = [top?.displayName, top?.handle].find(
-    (name): name is string => typeof name === 'string' && name.trim().length > 0,
-  );
+  const playerName = top === undefined ? undefined : scoreboardPlayerName(top);
   return { replay: parseReplay(await replay.text()), ...(playerName !== undefined ? { playerName } : {}) };
 }
 
