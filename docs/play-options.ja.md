@@ -216,7 +216,7 @@ Options ダイアログの View タブの Effects に、beatoraja の表示設�
 
 ## スコアターゲット
 
-Options ダイアログの Replay / ghost フォルダにある **Target (beatoraja)** で、ペースメーカーが目指すスコアを選びます。beatoraja 0.8.9 の `TargetProperty` に基づく **RANK A-** から **RANK MAX-**、**MAX**、**NEXT RANK**、ランキングのターゲット（**IR NEXT**、**IR RANK**、**IR RANK TOP**）、ライバルのターゲット（**RIVAL TOP**、**RIVAL RANK**、**RIVAL NEXT**）、**SCORE RATE** です。既定は **RANK AAA** で、この設定ができる前からスコアグラフが基準にしていたラインです。どのルールでもプレイ中に反映します。
+Options ダイアログの Replay / ghost フォルダにある **Target (beatoraja)** で、ペースメーカーが目指すスコアを選びます。beatoraja 0.8.9 の `TargetProperty` に基づく **RANK A-** から **RANK MAX-**、**MAX**、**NEXT RANK**、ランキングのターゲット（**IR NEXT**、**IR RANK**、**IR RANK TOP**）、ライバルのターゲット（**RIVAL TOP**、**RIVAL RANK**、**RIVAL NEXT**、**RIVAL n**）、**SCORE RATE** です。既定は **RANK AAA** で、この設定ができる前からスコアグラフが基準にしていたラインです。どのルールでもプレイ中に反映します。
 
 | ターゲット              | EX スコア                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
@@ -254,7 +254,7 @@ Options ダイアログの Replay / ghost フォルダにある **Target (beator
 
 ライバルのスコアは、ランキングと同じくプレイの開始時に読みます。ログインしていないときと、ライバルにも自分にもその譜面のスコアがないときは、ターゲットを表示しません。ゲストとして遊んでいるライバルも数えます。ターゲットの名前は beatoraja のターゲット名です。beatoraja はライバルの名前を表示します。
 
-提供していないもの: beatoraja の `RIVAL_<n>`（自分の一覧の n 番目のライバル）です。Scoreboard のライバルには、プレイヤーが決める順番がありません。
+**RIVAL 1** から **RIVAL 3** は beatoraja の `RIVAL_<n>` で、自分の一覧の n 番目のライバルの自己ベストです。ほかのライバルのスコアは関係しません。SCORE RATE と同じく、beatoraja は受け付けますが既定の一覧には入れていません（[`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java)）[V]。一覧の順番は、プレイヤーが Scoreboard のライバルページで並べた順で、新しく追加したライバルは最後に入ります（[Scoreboard 9 章](./scoreboard.ja.md#9-ライバルターゲットゴースト)）。beatoraja 側の順番はライバルの読み込み処理が決めており、そちらとは照合していません。ライバルが n 人いないときや、そのライバルにその譜面のスコアがないとき、beatoraja は NO RIVAL や NO DATA を表示し、前のスコアが残ります（[`RivalTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java)）[V]。Be-Music は、計算できないほかのターゲットと同じく、ターゲットを表示しません。ターゲットの名前は **RIVAL n** です。beatoraja はライバルの名前を表示します。
 
 出典: beatoraja [`TargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L87-L158) と [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L72-L76)。[#1132](https://github.com/nulltask/be-music/issues/1132) で追跡しています。
 

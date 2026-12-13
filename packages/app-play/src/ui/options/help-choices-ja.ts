@@ -323,6 +323,11 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'ライバルと自己ベストを並べたときの、自己ベスト (1)、その 1 つ上 (2)、2 つ上 (3) のスコア。beatoraja と同じ数え方です。',
         'RIVAL NEXT n',
       ],
+      [
+        ['RIVAL 1', 'RIVAL 2', 'RIVAL 3'],
+        'Scoreboard のライバルページで並べた順で n 番目のライバルの自己ベスト。そのライバルがこの譜面を遊んでいなければ、ターゲットは出ません。',
+        'RIVAL n',
+      ],
       ['SCORE RATE', '最大スコアに対する Target score rate (%) の割合のスコア。'],
     ],
     Ghost: [
