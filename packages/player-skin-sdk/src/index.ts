@@ -39,6 +39,7 @@ export * from './cabinet.ts';
 export * from './song-info.ts';
 export * from './layout.ts';
 export * from './touch-layout.ts';
+export * from './play-side.ts';
 export * from './portrait.ts';
 export * from './fonts.ts';
 export * from './motion.ts';

@@ -6,8 +6,10 @@ import {
   resolveSkinlessLaneLayout,
   type FallbackLaneLayoutRect,
 } from './lane-geometry.ts';
+import { placeLanesOn2PSide, supportsPlaySide } from './play-side.ts';
 import { resolvePortraitLaneLayout, resolveStageOrientation } from './portrait.ts';
-import type { BeMusicStage, BeMusicStageOrientation, GameplayLayoutMode } from './types.ts';
+import { STAGE_WIDTH } from './stage.ts';
+import type { BeMusicSide, BeMusicStage, BeMusicStageOrientation, GameplayLayoutMode } from './types.ts';
 
 /**
  * Geometry of the touch layout on the 854x480 stage, in design px. The lanes take the stage from its left margin up to
@@ -35,6 +37,8 @@ export const TOUCH_PLAYFIELD = {
 export interface GameplayLaneGeometry {
   /** True when a stage separates independent players around its monitor. */
   twoPlayer?: boolean;
+  /** `'2P'` when a single-play chart's lanes stand on the 2P side (see {@link supportsPlaySide}); absent on the 1P side. */
+  playSide?: BeMusicSide;
   /** The layout actually used: `'touch'` falls back to `'standard'` for play modes the touch layout does not cover. */
   mode: GameplayLayoutMode;
   /** The orientation of the stage the geometry was laid out for. */
@@ -95,7 +99,8 @@ export function resolveTouchLaneLayout(
  * for and the play mode supports it ({@link supportsTouchLayout}). On a portrait stage: the portrait playfield in either
  * mode ({@link resolvePortraitLaneLayout}); hosts only put charts that fit one (`supportsPortraitLayout`) on a portrait
  * stage. `twoPlayer` selects separated banks on stages with `twoPlayerSideInset`; a DP chart keeps its joint field
- * unless the stage separates it too (`doublePlaySideInset`).
+ * unless the stage separates it too (`doublePlaySideInset`). `playSide` `'2P'` moves a single-play chart's lanes to the
+ * 2P side where {@link supportsPlaySide} allows it, and is ignored elsewhere.
  */
 export function resolveGameplayLaneGeometry(
   channels: readonly string[] | undefined,
@@ -104,6 +109,29 @@ export function resolveGameplayLaneGeometry(
   mode: GameplayLayoutMode = 'standard',
   stage?: Pick<BeMusicStage, 'width' | 'height' | 'playfield'>,
   twoPlayer = false,
+  playSide: BeMusicSide = '1P',
+): GameplayLaneGeometry {
+  const geometry = resolve1PSideLaneGeometry(channels, laneCount, playVariant, mode, stage, twoPlayer);
+  if (
+    playSide !== '2P' ||
+    geometry.orientation !== 'landscape' ||
+    !supportsPlaySide(playVariant, geometry.mode, twoPlayer)
+  )
+    return geometry;
+  return {
+    ...geometry,
+    ...placeLanesOn2PSide(geometry.lanes, geometry.left, geometry.right, stage?.width ?? STAGE_WIDTH),
+    playSide: '2P',
+  };
+}
+
+function resolve1PSideLaneGeometry(
+  channels: readonly string[] | undefined,
+  laneCount: number | undefined,
+  playVariant: ChartPlayVariant | undefined,
+  mode: GameplayLayoutMode,
+  stage: Pick<BeMusicStage, 'width' | 'height' | 'playfield'> | undefined,
+  twoPlayer: boolean,
 ): GameplayLaneGeometry {
   let geometry: GameplayLaneGeometry;
   if (stage && resolveStageOrientation(stage) === 'portrait') {

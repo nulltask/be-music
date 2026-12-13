@@ -1,8 +1,9 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { resolveBeMusicLaneKind } from './lane-geometry.ts';
+import { resolvePlaySideBGARect } from './play-side.ts';
 import { resolveGameplayLaneGeometry } from './touch-layout.ts';
-import type { BeMusicGameplayLayout, BeMusicStage, GameplayLayoutMode } from './types.ts';
+import type { BeMusicGameplayLayout, BeMusicSide, BeMusicStage, GameplayLayoutMode } from './types.ts';
 
 /** What {@link resolveGameplayLayout} needs to know about the chart: its lane channels and play variant. */
 export interface GameplayLayoutInput {
@@ -16,6 +17,11 @@ export interface GameplayLayoutInput {
    * standard one. Defaults to `'standard'`.
    */
   layoutMode?: GameplayLayoutMode;
+  /**
+   * The side the player plays a single-play chart on. `'2P'` puts the lanes on the right of the stage, the scratch on
+   * their right, where the layout supports it (`supportsPlaySide`). Defaults to `'1P'`.
+   */
+  playSide?: BeMusicSide;
 }
 
 /**
@@ -26,13 +32,14 @@ export interface GameplayLayoutInput {
 export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusicStage): BeMusicGameplayLayout {
   const channels = input.laneChannels;
   const variant = input.playVariant;
-  const { mode, orientation, lanes, left, right, top, judgementY, twoPlayer } = resolveGameplayLaneGeometry(
+  const { mode, orientation, lanes, left, right, top, judgementY, twoPlayer, playSide } = resolveGameplayLaneGeometry(
     channels,
     input.laneCount ?? channels?.length,
     variant,
     input.layoutMode,
     stage,
     input.twoPlayer,
+    input.playSide,
   );
   const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
   const layoutLanes = lanes.map((lane, index) => {
@@ -55,11 +62,14 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
   });
   // The landscape touch layout gives the BGA's room to the lanes; a portrait stage keeps it above them.
   const bga =
-    mode === 'touch' && orientation === 'landscape' ? undefined : stage.resolveBGARect(right, left, twoPlayer);
+    mode === 'touch' && orientation === 'landscape'
+      ? undefined
+      : resolvePlaySideBGARect(stage, left, right, twoPlayer, playSide);
   return {
     mode,
     orientation,
     ...(twoPlayer ? { twoPlayer: true } : {}),
+    ...(playSide === '2P' ? { playSide } : {}),
     stage: { width: stage.width, height: stage.height },
     lanes: layoutLanes,
     playfield: {
