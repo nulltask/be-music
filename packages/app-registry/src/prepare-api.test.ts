@@ -1,15 +1,22 @@
+import { readBlob } from './storage/blob-read.ts';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { claimProofPrefix } from './drafts/claim-proof.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
-import { buildOriginalArchive } from './prepare/archive-run.ts';
+import { archiveStream, buildOriginalArchive, readArchiveIndex } from './prepare/archive-run.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
 let env: Env;
+
+/** The bytes of a ZIP the Registry keeps the index of, made of the files' blobs as the Delivery Worker makes it. */
+async function zipOf(sha256: string): Promise<Uint8Array> {
+  const index = await readArchiveIndex(env.ARTIFACTS!, sha256);
+  return new Uint8Array(await new Response(archiveStream(env.ARTIFACTS!, blobKey, index!)).arrayBuffer());
+}
 let dispose: () => Promise<void>;
 let registry: ReturnType<typeof createTestRegistry>;
 let keyCounter = 0;
@@ -332,11 +339,13 @@ describe('the web profiles', () => {
     expect(fallback.bundles).toHaveLength(1);
     expect(opus.bundles[0].blob.sha256).not.toBe(fallback.bundles[0].blob.sha256);
     expect(summary.bundles).toBe(2);
-    // The source files stay the originals, and the converted file is a blob of its own.
+    // The source files stay the originals, and the converted file is readable by hash from its bundle.
     expect(manifest.sourceFiles.find((file: any) => file.path === 'song/kick.wav').sha256).toBe(
       sha256Hex(files['song/kick.wav']),
     );
-    expect(await (await env.ARTIFACTS!.get(blobKey(sha256Hex(kick))))!.text()).toBe(kick);
+    const convertedKey = blobKey(sha256Hex(kick));
+    expect((await env.ARTIFACTS!.head(convertedKey))?.size).toBe(0);
+    expect(new TextDecoder().decode(await (await readBlob(env.ARTIFACTS!, convertedKey))!.arrayBuffer())).toBe(kick);
 
     // The preview serves the Opus profile's bundle, with the converted bytes where the manifest says.
     const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'web-ann' }));
@@ -377,7 +386,9 @@ describe('the web profiles', () => {
     const archive = manifest.distributions.originalArchive;
     expect(archive).toMatchObject({ mediaType: 'application/zip', url: `files/${archive.sha256}` });
     expect(summary.originalArchive).toEqual({ bytes: archive.size });
-    const stored = new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(archive.sha256)))!.arrayBuffer());
+    // The ZIP is not stored: the Registry keeps its index and makes it of the files' blobs.
+    expect(await env.ARTIFACTS!.head(blobKey(archive.sha256))).toBeNull();
+    const stored = await zipOf(archive.sha256);
     expect(stored.length).toBe(archive.size);
     expect(sha256HexOfBytes(stored)).toBe(archive.sha256);
     const unzipped = unzipSync(stored);
@@ -405,9 +416,7 @@ describe('the web profiles', () => {
     expect(summary.compactArchive).toEqual({ bytes: compact.size });
     const vorbis = manifest.profiles.find((profile: any) => profile.id === 'native-web').assets[0].blob;
     expect(vorbis.mediaType).toBe('audio/ogg');
-    const unzipped = unzipSync(
-      new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(compact.sha256)))!.arrayBuffer()),
-    );
+    const unzipped = unzipSync(await zipOf(compact.sha256));
     // The charts still name kick.wav: LR2 and beatoraja find kick.ogg in its place.
     expect(Object.keys(unzipped).sort()).toEqual(['song/a.bms', 'song/kick.ogg', 'song/notes.txt']);
     expect(new TextDecoder().decode(unzipped['song/a.bms'])).toBe(CHART);
@@ -478,9 +487,7 @@ describe('claimed files', () => {
     expect(claimed.state).toBe('READY');
     const archive = claimed.manifest.distributions.originalArchive;
     expect(archive).toEqual(sent.manifest.distributions.originalArchive);
-    const unzipped = unzipSync(
-      new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(archive.sha256)))!.arrayBuffer()),
-    );
+    const unzipped = unzipSync(await zipOf(archive.sha256));
     expect(new TextDecoder().decode(unzipped['song/notes.txt'])).toBe(files['song/notes.txt']);
   });
 
@@ -599,8 +606,7 @@ describe('what a preparation leaves in storage', () => {
     expect(changed.id).toBe(id);
     expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'lean-cat' }))).state).toBe('READY');
     const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'lean-cat' }));
-    const archive = await env.ARTIFACTS!.get(blobKey(manifest.distributions.originalArchive.sha256));
-    const unzipped = unzipSync(new Uint8Array(await archive!.arrayBuffer()));
+    const unzipped = unzipSync(await zipOf(manifest.distributions.originalArchive.sha256));
     expect(Object.keys(unzipped).sort()).toEqual(Object.keys(draftFiles).sort());
     expect(new TextDecoder().decode(unzipped['song/kick.wav'])).toBe(draftFiles['song/kick.wav']);
   });

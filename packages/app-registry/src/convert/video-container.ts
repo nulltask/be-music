@@ -1,3 +1,4 @@
+import { readBlob } from '../storage/blob-read.ts';
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
 import type { VideoConversion, VideoConversionRequest, VideoProbeRequest, VideoSize } from './converter.ts';
@@ -68,7 +69,7 @@ export class VideoConverterContainer extends DurableObject<Env> {
     if (artifacts === undefined) throw new Error('Storage is not configured.');
     const paths = videoProbePaths(request.sourceSha256, request.inputExtension);
     await this.started();
-    const source = await artifacts.get(request.sourceKey);
+    const source = await readBlob(artifacts, request.sourceKey);
     if (source === null) throw new Error(`The blob ${request.sourceSha256} is missing from the artifacts.`);
     if (source.size > MAX_VIDEO_INPUT_BYTES) {
       await source.body.cancel();
@@ -106,7 +107,7 @@ export class VideoConverterContainer extends DurableObject<Env> {
     );
     if (status.state === 'running') return status;
     if (status.state === 'absent') {
-      const source = await artifacts.get(request.sourceKey);
+      const source = await readBlob(artifacts, request.sourceKey);
       if (source === null) throw new Error(`The blob ${request.sourceSha256} is missing from the artifacts.`);
       if (source.size > MAX_VIDEO_INPUT_BYTES) return { state: 'failed', reason: 'The video is too large to convert.' };
       await this.run(videoCleanCommand(paths));
