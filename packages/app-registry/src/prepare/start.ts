@@ -1,3 +1,4 @@
+import { readStoredManifest } from './stored-manifest.ts';
 import { and, desc, eq } from 'drizzle-orm';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { auditIfChangedStatement } from '../audit.ts';
@@ -94,7 +95,7 @@ export async function loadPreparedGeneration(c: AppContext, draftId: string, gen
   }
   return {
     job: jobView(job),
-    manifest: (await object.json()) as BMSReleaseManifestV0,
+    manifest: await readStoredManifest(object, 'draft'),
     summary: JSON.parse(job.progressJSON) as PrepareSummary,
   };
 }

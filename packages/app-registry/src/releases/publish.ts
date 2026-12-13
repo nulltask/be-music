@@ -1,3 +1,4 @@
+import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import { blobSize } from '../storage/blob-read.ts';
 import { namespaceRelays, relayedStore } from '../storage/relay.ts';
 import {
@@ -131,7 +132,7 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: (await object.json()) as BMSReleaseManifestV0 };
+  return { job, prepared: await readStoredManifest(object, 'draft') };
 }
 
 /**

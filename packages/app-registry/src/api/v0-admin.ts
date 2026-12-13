@@ -1,3 +1,4 @@
+import { migrateStorage, migrationSchema } from '../gc/migrate.ts';
 import { reportBlobGC } from '../gc/report.ts';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../context.ts';
@@ -22,6 +23,11 @@ export function mountAdminRoutes(v0: Hono<AppEnv>): void {
   v0.get('/admin/gc/report', async (c) => {
     await requireModerator(c);
     return privateJSON(c, await reportBlobGC(c.env, c.get('deps').now()));
+  });
+
+  v0.post('/admin/storage/migrate', async (c) => {
+    const actor = await requireModerator(c);
+    return privateJSON(c, await migrateStorage(c, actor, await readJSONBody(c.req.raw, migrationSchema)));
   });
 
   v0.get('/admin/reports', async (c) => {
