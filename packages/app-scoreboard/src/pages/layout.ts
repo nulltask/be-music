@@ -212,6 +212,7 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
     trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground' })}`,
     content: html`
       <div class="border-b px-2 py-2">${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}</div>
+      ${viewer.moderator ? html`<a class="block px-2 py-1.5" href="/moderation">${t.moderation.title}</a>` : null}
       <a
         class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5"
         href=${playerHref(viewer.handle) ?? nothing}

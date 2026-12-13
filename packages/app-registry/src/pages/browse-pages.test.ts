@@ -1,3 +1,4 @@
+import { catalogStatsPage } from '../library/chart-stats.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
 import type { Env } from '../env.ts';
@@ -248,6 +249,13 @@ describe('public pages', () => {
     expect(sidebar).not.toContain('Browse Alpha');
     expect(profile.slice(profile.indexOf('data-publications'))).toContain('Browse Alpha');
     const artist = await text('/artists/browse-ann');
+    expect(artist).toContain(`/creators/artist/${alpha.publisherId}`);
+    expect(await text(alphaPath)).toContain(`/creators/track/${alpha.trackId}`);
+    const ctx = { env, now: Date.now };
+    const catalog = await catalogStatsPage(ctx, 'artist', alpha.publisherId, 1);
+    expect(catalog?.charts.length).toBeGreaterThan(0);
+    expect(await catalogStatsPage(ctx, 'artist', alpha.publisherId, 2)).toBeNull();
+    expect(await catalogStatsPage(ctx, 'artist', 'invalid', 1)).toBeNull();
     expect(artist).toContain('data-user-page');
     expect(artist).toContain(`library/add?type=artist&amp;id=${alpha.publisherId}`);
     expect(artist).toContain(`href="${alphaPath}"`);

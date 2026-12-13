@@ -359,7 +359,10 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       responses: {
         200: json('The play’s visibility after the change.', scoreVisibilityResponse),
         401: signInRequired,
-        403: json('Someone else played it.', errorResponse(['not-your-score'])),
+        403: json(
+          'Someone else played it or a moderator has hidden it.',
+          errorResponse(['not-your-score', 'score-moderated']),
+        ),
         404: notFound('The score'),
       },
     }),
@@ -430,7 +433,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         headers: {
           'content-type': 'application/json',
           'content-encoding': 'gzip',
-          'cache-control': access.public ? 'public, max-age=31536000, immutable' : 'private',
+          'cache-control': access.public ? 'public, no-cache' : 'private, no-store',
         },
         encodeBody: 'manual',
       });

@@ -53,7 +53,7 @@ export function toScoreResponse(detail: ScoreDetail) {
     verification: found.verification,
     createdAt: found.createdAt.getTime(),
     hidden: found.hidden,
-    results: detail.results.map(({ scoreId: _scoreId, ...result }) => result),
+    results: detail.results.map(({ scoreId: _scoreId, failureSegment: _failureSegment, ...result }) => result),
   };
 }
 
@@ -73,5 +73,5 @@ export async function loadReplayAccess(
   if (found === undefined || !canSeeScore(found, viewerId)) return undefined;
   const isPublic = found.replayVisibility === 'public';
   if (!isPublic && found.userId !== viewerId) return undefined;
-  return { key: found.replayKey, public: isPublic };
+  return { key: found.replayKey, public: isPublic && !found.hidden };
 }

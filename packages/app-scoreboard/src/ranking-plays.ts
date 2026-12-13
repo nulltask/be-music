@@ -1,3 +1,4 @@
+import type { DeviceClass } from './scores/device.ts';
 import { sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
@@ -8,6 +9,8 @@ import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.t
 export interface PlayRankingOptions {
   /** Every play gets its own row, so a player can appear more than once. Off: each player's best play. */
   everyPlay: boolean;
+  /** Input sources that produced events in the replay. */
+  device?: DeviceClass;
   /** Only plays of this chart file (its SHA-256). */
   fileSha256?: string;
 }
@@ -48,6 +51,7 @@ export async function loadPlayRanking(
   ];
   if (!filter.includeAnonymous) conditions.push(sql`coalesce(u.is_anonymous, 0) = 0`);
   if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${filter.ruleset}`);
+  if (options.device !== undefined) conditions.push(sql`s.device = ${options.device}`);
   if (options.fileSha256 !== undefined) conditions.push(sql`s.file_sha256 = ${options.fileSha256}`);
   if (filter.onlyUserId !== undefined) conditions.push(sql`s.user_id = ${filter.onlyUserId}`);
   if (filter.rivalsOf !== undefined) {

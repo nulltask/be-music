@@ -5,7 +5,7 @@ import { loadSession, passOnSetCookies } from '../auth.ts';
 import { openDatabase } from '../db/client.ts';
 
 /** Who is looking at a page: their account (and its id, to show them what only they may see), or null when signed out. */
-export type Viewer = AccountSummary & { userId: string };
+export type Viewer = AccountSummary & { userId: string; moderator?: boolean };
 
 /** Paths that never show the viewer (assets, icons, the manifest): no session lookup for them. */
 function needsViewer(path: string): boolean {
@@ -29,7 +29,12 @@ export const loadViewer: MiddlewareHandler<AppEnv> = async (c, next) => {
     setCookies = loaded.setCookies;
     if (loaded.session !== null) {
       const account = await loadAccount(openDatabase(c.env.DB), loaded.session.user.id);
-      c.set('viewer', account === undefined ? null : { ...account, userId: loaded.session.user.id });
+      const subject = 'account' in loaded.session ? loaded.session.account.sub : loaded.session.user.id;
+      const moderator =
+        !!subject &&
+        account?.anonymous === false &&
+        c.env.MODERATOR_SUBS?.split(',').some((value) => value.trim() === subject) === true;
+      c.set('viewer', account === undefined ? null : { ...account, userId: loaded.session.user.id, moderator });
     }
   }
   await next();
