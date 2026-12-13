@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { PLAYED_RULESET_IDS } from '../rulesets.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -219,6 +219,9 @@ export const score = sqliteTable(
   'score',
   {
     id: text('id').primaryKey(),
+    /** Internal observation only. A match does not establish who recorded the inputs. */
+    inputSignature: text('input_signature'),
+    matchingScoreId: text('matching_score_id').references((): AnySQLiteColumn => score.id, { onDelete: 'set null' }),
     submissionId: text('submission_id').notNull().unique(),
     userId: text('user_id')
       .notNull()
@@ -271,6 +274,12 @@ export const score = sqliteTable(
     ...timestamps,
   },
   (table) => [
+    index('score_input_signature_idx')
+      .on(table.inputSignature, table.userId, table.id)
+      .where(sql`${table.inputSignature} is not null`),
+    index('score_matching_score_idx')
+      .on(table.matchingScoreId)
+      .where(sql`${table.matchingScoreId} is not null`),
     index('score_user_chart_idx').on(table.userId, table.chartFingerprint),
     index('score_chart_file_idx').on(table.chartFingerprint, table.fileSha256),
     // The newest plays (the top page) and a player's newest plays. `id` breaks ties as the lists order them, so the
@@ -370,6 +379,11 @@ export const courseScore = sqliteTable(
   'course_score',
   {
     id: text('id').primaryKey(),
+    /** Internal observation only. A match does not establish who recorded the inputs. */
+    inputSignature: text('input_signature'),
+    matchingScoreId: text('matching_score_id').references((): AnySQLiteColumn => courseScore.id, {
+      onDelete: 'set null',
+    }),
     submissionId: text('submission_id').notNull().unique(),
     userId: text('user_id')
       .notNull()
@@ -403,6 +417,12 @@ export const courseScore = sqliteTable(
     ...timestamps,
   },
   (table) => [
+    index('course_score_input_signature_idx')
+      .on(table.inputSignature, table.userId, table.id)
+      .where(sql`${table.inputSignature} is not null`),
+    index('course_score_matching_score_idx')
+      .on(table.matchingScoreId)
+      .where(sql`${table.matchingScoreId} is not null`),
     index('course_score_user_course_idx').on(table.userId, table.courseFingerprint),
     index('course_score_course_created_idx').on(table.courseFingerprint, table.createdAt),
     // The latest course runs, everyone's and one player's (`loadRecentCourseRuns`).
