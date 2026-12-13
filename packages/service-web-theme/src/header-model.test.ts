@@ -39,11 +39,38 @@ test('keeps unescaped account data for each renderer and localizes language link
     label: '<Alice & Bob>',
     ariaLabel: '<Alice & Bob>',
     tooltip: '<Alice & Bob> (ゲスト)',
-    newTab: true,
   });
+  expect(view.account.menu.links).toMatchObject([
+    { key: 'account-settings', label: 'アカウント設定', href: '/account', newTab: true },
+  ]);
   expect(view.language.choices).toEqual([
     { locale: 'en', label: 'English', href: '/?chart=1&lang=en', current: false },
     { locale: 'ja', label: '日本語', href: '/?chart=1&lang=ja', current: true },
   ]);
-  expect(resolveServiceHeader({ ...base, accountNewTab: true }).account.newTab).toBe(false);
+});
+
+test('puts the service links before Account settings, then Sign out', () => {
+  const view = resolveServiceHeader({
+    ...base,
+    account: { handle: 'alice', displayName: 'Alice', anonymous: false },
+    accountMenu: {
+      links: [
+        { kind: 'registrations', label: 'Your registrations', href: '/registrations' },
+        { kind: 'player', label: 'Your page', href: 'https://scoreboard.example/players/alice', newTab: true },
+      ],
+      signOut: { formAction: '/sign-out' },
+    },
+  });
+  expect(view.account.menu.links.map((link) => [link.key, link.href, link.newTab])).toEqual([
+    ['registrations', '/registrations', false],
+    ['player', 'https://scoreboard.example/players/alice', true],
+    ['account-settings', '/account', false],
+  ]);
+  expect(view.account.menu.links[0]?.iconHTML).toContain('lucide-folder-open');
+  expect(view.account.menu.signOut).toMatchObject({ label: 'Sign out', formAction: '/sign-out' });
+  expect(view.account.menu.signOut?.iconHTML).toContain('lucide-log-out');
+  const button = resolveServiceHeader({ ...base, accountMenu: { signOut: { button: true } } }).account.menu.signOut;
+  expect(button).toMatchObject({ label: 'Sign out' });
+  expect(button?.formAction).toBeUndefined();
+  expect(resolveServiceHeader(base).account.menu.signOut).toBeUndefined();
 });

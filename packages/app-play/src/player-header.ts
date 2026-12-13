@@ -1,5 +1,5 @@
 import { html, render, type TemplateResult } from 'lit';
-import { type ServiceHeaderAccount } from '@be-music/service-web-theme';
+import { type ServiceAccountMenu, type ServiceHeaderAccount } from '@be-music/service-web-theme';
 import { serviceHeaderTemplate, serviceSkipLinkTemplate } from '@be-music/service-web-theme/client';
 import {
   enterTouchFullscreen,
@@ -9,7 +9,7 @@ import {
   type FullscreenDocumentLike,
   type FullscreenElementLike,
 } from './fullscreen.ts';
-import { onPlayerLangChange, playerLang, setPlayerLang, type PlayerLang } from './player-copy.ts';
+import { onPlayerLangChange, playerLang, playerText, setPlayerLang, type PlayerLang } from './player-copy.ts';
 import { footerServiceOrigins, scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
 
 /** The signed-in account the header shows. */
@@ -30,6 +30,8 @@ export interface PlayerHeaderActions {
   install?: (() => void) | null;
   /** Opens the player's sign-in dialog. `null` clears a binding. */
   openSignIn?: (() => void) | null;
+  /** Signs out, from the account menu. `null` clears a binding. */
+  signOut?: (() => void) | null;
   /** Switches the player language in place, the same path as Help. */
   selectLanguage?: (lang: PlayerLang) => void;
 }
@@ -39,6 +41,7 @@ const actions: {
   openHelp?: () => void;
   install?: () => void;
   openSignIn?: () => void;
+  signOut?: () => void;
   selectLanguage: (lang: PlayerLang) => void;
 } = {
   selectLanguage: (lang) => setPlayerLang(lang),
@@ -119,10 +122,23 @@ export function playerServiceHeaderTemplate(input: {
               ? undefined
               : scoreboardAvatarURL(input.account.avatarUrl, input.hostname),
         };
-  const accountHref =
+  // Signed in, the avatar opens a menu: the player's Scoreboard page and Account settings in another tab, so the play
+  // session stays, then Sign out, which the player runs in place.
+  const accountHref = input.account === undefined ? '#sign-in' : '/api/auth/manage';
+  const accountMenu: ServiceAccountMenu | undefined =
     input.account === undefined
-      ? '#sign-in'
-      : scoreboardLink(`/players/${encodeURIComponent(input.account.handle)}`, input.hostname);
+      ? undefined
+      : {
+          links: [
+            {
+              kind: 'player',
+              label: playerText().account.myPage,
+              href: scoreboardLink(`/players/${encodeURIComponent(input.account.handle)}`, input.hostname),
+              newTab: true,
+            },
+          ],
+          signOut: { button: true },
+        };
   return html`${serviceSkipLinkTemplate(input.locale)}${serviceHeaderTemplate({
     locale: input.locale,
     title: 'Be-Music Play',
@@ -137,6 +153,7 @@ export function playerServiceHeaderTemplate(input: {
     spanViewport: true,
     accountHref,
     account: signedIn,
+    accountMenu,
     accountLoading: input.accountLoading === true,
     accountNewTab: true,
     requestURL: input.requestURL,
@@ -147,8 +164,9 @@ export function playerServiceHeaderTemplate(input: {
 export function classifyPlayerHeaderClick(
   target: { closest(selector: string): { lang?: string } | null },
   signedOut: boolean,
-): 'install' | 'help' | 'settings' | 'fullscreen' | 'sign-in' | PlayerLang | undefined {
+): 'install' | 'help' | 'settings' | 'fullscreen' | 'sign-in' | 'sign-out' | PlayerLang | undefined {
   if (target.closest('[data-service-header="install"]') !== null) return 'install';
+  if (!signedOut && target.closest('[data-service-header="sign-out"]') !== null) return 'sign-out';
   if (target.closest('[data-service-header="help"]') !== null) return 'help';
   if (target.closest('[data-service-header="fullscreen"]') !== null) return 'fullscreen';
   if (target.closest('[data-service-header="settings"]') !== null) return 'settings';
@@ -180,7 +198,7 @@ export function setPlayerHeaderSettingsOpen(open: boolean): void {
 }
 
 /**
- * Wires Help, Settings, Sign in and the language menu. Help, Settings and Sign in can arrive after the menu and the dialogs exist;
+ * Wires Help, Settings, Sign in, Sign out and the language menu. Help, Settings and Sign in can arrive after the menu and the dialogs exist;
  * a click before that waits. A second Settings click before the menu exists cancels the first. Fullscreen calls
  * {@link togglePlayerHeaderFullscreen} itself.
  */
@@ -217,6 +235,8 @@ export function bindPlayerHeader(next: PlayerHeaderActions): void {
       next.openSignIn();
     }
   }
+  if (next.signOut === null) actions.signOut = undefined;
+  else if (next.signOut !== undefined) actions.signOut = next.signOut;
   if (next.selectLanguage !== undefined) actions.selectLanguage = next.selectLanguage;
 }
 
@@ -270,16 +290,23 @@ function onClick(event: Event): void {
   );
   if (kind === undefined) return;
   event.preventDefault();
-  if (kind === 'en' || kind === 'ja') {
-    const menu = host?.querySelector<HTMLElement>('#language-menu');
-    if (menu?.matches(':popover-open')) menu.hidePopover();
-  }
+  const menu =
+    kind === 'en' || kind === 'ja'
+      ? host?.querySelector<HTMLElement>('#language-menu')
+      : kind === 'sign-out'
+        ? host?.querySelector<HTMLElement>('#account-menu')
+        : undefined;
+  if (menu?.matches(':popover-open')) menu.hidePopover();
   runPlayerHeaderAction(kind);
 }
 
 export function runPlayerHeaderAction(
-  kind: 'install' | 'help' | 'settings' | 'fullscreen' | 'sign-in' | PlayerLang,
+  kind: 'install' | 'help' | 'settings' | 'fullscreen' | 'sign-in' | 'sign-out' | PlayerLang,
 ): void {
+  if (kind === 'sign-out') {
+    actions.signOut?.();
+    return;
+  }
   if (kind === 'install') {
     actions.install?.();
     return;

@@ -358,6 +358,8 @@ function accountsDocument(
             playHref: input.apps?.play === undefined ? undefined : new URL('/api/auth/sign-in', input.apps.play).href,
             accountHref: page.accountHref,
             account: page.account,
+            // The Dashboard's sign-out form: Accounts runs in the same Worker.
+            accountMenu: { signOut: { formAction: '/sign-out' } },
             requestURL: input.requestURL ?? page.requestPath,
           })}
           ${page.main} ${footer}

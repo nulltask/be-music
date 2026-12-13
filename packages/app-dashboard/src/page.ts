@@ -15,6 +15,7 @@ import {
   serviceSite,
   type BuildInfo,
   type Locale,
+  type ServiceAccountMenu,
 } from '@be-music/service-web-theme';
 
 /** The public profile combined with the Accounts session's guest status. */
@@ -127,6 +128,29 @@ function registryCard(locale: Locale, links: { registry: string; play: string },
   });
 }
 
+/**
+ * The Dashboard's account menu: the player's Scoreboard page, then Account settings and the Dashboard's sign-out form.
+ */
+function dashboardAccountMenu(
+  locale: Locale,
+  account: DashboardAccount | undefined,
+  scoreboard: string,
+): ServiceAccountMenu {
+  return {
+    links:
+      account === undefined || account.handle === ''
+        ? []
+        : [
+            {
+              kind: 'player',
+              label: locale === 'ja' ? 'Scoreboard の自分のページ' : 'Your Scoreboard page',
+              href: new URL(`/players/${encodeURIComponent(account.handle)}`, scoreboard).href,
+            },
+          ],
+    signOut: { formAction: '/sign-out' },
+  };
+}
+
 /** The Scoreboard card, with an empty root the page's script fills with the summary of `accountId`. */
 function scoreboardCard(locale: Locale, scoreboard: string, accountId: string | undefined, open: string) {
   const ja = locale === 'ja';
@@ -216,6 +240,7 @@ export function renderDashboard(input: {
             playHref: links.play,
             accountHref,
             account: input.account,
+            accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard),
             requestURL: input.requestURL ?? '/',
           })}
           <main class="mx-auto max-w-5xl px-4 pt-8 pb-12" id="main">
