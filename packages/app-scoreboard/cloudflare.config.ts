@@ -51,7 +51,6 @@ export default defineConfig(({ mode }) => {
         // Service-owned binary data; avatars are served by Accounts on the Dashboard host.
         BLOBS: bindings.r2({ name: `scoreboard${suffix}` }),
         SUBMIT_LIMITER: bindings.rateLimit({ namespace: preview ? '2001' : '1001', simple: { limit: 10, period: 60 } }),
-        MODERATOR_SUBS: bindings.secret(),
         RIVAL_LIMIT: bindings.text('100'),
         // Accounts runs in the Dashboard Worker (ADR 0039). Sign-in and token verification reach the issuer through it,
         // not the public network, so they work while the preview hosts are behind Cloudflare Access.
@@ -67,6 +66,8 @@ export default defineConfig(({ mode }) => {
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
         // The header's Play link and the footer. On workers.dev the hosts share no parent domain to derive it from.
         PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
+        // cf requires every declared secret on deploy. MODERATOR_SUBS is an optional Worker secret:
+        // deployments retain it when configured, and loadViewer grants no moderator access without it.
         SESSION_SECRET: bindings.secret(),
       },
     },
