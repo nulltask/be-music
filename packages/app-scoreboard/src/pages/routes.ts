@@ -25,6 +25,8 @@ import { rivalsPage } from './rivals.ts';
 import { eventPage, eventsPage } from './events.ts';
 import { playerTablePage } from './tables.ts';
 import { APP_CSS } from './styles.generated.ts';
+import { referencesPage } from './references.ts';
+import { READER_PATH, READER_JS } from './reference.generated.ts';
 import { topPage } from './top.ts';
 import { loadViewer } from './viewer.ts';
 
@@ -34,6 +36,14 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.use('/', loadViewer);
   app.use('/*', loadViewer);
 
+  app.get('/references', referencesPage);
+  app.get(READER_PATH, (c) =>
+    c.body(READER_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'content-security-policy': "connect-src 'none'",
+    }),
+  );
   app.get('/', topPage);
   app.get('/scores/:id', scorePage);
   app.get('/scores/:id/card', scoreCardImage);

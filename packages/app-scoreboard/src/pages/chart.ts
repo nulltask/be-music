@@ -245,7 +245,8 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                   messages,
                 )
               : null
-          }${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
+          }<be-music-references hashes=${aliases.map((alias) => alias.hash).join(',')}></be-music-references
+          >${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
             listed
               ? html`<details class="card p-4">
                   <summary class="cursor-pointer font-medium">${t.widget.title}</summary>

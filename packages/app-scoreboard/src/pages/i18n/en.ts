@@ -34,6 +34,12 @@ export const en = {
     empty: 'No ranked players yet.',
     description: 'Top ten non-guest players without assists. Copy this HTML into your site.',
   },
+  references: {
+    title: 'Reference scores',
+    lead: 'Open an LR2 score database or beatoraja score.db (64 MiB, up to 100,000 charts). The highest EX score per file in this import replaces its previous reference. Matching chart pages show these scores outside the ranking.',
+    local:
+      'The file stays on this device. Anyone using this browser profile can see these records, even after sign-out.',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: rankings, replays and rivals for BMS players',

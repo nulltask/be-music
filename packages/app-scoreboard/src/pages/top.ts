@@ -43,48 +43,48 @@ export async function topPage(c: PageContext) {
       Layout({
         meta: meta(c, t.latest.title, t.latest.description),
         children: html`${PageHeader({
-          title: t.latest.title,
-          kind: 'latest',
-          children: html`<span class="inline-flex items-center gap-0.5"
-            >${t.latest.lead(t.rules.name(RULESET_LABELS[ruleset] ?? ruleset))}${HelpTip(
-              { topic: 'rows', label: t.latest.rowsLabel, children: html`${t.latest.rowsHelp}` },
+            title: t.latest.title,
+            kind: 'latest',
+            children: html`<span class="inline-flex items-center gap-0.5"
+              >${t.latest.lead(t.rules.name(RULESET_LABELS[ruleset] ?? ruleset))}${HelpTip(
+                { topic: 'rows', label: t.latest.rowsLabel, children: html`${t.latest.rowsHelp}` },
+                messages,
+              )}</span
+            >`,
+          })}${Filters({
+            children: html`${Toggle(
+              {
+                help: 'filters',
+                label: t.filters.anonymous,
+                description: t.filters.anonymousPlaysHelp,
+                on: includeAnonymous,
+                href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
+              },
               messages,
-            )}</span
-          >`,
-        })}${Filters({
-          children: html`${Toggle(
+            )}`,
+          })}<a class="text-sm underline" href="/references">${t.references.title}</a>${RecentScoresList(
             {
-              help: 'filters',
-              label: t.filters.anonymous,
-              description: t.filters.anonymousPlaysHelp,
-              on: includeAnonymous,
-              href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
+              scores: scores,
+              infos: new Map(scores.map((entry) => [entry.scoreId, entry.info])),
+              showPlayer: true,
+              empty: includeAnonymous ? t.latest.empty : t.latest.emptyNamed,
+              anonymousOnlyForOwner: !includeAnonymous,
             },
             messages,
-          )}`,
-        })}${RecentScoresList(
-          {
-            scores: scores,
-            infos: new Map(scores.map((entry) => [entry.scoreId, entry.info])),
-            showPlayer: true,
-            empty: includeAnonymous ? t.latest.empty : t.latest.emptyNamed,
-            anonymousOnlyForOwner: !includeAnonymous,
-          },
-          messages,
-        )}${
-          runs.length > 0
-            ? html`<section class="space-y-3" aria-labelledby="latest-runs">
-                ${SectionHeading({
-                  id: 'latest-runs',
-                  note: t.latest.runsLead(t.rules.name(RULESET_LABELS[ruleset] ?? ruleset)),
-                  children: html`${t.latest.runs}`,
-                })}${CourseRunsList(
-                  { runs: runs, showPlayer: true, empty: '', anonymousOnlyForOwner: !includeAnonymous },
-                  messages,
-                )}
-              </section>`
-            : null
-        }`,
+          )}${
+            runs.length > 0
+              ? html`<section class="space-y-3" aria-labelledby="latest-runs">
+                  ${SectionHeading({
+                    id: 'latest-runs',
+                    note: t.latest.runsLead(t.rules.name(RULESET_LABELS[ruleset] ?? ruleset)),
+                    children: html`${t.latest.runs}`,
+                  })}${CourseRunsList(
+                    { runs: runs, showPlayer: true, empty: '', anonymousOnlyForOwner: !includeAnonymous },
+                    messages,
+                  )}
+                </section>`
+              : null
+          }`,
       }),
     ),
   );

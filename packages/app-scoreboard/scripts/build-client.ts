@@ -33,3 +33,22 @@ writeFileSync(
   ].join('\n'),
 );
 console.log(`wrote ${output} (${js.length} bytes, ${hash})`);
+
+// Load SQLite only for a local import. The asm build runs without a second request for a WebAssembly binary.
+const reader = await build({
+  entryPoints: [join(packageDir, 'client/reference-worker.ts')],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2020',
+  alias: { 'sql.js': 'sql.js/dist/sql-asm.js' },
+  external: ['fs', 'path', 'crypto'],
+  write: false,
+});
+const readerJS = reader.outputFiles[0]!.text;
+const readerHash = createHash('sha256').update(readerJS).digest('hex').slice(0, 12);
+writeFileSync(
+  join(packageDir, 'src/pages/reference.generated.ts'),
+  `export const READER_PATH='/assets/reference.${readerHash}.js';\nexport const READER_JS=${JSON.stringify(readerJS)};\n`,
+);
