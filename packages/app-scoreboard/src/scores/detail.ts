@@ -73,5 +73,5 @@ export async function loadReplayAccess(
   if (found === undefined || !canSeeScore(found, viewerId)) return undefined;
   const isPublic = found.replayVisibility === 'public';
   if (!isPublic && found.userId !== viewerId) return undefined;
-  return { key: found.replayKey, public: isPublic };
+  return { key: found.replayKey, public: isPublic && !found.hidden };
 }

@@ -1,5 +1,7 @@
 [English](./scoreboard-positioning.md)
 
+> 以下はライバル、難易度表の進捗、イベント、リプレイ統計、参考記録、通報を実装する前の調査記録です。現在の動作は仕様書を参照してください。
+
 # Scoreboard の位置付け
 
 2026-12-13 調査。問いは、BMS のほかのオンラインランキングと比べて、Scoreboard がどこで優位で、どこで優位でないかです。Scoreboard の動作は [Scoreboard 仕様](../scoreboard.ja.md)を参照してください。
