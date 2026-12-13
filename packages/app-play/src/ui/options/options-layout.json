@@ -52,6 +52,7 @@
                     { "option": "sevenToNineType", "kind": "select", "default": 0 },
                     { "option": "reuseArrangement", "kind": "button" },
                     { "option": "newArrangement", "kind": "button" },
+                    { "option": "playSide", "kind": "select", "default": "1P" },
                     { "option": "dpFlip", "kind": "toggle", "default": false },
                     { "option": "battleMode", "kind": "select", "default": "OFF" },
                     { "option": "gauge2P", "kind": "select", "default": "GROOVE" },

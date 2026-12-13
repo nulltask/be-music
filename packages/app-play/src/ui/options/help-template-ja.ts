@@ -128,6 +128,11 @@ export const OPTIONS_HELP_JA = html`
           <em class="help-menu-when">Judgment windows → ???? のときに表示。</em> PC
           版のアシストです。どのキーでも、判定範囲内でいちばん近いノーツをレーンを問わず取ります。同時押しは押した数だけ取り、ロングノーツは先頭を取ったキーを離すまで押したままになります。記録は残りません。
         </dd>
+        <dt>Play side (SP)</dt>
+        <dd>
+          5 鍵と 7 鍵の譜面を遊ぶ側です。使うキーと、内蔵スキンがレーンを描く位置が変わります。LR2 と beatoraja
+          のスキンは、スキン自身の 1P / 2P のオプションに従います。どちらの側でも、譜面と判定と記録は同じです。
+        </dd>
         <dt>DP flip</dt>
         <dd>DP の譜面の 1P 側と 2P 側を入れ替えます。</dd>
         <dt>Auto scratch 1P</dt>
