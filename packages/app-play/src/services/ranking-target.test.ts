@@ -1,6 +1,11 @@
 import { parseRankingScoreTarget } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { RANKING_PAGE_SIZE, resolveRankingTargetEXScore, type FetchRankingPage } from './ranking-target.ts';
+import {
+  RANKING_PAGE_SIZE,
+  resolveRankingTargetEXScore,
+  resolveRivalRankingTargetEXScore,
+  type FetchRankingPage,
+} from './ranking-target.ts';
 
 /** A ranking of `players` entries scoring `top`, `top - 1`, … and the offsets asked of it. */
 function ranking(players: number, top = 5000) {
@@ -55,5 +60,28 @@ describe('resolveRankingTargetEXScore', () => {
     const broken: FetchRankingPage = async (offset) =>
       offset === 0 ? { exScores: Array.from({ length: 100 }, (_, at) => 900 - at), players: 500 } : undefined;
     expect(await resolveRankingTargetEXScore(target('IR_NEXT_1'), 10, broken)).toBeUndefined();
+  });
+});
+
+describe('resolveRivalRankingTargetEXScore', () => {
+  test('reads every rival’s score, a page at a time, and picks among them and the player’s best', async () => {
+    const rivals = ranking(150);
+    // The rivals score 5000 … 4851; the player's 4990 ties a rival's, which stays ahead of it.
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_RANK_1'), 4990, rivals.fetchPage)).toBe(5000);
+    expect(rivals.offsets).toEqual([0, RANKING_PAGE_SIZE]);
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_NEXT_1'), 4990, ranking(150).fetchPage)).toBe(4990);
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_NEXT_2'), 4990, ranking(150).fetchPage)).toBe(4990);
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_NEXT_3'), 4990, ranking(150).fetchPage)).toBe(4991);
+    // No best of the player's own: NEXT counts up from the last rival.
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_NEXT_1'), undefined, ranking(3).fetchPage)).toBe(4998);
+  });
+
+  test('has no score signed out, and the player’s own best when no rival played the chart', async () => {
+    const unread: FetchRankingPage = async () => undefined;
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_RANK_1'), 1000, unread)).toBeUndefined();
+    expect(
+      await resolveRivalRankingTargetEXScore(target('RIVAL_RANK_1'), undefined, ranking(0).fetchPage),
+    ).toBeUndefined();
+    expect(await resolveRivalRankingTargetEXScore(target('RIVAL_RANK_1'), 1000, ranking(0).fetchPage)).toBe(1000);
   });
 });

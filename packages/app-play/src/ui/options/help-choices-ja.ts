@@ -313,6 +313,16 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'ランキングの上位から数えて、指定した割合に当たる順位のスコア。',
         'IR RANK TOP n%',
       ],
+      [
+        ['RIVAL TOP', 'RIVAL RANK 2', 'RIVAL RANK 3'],
+        'Scoreboard のライバルと自己ベストを並べたときの n 位のスコア。n 位までいないときは最下位のスコア。',
+        'RIVAL TOP / RIVAL RANK n',
+      ],
+      [
+        ['RIVAL NEXT 1', 'RIVAL NEXT 2', 'RIVAL NEXT 3'],
+        'ライバルと自己ベストを並べたときの、自己ベスト (1)、その 1 つ上 (2)、2 つ上 (3) のスコア。beatoraja と同じ数え方です。',
+        'RIVAL NEXT n',
+      ],
       ['SCORE RATE', '最大スコアに対する Target score rate (%) の割合のスコア。'],
     ],
     Ghost: [
@@ -324,6 +334,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'REPLAY SLOT 1 – 4',
       ],
       ['SCOREBOARD TOP', 'その譜面の Scoreboard ランキング (今のルール) の 1 位のリプレイ。'],
+      ['RIVAL TOP', 'Scoreboard のライバルの中で、その譜面 (今のルール) の 1 位のリプレイ。ログインが必要です。'],
       ['REPLAY FILE', 'Ghost replay file… で選んだファイル。その譜面で記録したものだけ使えます。'],
     ],
     'Ghost mode': [

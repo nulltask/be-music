@@ -335,6 +335,16 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'The score at the selected percentage from the top of the ranking.',
         'IR RANK TOP n%',
       ],
+      [
+        ['RIVAL TOP', 'RIVAL RANK 2', 'RIVAL RANK 3'],
+        'The score at place n among your Scoreboard rivals and your own best, or at the last place when there are fewer.',
+        'RIVAL TOP / RIVAL RANK n',
+      ],
+      [
+        ['RIVAL NEXT 1', 'RIVAL NEXT 2', 'RIVAL NEXT 3'],
+        'Among your rivals and your own best: your own best (1), or the score one (2) or two (3) places above it. As in beatoraja.',
+        'RIVAL NEXT n',
+      ],
       ['SCORE RATE', 'Target score rate (%) of the maximum score.'],
     ],
     Ghost: [
@@ -346,6 +356,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'REPLAY SLOT 1 – 4',
       ],
       ['SCOREBOARD TOP', "The first run on the chart's Scoreboard ranking under the rules in force."],
+      ['RIVAL TOP', 'The best run on the chart among your Scoreboard rivals under the rules in force. Needs sign-in.'],
       ['REPLAY FILE', 'The file picked with Ghost replay file…, when it was recorded on the chart.'],
     ],
     'Ghost mode': [

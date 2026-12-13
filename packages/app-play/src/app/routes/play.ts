@@ -60,7 +60,11 @@ import {
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import { libraryChartReplaySlotTarget } from '../../services/replay-slots.ts';
-import { resolveRankingTargetEXScore, type RankingPage } from '../../services/ranking-target.ts';
+import {
+  resolveRankingTargetEXScore,
+  resolveRivalRankingTargetEXScore,
+  type RankingPage,
+} from '../../services/ranking-target.ts';
 import type { BeatorajaPlayEntry, BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import { chartCopiesItself, courseStageRecordKey, playRecordKey } from '../../chart-best-records.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
@@ -144,12 +148,13 @@ export interface PlayRouteDeps {
   readonly ghostSources?: GhostSourceDeps;
   /**
    * Reads a stretch of a chart's Scoreboard ranking, for the score target's ranking places; without it they show
-   * nothing.
+   * nothing. `board` `'rivals'` reads the ranking of the signed-in player's rivals instead of everyone's.
    */
   readonly fetchRankingPage?: (
     chartFingerprint: string,
     offset: number,
     limit: number,
+    board: RankingScoreTarget['board'],
   ) => Promise<RankingPage | undefined>;
   /** The Options dialog: the compressor's tuned parameters, and the hi-speed slider. */
   readonly optionsDialog: OptionsDialog;
@@ -314,7 +319,8 @@ export class PlayRoute {
   }
 
   /**
-   * The score at a ranking target's place on the chart's Scoreboard ranking, counted from the best record for NEXT.
+   * The score at a ranking target's place on the chart's Scoreboard ranking, counted from the best record for NEXT;
+   * a rival target's among the player's rivals and their own best record, when there is one.
    * The Scoreboard keys charts by their chart fingerprint, so a chart with only a file hash has no ranking.
    */
   private rankingTargetOf(
@@ -323,12 +329,13 @@ export class PlayRoute {
     const fetchPage = this.fetchRankingPage;
     const chart = libraryChartReplaySlotTarget(chartEntry);
     if (fetchPage === undefined || chart === undefined || chart.id.startsWith('sha256:')) return undefined;
-    return (target) =>
-      resolveRankingTargetEXScore(
-        target,
-        this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0,
-        (offset, limit) => fetchPage(chart.id, offset, limit),
-      );
+    return (target) => {
+      const best = this.records.lookupChartBestRecord(chartEntry)?.exScore;
+      const page = (offset: number, limit: number) => fetchPage(chart.id, offset, limit, target.board);
+      return target.board === 'rivals'
+        ? resolveRivalRankingTargetEXScore(target, best, page)
+        : resolveRankingTargetEXScore(target, best ?? 0, page);
+    };
   }
 
   /** The play (`createPlayScene`), whichever family draws it: loading behind a decide screen, or on the stage. */

@@ -157,15 +157,16 @@ export async function submitToScoreboard(
  * Fetches the replay of the top run on a chart's Scoreboard ranking under `ruleset` (unassisted plays): the ranking's
  * first entry (`GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1`), then the replay of the score that set it
  * (`GET /api/v0/scores/:id/replay`, gzip-compressed on the wire). `undefined` when the chart has no ranked run or its
- * replay cannot be read; a replay ghost then plays without one. No session is needed for a public replay.
+ * replay cannot be read; a replay ghost then plays without one. No session is needed for a public replay. With
+ * `rivals`, the top run among the signed-in player's rivals instead, which needs a session.
  */
 export async function fetchScoreboardTopReplay(
   chartFingerprint: string,
   ruleset: RulesetId,
-  options: Pick<ScoreboardClientOptions, 'fetch'> = {},
+  options: Pick<ScoreboardClientOptions, 'fetch'> & { rivals?: boolean } = {},
 ): Promise<BeMusicReplay | undefined> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const query = new URLSearchParams({ ruleset, limit: '1' });
+  const query = new URLSearchParams({ ruleset, limit: '1', ...(options.rivals === true ? { rivals: '1' } : {}) });
   const ranking = await doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
     credentials: 'same-origin',
   });
@@ -182,17 +183,23 @@ export async function fetchScoreboardTopReplay(
 /**
  * Reads a stretch of a chart's Scoreboard ranking under `ruleset` (unassisted plays): the EX scores from `offset`,
  * best first, and the ranking's player count (`GET /api/v0/charts/:chartFingerprint/scoreboard`). `undefined` when
- * the ranking cannot be read. No session is needed.
+ * the ranking cannot be read. No session is needed. With `rivals`, the ranking holds only the signed-in player's
+ * rivals, and cannot be read without a session.
  */
 export async function fetchScoreboardRankingPage(
   chartFingerprint: string,
   ruleset: RulesetId,
   offset: number,
   limit: number,
-  options: Pick<ScoreboardClientOptions, 'fetch'> = {},
+  options: Pick<ScoreboardClientOptions, 'fetch'> & { rivals?: boolean } = {},
 ): Promise<RankingPage | undefined> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const query = new URLSearchParams({ ruleset, offset: String(offset), limit: String(limit) });
+  const query = new URLSearchParams({
+    ruleset,
+    offset: String(offset),
+    limit: String(limit),
+    ...(options.rivals === true ? { rivals: '1' } : {}),
+  });
   const response = await doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
     credentials: 'same-origin',
   }).catch(() => undefined);

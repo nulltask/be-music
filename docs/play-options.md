@@ -216,20 +216,22 @@ Sources: beatoraja [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/
 
 ## Score target
 
-**Target (beatoraja)** in the Options dialog's Replay / ghost folder picks the score the pacemaker aims at, from beatoraja 0.8.9's `TargetProperty`: **RANK A-** to **RANK MAX-**, **MAX**, **NEXT RANK**, the ranking targets (**IR NEXT**, **IR RANK**, **IR RANK TOP**) or **SCORE RATE**. The default is **RANK AAA**, the line the score graph paced against before the setting existed. It applies live, under every ruleset.
+**Target (beatoraja)** in the Options dialog's Replay / ghost folder picks the score the pacemaker aims at, from beatoraja 0.8.9's `TargetProperty`: **RANK A-** to **RANK MAX-**, **MAX**, **NEXT RANK**, the ranking targets (**IR NEXT**, **IR RANK**, **IR RANK TOP**), the rival targets (**RIVAL TOP**, **RIVAL RANK**, **RIVAL NEXT**) or **SCORE RATE**. The default is **RANK AAA**, the line the score graph paced against before the setting existed. It applies live, under every ruleset.
 
-| Target               | EX score                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| RANK A-, A, A+       | 17, 18 and 19 twenty-sevenths of the maximum                                                    |
-| RANK AA-, AA, AA+    | 20, 21 and 22 twenty-sevenths                                                                   |
-| RANK AAA-, AAA, AAA+ | 23, 24 and 25 twenty-sevenths                                                                   |
-| RANK MAX-            | 26 twenty-sevenths                                                                              |
-| MAX                  | The maximum, twice the note count                                                               |
-| NEXT RANK            | The first border from 15/27 up that the best EX score has not reached; MAX once it is past MAX- |
-| IR NEXT nRANK        | The score n places above the player on the chart's ranking (n: 1 to 5, 10)                      |
-| IR RANK n            | The score at place n of the ranking, or its last place when it is shorter (n: 1, 5, 10 to 50)   |
-| IR RANK TOP n%       | The score that share of the players down the ranking (n: 5 to 50 in fives)                      |
-| SCORE RATE           | **Target score rate (%)** of the maximum, 0 to 100 (default 90)                                 |
+| Target                  | EX score                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| RANK A-, A, A+          | 17, 18 and 19 twenty-sevenths of the maximum                                                        |
+| RANK AA-, AA, AA+       | 20, 21 and 22 twenty-sevenths                                                                       |
+| RANK AAA-, AAA, AAA+    | 23, 24 and 25 twenty-sevenths                                                                       |
+| RANK MAX-               | 26 twenty-sevenths                                                                                  |
+| MAX                     | The maximum, twice the note count                                                                   |
+| NEXT RANK               | The first border from 15/27 up that the best EX score has not reached; MAX once it is past MAX-     |
+| IR NEXT nRANK           | The score n places above the player on the chart's ranking (n: 1 to 5, 10)                          |
+| IR RANK n               | The score at place n of the ranking, or its last place when it is shorter (n: 1, 5, 10 to 50)       |
+| IR RANK TOP n%          | The score that share of the players down the ranking (n: 5 to 50 in fives)                          |
+| RIVAL TOP, RIVAL RANK n | The score at place n among the player's rivals and their own best (n: 1 to 3; place 1 is RIVAL TOP) |
+| RIVAL NEXT n            | Counted up n − 1 places from the player's own best among the rivals (n: 1 to 3)                     |
+| SCORE RATE              | **Target score rate (%)** of the maximum, 0 to 100 (default 90)                                     |
 
 A border is rounded up to a whole score. beatoraja computes it in single precision (`ceil(notes × 2 × rate / 100)` with `rate = 100 × n / 27`), and Be-Music keeps that rounding, so a border that falls exactly on a whole score can come out one higher, as in beatoraja.
 
@@ -245,7 +247,14 @@ The ranking targets read the chart's Scoreboard ranking under the ruleset the pl
 
 The ranking is read as the play starts, so the target appears a moment into the play, as in beatoraja. Until then, and on a chart with no ranking (nobody ranked, a chart the Scoreboard cannot key, no network), the play shows no target: the built-in score graph paces against RANK AAA, and a skin's target numbers stay at 0. The ranking is the one the Scoreboard's page shows by default: unassisted plays, without anonymous players. The target's name is beatoraja's target name; beatoraja shows the ranked player's name instead.
 
-Not offered: beatoraja's `RIVAL_*` targets. They need a rival's score on the chart, and the Scoreboard has no rivals yet.
+The rival targets read the scores of the player's Scoreboard rivals on the chart ([Scoreboard, section 9](./scoreboard.md#9-rivals-targets-and-ghosts)), where beatoraja reads the rivals' score databases it downloaded ([`RivalTargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java)) [V]. Each rival's best EX score under the ruleset the play is judged by, and the player's own best record when there is one, are sorted best first; on a tie a rival stays ahead of the player.
+
+- **RIVAL TOP** and **RIVAL RANK n** are place n of that list, or its last place when it is shorter.
+- **RIVAL NEXT n** counts up n − 1 places from the player's own place, stopping at the top. **RIVAL NEXT 1** is therefore the player's own best, and **RIVAL NEXT 2** the score just above it, as in beatoraja. Without a best record of the player's own, it counts up from the last place instead.
+
+The rivals are read as the play starts, like the ranking. The play shows no target when the player is signed out, or when neither a rival nor the player has a score on the chart. A rival who plays as a guest counts. The target's name is beatoraja's target name; beatoraja shows the rival's name instead.
+
+Not offered: beatoraja's `RIVAL_<n>` targets, the n-th rival of its own list. The Scoreboard's rivals have no order a player sets.
 
 Source: beatoraja [`TargetProperty`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/TargetProperty.java#L87-L158) and [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L72-L76). Tracked in [#1132](https://github.com/nulltask/be-music/issues/1132).
 
