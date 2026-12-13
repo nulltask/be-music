@@ -56,7 +56,7 @@ export const en = {
     reason: 'Why should this score be reviewed?',
     send: 'Send report',
     sent: 'Report received.',
-    dismiss: 'Dismiss reports',
+    dismiss: 'Dismiss report',
     hold: 'Hide score',
     release: 'Allow owner to show score',
     empty: 'Nothing to review.',

@@ -5,7 +5,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AppEnv } from '../app.ts';
 import { openDatabase } from '../db/client.ts';
 import { score, scoreReport } from '../db/schema.ts';
-import { rebuildBestScores } from '../scores/bests.ts';
+import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
@@ -57,9 +57,10 @@ export function mountModeration(app: Hono<AppEnv>) {
       title: string | null;
       handle: string;
       reason: string | null;
+      reporter: string | null;
       hidden: number;
     }>(sql`
- select s.id,c.title,p.handle,s.hidden,${held ? sql`null` : sql`r.reason`} as reason from score s
+ select s.id,c.title,p.handle,s.hidden,${held ? sql`null` : sql`r.reason`} as reason, ${held ? sql`null` : sql`r.reporter_id`} as reporter from score s
  join chart c on c.chart_fingerprint=s.chart_fingerprint join profile p on p.user_id=s.user_id
  ${held ? sql`where s.moderated=1 order by s.updated_at desc,s.id` : sql`join score_report r on r.score_id=s.id where r.resolved_at is null order by r.created_at,s.id,r.reporter_id`}
  limit 51 offset ${(page - 1) * 50}`);
@@ -88,7 +89,13 @@ export function mountModeration(app: Hono<AppEnv>) {
                           ${
                             held
                               ? html`<button class="btn" name="action" value="release">${t.release}</button>`
-                              : html` <button class="btn" name="action" value="dismiss">${t.dismiss}</button>
+                              : html` <input type="hidden" name="reporter" value=${row.reporter} /><button
+                                    class="btn"
+                                    name="action"
+                                    value="dismiss"
+                                  >
+                                    ${t.dismiss}
+                                  </button>
                                   <button class="btn" name="action" value="hold">${t.hold}</button>`
                           }
                         </form>
@@ -104,7 +111,7 @@ export function mountModeration(app: Hono<AppEnv>) {
   app.post('/moderation/:id', async (c) => {
     const viewer = c.get('viewer');
     if (!viewer?.moderator || !validOrigin(c)) return c.body(null, 403);
-    const { action } = await c.req.parseBody();
+    const { action, reporter } = await c.req.parseBody();
     const id = c.req.param('id');
     const db = openDatabase(c.env.DB);
     if (action === 'release') {
@@ -116,24 +123,14 @@ export function mountModeration(app: Hono<AppEnv>) {
       return c.redirect('/moderation?held=1', 303);
     }
     if (action !== 'hold' && action !== 'dismiss') return c.body(null, 400);
-    const open = and(eq(scoreReport.scoreId, id), isNull(scoreReport.resolvedAt));
-    const close = db.update(scoreReport).set({ resolvedBy: viewer.userId, resolvedAt: new Date() }).where(open);
-    if (action === 'dismiss') await close;
-    else {
-      const [changed] = await db.batch([
-        db
-          .update(score)
-          .set({ hidden: true, moderated: true })
-          .where(
-            and(
-              eq(score.id, id),
-              sql`exists (select 1 from score_report where score_id=${id} and resolved_at is null)`,
-            ),
-          )
-          .returning({ userId: score.userId, chartFingerprint: score.chartFingerprint }),
-        close,
-      ]);
-      for (const row of changed) await rebuildBestScores(db, row.userId, [row.chartFingerprint], Date.now());
+    if (action === 'dismiss') {
+      if (typeof reporter !== 'string' || !reporter) return c.body(null, 400);
+      await db
+        .update(scoreReport)
+        .set({ resolvedBy: viewer.userId, resolvedAt: new Date() })
+        .where(and(eq(scoreReport.scoreId, id), eq(scoreReport.reporterId, reporter), isNull(scoreReport.resolvedAt)));
+    } else {
+      await holdReportedScore(db, id, viewer.userId, Date.now());
     }
     return c.redirect('/moderation', 303);
   });
