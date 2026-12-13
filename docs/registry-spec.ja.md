@@ -324,7 +324,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 
 一つのmanifestは一つの不変Releaseを表す。Distributionは個別BMSの配布単位、Trackは楽曲（音楽作品）、Chartは論理的譜面、Chart Revisionは譜面原本バイト列の版、ReleaseはDistributionの配信版。v0では一つのDistributionに一つのTrackを持たせる。複数楽曲入りアーカイブは登録時に分割する。外部差分は別Distributionとして同一Trackへ関連付けられる（§3.4の承認後）。ファイル形式の名称は、記述するReleaseにちなむ。Packageという語を作品集に充てるまではBMS Package Manifestと呼んでおり、旧スキーマURLはリダイレクトする。Packageは利用者向けのReleaseの作品集（§3.4）で、このファイル形式とは別物である。
 
-JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。草案の 0.0.0 では、同じバージョンのまま形式とスキーマを更新できる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-release/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
+JSONはUTF-8、Content-Type `application/json; charset=utf-8`。バージョンはSemVer。v0 readerは0.xの未知の任意フィールドを無視すること。未知のmajor versionは `UNSUPPORTED_MANIFEST_VERSION`。開発中は `schemaVersion` を `0.0.0` に固定し、バージョンを上げずに形式とスキーマに互換性のない変更を加えられる。バージョン 1 以降は、互換性のない変更でメジャーバージョンを、任意項目の追加でマイナーバージョンを上げる。未知の必須capabilityは再生を拒否する。公開JSON Schemaを `/schemas/bms-release/0.0.0.json` で公開し、草案の形式に合わせて更新する。バージョン 1 以降、公開済みのスキーマはバージョンごとに固定する。JSON Schema Draft 2020-12を使用。スキーマは valibot の定義から生成し（Scoreboard と同じ `@valibot/to-json-schema` が Draft 2020-12 を直接出力する）、スキーマと生成型の整合テスト必須。`$schema`は任意の注釈であり、外部取得を検証時に行わない。
 
 型・validator・JCS digest は runtime-neutral な共有パッケージに置き、Registry Worker、Container、Player が同じ実装を使う。パッケージは `@be-music/registry-schema` とする（[ADR 0046](./adr/0046-registry-schema-package.ja.md)）。
 
@@ -1163,6 +1163,10 @@ stateDiagram-v2
 ### 9.3.1 blob と ZIP 目録の回収候補
 
 モデレーターが `GET /v0/admin/gc/report` を呼ぶと、D1 と R2 を読み取り専用で集計する。定期実行の GC とは独立しており、削除処理も削除を有効にする引数もない。[運用手順](./registry-operations.ja.md#51-回収候補の集計)を参照。
+
+プレビュー、公開、集計、移行で準備済みの下書きを読む際、旧形式の `1.0.0` をメモリ上で `0.0.0` として検証する。公開済みのリリースには適用せず、保存済みのマニフェストも書き換えない。現行の形式に適合しない場合は処理を止める。
+
+モデレーター用の `POST /v0/admin/storage/migrate` は、旧 ZIP とバンドルに含まれる個別ファイルを SHA-256 で照合する。既定は読み取り専用。受付停止中に `apply: true` を指定すると、検証済みの ZIP を目録に、個別ファイルをバンドル内の範囲参照に置き換える。[運用手順 §5.2](./registry-operations.ja.md#52-既存データの移行)を参照。
 
 ```mermaid
 flowchart TD
