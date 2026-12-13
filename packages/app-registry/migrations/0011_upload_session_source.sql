@@ -1,0 +1,1 @@
+ALTER TABLE `upload_sessions` ADD `source` text DEFAULT 'staging' NOT NULL;

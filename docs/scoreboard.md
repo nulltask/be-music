@@ -123,7 +123,7 @@ A signature made by the client would close none of them, because the client's co
 
 **Internal replay reuse observations.** For new submissions with at least eight presses, the Scoreboard records one earlier score ID from another account if the chart or course, branch outcomes, ordered presses and releases, channels and input intervals all match. A constant time shift per stage preserves a match. NONSTOP counts as one stage. Even a 1 µs difference in an interval breaks the match.
 
-A match does not prove reuse. It leaves the API response, verification level, personal bests and rankings unchanged. The existing rejection for an exact duplicate from another account still applies ([ADR 0051](./adr/0051-replay-reuse.md)).
+A match does not prove reuse. It leaves the API response, verification level, personal bests and rankings unchanged. The existing rejection for an exact duplicate from another account still applies ([ADR 0054](./adr/0054-replay-reuse.md)).
 
 ## 6. Scoring rules
 

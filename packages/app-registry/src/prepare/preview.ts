@@ -1,3 +1,4 @@
+import { readBlob } from '../storage/blob-read.ts';
 import { addOnBaseForRelease, requireAddOnReviewer } from '../drafts/add-ons.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
@@ -201,7 +202,7 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
       .flatMap(({ presentation }) => [presentation?.preview, presentation?.banner])
       .find((blob) => blob?.sha256 === sha256)?.mediaType;
   if (listed === undefined) throw new Problem(404, 'not-found', 'No such file.');
-  const object = await c.env.ARTIFACTS?.get(blobKey(sha256));
+  const object = c.env.ARTIFACTS && (await readBlob(c.env.ARTIFACTS, blobKey(sha256)));
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such file.');
   return new Response(object.body, {
     headers: { ...previewHeaders(listed), 'content-length': String(object.size) },
