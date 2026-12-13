@@ -365,6 +365,7 @@ A player follows other players as **rivals** and plays against their bests: the 
   - `PUT` / `DELETE /me/rivals/{handle}` adds and removes one; `GET /me/rivals` lists them with the limit (`RIVAL_LIMIT`, 100 by default). A guest account can have rivals and be one.
   - A player controls who follows them. `PATCH /me/rivals` with `allowRivals: false` (`profile.allow_rivals`) stops new followers and drops the existing ones. `PUT /me/blocks/{handle}` (`rival_block`) does the same for one player. Adding a player who does not allow it and one who blocks the caller both answer `403 rivals-not-allowed`, so a block does not show.
   - `rivals=1` on a chart's or a course's ranking keeps only the caller's rivals, guests among them included, ranked among themselves; the caller is left out. It needs a session (`401` without one).
+  - Pages: a signed-in player adds or removes a rival from the button on the other player's page, or from the button on that player's row in a chart's or a course's ranking. The rival is not told either way.
 - **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`). The rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`) read the same route with `rivals=1` and pick a score among the rivals and the player's own best as beatoraja does ([Score target](./play-options.md#score-target)).
 - **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). `RIVAL TOP` does the same on the ranking of the player's rivals. A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
 
@@ -387,7 +388,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons)
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
-  judge rank, long-note mode, file hashes). Signed in, a **Rivals** switch keeps only the viewer's rivals.
+  judge rank, long-note mode, file hashes). Signed in, a **Rivals** switch keeps only the viewer's rivals, and
+  each other player's row has a button that adds or removes them as a rival.
 - `/players/:handle` — a profile with the player's figures (plays, charts, average rate, and the lamp and DJ
   Rank spreads of their bests) and their latest plays and course runs. A signed-in visitor gets buttons that add the
   player as a rival or remove them, and block or unblock them.
