@@ -83,6 +83,15 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
   const title = chartTitle(found.title, chartFingerprint);
+  const origin = new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
+  const embedURL =
+    origin +
+    '/embed/charts/' +
+    encodeURIComponent(chartFingerprint) +
+    '?ruleset=' +
+    ruleset +
+    '&lang=' +
+    messages.locale;
   const elsewhere = externalLinks(found, aliases, files);
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
@@ -236,7 +245,21 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                   messages,
                 )
               : null
-          }${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${Details({
+          }${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
+            listed
+              ? html`<details class="card p-4">
+                  <summary class="cursor-pointer font-medium">${t.widget.title}</summary>
+                  <p class="text-sm">${t.widget.description}</p>
+                  <textarea class="textarea w-full" readonly aria-label=${t.widget.title}>
+${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Scoreboard" width="100%" height="480" loading="lazy"></iframe>'}</textarea>
+                  <a
+                    class="underline"
+                    href=${'/api/v1/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset}
+                    >JSON</a
+                  >
+                </details>`
+              : null
+          }${Details({
             title: t.chart.details,
             rows: known([
               [
