@@ -310,8 +310,10 @@ const en: HelpContent = {
           ],
         })}
         <p>
-          The Scoreboard refuses a replay whose notes, judge rank or TOTAL differ from the chart. A play stays at L4
-          where it cannot compare them: plays with an assist, NONSTOP courses and charts with a negative BPM or STOP.
+          The Scoreboard refuses a replay whose notes, judge rank or TOTAL differ from the chart, and a play of a chart
+          with <code>#RANDOM</code> that is none of the chart’s outcomes. A play stays at L4 where it cannot compare
+          them: plays with an option that builds another chart (such as EXTRA NOTE or BATTLE), NONSTOP courses and
+          charts with a negative BPM or STOP.
         </p>
         <p>The Scoreboard does not check whether a person played.</p>`,
     })}${Section({
@@ -470,8 +472,9 @@ const ja: HelpContent = {
           ],
         })}
         <p>
-          ノーツ・判定ランク・TOTAL が譜面と食い違うリプレイは受け付けません。アシストを使ったプレイ、NONSTOP
-          のコース、負の BPM や STOP を含む譜面は照合できないため、L4 のままです。
+          ノーツ・判定ランク・TOTAL が譜面と食い違うリプレイや、<code>#RANDOM</code>
+          を含む譜面でどの分岐結果にも当たらないプレイは受け付けません。別の譜面を作るオプション（EXTRA NOTE、BATTLE
+          など）を使ったプレイ、NONSTOP のコース、負の BPM や STOP を含む譜面は照合できないため、L4 のままです。
         </p>
         <p>人が演奏したかどうかは確認していません。</p>`,
     })}${Section({

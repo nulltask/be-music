@@ -258,7 +258,8 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         415: json('Not gzip-compressed JSON.', errorResponse(['expected-json', 'unsupported-encoding'])),
         422: json(
           'The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a ' +
-            'fingerprint document that does not hash to the replay’s fingerprint, a replay whose chart gameplay ' +
+            'fingerprint document that does not hash to the replay’s fingerprint, a play document that is no ' +
+            'outcome of the chart’s `#RANDOM` branches, a replay whose chart gameplay ' +
             'options are not the ones its chart runs, or a replay whose notes, judge rank or TOTAL are not the ' +
             'ones its play document describes.',
           errorResponse([
@@ -270,6 +271,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
             'play-document-fingerprint-mismatch',
             'chart-document-not-a-document',
             'chart-document-fingerprint-mismatch',
+            'play-not-a-chart-outcome',
             'chart-play-options-mismatch',
             'replay-chart-mismatch',
           ]),

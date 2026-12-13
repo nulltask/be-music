@@ -52,6 +52,7 @@ const COURSE_REJECTIONS = [
   'play-document-fingerprint-mismatch',
   'chart-document-not-a-document',
   'chart-document-fingerprint-mismatch',
+  'play-not-a-chart-outcome',
   'chart-play-options-mismatch',
   'replay-chart-mismatch',
   'course-ruleset-mismatch',

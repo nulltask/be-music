@@ -151,7 +151,7 @@ export async function submitCourseScore(
   const playedCharts: PlayedChart[] = [];
   const stageVerifications: PlayVerification[] = [];
   for (const [index, stage] of eligibility.stages.entries()) {
-    const check = await checkPlayedChart(db, { ...stage, ...input.stages[index]! });
+    const check = await checkPlayedChart(db, blobs, { ...stage, ...input.stages[index]! });
     if (!check.ok) return { status: 'rejected', httpStatus: check.httpStatus, reason: check.reason, stage: index };
     const chartOptions = checkChartPlayOptions(playedLogs[index]!, input.stages[index]!.playDocument);
     if (!chartOptions.ok) return { status: 'rejected', httpStatus: 422, reason: chartOptions.reason, stage: index };
