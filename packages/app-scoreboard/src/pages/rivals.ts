@@ -83,7 +83,7 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
       Layout({
         meta: pageMeta,
         children: html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.lead}` })}
-          <p class="text-destructive text-sm" data-rival-status role="status" hidden></p>
+          <be-music-status class="text-destructive text-sm" data-rival-status role="status" hidden></be-music-status>
           ${Card({
             title: t.yourRivals,
             description: t.yourRivalsLead(rivals.length, limit),
