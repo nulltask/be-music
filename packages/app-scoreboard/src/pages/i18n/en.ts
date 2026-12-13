@@ -8,6 +8,18 @@ const plural = (count: number, one: string, many: string): string => `${count} $
 
 export const en = {
   locale: 'en',
+  insights: {
+    title: 'Replay statistics',
+    lead: 'All public, ranked, unassisted plays, including guests. Each ruleset counts only the plays it could judge in full.',
+    plays: 'Plays',
+    players: 'Players',
+    clear: 'Clear rate',
+    failure: 'Survival gauge failures',
+    span: 'Each bar covers 10% of the time from chart zero to the last note. Quitting and failing the final clear threshold do not count as gauge failures.',
+    empty: 'No eligible plays yet.',
+    rules: 'Ruleset',
+    timing: 'FAST / SLOW',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: rankings, replays and rivals for BMS players',

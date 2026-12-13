@@ -1,0 +1,41 @@
+import { sql } from 'drizzle-orm';
+import type { Database } from './db/client.ts';
+import { isRuleset, RULESET_IDS, type RulesetId } from './rulesets.ts';
+
+export interface ReplayStats {
+  ruleset: RulesetId;
+  plays: number;
+  players: number;
+  clears: number;
+  fast: number;
+  slow: number;
+  failures: number[];
+}
+
+/** One query for a chart or a whole page of Registry charts. Count people across all segments, not per segment. */
+export async function loadReplayStats(
+  db: Database,
+  fingerprints: readonly string[],
+): Promise<Map<string, ReplayStats[]>> {
+  const stats = new Map<string, ReplayStats[]>();
+  const segments = Array.from({ length: 10 }, (_, i) => sql`count(case when r.failure_segment = ${i} then 1 end)`);
+  const rows = await db.all<Omit<ReplayStats, 'failures'> & { fingerprint: string; bins: string }>(sql`
+ select c.chart_fingerprint as fingerprint, r.ruleset, count(*) as plays, count(distinct s.user_id) as players,
+ count(case when r.clear_lamp > 1 then 1 end) as clears,
+ coalesce(sum(json_extract(r.judges,'$.fast')),0) as fast, coalesce(sum(json_extract(r.judges,'$.slow')),0) as slow,
+ json_array(${sql.join(segments, sql`,`)}) as bins
+ from chart c join score s on s.chart_fingerprint=c.chart_fingerprint
+ join score_result r on r.score_id=s.id
+ where c.chart_fingerprint in (select value from json_each(${JSON.stringify(fingerprints)}))
+ and c.status='listed' and s.hidden=0 and s.unranked is null and s.assisted=0 and r.outcome is null
+ group by c.chart_fingerprint,r.ruleset`);
+  for (const { fingerprint, bins, ...row } of rows) {
+    if (!isRuleset(row.ruleset)) continue;
+    const group = stats.get(fingerprint) ?? [];
+    group.push({ ...row, failures: JSON.parse(bins) as number[] });
+    stats.set(fingerprint, group);
+  }
+  for (const group of stats.values())
+    group.sort((a, b) => RULESET_IDS.indexOf(a.ruleset) - RULESET_IDS.indexOf(b.ruleset));
+  return stats;
+}

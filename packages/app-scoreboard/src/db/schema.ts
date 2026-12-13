@@ -343,6 +343,8 @@ export const scoreResult = sqliteTable(
     gaugeType: text('gauge_type').notNull(),
     /** Gauge at the end of the play, in percent. Null for plays stored before it was recorded. */
     gaugeFinal: real('gauge_final'),
+    /** Chart-time decile of the first survival gauge failure, zero based. */
+    failureSegment: integer('failure_segment'),
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its

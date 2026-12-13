@@ -29,6 +29,8 @@ import {
   type PageContext,
   chartsetCrumbs,
 } from './page.ts';
+import { loadReplayStats } from '../replay-stats.ts';
+import { ReplayStatsCard } from './replay-stats.ts';
 import { loadChartStats } from './stats.ts';
 
 /** A chart's ranking, figures and details under the display ruleset. */
@@ -62,7 +64,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const { rivalsOf: _rivalsOf, ...everyoneFilter } = filter;
   const page = { offset: 0, limit: RANKING_LIMIT };
   // Everything below depends only on the chart: ask D1 for it at once rather than one query after another.
-  const [ranking, everyoneCount, aliases, stats, filed, files] = await Promise.all([
+  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats] = await Promise.all([
     // The kept personal bests answer the plain ranking; every play and one file's plays need the plays themselves.
     // Each row's play info comes with the ranking: no second round trip for the info popovers.
     everyPlay || fileSha256 !== undefined
@@ -76,6 +78,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
     loadChartStats(db, filter),
     loadChartsetOf(db, found.chartsetId),
     loadChartFiles(db, chartFingerprint),
+    listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
   ]);
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
@@ -233,7 +236,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                   messages,
                 )
               : null
-          }${Details({
+          }${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${Details({
             title: t.chart.details,
             rows: known([
               [

@@ -53,7 +53,7 @@ export function toScoreResponse(detail: ScoreDetail) {
     verification: found.verification,
     createdAt: found.createdAt.getTime(),
     hidden: found.hidden,
-    results: detail.results.map(({ scoreId: _scoreId, ...result }) => result),
+    results: detail.results.map(({ scoreId: _scoreId, failureSegment: _failureSegment, ...result }) => result),
   };
 }
 

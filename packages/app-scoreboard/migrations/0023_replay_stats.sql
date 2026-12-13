@@ -1,0 +1,1 @@
+ALTER TABLE `score_result` ADD `failure_segment` integer;
