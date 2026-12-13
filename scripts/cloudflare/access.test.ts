@@ -25,6 +25,12 @@ describe('preview Access configuration', () => {
     expect(policy.require).toEqual([]);
   });
 
+  it('keeps an allowed person signed in for a month', () => {
+    const app = previewAccessApplication('preview.example.com', 'policy', ['github-id', 'pin-id']);
+    expect(previewAccessPolicy('group-id').session_duration).toBe('730h');
+    expect(app.session_duration).toBe('730h');
+  });
+
   it('finds the rule group of the allowed people by name, and needs it to exist', () => {
     const other = { id: 'other-id', name: 'Someone else' };
     const testers = { id: 'group-id', name: PREVIEW_ACCESS_GROUP_NAME };
