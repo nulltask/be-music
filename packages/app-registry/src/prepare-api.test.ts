@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { claimProofPrefix } from './drafts/claim-proof.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
 import { buildOriginalArchive } from './prepare/archive-run.ts';
@@ -27,11 +28,25 @@ const key = () => `prepare-key-${(keyCounter += 1)}`;
 const CHART = '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#00111:01\n#00118:01';
 const uses = { originalDownload: false, webPlayback: true, derivatives: false, bemuseDistribution: false };
 
-/** A scanned draft of `as` with a chart and its sound, its generation and its ID. */
+/** A claim of `text` at `path`, with the proof a holder of the file makes for the draft. */
+function claimOf(draftId: string, path: string, text: string) {
+  const bytes = new TextEncoder().encode(text);
+  const prefix = claimProofPrefix(draftId);
+  const proved = new Uint8Array(prefix.length + bytes.length);
+  proved.set(prefix);
+  proved.set(bytes, prefix.length);
+  return { path, size: bytes.length, sha256: sha256HexOfBytes(bytes), proof: sha256HexOfBytes(proved) };
+}
+
+/**
+ * A scanned draft of `as` with a chart and its sound, its generation and its ID. With `claimed` the files are not
+ * sent: the draft claims them, which takes blobs an earlier preparation stored.
+ */
 async function scannedDraft(
   as: string,
   rights: typeof uses = uses,
   files: Record<string, string> = { 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' },
+  claimed = false,
 ) {
   const publisherId = await registry.artistOf(as);
   const draft = await json(
@@ -42,7 +57,15 @@ async function scannedDraft(
       json: { publisherId, config: { rights } },
     }),
   );
-  for (const [path, text] of Object.entries(files)) {
+  if (claimed) {
+    const response = await registry.request(`/v0/drafts/${draft.id}/upload-claims`, {
+      method: 'POST',
+      as,
+      json: { files: Object.entries(files).map(([path, text]) => claimOf(draft.id, path, text)) },
+    });
+    expect((await json(response)).items).toHaveLength(Object.keys(files).length);
+  }
+  for (const [path, text] of claimed ? [] : Object.entries(files)) {
     // The files are uploaded as UTF-8: a binary header must be ASCII to arrive as it was written.
     if (/[^\x00-\x7f]/.test(text)) throw new Error(`${path} is not ASCII.`);
     const bytes = new TextEncoder().encode(text);
@@ -411,6 +434,66 @@ describe('the web profiles', () => {
     expect(registry.state.conversions.length).toBe(before);
     expect(plain.summary.profiles).toEqual(['native-web']);
     expect(plain.summary.converted).toBeUndefined();
+  });
+});
+
+describe('claimed files', () => {
+  const web = { ...uses, derivatives: true };
+  // A sound to convert, one a bundle holds as it is, and a file over the bundle limit.
+  const files = {
+    'song/a.bms': '#TITLE Song\n#ARTIST Ann\n#WAV01 kick.wav\n#WAV02 hat.ogg\n#00111:0102',
+    'song/kick.wav': wavText(200, 'c'),
+    'song/hat.ogg': 'OggS:claimed hat',
+    'song/notes.txt': 'c'.repeat(1_100_000),
+  };
+
+  async function prepared(as: string, rights: typeof uses, claimed: boolean) {
+    const { id, generation } = await scannedDraft(as, rights, files, claimed);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const draft = await json(await registry.request(`/v0/drafts/${id}`, { as }));
+    const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
+    return { id, state: draft.state as string, manifest: manifest as any };
+  }
+
+  test('prepare as the same files sent would, with nothing in staging and nothing converted again', async () => {
+    const sent = await prepared('held-ann', web, false);
+    const conversions = registry.state.conversions.length;
+    const claimed = await prepared('held-bob', web, true);
+    expect(claimed.state).toBe('READY');
+    expect(claimed.manifest.sourceFiles).toEqual(sent.manifest.sourceFiles);
+    // The chart IDs are each draft's own; what the profiles deliver is the same.
+    const delivered = (manifest: any) =>
+      manifest.profiles.map((profile: any) => ({ id: profile.id, assets: profile.assets, bundles: profile.bundles }));
+    expect(delivered(claimed.manifest)).toEqual(delivered(sent.manifest));
+    expect(registry.state.conversions.length).toBe(conversions);
+    expect((await env.STAGING!.list({ prefix: `drafts/${claimed.id}/uploads/` })).objects).toEqual([]);
+  });
+
+  test('make the same ZIP of the originals, their CRC-32 read from the blobs', async () => {
+    const rights = { ...web, originalDownload: true };
+    const sent = await prepared('held-cat', rights, false);
+    const claimed = await prepared('held-dan', rights, true);
+    expect(claimed.state).toBe('READY');
+    const archive = claimed.manifest.distributions.originalArchive;
+    expect(archive).toEqual(sent.manifest.distributions.originalArchive);
+    const unzipped = unzipSync(
+      new Uint8Array(await (await env.ARTIFACTS!.get(blobKey(archive.sha256)))!.arrayBuffer()),
+    );
+    expect(new TextDecoder().decode(unzipped['song/notes.txt'])).toBe(files['song/notes.txt']);
+  });
+
+  test('fail for good when a blob is gone, naming the file to upload again', async () => {
+    await prepared('held-eve', uses, false);
+    const { id, generation } = await scannedDraft('held-fay', uses, files, true);
+    await declare('held-fay', id, uses);
+    await env.ARTIFACTS!.delete(blobKey(sha256Hex(files['song/notes.txt'])));
+    const job = await json(await prepare('held-fay', id, generation));
+    await registry.runBackground();
+    const failed = await json(await registry.request(`/v0/jobs/${job.id}`, { as: 'held-fay' }));
+    expect(failed).toMatchObject({ state: 'failed', attempts: 1 });
+    expect(failed.progress.lastError).toBe('The Registry no longer holds song/notes.txt; upload it again.');
   });
 });
 

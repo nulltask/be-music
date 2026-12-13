@@ -15,6 +15,8 @@ import {
   type JobRunner,
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
+import type { UploadSessionSource } from '../db/schema.ts';
+import { blobKey } from '../storage/blob-key.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { queuePrepareAfterScan } from '../prepare/auto.ts';
 import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
@@ -40,20 +42,21 @@ async function sha256OfObject(object: R2ObjectBody): Promise<string> {
 /**
  * Reads a generation's files from staging: every file's SHA-256 (the server's, §5.1), and the bytes of the charts the
  * analysis reads, bounded so they fit in the Worker's memory together. A file of an upload bundle was hashed as it
- * arrived and is read only when it is a chart. `R2_CONCURRENCY` files are read at once; the result keeps the
+ * arrived and is read only when it is a chart; so is a claimed file, from the blob the Registry held already. `R2_CONCURRENCY` files are read at once; the result keeps the
  * inventory's order.
  */
 async function readInventory(runner: JobRunner, job: ClaimedJob, report: ProgressReporter) {
   const { draft_id: draftId, generation } = job;
   const staging = runner.env.STAGING;
   if (staging === undefined) throw new Error('Upload storage is not configured.');
+  const artifacts = runner.env.ARTIFACTS;
   const rows = await runner.env.DB.prepare(
-    `select i.path as path, s.r2_key as r2_key, s.expected_size as size, s.sha256 as sha256
+    `select i.path as path, s.r2_key as r2_key, s.expected_size as size, s.sha256 as sha256, s.source as source
      from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ? order by i.path`,
   )
     .bind(draftId, generation)
-    .all<{ path: string; r2_key: string; size: number; sha256: string | null }>();
+    .all<{ path: string; r2_key: string; size: number; sha256: string | null; source: UploadSessionSource }>();
   const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
@@ -67,8 +70,13 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
       read += 1;
       return;
     }
-    const object = await staging.get(row.r2_key);
-    if (object === null) throw new Error(`The uploaded file ${row.path} is missing from staging.`);
+    // A claimed file's bytes are the blob of its SHA-256 (section 5.1); any other's are in staging.
+    const claimed = row.source === 'blob' && row.sha256 !== null;
+    const object = claimed ? await artifacts?.get(blobKey(row.sha256!)) : await staging.get(row.r2_key);
+    if (object === null || object === undefined) {
+      if (claimed) throw new PermanentJobError(`The Registry no longer holds ${row.path}; upload it again.`);
+      throw new Error(`The uploaded file ${row.path} is missing from staging.`);
+    }
     if (object.size !== row.size) {
       await object.body.cancel();
       throw new Error(`The uploaded file ${row.path} is ${object.size} bytes, not ${row.size}.`);

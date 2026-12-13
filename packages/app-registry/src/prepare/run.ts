@@ -16,6 +16,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, sequencedProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import type { UploadSessionSource } from '../db/schema.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
@@ -39,9 +40,9 @@ import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { storedBlobReader } from './stored-blobs.ts';
+import { blobKey } from '../storage/blob-key.ts';
 
-/** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
-export const blobKey = (sha256: string) => `blobs/${sha256}`;
+export { blobKey };
 
 /** The R2 key of a preparation's manifest. */
 export const preparedManifestKey = (draftId: string, generation: number, jobId: string) =>
@@ -126,6 +127,7 @@ export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
  * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert, of `CONVERSION_BYTES_IN_FLIGHT`
  * together, and `R2_CONCURRENCY` others are in flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
  * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest.
+ * A claimed file (section 5.1) is the blob already: it is read from there when its bytes are needed and never stored.
  *
  * The originals of `groups` (`planBundles` of the original assets) are read in that order and each group is stored as
  * a bundle once its last file was read; the bundles are returned by `bundleKey`, for the profiles that deliver the
@@ -154,12 +156,15 @@ async function storeAndConvert(
   // Files that are neither converted nor bundled wait only for R2: six at once, or as many as the relays take.
   const others = relay === undefined ? R2_CONCURRENCY : RELAY_FILES_IN_FLIGHT;
   const rows = await DB.prepare(
-    `select i.path as path, s.r2_key as r2_key from upload_inventory i join upload_sessions s on s.id = i.session_id
+    `select i.path as path, s.r2_key as r2_key, s.source as source
+     from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ?`,
   )
     .bind(job.draft_id, report.generation)
-    .all<{ path: string; r2_key: string }>();
+    .all<{ path: string; r2_key: string; source: UploadSessionSource }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
+  // A claimed file is the blob already (section 5.1): nothing of it is in staging, and nothing is stored again.
+  const claimed = new Set(rows.results.filter((row) => row.source === 'blob').map((row) => row.path));
   const keepLease = leaseKeeper(runner, job);
   const unique = [...new Map(report.files.map((file) => [file.sha256, file])).values()];
   const stage = web !== undefined && web.total > 0 ? 'convert' : 'store';
@@ -225,9 +230,19 @@ async function storeAndConvert(
     if (key === undefined) throw missing();
     const options = { sha256: file.sha256, httpMetadata: { contentType: 'application/octet-stream' } };
     const toConvert = web?.wants(file.sha256) ?? false;
+    const held = claimed.has(file.path);
+    const gone = () => new PermanentJobError(`The Registry no longer holds ${file.path}; upload it again.`);
     if (toConvert || file.size <= BUNDLE_FILE_MAX_BYTES) {
       let bytes: Uint8Array;
-      if (relay !== undefined && file.size <= RELAY_FILE_MAX_BYTES) {
+      if (held) {
+        const read = await r2(async () => {
+          const object = await ARTIFACTS.get(blobKey(file.sha256));
+          return object === null ? null : new Uint8Array(await object.arrayBuffer());
+        });
+        if (read === null || read.length !== file.size) throw gone();
+        bytes = read;
+        input.crc32s?.set(file.sha256, crc32Update(0, bytes));
+      } else if (relay !== undefined && file.size <= RELAY_FILE_MAX_BYTES) {
         // A relay reads the upload and stores the blob with its own connections, and hands the bytes back.
         bytes = await relay.copy({ from: key, to: blobKey(file.sha256), sha256: file.sha256, size: file.size });
         input.crc32s?.set(file.sha256, crc32Update(0, bytes));
@@ -248,6 +263,22 @@ async function storeAndConvert(
       } else if (!grouped) {
         keep(file.sha256, bytes);
       }
+    } else if (held) {
+      // Nothing reads a large file here, so the blob is only looked at: a release must not name a blob that is gone.
+      await r2(async () => {
+        if (input.crc32s === undefined) {
+          const head = await ARTIFACTS.head(blobKey(file.sha256));
+          if (head === null || head.size !== file.size) throw gone();
+          return;
+        }
+        const object = await ARTIFACTS.get(blobKey(file.sha256));
+        if (object === null) throw gone();
+        if (object.size !== file.size) {
+          await object.body.cancel();
+          throw gone();
+        }
+        input.crc32s.set(file.sha256, await crc32OfStream(object.body));
+      });
     } else {
       await r2(async () => {
         const object = await STAGING.get(key);
