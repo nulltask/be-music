@@ -8,7 +8,7 @@ interface Slice {
 }
 
 // Only Registry writes this metadata. Bundles are always stored whole, never as chains of slices.
-function sliceOf(object: R2Object): Slice | undefined {
+export function sliceOf(object: R2Object): Slice | undefined {
   const meta = object.customMetadata;
   if (meta?.bundle === undefined) return undefined;
   const offset = Number(meta.offset);
