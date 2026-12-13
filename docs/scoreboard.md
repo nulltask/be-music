@@ -418,6 +418,24 @@ and the header into the page in view (`src/pages/partial-swap.ts`): scroll posit
 the filter URL goes into the history (the ruleset switch adds no entry). Signing out, hiding a play and saving the
 profile update the page the same way instead of reloading it. Without the script, the links navigate as before.
 
+### Chart statistics and creator pages
+
+For listed charts, statistics count visible, unassisted ranked plays, including guests, separately for each ruleset. Truncated results are excluded. The clear rate uses plays as its denominator. FAST and SLOW are judgment totals. The ten failure counts divide the time from zero through the last note end into equal intervals. Only survival gauge failures with a recorded position count. Giving up does not add a failure.
+
+Use `?device=` on the chart ranking to filter by the replay sources that produced input (`keyboard`, `controller`, `touch`, `mixed` or `unknown`). This describes reported input and cannot verify hardware. The filter leaves aggregate statistics unchanged. Older plays have no failure position and use `unknown`.
+
+Registry links to `/creators/{kind}/{id}?page=1` for an artist, team or track. The page shows the selected ruleset for up to 50 distinct published chart fingerprints. Deploy Registry with the `RegistryLibrary.chartStatsPage` method and apply Scoreboard migrations 0024 and 0025 before deploying Scoreboard.
+
+### Public chart reads
+
+`GET /api/v1/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/v1/openapi.json` for the schema. Breaking changes require a new API version. This version covers the response contract, independent of beta ranking retention.
+
+Copy the iframe from the chart page or use `/embed/charts/{chartFingerprint}?ruleset=lr2&lang=ja`. The script-free ranking defaults to English and LR2.
+
+### Local reference scores
+
+At `/references`, select an [LR2](https://alchemistark.hatenablog.jp/entry/2013/12/16/032132) or [beatoraja](https://github.com/exch-bms2/beatoraja/blob/master/src/bms/player/beatoraja/PlayDataAccessor.java) SQLite score file (up to 64 MiB and 100,000 distinct hashes per file). A browser worker derives the highest EX score per file hash within this import. A matching hash replaces its previous reference even if the new score is lower. Chart pages match these records through file aliases. They never enter rankings or leave the browser. IndexedDB is shared by everyone using the same browser profile on this origin. Delete records on the references page before handing over a shared device.
+
 ## 11. OG images and sharing
 
 Score share images are drawn with browser Canvas 2D (`client/score-card.ts`). A 1200 × 630 card is uploaded through `PUT /api/v0/scores/:id/card` and served at `/scores/:id/card`. A missing card falls back to the site’s default image.
@@ -430,7 +448,7 @@ Client-generated images are not used for score verification. Course runs also ha
 
 ## 12. Moderation
 
-Owners can hide their scores and course runs. Admin pages, report APIs and input anomaly detection are not implemented.
+Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score once per score with a reason of up to 500 characters. Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject IDs. Only listed non-guest accounts can open `/moderation`. Moderators may dismiss reports or hide a score and block republication. Releasing the hold at `/moderation?held=1` lets the owner decide whether to show it again. Reports cover individual scores only. Input anomaly detection remains unimplemented.
 
 ## 13. Testing
 

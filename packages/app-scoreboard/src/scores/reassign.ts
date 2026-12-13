@@ -12,6 +12,16 @@ import { rebuildBestScores } from './bests.ts';
  * it.
  */
 export async function reassignScores(db: Database, fromUserId: string, toUserId: string): Promise<void> {
+  // The guest will be deleted. Preserve outstanding reports even when the destination already reported
+  // the same play. An unresolved report takes precedence over a dismissed one.
+  await db.$client
+    .prepare(`insert into score_report(score_id, reporter_id, reason, created_at, resolved_at, resolved_by)
+    select score_id, ?, reason, created_at, resolved_at, resolved_by from score_report where reporter_id = ?
+    on conflict(score_id, reporter_id) do update set reason = excluded.reason, created_at = excluded.created_at,
+      resolved_at = null, resolved_by = null
+    where score_report.resolved_at is not null and excluded.resolved_at is null`)
+    .bind(toUserId, fromUserId)
+    .run();
   const moved = await db
     .update(score)
     .set({ userId: toUserId })

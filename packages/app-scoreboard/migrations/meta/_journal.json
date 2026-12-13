@@ -162,6 +162,20 @@
       "when": 1797171773349,
       "tag": "0023_events",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797171774349,
+      "tag": "0024_replay_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797171775349,
+      "tag": "0025_score_reports",
+      "breakpoints": true
     }
   ]
 }

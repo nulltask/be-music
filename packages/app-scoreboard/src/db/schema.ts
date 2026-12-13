@@ -298,6 +298,9 @@ export const score = sqliteTable(
     replayVisibility: text('replay_visibility', { enum: ['public', 'private'] })
       .notNull()
       .default('public'),
+    device: text('device').notNull().default('unknown'),
+    /** A moderator hold prevents the owner from showing the score again. */
+    moderated: integer('moderated', { mode: 'boolean' }).notNull().default(false),
     /**
      * Hidden by its player: kept, but out of the rankings, the personal bests, the figures and every list, and shown
      * to no one else. The player can show it again.
@@ -335,6 +338,23 @@ export const score = sqliteTable(
   ],
 );
 
+export const scoreReport = sqliteTable(
+  'score_report',
+  {
+    scoreId: text('score_id')
+      .notNull()
+      .references(() => score.id, { onDelete: 'cascade' }),
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    createdAt: timestamps.createdAt,
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    resolvedBy: text('resolved_by'),
+  },
+  (t) => [primaryKey({ columns: [t.scoreId, t.reporterId] }), index('open_report_idx').on(t.resolvedAt, t.createdAt)],
+);
+
 /** The figures of one score under one ruleset (every play is simulated under each ranked ruleset). */
 export const scoreResult = sqliteTable(
   'score_result',
@@ -352,6 +372,8 @@ export const scoreResult = sqliteTable(
     gaugeType: text('gauge_type').notNull(),
     /** Gauge at the end of the play, in percent. Null for plays stored before it was recorded. */
     gaugeFinal: real('gauge_final'),
+    /** Chart-time decile of the first survival gauge failure, zero based. */
+    failureSegment: integer('failure_segment'),
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its

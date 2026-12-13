@@ -37,6 +37,18 @@ describe('signing in on the site', () => {
     expect(settings).not.toContain('data-profile-form');
   });
 
+  test('reference scores stay local and the Japanese page serves a network-isolated reader', async () => {
+    const page = await html('/references?lang=ja');
+    expect(page).toContain('参考記録');
+    expect(page).toContain('name="robots" content="noindex"');
+    const src = /reader="(\/assets\/reference\.[0-9a-f]{12}\.js)"/.exec(page)?.[1];
+    expect(src).toBeDefined();
+    const worker = await fetchApp(src!);
+    expect(worker.status).toBe(200);
+    expect(worker.headers.get('content-security-policy')).toBe("connect-src 'none'");
+    expect(worker.headers.get('content-type')).toContain('javascript');
+  });
+
   test('the client script is linked and served', async () => {
     const top = await html('/');
     const src = /<script src="(\/assets\/client\.[0-9a-f]{12}\.js)" defer/.exec(top)?.[1];

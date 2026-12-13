@@ -4,8 +4,8 @@ import { courseScore, score } from '../db/schema.ts';
 import { ICONS } from './icons.generated.ts';
 import type { PageContext } from './page.ts';
 
-/** Card URLs carry a version, so caches keep them; a play without its own card falls back to the default one. */
-const CARD_CACHE = 'public, max-age=86400';
+/** A player or moderator can hide a play without changing its card URL. */
+const CARD_CACHE = 'public, no-cache';
 
 let defaultCard: Uint8Array<ArrayBuffer> | undefined;
 function defaultCardBytes(): Uint8Array<ArrayBuffer> {
@@ -36,9 +36,9 @@ async function cardResponse(c: PageContext, cardKey: string | null) {
 export async function scoreCardImage(c: PageContext<'/scores/:id/card'>) {
   const found = await openDatabase(c.env.DB).query.score.findFirst({
     where: eq(score.id, c.req.param('id')),
-    columns: { cardKey: true },
+    columns: { cardKey: true, hidden: true },
   });
-  if (found === undefined) return c.body('Not Found', 404);
+  if (found === undefined || found.hidden) return c.body('Not Found', 404);
   return cardResponse(c, found.cardKey);
 }
 
@@ -46,8 +46,8 @@ export async function scoreCardImage(c: PageContext<'/scores/:id/card'>) {
 export async function courseScoreCardImage(c: PageContext<'/course-scores/:id/card'>) {
   const found = await openDatabase(c.env.DB).query.courseScore.findFirst({
     where: eq(courseScore.id, c.req.param('id')),
-    columns: { cardKey: true },
+    columns: { cardKey: true, hidden: true },
   });
-  if (found === undefined) return c.body('Not Found', 404);
+  if (found === undefined || found.hidden) return c.body('Not Found', 404);
   return cardResponse(c, found.cardKey);
 }

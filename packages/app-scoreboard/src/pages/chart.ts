@@ -29,6 +29,9 @@ import {
   type PageContext,
   chartsetCrumbs,
 } from './page.ts';
+import { DEVICE_CLASSES } from '../scores/device.ts';
+import { loadReplayStats } from '../replay-stats.ts';
+import { ReplayStatsCard } from './replay-stats.ts';
 import { loadChartStats } from './stats.ts';
 
 /** A chart's ranking, figures and details under the display ruleset. */
@@ -41,6 +44,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const ruleset = displayRuleset(c);
   const assisted = isOn(c.req.query('assisted'));
   const includeAnonymous = isOn(c.req.query('anonymous'));
+  const device = DEVICE_CLASSES.find((value) => value === c.req.query('device'));
   const everyPlay = isOn(c.req.query('every'));
   const fileQuery = c.req.query('file')?.toLowerCase();
   const fileSha256 = fileQuery !== undefined && /^[0-9a-f]{64}$/.test(fileQuery) ? fileQuery : undefined;
@@ -62,24 +66,39 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const { rivalsOf: _rivalsOf, ...everyoneFilter } = filter;
   const page = { offset: 0, limit: RANKING_LIMIT };
   // Everything below depends only on the chart: ask D1 for it at once rather than one query after another.
-  const [ranking, everyoneCount, aliases, stats, filed, files] = await Promise.all([
+  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats] = await Promise.all([
     // The kept personal bests answer the plain ranking; every play and one file's plays need the plays themselves.
     // Each row's play info comes with the ranking: no second round trip for the info popovers.
-    everyPlay || fileSha256 !== undefined
-      ? loadPlayRanking(db, filter, { everyPlay, fileSha256 }, page, { playInfo: true })
+    everyPlay || fileSha256 !== undefined || device !== undefined
+      ? loadPlayRanking(db, filter, { everyPlay, fileSha256, device }, page, { playInfo: true })
       : loadRanking(db, filter, page, { playInfo: true }),
     // Every player, anonymous ones included: the kept-bests ranking's own count already is that when it includes them.
-    !everyPlay && fileSha256 === undefined && filter.includeAnonymous && filter.onlyUserId === undefined && !rivalsOnly
+    !everyPlay &&
+    device === undefined &&
+    fileSha256 === undefined &&
+    filter.includeAnonymous &&
+    filter.onlyUserId === undefined &&
+    !rivalsOnly
       ? undefined
       : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
     loadChartAliases(db, chartFingerprint),
     loadChartStats(db, filter),
     loadChartsetOf(db, found.chartsetId),
     loadChartFiles(db, chartFingerprint),
+    listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
   ]);
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
   const title = chartTitle(found.title, chartFingerprint);
+  const origin = new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
+  const embedURL =
+    origin +
+    '/embed/charts/' +
+    encodeURIComponent(chartFingerprint) +
+    '?ruleset=' +
+    ruleset +
+    '&lang=' +
+    messages.locale;
   const elsewhere = externalLinks(found, aliases, files);
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
@@ -130,6 +149,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
               : null
           }
           <section class="space-y-3" aria-labelledby="ranking">
+            ${Segmented({ label: t.devices.title, options: [{ label: t.devices.all, href: withQuery(c, 'device', undefined), current: device === undefined }, ...DEVICE_CLASSES.map((value) => ({ label: t.devices[value], href: withQuery(c, 'device', value), current: device === value }))] })}
             ${SectionHeading({
               id: 'ranking',
               note: !listed
@@ -232,6 +252,21 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                   },
                   messages,
                 )
+              : null
+          }<be-music-references hashes=${aliases.map((alias) => alias.hash).join(',')}></be-music-references
+          >${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
+            listed
+              ? html`<details class="card p-4">
+                  <summary class="cursor-pointer font-medium">${t.widget.title}</summary>
+                  <p class="text-sm">${t.widget.description}</p>
+                  <textarea class="textarea w-full" readonly aria-label=${t.widget.title}>
+${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Scoreboard" width="100%" height="480" loading="lazy"></iframe>'}</textarea>
+                  <a
+                    class="underline"
+                    href=${'/api/v1/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset}
+                    >JSON</a
+                  >
+                </details>`
               : null
           }${Details({
             title: t.chart.details,

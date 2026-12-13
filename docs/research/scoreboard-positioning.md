@@ -1,5 +1,7 @@
 [日本語](./scoreboard-positioning.ja.md)
 
+> This comparison records the initial investigation, before rivals, table progress, events, replay statistics, local reference scores and reporting were added. See the specification for current behavior.
+
 # Scoreboard positioning
 
 Investigated 2026-12-13. The question: where is the Scoreboard ahead of the other online rankings for BMS, and where is it behind? See the [Scoreboard specification](../scoreboard.md) for what the Scoreboard does.

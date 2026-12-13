@@ -22,6 +22,7 @@ import { mergeBestScores } from '../scoring/best.ts';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
+import { replayDevice } from './device.ts';
 import { playedFileOf } from './played-file.ts';
 import { checkChartPlayOptions } from './chart-play-options.ts';
 import {
@@ -154,8 +155,16 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   // Each ruleset re-judges the play by ADR 0019's rules: one that cannot read it stores nothing, and one under which a
   // run that ended on failure would have survived stores its truncated figures, unranked.
   const notSimulated: NotSimulatedOutcome[] = [];
+  const chartEndUs = input.replay.chart.notes.reduce((end, note) => Math.max(end, note.endTimeUs ?? note.timeUs), 0);
+  const failures = new Map<RulesetId, number>();
   const simulated = RULESET_IDS.flatMap((ruleset) => {
-    const outcome = rejudgeReplay(input.replay, { ruleset });
+    const outcome = rejudgeReplay(input.replay, {
+      ruleset,
+      onFailure(atUs) {
+        if (!givenUp && chartEndUs > 0)
+          failures.set(ruleset, Math.max(0, Math.min(9, Math.floor((10 * atUs) / chartEndUs))));
+      },
+    });
     if (outcome.status === 'not-simulated') {
       notSimulated.push({ ruleset, reason: outcome.reason });
       return [];
@@ -211,6 +220,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       userId: input.userId,
       chartFingerprint,
       playFingerprint,
+      device: replayDevice(input.replay),
       ...playedFileOf(input.replay),
       playedRuleset,
       gauge: input.replay.play.gauge,
@@ -226,7 +236,10 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       updatedAt: new Date(now),
     }),
     ...figures.map(({ ruleset, truncated, result, lamp, missCount }) =>
-      db.insert(scoreResult).values(toScoreResultRow(scoreId, ruleset, result, lamp, missCount, truncated)),
+      db.insert(scoreResult).values({
+        ...toScoreResultRow(scoreId, ruleset, result, lamp, missCount, truncated),
+        failureSegment: failures.get(ruleset) ?? null,
+      }),
     ),
     // An unranked play moves no personal best.
     ...(unranked !== undefined ? [] : ranked).map(({ ruleset, update, playedHere }) => {

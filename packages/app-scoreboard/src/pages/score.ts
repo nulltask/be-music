@@ -1,5 +1,6 @@
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import { ReportForm } from './moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
@@ -293,7 +294,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 messages,
               )
             : null
-        }${isOwner ? VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages) : null}`,
+        }${isOwner ? (detail.score.moderated ? html`<p role="status">${t.moderation.held}</p>` : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : c.get('viewer') !== null ? ReportForm(detail.score.id, t, c.req.query('reported') === '1') : null}`,
       }),
     ),
   );

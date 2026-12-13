@@ -1,11 +1,11 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { score } from '../db/schema.ts';
 import { rebuildBestScores } from './bests.ts';
 
 export type VisibilityChange =
   | { ok: true; hidden: boolean }
-  | { ok: false; status: 403; error: 'not-your-score' }
+  | { ok: false; status: 403; error: 'not-your-score' | 'score-moderated' }
   | { ok: false; status: 404; error: 'not-found' };
 
 /**
@@ -27,7 +27,12 @@ export async function setScoreHidden(
   if (found === undefined) return { ok: false, status: 404, error: 'not-found' };
   if (found.userId !== userId) return { ok: false, status: 403, error: 'not-your-score' };
   if (found.hidden !== hidden) {
-    await db.update(score).set({ hidden }).where(eq(score.id, scoreId));
+    const changed = await db
+      .update(score)
+      .set({ hidden })
+      .where(and(eq(score.id, scoreId), eq(score.userId, userId), hidden ? undefined : eq(score.moderated, false)))
+      .returning({ id: score.id });
+    if (!changed.length) return { ok: false, status: 403, error: 'score-moderated' };
     await rebuildBestScores(db, userId, [found.chartFingerprint], now);
   }
   return { ok: true, hidden };
