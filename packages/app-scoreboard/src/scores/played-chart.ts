@@ -1,12 +1,18 @@
 import { ENTRY_CHART } from '../tables/matching.ts';
 import { and, eq, sql } from 'drizzle-orm';
+import {
+  matchChartDocumentOutcome,
+  type BeMusicFingerprintDocument,
+  type BeMusicPlayFingerprintDocument,
+} from '@be-music/chart-model';
 import type { BatchItem } from 'drizzle-orm/batch';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { verifyReplayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
 import { chart, chartAlias } from '../db/schema.ts';
 import { checkFingerprintDocument } from '../submission/documents.ts';
 import { nextHasLongNotes, replayHasLongNotes } from './long-notes.ts';
 import { fileHashAliases } from './played-file.ts';
+import { readStoredJSON } from './stored-json.ts';
 
 /** What the server makes of the chart one replay played, before anything is written. */
 export interface PlayedChart {
@@ -17,18 +23,25 @@ export interface PlayedChart {
   /** The chart document to register, when the chart is new. */
   registration: { document: unknown } | undefined;
   /** Highest verification layer the play passed (docs/scoreboard.md section 5.3). */
-  verification: 'L3' | 'L4';
+  verification: PlayVerification;
+  /** Whether the play fingerprint is an outcome of the chart the server had not recorded yet. */
+  newOutcome: boolean;
 }
+
+/** The verification layers a stored play can have passed, lowest first. */
+export type PlayVerification = 'L3' | 'L4' | 'L5';
 
 export type PlayedChartCheck = ({ ok: true } & PlayedChart) | { ok: false; httpStatus: 409 | 422; reason: string };
 
 /**
  * Checks the chart one replay played (verification layers L3 and L4, docs/scoreboard.md section 5.3): the play
  * document must hash to the play fingerprint, and a chart the server does not know needs its chart document, which must
- * hash to the chart fingerprint. Shared by single plays and the stages of a course run.
+ * hash to the chart fingerprint. A play fingerprint that is not the chart's own must be an outcome of the chart
+ * document's `#RANDOM` branches. Shared by single plays and the stages of a course run.
  */
 export async function checkPlayedChart(
   db: Database,
+  blobs: R2Bucket,
   input: { chartFingerprint: string; playFingerprint: string; playDocument: unknown; chartDocument?: unknown },
 ): Promise<PlayedChartCheck> {
   const { chartFingerprint, playFingerprint } = input;
@@ -51,12 +64,72 @@ export async function checkPlayedChart(
     registration = { document: input.chartDocument };
   }
 
-  // L4 holds trivially when the chart has no control flow (both fingerprints equal) or the play fingerprint was seen
-  // before; composing a chart document's outcomes for a new play fingerprint is not implemented yet.
+  // L4 holds trivially when the chart has no control flow (both fingerprints equal) or the play fingerprint was
+  // verified before. A new one is looked for among the outcomes the chart document composes: the play document is the
+  // client's, so without this any notes could be played under the fingerprint of a chart with `#RANDOM`.
   const knownPlayFingerprints = known?.playFingerprints ?? [];
-  const verification =
-    chartFingerprint === playFingerprint || knownPlayFingerprints.includes(playFingerprint) ? 'L4' : 'L3';
-  return { ok: true, chartFingerprint, playFingerprint, known, registration, verification };
+  if (chartFingerprint === playFingerprint || knownPlayFingerprints.includes(playFingerprint)) {
+    return { ok: true, chartFingerprint, playFingerprint, known, registration, verification: 'L4', newOutcome: false };
+  }
+  const chartDocument = registration?.document ?? (await loadChartDocument(blobs, known?.documentKey));
+  const match =
+    chartDocument === undefined
+      ? 'undecidable'
+      : matchChartDocumentOutcome(
+          chartDocument as BeMusicFingerprintDocument,
+          input.playDocument as BeMusicPlayFingerprintDocument,
+        );
+  if (match === 'not-an-outcome') return { ok: false, httpStatus: 422, reason: 'play-not-a-chart-outcome' };
+  // A chart whose outcomes are too many to compose, or opaque, cannot be decided: the play stays at L3.
+  const verified = match === 'outcome';
+  return {
+    ok: true,
+    chartFingerprint,
+    playFingerprint,
+    known,
+    registration,
+    verification: verified ? 'L4' : 'L3',
+    newOutcome: verified,
+  };
+}
+
+/** A known chart's document from R2; `undefined` when it is missing or unreadable, which decides nothing. */
+async function loadChartDocument(blobs: R2Bucket, documentKey: string | undefined): Promise<unknown> {
+  if (documentKey === undefined) return undefined;
+  try {
+    const object = await blobs.get(documentKey);
+    return object === null ? undefined : await readStoredJSON(object);
+  } catch {
+    return undefined;
+  }
+}
+
+export type ReplayChartCheck =
+  | { ok: true; verification: PlayVerification }
+  | { ok: false; reason: 'replay-chart-mismatch'; detail: string };
+
+/**
+ * Checks the chart a replay carries against its play document (verification layer L5, docs/scoreboard.md section 5.3,
+ * `verifyReplayChart`): the play is re-judged from the replay's own notes, judge rank and TOTAL, so they must be the
+ * chart's. A mismatch refuses the play. A play that passes moves from L4 to L5; one the check does not cover (an
+ * assisted play, a chart with a negative BPM) and one whose play document is not known to be an outcome of its chart
+ * (L3) keep their layer.
+ */
+export function checkReplayChart(
+  replay: Pick<BeMusicReplay, 'chart' | 'play'>,
+  playDocument: unknown,
+  verification: PlayVerification,
+): ReplayChartCheck {
+  const result = verifyReplayChart(replay, playDocument);
+  if (result.status === 'mismatch') {
+    return { ok: false, reason: 'replay-chart-mismatch', detail: `${result.reason}: ${result.detail}` };
+  }
+  return { ok: true, verification: result.status === 'verified' && verification === 'L4' ? 'L5' : verification };
+}
+
+/** The lowest of several plays' layers: what a course run's stages all passed (L4 for a run without stage plays). */
+export function lowestVerification(layers: readonly PlayVerification[]): PlayVerification {
+  return layers.includes('L3') ? 'L3' : layers.includes('L4') || layers.length === 0 ? 'L4' : 'L5';
 }
 
 export function chartDocumentKey(chartFingerprint: string): string {
@@ -122,6 +195,9 @@ export function playedChartStatements(
   }
   const hasLongNotes = known === undefined ? undefined : nextHasLongNotes(known.hasLongNotes, playedLongNotes);
   if (hasLongNotes !== undefined) learned.hasLongNotes = hasLongNotes;
+  // An outcome verified for the first time is recorded, so the next play of it need not compose the chart again.
+  if (known !== undefined && played.newOutcome && !known.playFingerprints.includes(playFingerprint))
+    learned.playFingerprints = [...known.playFingerprints, playFingerprint];
   const learnedValues =
     Object.keys(learned).length > 0
       ? [db.update(chart).set(learned).where(eq(chart.chartFingerprint, chartFingerprint))]

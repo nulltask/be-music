@@ -136,7 +136,7 @@ flowchart LR
   lists the allowed addresses in an Include rule with the Emails selector. Add or remove people there; the script
   refers to the group and never changes it, so nothing needs applying again. The addresses are personal data and stay
   out of the repository. Access sends no invitation, so send testers the URL. Removing someone stops new sign-ins;
-  revoke their session as well to end one that is still open (up to 24 hours).
+  revoke their session as well to end one that is still open (up to a month).
 
 ## 3. Sign-in
 

@@ -15,6 +15,7 @@ import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
 import { registrationStartSchema, startRegistration } from '../drafts/start.ts';
 import { createUploadBundle } from '../drafts/upload-bundles.ts';
+import { claimUploads, uploadClaimSchema } from '../drafts/upload-claims.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
@@ -121,6 +122,13 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
   v0.post('/drafts/:id/upload-bundles', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, await createUploadBundle(c, actor, uuidParam(c, 'id'), c.req.raw), 201);
+  });
+
+  // Files the Registry holds already, taken without their bytes being sent again (section 5.1).
+  v0.post('/drafts/:id/upload-claims', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, uploadClaimSchema);
+    return privateJSON(c, await claimUploads(c, actor, uuidParam(c, 'id'), input));
   });
 
   v0.post('/drafts/:id/inventory/commit', async (c) => {

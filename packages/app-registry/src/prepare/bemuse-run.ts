@@ -1,3 +1,4 @@
+import { readBlob } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
 import {
   bemuseSongEntry,
@@ -41,7 +42,7 @@ export interface BemuseExportResult {
 const BEMUSE_CHART_FORMATS = new Set(['bms', 'bme', 'bml']);
 
 async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
-  const object = await bucket.get(key);
+  const object = await readBlob(bucket, key);
   if (object === null) throw new Error(`${key} is missing from the artifacts.`);
   return new Uint8Array(await object.arrayBuffer());
 }

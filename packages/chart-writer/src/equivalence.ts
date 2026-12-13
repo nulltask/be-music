@@ -141,6 +141,7 @@ function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms
     left.poorBGA === right.poorBGA &&
     areStringMapsEqual(left.swBGA, right.swBGA) &&
     left.videoFile === right.videoFile &&
+    left.charFile === right.charFile &&
     left.midiFile === right.midiFile &&
     left.materials === right.materials &&
     left.divideProp === right.divideProp &&

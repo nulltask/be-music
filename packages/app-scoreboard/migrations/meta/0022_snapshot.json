@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8d55727d-3dcc-4272-8cd1-f061a62e3453",
-  "prevId": "f2eb97f1-0388-4e4f-bc92-1e6575f301f3",
+  "id": "f2eb97f1-0388-4e4f-bc92-1e6575f301f3",
+  "prevId": "cba4afd1-5858-4733-9395-856c074b7b34",
   "tables": {
     "account": {
       "name": "account",
@@ -840,6 +840,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "input_signature": {
+          "name": "input_signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "matching_score_id": {
+          "name": "matching_score_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "submission_id": {
           "name": "submission_id",
           "type": "text",
@@ -978,6 +992,24 @@
           ],
           "isUnique": true
         },
+        "course_score_input_signature_idx": {
+          "name": "course_score_input_signature_idx",
+          "columns": [
+            "input_signature",
+            "user_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"course_score\".\"input_signature\" is not null"
+        },
+        "course_score_matching_score_idx": {
+          "name": "course_score_matching_score_idx",
+          "columns": [
+            "matching_score_id"
+          ],
+          "isUnique": false,
+          "where": "\"course_score\".\"matching_score_id\" is not null"
+        },
         "course_score_user_course_idx": {
           "name": "course_score_user_course_idx",
           "columns": [
@@ -1012,6 +1044,19 @@
         }
       },
       "foreignKeys": {
+        "course_score_matching_score_id_course_score_id_fk": {
+          "name": "course_score_matching_score_id_course_score_id_fk",
+          "tableFrom": "course_score",
+          "tableTo": "course_score",
+          "columnsFrom": [
+            "matching_score_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "course_score_user_id_user_id_fk": {
           "name": "course_score_user_id_user_id_fk",
           "tableFrom": "course_score",
@@ -1183,419 +1228,6 @@
             "ruleset"
           ],
           "name": "course_score_result_course_score_id_ruleset_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "difficulty_table": {
-      "name": "difficulty_table",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_url": {
-          "name": "source_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "symbol": {
-          "name": "symbol",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "level_order": {
-          "name": "level_order",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
-        "entry_count": {
-          "name": "entry_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "difficulty_table_entry": {
-      "name": "difficulty_table_entry",
-      "columns": {
-        "table_id": {
-          "name": "table_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "md5": {
-          "name": "md5",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "level": {
-          "name": "level",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "artist": {
-          "name": "artist",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        }
-      },
-      "indexes": {
-        "difficulty_table_entry_level_idx": {
-          "name": "difficulty_table_entry_level_idx",
-          "columns": [
-            "table_id",
-            "level"
-          ],
-          "isUnique": false
-        },
-        "difficulty_table_entry_md5_idx": {
-          "name": "difficulty_table_entry_md5_idx",
-          "columns": [
-            "md5"
-          ],
-          "isUnique": false
-        },
-        "difficulty_table_entry_sha256_idx": {
-          "name": "difficulty_table_entry_sha256_idx",
-          "columns": [
-            "sha256"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "difficulty_table_entry_table_id_difficulty_table_id_fk": {
-          "name": "difficulty_table_entry_table_id_difficulty_table_id_fk",
-          "tableFrom": "difficulty_table_entry",
-          "tableTo": "difficulty_table",
-          "columnsFrom": [
-            "table_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "difficulty_table_entry_table_id_position_pk": {
-          "columns": [
-            "table_id",
-            "position"
-          ],
-          "name": "difficulty_table_entry_table_id_position_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "event": {
-      "name": "event",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "ruleset": {
-          "name": "ruleset",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "event_owner_idx": {
-          "name": "event_owner_idx",
-          "columns": [
-            "owner_user_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "event_owner_user_id_user_id_fk": {
-          "name": "event_owner_user_id_user_id_fk",
-          "tableFrom": "event",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "event_chart": {
-      "name": "event_chart",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "chart_fingerprint": {
-          "name": "chart_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "event_chart_event_id_event_id_fk": {
-          "name": "event_chart_event_id_event_id_fk",
-          "tableFrom": "event_chart",
-          "tableTo": "event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_chart_chart_fingerprint_chart_chart_fingerprint_fk": {
-          "name": "event_chart_chart_fingerprint_chart_chart_fingerprint_fk",
-          "tableFrom": "event_chart",
-          "tableTo": "chart",
-          "columnsFrom": [
-            "chart_fingerprint"
-          ],
-          "columnsTo": [
-            "chart_fingerprint"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_chart_event_id_position_pk": {
-          "columns": [
-            "event_id",
-            "position"
-          ],
-          "name": "event_chart_event_id_position_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "event_entry": {
-      "name": "event_entry",
-      "columns": {
-        "event_id": {
-          "name": "event_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "event_entry_user_idx": {
-          "name": "event_entry_user_idx",
-          "columns": [
-            "user_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "event_entry_event_id_event_id_fk": {
-          "name": "event_entry_event_id_event_id_fk",
-          "tableFrom": "event_entry",
-          "tableTo": "event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_entry_user_id_user_id_fk": {
-          "name": "event_entry_user_id_user_id_fk",
-          "tableFrom": "event_entry",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "event_entry_event_id_user_id_pk": {
-          "columns": [
-            "event_id",
-            "user_id"
-          ],
-          "name": "event_entry_event_id_user_id_pk"
         }
       },
       "uniqueConstraints": {},
@@ -1855,14 +1487,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "allow_rivals": {
-          "name": "allow_rivals",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -1878,6 +1502,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "allow_rivals": {
+          "name": "allow_rivals",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
         }
       },
       "indexes": {
@@ -1908,148 +1540,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "rival": {
-      "name": "rival",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "rival_user_id": {
-          "name": "rival_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "rival_followed_idx": {
-          "name": "rival_followed_idx",
-          "columns": [
-            "rival_user_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "rival_user_id_user_id_fk": {
-          "name": "rival_user_id_user_id_fk",
-          "tableFrom": "rival",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rival_rival_user_id_user_id_fk": {
-          "name": "rival_rival_user_id_user_id_fk",
-          "tableFrom": "rival",
-          "tableTo": "user",
-          "columnsFrom": [
-            "rival_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rival_user_id_rival_user_id_pk": {
-          "columns": [
-            "user_id",
-            "rival_user_id"
-          ],
-          "name": "rival_user_id_rival_user_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "rival_block": {
-      "name": "rival_block",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "blocked_user_id": {
-          "name": "blocked_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "rival_block_user_id_user_id_fk": {
-          "name": "rival_block_user_id_user_id_fk",
-          "tableFrom": "rival_block",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rival_block_blocked_user_id_user_id_fk": {
-          "name": "rival_block_blocked_user_id_user_id_fk",
-          "tableFrom": "rival_block",
-          "tableTo": "user",
-          "columnsFrom": [
-            "blocked_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rival_block_user_id_blocked_user_id_pk": {
-          "columns": [
-            "user_id",
-            "blocked_user_id"
-          ],
-          "name": "rival_block_user_id_blocked_user_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "score": {
       "name": "score",
       "columns": {
@@ -2058,6 +1548,20 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true,
+          "autoincrement": false
+        },
+        "input_signature": {
+          "name": "input_signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "matching_score_id": {
+          "name": "matching_score_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "submission_id": {
@@ -2234,6 +1738,24 @@
           ],
           "isUnique": true
         },
+        "score_input_signature_idx": {
+          "name": "score_input_signature_idx",
+          "columns": [
+            "input_signature",
+            "user_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"score\".\"input_signature\" is not null"
+        },
+        "score_matching_score_idx": {
+          "name": "score_matching_score_idx",
+          "columns": [
+            "matching_score_id"
+          ],
+          "isUnique": false,
+          "where": "\"score\".\"matching_score_id\" is not null"
+        },
         "score_user_chart_idx": {
           "name": "score_user_chart_idx",
           "columns": [
@@ -2284,6 +1806,19 @@
         }
       },
       "foreignKeys": {
+        "score_matching_score_id_score_id_fk": {
+          "name": "score_matching_score_id_score_id_fk",
+          "tableFrom": "score",
+          "tableTo": "score",
+          "columnsFrom": [
+            "matching_score_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "score_user_id_user_id_fk": {
           "name": "score_user_id_user_id_fk",
           "tableFrom": "score",
@@ -2672,6 +2207,330 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "rival": {
+      "name": "rival",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rival_user_id": {
+          "name": "rival_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "rival_followed_idx": {
+          "name": "rival_followed_idx",
+          "columns": [
+            "rival_user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "rival_user_id_user_id_fk": {
+          "name": "rival_user_id_user_id_fk",
+          "tableFrom": "rival",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rival_rival_user_id_user_id_fk": {
+          "name": "rival_rival_user_id_user_id_fk",
+          "tableFrom": "rival",
+          "tableTo": "user",
+          "columnsFrom": [
+            "rival_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "rival_user_id_rival_user_id_pk": {
+          "columns": [
+            "user_id",
+            "rival_user_id"
+          ],
+          "name": "rival_user_id_rival_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "rival_block": {
+      "name": "rival_block",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "blocked_user_id": {
+          "name": "blocked_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rival_block_user_id_user_id_fk": {
+          "name": "rival_block_user_id_user_id_fk",
+          "tableFrom": "rival_block",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rival_block_blocked_user_id_user_id_fk": {
+          "name": "rival_block_blocked_user_id_user_id_fk",
+          "tableFrom": "rival_block",
+          "tableTo": "user",
+          "columnsFrom": [
+            "blocked_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "rival_block_user_id_blocked_user_id_pk": {
+          "columns": [
+            "user_id",
+            "blocked_user_id"
+          ],
+          "name": "rival_block_user_id_blocked_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "difficulty_table": {
+      "name": "difficulty_table",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "level_order": {
+          "name": "level_order",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "entry_count": {
+          "name": "entry_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "difficulty_table_entry": {
+      "name": "difficulty_table_entry",
+      "columns": {
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "md5": {
+          "name": "md5",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "level": {
+          "name": "level",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "artist": {
+          "name": "artist",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        }
+      },
+      "indexes": {
+        "difficulty_table_entry_level_idx": {
+          "name": "difficulty_table_entry_level_idx",
+          "columns": [
+            "table_id",
+            "level"
+          ],
+          "isUnique": false
+        },
+        "difficulty_table_entry_md5_idx": {
+          "name": "difficulty_table_entry_md5_idx",
+          "columns": [
+            "md5"
+          ],
+          "isUnique": false
+        },
+        "difficulty_table_entry_sha256_idx": {
+          "name": "difficulty_table_entry_sha256_idx",
+          "columns": [
+            "sha256"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "difficulty_table_entry_table_id_difficulty_table_id_fk": {
+          "name": "difficulty_table_entry_table_id_difficulty_table_id_fk",
+          "tableFrom": "difficulty_table_entry",
+          "tableTo": "difficulty_table",
+          "columnsFrom": [
+            "table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "difficulty_table_entry_table_id_position_pk": {
+          "columns": [
+            "table_id",
+            "position"
+          ],
+          "name": "difficulty_table_entry_table_id_position_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     }

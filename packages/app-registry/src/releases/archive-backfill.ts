@@ -3,6 +3,7 @@ import type { Env } from '../env.ts';
 import { readIntake } from '../operations/intake.ts';
 import { buildOriginalArchive } from '../prepare/archive-run.ts';
 import { blobKey } from '../prepare/run.ts';
+import { archiveIndexKey } from '../storage/blob-key.ts';
 
 /**
  * Releases published before the preparation packed the originals into a ZIP have none, although they allow the
@@ -119,7 +120,7 @@ export async function attachOriginalArchive(env: Env, releaseId: string, now: nu
       env.DB.prepare('insert or ignore into blobs (sha256, size, r2_key, created_at) values (?1, ?2, ?3, ?4)').bind(
         archive.sha256,
         archive.size,
-        blobKey(archive.sha256),
+        archiveIndexKey(archive.sha256),
         now,
       ),
       env.DB.prepare(
