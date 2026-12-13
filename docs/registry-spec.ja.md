@@ -486,7 +486,7 @@ interface BMSReleaseManifestV0 {
 - `sourceFiles`には当該公開プロファイルから参照可能な原本を載せる。公開されない原本（変換前の素材等）は別の内部source inventoryに保持する。最適化プロファイルだけを公開する場合でも、チャート原本は配信用に公開し、そのMD5/SHA-256とchart fingerprintを保持する。
 - `SourceFile.url` は原本アクセスを許諾したときだけ含める。`Chart.sourcePath` が指すエントリには常に必須。アセット論理パスはURLなしのsource entryも参照可。非公開原本のパス・ダイジェスト自体も秘匿が必要な場合は登録を拒否するか別の将来仕様で扱う。
 - `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
-- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じ blob ができる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。アーカイブができる前に公開された Release には、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブは Release の blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
+- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じバイト列ができる。Registry は ZIP そのものを保存しない。この ZIP の全バイトは、各ファイルのパス・サイズ・CRC-32 から決まる。そこで準備の段階ではこの一覧を ZIP の目録（`archives/{sha256}.json`、ZIP の SHA-256 で引く）として保存し、Delivery Worker が読まれるときに各ファイルの blob から ZIP 全体、またはその任意のバイト範囲を組み立てる。`originalArchive` はほかの blob と同じく SHA-256・サイズ・URL で表し、`Range` と `ETag` も保存されたファイルと同じに扱う。公開時には、目録と、目録が指すファイルの blob があることを確かめる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。目録を持つようになる前に丸ごと保存された ZIP には目録がなく、保存された blob をそのまま配信する。アーカイブができる前に公開された Release には、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブは Release の blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
 - `originalDownload=true` かつ `derivatives=true` では、準備の段階で圧縮版 `compactArchive` も作る。同じ作り方の ZIP で、アップロードされた全ファイルのうち、ダウンロード用プロファイル（`native-web`）が変換したものを変換後のファイルに置き換え、拡張子を中身に合わせる（`kick.wav` は `kick.ogg`、`bg.bmp` は `bg.png`）。譜面は書き換えない。譜面が指す名前のファイルがないとき、LR2 と beatoraja は音声を Ogg、画像を PNG として探すからだ（[アセットファイルの探し方](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。新しい名前のファイルが（大文字小文字を問わず）すでにアップロードされていれば、そのファイルはアップロードされたままにする。変換したファイルがなければ圧縮版は作らない。Delivery Worker は楽曲名に ` (compact)` を付けたファイル名で配信し、楽曲ページは原本の隣にリンクする。ダウンロードできるのは、Release の権利が今も両方の許諾を持つ間だけ。圧縮版ができる前に公開された Release には作らない。
 - `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材のままWeb再生できる場合だけ公開できる。`originalDownload=false` かつ `derivatives=false` のとき、原本プロファイルも最適化プロファイルも作れないため、譜面だけで遊べる場合を除きv0では公開できない。作者画面で理由と、どちらかの許諾を加える選択肢を示す。
 - `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
@@ -525,6 +525,8 @@ Be-Music Playは、プレイがバンドルのsliceを初めて読むときに�
 ファイル名を置換するために原本BMSを書き換えない。プレイヤーのresolverが論理パス→変換済み素材を解決する。変換済みBMSが互換用途に必要な場合のみ派生譜面として別ハッシュを付与する。
 
 Be-Music Play は、バンドルから必要な範囲が 1 つで、その長さが全体の 4 分の 1 以下なら HTTP Range で取得する。複数の範囲を使う場合は、バンドル全体を一度取得する。Range リクエストに全体が返った場合は、必要な範囲を取り出してハッシュを照合する。
+
+新しくバンドルに入る原本と音声・画像の変換結果は、個別の `blobs/{sha256}` に 0 バイトのオブジェクトを作る。R2 のメタデータにバンドルの SHA-256、全体のサイズ、開始位置、長さを記録し、個別取得ではその範囲だけを読む。既存の個別ファイルや参照はそのまま使う。GC は有効な参照の先にあるバンドルも残す（[ADR 0053](./adr/0053-registry-bundle-slices.ja.md)）。
 
 ### 4.6 URL例
 
@@ -752,9 +754,9 @@ sequenceDiagram
 - 小さいR2の呼び出しは中継（`BlobRelayObject`、`src/storage/relay.ts`）に分散する。Durable Objectの呼び出しは別のinvocationで、それぞれが6本の接続を持つ。そこでjobは、`RELAY_INSTANCES`個の中継にバッチを渡す。中継は、アップロードされたファイルを最大`RELAY_BATCH_ITEMS`個までblobにコピーしてそのバイト列を返すか、同じ数の変換結果を保存するか、保存済みオブジェクト`RELAY_BATCH_KEYS`個のサイズを返す。`RELAY_FILE_MAX_BYTES`を超えるファイル、bundle、ZIPはjob自身が扱う。バインディングがなければ、jobがすべての呼び出しを自分で行う。
 - 公開時には、releaseのblobがすべて保存されているかを、中継を通して、または`R2_CONCURRENCY`件ずつ同時に確かめる。prepareが自分で行う公開（§3.1）では確かめない。そのジョブが直前に保存したblobだからである。
 - 動画の変換は、1秒後に最初の確認をし、その後は間隔を5秒まで延ばしながら確認する（`videoPollDelayMs`）。短い動画を、変換にかかる時間より長く待たないためである。
-- prepareでは、アップロードされたファイルを1回だけ読む。読んだバイト列をそのままblobとして保存して変換に使い、blobがすでにあるかは事前に確かめない。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。すべての原本をそのまま配るprofileがない場合（`originalDownload` なしでderivativesあり）、変換したファイルを配るprofileでは、レシピの対象になる最初のファイル（拡張子がWAV・FLAC・BMP）以降でbundleの区切りが変わる。そこで原本のbundleは、そのファイルより前で閉じるものだけを作る。それ以外を作っても、どのreleaseからも参照されないblobになるためである。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
+- prepareでは、アップロードされたファイルを1回だけ読む。読み取ったバイト列を変換に使う。小さな素材と変換結果はプロファイルが確定するまで試行ごとに一時保存し、個別ファイルかバンドルへの参照を書き込んでから一時コピーを消す。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。すべての原本をそのまま配るprofileがない場合（`originalDownload` なしでderivativesあり）、変換したファイルを配るprofileでは、レシピの対象になる最初のファイル（拡張子がWAV・FLAC・BMP）以降でbundleの区切りが変わる。そこで原本のbundleは、そのファイルより前で閉じるものだけを作る。それ以外を作っても、どのreleaseからも参照されないblobになるためである。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
 - すべてのファイルをblobとして保存し終えたら、prepareはstagingのコピーを手放す。inventoryの各アップロードセッションを、そのSHA-256のblobを指すセッション（`source = 'blob'`。申告したファイルと同じ、§5.1）に変え、stagingのオブジェクトを削除する。以後、そのdraftのスキャンとprepareはblobからファイルを読む。セッションを変えてからオブジェクトを削除するので、途中で止まっても、残るのは誰も読まないstagingのコピーだけで、draftのほかのstagingと一緒に削除される（§9.3）。
-- prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、各ファイルを3回ではなく、SHA-256の計算と保存の2回だけ読む。どちらの読み込みでも、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
+- prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、ZIPのSHA-256を計算するために各ファイルを1回だけ読み、目録だけを保存する（§4.4）。この読み込みでは、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
 - prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのBMSならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
 - 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
   - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。

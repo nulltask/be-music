@@ -1,3 +1,4 @@
+import { blobSize } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
 import {
   BEMUSE_OGG_RECIPE,
@@ -107,6 +108,7 @@ export async function startWebConversions(
     assetPaths: readonly string[];
     rights: Rights;
     blobKey: (sha256: string) => string;
+    destination?: (sha256: string, size: number) => string;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     /** Filled with each result's CRC-32 by its SHA-256 as it is converted, when the compact ZIP is made. */
     crc32s?: Map<string, number>;
@@ -121,7 +123,7 @@ export async function startWebConversions(
   const files = new Map(input.report.files.map((file) => [file.path, file]));
   const relay = input.relay;
   const sizeOf = async (key: string) =>
-    relay === undefined ? ((await input.r2(() => artifacts.head(key)))?.size ?? null) : relay.size(key);
+    relay === undefined ? await input.r2(() => blobSize(artifacts, key)) : relay.size(key);
   const result: WebConversions = {
     sounds: new Map(),
     images: new Map(),
@@ -209,7 +211,7 @@ export async function startWebConversions(
         const converted = output;
         const sha256Out = await sha256HexAsync(converted);
         input.crc32s?.set(sha256Out, crc32Update(0, converted));
-        const key = input.blobKey(sha256Out);
+        const key = input.destination?.(sha256Out, converted.length) ?? input.blobKey(sha256Out);
         if (relay !== undefined && converted.length <= RELAY_FILE_MAX_BYTES) {
           await relay.put({ key, bytes: converted, sha256: sha256Out, contentType: recipe.mediaType });
         } else {

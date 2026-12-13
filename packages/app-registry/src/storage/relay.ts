@@ -1,3 +1,4 @@
+import { blobSize } from '../storage/blob-read.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 
 /**
@@ -16,12 +17,17 @@ export interface RelayCopy {
   size: number;
 }
 
-/** Bytes to store under `key`, with the SHA-256 R2 checks them against. */
-export interface RelayPut {
-  key: string;
-  bytes: Uint8Array;
-  sha256: string;
-  contentType: string;
+/** An immutable file or a reference to a range of a stored bundle. */
+export type RelayPut =
+  | { key: string; bytes: Uint8Array; sha256: string; contentType: string }
+  | { key: string; slice: Record<string, string> };
+
+/** Preserve existing full blobs and the first usable location of a file shared by several bundles. */
+export async function storeSlice(bucket: R2Bucket, key: string, slice: Record<string, string>) {
+  const stored = await bucket.put(key, new Uint8Array(), { onlyIf: { etagDoesNotMatch: '*' }, customMetadata: slice });
+  if (stored === null && (await blobSize(bucket, key)) !== Number(slice.length)) {
+    throw new Error(`Existing blob ${key} is unavailable.`);
+  }
 }
 
 /** One relay: each call is a batch, which it works through with its own connections. */
@@ -75,6 +81,10 @@ export function relayOver(staging: R2Bucket, artifacts: R2Bucket): BlobRelay {
     },
     async put(items) {
       await runWithConcurrency([...items], CONNECTIONS, async (item) => {
+        if ('slice' in item) {
+          await storeSlice(artifacts, item.key, item.slice);
+          return;
+        }
         await artifacts.put(item.key, item.bytes, {
           sha256: item.sha256,
           httpMetadata: { contentType: item.contentType },
@@ -84,7 +94,7 @@ export function relayOver(staging: R2Bucket, artifacts: R2Bucket): BlobRelay {
     async sizes(keys) {
       const sizes: (number | null)[] = Array.from({ length: keys.length });
       await runWithConcurrency([...keys], CONNECTIONS, async (key, index) => {
-        sizes[index] = (await artifacts.head(key))?.size ?? null;
+        sizes[index] = await blobSize(artifacts, key);
       });
       return sizes;
     },
@@ -187,7 +197,7 @@ export function relayedStore(relays: readonly BlobRelay[]): RelayedStore {
       await relay.put(items);
       return items.map(() => undefined);
     }),
-    { items: RELAY_BATCH_ITEMS, bytes: RELAY_BATCH_BYTES, weigh: (item) => item.bytes.length },
+    { items: RELAY_BATCH_ITEMS, bytes: RELAY_BATCH_BYTES, weigh: (item) => ('slice' in item ? 0 : item.bytes.length) },
   );
   const size = batched<string, number | null>(
     relays.map((relay) => (keys) => relay.sizes(keys)),
