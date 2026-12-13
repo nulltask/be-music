@@ -30,6 +30,8 @@ describe('describeAccountError', () => {
       'event-full': m.eventFull,
       'rivals-not-allowed': m.rivalsNotAllowed,
       'rival-limit': m.rivalLimit,
+      'invalid-rival-order': m.rivalOrderStale,
+      'rival-order-stale': m.rivalOrderStale,
       'cannot-rival-yourself': m.notYourself,
       'cannot-block-yourself': m.notYourself,
       'not-found': m.notFound,
