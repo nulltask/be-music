@@ -318,6 +318,16 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               playHref: origins.play,
               accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
               account: frame.account,
+              // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
+              accountMenu: {
+                links: [
+                  { kind: 'registrations', label: t.drafts, href: REGISTRATIONS_PATH },
+                  { kind: 'settings', label: authorNav.settings, href: '/settings' },
+                ],
+                // The session ends on this host and, through the shared sign-in cookie, on the others; the author pages
+                // need a sign-in, so the form returns to the top page.
+                signOut: { formAction: '/api/auth/sign-out?returnTo=%2F' },
+              },
               requestURL: frame.requestURL,
             },
             renderHTML(

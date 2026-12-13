@@ -186,6 +186,16 @@ describe('author pages', () => {
     expect(mine).not.toContain('<table');
     expect(mine).toContain('href="/registrations/packages"');
     expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
+    // The avatar opens the author's menu rather than going straight to the Account.
+    const menu = front.slice(front.indexOf('id="account-menu"'), front.indexOf('</header>')).replace(/\s+/g, ' ');
+    const entries = [
+      'href="/registrations" data-account-menu="registrations"',
+      'href="/settings" data-account-menu="settings"',
+      'href="/api/auth/manage" data-account-menu="account-settings"',
+      'action="/api/auth/sign-out?returnTo=%2F"',
+    ].map((entry) => menu.indexOf(entry));
+    expect(entries.every((index) => index > -1)).toBe(true);
+    expect([...entries].sort((a, b) => a - b)).toEqual(entries);
   });
 
   test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
