@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { courseBody, courseRun, stageChart, submitCourse } from './test-support/courses.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
 import { EVENT_LIMITS, eventPhase, normalizeEventInput, parseEventChartReference, rankEventRows } from './events.ts';
@@ -59,6 +60,9 @@ describe('normalizeEventInput', () => {
     expect(error({ endsAt: NOW })).toBe('invalid-event-period');
     expect(error({ startsAt: NOW - 2 * HOUR, endsAt: NOW - HOUR })).toBe('invalid-event-period');
     expect(error({ endsAt: NOW + EVENT_LIMITS.durationMs + 1 })).toBe('invalid-event-period');
+    expect(error({ startsAt: Number.MAX_SAFE_INTEGER - HOUR, endsAt: Number.MAX_SAFE_INTEGER })).toBe(
+      'invalid-event-period',
+    );
     expect(error({ startsAt: Number.NaN })).toBe('invalid-event-period');
     expect(error({ charts: [] })).toBe('invalid-event-charts');
     expect(error({ charts: Array.from({ length: EVENT_LIMITS.charts + 1 }, (_, index) => `c${index}`) })).toBe(
@@ -172,6 +176,12 @@ describe('events', () => {
     const refused = await call('/events', guest, 'POST', eventBody());
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: 'account-required' });
+    const stage = stageChart('14');
+    const run = courseRun([stage], [10]);
+    expect((await submitCourse(fetchApp, owner, courseBody(run, [stage]))).status).toBe(201);
+    const courseOnly = await call('/events', owner, 'POST', eventBody({ charts: [stage.chartFingerprint] }));
+    expect(courseOnly.status).toBe(400);
+    expect(await courseOnly.json()).toEqual({ error: 'invalid-event-charts', detail: stage.chartFingerprint });
     const unknown = await call('/events', owner, 'POST', eventBody({ charts: ['no-such-chart'] }));
     expect(unknown.status).toBe(400);
     expect(await unknown.json()).toEqual({ error: 'invalid-event-charts', detail: 'no-such-chart' });
@@ -187,7 +197,8 @@ describe('events', () => {
     const path = `/events/${event.id}`;
 
     expect((await call(`${path}/entry`, undefined, 'PUT')).status).toBe(401);
-    expect((await call(`${path}/entry`, guest, 'PUT')).status).toBe(201);
+    const joins = await Promise.all([call(`${path}/entry`, guest, 'PUT'), call(`${path}/entry`, guest, 'PUT')]);
+    expect(joins.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 201]);
     expect((await call(`${path}/entry`, guest, 'PUT')).status).toBe(200);
     expect((await call('/events/nothing/entry', guest, 'PUT')).status).toBe(404);
 
@@ -195,10 +206,16 @@ describe('events', () => {
     await acceptedAt(await submit(owner, first, 4), clock);
     const ownerBest = await submit(owner, first, 7);
     await acceptedAt(ownerBest, clock);
+    // A higher score truncated under the event ruleset cannot replace a complete result.
+    const truncated = await submit(owner, first, 8);
+    await acceptedAt(truncated, clock);
+    await env.DB.prepare("update score_result set outcome = 'truncated' where score_id = ? and ruleset = 'lr2'")
+      .bind(truncated)
+      .run();
     await acceptedAt(await submit(guest, first, 9), clock);
-    await acceptedAt(await submit(guest, second, 9), clock);
+    await acceptedAt(await submit(guest, second, 9), NOW);
     // Not in the period, and not in the event.
-    await acceptedAt(await submit(owner, second, 10), NOW + 25 * HOUR);
+    await acceptedAt(await submit(owner, second, 10), NOW + 24 * HOUR);
     await acceptedAt(await submit(outsider, first, 10), clock);
 
     const read = (await (await call(path, outsider)).json()) as {
@@ -262,10 +279,35 @@ describe('events', () => {
     clock = NOW;
   });
 
+  test('only one player can take the last place', async () => {
+    const created = await call('/events', owner, 'POST', eventBody());
+    const { id } = (await created.json()) as { id: string };
+    const path = `/events/${id}`;
+    try {
+      // The owner already occupies one place.
+      const ids = JSON.stringify(Array.from({ length: EVENT_LIMITS.entries - 2 }, (_, i) => `entrant-${i}`));
+      await env.DB.batch([
+        env.DB.prepare(`insert into user (id,name,email)
+          select value,value,value || '@example.com' from json_each(?)`).bind(ids),
+        env.DB.prepare('insert into event_entry (event_id,user_id) select ?,value from json_each(?)').bind(id, ids),
+      ]);
+      const attempts = await Promise.all([guest, outsider].map((cookie) => call(`${path}/entry`, cookie, 'PUT')));
+      expect(attempts.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
+      expect(await attempts.find((r) => r.status === 409)!.json()).toEqual({ error: 'event-full' });
+    } finally {
+      await call(path, owner, 'DELETE');
+    }
+  });
+
   test('an owner has a limit of events', async () => {
-    for (let index = 0; index < EVENT_LIMITS.owned; index += 1) {
+    for (let index = 0; index < EVENT_LIMITS.owned - 1; index += 1) {
       expect((await call('/events', owner, 'POST', eventBody({ title: `Event ${index}` }))).status).toBe(201);
     }
+    const final = await Promise.all([
+      call('/events', owner, 'POST', eventBody()),
+      call('/events', owner, 'POST', eventBody()),
+    ]);
+    expect(final.map((response) => response.status).sort((a, b) => a - b)).toEqual([201, 409]);
     const over = await call('/events', owner, 'POST', eventBody());
     expect(over.status).toBe(409);
     expect(await over.json()).toEqual({ error: 'event-limit' });
