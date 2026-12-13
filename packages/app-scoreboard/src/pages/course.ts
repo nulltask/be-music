@@ -36,15 +36,13 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
   const viewer = c.get('viewer');
   // Only the viewer's rivals, guests among them included; signed out, the switch is not there and the query does nothing.
   const rivalsOnly = viewer !== null && isOn(c.req.query('rivals'));
+  const rankingFilter =
+    rivalsOnly && viewer !== null ? { ...filter, includeAnonymous: true, rivalsOf: viewer.userId } : filter;
   const [ranking, stats, named] = await Promise.all([
-    loadCourseRanking(
-      db,
-      rivalsOnly && viewer !== null ? { ...filter, includeAnonymous: true, rivalsOf: viewer.userId } : filter,
-      { offset: 0, limit: RANKING_LIMIT },
-    ),
-    loadCourseStats(db, filter),
+    loadCourseRanking(db, rankingFilter, { offset: 0, limit: RANKING_LIMIT }),
+    loadCourseStats(db, rankingFilter),
     // Players with an account: a course none of them ran stays out of search engines, as a chart not listed yet does.
-    includeAnonymous ? countCoursePlayers(db, { ...filter, includeAnonymous: false }) : undefined,
+    includeAnonymous || rivalsOnly ? countCoursePlayers(db, { ...filter, includeAnonymous: false }) : undefined,
   ]);
   const namedPlayers = named ?? ranking.players;
   c.header('cache-control', PAGE_CACHE);

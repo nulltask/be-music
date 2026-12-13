@@ -44,6 +44,7 @@ export async function loadPlayRanking(
     sql`s.assisted = ${filter.assisted ? 1 : 0}`,
     sql`s.hidden = 0`,
     sql`s.unranked is null`,
+    sql`r.outcome is null`,
   ];
   if (!filter.includeAnonymous) conditions.push(sql`coalesce(u.is_anonymous, 0) = 0`);
   if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${filter.ruleset}`);

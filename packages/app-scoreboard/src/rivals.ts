@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import { profile, rival, rivalBlock, user } from './db/schema.ts';
@@ -57,10 +57,10 @@ function toRivalPlayer(row: {
   };
 }
 
-/** The player a handle names now (handles are stored in lower case), with whether they allow rivals. */
+/** The player a handle names now (handles are stored in lower case). */
 async function findPlayer(db: Database, handle: string) {
   const [found] = await db
-    .select({ userId: profile.userId, allowRivals: profile.allowRivals })
+    .select({ userId: profile.userId })
     .from(profile)
     .where(eq(profile.handle, handle.toLowerCase()));
   return found;
@@ -102,25 +102,24 @@ export async function addRival(
   const target = await findPlayer(db, handle);
   if (target === undefined) return { ok: false, status: 404, error: 'not-found' };
   if (target.userId === userId) return { ok: false, status: 400, error: 'cannot-rival-yourself' };
-  const [[existing], [blocked], [{ rivals }]] = await Promise.all([
-    db
-      .select({ userId: rival.userId })
-      .from(rival)
-      .where(and(eq(rival.userId, userId), eq(rival.rivalUserId, target.userId))),
-    db
-      .select({ userId: rivalBlock.userId })
-      .from(rivalBlock)
-      .where(and(eq(rivalBlock.userId, target.userId), eq(rivalBlock.blockedUserId, userId))),
-    db.select({ rivals: count() }).from(rival).where(eq(rival.userId, userId)),
-  ]);
-  if (existing !== undefined) return { ok: true, created: false };
-  if (!target.allowRivals || blocked !== undefined) return { ok: false, status: 403, error: 'rivals-not-allowed' };
-  if (rivals >= options.limit) return { ok: false, status: 409, error: 'rival-limit' };
-  await db
-    .insert(rival)
-    .values({ userId, rivalUserId: target.userId, createdAt: new Date(options.now) })
-    .onConflictDoNothing();
-  return { ok: true, created: true };
+  // Check permission and capacity in the write, so a concurrent block or opt-out cannot leave a follower.
+  const added = await db.all(sql`
+    insert into rival (user_id, rival_user_id, created_at)
+    select ${userId}, p.user_id, ${options.now} from profile p
+    where p.user_id = ${target.userId} and p.allow_rivals = 1
+      and not exists (select 1 from rival_block where user_id = p.user_id and blocked_user_id = ${userId})
+      and (select count(*) from rival where user_id = ${userId}) < ${options.limit}
+    on conflict do nothing returning user_id`);
+  if (added.length > 0) return { ok: true, created: true };
+  const [state] = await db.all<{ existing: number; blocked: number; allowed: number }>(sql`
+    select allow_rivals as allowed,
+      exists (select 1 from rival where user_id = ${userId} and rival_user_id = p.user_id) as existing,
+      exists (select 1 from rival_block where user_id = p.user_id and blocked_user_id = ${userId}) as blocked
+    from profile p where p.user_id = ${target.userId}`);
+  if (!state) return { ok: false, status: 404, error: 'not-found' };
+  if (state.existing) return { ok: true, created: false };
+  if (!state.allowed || state.blocked) return { ok: false, status: 403, error: 'rivals-not-allowed' };
+  return { ok: false, status: 409, error: 'rival-limit' };
 }
 
 /** Removes a rival; removing one that is not there changes nothing. `false` when the handle names nobody. */
@@ -158,18 +157,15 @@ export async function blockPlayer(db: Database, userId: string, handle: string, 
   const target = await findPlayer(db, handle);
   if (target === undefined) return { ok: false, status: 404, error: 'not-found' };
   if (target.userId === userId) return { ok: false, status: 400, error: 'cannot-block-yourself' };
-  const [existing] = await db
-    .select({ userId: rivalBlock.userId })
-    .from(rivalBlock)
-    .where(and(eq(rivalBlock.userId, userId), eq(rivalBlock.blockedUserId, target.userId)));
-  await db.batch([
+  const [added] = await db.batch([
     db
       .insert(rivalBlock)
       .values({ userId, blockedUserId: target.userId, createdAt: new Date(now) })
-      .onConflictDoNothing(),
+      .onConflictDoNothing()
+      .returning({ userId: rivalBlock.userId }),
     db.delete(rival).where(and(eq(rival.userId, target.userId), eq(rival.rivalUserId, userId))),
   ]);
-  return { ok: true, created: existing === undefined };
+  return { ok: true, created: added.length > 0 };
 }
 
 /** Lifts a block; `false` when the handle names nobody. The player is not made a rival again. */

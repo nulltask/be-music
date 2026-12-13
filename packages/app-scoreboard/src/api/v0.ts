@@ -447,6 +447,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       const query = c.req.valid('query');
       const rivals = isOn(query.rivals);
       const userId = c.get('userId');
+      if (rivals) c.header('cache-control', 'private, no-store');
       if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const filter: RankingFilter = {
         chartFingerprint: c.req.param('chartFingerprint'),
