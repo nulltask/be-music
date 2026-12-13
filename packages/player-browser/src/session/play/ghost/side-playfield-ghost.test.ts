@@ -128,13 +128,13 @@ describe('buildGhostField', () => {
 });
 
 describe('SidePlayfieldGhost', () => {
-  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2') {
+  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2', name?: string) {
     const side = resolveGhostSide(SEVEN_KEY, '7')!;
     const notes = [liveNote(1), liveNote(2), liveNote(3)];
     const live = { notes, drawNotes: notes, mineNotes: [], timingResolver: undefined, maxLongNoteBeatSpan: 0 };
     const field = buildGhostField(timeline(), live);
     const effects = target();
-    return { ghost: new SidePlayfieldGhost(timeline({ ruleset }), side, field, effects), field, effects, live };
+    return { ghost: new SidePlayfieldGhost(timeline({ ruleset }), side, field, effects, name), field, effects, live };
   }
 
   test('settles the notes, lights the lanes and shows the plate as the play reaches them', () => {
@@ -163,6 +163,17 @@ describe('SidePlayfieldGhost', () => {
     expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 2, score: 2 });
     ghost.update(0, 0);
     expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 0, score: 0 });
+  });
+
+  test('names the 2P player after the ghost, through a rewind', () => {
+    const named = makeGhost('lr2', 'Rival One');
+    const play = named.live as unknown as PlayfieldRuntime;
+    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
+    named.ghost.update(1.02, 0);
+    named.ghost.update(0, 0);
+    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
+    const unnamed = makeGhost();
+    expect(unnamed.ghost.present(unnamed.live as unknown as PlayfieldRuntime).secondPlayer).not.toHaveProperty('name');
   });
 
   test('catches up a jump ahead without the effects on the way, and rewinds a jump back', () => {

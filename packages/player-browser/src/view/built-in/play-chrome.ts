@@ -617,6 +617,7 @@ function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer'
       : {}),
     gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.playState.gaugeType) ?? 'GROOVE',
     gaugeSurvival: second.gauge?.survival === true,
+    ...(second.name !== undefined ? { name: second.name } : {}),
     ...(total > 0 ? { rank: resolve____RankLabel(second.score.exScore, total) } : {}),
   };
 }

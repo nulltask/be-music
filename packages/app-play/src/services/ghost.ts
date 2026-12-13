@@ -149,14 +149,34 @@ export function createReplaySlotGhostSource(
   };
 }
 
-/** The ghost source of the Scoreboard's top run on the chart, fetched by `fetchTopReplay` when the play loads. */
-export function createScoreboardGhostSource(fetchTopReplay: () => Promise<BeMusicReplay | undefined>): GhostSource {
-  return { kind: 'scoreboard', label: 'TOP', load: fetchTopReplay };
+/** A run fetched from the Scoreboard for a ghost: its replay and the name of the player who set it. */
+export interface GhostRun {
+  readonly replay: BeMusicReplay;
+  readonly playerName?: string;
 }
 
-/** The ghost source of the top run among the player's Scoreboard rivals on the chart, fetched when the play loads. */
-export function createRivalGhostSource(fetchTopReplay: () => Promise<BeMusicReplay | undefined>): GhostSource {
-  return { kind: 'scoreboard', label: 'RIVAL', load: fetchTopReplay };
+/** The ghost source of the Scoreboard's top run on the chart, fetched by `fetchTopRun` when the play loads. */
+export function createScoreboardGhostSource(fetchTopRun: () => Promise<GhostRun | undefined>): GhostSource {
+  return { kind: 'scoreboard', label: 'TOP', load: async () => (await fetchTopRun())?.replay };
+}
+
+/**
+ * The ghost source of the top run among the player's Scoreboard rivals on the chart, fetched when the play loads. It is
+ * named `RIVAL` until then, and after the rival who set the run once it is read.
+ */
+export function createRivalGhostSource(fetchTopRun: () => Promise<GhostRun | undefined>): GhostSource {
+  let label = 'RIVAL';
+  return {
+    kind: 'scoreboard',
+    get label() {
+      return label;
+    },
+    async load() {
+      const run = await fetchTopRun();
+      if (run?.playerName !== undefined) label = run.playerName;
+      return run?.replay;
+    },
+  };
 }
 
 /**
@@ -200,9 +220,9 @@ export interface GhostSourceDeps {
   /** The replay slots the own best and a slot are read from. */
   readonly replays?: Pick<ReplaySlotStore, 'slots' | 'read'>;
   /** Fetches the Scoreboard's top run on a chart, by its chart fingerprint. */
-  readonly fetchScoreboardTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
+  readonly fetchScoreboardTopReplay?: (chartFingerprint: string) => Promise<GhostRun | undefined>;
   /** Fetches the top run among the signed-in player's rivals on a chart, by its chart fingerprint. */
-  readonly fetchRivalTopReplay?: (chartFingerprint: string) => Promise<BeMusicReplay | undefined>;
+  readonly fetchRivalTopReplay?: (chartFingerprint: string) => Promise<GhostRun | undefined>;
   /** The picked replay file. */
   readonly replayFile?: Pick<GhostReplayFile, 'replayFor'>;
 }
