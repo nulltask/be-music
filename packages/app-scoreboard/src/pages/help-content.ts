@@ -301,9 +301,18 @@ const en: HelpContent = {
           calculates the score itself, under three rulesets: LR2, beatoraja and That-Which-Must-Not-Be-Named. Each
           ruleset has its own result.
         </p>
-        <p>Three levels show how far the chart in the replay was checked:</p>
+        <p>
+          The Scoreboard checks a replay in steps L0 to L5. Every play it keeps has passed L0 to L3; a play’s
+          verification level, L3, L4 or L5, shows how far the chart in the replay was checked.
+        </p>
         ${Terms({
           rows: [
+            ['L0', 'The replay can be read, and each key press names the kind of device it came from.'],
+            ['L1', 'The score is calculated again from the key presses, not taken from the replay.'],
+            [
+              'L2',
+              'Plays on AUTO are refused. Plays with an assist are ranked apart, and plays that change the tempo are not ranked.',
+            ],
             ['L3', 'The chart in the replay matches its fingerprint.'],
             ['L4', 'The play fingerprint matches the chart fingerprint or a previously recorded branch of the chart.'],
             ['L5', 'The notes, judge rank and TOTAL in the replay also match the chart played.'],
@@ -463,9 +472,18 @@ const ja: HelpContent = {
           は、アプリが送ってきたスコアをそのまま載せず、リプレイに記録された打鍵を判定し直して計算します。判定には
           LR2、beatoraja、名前を言ってはいけないあのゲームの 3 つのルールを使い、結果をルールごとに表示します。
         </p>
-        <p>リプレイの譜面をどこまで確認できたかは、次の 3 段階で表します。</p>
+        <p>
+          リプレイは L0 から L5 までの段階で確認します。保存されるプレイはすべて L0〜L3
+          を通っています。プレイの検証レベル（L3、L4、L5）は、リプレイの譜面をどこまで確認できたかを表します。
+        </p>
         ${Terms({
           rows: [
+            ['L0', 'リプレイを読み込めて、各打鍵にどの種類の機器から入力したかが記録されています。'],
+            ['L1', 'スコアはリプレイに書かれた値を使わず、打鍵から計算し直します。'],
+            [
+              'L2',
+              'AUTO のプレイは受け付けません。アシストを使ったプレイは別に順位を付け、テンポを変えたプレイには順位を付けません。',
+            ],
             ['L3', 'リプレイに含まれる譜面が譜面 ID と一致します。'],
             ['L4', 'プレイのフィンガープリントが、譜面 ID または過去に記録した分岐のフィンガープリントと一致します。'],
             ['L5', 'さらに、リプレイのノーツ・判定ランク・TOTAL が、遊んだ譜面と一致します。'],
