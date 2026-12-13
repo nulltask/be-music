@@ -350,9 +350,16 @@ function buildChartModifierRows(this: OptionsDialog): void {
   );
 }
 
-/** DP flip, AUTO SCRATCH per side, beatoraja's GUIDE SE and the PC edition's ANY KEY. */
+/** The play side, DP flip, AUTO SCRATCH per side, beatoraja's GUIDE SE and the PC edition's ANY KEY. */
 function buildAssistRows(this: OptionsDialog): void {
   const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
+  // The side a 5 / 7 KEY chart is played on: its keys, and where the built-in skins draw its lanes. Read as a play starts.
+  trackPlayOption(
+    selectBinding(this.place('playSide'), this.guiState, 'playSide', 'Play side (SP)', {
+      '1P': '1P',
+      '2P': '2P',
+    }).on('change', ({ value }) => this.setPlayOptions({ playSide: value })),
+  );
   trackPlayOption(
     this.place('dpFlip')
       .addBinding(this.guiState, 'dpFlip', { label: 'DP flip' })

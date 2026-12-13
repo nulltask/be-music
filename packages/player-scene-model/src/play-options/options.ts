@@ -13,6 +13,7 @@ export type PlayerMineModifier = Exclude<MineModifier, 'NANASI_ADD'>;
 import type { GaugePick, GaugeAutoShift, QualifiedOptionValue } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { BrowseSort, DifficultyFilter, KeysFilter } from '../browse/list-options.ts';
+import type { PlaySide } from '../play-state/types.ts';
 
 /**
  * Per-session gameplay tweaks the player picks on the select screen: hi-speed, autoplay, note arrangement, gauge type,
@@ -113,6 +114,12 @@ export interface PlayOptions {
   lr2Acceleration: 'OFF' | 'ACCELERATION' | 'DECELERATION' | 'RANDOM';
   /** AC 34 オートスクラッチ表示: whether the scratch notes AUTO SCRATCH plays are drawn. Display only. */
   autoScratchNotes: 'SHOW' | 'HIDE';
+  /**
+   * The side a 5 / 7 KEY single-play chart is played on. `'2P'` plays its lanes with the 2P side's keys (`B H N J M K ,`
+   * and Right Shift by default) and the built-in skins draw them on the 2P side, the scratch on the right. LR2 and
+   * beatoraja skins keep their own 1P / 2P option. Read as the play starts; the chart, judgment and replay do not change.
+   */
+  playSide: PlaySide;
   /**
    * The automatic judge-timing adjustment of a manual play: beatoraja 0.8.9's calibration on PG/GR/GD, or LR2's ON /
    * SILENT (`autojudge` 1 / 2: a 1 ms step per ten hits; SILENT also loads no keysounds, BGM or BGA and hides the judge

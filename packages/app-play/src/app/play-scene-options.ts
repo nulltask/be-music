@@ -24,6 +24,7 @@ export type PlaySceneGUIState = Pick<
   | 'autoScratch2P'
   | 'anyKey'
   | 'laneKeys'
+  | 'playSide'
   | 'controlKeys'
   | 'actionKeys'
   | 'builtInControlScheme'
@@ -211,6 +212,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     anyKey: replay !== undefined ? replay.play.anyKey === true : guiState.anyKey && guiState.judgeRuleset === '____',
     // The player's own keys; a replay plays its recorded lanes, which no key reaches.
     laneKeys: guiState.laneKeys,
+    playSide: guiState.playSide,
     controlKeys: guiState.controlKeys,
     actionKeys: guiState.actionKeys,
     builtInControlScheme: guiState.builtInControlScheme,

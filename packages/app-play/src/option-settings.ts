@@ -170,6 +170,7 @@ export interface OptionSettings {
   lr2Earthquake: PlayerGUIState['lr2Earthquake'];
   lr2Acceleration: PlayerGUIState['lr2Acceleration'];
   autoScratchNotes: PlayerGUIState['autoScratchNotes'];
+  playSide: PlayerGUIState['playSide'];
   judgeTimingAutoAdjust: PlayerGUIState['judgeTimingAutoAdjust'];
   judgeAlgorithm: PlayerGUIState['judgeAlgorithm'];
   longNoteModifier: PlayerGUIState['longNoteModifier'];
@@ -465,6 +466,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'lr2Earthquake', resolvePlayOptionValue('lr2Earthquake', raw.lr2Earthquake));
   assign(settings, 'lr2Acceleration', resolvePlayOptionValue('lr2Acceleration', raw.lr2Acceleration));
   assign(settings, 'autoScratchNotes', resolvePlayOptionValue('autoScratchNotes', raw.autoScratchNotes));
+  assign(settings, 'playSide', resolvePlayOptionValue('playSide', raw.playSide));
   // A boolean from before the modes is beatoraja's switch.
   assign(settings, 'judgeTimingAutoAdjust', resolvePlayOptionValue('judgeTimingAutoAdjust', raw.judgeTimingAutoAdjust));
   assign(settings, 'visualConstant', booleanOf(raw.visualConstant));
@@ -836,6 +838,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('lr2Earthquake');
   assignState('lr2Acceleration');
   assignState('autoScratchNotes');
+  assignState('playSide');
   assignState('judgeTimingAutoAdjust');
   assignState('visualConstant');
   assignState('noteDurationMs');
@@ -1028,6 +1031,7 @@ export function captureOptionSettings(
     lr2Earthquake: state.lr2Earthquake,
     lr2Acceleration: state.lr2Acceleration,
     autoScratchNotes: state.autoScratchNotes,
+    playSide: state.playSide,
     judgeTimingAutoAdjust: state.judgeTimingAutoAdjust,
     visualConstant: state.visualConstant,
     noteDurationMs: state.noteDurationMs,

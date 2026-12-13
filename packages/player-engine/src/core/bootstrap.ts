@@ -321,6 +321,8 @@ export function preparePlaybackChart(
     chartNotesLegacy?: boolean;
     /** The player's own lane keys (`LaneModeOptions.laneKeys`). */
     laneKeys?: LaneKeyOverrides;
+    /** The side a single-play chart is played on (`LaneModeOptions.playSide`). */
+    playSide?: '1P' | '2P';
     /**
      * LR2 two-player BATTLE (`TWO-PLAYER`) with the same lane option on both sides: LR2 copies the arranged 1P lanes to
      * 2P, mines included (OpenLR2 `LR2f.cpp` L27473-L27492), so 2P gets the mines too. With different options LR2
@@ -520,6 +522,7 @@ export function preparePlaybackChart(
     chartExtension: options.laneModeExtension,
     playVariant,
     laneKeys: options.laneKeys,
+    playSide: options.playSide,
   };
   const laneBindings = createLaneBindings(channels, laneModeOptions);
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);

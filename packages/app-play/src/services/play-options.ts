@@ -56,6 +56,7 @@ export type GUIPlayOptions = Pick<
   | 'lr2Earthquake'
   | 'lr2Acceleration'
   | 'autoScratchNotes'
+  | 'playSide'
   | 'judgeTimingAutoAdjust'
   | 'visualConstant'
   | 'lift1P'
@@ -176,6 +177,7 @@ export function playOptionsFromGUI(state: Readonly<GUIPlayOptions>): Partial<Pla
     lr2Earthquake: state.lr2Earthquake,
     lr2Acceleration: state.lr2Acceleration,
     autoScratchNotes: state.autoScratchNotes,
+    playSide: state.playSide,
     judgeTimingAutoAdjust: state.judgeTimingAutoAdjust,
     visualConstant: state.visualConstant,
     noteDurationMs: state.noteDurationMs,
@@ -309,6 +311,7 @@ export function copyPlayOptionsToGUI(options: Readonly<PlayOptions>, state: GUIP
   state.lr2Earthquake = options.lr2Earthquake;
   state.lr2Acceleration = options.lr2Acceleration;
   state.autoScratchNotes = options.autoScratchNotes;
+  state.playSide = options.playSide;
   state.judgeTimingAutoAdjust = options.judgeTimingAutoAdjust;
   state.visualConstant = options.visualConstant;
   state.noteDurationMs = options.noteDurationMs;

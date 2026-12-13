@@ -13,6 +13,7 @@ The Options dialog and Music Select share the same play settings. Settings that 
   - [What the options will do, before a play](#what-the-options-will-do-before-a-play)
 - [START BPM HS-FIX](#start-bpm-hs-fix)
 - [Persistent display-area information](#persistent-display-area-information)
+- [Play side](#play-side)
 - [Per-side AUTO SCRATCH](#per-side-auto-scratch)
 - [Auto scratch notes](#auto-scratch-notes)
 - [LR2 mania options](#lr2-mania-options)
@@ -163,6 +164,16 @@ Choose **Display area info** in the Options dialog: **OFF** (default), **ON**, *
 The same folder exposes the existing LR2 **Effect 1P / 2P**, **Lane cover** and **Cover height** settings. Changing the family keeps these settings. Native uses DOM labels; Canvas, LR2 and beatoraja use Canvas labels, which are included in captures. Readout visibility is a saved viewing preference; it changes no input, judgment, scroll or replay eligibility. The source page does not specify additional recording restrictions for this setting.
 
 Source: AC 34 [BPM-change options](https://p.eagate.573.jp/game/2dx/34/howto/new/bpm_option.html), including the four-choice settings screenshot. Tracked in [#748](https://github.com/nulltask/be-music/issues/748).
+
+## Play side
+
+Choose **Play side (SP)** in the Options dialog: **1P** (default) or **2P**. It is the side a 5 KEY or 7 KEY single-play chart is played on, as on a cabinet's 2P side:
+
+- **Keys.** On 2P each lane takes the keys of its 2P counterpart: `B H N J M K ,` and Right Shift (Right Ctrl, or Right Option on macOS, as the scratch's second key) by default, or the player's own 2P keys from the key config. Gamepads keep their buttons, since a controller is the same on either side.
+- **Built-in skins.** Plain, Native and Synesthesia draw the lanes at the stage's right edge with the scratch on their right, and reflect the play screen's panels to the left (`BeMusicGameplayLayout.playSide`, `resolveCabinetLayout`).
+- **LR2 and beatoraja skins.** They draw the lanes where the skin puts them. Their own 1P / 2P option (an LR2 `#CUSTOMOPTION`, a beatoraja skin option) moves them, as in LR2 and beatoraja, so the play side changes only the keys there.
+
+The chart keeps its 1P channels: the judgment, the 1P options (lane option, AUTO SCRATCH 1P, covers and LIFT) and the replay are the same on either side, and replays do not record the side. Double play, two players (BATTLE, a side-playfield ghost), 9 KEY, the keyboard modes, the touch layout and portrait stages keep their own arrangement. A play reads the option as it starts. LR2 and beatoraja leave the side of a single-play chart to the skin and the key config; the option puts both under one switch for the built-in skins.
 
 ## Per-side AUTO SCRATCH
 

@@ -12,7 +12,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { JudgmentKind, ScoreSummary } from '@be-music/player-engine/ruleset';
-import type { HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
+import type { HiSpeedTransition, LibraryChart, PlaySide, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicLaneKind, BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Graphics, Text, Texture } from 'pixi.js';
 import type { AudioAnalyzer, AudioFeatures } from '../../../runtime/audio-analysis.ts';
@@ -94,6 +94,11 @@ export interface PlayfieldRuntime {
   readonly playbackTempo?: number;
   readonly playState: PlayState;
   readonly score: ScoreSummary;
+  /**
+   * The side the player plays a single-play chart on (`PlaySessionOptions.playSide`). The built-in skins draw a 5 / 7
+   * KEY chart's lanes on the 2P side for `'2P'`; LR2 and beatoraja skins place lanes by their own options.
+   */
+  readonly playSide?: PlaySide;
   /**
    * The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side): its scores, play state, the
    * engine's gauge for it, and its name where it has one (a ghost's, such as the rival who set its run).

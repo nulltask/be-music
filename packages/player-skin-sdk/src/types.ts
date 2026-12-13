@@ -248,6 +248,12 @@ export interface BeMusicGameplayLayout {
   /** Independent players (including a side-playfield ghost), rather than one double-play chart. */
   twoPlayer?: boolean;
   /**
+   * `'2P'` when the player plays a single-play chart on the 2P side: the lanes stand on the right of the stage with the
+   * scratch on their right, and a skin puts its panels on the left (`resolveCabinetLayout` does). The lanes keep their
+   * 1P channels and `side`. Absent on the 1P side.
+   */
+  playSide?: BeMusicSide;
+  /**
    * The layout mode the host resolved. Optional so a layout built by hand stays valid; absent means `'standard'`. In
    * `'touch'` the lanes and playfield bounds already describe the touch geometry and `bga` is `undefined` on a
    * landscape stage, so a skin placing its chrome from this layout needs no mode check — read it only to restyle

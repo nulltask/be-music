@@ -19,6 +19,7 @@ import {
  */
 
 import { isDuplicatedBattleChoice, isRandomModeChoice, normalizeFloatingLaneCover } from '@be-music/player-scene-model';
+import type { PlaySide } from '@be-music/player-scene-model';
 import {
   resolveChartLongNoteMode,
   resolvePoorBGAMode,
@@ -163,6 +164,7 @@ export interface PlayChartContext {
       | 'extraNoteDepth'
       | 'extraNoteScratch'
       | 'laneKeys'
+      | 'playSide'
       | 'scrollSection'
       | 'scrollRate'
       | 'scrollModifier'
@@ -208,6 +210,7 @@ export interface PlayChartContext {
   laneChannels: string[];
   chartPlayVariant: ChartPlayVariant;
   battleSourceVariant: ChartPlayVariant | undefined;
+  playSide: PlaySide | undefined;
   touchTokenByChannel: Map<string, string> | undefined;
   wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
@@ -542,6 +545,7 @@ function resolvePlaybackPreparation(
   const common = {
     laneModeExtension: extractChartExtension(ctx.chart?.chartPath),
     laneKeys: options.laneKeys,
+    playSide: options.playSide,
     longNoteModifier: play?.longNoteModifier ?? options.longNoteModifier,
     longNoteRate: play?.longNoteRate ?? options.longNoteRate,
     judgeRuleset: play?.judgeRuleset ?? options.judgeRuleset,
@@ -635,6 +639,7 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
   ctx.chartPlayVariant = prepared.resolvedChart.playVariant;
   ctx.battleSourceVariant =
     prepared.battleMode !== undefined && prepared.battleMode !== 'OFF' ? prepared.battleSourceVariant : undefined;
+  ctx.playSide = ctx.options.playSide;
   // Keep the source PMS layout even when an arrangement empties its distinguishing channels.
   // Original LR2 SCATTER may place an object outside it; that object must not create a tenth input/display lane.
   ctx.laneChannels =

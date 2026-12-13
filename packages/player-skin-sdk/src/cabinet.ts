@@ -4,6 +4,7 @@ import {
   type CourseView,
   type LibraryChartDifficultySource,
 } from '@be-music/player-scene-model';
+import { mirrorRect } from './play-side.ts';
 import { PLAYFIELD } from './playfield.ts';
 import { STAGE_HEIGHT, STAGE_MARGIN, STAGE_WIDTH } from './stage.ts';
 import type { BeMusicGameplayLayout, BeMusicGameplayRuntime, BeMusicRect, BeMusicStage } from './types.ts';
@@ -282,9 +283,52 @@ export const narrowCabinetStage: BeMusicStage = resolveNarrowCabinetStage(NARROW
 
 /**
  * The {@link CabinetLayout} of a landscape gameplay `layout` on the {@link cabinetStage} or a
- * {@link narrowCabinetStage} (`layout.stage`, the 854 px stage when omitted).
+ * {@link narrowCabinetStage} (`layout.stage`, the 854 px stage when omitted). On the 2P side (`layout.playSide`) every
+ * panel is reflected, so the play area stands on the right and the information column on the left.
  */
 export function resolveCabinetLayout(
+  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer' | 'playSide'> & {
+    readonly stage?: { readonly width: number };
+  },
+): CabinetLayout {
+  if (layout.playSide !== '2P') return resolve1PSideCabinetLayout(layout);
+  // The 2P side is the 1P side's arrangement reflected: the lanes on the right, the panels on the left.
+  const stageWidth = layout.stage?.width ?? STAGE_WIDTH;
+  const { playfield } = layout;
+  const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
+  for (const side of ['1P', '2P'] as const) {
+    const bounds = playfield.sides[side];
+    if (bounds) sides[side] = { ...bounds, left: stageWidth - bounds.right, right: stageWidth - bounds.left };
+  }
+  const cabinet = resolve1PSideCabinetLayout({
+    ...layout,
+    playfield: {
+      ...playfield,
+      left: stageWidth - playfield.right,
+      right: stageWidth - playfield.left,
+      centerX: stageWidth - playfield.centerX,
+      sides,
+    },
+  });
+  return mirrorCabinetLayout(cabinet, stageWidth);
+}
+
+/** `cabinet` reflected across the vertical centre line of a stage `stageWidth` wide. */
+function mirrorCabinetLayout(cabinet: CabinetLayout, stageWidth: number): CabinetLayout {
+  const mirrored: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(cabinet)) {
+    mirrored[key] = mirrorCabinetValue(value, stageWidth);
+  }
+  return mirrored as unknown as CabinetLayout;
+}
+
+function mirrorCabinetValue(value: unknown, stageWidth: number): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if ('x' in value && 'w' in value) return mirrorRect(value as BeMusicRect, stageWidth);
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, mirrorCabinetValue(inner, stageWidth)]));
+}
+
+function resolve1PSideCabinetLayout(
   layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & { readonly stage?: { readonly width: number } },
 ): CabinetLayout {
   const { playfield } = layout;
