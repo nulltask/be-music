@@ -131,6 +131,8 @@ export const rival = sqliteTable(
     rivalUserId: text('rival_user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /** Where the player put this rival in their list, from 0; beatoraja's `RIVAL_<n>` target reads the n-th. */
+    position: integer('position').notNull().default(0),
     createdAt: timestamps.createdAt,
   },
   (table) => [

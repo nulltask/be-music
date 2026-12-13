@@ -4,13 +4,14 @@ import {
   DEFAULT_SCORE_TARGET_RATE,
   parseRankingScoreTarget,
   resolveRankingTargetIndex,
+  resolveRivalIndexTargetEXScore,
   resolveRivalTargetEXScore,
   resolveScoreTarget,
   SCORE_TARGET_IDS,
 } from './score-target.ts';
 
-test('offers beatoraja’s default targets, its rival places among them, then SCORE RATE', () => {
-  expect(SCORE_TARGET_IDS).toHaveLength(42);
+test('offers beatoraja’s default targets, its rival places among them, then RIVAL n and SCORE RATE', () => {
+  expect(SCORE_TARGET_IDS).toHaveLength(45);
   expect(SCORE_TARGET_IDS[0]).toBe('RATE_A-');
   expect(SCORE_TARGET_IDS[11]).toBe('RANK_NEXT');
   expect(SCORE_TARGET_IDS.slice(12, 41).every((id) => parseRankingScoreTarget(id) !== undefined)).toBe(true);
@@ -22,7 +23,7 @@ test('offers beatoraja’s default targets, its rival places among them, then SC
     'RIVAL_NEXT_2',
     'RIVAL_NEXT_3',
   ]);
-  expect(SCORE_TARGET_IDS.at(-1)).toBe('SCORE_RATE');
+  expect(SCORE_TARGET_IDS.slice(41)).toEqual(['RIVAL_1', 'RIVAL_2', 'RIVAL_3', 'SCORE_RATE']);
 });
 
 test('resolves a rank border in twenty-sevenths of the maximum, rounded up', () => {
@@ -144,6 +145,11 @@ test('a rival target is named as beatoraja’s RivalTargetProperty names it', ()
     value: 1,
     label: 'RIVAL NEXT 1',
   });
+  expect(parseRankingScoreTarget('RIVAL_2')).toEqual({ board: 'rivals', kind: 'INDEX', value: 2, label: 'RIVAL 2' });
+  expect(resolveScoreTarget('RIVAL_1', { totalNotes: 1000, rankingEXScore: 1800 })).toEqual({
+    label: 'RIVAL 1',
+    exScore: 1800,
+  });
   expect(resolveScoreTarget('RIVAL_RANK_1', { totalNotes: 1000 })).toBeUndefined();
   expect(resolveScoreTarget('RIVAL_NEXT_2', { totalNotes: 1000, rankingEXScore: 1500 })).toEqual({
     label: 'RIVAL NEXT 2',
@@ -176,4 +182,22 @@ test('resolveRivalTargetEXScore picks the score beatoraja’s RivalTargetPropert
   // Nobody has a score: no target.
   expect(score('RIVAL_RANK_1', [])).toBeUndefined();
   expect(score('RIVAL_NEXT_1', [], 1200)).toBe(1200);
+});
+
+test('resolveRivalIndexTargetEXScore reads the n-th rival in the player’s order, as beatoraja’s RIVAL_<n>', () => {
+  const order = ['carol', 'alice', 'bob'];
+  const scores = new Map([
+    ['alice', 2400],
+    ['carol', 1500],
+  ]);
+  // The place in the player's order, not by score: RIVAL 1 is carol though alice scored more.
+  expect(resolveRivalIndexTargetEXScore({ value: 1 }, order, scores)).toBe(1500);
+  expect(resolveRivalIndexTargetEXScore({ value: 2 }, order, scores)).toBe(2400);
+  // bob has no score on the chart (beatoraja's NO DATA), and there is no fourth rival (NO RIVAL): no target.
+  expect(resolveRivalIndexTargetEXScore({ value: 3 }, order, scores)).toBeUndefined();
+  expect(resolveRivalIndexTargetEXScore({ value: 4 }, order, scores)).toBeUndefined();
+  expect(resolveRivalIndexTargetEXScore({ value: 0 }, order, scores)).toBeUndefined();
+  // The score-ordered resolvers leave INDEX to it.
+  expect(resolveRivalTargetEXScore({ kind: 'INDEX', value: 1 }, [2400], 2000)).toBeUndefined();
+  expect(resolveRankingTargetIndex({ kind: 'INDEX', value: 1 }, 10, 3)).toBeUndefined();
 });

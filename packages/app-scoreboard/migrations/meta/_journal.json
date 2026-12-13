@@ -176,6 +176,13 @@
       "when": 1797171775349,
       "tag": "0025_score_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797192089386,
+      "tag": "0026_rival_order",
+      "breakpoints": true
     }
   ]
 }

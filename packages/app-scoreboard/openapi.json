@@ -4532,7 +4532,7 @@
           "Rivals"
         ],
         "summary": "My rivals",
-        "description": "The players I follow as rivals, oldest first, with the limit and whether others may add me.",
+        "description": "The players I follow as rivals, in my order, with the limit and whether others may add me. A new rival goes last.",
         "responses": {
           "200": {
             "description": "My rivals.",
@@ -4571,7 +4571,7 @@
                           "since"
                         ]
                       },
-                      "description": "The players I follow as rivals, oldest first."
+                      "description": "The players I follow as rivals, in my order: a new rival goes last. `RIVAL_<n>` targets the n-th."
                     },
                     "limit": {
                       "type": "integer",
@@ -4624,8 +4624,8 @@
         "tags": [
           "Rivals"
         ],
-        "summary": "Let others add me as a rival, or not",
-        "description": "Turning it off also removes me from the rivals of every player who had added me.",
+        "summary": "Change my rival settings: who may add me, and the order of my rivals",
+        "description": "Turning `allowRivals` off also removes me from the rivals of every player who had added me. `order` lists every rival once, in the order I want them.",
         "responses": {
           "200": {
             "description": "My rivals and the setting after the change.",
@@ -4664,7 +4664,7 @@
                           "since"
                         ]
                       },
-                      "description": "The players I follow as rivals, oldest first."
+                      "description": "The players I follow as rivals, in my order: a new rival goes last. `RIVAL_<n>` targets the n-th."
                     },
                     "limit": {
                       "type": "integer",
@@ -4685,28 +4685,26 @@
             }
           },
           "400": {
-            "description": "Validation Error",
+            "description": "`order` names a player who is not my rival, or one twice.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        false
-                      ]
-                    },
                     "error": {
-                      "type": "array",
-                      "items": {}
+                      "enum": [
+                        "invalid-rival-order"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
                     },
-                    "data": {}
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
                   },
                   "required": [
-                    "success",
-                    "error",
-                    "data"
+                    "error"
                   ]
                 }
               }
@@ -4737,6 +4735,32 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`order` leaves out one of my rivals: read them again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rival-order-stale"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -4749,11 +4773,17 @@
                   "allowRivals": {
                     "type": "boolean",
                     "description": "Whether other players may add me as a rival."
+                  },
+                  "order": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "description": "Every rival’s handle, once each, in the order I want them."
                   }
                 },
-                "required": [
-                  "allowRivals"
-                ]
+                "required": []
               }
             }
           }
@@ -4806,7 +4836,7 @@
                           "since"
                         ]
                       },
-                      "description": "The players I follow as rivals, oldest first."
+                      "description": "The players I follow as rivals, in my order: a new rival goes last. `RIVAL_<n>` targets the n-th."
                     },
                     "limit": {
                       "type": "integer",
@@ -4863,7 +4893,7 @@
                           "since"
                         ]
                       },
-                      "description": "The players I follow as rivals, oldest first."
+                      "description": "The players I follow as rivals, in my order: a new rival goes last. `RIVAL_<n>` targets the n-th."
                     },
                     "limit": {
                       "type": "integer",
