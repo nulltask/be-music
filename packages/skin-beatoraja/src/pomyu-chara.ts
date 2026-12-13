@@ -199,7 +199,7 @@ export function parsePomyuChara(text: string): PomyuCharaFile {
 
     const slot = IMAGE_DIRECTIVES[directive];
     if (slot !== undefined) {
-      if (data.length > 1) images[slot] = data[1].replaceAll('\\', '/');
+      if (data.length > 1) images[slot] = data[1].trimEnd().replaceAll('\\', '/');
       continue;
     }
     const layer = PATTERN_DIRECTIVES[directive];

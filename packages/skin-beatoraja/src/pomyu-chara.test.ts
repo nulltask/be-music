@@ -47,6 +47,11 @@ describe('parsePomyuChara', () => {
     ]);
   });
 
+  test('ignores trailing spaces in image paths and preserves spaces within them', () => {
+    const file = parsePomyuChara(row('#CharTex', 'my pack/body.bmp '));
+    expect(file.images.charTex).toBe('my pack/body.bmp');
+  });
+
   test('reads directives in any case and both spellings of #Patern and #Flame', () => {
     const file = parsePomyuChara(
       chp(row('#charbmp', 'a.bmp'), row('#PATTERN', 1, '00'), row('#Frame', 1, 30), row('#LOOP', 1, 0)),
