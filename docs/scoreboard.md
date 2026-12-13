@@ -117,9 +117,13 @@ These gaps remain:
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
-- No layer tells generated inputs from a person's, or a copied replay with its inputs shifted from a new play: input anomaly detection is not implemented.
+- No layer distinguishes generated inputs from human input.
 
 A signature made by the client would close none of them, because the client's code and any key in it are public.
+
+**Internal replay reuse observations.** For new submissions with at least eight presses, the Scoreboard records one earlier score ID from another account if the chart or course, branch outcomes, ordered presses and releases, channels and input intervals all match. A constant time shift per stage preserves a match. NONSTOP counts as one stage. Even a 1 µs difference in an interval breaks the match.
+
+A match does not prove reuse. It leaves the API response, verification level, personal bests and rankings unchanged. The existing rejection for an exact duplicate from another account still applies ([ADR 0051](./adr/0051-replay-reuse.md)).
 
 ## 6. Scoring rules
 
@@ -291,6 +295,8 @@ flowchart TD
 ## 7. Data model (D1)
 
 The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+
+The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
 - Ranking queries use an index on `best_scores (chart_fp, ruleset, assisted, best_ex DESC)`.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,

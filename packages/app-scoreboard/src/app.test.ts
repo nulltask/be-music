@@ -831,3 +831,35 @@ test('stores an affected bmson zero-total play without moving ordinary rankings 
   expect(stored).toHaveLength(1);
   expect(stored[0]?.unranked).toBe('bmson-total');
 });
+
+test('records a shifted input sequence across accounts without changing ranks or exposing the match', async () => {
+  const chart = makeChart(['#00111:01010101010101010101']);
+  const first = await signInAnonymously(fetchApp);
+  const second = await signInAnonymously(fetchApp);
+  const db = openDatabase(env.DB);
+  async function play(cookie: string, shift: number, variation = 0) {
+    const replay = makeReplay(chart, { noteCount: 10, hits: 10 });
+    for (const input of replay.inputs) input.timeUs += shift;
+    replay.inputs[5]!.timeUs += variation;
+    const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { scoreId: string; results: unknown[] };
+    expect(JSON.stringify(body)).not.toMatch(/inputSignature|matchingScoreId/);
+    const row = await db.query.score.findFirst({ where: eq(score.id, body.scoreId) });
+    return { ...body, row: row! };
+  }
+  const original = await play(first, 0);
+  expect(original.row.inputSignature).toMatch(/^[0-9a-f]{64}$/);
+  expect(original.row.matchingScoreId).toBeNull();
+  const repeat = await play(first, 10);
+  expect(repeat.row.matchingScoreId).toBeNull();
+  const shifted = await play(second, 1);
+  expect([original.scoreId, repeat.scoreId]).toContain(shifted.row.matchingScoreId);
+  expect(shifted.row).toMatchObject({ verification: 'L5', unranked: null, assisted: false });
+  expect(shifted.results).toHaveLength(3);
+  for (const result of shifted.results) expect(result).toMatchObject({ rank: 1, players: 2, exScore: 20 });
+  const independent = await play(second, 5, 3456);
+  expect(independent.row.matchingScoreId).toBeNull();
+  await db.delete(score).where(eq(score.id, shifted.row.matchingScoreId!));
+  expect((await db.query.score.findFirst({ where: eq(score.id, shifted.scoreId) }))?.matchingScoreId).toBeNull();
+});

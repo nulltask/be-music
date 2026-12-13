@@ -81,3 +81,4 @@
 - [0048: ユーザーのファイルをサイトのサブドメインから配信する](./0048-user-content-subdomain.ja.md)
 - [0049: AUTO は手動プレイのレーンをその場で引き受ける](./0049-auto-takeover-of-a-manual-play.ja.md)
 - [0050: ログイン状態をサイト全体の Cookie 1 つで共有する](./0050-shared-sign-in-state.ja.md)
+- [0051: リプレイの入力が一致しても順位は変えず、記録だけを残す](./0051-replay-reuse.ja.md)
