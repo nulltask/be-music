@@ -1,6 +1,6 @@
 import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
-import { sha256HexAsync } from '@be-music/shared-utils/hash';
+import { createSHA256 } from '@be-music/shared-utils/hash';
 import type { ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
@@ -50,15 +50,17 @@ function streamOf(chunks: AsyncIterator<Uint8Array>): ReadableStream<Uint8Array>
   });
 }
 
-/** Every piece of an async iterable, joined; for a runtime without the streaming primitives (tests). */
-async function joined(chunks: AsyncIterable<Uint8Array>, size: number): Promise<Uint8Array> {
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for await (const piece of chunks) {
-    bytes.set(piece, offset);
-    offset += piece.length;
+/** Stream both reconstructed and legacy ZIPs without buffering the complete archive. */
+export async function archiveDigest(stream: ReadableStream<Uint8Array>) {
+  const DigestStream = (crypto as { DigestStream?: DigestStreamConstructor }).DigestStream;
+  if (DigestStream !== undefined) {
+    const digest = new DigestStream('SHA-256');
+    await stream.pipeTo(digest);
+    return hex(await digest.digest);
   }
-  return bytes;
+  const hash = createSHA256();
+  for await (const piece of piecesOf(stream)) hash.update(piece);
+  return hash.digestHex();
 }
 
 /** The CRC-32 of a stream's bytes. */
@@ -224,19 +226,19 @@ export function archiveStream(
 /**
  * Describes the ZIP of `files` from their blobs in `bucket` without storing it (docs/registry-spec.md section 4.4):
  * one read for each file's CRC-32 (none for a file `crc32s` gives, which the preparation computed as it stored the
- * file) and one for the ZIP's SHA-256, then the ZIP's index is stored under that SHA-256 (not when it is there
- * already). The ZIP itself is made of the files' blobs when it is downloaded (`archiveStream`). Each read keeps the
+ * file) and one for the ZIP's SHA-256, returning the index for the caller to store.
+ * The ZIP itself is made of the files' blobs when it is downloaded (`archiveStream`). Each read keeps the
  * next small files in flight, and takes a small file from `stored` when it has it. `onStep` is called before each
  * file of each read, with how many of all those steps came before.
  */
-export async function buildOriginalArchive(
+export async function describeArchive(
   bucket: R2Bucket,
   blobKey: (sha256: string) => string,
   sourceFiles: readonly ArchiveSourceFile[],
   onStep: (done: number, total: number) => Promise<void> = async () => undefined,
   crc32s: ReadonlyMap<string, number> = new Map(),
   stored?: Pick<StoredBlobReader, 'small'>,
-): Promise<BlobDescriptor> {
+) {
   const files = [...sourceFiles].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const blobOf = async (file: BlobRead) => {
     const object = await readBlob(bucket, blobKey(file.sha256));
@@ -270,17 +272,15 @@ export async function buildOriginalArchive(
     (entry) => read(indexOf.get(entry as ArchiveIndexEntry)!),
     (index) => onStep(unknown.length + index, total),
   );
-  const DigestStream = (crypto as { DigestStream?: DigestStreamConstructor }).DigestStream;
-  let sha256: string;
-  if (DigestStream === undefined) {
-    sha256 = await sha256HexAsync(await joined(chunks, size));
-  } else {
-    const digest = new DigestStream('SHA-256');
-    await streamOf(chunks[Symbol.asyncIterator]()).pipeTo(digest);
-    sha256 = hex(await digest.digest);
-  }
+  const sha256 = await archiveDigest(streamOf(chunks[Symbol.asyncIterator]()));
+  const index: ArchiveIndex = { version: 1, entries };
+  return { sha256, size, index };
+}
+
+export async function buildOriginalArchive(...args: Parameters<typeof describeArchive>): Promise<BlobDescriptor> {
+  const [bucket] = args;
+  const { sha256, size, index } = await describeArchive(...args);
   if ((await bucket.head(archiveIndexKey(sha256))) === null) {
-    const index: ArchiveIndex = { version: 1, entries };
     await bucket.put(archiveIndexKey(sha256), JSON.stringify(index), {
       httpMetadata: { contentType: 'application/json' },
     });

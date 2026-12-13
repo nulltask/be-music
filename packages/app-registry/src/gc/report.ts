@@ -1,4 +1,5 @@
-import { validateBMSReleaseManifest } from '@be-music/registry-schema';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
+import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import type { Env } from '../env.ts';
 import { Problem } from '../http/problem.ts';
 import { readArchiveIndex } from '../prepare/archive-run.ts';
@@ -82,8 +83,22 @@ function count(totals: ReturnType<typeof counts>, object: R2Object, live: boolea
   group.bytes += object.size;
 }
 
-/** An on-demand estimate only. No calls to the scheduled collector and no mutations of D1 or R2. */
-export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: number) {
+export async function storageManifest(bucket: R2Bucket, key: string, draft: boolean) {
+  const data = await bucket.get(key);
+  if (!data) throw incomplete();
+  return readStoredManifest(data, draft ? 'draft' : 'release');
+}
+
+interface StorageVisitor {
+  manifest(value: BMSReleaseManifestV0, key: string, draft: boolean): void;
+  archive(hash: string, releaseId: string, role: string): void;
+  bundle(hash: string): void;
+  ordinary(hashes: ReadonlySet<string>): void;
+  whole(hash: string): void;
+}
+
+/** Both maintenance tools require the same complete, idle inventory. */
+export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: number, visitor?: StorageVisitor) {
   const { DB, ARTIFACTS: bucket } = env;
   if (!bucket) throw new Problem(503, 'storage-unavailable', 'Storage is not configured.');
   const before = await idleSnapshot(DB, now);
@@ -98,20 +113,13 @@ export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: numb
     if (live.size + zips.size > MAX_MARKS)
       throw new Problem(503, 'storage-unavailable', 'The storage report exceeds the reference limit.');
   };
-  const manifest = async (key: string) => {
-    const data = await bucket.get(key);
-    if (!data) throw incomplete();
-    const result = validateBMSReleaseManifest(
-      await data.json().catch((error: unknown) => {
-        if (error instanceof SyntaxError) throw incomplete();
-        throw error;
-      }),
-    );
-    if (!result.ok) throw incomplete();
+  const manifest = async (key: string, draft = false) => {
+    const value = await storageManifest(bucket, key, draft);
+    visitor?.manifest(value, key, draft);
     // Undelivered originals have no release_blobs row. Retain them even for held and yanked releases.
-    for (const file of result.manifest.sourceFiles) mark(file.sha256);
-    for (const blob of releaseBlobsOf(result.manifest)) mark(blob.sha256, isArchiveRole(blob.role));
-    for (const profile of result.manifest.profiles)
+    for (const file of value.sourceFiles) mark(file.sha256);
+    for (const blob of releaseBlobsOf(value)) mark(blob.sha256, isArchiveRole(blob.role));
+    for (const profile of value.profiles)
       for (const asset of profile.assets) {
         if (asset.bundleSlice) mark(asset.bundleSlice.sha256);
       }
@@ -124,10 +132,12 @@ export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: numb
     if (row.metadata_manifest_digest) await manifest(releaseManifestKey(row.id, row.metadata_manifest_digest));
   }
   // A backfilled ZIP may appear only in release_blobs.
-  for await (const row of rows<{ sha256: string; role: string }>(
+  for await (const row of rows<{ sha256: string; role: string; release_id: string }>(
     DB,
-    'select rowid as position,sha256,role from release_blobs where rowid > ? order by rowid limit ?',
+    'select rowid as position,sha256,role,release_id from release_blobs where rowid > ? order by rowid limit ?',
   )) {
+    if (isArchiveRole(row.role)) visitor?.archive(row.sha256, row.release_id, row.role);
+    if (row.role === 'bundle') visitor?.bundle(row.sha256);
     mark(row.sha256, isArchiveRole(row.role));
   }
   for await (const row of rows<{ report_key: string | null }>(
@@ -138,7 +148,7 @@ export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: numb
     where d.rowid > ? and d.state not in ('PUBLISHED','YANKED') order by d.rowid limit ?`,
   )) {
     if (!row.report_key) throw incomplete();
-    await manifest(row.report_key);
+    await manifest(row.report_key, true);
   }
   for await (const row of rows<{ sha256: string }>(
     DB,
@@ -159,15 +169,22 @@ export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: numb
     legacy.delete(hash);
     for (const entry of index.entries) mark(entry.sha256);
   }
+  visitor?.ordinary(live);
   for (const hash of legacy) mark(hash);
   // A member's first bundle can belong to an older revision and sort before the member.
   // Resolve references before counting. Bundle objects are always whole (ADR 0053).
   const bundles = new Map<string, number>();
   for await (const object of inventory(bucket, 'blobs/', true)) {
     const hash = object.key.slice('blobs/'.length);
-    if (!live.has(hash) && !zips.has(hash)) continue;
+    const needed = live.has(hash) || zips.has(hash);
+    if (!needed && !visitor) continue;
     try {
       const slice = sliceOf(object);
+      if (visitor) {
+        if (slice) visitor.bundle(slice.key.slice('blobs/'.length));
+        else if (needed && object.size > 0) visitor.whole(hash);
+      }
+      if (!needed) continue;
       if (slice) {
         const previous = bundles.get(slice.key);
         if (previous !== undefined && previous !== slice.bundleSize) throw incomplete();
@@ -191,7 +208,14 @@ export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: numb
     count(blobs, object, referenced, cutoff);
   }
   if (live.size || bundles.size) throw incomplete();
-  if (before !== (await idleSnapshot(DB, now)))
-    throw new Problem(409, 'invalid-state', 'Storage references changed. Retry the report.');
-  return { dryRun: true, startedAt: now, cutoff, blobs, archives };
+  const assertIdle = async () => {
+    if (before !== (await idleSnapshot(DB, now)))
+      throw new Problem(409, 'invalid-state', 'Storage references changed. Retry the report.');
+  };
+  await assertIdle();
+  return { report: { dryRun: true, startedAt: now, cutoff, blobs, archives }, assertIdle };
+}
+
+export async function reportBlobGC(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: number) {
+  return (await inspectStorage(env, now)).report;
 }

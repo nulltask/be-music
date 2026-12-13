@@ -219,19 +219,30 @@ export function createDeliveryRoutes() {
     const extra: Record<string, string> =
       fileName === undefined ? {} : { 'content-disposition': attachmentDisposition(fileName) };
     // A ZIP is made of its files' blobs; one prepared before the Registry kept indexes is a stored blob.
-    const index =
-      !isArchiveRole(listed.role) || c.env.ARTIFACTS === undefined
-        ? null
-        : await readArchiveIndex(c.env.ARTIFACTS, sha256);
-    if (index !== null) return serveArchive(c, index, sha256, listed.media_type, extra);
     const bucket = c.env.ARTIFACTS;
+    if (!bucket) throw new Problem(404, 'not-found', 'No such file.');
+    const indexOf = async () => (isArchiveRole(listed.role) ? readArchiveIndex(bucket, sha256) : null);
+    const index = await indexOf();
+    if (index !== null) return serveArchive(c, index, sha256, listed.media_type, extra);
     const key = blobKey(sha256);
-    const size = bucket && (await blobSize(bucket, key));
-    if (bucket === undefined || size == null) throw new Problem(404, 'not-found', 'No such file.');
+    const size = await blobSize(bucket, key);
+    // Migration writes the index first. A legacy ZIP can disappear at either HEAD or GET.
+    if (size === null) {
+      const migrated = await indexOf();
+      if (migrated) return serveArchive(c, migrated, sha256, listed.media_type, extra);
+      throw new Problem(404, 'not-found', 'No such file.');
+    }
     return serveBytes(
       c,
       { size, etag: `"${sha256}"`, contentType: listed.media_type, extraHeaders: extra },
-      async (range) => (await readBlob(bucket, key, range ?? undefined))?.body ?? null,
+      async (range) => {
+        const file = await readBlob(bucket, key, range ?? undefined);
+        if (file) return file.body;
+        const migrated = await indexOf();
+        return migrated && archiveSizeOf(migrated) === size
+          ? archiveStream(bucket, blobKey, migrated, range ?? undefined)
+          : null;
+      },
     );
   });
 

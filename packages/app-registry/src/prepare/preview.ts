@@ -1,3 +1,4 @@
+import { readStoredManifest } from './stored-manifest.ts';
 import { readBlob } from '../storage/blob-read.ts';
 import { addOnBaseForRelease, requireAddOnReviewer } from '../drafts/add-ons.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
@@ -161,7 +162,7 @@ async function livePreview(
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
   return {
-    manifest: (await object.json()) as BMSReleaseManifestV0,
+    manifest: await readStoredManifest(object, 'draft'),
     draftId: draft.id,
     generation: draft.generation,
     jobId: job.id,

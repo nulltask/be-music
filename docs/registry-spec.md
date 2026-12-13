@@ -324,7 +324,7 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 
 One manifest describes one immutable Release. A Distribution is the delivery unit of one BMS, a Track the musical work, a Chart a logical chart, a Chart Revision one version of a chart file's bytes, and a Release a published version of a Distribution. In v0 a Distribution has exactly one Track; an archive holding several tracks is split at registration. An external add-on chart is a separate Distribution that can be attached to the same Track (after the approval in §3.4). The file format is named after the Release it describes; it was called the BMS Package Manifest until the word Package went to collections, and its old schema URL redirects. A Package is a user-facing collection of Releases (§3.4), a different thing from this format.
 
-JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. During the draft, the format and schema at version 0.0.0 can change. From version 1 onward, breaking changes are major and optional additions are minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-release/0.0.0.json` and follows the draft format. Published schemas are immutable per version from version 1 onward. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
+JSON is UTF-8 with Content-Type `application/json; charset=utf-8`. Versions follow SemVer. A v0 reader MUST ignore unknown optional fields of 0.x. An unknown major version is `UNSUPPORTED_MANIFEST_VERSION`. During development, writers set `schemaVersion` to `0.0.0`. The format and schema may change incompatibly without a version bump. From version 1 onward, breaking changes are major and optional additions are minor. An unknown required capability refuses playback. The public JSON Schema lives at `/schemas/bms-release/0.0.0.json` and follows the draft format. Published schemas are immutable per version from version 1 onward. Use JSON Schema Draft 2020-12. Generate the schema from valibot definitions with the same `@valibot/to-json-schema` the Scoreboard uses, which emits Draft 2020-12 directly, and test that the schema and the generated types agree. `$schema` is an optional annotation; validation never fetches it.
 
 The types, the validator and the JCS digest live in a runtime-neutral shared package, so the Registry Worker, the Container and the player run the same code. The package is `@be-music/registry-schema` ([ADR 0046](./adr/0046-registry-schema-package.md)).
 
@@ -1163,6 +1163,10 @@ Measure with large real data and make the limits configurable. Estimate the Cont
 ### 9.3.1 Blob and ZIP index candidates
 
 A moderator can request a read-only inventory of D1 and R2 with `GET /v0/admin/gc/report`. It runs independently of scheduled cleanup and has no deletion path or switch. See the [operations guide](./registry-operations.md#51-estimating-reclaimable-storage).
+
+The Registry reads early prepared drafts marked `1.0.0` as `0.0.0` in memory for preview, publication, reporting and migration. It validates the current shape and never relabels published releases or rewrites stored manifests.
+
+Moderators can verify legacy ZIPs and standalone copies of bundled files by SHA-256 with `POST /v0/admin/storage/migrate`. It defaults to a dry run. With intake paused and `apply: true`, it replaces verified ZIPs with indexes and individual copies with bundle references. See the [operations guide §5.2](./registry-operations.md#52-migrating-existing-data).
 
 ```mermaid
 flowchart TD

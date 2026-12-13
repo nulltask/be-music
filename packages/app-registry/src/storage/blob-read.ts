@@ -47,12 +47,16 @@ export async function readBlob(
 ): Promise<BlobBody | null> {
   const object = range === undefined ? await bucket.get(key) : await bucket.head(key);
   if (object === null) return null;
-  const slice = sliceOf(object);
+  let slice = sliceOf(object);
   if (slice === undefined) {
-    if (range !== undefined) return bucket.get(key, { range });
-    return object as R2ObjectBody;
-  }
-  if (range === undefined) await (object as R2ObjectBody).body.cancel();
+    if (range === undefined) return object as R2ObjectBody;
+    // Migration can replace the whole file between HEAD and GET. On a failed precondition R2 returns
+    // the new metadata without a body, so resolve the range against that bundle instead.
+    const part = await bucket.get(key, { range, onlyIf: { etagMatches: object.etag } });
+    if (!part || 'body' in part) return part;
+    slice = sliceOf(part);
+    if (!slice) return null;
+  } else if (range === undefined) await (object as R2ObjectBody).body.cancel();
   const { offset, length } = range ?? { offset: 0, length: slice.size };
   if (
     !Number.isSafeInteger(offset) ||
