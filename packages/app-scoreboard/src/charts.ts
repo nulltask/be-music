@@ -1,7 +1,6 @@
 import { and, countDistinct, eq, gte, inArray, type SQLWrapper } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { bestScore, chart, user } from './db/schema.ts';
-import { isChartInDifficultyTable } from './tables/refresh.ts';
 
 /** Players a chart needs before it is listed publicly (docs/scoreboard.md section 7). */
 export const LISTING_PLAYER_THRESHOLD = 2;
@@ -19,8 +18,7 @@ function listingPlayers(db: Database, chartFingerprint: string | SQLWrapper) {
 }
 
 /**
- * Lists a chart publicly once enough players have played it (see `listingPlayers`), or at once when a difficulty table
- * names it. A listed chart stays listed.
+ * Lists a chart publicly once enough players have played it (see `listingPlayers`). Table matches are listed when aliases are stored. A listed chart stays listed.
  */
 export async function refreshChartListing(db: Database, chartFingerprint: string): Promise<boolean> {
   const found = await db.query.chart.findFirst({
@@ -30,7 +28,7 @@ export async function refreshChartListing(db: Database, chartFingerprint: string
   if (found === undefined) return false;
   if (found.status === 'listed') return true;
   const [{ players }] = await listingPlayers(db, chartFingerprint);
-  if (players < LISTING_PLAYER_THRESHOLD && !(await isChartInDifficultyTable(db, chartFingerprint))) return false;
+  if (players < LISTING_PLAYER_THRESHOLD) return false;
   await db.update(chart).set({ status: 'listed' }).where(eq(chart.chartFingerprint, chartFingerprint));
   return true;
 }

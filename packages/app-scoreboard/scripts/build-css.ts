@@ -33,7 +33,9 @@ const BASECOAT_COMPONENTS: readonly BasecoatComponent[] = [
   'input',
   'label',
   'progress',
+  'native-select',
   'table',
+  'textarea',
   'tooltip',
 ];
 

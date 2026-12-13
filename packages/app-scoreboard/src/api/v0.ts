@@ -20,6 +20,7 @@ import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
 import { mountRivalRoutes } from './v0-rivals.ts';
 import { mountTableRoutes } from './v0-tables.ts';
+import { mountEventRoutes } from './v0-events.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
 import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
@@ -453,6 +454,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       const query = c.req.valid('query');
       const rivals = isOn(query.rivals);
       const userId = c.get('userId');
+      if (rivals) c.header('cache-control', 'private, no-store');
       if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const filter: RankingFilter = {
         chartFingerprint: c.req.param('chartFingerprint'),
@@ -500,6 +502,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   mountLibraryRoutes(v0);
   mountRivalRoutes(v0, { now });
   mountTableRoutes(v0);
+  mountEventRoutes(v0, { now, newId });
 
   return v0;
 }

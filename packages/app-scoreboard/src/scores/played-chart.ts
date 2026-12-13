@@ -1,9 +1,10 @@
+import { ENTRY_CHART } from '../tables/matching.ts';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   matchChartDocumentOutcome,
   type BeMusicFingerprintDocument,
   type BeMusicPlayFingerprintDocument,
 } from '@be-music/chart-model';
-import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { verifyReplayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
@@ -202,14 +203,32 @@ export function playedChartStatements(
       ? [db.update(chart).set(learned).where(eq(chart.chartFingerprint, chartFingerprint))]
       : [];
   // The file hashes the client claims (`chart.sha256`, `chart.md5`). The server cannot check them without the file, so
-  // they only name the chart on other sites; well-formed ones are kept, lowercased.
+  // they identify the chart in difficulty tables and on other sites; well-formed ones are kept, lowercased.
   const aliasValues = fileHashAliases(replay.chart).map((alias) =>
     db
       .insert(chartAlias)
       .values({ ...alias, chartFingerprint })
       .onConflictDoNothing(),
   );
-  return [...chartValues, ...learnedValues, ...aliasValues];
+  const statements: BatchItem<'sqlite'>[] = [...chartValues, ...learnedValues, ...aliasValues];
+  // Course stages register aliases too. Use the indexed hashes to narrow candidates before resolving conflicts.
+  if (known?.status !== 'listed') {
+    statements.push(
+      db
+        .update(chart)
+        .set({ status: 'listed' })
+        .where(
+          and(
+            eq(chart.chartFingerprint, chartFingerprint),
+            eq(chart.status, 'provisional'),
+            sql`exists (select 1 from chart_alias a
+        join difficulty_table_entry e on (a.kind = 'sha256' and a.hash = e.sha256) or (a.kind = 'md5' and a.hash = e.md5)
+        where a.chart_fingerprint = ${chartFingerprint} and a.chart_fingerprint = ${sql.raw(ENTRY_CHART)})`,
+          ),
+        ),
+    );
+  }
+  return statements;
 }
 
 /** The chart's own judge rank, without the in-play changes (`timeline`). */

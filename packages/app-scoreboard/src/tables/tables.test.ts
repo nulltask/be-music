@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { courseBody, courseRun, stageChart, submitCourse } from '../test-support/courses.ts';
 import { createApp } from '../app.ts';
 import { openDatabase, type Database } from '../db/client.ts';
 import type { Env } from '../env.ts';
@@ -88,6 +89,13 @@ function tableSite(data: unknown, header: Record<string, unknown> = {}) {
 }
 
 describe('fetchDifficultyTable', () => {
+  test('rejects an unreadable chart list and measures the stream in bytes', async () => {
+    const url = 'https://tables.example/table.html';
+    await expect(fetchDifficultyTable(tableSite([{ level: 1 }]).fetcher, url)).rejects.toThrow('chart list');
+    const oversized = (async () => new Response('あ'.repeat(3 * 1024 * 1024))) as typeof fetch;
+    await expect(fetchDifficultyTable(oversized, url)).rejects.toThrow('byte limit');
+  });
+
   test('follows the page’s bmstable meta to the header and its chart list', async () => {
     const site = tableSite([{ md5: MD5_A, level: '1', title: 'One' }]);
     const table = await fetchDifficultyTable(site.fetcher, 'https://tables.example/t/table.html');
@@ -252,5 +260,32 @@ describe('difficulty tables in the database', () => {
     await alias('md5', MD5_C, fresh);
     await submit(player.cookie, fresh, 6);
     expect(await statusOf(fresh)).toBe('listed');
+  });
+
+  test('uses the SHA-256 match alone on refresh and submission, including course stages', async () => {
+    const wrong = makeChart(['#00114:0101010101010101', '#00214:01010000']);
+    await submit(player.cookie, wrong, 4);
+    const md5 = 'e'.repeat(32);
+    const stageMD5 = 'f'.repeat(32);
+    await alias('md5', md5, wrong);
+    const site = tableSite([
+      { md5, sha256: SHA_B, level: 1 },
+      { md5: stageMD5, level: 2 },
+    ]);
+    await refreshStaleDifficultyTable(db, site.fetcher, 1_800_000_000_000, [{ id: 'conflict', url: sources[0]!.url }]);
+    expect(await statusOf(wrong)).toBe('provisional');
+    await submit(player.cookie, wrong, 5);
+    expect(await statusOf(wrong)).toBe('provisional');
+    expect(await loadTableLevelCharts(db, 'conflict', '1', player.userId)).toMatchObject([
+      { chartFingerprint: hard.chartFingerprint },
+    ]);
+    const stage = stageChart('15');
+    const log = courseRun([stage], [10], {
+      tamper(replay) {
+        replay.chart.md5 = stageMD5;
+      },
+    });
+    expect((await submitCourse(fetchApp, player.cookie, courseBody(log, [stage]))).status).toBe(201);
+    expect(await statusOf(stage)).toBe('listed');
   });
 });

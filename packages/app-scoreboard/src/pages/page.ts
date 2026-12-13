@@ -102,7 +102,7 @@ export function displayRuleset(c: Context) {
 
 export function notFound(
   c: Context<AppEnv>,
-  kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'table' | 'page',
+  kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'table' | 'event' | 'page',
 ) {
   const t = pageMessages(c).notFound;
   const what = t[kind];

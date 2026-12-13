@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { courseBody, courseRun, stageChart, submitCourse, type CourseOutcome } from './test-support/courses.ts';
+import { openDatabase } from './db/client.ts';
+import { loadChartStats, loadCourseStats } from './pages/stats.ts';
+import { loadPlayRanking } from './ranking-plays.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
 import { resolveRivalLimit } from './rivals.ts';
@@ -41,6 +45,19 @@ const call = (cookie: string, method: string, path: string, body?: unknown) =>
     headers: { cookie, origin: ORIGIN, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
+
+async function rivalFilter(handle: string) {
+  const viewer = await env.DB.prepare('select user_id from profile where handle = ?')
+    .bind(handle)
+    .first<{ user_id: string }>();
+  return {
+    rivalsOf: viewer!.user_id,
+    includeAnonymous: true,
+    playedHereOnly: false,
+    assisted: false,
+    ruleset: 'lr2' as const,
+  };
+}
 
 const handles = (rivals: Rivals) => rivals.rivals.map((entry) => entry.handle);
 
@@ -147,6 +164,11 @@ describe('rivals', () => {
     const over = await request(me.cookie, 'PUT', `/me/rivals/${second.handle}`);
     expect(over.status).toBe(409);
     expect(await over.json()).toEqual({ error: 'rival-limit' });
+    const another = await signIn();
+    const attempts = await Promise.all(
+      [first, second].map((target) => request(another.cookie, 'PUT', `/me/rivals/${target.handle}`)),
+    );
+    expect(attempts.map((response) => response.status).sort((a, b) => a - b)).toEqual([201, 409]);
     // A rival already there is not a new one.
     expect((await request(me.cookie, 'PUT', `/me/rivals/${first.handle}`)).status).toBe(200);
   });
@@ -166,11 +188,20 @@ describe('rivals', () => {
 
     const path = `/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2&rivals=1`;
     expect((await fetchApp(`/api/v0${path}`)).status).toBe(401);
-    const ranking = (await (await call(me.cookie, 'GET', path)).json()) as {
+    const response = await call(me.cookie, 'GET', path);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const ranking = (await response.json()) as {
       entries: Array<{ handle: string; rank: number; exScore: number }>;
       players: number;
     };
     expect(ranking.players).toBe(2);
+    const db = openDatabase(env.DB);
+    const filter = { ...(await rivalFilter(me.handle)), chartFingerprint: chart.chartFingerprint };
+    expect(await loadChartStats(db, filter)).toMatchObject({ players: 2, plays: 2, lamps: { total: 2 } });
+    const every = () => loadPlayRanking(db, filter, { everyPlay: true }, { offset: 0, limit: 10 });
+    expect((await every()).players).toBe(2);
+    await env.DB.prepare("update score_result set outcome='truncated' where ruleset='lr2' and ex_score=16").run();
+    expect((await every()).entries.map((row) => row.handle)).toEqual([weak.handle]);
     expect(ranking.entries.map((entry) => [entry.handle, entry.rank, entry.exScore])).toEqual([
       [strong.handle, 1, 16],
       [weak.handle, 2, 6],
@@ -203,6 +234,34 @@ describe('rivals', () => {
     const me = await signIn();
     const path = '/courses/bmcfp0%3Anobody/scoreboard?ruleset=lr2&rivals=1';
     expect((await fetchApp(`/api/v0${path}`)).status).toBe(401);
+    const rival = await signIn();
+    const stranger = await signIn();
+    const charts = [stageChart('13')];
+    const play = async (cookie: string, hits: number) => {
+      const response = await submitCourse(fetchApp, cookie, courseBody(courseRun(charts, [hits]), charts));
+      expect(response.status).toBe(201);
+      return ((await response.json()) as CourseOutcome).courseFingerprint;
+    };
+    const fingerprint = await play(me.cookie, 10);
+    await play(stranger.cookie, 9);
+    await play(rival.cookie, 8);
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    const filtered = await call(
+      me.cookie,
+      'GET',
+      `/courses/${encodeURIComponent(fingerprint)}/scoreboard?ruleset=lr2&rivals=1`,
+    );
+    expect(
+      await loadCourseStats(openDatabase(env.DB), {
+        ...(await rivalFilter(me.handle)),
+        courseFingerprint: fingerprint,
+      }),
+    ).toMatchObject({ players: 1, plays: 1, lamps: { total: 1 } });
+    expect(filtered.headers.get('cache-control')).toBe('private, no-store');
+    expect(await filtered.json()).toMatchObject({
+      players: 1,
+      entries: [{ handle: rival.handle, rank: 1, exScore: 16 }],
+    });
     const ranking = await call(me.cookie, 'GET', path);
     expect(ranking.status).toBe(200);
     expect(await ranking.json()).toMatchObject({ entries: [], players: 0 });

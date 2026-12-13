@@ -155,6 +155,13 @@
       "when": 1797171772349,
       "tag": "0022_difficulty_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797171773349,
+      "tag": "0023_events",
+      "breakpoints": true
     }
   ]
 }

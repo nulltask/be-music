@@ -1,4 +1,4 @@
-import { and, count, countDistinct, eq, isNull, max, min, sql, type SQL } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, isNull, max, min, sql, type SQL } from 'drizzle-orm';
 import {
   compareClearLampRanks,
   computeScoreRate,
@@ -10,6 +10,7 @@ import type { Database } from '../db/client.ts';
 import { courseFilterConditions, type CourseRankingFilter } from '../courses/ranking.ts';
 import { bestScore, chart, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
 import { filterConditions, type RankingFilter } from '../ranking.ts';
+import { rivalIdsOf } from '../rivals.ts';
 import { PLAYED_RULESET_IDS } from '../rulesets.ts';
 import { djLevel, LAMP_STYLES } from './format.ts';
 
@@ -79,6 +80,7 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
     isNull(score.unranked),
   ];
   if (!filter.includeAnonymous) playConditions.push(eq(user.isAnonymous, false));
+  if (filter.rivalsOf !== undefined) playConditions.push(inArray(score.userId, rivalIdsOf(db, filter.rivalsOf)));
   const [[plays], lampRows] = await Promise.all([
     db
       .select({
@@ -115,6 +117,7 @@ export async function loadCourseStats(db: Database, filter: CourseRankingFilter)
     isNull(courseScore.unranked),
   ];
   if (!filter.includeAnonymous) runConditions.push(eq(user.isAnonymous, false));
+  if (filter.rivalsOf !== undefined) runConditions.push(inArray(courseScore.userId, rivalIdsOf(db, filter.rivalsOf)));
   const [[runs], lampRows] = await Promise.all([
     db
       .select({
