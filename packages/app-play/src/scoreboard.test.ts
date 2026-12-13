@@ -9,6 +9,7 @@ import {
   describeSkippedCourseSubmission,
   describeSkippedSubmission,
   fetchScoreboardRankingPage,
+  fetchScoreboardRivalOrder,
   fetchScoreboardTopReplay,
   prepareCourseScoreboardSubmission,
   prepareScoreboardSubmission,
@@ -452,7 +453,41 @@ describe('course submissions', () => {
   });
 });
 
+describe('fetchScoreboardRivalOrder', () => {
+  test('reads the rivals’ handles in the player’s order, and none signed out', async () => {
+    const urls: string[] = [];
+    const ok = (async (input: string) => {
+      urls.push(input);
+      return Response.json({ rivals: [{ handle: 'bob' }, { handle: 'alice' }], limit: 100, allowRivals: true });
+    }) as typeof fetch;
+    expect(await fetchScoreboardRivalOrder({ fetch: ok })).toEqual(['bob', 'alice']);
+    expect(urls).toEqual(['/api/v0/me/rivals']);
+    const signedOut = (async () => Response.json({ error: 'sign-in-required' }, { status: 401 })) as typeof fetch;
+    expect(await fetchScoreboardRivalOrder({ fetch: signedOut })).toBeUndefined();
+    const offline = (async () => {
+      throw new TypeError('offline');
+    }) as typeof fetch;
+    expect(await fetchScoreboardRivalOrder({ fetch: offline })).toBeUndefined();
+  });
+});
+
 describe('fetchScoreboardRankingPage', () => {
+  test('names each entry’s player when the ranking gives every handle', async () => {
+    const fetchImpl = (async () =>
+      Response.json({
+        entries: [
+          { exScore: 1900, handle: 'alice' },
+          { exScore: 1800, handle: 'bob' },
+        ],
+        players: 2,
+      })) as typeof fetch;
+    expect(await fetchScoreboardRankingPage('bmfp0:chart', 'lr2', 0, 2, { fetch: fetchImpl, rivals: true })).toEqual({
+      exScores: [1900, 1800],
+      handles: ['alice', 'bob'],
+      players: 2,
+    });
+  });
+
   test('reads a stretch of the ranking’s EX scores and its player count', async () => {
     const urls: string[] = [];
     const fetchImpl = (async (input: string) => {
