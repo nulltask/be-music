@@ -6,6 +6,18 @@ import type { Messages } from './en.ts';
 
 export const ja: Messages = {
   locale: 'ja',
+  insights: {
+    title: 'リプレイ統計',
+    lead: 'ゲストを含む全員の公開プレイのうち、アシストなしで順位が付くものが対象です。各ルールセットで最後まで判定できたプレイを集計します。',
+    plays: 'プレイ数',
+    players: '人数',
+    clear: 'クリア率',
+    failure: 'サバイバルゲージが尽きた位置',
+    span: '譜面の開始から最後のノートまでを時間で 10 等分しています。途中でプレイをやめた場合や、終了時にクリア条件を満たさなかった場合は含みません。',
+    empty: '集計対象のプレイはまだありません。',
+    rules: 'ルールセット',
+    timing: 'FAST / SLOW',
+  },
   site: {
     name: 'Be-Music Scoreboard',
     previewAlt: 'Be-Music Scoreboard: BMS プレイヤーのためのランキング、リプレイ、ライバル',

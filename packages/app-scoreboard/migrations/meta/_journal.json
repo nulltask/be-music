@@ -155,6 +155,13 @@
       "when": 1797152331133,
       "tag": "0022_events",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797163742548,
+      "tag": "0023_replay_stats",
+      "breakpoints": true
     }
   ]
 }
