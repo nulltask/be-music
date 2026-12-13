@@ -151,9 +151,10 @@ describe('chart and play labels', () => {
     expect(showsGauge(clearLampRank('EASY'))).toBe(false);
   });
 
-  test('verificationMeaning explains L3 and L4 and passes anything else through', () => {
+  test('verificationMeaning explains L3, L4 and L5 and passes anything else through', () => {
+    expect(verificationMeaning('L5')).toMatch(/^L5 — /);
     expect(verificationMeaning('L4')).toMatch(/^L4 — /);
     expect(verificationMeaning('L3')).toMatch(/^L3 — /);
-    expect(verificationMeaning('L5')).toBe('L5');
+    expect(verificationMeaning('L6')).toBe('L6');
   });
 });

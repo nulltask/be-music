@@ -1116,7 +1116,7 @@
             }
           },
           "422": {
-            "description": "The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a fingerprint document that does not hash to the replay’s fingerprint, or a replay whose chart gameplay options are not the ones its chart runs.",
+            "description": "The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a fingerprint document that does not hash to the replay’s fingerprint, a play document that is no outcome of the chart’s `#RANDOM` branches, a replay whose chart gameplay options are not the ones its chart runs, or a replay whose notes, judge rank or TOTAL are not the ones its play document describes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1132,7 +1132,9 @@
                         "play-document-fingerprint-mismatch",
                         "chart-document-not-a-document",
                         "chart-document-fingerprint-mismatch",
-                        "chart-play-options-mismatch"
+                        "play-not-a-chart-outcome",
+                        "chart-play-options-mismatch",
+                        "replay-chart-mismatch"
                       ],
                       "type": "string",
                       "description": "Error code."
@@ -2814,7 +2816,9 @@
                         "play-document-fingerprint-mismatch",
                         "chart-document-not-a-document",
                         "chart-document-fingerprint-mismatch",
+                        "play-not-a-chart-outcome",
                         "chart-play-options-mismatch",
+                        "replay-chart-mismatch",
                         "course-ruleset-mismatch",
                         "stage-chart-required",
                         "stage-chart-invalid",

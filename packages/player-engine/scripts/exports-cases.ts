@@ -1,5 +1,5 @@
 import { cloneJSON } from '@be-music/chart-source';
-import { resolveChart } from '@be-music/chart-model';
+import { createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import * as playerAPI from '@be-music/player-engine';
 import * as courseAPI from '@be-music/player-engine/course';
@@ -754,6 +754,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     run: () => {
       replayAPI.checkReplayEligibility(BENCH_REPLAY);
       replayAPI.checkReplayEligibility(BENCH_COUPLE_REPLAY);
+    },
+  });
+  define('player-engine.replay.verifyReplayChart', {
+    run: () => {
+      replayAPI.verifyReplayChart(BENCH_VERIFIED_REPLAY, BENCH_PLAY_DOCUMENT);
     },
   });
   define('player-engine.replay.resolveReplaySourceChannel', {
@@ -2409,6 +2414,38 @@ const BENCH_COUPLE_REPLAY: BeMusicReplay = {
   play: { ...BENCH_REPLAY.play, battleMode: 'COUPLE', gauge2P: 'HARD' },
 };
 const BENCH_REPLAY_JSON = JSON.stringify(BENCH_REPLAY);
+/** A chart, its play document and a replay of it whose `chart` section is what that document describes. */
+const BENCH_VERIFIED_CHART = parseChart(
+  [
+    '#PLAYER 1',
+    '#BPM 150',
+    '#RANK 2',
+    '#TOTAL 300',
+    '#BPM01 90',
+    '#STOP01 48',
+    ...Array.from({ length: 16 }, (_, measure) => {
+      const index = String(measure + 1).padStart(3, '0');
+      return [`#${index}1${(measure % 5) + 1}:0101010101010101`, `#${index}08:0001`, `#${index}09:01`].join('\n');
+    }),
+  ].join('\n'),
+);
+const BENCH_PLAY_DOCUMENT = createPlayFingerprintDocument(BENCH_VERIFIED_CHART, { chartPath: 'bench.bms' });
+const BENCH_VERIFIED_RESOLVED = resolveChart(BENCH_VERIFIED_CHART, { chartPath: 'bench.bms' });
+const BENCH_VERIFIED_REPLAY: BeMusicReplay = {
+  ...BENCH_REPLAY,
+  chart: {
+    ...BENCH_REPLAY.chart,
+    laneMode: BENCH_VERIFIED_RESOLVED.layouts[0]!.label,
+    lnMode: BENCH_VERIFIED_RESOLVED.lnMode,
+    noteCount: BENCH_VERIFIED_RESOLVED.notes.length,
+    notes: BENCH_VERIFIED_RESOLVED.notes.map((note, id) => ({
+      id,
+      channel: note.channel,
+      type: 'normal' as const,
+      timeUs: Math.round(note.seconds * 1e6),
+    })),
+  },
+};
 
 async function runSilently<T>(task: () => Promise<T>): Promise<T> {
   const stdout = process.stdout as NodeJS.WriteStream & { write: typeof process.stdout.write };

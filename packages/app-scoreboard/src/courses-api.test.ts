@@ -77,7 +77,7 @@ describe('POST /api/v0/course-scores', () => {
       stageChartFingerprints: charts.map((chart) => chart.chartFingerprint),
     });
     const run = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(run).toMatchObject({ playedRuleset: 'lr2', stagesPlayed: 3, verification: 'L4' });
+    expect(run).toMatchObject({ playedRuleset: 'lr2', stagesPlayed: 3, verification: 'L5' });
     expect(await env.BLOBS.head(run!.replayKey)).not.toBeNull();
 
     // The same run again answers the stored result; from another account it is a copied replay.
@@ -141,6 +141,18 @@ describe('POST /api/v0/course-scores', () => {
     const response = await submitCourse(cookie, courseBody(log, charts));
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: 'course-carry-in-mismatch', detail: 'stage 2' });
+  });
+
+  test('refuses a stage whose replay does not hold the notes of its play document', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = courseRun(charts, [10, 9, 8], {
+      tamper: (stage, index) => {
+        if (index === 2) stage.chart.notes[0]!.timeUs += 150_000;
+      },
+    });
+    const response = await submitCourse(cookie, courseBody(log, charts));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'replay-chart-mismatch', detail: 'stage 3' });
   });
 
   test('refuses stages played outside the course constraints, auto play and aborted stages', async () => {
@@ -476,7 +488,7 @@ describe('GET /api/v0/course-scores', () => {
 describe('reassignScores', () => {
   test('moves course runs to the linked account and rebuilds its course bests', async () => {
     const { reassignScores } = await import('./scores/reassign.ts');
-    const charts = [stageChart('17'), stageChart('18')];
+    const charts = [stageChart('22'), stageChart('23')];
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
     const best = (await (
