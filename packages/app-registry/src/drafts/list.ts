@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm';
 import type { Actor, AppContext } from '../context.ts';
 import { artists, drafts, teamMembers, publishers, type DraftState } from '../db/schema.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
@@ -17,13 +17,13 @@ export const MAX_LISTED_DRAFTS = 200;
 
 /**
  * The drafts the Account may author: those of its own Artist and of every Team it belongs to (any role may
- * author, docs/registry-spec.md section 3.4), newest first; only those of `publisherId` when given.
+ * author, docs/registry-spec.md section 3.4), newest first; only those of `publisherId` when given. Archived ones are
+ * left out, and `archived` lists those alone.
  */
 export async function listMyDrafts(
   c: AppContext,
   actor: Actor,
-  publisherId?: string,
-  limit = MAX_LISTED_DRAFTS,
+  options: { publisherId?: string | undefined; archived?: boolean } = {},
 ): Promise<DraftSummary[]> {
   const db = c.get('db');
   const ownArtist = db.select({ id: artists.publisherId }).from(artists).where(eq(artists.accountSub, actor.sub));
@@ -49,11 +49,12 @@ export async function listMyDrafts(
       and(
         eq(publishers.status, 'active'),
         or(inArray(drafts.publisherId, ownArtist), inArray(drafts.publisherId, memberships)),
-        publisherId === undefined ? undefined : eq(drafts.publisherId, publisherId),
+        options.archived === true ? isNotNull(drafts.archivedAt) : isNull(drafts.archivedAt),
+        options.publisherId === undefined ? undefined : eq(drafts.publisherId, options.publisherId),
       ),
     )
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
-    .limit(limit);
+    .limit(MAX_LISTED_DRAFTS);
   return rows.map((row) => ({
     id: row.id,
     publisher: { id: row.publisherId, kind: row.kind, slug: row.slug, displayName: row.displayName },
@@ -73,14 +74,21 @@ export interface PackageDraftSummary {
 
 /**
  * The drafts started from a Package that are still in progress, newest first (docs/registry-spec.md section
- * 3.4). Published ones are entries of the Package's draft by then, and taken-down ones are gone.
+ * 3.4). Published ones are entries of the Package's draft by then, taken-down ones are gone, and archived ones are
+ * left out.
  */
 export async function listPackageDrafts(c: AppContext, packageId: string): Promise<PackageDraftSummary[]> {
   const rows = await c
     .get('db')
     .select({ id: drafts.id, state: drafts.state, configJSON: drafts.configJSON })
     .from(drafts)
-    .where(and(eq(drafts.packageId, packageId), notInArray(drafts.state, ['PUBLISHED', 'YANKED'])))
+    .where(
+      and(
+        eq(drafts.packageId, packageId),
+        notInArray(drafts.state, ['PUBLISHED', 'YANKED']),
+        isNull(drafts.archivedAt),
+      ),
+    )
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(MAX_LISTED_DRAFTS);
   return rows.map((row) => ({

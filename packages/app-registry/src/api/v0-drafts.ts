@@ -11,6 +11,7 @@ import {
   updateDraftConfig,
   type DraftView,
 } from '../drafts/drafts.ts';
+import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
 import { registrationStartSchema, startRegistration } from '../drafts/start.ts';
 import { createUploadBundle } from '../drafts/upload-bundles.ts';
@@ -66,7 +67,7 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
 
   v0.get('/drafts', async (c) => {
     const actor = await requireAccount(c);
-    return privateJSON(c, { items: await listMyDrafts(c, actor) });
+    return privateJSON(c, { items: await listMyDrafts(c, actor, { archived: c.req.query('archived') === 'true' }) });
   });
 
   v0.get('/drafts/:id', async (c) => {
@@ -85,6 +86,19 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
   v0.delete('/drafts/:id', async (c) => {
     const actor = await requireAccount(c);
     await deleteDraft(c, actor, uuidParam(c, 'id'));
+    return c.body(null, 204);
+  });
+
+  // Archiving hides a registration from the lists and changes nothing else, so it needs no If-Match and can be undone.
+  v0.put('/drafts/:id/archive', async (c) => {
+    const actor = await requireAccount(c);
+    await setDraftArchived(c, actor, uuidParam(c, 'id'), true);
+    return c.body(null, 204);
+  });
+
+  v0.delete('/drafts/:id/archive', async (c) => {
+    const actor = await requireAccount(c);
+    await setDraftArchived(c, actor, uuidParam(c, 'id'), false);
     return c.body(null, 204);
   });
 
