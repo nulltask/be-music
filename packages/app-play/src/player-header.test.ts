@@ -79,9 +79,16 @@ test('renders the shared header with Settings where Play would be', () => {
     requestURL: '/',
     account: { handle: 'alice', displayName: 'Alice', anonymous: false, avatarUrl: '/players/alice/avatar?v=g' },
   });
-  expect(signedIn).toContain(
-    'data-service-header="account" href="https://scoreboard.be-music.app/players/alice" target="_blank" rel="noopener"',
+  // The avatar opens a menu rather than a page: My page and Account settings in another tab, then Sign out.
+  expect(signedIn).not.toContain('data-service-header="account"');
+  expect(signedIn).toContain('popovertarget="account-menu"');
+  expect(signedIn).toMatch(
+    /href="https:\/\/scoreboard\.be-music\.app\/players\/alice" data-account-menu="player" target="_blank" rel="noopener"/,
   );
+  expect(signedIn).toContain('href="/api/auth/manage" data-account-menu="account-settings" target="_blank"');
+  expect(signedIn).toMatch(/<button type="button"[^>]*data-service-header="sign-out"/);
+  expect(signedIn.indexOf('My page')).toBeLessThan(signedIn.indexOf('Account settings'));
+  expect(signedIn.indexOf('Account settings')).toBeLessThan(signedIn.indexOf('Sign out'));
   expect(signedIn).toContain('<span class="avatar bg-muted"');
   expect(signedIn).toContain('<img src="https://scoreboard.be-music.app/players/alice/avatar?v=g"');
   expect(signedIn).toContain('width="24" height="24"');
@@ -120,6 +127,8 @@ test('Settings toggles the Options dialog and a signed-out account opens sign-in
   expect(classifyPlayerHeaderClick(hit('[data-service-header="fullscreen"]'), true)).toBe('fullscreen');
   expect(classifyPlayerHeaderClick(hit('[data-service-header="account"]'), true)).toBe('sign-in');
   expect(classifyPlayerHeaderClick(hit('[data-service-header="account"]'), false)).toBeUndefined();
+  expect(classifyPlayerHeaderClick(hit('[data-service-header="sign-out"]'), false)).toBe('sign-out');
+  expect(classifyPlayerHeaderClick(hit('[data-service-header="sign-out"]'), true)).toBeUndefined();
   expect(classifyPlayerHeaderClick(hit('#language-menu a'), true)).toBe('ja');
 
   const opened = { open: false, toggles: 0, signIn: 0 };
@@ -161,6 +170,16 @@ test('Settings toggles the Options dialog and a signed-out account opens sign-in
     selectLanguage: setPlayerLang,
   });
   expect(opened.toggles).toBe(3);
+  let signedOut = 0;
+  runPlayerHeaderAction('sign-out');
+  bindPlayerHeader({ signOut: () => (signedOut += 1) });
+  // A Sign out before the binding does not wait: the menu only shows once the account is read.
+  expect(signedOut).toBe(0);
+  runPlayerHeaderAction('sign-out');
+  expect(signedOut).toBe(1);
+  bindPlayerHeader({ signOut: null });
+  runPlayerHeaderAction('sign-out');
+  expect(signedOut).toBe(1);
   runPlayerHeaderAction('ja');
   expect(playerLang()).toBe('ja');
 });

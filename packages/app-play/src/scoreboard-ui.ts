@@ -466,6 +466,10 @@ export class ScoreboardPanel {
   public openSignIn(): void {
     this.openDialog('sign-in');
   }
+  /** Signs out, as the account form's Sign out does; the header's account menu calls it. */
+  public signOut(): void {
+    void this.runAccountAction(playerText().account.signOut, signOutOfScoreboard);
+  }
   /** Fills the start card's account row: who the plays go to, a link to their page, and the actions that fit. */
   private renderStartAccount(account: Awaited<ReturnType<typeof loadScoreboardAccount>>): void {
     const row = document.querySelector<HTMLElement>('#start-account');
