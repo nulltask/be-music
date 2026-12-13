@@ -152,6 +152,7 @@ flowchart LR
 - ZIP（必須）とフォルダ選択（必須、ブラウザ対応時）、ファイル複数選択をサポートする。RAR/7z/LZHは将来対応。未対応アーカイブをブラウザで明示する。
 - フォルダ選択は `webkitdirectory` と `File.webkitRelativePath` をfeature detectする。ドロップは `webkitGetAsEntry()` を使い、`readEntries()` が空になるまで再帰走査する（`@be-music/player-browser` の `dropEntries` を再利用する。共有のため必要ならブラウザ用の共有モジュールへ移す）。相対パスを保持して個別アップロード（§5.1）。File System Access APIを必須にしない。通常のZIP入力を常に残す。
 - アップロードセッションID、パート番号、ETagをIndexedDBに保存する。再訪時にサーバの状態を照合し、不足部分のみ再送する。ファイルの再選択が必要な場合は明示し、サイズとハッシュ等で照合する。
+- Registry がすでに持っているファイルは送らない。ブラウザがハッシュを計算して申告し（§5.1）、送信を省いたファイル数とバイト数を状態表示に出す。1 KiB 未満のファイルと、途中まで送ったファイルは申告しない。
 - Chrome/Edge、Safari、Firefoxの最新安定版デスクトップを対象とする。iOS/AndroidはZIPアップロードを最低限の目標とし、フォルダ選択の非対応を明示する。試験済みバージョンを記録する。
 - アップロードは 10 分のセッションより長く続けられる（[サービスと環境](./services.ja.md) §3）。401 で拒まれたリクエストは、隠しフレームで Accounts を通して画面を出さずにログインし直し、`/session-renewed` に戻ってから送り直す。このページだけがフレームに入れられる（Registry からのみ）。ログインし直せなかったときはアップロードを一時停止し、別のタブでログインし直すよう案内したうえで、送信済みのパートから再開する。
 - 作者向けページのフォームも、セッションが切れても使える。送信の前に、クライアントのスクリプトが `/api/auth/get-session` でセッションの終わる時刻を確かめる。1 分以内に切れるセッションは、同じ隠しフレームで先にログインし直し、セッションが有効になってから送信する。ログインし直せなかったときは、入力した内容をそのまま残し、別のタブでログインし直してからもう一度送信するよう案内する。ページの遷移は、自動でログインし直すのでこの仕組みを必要としない。
@@ -485,7 +486,7 @@ interface BMSReleaseManifestV0 {
 - `sourceFiles`には当該公開プロファイルから参照可能な原本を載せる。公開されない原本（変換前の素材等）は別の内部source inventoryに保持する。最適化プロファイルだけを公開する場合でも、チャート原本は配信用に公開し、そのMD5/SHA-256とchart fingerprintを保持する。
 - `SourceFile.url` は原本アクセスを許諾したときだけ含める。`Chart.sourcePath` が指すエントリには常に必須。アセット論理パスはURLなしのsource entryも参照可。非公開原本のパス・ダイジェスト自体も秘匿が必要な場合は登録を拒否するか別の将来仕様で扱う。
 - `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
-- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じ blob ができる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。アーカイブができる前に公開された Release には、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブは Release の blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
+- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8、タイムスタンプは固定にする。同じファイルからは常に同じバイト列ができる。Registry は ZIP そのものを保存しない。この ZIP の全バイトは、各ファイルのパス・サイズ・CRC-32 から決まる。そこで準備の段階ではこの一覧を ZIP の目録（`archives/{sha256}.json`、ZIP の SHA-256 で引く）として保存し、Delivery Worker が読まれるときに各ファイルの blob から ZIP 全体、またはその任意のバイト範囲を組み立てる。`originalArchive` はほかの blob と同じく SHA-256・サイズ・URL で表し、`Range` と `ETag` も保存されたファイルと同じに扱う。公開時には、目録と、目録が指すファイルの blob があることを確かめる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。目録を持つようになる前に丸ごと保存された ZIP には目録がなく、保存された blob をそのまま配信する。アーカイブができる前に公開された Release には、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブは Release の blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
 - `originalDownload=true` かつ `derivatives=true` では、準備の段階で圧縮版 `compactArchive` も作る。同じ作り方の ZIP で、アップロードされた全ファイルのうち、ダウンロード用プロファイル（`native-web`）が変換したものを変換後のファイルに置き換え、拡張子を中身に合わせる（`kick.wav` は `kick.ogg`、`bg.bmp` は `bg.png`）。譜面は書き換えない。譜面が指す名前のファイルがないとき、LR2 と beatoraja は音声を Ogg、画像を PNG として探すからだ（[アセットファイルの探し方](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。新しい名前のファイルが（大文字小文字を問わず）すでにアップロードされていれば、そのファイルはアップロードされたままにする。変換したファイルがなければ圧縮版は作らない。Delivery Worker は楽曲名に ` (compact)` を付けたファイル名で配信し、楽曲ページは原本の隣にリンクする。ダウンロードできるのは、Release の権利が今も両方の許諾を持つ間だけ。圧縮版ができる前に公開された Release には作らない。
 - `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材のままWeb再生できる場合だけ公開できる。`originalDownload=false` かつ `derivatives=false` のとき、原本プロファイルも最適化プロファイルも作れないため、譜面だけで遊べる場合を除きv0では公開できない。作者画面で理由と、どちらかの許諾を加える選択肢を示す。
 - `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
@@ -524,6 +525,8 @@ Be-Music Playは、プレイがバンドルのsliceを初めて読むときに�
 ファイル名を置換するために原本BMSを書き換えない。プレイヤーのresolverが論理パス→変換済み素材を解決する。変換済みBMSが互換用途に必要な場合のみ派生譜面として別ハッシュを付与する。
 
 Be-Music Play は、バンドルから必要な範囲が 1 つで、その長さが全体の 4 分の 1 以下なら HTTP Range で取得する。複数の範囲を使う場合は、バンドル全体を一度取得する。Range リクエストに全体が返った場合は、必要な範囲を取り出してハッシュを照合する。
+
+新しくバンドルに入る原本と音声・画像の変換結果は、個別の `blobs/{sha256}` に 0 バイトのオブジェクトを作る。R2 のメタデータにバンドルの SHA-256、全体のサイズ、開始位置、長さを記録し、個別取得ではその範囲だけを読む。既存の個別ファイルや参照はそのまま使う。GC は有効な参照の先にあるバンドルも残す（[ADR 0053](./adr/0053-registry-bundle-slices.ja.md)）。
 
 ### 4.6 URL例
 
@@ -579,6 +582,30 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 初期は認証済みUpload Worker経由を採用する。直接R2へのpresigned PUT/UploadPartは負荷計測後に採用可。署名URLを使うなら短命、固定key/part、CORSの正確なorigin、完了後の検証・quotaを必須とし、長期R2 credentialをブラウザへ渡さない。
 
 フォルダ入力の標準は相対パス付きファイルinventoryとファイル単位のアップロード（小ファイルはstream PUT、大ファイルはmultipart）。小さいファイルはまとめて送ってよい。`POST /v0/drafts/:id/upload-bundles` は、無圧縮で格納したエントリの ZIP（ファイルの合計 16 MiB まで、500 エントリまで）を受け取り、各ファイルをそれぞれ完了したアップロードとして記録する。数千個のキー音があるフォルダでも、ファイルごとに 3 回ではなく数回のリクエストで済む。圧縮したエントリは拒否するので、本文より大きく展開されるエントリはない。レート制限ではバンドル 1 つを 1 回のアップロードとして数える。Workerはバンドルのファイルを丸ごと持つので、そこで各ファイルのSHA-256を計算し、R2に書き込み時に検証させ、アップロードと一緒に記録する。scanはそのうちchartだけを読む。単独で送るファイルはパートに分けて1ファイルにつき3パートずつ並行に送り、Workerが各パートをR2に保存する間も接続を遊ばせない。各ファイルのsessionをdraftに紐付け、全件の送信後、ブラウザがファイル一覧を確定し、解析を開始する。オプションとしてWeb Worker/OPFSによるストリーミングZIP生成を認めるが必須としない。巨大なBlobを丸ごとメモリに保持しない。元ファイルのバイト列は保持し、生成ZIPは「作者提供の原本ZIP」と区別する。
+
+Registry がすでに blob として持っているファイルは、もう一度送りません。ブラウザは 1 KiB 以上のファイルを送る前に Web Worker でハッシュを計算し、`POST /v0/drafts/:id/upload-claims` で申告します。
+
+```mermaid
+sequenceDiagram
+  participant B as ブラウザ
+  participant W as Upload Worker
+  participant R as R2 ARTIFACTS
+  B->>B: 各ファイルの SHA-256 と証明
+  B->>W: upload-claims（path, size, sha256, proof）
+  W->>R: blobs/{sha256} を読む
+  W->>W: サイズと証明を照合
+  W-->>B: items（受理）、deferred
+  B->>W: 残りのファイルだけ送る
+```
+
+- **対象**: Registry のすべての blob です。どの Publisher が保存したかは問いません。ただしハッシュだけでは申告できません。公開 manifest には、ダウンロードを許可していない原本も含めて、全原本の SHA-256 が載っているためです。
+- **所持の証明**: `proof` は、`be-music-registry-claim-v1\n{draftId}\n`（UTF-8）にファイルのバイト列を続けたものの SHA-256 です。ファイル全体を持っていないと計算できず、その draft でしか通用しません。Worker は blob を読んで照合します。
+- **応答**: `items` は受理した申告です。blob がない、サイズが違う、証明が合わない、のどれでも同じように `items` から外し、理由は返しません。`deferred` はそのリクエストで確認しきれなかったパスです。1 リクエストで確認するのは 512 MiB までで、申告されたサイズで数えるため、応答は Registry が何を持っているかに左右されません。先頭のファイルは必ず確認します。ブラウザは deferred のファイルを申告し直し、それ以外は通常どおり送ります。
+- **上限**: 1 リクエストにつき 200 ファイル、JSON は 64 KiB までで、アップロードのレート制限に数えます。申告したファイルも送ったファイルと同じく draft の quota に数え、同じパスの以前のファイルを置き換えます。リクエストごとに監査ログ `upload.claim` を 1 行残します。
+- **セッション**: 申告したファイルは、`source = 'blob'` で完了済み、SHA-256 付きの `upload_sessions` の行になります。staging には何も書きません。スキャンと prepare はこのファイルを `blobs/{sha256}` から読み、保存し直しません。その時点で blob がなくなっていれば、ジョブは再試行せずに失敗し、アップロードし直すファイルを示します。
+- **失敗時**: 申告は転送を省くためだけのものです。ハッシュ計算やリクエストに失敗したら、ブラウザはこれまでどおりファイルを送ります。アップロードを止めるのはセッション切れだけです。
+
+有効な draft の完了済み `source = 'blob'` セッションが指す blob は、参照されている blob です。blob の GC（§9.3）は消してはいけません。
 
 ### 5.2 検証・解析
 
@@ -727,8 +754,9 @@ sequenceDiagram
 - 小さいR2の呼び出しは中継（`BlobRelayObject`、`src/storage/relay.ts`）に分散する。Durable Objectの呼び出しは別のinvocationで、それぞれが6本の接続を持つ。そこでjobは、`RELAY_INSTANCES`個の中継にバッチを渡す。中継は、アップロードされたファイルを最大`RELAY_BATCH_ITEMS`個までblobにコピーしてそのバイト列を返すか、同じ数の変換結果を保存するか、保存済みオブジェクト`RELAY_BATCH_KEYS`個のサイズを返す。`RELAY_FILE_MAX_BYTES`を超えるファイル、bundle、ZIPはjob自身が扱う。バインディングがなければ、jobがすべての呼び出しを自分で行う。
 - 公開時には、releaseのblobがすべて保存されているかを、中継を通して、または`R2_CONCURRENCY`件ずつ同時に確かめる。prepareが自分で行う公開（§3.1）では確かめない。そのジョブが直前に保存したblobだからである。
 - 動画の変換は、1秒後に最初の確認をし、その後は間隔を5秒まで延ばしながら確認する（`videoPollDelayMs`）。短い動画を、変換にかかる時間より長く待たないためである。
-- prepareでは、アップロードされたファイルを1回だけ読む。読んだバイト列をそのままblobとして保存して変換に使い、blobがすでにあるかは事前に確かめない。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。画像を変換したprofileは別の組み合わせでbundleを作るので、原本のbundleは使われずに残る。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
-- prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、各ファイルを3回ではなく、SHA-256の計算と保存の2回だけ読む。どちらの読み込みでも、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
+- prepareでは、アップロードされたファイルを1回だけ読む。読み取ったバイト列を変換に使う。小さな素材と変換結果はプロファイルが確定するまで試行ごとに一時保存し、個別ファイルかバンドルへの参照を書き込んでから一時コピーを消す。小さい原本はbundleの順に読み、bundleの最後のファイルが届いた時点で原本のbundleを保存する。原本を配るprofileは、そのbundleをそのまま使う。すべての原本をそのまま配るprofileがない場合（`originalDownload` なしでderivativesあり）、変換したファイルを配るprofileでは、レシピの対象になる最初のファイル（拡張子がWAV・FLAC・BMP）以降でbundleの区切りが変わる。そこで原本のbundleは、そのファイルより前で閉じるものだけを作る。それ以外を作っても、どのreleaseからも参照されないblobになるためである。それ以外の小さいファイルと変換結果はbundle用にメモリに残し（`BUNDLE_CACHE_BYTES`）、bundleでは収まらなかった分だけを読み直す。動画は最初に保存し、ほかのファイルの保存と変換と並行して変換する。
+- すべてのファイルをblobとして保存し終えたら、prepareはstagingのコピーを手放す。inventoryの各アップロードセッションを、そのSHA-256のblobを指すセッション（`source = 'blob'`。申告したファイルと同じ、§5.1）に変え、stagingのオブジェクトを削除する。以後、そのdraftのスキャンとprepareはblobからファイルを読む。セッションを変えてからオブジェクトを削除するので、途中で止まっても、残るのは誰も読まないstagingのコピーだけで、draftのほかのstagingと一緒に削除される（§9.3）。
+- prepareは原本を保存するときに各ファイルのCRC-32も計算する。そのため原本のZIPは、ZIPのSHA-256を計算するために各ファイルを1回だけ読み、目録だけを保存する（§4.4）。この読み込みでは、1ファイルずつ順に読まず、次の小さいファイルを先に読み始めておく（`R2_CONCURRENCY`）。
 - prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのBMSならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
 - 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
   - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。
@@ -1013,47 +1041,47 @@ console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
 
 Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Teamは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
 
-| テーブル                       | 主な列・制約                                                                                                                                       |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                               |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                   |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                             |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                         |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                             |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                  |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                           |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                   |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                   |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                         |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                      |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), created_at         |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                      |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                    |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                       |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                        |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                       |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)       |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                        |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                |
-| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                               |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at; フォルダ入力はfile path別session                                                |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                            |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                 |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                  |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                  |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                               |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                              |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                        |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                             |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                  |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                       |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                      |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position) |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                 |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                            |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                              |
+| テーブル                       | 主な列・制約                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                                      |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                          |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                    |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                    |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                         |
+| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                                  |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                          |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                          |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                       |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                             |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), created_at                |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                       |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                             |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                           |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                              |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                               |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                              |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)              |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                               |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                       |
+| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                                      |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source（`staging`、申告したファイルは `blob`、§5.1）; フォルダ入力はfile path別session |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                   |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                        |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                         |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                         |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                      |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                     |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                               |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                    |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                         |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                              |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                             |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)        |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                        |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                   |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                     |
 
 外部ソースのテーブルは持たない（§3.5）。
 
@@ -1117,22 +1145,45 @@ stateDiagram-v2
 
 ### 9.3 初期上限（プロダクト上の提案値。Cloudflareの上限ではない）
 
-| 項目                 | 初期値                          |
-| -------------------- | ------------------------------- |
-| 圧縮済みアップロード | 512 MiB/distribution            |
-| 展開後合計           | 2 GiB/distribution              |
-| ファイル数           | 10,000/distribution             |
-| 単一ファイル         | 512 MiB                         |
-| 譜面数               | 200/distribution                |
-| 圧縮率               | 200倍、総展開量の上限も併用     |
-| 同時prepare          | 1/publisher、全体は運用設定     |
-| 未完了upload         | 24時間でabort                   |
-| 未公開staging        | 最終操作から7日（処理中は除く） |
-| manifest             | 8 MiB                           |
+| 項目                 | 初期値                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 圧縮済みアップロード | 512 MiB/distribution                                                                                                      |
+| 展開後合計           | 2 GiB/distribution                                                                                                        |
+| ファイル数           | 10,000/distribution                                                                                                       |
+| 単一ファイル         | 512 MiB                                                                                                                   |
+| 譜面数               | 200/distribution                                                                                                          |
+| 圧縮率               | 200倍、総展開量の上限も併用                                                                                               |
+| 同時prepare          | 1/publisher、全体は運用設定                                                                                               |
+| 未完了upload         | 24時間でabort                                                                                                             |
+| 未公開staging        | 最終操作から7日（処理中は除く）。アップロードされたファイルは、prepareがblobとして保存した時点でstagingから消える（§5.4） |
+| manifest             | 8 MiB                                                                                                                     |
 
 大容量の実データで測定し、設定可能にする。Containerの一時ディスクは展開物・変換物・原本の合計ピークを見積もり、初期8 GB以上を候補にする。実際のアカウントで選択できるinstance type/カスタムサイズ、料金、同時起動数を確認して決定する。クォータ・同時実行数・予算警報を実装し、異常時に新規ジョブ受付を停止できるようにする。Workerはアーカイブ全体をarrayBufferにしない。
 
-GCは参照されないblobをmark-and-sweepで回収する。生成中のlease、公開/非公開release、監査上の保全対象を考慮し、削除候補に猶予期間を設けて直前再検査する。R2 lifecycleはstagingの補助に使い、公開blobに一律期限を設定しない。
+### 9.3.1 blob と ZIP 目録の回収候補
+
+モデレーターが `GET /v0/admin/gc/report` を呼ぶと、D1 と R2 を読み取り専用で集計する。定期実行の GC とは独立しており、削除処理も削除を有効にする引数もない。[運用手順](./registry-operations.ja.md#51-回収候補の集計)を参照。
+
+```mermaid
+flowchart TD
+  R[全リリース] --> M[マニフェスト]
+  D[未公開の登録] --> M
+  R --> L[配信記録]
+  D --> S[完了済みの申告]
+  M --> Z[ZIP 目録または旧 ZIP]
+  L --> Z
+  M --> F[原本と配信ファイル]
+  L --> F
+  S --> F
+  Z --> F
+  F --> B[参照先のバンドル]
+```
+
+- 非公開、保留中、取り下げ済みを含む全リリースについて、公開時とメタデータ更新後のマニフェストを読む。URL のない原本も残す。後から作った ZIP は `release_blobs` からもたどる。旧形式の ZIP と目録が両方あるときは両方残す。
+- アーカイブした登録も含め、未公開の各下書きについて現世代で最後に成功した準備のマニフェストと、完了済みの `source='blob'` セッションを保護する。変換キャッシュの記録だけでは保持しない。
+- ZIP 目録の各ファイルと、個別ファイルが参照するバンドルも残す。先に `blobs/` のメタデータから参照先を集め、もう一度一覧を取得して各オブジェクトを 1 回ずつ数える。これで参照元より前に並ぶバンドルも保護できる。
+
+集計は推定値であり、D1 と R2 をまたぐスナップショットではない。今後削除を実装する際は、初めて参照がなくなった時刻を別途記録し、猶予期間後に再検査する。削除の直前に新しい参照が作られないように公開・申告・準備と排他制御し、処理中のリースと監査上の保全対象を守る。共有 blob に R2 の一律の有効期限を設定しない。
 
 ## 10. セキュリティ・権利・モデレーション
 

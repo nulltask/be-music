@@ -138,15 +138,22 @@
     {
       "idx": 20,
       "version": "6",
-      "when": 1797150633163,
-      "tag": "0020_rivals",
+      "when": 1797171770349,
+      "tag": "0020_replay_reuse",
       "breakpoints": true
     },
     {
       "idx": 21,
       "version": "6",
-      "when": 1797151799128,
-      "tag": "0021_difficulty_tables",
+      "when": 1797171771349,
+      "tag": "0021_rivals",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797171772349,
+      "tag": "0022_difficulty_tables",
       "breakpoints": true
     }
   ]

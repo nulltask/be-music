@@ -511,6 +511,10 @@ describe('garbage collection', () => {
     const prepared = await env.ARTIFACTS!.list({ prefix: `drafts/${draft.id}/prepared/` });
     expect(new Set(prepared.objects.map((object) => object.key.split('/')[4])).size).toBe(2);
 
+    for (const object of prepared.objects) {
+      const prefix = object.key.split('/').slice(0, 5).join('/');
+      await env.ARTIFACTS!.put(`${prefix}/members/1/${'a'.repeat(64)}`, 'abandoned');
+    }
     const result = await collectGarbage({ env, now: () => Date.now() + PREPARATION_GRACE_MS + 60_000 });
     expect(result.manifests).toBe(1);
     expect(await env.ARTIFACTS!.head(orphan)).toBeNull();
@@ -518,6 +522,7 @@ describe('garbage collection', () => {
     expect(await env.ARTIFACTS!.head(catalogSnapshotKey(target, current))).not.toBeNull();
     expect(await env.ARTIFACTS!.head(legacy)).toBeNull();
     const left = await env.ARTIFACTS!.list({ prefix: `drafts/${draft.id}/prepared/` });
+    expect(left.objects.some((object) => object.key.includes('/members/'))).toBe(false);
     expect(new Set(left.objects.map((object) => object.key.split('/')[4])).size).toBe(1);
     // The published Release's Bemuse export is served, so it stays.
     expect((await registry.request(`/releases/${release.id}/bemuse/bemuse-song.json`)).status).toBe(200);
