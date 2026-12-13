@@ -374,6 +374,8 @@ export interface BMSExtensions {
   poorBGA?: string;
   swBGA: Record<string, string>;
   videoFile?: string;
+  /** `#CHARFILE`: the chart's POMYU character (`.chp`), a path relative to the chart. */
+  charFile?: string;
   midiFile?: string;
   materials?: string;
   divideProp?: string;

@@ -1,6 +1,7 @@
 import type { Texture } from 'pixi.js';
 import type { BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
+import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 
 export interface BeatorajaPlaySkinViewOptions {
@@ -231,6 +232,11 @@ export interface BeatorajaPlaySkinViewOptions {
    * the destination stays hidden. The view itself doesn't know how to load chart bitmaps.
    */
   chartImageProvider?: (syntheticId: number) => Texture | undefined;
+  /**
+   * The chart's POMYU character (`#CHARFILE`), once it has loaded. The `pmchara[]` destinations draw it in place of the
+   * skin's own pack; without one they keep the pack's image.
+   */
+  pomyuCharaProvider?: () => BeatorajaPomyuChara | undefined;
   /**
    * Skin-config-level op set (selected layout / option ops). Used to resolve INNER if-gated
    * keyframe alternatives at parse time — beatoraja's `JSONSkinLoader.setDestination` walks each

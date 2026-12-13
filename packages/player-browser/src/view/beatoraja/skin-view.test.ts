@@ -1,7 +1,7 @@
 import { Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue } from '@be-music/skin-beatoraja';
-import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
+import { parsePomyuChara, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
 
@@ -917,5 +917,138 @@ describe('BeatorajaPlaySkinView', () => {
     const view = new BeatorajaPlaySkinView({ skin: makeSkin(), textures: fakeTextureCache([0]) });
     expect(() => view.dispose()).not.toThrow();
     expect(view.container.destroyed).toBe(true);
+  });
+});
+
+describe('BeatorajaPlaySkinView POMYU character', () => {
+  const chp = [
+    ['#CharBMP', 'body.bmp'],
+    ['#Size', 100, 200],
+    ['#Anime', 50],
+    ['#01', 0, 0, 100, 200],
+    ['#02', 0, 0, 10, 20],
+    ['#03', 10, 0, 10, 20],
+    ['#0A', 0, 0, 100, 200],
+    ['#0B', 50, 100, 50, 100],
+    ['#Patern', 1, '0203', '0A0B'],
+    ['#Patern', 15, '02'],
+  ]
+    .map((cells) => cells.join('\t'))
+    .join('\n');
+  const chara = () => ({
+    file: parsePomyuChara(chp),
+    textures: new Map([
+      ['charBMP', new Texture({ source: new TextureSource({ resource: new Uint8Array(4), width: 64, height: 64 }) })],
+    ] as const),
+  });
+  const skinOf = (type: number): BeatorajaSkin =>
+    makeSkin({
+      image: [],
+      pmchara: [{ id: 'chara', src: 9, color: 1, type, side: 1 }],
+      destination: [
+        {
+          id: 'chara',
+          timer: 0,
+          loop: 0,
+          offset: 0,
+          dst: [{ time: 0, x: 100, y: 120, w: 200, h: 400, a: 255, r: 255, g: 255, b: 255 }],
+        },
+      ],
+    } as Partial<BeatorajaSkin>);
+  type Drawn = { visible: boolean; x: number; y: number; width: number; height: number };
+  const sprites = (view: BeatorajaPlaySkinView) =>
+    (view.renderableChildren[1] as unknown as { children: Drawn[] }).children.filter((sprite) => sprite.visible);
+
+  it('draws the motion of a running play timer inside the destination, scaled from the character canvas', () => {
+    const source = chara();
+    const view = new BeatorajaPlaySkinView({
+      skin: skinOf(0),
+      textures: fakeTextureCache([]),
+      pomyuCharaProvider: () => source,
+    });
+    const timers = new Map([[900, 1000]]);
+    // The destination is 200x400 at Pixi (100, 200): twice the 100x200 canvas.
+    view.update({ activeOps: new Set(), getTimerStart: (id) => timers.get(id), nowMs: 1000 });
+    expect(sprites(view).map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[200, 400, 200, 400]]);
+    // The second frame sits on cell 0B: (50, 100, 50, 100) on the canvas.
+    view.update({ activeOps: new Set(), getTimerStart: (id) => timers.get(id), nowMs: 1050 });
+    expect(sprites(view).map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[250, 500, 100, 200]]);
+    view.dispose();
+  });
+
+  it('shows the win motion only at the end of a cleared song', () => {
+    const source = chara();
+    const view = new BeatorajaPlaySkinView({
+      skin: skinOf(0),
+      textures: fakeTextureCache([]),
+      pomyuCharaProvider: () => source,
+    });
+    const ended = (id: number) => (id === 908 ? 0 : undefined);
+    view.update({ activeOps: new Set(), getTimerStart: ended, nowMs: 10 });
+    expect(sprites(view)).toHaveLength(0);
+    view.update({ activeOps: new Set([1240]), getTimerStart: ended, nowMs: 10 });
+    expect(sprites(view)).toHaveLength(1);
+    view.update({ activeOps: new Set([1240, 240]), getTimerStart: ended, nowMs: 10 });
+    expect(sprites(view)).toHaveLength(0);
+    view.dispose();
+  });
+
+  it('draws the background cell of the character for a background destination', () => {
+    const source = chara();
+    const view = new BeatorajaPlaySkinView({
+      skin: skinOf(1),
+      textures: fakeTextureCache([]),
+      pomyuCharaProvider: () => source,
+    });
+    view.update({ activeOps: new Set(), getTimerStart: () => undefined, nowMs: 0 });
+    expect(sprites(view).map(({ x, y, width, height }) => [x, y, width, height])).toEqual([[200, 400, 200, 400]]);
+    view.dispose();
+  });
+
+  it('keeps the destination empty until the chart has a character', () => {
+    const view = new BeatorajaPlaySkinView({
+      skin: skinOf(0),
+      textures: fakeTextureCache([]),
+      pomyuCharaProvider: () => undefined,
+    });
+    view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
+    expect(view.renderableChildren).toHaveLength(1);
+    expect((view.renderableChildren[0] as { visible: boolean }).visible).toBe(false);
+    view.dispose();
+  });
+});
+
+describe('BeatorajaPlaySkinView POMYU character sides', () => {
+  it('replaces only the 2P character when the skin has one', () => {
+    const dst = (id: string) => ({
+      id,
+      timer: 0,
+      loop: 0,
+      offset: 0,
+      dst: [{ time: 0, x: 0, y: 0, w: 100, h: 200, a: 255, r: 255, g: 255, b: 255 }],
+    });
+    const source = {
+      file: parsePomyuChara(['#CharBMP\tb.bmp', '#Size\t100\t200', '#02\t0\t0\t10\t20', '#Patern\t1\t02'].join('\n')),
+      textures: new Map([
+        ['charBMP', new Texture({ source: new TextureSource({ resource: new Uint8Array(4), width: 64, height: 64 }) })],
+      ] as const),
+    };
+    const view = new BeatorajaPlaySkinView({
+      skin: makeSkin({
+        image: [],
+        pmchara: [
+          { id: 'p1', src: 8, color: 1, type: 0, side: 1 },
+          { id: 'p2', src: 9, color: 1, type: 0, side: 2 },
+        ],
+        destination: [dst('p1'), dst('p2')],
+      } as Partial<BeatorajaSkin>),
+      textures: fakeTextureCache([]),
+      pomyuCharaProvider: () => source,
+    });
+    view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
+    // p1 keeps its one static sprite; p2 gains the layer container of the chart's character.
+    expect(view.renderableChildren).toHaveLength(3);
+    expect('children' in view.renderableChildren[2] && view.renderableChildren[2].children.length).toBe(1);
+    view.dispose();
   });
 });
