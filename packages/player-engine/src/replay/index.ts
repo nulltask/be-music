@@ -39,3 +39,4 @@ export { resolveChartRulesetFacts, resolvePlayChart } from '../core/play-chart.t
 export * from './options.ts';
 
 export * from './source-channel.ts';
+export * from './chart-verification.ts';
