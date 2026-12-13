@@ -5,7 +5,7 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import { type AddOnPolicy } from '../db/schema.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { pageText } from './text.ts';
-import type { Locale } from '@be-music/service-web-theme';
+import { serviceOrigins, type Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
   artistAvatarURL,
@@ -437,6 +437,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     }
     <p class="flex flex-wrap items-center gap-3">
       ${followControl(locale, input.followURL, input.following)}
+      ${pkg ? nothing : html`<a class="text-sm" href=${serviceOrigins(new URL(input.catalogURL).hostname).scoreboard + 'creators/' + input.kind + '/' + input.id}>${t.chartStats}</a>`}
       <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
       ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
     </p>
@@ -664,6 +665,11 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         }
         <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
+        <a
+          class="text-sm"
+          href=${serviceOrigins(new URL(input.catalogURL).hostname).scoreboard + 'creators/track/' + track.id}
+          >${shared.chartStats}</a
+        >
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
       <p class="text-muted-foreground text-sm">

@@ -1,3 +1,4 @@
+import { catalogStatsPage } from './chart-stats.ts';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
 import { run, target, type LibraryResult } from './rpc.ts';
@@ -19,6 +20,10 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> {
   private context(): LibraryContext {
     const origin = this.env.PUBLIC_ORIGIN ?? 'http://localhost';
     return { env: this.env, now: Date.now, origin: new URL(origin).origin };
+  }
+
+  async chartStatsPage(kind: 'artist' | 'team' | 'track', id: string, page: number) {
+    return catalogStatsPage(this.context(), kind, id, page);
   }
 
   async subscriptions(accountSub: string): Promise<LibraryResult<SubscriptionView[]>> {

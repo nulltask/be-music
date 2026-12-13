@@ -14,6 +14,11 @@ type LibraryResult<T> = { ok: true; value: T } | { ok: false; status: number; co
 
 /** The Registry's `RegistryLibrary` entrypoint, reached through a service binding (app-registry src/library). */
 export interface RegistryLibraryBinding {
+  chartStatsPage?(
+    kind: 'artist' | 'team' | 'track',
+    id: string,
+    page: number,
+  ): Promise<{ name: string; total: number; more: boolean; charts: { fingerprint: string; title: string }[] } | null>;
   subscriptions(accountSub: string): Promise<LibraryResult<LibrarySubscription[]>>;
   subscribe(
     accountSub: string,
