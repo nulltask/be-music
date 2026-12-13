@@ -25,6 +25,11 @@ import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../media/textures.ts';
+import {
+  destroyBeatorajaPomyuChara,
+  loadBeatorajaPomyuChara,
+  type BeatorajaPomyuChara,
+} from '../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaPlaySkinView } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import {
@@ -220,9 +225,12 @@ export class BeatorajaViewChartImages {
   private readonly chart: Pick<LibraryChart, 'chart' | 'chartPath'> | undefined;
   private readonly source: BrowserAssetSource | undefined;
   private readonly nonstop: BeatorajaNonstopBackBMP | undefined;
+  /** Only the play screen draws the chart's character. */
+  private readonly withChara: boolean;
   private images: BeatorajaChartImages = {};
   /** Each stitched NONSTOP stage's `#BACKBMP`, when a stage has one (`nonstop`). */
   private stageBackBMPs: (Texture | undefined)[] | undefined;
+  private chara: BeatorajaPomyuChara | undefined;
   private loading: Promise<void> | undefined;
   private disposed = false;
 
@@ -230,7 +238,9 @@ export class BeatorajaViewChartImages {
     chart: Pick<LibraryChart, 'chart' | 'chartPath'> | undefined,
     source: BrowserAssetSource | undefined,
     nonstop?: BeatorajaNonstopBackBMP,
+    options: { readonly pomyuChara?: boolean } = {},
   ) {
+    this.withChara = options.pomyuChara === true && nonstop === undefined;
     this.chart = chart;
     this.source = source;
     this.nonstop = nonstop?.stages.some((stage) => stage.backBMP !== undefined) === true ? nonstop : undefined;
@@ -254,9 +264,16 @@ export class BeatorajaViewChartImages {
     return resolveBeatorajaChartImage(this.images, syntheticId);
   }
 
+  /** The chart's POMYU character (`#CHARFILE`), once loaded; a stitched NONSTOP play shows none. */
+  public pomyuChara(): BeatorajaPomyuChara | undefined {
+    return this.chara;
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    destroyBeatorajaPomyuChara(this.chara);
+    this.chara = undefined;
     destroyChartImages(this.images);
     this.images = {};
     destroyStageBackBMPs(this.stageBackBMPs);
@@ -267,8 +284,9 @@ export class BeatorajaViewChartImages {
     if (this.chart === undefined) return;
     const chart = this.chart;
     const source = this.source;
-    const [images, stageBackBMPs] = await Promise.all([
+    const [images, chara, stageBackBMPs] = await Promise.all([
       loadBeatorajaChartImages(chart, source),
+      this.withChara ? loadBeatorajaPomyuChara(chart.chartPath, chart.chart.bms.charFile, source) : undefined,
       this.nonstop === undefined || source === undefined
         ? Promise.resolve(undefined)
         : Promise.all(
@@ -276,10 +294,12 @@ export class BeatorajaViewChartImages {
           ),
     ]);
     if (this.disposed) {
+      destroyBeatorajaPomyuChara(chara);
       destroyChartImages(images);
       destroyStageBackBMPs(stageBackBMPs);
     } else {
       this.images = images;
+      this.chara = chara;
       this.stageBackBMPs = stageBackBMPs;
     }
   }

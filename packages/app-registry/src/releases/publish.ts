@@ -1,3 +1,4 @@
+import { blobSize } from '../storage/blob-read.ts';
 import { namespaceRelays, relayedStore } from '../storage/relay.ts';
 import {
   computeManifestDigest,
@@ -27,6 +28,9 @@ import { notFound, Problem } from '../http/problem.ts';
 import { bemuseExportPrefix } from '../prepare/bemuse-run.ts';
 import { R2_CONCURRENCY } from '../jobs/runner.ts';
 import { blobKey } from '../prepare/run.ts';
+import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
+import { archiveIndexKey } from '../storage/blob-key.ts';
+import { isArchiveRole } from './archive-rights.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
@@ -137,23 +141,39 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
  */
 async function requireArtifacts(c: RegistryData, manifest: BMSReleaseManifestV0, bemusePrefix: string | null) {
   const bucket = c.env.ARTIFACTS!;
-  const sizes = new Map(releaseBlobsOf(manifest).map((blob) => [blob.sha256, blob.size]));
+  const blobs = releaseBlobsOf(manifest);
+  const indexes = new Set<string>();
+  const sizes = new Map<string, number>();
+  for (const blob of blobs) {
+    if (isArchiveRole(blob.role)) {
+      const index = await readArchiveIndex(bucket, blob.sha256);
+      if (index !== null) {
+        if (archiveSizeOf(index) !== blob.size)
+          throw new Problem(409, 'artifact-missing', 'The ZIP index has changed; prepare the draft again.');
+        indexes.add(blob.sha256);
+        // A compact ZIP may need a converted file that the profile lists only as a bundle slice.
+        for (const entry of index.entries) sizes.set(entry.sha256, entry.size);
+        continue;
+      }
+    }
+    sizes.set(blob.sha256, blob.size);
+  }
   const song = bemusePrefix === null ? [] : [`${bemusePrefix}bemuse-song.json`];
-  const checks = [
+  const checks: { key: string; size?: number }[] = [
     ...[...sizes].map(([sha256, size]) => ({ key: blobKey(sha256), size })),
     ...song.map((key) => ({ key })),
   ];
   let missing: { key: string } | undefined;
   // Over the relays where they are bound, each of which asks R2 with connections of its own.
   const relay = c.env.BLOB_RELAY === undefined ? undefined : relayedStore(namespaceRelays(c.env.BLOB_RELAY));
-  const sizeOf = async (key: string) =>
-    relay === undefined ? ((await bucket.head(key))?.size ?? null) : relay.size(key);
+  const sizeOf = async (key: string) => (relay === undefined ? blobSize(bucket, key) : relay.size(key));
   await runWithConcurrency(checks, relay === undefined ? R2_CONCURRENCY : checks.length, async (check) => {
     if (missing !== undefined) return;
     const size = await sizeOf(check.key);
-    if (size === null || ('size' in check && size !== check.size)) missing ??= check;
+    if (size !== null && (check.size === undefined || size === check.size)) return;
+    missing ??= check;
   });
-  if (missing === undefined) return;
+  if (missing === undefined) return indexes;
   throw new Problem(
     409,
     'artifact-missing',
@@ -273,7 +293,7 @@ export async function commitRelease(
   }
   const bemusePrefix =
     manifest.distributions?.bemuse === undefined ? null : bemuseExportPrefix(draftId, job.generation, job.id);
-  if (options.storedByJobId !== job.id) await requireArtifacts(c, manifest, bemusePrefix);
+  const indexes = options.storedByJobId === job.id ? undefined : await requireArtifacts(c, manifest, bemusePrefix);
   const manifestKey = releaseManifestKey(releaseId);
   const manifestDigest = computeManifestDigest(manifest);
   await c.env.ARTIFACTS.put(manifestKey, JSON.stringify(manifest), {
@@ -311,7 +331,13 @@ export async function commitRelease(
     metadata: JSON.stringify(chartMetadata(chart)),
   }));
   const catalogCharts = catalogChartsOf(manifest);
-  const blobRows = releaseBlobsOf(manifest, true).map((blob) => ({ ...blob, key: blobKey(blob.sha256) }));
+  const blobRows = releaseBlobsOf(manifest, true).map((blob) => ({
+    ...blob,
+    key:
+      isArchiveRole(blob.role) && (indexes?.has(blob.sha256) ?? true)
+        ? archiveIndexKey(blob.sha256)
+        : blobKey(blob.sha256),
+  }));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
   const { addOnPolicy } = JSON.parse(draft.configJSON) as DraftConfig;

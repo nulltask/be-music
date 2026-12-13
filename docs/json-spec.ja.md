@@ -181,6 +181,7 @@ classDiagram
       "01": "02"
     },
     "videoFile": "movie.mp4",
+    "charFile": "dancer.chp",
     "midiFile": "song.mid",
     "materials": "materials.def",
     "divideProp": "lane=2",
@@ -336,6 +337,7 @@ classDiagram
 - `poorBGA`: `#POORBGA` の値
 - `swBGA`: `#SWBGAxx` のマップ
 - `videoFile`: `#VIDEOFILE` の値
+- `charFile`: `#CHARFILE` の値。譜面の POMYU キャラクター（`.chp`）
 - `midiFile`: `#MIDIFILE` の値
 - `materials`: `#MATERIALS` の値
 - `divideProp`: `#DIVIDEPROP` の値

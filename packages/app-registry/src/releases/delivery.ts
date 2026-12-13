@@ -1,9 +1,11 @@
+import { blobSize, readBlob } from '../storage/blob-read.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { blobKey } from '../prepare/run.ts';
-import { ARCHIVE_ALLOWED } from './archive-rights.ts';
+import { archiveSizeOf, archiveStream, readArchiveIndex, type ArchiveIndex } from '../prepare/archive-run.ts';
+import { ARCHIVE_ALLOWED, isArchiveRole } from './archive-rights.ts';
 
 /** A byte range of a file: `offset` and `length` within its size. */
 export interface ByteRange {
@@ -82,6 +84,34 @@ export function attachmentDisposition(name: string): string {
 }
 
 /**
+ * Serves `size` bytes as a published file: HEAD, the whole file or one byte range (206, 416), and 304 for a matching
+ * `If-None-Match`. `body` gives the bytes of the range asked for, or null when they are gone.
+ */
+async function serveBytes(
+  c: AppContext,
+  file: { size: number; etag: string; contentType: string; extraHeaders?: Record<string, string> },
+  body: (range: ByteRange | null) => Promise<ReadableStream<Uint8Array> | null>,
+): Promise<Response> {
+  const headers = new Headers({ ...contentHeaders(file.contentType, file.etag), ...file.extraHeaders });
+  if (etagMatches(c.req.header('if-none-match'), file.etag)) return new Response(null, { status: 304, headers });
+  const range = parseByteRange(c.req.header('range'), file.size);
+  if (range === 'unsatisfiable') {
+    headers.set('content-range', `bytes */${file.size}`);
+    return new Response(null, { status: 416, headers });
+  }
+  const status = range === null ? 200 : 206;
+  const length = range === null ? file.size : range.length;
+  headers.set('content-length', String(length));
+  if (range !== null) {
+    headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`);
+  }
+  if (c.req.method === 'HEAD') return new Response(null, { status, headers });
+  const bytes = await body(range);
+  if (bytes === null) throw new Problem(404, 'not-found', 'No such file.');
+  return new Response(bytes, { status, headers });
+}
+
+/**
  * Serves an R2 object as a published file: HEAD, the whole file or one byte range (206, 416), and 304 for a matching
  * `If-None-Match`.
  */
@@ -95,24 +125,27 @@ export async function serveObject(
   const bucket = c.env.ARTIFACTS;
   const head = await bucket?.head(key);
   if (bucket === undefined || head === null || head === undefined) throw new Problem(404, 'not-found', 'No such file.');
-  const etag = etagOf(head);
-  const headers = new Headers({ ...contentHeaders(contentType, etag), ...extraHeaders });
-  if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
-  const range = parseByteRange(c.req.header('range'), head.size);
-  if (range === 'unsatisfiable') {
-    headers.set('content-range', `bytes */${head.size}`);
-    return new Response(null, { status: 416, headers });
-  }
-  const status = range === null ? 200 : 206;
-  const length = range === null ? head.size : range.length;
-  headers.set('content-length', String(length));
-  if (range !== null) {
-    headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${head.size}`);
-  }
-  if (c.req.method === 'HEAD') return new Response(null, { status, headers });
-  const object = await bucket.get(key, range === null ? {} : { range });
-  if (object === null) throw new Problem(404, 'not-found', 'No such file.');
-  return new Response(object.body, { status, headers });
+  return serveBytes(c, { size: head.size, etag: etagOf(head), contentType, extraHeaders }, async (range) => {
+    const object = await bucket.get(key, range === null ? {} : { range });
+    return object === null ? null : (object.body as ReadableStream<Uint8Array>);
+  });
+}
+
+/**
+ * Serves a ZIP the Registry keeps an index of, made of its files' blobs as it is read (docs/registry-spec.md section
+ * 4.4): the same bytes on every request, so a byte range resumes a download as it does for a stored file.
+ */
+function serveArchive(
+  c: AppContext,
+  index: ArchiveIndex,
+  sha256: string,
+  contentType: string,
+  extraHeaders: Record<string, string>,
+): Promise<Response> {
+  const bucket = c.env.ARTIFACTS!;
+  return serveBytes(c, { size: archiveSizeOf(index), etag: `"${sha256}"`, contentType, extraHeaders }, async (range) =>
+    archiveStream(bucket, blobKey, index, range ?? undefined),
+  );
 }
 
 /** A Release the content host may serve: published and not private; a taken-down one is gone (410). */
@@ -185,7 +218,21 @@ export function createDeliveryRoutes() {
     ];
     const extra: Record<string, string> =
       fileName === undefined ? {} : { 'content-disposition': attachmentDisposition(fileName) };
-    return serveObject(c, blobKey(sha256), listed.media_type, () => `"${sha256}"`, extra);
+    // A ZIP is made of its files' blobs; one prepared before the Registry kept indexes is a stored blob.
+    const index =
+      !isArchiveRole(listed.role) || c.env.ARTIFACTS === undefined
+        ? null
+        : await readArchiveIndex(c.env.ARTIFACTS, sha256);
+    if (index !== null) return serveArchive(c, index, sha256, listed.media_type, extra);
+    const bucket = c.env.ARTIFACTS;
+    const key = blobKey(sha256);
+    const size = bucket && (await blobSize(bucket, key));
+    if (bucket === undefined || size == null) throw new Problem(404, 'not-found', 'No such file.');
+    return serveBytes(
+      c,
+      { size, etag: `"${sha256}"`, contentType: listed.media_type, extraHeaders: extra },
+      async (range) => (await readBlob(bucket, key, range ?? undefined))?.body ?? null,
+    );
   });
 
   delivery.get('/releases/:releaseId/bemuse/*', async (c) => {

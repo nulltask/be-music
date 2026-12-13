@@ -85,9 +85,45 @@ Accounts はゲスト、パスキー、設定済みの Discord / Google を提�
 - L1: 入力から結果を再計算し、リプレイの結果キャッシュは使いません。
 - L2: AUTO を拒否し、アシストを分類します。テンポ変更と単独のコースステージはランキング対象外として保存し、ESC 中断は失敗として順位付けします。
 - L3: play document と、登録時の chart document が申告した fingerprint と一致するか確認します。続けて play document でリプレイの譜面指定ゲームプレイプログラムも確認します。`chart.chartPlayOptions` は、文書の `playOptions` をそのプレイに合わせて絞ったもの（コースのステージは NOTES COPY を外し、NONSTOP は何も適用しない）でなければならず、違えば `chart-play-options-mismatch` で拒否します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)、`src/scores/chart-play-options.ts`）。`play.playerChartPlayOptions` は文書の `playOptions` が宣言していないオプションをちょうど示さなければならず、記録を残さないプレイヤーの NOTES COPY を譜面のものと偽れません（#1243）。
-- L4: chart と play の fingerprint が同一、または検証済みの play fingerprint と一致する場合に成立します。新しい制御構文の分岐結果の合成は未実装です。
+- L4: chart と play の fingerprint が同一のとき、play fingerprint がその譜面で検証済みのとき、または play document が chart document の `#RANDOM` / `#SWITCH` の分岐結果のひとつであるときに成立します。サーバーは chart document から分岐結果を合成し（`@be-music/chart-model` の `matchChartDocumentOutcome`。登録済みの文書は R2 にあります）、play document と比べます。これで、制御構文を持つ譜面の fingerprint のもとで、クライアントが自作のノーツを遊んだことにはできません。どの分岐結果でもない play document は `play-not-a-chart-outcome` で拒否し、確かめた分岐結果は譜面の `playFingerprints` に加えます。分岐の組み合わせが 256 を超える chart document では、play document に合う分岐だけを探します。それで決まらないときと、文書に opaque な因子があるとき（[fingerprint-spec.ja.md](./fingerprint-spec.ja.md) 3.6 節）は、L3 のままです。
 
-L5（リプレイのノーツと play document の時刻の同値性）と、入力の異常検知は未実装です。実装は `src/scores/played-chart.ts` を参照してください。
+- L5: リプレイの `chart` セクションを play document と照合します（`@be-music/player-engine/replay` の `verifyReplayChart`。`src/scores/played-chart.ts` から呼びます）。L1 の再計算は、リプレイ自身が持つノーツ、判定ランク、TOTAL に対して入力を判定します。このレイヤーがなければ、本物の fingerprint を付けたまま、ノーツを入力の時刻へ動かす、ノーツを減らす、判定幅を広げるといった書き換えが通ります。食い違うリプレイは `replay-chart-mismatch` で拒否し、コースでは `detail` にステージを入れます。
+
+L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` から各ノーツの時刻を組み立て直し、次の項目を比べます。
+
+| リプレイの項目 | 一致させる対象                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `laneMode`     | 文書の `laneMode`                                                                                                                                                                                                                                                                                                                                                                                             |
+| ノーツ         | 元のレーン（`sourceChannel`）ごとに、個数、先頭の時刻、種別、終端の時刻、ロングノートの方式。方式を指定しない譜面は別の方式で遊べます（beatoraja の LN MODE、コースの制約）。ロングノート系のオプションが変えてよいのは、その定義どおりの範囲だけです。REMOVE と LEGACY は終端を外し、ADD は目印の付いたロングノートをその方式で作り、終端は同じレーンの次のノーツより前です。`freezone` は文書が示す位置だけ |
+| 地雷           | レーンと時刻。地雷を足すオプションは間に足せ、REMOVE は外せます                                                                                                                                                                                                                                                                                                                                               |
+| `judgeRank`    | 文書の `#RANK` または `#DEFEXRANK`、そこから決まるパーセント、`#EXRANK` の変更                                                                                                                                                                                                                                                                                                                                |
+| `total`        | 文書の `#TOTAL` または bmson の `total`。なければなし                                                                                                                                                                                                                                                                                                                                                         |
+| 逆走の項目     | 存在しないこと。逆走する譜面は照合しません                                                                                                                                                                                                                                                                                                                                                                    |
+
+文書は丸めた 10 進数を持つので、時刻は 100 µs と時刻の 0.002 %、さらに fingerprint の小節長の丸めが許す分までずれてもかまいません（[fingerprint-spec.ja.md](./fingerprint-spec.ja.md)）。
+
+リプレイが申告するオプションの変更数（`longNoteModifierChangeCount`、`mineModifierChangeCount`）はアシストの区分を決め、どのランキングに載るかを左右します。この数はノーツに現れた変更の数と一致しなければなりません。少なく申告して通常のランキングに残ることはできません。
+
+照合を通ったプレイは、L4 も成立していれば `L5` として保存します。次のプレイは照合できず、元のレイヤーのままです。
+
+- 別の譜面を作るオプションを使ったプレイ。EXTRA NOTE、7 to 9、BATTLE とその派生、SP TO DP、LR2 の ADD NOTES・LOUDNESS・ADD LONGNOTES・EXTRA MODE、プレイヤーが選んだ NOTES COPY です。どれも通常のランキングとは別枠か、ランキング対象外です。それ以外のアシスト（AUTO SCRATCH、判定幅の変更）は照合します。
+- NONSTOP のコース。サーバーがステージの譜面から譜面を組み立て直して確かめます（6.1 節）。
+- 譜面の NOTES オプションを適用したプレイ（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
+- 負の BPM や STOP を含む譜面。文書からは進行が決まりません。
+
+次の穴が残ります。
+
+- レーン配置がノーツをどこへ置いたか、ロングノート系のオプションが作る終端の正確な位置、地雷のダメージは確かめません。
+- 上の一覧のオプションを申告したプレイは照合を外れます。代わりに通常のランキングには載りません。
+- サーバーが判定できない `#RANDOM` の結果は L3 のままです。
+- プレイ自体についての申告（テンポなど）を時計と照らす手段はありません。
+- 機械が生成した入力と人の入力は区別できません。
+
+クライアントが付ける署名はどの穴も塞ぎません。クライアントのコードも、そこに入れた鍵も公開されているからです。
+
+**リプレイの流用候補の記録。** 別のアカウントから同じ譜面・分岐または同じコース・分岐に対して、押下と解放の順序、チャンネル、入力間隔がすべて一致するスコアが届くと、先に届いたスコアの ID を 1 件だけ内部に記録します。打鍵が合計 8 回以上の新規投稿が対象です。ステージごとにすべての入力時刻を一律にずらしても一致します。NONSTOP は全体を 1 ステージとして扱います。入力間隔が 1 µs でも変わると一致しません。
+
+一致だけで流用とは断定できないため、API の応答、検証レベル、自己ベスト、ランキングには影響しません。別アカウントからの完全な重複送信は従来どおり拒否します（[ADR 0054](./adr/0054-replay-reuse.ja.md)）。
 
 ## 6. スコアのルール
 
@@ -260,6 +296,8 @@ flowchart TD
 
 D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts) です。譜面・別名・楽曲グループ、スコアとルールセット別結果、各自己ベスト、コースと結果、ライバルとブロック、難易度表とその掲載譜面、イベントとその譜面・参加者、ローカルのユーザー・公開プロフィール・OIDC 対応を保持します。Accounts の認証データと公開プロフィールの所有は[サービス仕様](./services.ja.md)に従います。
 
+単曲は `score`、コースは `course_score` に照合用のハッシュ（`input_signature`）を保存します。流用の候補を調べるには、各テーブルで `matching_score_id IS NOT NULL` の行を抽出します。参照先が削除されると、この列は NULL に戻ります。導入前のスコアは照合対象外です。
+
 - ランキングの取得には `best_scores (chart_fp, ruleset, assisted, best_ex DESC)` のインデックスを使います。
 - 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、Scoreboard が取り込む難易度表に
   載った時点で**公開一覧に載ります**。
@@ -360,7 +398,7 @@ SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を�
 
 譜面ランキングの `?device=` で実際に入力イベントがあった機器の種類（`keyboard`、`controller`、`touch`、`mixed`、`unknown`）を選べます。リプレイの申告に基づく分類で、実機の確認はできません。譜面統計は絞り込みの影響を受けません。従来のプレイは失敗位置の記録がなく、機器は `unknown` です。
 
-Registry のアーティスト、チーム、楽曲から `/creators/{kind}/{id}?page=1` に移動できます。公開譜面を fingerprint でまとめ、選択中のルールセットの統計を 50 譜面ずつ表示します。Scoreboard のデプロイ前に、`RegistryLibrary.chartStatsPage` を含む Registry をデプロイし、Scoreboard のマイグレーション 0023 と 0024 を適用します。
+Registry のアーティスト、チーム、楽曲から `/creators/{kind}/{id}?page=1` に移動できます。公開譜面を fingerprint でまとめ、選択中のルールセットの統計を 50 譜面ずつ表示します。Scoreboard のデプロイ前に、`RegistryLibrary.chartStatsPage` を含む Registry をデプロイし、Scoreboard のマイグレーション 0024 と 0025 を適用します。
 
 ### 譜面の公開読み取り API
 

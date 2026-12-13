@@ -1,3 +1,4 @@
+import { replayObservation } from './replay-reuse.ts';
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -24,7 +25,13 @@ import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
 import { replayDevice } from './device.ts';
 import { playedFileOf } from './played-file.ts';
 import { checkChartPlayOptions } from './chart-play-options.ts';
-import { checkPlayedChart, gzipText, playedChartStatements, putChartDocument } from './played-chart.ts';
+import {
+  checkPlayedChart,
+  checkReplayChart,
+  gzipText,
+  playedChartStatements,
+  putChartDocument,
+} from './played-chart.ts';
 import { byRulesetOrder, rankedResults, RULESET_IDS } from '../rulesets.ts';
 import { loadBestScores, toBestScoreRow } from './bests.ts';
 
@@ -81,7 +88,7 @@ export type SubmissionOutcome =
       /** Why the play was stored without ranking it; its results then carry rank and players 0. */
       unranked?: ReplayUnrankedReason;
     }
-  | { status: 'rejected'; httpStatus: 409 | 422; reason: string };
+  | { status: 'rejected'; httpStatus: 409 | 422; reason: string; detail?: string };
 
 /**
  * Accepts one play (docs/scoreboard.md section 5). Rejections never write anything; an accepted play writes its
@@ -121,7 +128,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     };
   }
 
-  const played = await checkPlayedChart(db, {
+  const played = await checkPlayedChart(db, blobs, {
     chartFingerprint,
     playFingerprint,
     playDocument: input.playDocument,
@@ -135,7 +142,12 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   if (!chartOptions.ok) {
     return { status: 'rejected', httpStatus: 422, reason: chartOptions.reason };
   }
-  const { verification } = played;
+  // L5: the notes, judge rank and TOTAL the play is re-judged from must be the chart's.
+  const replayChart = checkReplayChart(input.replay, input.playDocument, played.verification);
+  if (!replayChart.ok) {
+    return { status: 'rejected', httpStatus: 422, reason: replayChart.reason, detail: replayChart.detail };
+  }
+  const { verification } = replayChart;
 
   // A play given up with ESC did not clear, whatever its gauge stood at: it is ranked as a failed play, as LR2 and
   // beatoraja save one, its BP counting the notes it never reached.
@@ -204,6 +216,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     db.insert(score).values({
       id: scoreId,
       submissionId,
+      ...(await replayObservation(score, input.userId, chartFingerprint, [input.replay])),
       userId: input.userId,
       chartFingerprint,
       playFingerprint,

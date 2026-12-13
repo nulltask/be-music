@@ -1,3 +1,5 @@
+import { readBlob } from '../storage/blob-read.ts';
+import { bundleMembers } from './bundle-members.ts';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES, type Rights } from '@be-music/registry-schema';
 import type { DraftConfig } from '../drafts/drafts.ts';
@@ -16,6 +18,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, sequencedProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import type { UploadSessionSource } from '../db/schema.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
@@ -29,19 +32,27 @@ import {
   bundleId,
   ManifestProblem,
   planBundles,
+  planBundlesBeforeReplaced,
   trackDefaults,
   type ManifestInput,
   type PreparedBundle,
   type ProfilePlan,
 } from './manifest.ts';
-import { BROWSER_PROFILE_ID, planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
+import {
+  BROWSER_PROFILE_ID,
+  hasWebRecipe,
+  planWebProfiles,
+  startWebConversions,
+  type WebConversionRun,
+} from './web-profiles.ts';
+import { releaseStaging } from './release-staging.ts';
 import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { storedBlobReader } from './stored-blobs.ts';
+import { blobKey } from '../storage/blob-key.ts';
 
-/** The R2 key of a blob in the artifacts bucket: content-addressed, so a file stored once serves every release. */
-export const blobKey = (sha256: string) => `blobs/${sha256}`;
+export { blobKey };
 
 /** The R2 key of a preparation's manifest. */
 export const preparedManifestKey = (draftId: string, generation: number, jobId: string) =>
@@ -126,6 +137,7 @@ export const BUNDLE_CACHE_BYTES = 32 * 1024 * 1024;
  * its name says. Each file is read once: `CONVERSIONS_IN_FLIGHT` files to convert, of `CONVERSION_BYTES_IN_FLIGHT`
  * together, and `R2_CONCURRENCY` others are in flight at once, every R2 call going through `r2`, and a SHA-256 two paths share is stored once. The videos go
  * first, and `onVideosStored` is called once they are, so their conversion runs beside the rest.
+ * A claimed file (section 5.1) is the blob already: it is read from there when its bytes are needed and never stored.
  *
  * The originals of `groups` (`planBundles` of the original assets) are read in that order and each group is stored as
  * a bundle once its last file was read; the bundles are returned by `bundleKey`, for the profiles that deliver the
@@ -138,6 +150,7 @@ async function storeAndConvert(
   input: {
     report: ScanReport;
     web: WebConversionRun | undefined;
+    destination: (sha256: string, size: number) => string;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     cache: Map<string, Uint8Array>;
     progress: ProgressReporter;
@@ -154,12 +167,15 @@ async function storeAndConvert(
   // Files that are neither converted nor bundled wait only for R2: six at once, or as many as the relays take.
   const others = relay === undefined ? R2_CONCURRENCY : RELAY_FILES_IN_FLIGHT;
   const rows = await DB.prepare(
-    `select i.path as path, s.r2_key as r2_key from upload_inventory i join upload_sessions s on s.id = i.session_id
+    `select i.path as path, s.r2_key as r2_key, s.source as source
+     from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ?`,
   )
     .bind(job.draft_id, report.generation)
-    .all<{ path: string; r2_key: string }>();
+    .all<{ path: string; r2_key: string; source: UploadSessionSource }>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
+  // A claimed file is the blob already (section 5.1): nothing of it is in staging, and nothing is stored again.
+  const claimed = new Set(rows.results.filter((row) => row.source === 'blob').map((row) => row.path));
   const keepLease = leaseKeeper(runner, job);
   const unique = [...new Map(report.files.map((file) => [file.sha256, file])).values()];
   const stage = web !== undefined && web.total > 0 ? 'convert' : 'store';
@@ -225,11 +241,26 @@ async function storeAndConvert(
     if (key === undefined) throw missing();
     const options = { sha256: file.sha256, httpMetadata: { contentType: 'application/octet-stream' } };
     const toConvert = web?.wants(file.sha256) ?? false;
+    const held = claimed.has(file.path);
+    const gone = () => new PermanentJobError(`The Registry no longer holds ${file.path}; upload it again.`);
     if (toConvert || file.size <= BUNDLE_FILE_MAX_BYTES) {
       let bytes: Uint8Array;
-      if (relay !== undefined && file.size <= RELAY_FILE_MAX_BYTES) {
+      if (held) {
+        const read = await r2(async () => {
+          const object = await readBlob(ARTIFACTS, blobKey(file.sha256));
+          return object === null ? null : new Uint8Array(await object.arrayBuffer());
+        });
+        if (read === null || read.length !== file.size) throw gone();
+        bytes = read;
+        input.crc32s?.set(file.sha256, crc32Update(0, bytes));
+      } else if (relay !== undefined && file.size <= RELAY_FILE_MAX_BYTES) {
         // A relay reads the upload and stores the blob with its own connections, and hands the bytes back.
-        bytes = await relay.copy({ from: key, to: blobKey(file.sha256), sha256: file.sha256, size: file.size });
+        bytes = await relay.copy({
+          from: key,
+          to: input.destination(file.sha256, file.size),
+          sha256: file.sha256,
+          size: file.size,
+        });
         input.crc32s?.set(file.sha256, crc32Update(0, bytes));
       } else {
         const read = await r2(async () => {
@@ -239,15 +270,32 @@ async function storeAndConvert(
         if (read === null) throw missing();
         bytes = read;
         input.crc32s?.set(file.sha256, crc32Update(0, bytes));
-        await r2(() => ARTIFACTS.put(blobKey(file.sha256), bytes, options));
+        await r2(() => ARTIFACTS.put(input.destination(file.sha256, file.size), bytes, options));
       }
       const grouped = await addToGroup(file.sha256, bytes);
       if (toConvert) {
         const results = await web!.convert(file.sha256, bytes);
         for (const result of results) keep(result.sha256, result.bytes);
-      } else if (!grouped) {
+      }
+      if (!grouped) {
         keep(file.sha256, bytes);
       }
+    } else if (held) {
+      // Nothing reads a large file here, so the blob is only looked at: a release must not name a blob that is gone.
+      await r2(async () => {
+        if (input.crc32s === undefined) {
+          const head = await ARTIFACTS.head(blobKey(file.sha256));
+          if (head === null || head.size !== file.size) throw gone();
+          return;
+        }
+        const object = await readBlob(ARTIFACTS, blobKey(file.sha256));
+        if (object === null) throw gone();
+        if (object.size !== file.size) {
+          await object.body.cancel();
+          throw gone();
+        }
+        input.crc32s.set(file.sha256, await crc32OfStream(object.body));
+      });
     } else {
       await r2(async () => {
         const object = await STAGING.get(key);
@@ -314,6 +362,7 @@ async function storeBundles(
   input: {
     cache: ReadonlyMap<string, Uint8Array>;
     stored: Map<string, StoredBundle>;
+    key: (sha256: string) => string;
     r2: <T>(task: () => Promise<T>) => Promise<T>;
     onBundle: () => Promise<void>;
   },
@@ -343,7 +392,7 @@ async function storeBundles(
       const body =
         input.cache.get(file.sha256) ??
         (await input.r2(async () => {
-          const object = await ARTIFACTS.get(blobKey(file.sha256));
+          const object = await readBlob(ARTIFACTS, input.key(file.sha256));
           return object === null ? undefined : new Uint8Array(await object.arrayBuffer());
         }));
       if (body?.length !== file.size) throw new Error(`The blob ${file.sha256} is missing or has another size.`);
@@ -478,15 +527,20 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     const progress = progressReporter(runner, job);
-    const assetPaths = prepared.manifest.profiles.flatMap((profile) =>
-      profile.assets.filter(ownBlob).map((a) => a.sourcePath),
-    );
+    const assets = prepared.manifest.profiles.flatMap((profile) => profile.assets.filter(ownBlob));
+    const assetPaths = assets.map((asset) => asset.sourcePath);
     const r2 = concurrencyLimit(R2_CONCURRENCY);
     const cache = new Map<string, Uint8Array>();
     // The CRC-32 of each original and each converted file for the ZIPs, computed as the files are read and converted
     // here so the ZIPs read them once less.
     const crc32s = rights.originalDownload ? new Map<string, number>() : undefined;
+    const members = bundleMembers(
+      runner.env.ARTIFACTS!,
+      `drafts/${job.draft_id}/prepared/${job.generation}/${job.id}/members/${job.attempts}`,
+    );
+    const assetHashes = new Set(assets.map((asset) => asset.blob!.sha256));
     const conversions = await startWebConversions(runner, {
+      destination: members.destination,
       report: uploaded,
       assetPaths,
       rights,
@@ -505,19 +559,26 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         report: uploaded,
         assetPaths,
         rights,
-        blobKey,
+        blobKey: members.key,
         progress: (stage, done, total) => (storing ? Promise.resolve() : stages.report(stage, done, total)),
       });
       // Awaited below; a failure of the other files first must not leave it unhandled.
       videoRun.catch(() => undefined);
     };
     // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
-    // read.
-    const groups = planBundles(prepared.manifest.profiles[0]!.assets.filter(ownBlob).flatMap((a) => a.blob ?? []));
+    // read. Where no profile delivers every original as it is, only the bundles before the first file a recipe takes
+    // are made: the others would be blobs no release names.
+    const originals = prepared.manifest.profiles[0]!.assets.filter(ownBlob);
+    const originalBlobs = originals.map((asset) => asset.blob!);
+    const groups =
+      rights.originalDownload || conversions === undefined
+        ? planBundles(originalBlobs)
+        : planBundlesBeforeReplaced(originalBlobs, (index) => hasWebRecipe(originals[index]!.sourcePath));
     const stored = await storeAndConvert(runner, job, {
       ...(crc32s === undefined ? {} : { crc32s }),
       report: uploaded,
       web: conversions,
+      destination: (sha256, size) => (assetHashes.has(sha256) ? members.destination(sha256, size) : blobKey(sha256)),
       r2,
       cache,
       progress,
@@ -525,6 +586,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       onVideosStored,
     });
     storing = false;
+
     const web = await conversions?.finish();
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
     const bundlesOf = async (plans: readonly ProfilePlan[], onBundle: (total: number) => Promise<void>) => {
@@ -538,6 +600,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           ...plan,
           bundles: await storeBundles(runner, job, standalone[index]!, {
             cache,
+            key: members.key,
             stored,
             r2,
             onBundle: () => onBundle(total),
@@ -578,7 +641,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       rights.originalDownload
         ? storeOriginalArchive(runner, job, {
             report: uploaded,
-            blobKey,
+            blobKey: members.key,
             progress: archiveProgress(0),
             stored: blobs,
             ...(crc32s === undefined ? {} : { crc32s }),
@@ -588,7 +651,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         ? storeCompactArchive(runner, job, {
             sourceFiles: uploaded.files,
             converted: download,
-            blobKey,
+            blobKey: members.key,
             progress: archiveProgress(1),
             stored: blobs,
             ...(crc32s === undefined ? {} : { crc32s }),
@@ -602,7 +665,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
             chartIds: manifestInput.chartIds,
             rights,
             track: trackNames,
-            blobKey,
+            blobKey: members.key,
             progress: stages.report,
             stored: blobs,
             ...(web === undefined ? {} : { vorbisSounds: web.vorbisSounds }),
@@ -614,6 +677,9 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     const plans = planWebProfiles(rights, web, webVideos?.videos);
     // The bundles made above are taken as they are; only the browser profile's are new, from the files in memory.
     const bundledPlans = await bundlesOf(plans, async () => undefined);
+    await members.finish(stored.values(), cache, leaseKeeper(runner, job), runner.relay);
+    // A session can switch to its blob only once the bundle or standalone copy is durable.
+    await releaseStaging(runner, job, { generation: uploaded.generation, files: uploaded.files });
     const bundles = bundledPlans.reduce((total, plan) => total + (plan.bundles?.length ?? 0), 0);
     prepared = buildManifest({
       ...manifestInput,

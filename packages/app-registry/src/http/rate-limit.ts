@@ -25,7 +25,7 @@ export function limitClassOf(method: string, path: string): LimitClass | undefin
   if (method === 'GET' || method === 'HEAD')
     return SEARCHED.test(path) || SEARCHED_PAGES.test(path) ? 'search' : undefined;
   if (method !== 'POST') return undefined;
-  if (/^\/v0\/drafts\/[^/]+\/(?:uploads|upload-bundles)$/.test(path)) return 'upload';
+  if (/^\/v0\/drafts\/[^/]+\/(?:uploads|upload-bundles|upload-claims)$/.test(path)) return 'upload';
   if (PUBLISHED.test(path)) return 'publish';
   if (path === '/v0/reports') return 'report';
   if (/^(?:\/v0)?\/drafts$/.test(path)) return 'draft';

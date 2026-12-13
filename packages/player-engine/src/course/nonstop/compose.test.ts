@@ -476,6 +476,38 @@ test('mixed bmson output preserves a PMS first stage as nine keys', () => {
   expect(resolveChart(result.chart).playVariant).toBe('9');
 });
 
+describe('NONSTOP stages in different key modes', () => {
+  const keyModeStages = {
+    '5': bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#00215:01', '#00316:01'),
+    '7': bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#00218:01', '#00319:01', '#00416:01'),
+    '10': bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#00221:01', '#00325:01'),
+    '14': bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#00228:01', '#00329:01'),
+  } as const;
+  type KeyMode = keyof typeof keyModeStages;
+
+  // LR2 plays such a course in its `line` key mode and leaves the other notes out of reach; Be-Music has no reference
+  // to refuse it by, and plays every note in the widest layout (docs/course.md).
+  test.each<[KeyMode, KeyMode, KeyMode]>([
+    ['5', '7', '7'],
+    ['7', '5', '7'],
+    ['7', '14', '14'],
+    ['14', '7', '14'],
+    ['5', '10', '10'],
+    ['10', '14', '14'],
+  ])('stitches %s keys then %s keys into %s keys, keeping every note', (first, second, layout) => {
+    for (const placement of ['intended', 'lr2'] as const) {
+      const stages = [{ chart: keyModeStages[first] }, { chart: keyModeStages[second] }];
+      const result = stitchNonstopCourse(stages, { connections: ['cut'], placement });
+      if (!result.ok) throw new Error(`stitch refused: ${result.reason}`);
+      const stitched = resolveChart(result.chart);
+      expect(stitched.playVariant).toBe(layout);
+      expect(stitched.notes).toHaveLength(
+        resolveChart(keyModeStages[first]).notes.length + resolveChart(keyModeStages[second]).notes.length,
+      );
+    }
+  });
+});
+
 test('keeps each NONSTOP stage’s POOR BGA mode', () => {
   const a = structuredClone(stageA),
     b = structuredClone(stageB);
