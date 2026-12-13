@@ -313,6 +313,18 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveRivalTargetEXScore({ kind: 'NEXT', value: 2 }, [2400, 2210, 1980, 1500], 2000);
     },
   });
+  define('player-scene-model.resolveRivalIndexTargetEXScore', {
+    run: () => {
+      sceneModelAPI.resolveRivalIndexTargetEXScore(
+        { value: 2 },
+        ['alice', 'bob', 'carol'],
+        new Map([
+          ['alice', 2400],
+          ['bob', 2210],
+        ]),
+      );
+    },
+  });
   define('player-scene-model.resolveRankingTargetIndex', {
     run: () => {
       sceneModelAPI.resolveRankingTargetIndex({ kind: 'NEXT', value: 3 }, 1234, 600);
