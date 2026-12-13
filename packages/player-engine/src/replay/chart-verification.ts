@@ -1,12 +1,12 @@
 import { getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
-import { classifyReplayAssists, resolveAssistClass } from '../records/assist-policy.ts';
+import { classifyReplayAssists } from '../records/assist-policy.ts';
 import type { BeMusicReplay, ReplayChart, ReplayNote } from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
-  /** An assisted play: its options may add, drop or convert notes, and it ranks apart from unassisted plays. */
+  /** A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...). */
   | 'assisted'
   /** A NONSTOP run's stitched play has no play document; the server rebuilds its chart from the stage charts. */
   | 'nonstop'
@@ -52,9 +52,10 @@ class DocumentError extends Error {}
  * end and mode, and nothing else; the mines, the judge rank, its `#EXRANK` changes, the TOTAL and the lane mode must be
  * the document's.
  *
- * Lane arrangements only move notes between lanes, so notes are compared on their source lanes. The long-note and mine
- * modifiers that keep a play unassisted leave every note head in place: under one, tails (or mines) are not compared.
- * An assisted play (`classifyReplayAssists`) is not checked; it never ranks with unassisted plays.
+ * Lane arrangements only move notes between lanes, so notes are compared on their source lanes. A long-note or mine
+ * modifier may convert exactly what it is defined to convert, and the count the replay reports for it (which decides
+ * the play's assist class) must be the number of conversions found. An option that builds another chart
+ * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays.
  *
  * Times are compared with a tolerance that covers the fingerprint's snapping of decimal values, far below any judge
  * window. `playDocument` is the client's, so it is read defensively; the caller must have checked it against the play
@@ -66,7 +67,7 @@ export function verifyReplayChart(
 ): ReplayChartVerification {
   const { chart, play } = replay;
   if (play.course?.kind === 'nonstop') return { status: 'unchecked', reason: 'nonstop' };
-  if (resolveAssistClass(classifyReplayAssists(replay)) !== 'none') return { status: 'unchecked', reason: 'assisted' };
+  if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
   if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
 
   let document: PlayDocument;
@@ -95,6 +96,29 @@ export function verifyReplayChart(
     checkNotes(replay, document, timing) ??
     checkMines(replay, document, timing) ?? { status: 'verified' }
   );
+}
+
+/**
+ * The assisted options (`classifyReplayAssists`) whose chart is not the document's with conversions this check can
+ * follow: they add notes, fold sides together or map lanes of another mode.
+ */
+const CHART_BUILDING_ASSISTS: ReadonlySet<string> = new Set([
+  'extra-notes',
+  'seven-to-nine',
+  'BATTLE',
+  'BATTLE-AS',
+  'D-BATTLE',
+  'SP-TO-DP',
+  'lr2-add-notes',
+  'lr2-loudness',
+  'lr2-add-longnotes',
+  'lr2-extra-mode',
+  'nanasi-notes:COPY',
+  'nanasi-notes:DBLCOPY',
+]);
+
+function buildsAnotherChart(replay: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
+  return classifyReplayAssists(replay).some((finding) => CHART_BUILDING_ASSISTS.has(finding.option));
 }
 
 function mismatch(reason: ReplayChartMismatchReason, detail: string): ReplayChartVerification {
@@ -471,21 +495,29 @@ function byLane<T>(items: readonly T[], laneOf: (item: T) => string): Map<string
   return lanes;
 }
 
+/** The long-note mode a long-note modifier gives the notes it generates; `undefined` for ADD ALL, which mixes them. */
+const GENERATED_LONG_NOTE_MODES: Readonly<Record<string, 1 | 2 | 3 | undefined>> = {
+  ADD_LN: 1,
+  ADD_CN: 2,
+  ADD_HCN: 3,
+  ADD_ALL: undefined,
+};
+
 function checkNotes(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   document: PlayDocument,
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
-  // A long-note modifier that keeps the play unassisted converts tails and leaves every head in place; a course stage
-  // may play under the course's long-note constraint.
-  const tailsAsCharted =
-    (play.longNoteModifier === undefined || play.longNoteModifier === 'OFF') && play.course === undefined;
+  const modifier = play.longNoteModifier ?? 'OFF';
+  const generates = modifier in GENERATED_LONG_NOTE_MODES;
   const recorded = byLane(
     chart.notes.filter((note) => note.type === 'normal' || note.type === 'long' || note.type === 'freezone'),
     sourceLane,
   );
   const expected = byLane(document.notes, (note) => note.lane);
+  // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
+  let changed = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const notes = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
     const charted = (expected.get(lane) ?? [])
@@ -499,21 +531,55 @@ function checkNotes(
         return mismatch('notes', `lane ${lane} note ${index}: ${note.timeUs} us, document ${Math.round(timeUs)} us`);
       // A FREE ZONE note is not scored, so a judged note must not pass for one.
       if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
-      if (!tailsAsCharted || source.freeZone) continue;
+      if (source.freeZone) continue;
+      const mode = note.lnMode ?? chart.lnMode;
       if (source.end === undefined) {
-        if (note.type !== 'normal') return mismatch('notes', `lane ${lane} note ${index}: type`);
+        if (note.type === 'normal' && note.generatedLongNote !== true) continue;
+        // A generated long note: only under a modifier that generates them, flagged as one, in the modifier's mode and
+        // ending before the lane's next note.
+        const generatedMode = GENERATED_LONG_NOTE_MODES[modifier];
+        const nextTimeUs = notes[index + 1]?.timeUs ?? Number.POSITIVE_INFINITY;
+        if (
+          !generates ||
+          note.type !== 'long' ||
+          note.generatedLongNote !== true ||
+          note.endTimeUs === undefined ||
+          note.endTimeUs <= note.timeUs ||
+          note.endTimeUs > nextTimeUs ||
+          (generatedMode !== undefined && mode !== generatedMode)
+        )
+          return mismatch('notes', `lane ${lane} note ${index}: type`);
+        changed += 1;
+        continue;
+      }
+      // A tail the modifier removes: every long note under REMOVE, charge notes under LEGACY. A chart that leaves its
+      // long-note mode open reads as mode 1 in the document and may be played in another (below).
+      const removable =
+        modifier === 'REMOVE' ||
+        (modifier === 'LEGACY' && (source.lnMode === 2 || (source.lnMode === 1 && mode === 2)));
+      if (removable && note.type === 'normal') {
+        changed += 1;
         continue;
       }
       const endTimeUs = timing.timeUs(source.end);
       if (
         note.type !== 'long' ||
+        note.generatedLongNote === true ||
         note.endTimeUs === undefined ||
         Math.abs(note.endTimeUs - endTimeUs) > timing.toleranceUs(source.end, endTimeUs) ||
-        (note.lnMode ?? chart.lnMode) !== source.lnMode
+        // beatoraja's LN MODE and a course's long-note constraint choose the mode of a chart that names none, which
+        // the document holds as mode 1; a mode the chart names is the only one.
+        (mode !== source.lnMode && source.lnMode !== 1)
       )
         return mismatch('notes', `lane ${lane} note ${index}: long note`);
     }
   }
+  // The count decides the assist class (`classifyReplayAssists`), so it must be what the notes show. A replay from
+  // before the count was stored reads as one that changed nothing.
+  const reported = play.longNoteModifierChangeCount ?? 0;
+  if (modifier !== 'OFF' && changed !== reported)
+    return mismatch('notes', `long-note modifier changed ${changed} notes, replay reports ${reported}`);
+  if (modifier === 'OFF' && changed !== 0) return mismatch('notes', 'long notes changed without a modifier');
   return undefined;
 }
 
@@ -523,29 +589,43 @@ function checkMines(
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
-  // A mine modifier or the chart's ADDMINE places or removes mines of its own.
-  if (
-    (play.mineModifier !== undefined && play.mineModifier !== 'OFF') ||
+  const modifier = play.mineModifier ?? 'OFF';
+  const removes = modifier === 'REMOVE';
+  // A mine modifier that adds, the chart's ADDMINE and LR2's ADD MINES place mines of their own among the chart's.
+  const adds =
+    (modifier !== 'OFF' && !removes) ||
     chart.chartPlayOptions?.options.addMine !== undefined ||
-    (play.lr2Mania?.addMines ?? 0) > 0
-  )
-    return undefined;
+    (play.lr2Mania?.addMines ?? 0) > 0;
   const recorded = byLane(
     chart.notes.filter((note) => note.type === 'mine'),
     sourceLane,
   );
   const expected = byLane(document.mines, (mine) => mine.lane);
+  let removed = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const mines = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
     const charted = (expected.get(lane) ?? [])
       .map((mine) => ({ mine, timeUs: timing.timeUs(mine) }))
       .sort((left, right) => left.timeUs - right.timeUs);
-    if (mines.length !== charted.length)
-      return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
+    // Both lists are in time order, so the charted mines are matched in one pass; a recorded mine between two of them
+    // is an added one.
+    let next = 0;
     for (const [index, { mine, timeUs }] of charted.entries()) {
-      if (Math.abs(mines[index]!.timeUs - timeUs) > timing.toleranceUs(mine, timeUs))
-        return mismatch('mines', `lane ${lane} mine ${index}`);
+      const toleranceUs = timing.toleranceUs(mine, timeUs);
+      while (adds && next < mines.length && mines[next]!.timeUs < timeUs - toleranceUs) next += 1;
+      if (next < mines.length && Math.abs(mines[next]!.timeUs - timeUs) <= toleranceUs) {
+        next += 1;
+        continue;
+      }
+      if (!removes) return mismatch('mines', `lane ${lane} mine ${index}`);
+      removed += 1;
     }
+    if (!adds && next !== mines.length)
+      return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
   }
+  // As for long notes: the count decides the assist class.
+  const reported = play.mineModifierChangeCount ?? 0;
+  if (removes && removed !== reported)
+    return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${reported}`);
   return undefined;
 }
