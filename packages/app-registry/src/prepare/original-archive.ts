@@ -1,12 +1,14 @@
 /**
  * The ZIP of a draft's original files (docs/registry-spec.md section 4.4, `distributions.originalArchive`): every
  * uploaded file under its path, stored as it is. The archive is the same bytes for the same files, so a rerun of the
- * preparation makes the same blob and stores it once.
+ * preparation describes the same archive.
  *
  * The entries are stored, not compressed: BMS files are mostly audio and images that do not compress, and a stored
- * entry's size is known before it is read, so the archive's length is known up front and it streams into R2. Each
- * entry's CRC-32 is read first, so the local headers carry it and no data descriptor follows the data: every unzip
- * tool reads the archive, streaming ones included.
+ * entry's size is known before it is read, so the archive's length and the place of every byte in it are known from
+ * the files' paths, sizes and CRC-32s alone. The Registry therefore keeps that list and not the archive, and makes
+ * the archive, or any byte range of it, from the files' blobs when it is downloaded (`originalArchiveParts`). Each
+ * entry's CRC-32 is in its local header, so no data descriptor follows the data: every unzip tool reads the archive,
+ * streaming ones included.
  */
 
 /** The media type of the archive. */
@@ -130,24 +132,66 @@ export async function* originalArchiveChunks(
   read: (entry: ArchiveEntryWithCRC) => AsyncIterable<Uint8Array>,
   onEntry: (index: number) => Promise<void> = async () => undefined,
 ): AsyncGenerator<Uint8Array> {
-  originalArchiveSize(entries);
-  const central: Uint8Array[] = [];
-  let offset = 0;
-  for (const [index, entry] of entries.entries()) {
-    await onEntry(index);
-    const name = encoder.encode(entry.path);
-    const header = localHeader(entry, name);
-    central.push(centralHeader(entry, name, offset));
-    yield header;
+  for (const part of originalArchiveParts(entries)) {
+    if ('bytes' in part) {
+      yield part.bytes;
+      continue;
+    }
+    await onEntry(part.entry);
+    const entry = entries[part.entry]!;
     let length = 0;
     for await (const piece of read(entry)) {
       length += piece.length;
       yield piece;
     }
     if (length !== entry.size) throw new Error(`The file ${entry.path} has ${length} bytes, not ${entry.size}.`);
-    offset += header.length + entry.size;
   }
-  const centralSize = central.reduce((total, header) => total + header.length, 0);
-  yield* central;
-  yield endOfCentralDirectory(entries.length, centralSize, offset);
+}
+
+/** A piece of an archive: bytes made here (headers), or a stretch of an entry's file. */
+export type ArchivePart = { bytes: Uint8Array } | { entry: number; offset: number; length: number };
+
+/**
+ * The pieces of the archive of `entries` that `range` covers, in order; the whole archive without a range. The
+ * archive's layout follows from the entries alone, so any byte range of it is made without the bytes before it: a
+ * download resumes, and nothing but the files themselves needs to be stored.
+ */
+export function* originalArchiveParts(
+  entries: readonly ArchiveEntryWithCRC[],
+  range?: { offset: number; length: number },
+): Generator<ArchivePart> {
+  const total = originalArchiveSize(entries);
+  const from = range?.offset ?? 0;
+  const to = range === undefined ? total : Math.min(total, range.offset + range.length);
+  /** The part of `bytes`, which starts at `at`, inside the range. */
+  const cut = (bytes: Uint8Array, at: number): ArchivePart | undefined => {
+    const start = Math.max(from, at);
+    const end = Math.min(to, at + bytes.length);
+    return start < end ? { bytes: bytes.subarray(start - at, end - at) } : undefined;
+  };
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const [index, entry] of entries.entries()) {
+    const name = encoder.encode(entry.path);
+    central.push(centralHeader(entry, name, offset));
+    const headerBytes = LOCAL_HEADER_BYTES + name.length;
+    if (offset < to && offset + headerBytes > from) {
+      const part = cut(localHeader(entry, name), offset);
+      if (part !== undefined) yield part;
+    }
+    offset += headerBytes;
+    const start = Math.max(from, offset);
+    const end = Math.min(to, offset + entry.size);
+    if (range === undefined || start < end) yield { entry: index, offset: start - offset, length: end - start };
+    offset += entry.size;
+  }
+  const centralSize = central.reduce((sum, header) => sum + header.length, 0);
+  const centralOffset = offset;
+  for (const header of central) {
+    const part = cut(header, offset);
+    if (part !== undefined) yield part;
+    offset += header.length;
+  }
+  const end = cut(endOfCentralDirectory(entries.length, centralSize, centralOffset), offset);
+  if (end !== undefined) yield end;
 }

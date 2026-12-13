@@ -2,7 +2,7 @@ import { computeManifestDigest, type BMSReleaseManifestV0 } from '@be-music/regi
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
-import { blobKey } from '../prepare/run.ts';
+import { archiveIndexKey } from '../storage/blob-key.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { BACKFILL_ATTEMPTS, BACKFILL_LEASE_MS, sweepOriginalArchives } from './archive-backfill.ts';
@@ -49,7 +49,7 @@ async function releaseWithoutArchive(as: string) {
   const digest = computeManifestDigest(manifest);
   await env.ARTIFACTS!.put(row!.manifest_key, JSON.stringify(manifest));
   await env.DB.prepare('update releases set manifest_digest = ? where id = ?').bind(digest, release.id).run();
-  await env.ARTIFACTS!.delete(blobKey(archive!.sha256));
+  await env.ARTIFACTS!.delete(archiveIndexKey(archive!.sha256));
   return { releaseId: release.id, sha256: archive!.sha256, digest };
 }
 
