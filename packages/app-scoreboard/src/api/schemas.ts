@@ -224,13 +224,22 @@ export const eventResponse = v.object({
 });
 
 export const rivalsResponse = v.object({
-  rivals: described(v.array(rivalPlayer), 'The players I follow as rivals, oldest first.'),
+  rivals: described(
+    v.array(rivalPlayer),
+    'The players I follow as rivals, in my order: a new rival goes last. `RIVAL_<n>` targets the n-th.',
+  ),
   limit: described(v.pipe(v.number(), v.integer()), 'How many rivals I may have.'),
   allowRivals: described(v.boolean(), 'Whether other players may add me as a rival.'),
 });
 
 export const rivalSettingsBody = v.object({
-  allowRivals: described(v.boolean(), 'Whether other players may add me as a rival.'),
+  allowRivals: v.optional(described(v.boolean(), 'Whether other players may add me as a rival.')),
+  order: v.optional(
+    described(
+      v.pipe(v.array(v.string()), v.maxLength(1000)),
+      'Every rival’s handle, once each, in the order I want them.',
+    ),
+  ),
 });
 
 export const blocksResponse = v.object({
