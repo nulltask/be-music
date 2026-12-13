@@ -800,6 +800,7 @@ export class PlayApp {
     bindPlayerHeader({
       toggleOptions: () => this.optionsDialog.toggle(),
       openSignIn: () => this.scoreboard.openSignIn(),
+      signOut: () => this.scoreboard.signOut(),
     });
     this.courseMaker.start();
     // The replay slots load once; the select screen draws them again whenever they change.

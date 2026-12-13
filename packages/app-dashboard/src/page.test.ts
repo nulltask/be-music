@@ -46,6 +46,24 @@ describe('renderDashboard', () => {
     expect(html).toContain('type="submit">Sign out</button>');
   });
 
+  test("opens the header's account menu: the Scoreboard page, Account settings and Sign out", () => {
+    const html = renderDashboard({
+      account: { handle: 'alice', displayName: 'Alice', anonymous: false },
+      hostname: 'be-music.app',
+      locale: 'en',
+    });
+    const menu = html.slice(html.indexOf('id="account-menu"'), html.indexOf('</header>'));
+    expect(menu).toContain('href="https://scoreboard.be-music.app/players/alice" data-account-menu="player"');
+    expect(menu).toContain('>Your Scoreboard page</a>');
+    expect(menu).toContain('href="/account" data-account-menu="account-settings"');
+    expect(menu).toContain('<form method="post" action="/sign-out">');
+    expect(menu.indexOf('/players/alice')).toBeLessThan(menu.indexOf('href="/account"'));
+    expect(menu.indexOf('href="/account"')).toBeLessThan(menu.indexOf('data-service-header="sign-out"'));
+    const signedOut = renderDashboard({ account: undefined, hostname: 'be-music.app', locale: 'en' });
+    expect(signedOut).not.toContain('id="account-menu"');
+    expect(signedOut).toContain('data-service-header="account" href="/sign-in"');
+  });
+
   test('tells anonymous and signed-out visitors apart', () => {
     const anonymous = renderDashboard({
       account: { handle: 'x1', displayName: 'x1', anonymous: true },

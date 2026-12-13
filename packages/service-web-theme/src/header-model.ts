@@ -4,6 +4,24 @@ import { resolveAccountIdentity, type ServiceAccountIdentity } from './account-m
 
 export type ServiceHeaderAccount = ServiceAccountIdentity;
 
+/** A service's own entry in the account menu, above Account settings. `kind` picks the icon. */
+export interface ServiceAccountMenuLink {
+  kind: 'player' | 'registrations' | 'settings';
+  label: string;
+  href: string;
+  /** Opens in another tab, preserving the current application. */
+  newTab?: boolean;
+}
+
+/**
+ * What the signed-in account control opens: the service's own links, then Account settings (`accountHref`), then
+ * Sign out. Sign out posts a form to `formAction`, or is a button the page handles (`data-service-header="sign-out"`).
+ */
+export interface ServiceAccountMenu {
+  links?: readonly ServiceAccountMenuLink[];
+  signOut?: { formAction: string } | { button: true };
+}
+
 export interface ServiceHeaderInput {
   locale: Locale;
   title: string;
@@ -24,15 +42,18 @@ export interface ServiceHeaderInput {
   fullscreenActive?: boolean;
   /** The row fills the viewport. Other services keep the centered `max-w-5xl` column. */
   spanViewport?: boolean;
+  /** Signed out: where Sign in goes. Signed in: the Account settings entry of the account menu. */
   accountHref: string;
   account?: ServiceHeaderAccount;
+  /** The signed-in account menu's service links and Sign out. Account settings is always there. */
+  accountMenu?: ServiceAccountMenu;
   /**
    * The page is still reading who is signed in. The account control is a placeholder in the signed-in control's box
    * until then, never "Sign in" for a player who turns out to be signed in. `account` is ignored.
    */
   accountLoading?: boolean;
   requestURL: string;
-  /** Open a signed-in account in another tab, preserving the current application. */
+  /** Open Account settings in another tab, preserving the current application. */
   accountNewTab?: boolean;
 }
 
@@ -50,6 +71,21 @@ const MAXIMIZE_ICON =
 const MINIMIZE_ICON =
   '<svg class="lucide lucide-minimize" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
+const PLAYER_ICON =
+  '<svg class="lucide lucide-user" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+const REGISTRATIONS_ICON =
+  '<svg class="lucide lucide-folder-open" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>';
+const ACCOUNT_SETTINGS_ICON =
+  '<svg class="lucide lucide-user-cog" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m14.305 16.53.923-.382"/><path d="m15.228 13.852-.923-.383"/><path d="m16.852 12.228-.383-.923"/><path d="m16.852 17.772-.383.924"/><path d="m19.148 12.228.383-.923"/><path d="m19.53 18.696-.382-.924"/><path d="m20.772 13.852.924-.383"/><path d="m20.772 16.148.924.383"/><circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/></svg>';
+const SIGN_OUT_ICON =
+  '<svg class="lucide lucide-log-out" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>';
+
+const MENU_LINK_ICONS: Record<ServiceAccountMenuLink['kind'], string> = {
+  player: PLAYER_ICON,
+  registrations: REGISTRATIONS_ICON,
+  settings: SETTINGS_ICON,
+};
+
 const CHEVRON_ICON =
   '<svg class="lucide lucide-chevron-down" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -63,6 +99,8 @@ const TEXT = {
     help: 'Help',
     install: 'Install',
     settings: 'Settings',
+    accountSettings: 'Account settings',
+    signOut: 'Sign out',
     fullscreen: 'Full screen',
     fullscreenExit: 'Exit full screen',
     languageAria: (name: string) => `Language: ${name}`,
@@ -76,11 +114,25 @@ const TEXT = {
     help: 'ヘルプ',
     install: 'インストール',
     settings: '設定',
+    accountSettings: 'アカウント設定',
+    signOut: 'ログアウト',
     fullscreen: 'フルスクリーン',
     fullscreenExit: 'フルスクリーン解除',
     languageAria: (name: string) => `言語: ${name}`,
   },
 } as const;
+
+export interface AccountMenuEntry {
+  key: string;
+  label: string;
+  iconHTML: string;
+  href: string;
+  newTab: boolean;
+}
+
+export type AccountMenuSignOut =
+  | { label: string; iconHTML: string; formAction: string }
+  | { label: string; iconHTML: string; formAction?: undefined };
 
 export interface HeaderAction {
   key: 'install' | 'help' | 'settings' | 'fullscreen' | 'play';
@@ -118,6 +170,29 @@ export function resolveServiceHeader(input: ServiceHeaderInput) {
   const loading = input.accountLoading === true;
   const account = loading ? undefined : input.account;
   const identity = account === undefined ? undefined : resolveAccountIdentity(account, input.locale);
+  const menu = input.accountMenu;
+  const menuLinks: AccountMenuEntry[] = [
+    ...(menu?.links ?? []).map((link) => ({
+      key: link.kind,
+      label: link.label,
+      iconHTML: MENU_LINK_ICONS[link.kind],
+      href: link.href,
+      newTab: link.newTab === true,
+    })),
+    {
+      key: 'account-settings',
+      label: t.accountSettings,
+      iconHTML: ACCOUNT_SETTINGS_ICON,
+      href: input.accountHref,
+      newTab: input.accountNewTab === true,
+    },
+  ];
+  const signOut: AccountMenuSignOut | undefined =
+    menu?.signOut === undefined
+      ? undefined
+      : 'formAction' in menu.signOut
+        ? { label: t.signOut, iconHTML: SIGN_OUT_ICON, formAction: menu.signOut.formAction }
+        : { label: t.signOut, iconHTML: SIGN_OUT_ICON };
   return {
     title: input.title,
     homeHref: input.homeHref,
@@ -132,12 +207,12 @@ export function resolveServiceHeader(input: ServiceHeaderInput) {
       loadingLabel: t.checkingAccount,
       signedIn: account !== undefined,
       href: input.accountHref,
-      newTab: account !== undefined && input.accountNewTab === true,
       label: identity?.label ?? t.signIn,
       ariaLabel: identity?.ariaLabel,
       tooltip: identity?.tooltip,
       avatarURL: account?.avatarURL,
       iconHTML: CHEVRON_ICON,
+      menu: { links: menuLinks, signOut },
     },
     actions,
     language: {
