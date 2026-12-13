@@ -1,3 +1,4 @@
+import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
@@ -55,7 +56,7 @@ const hexOf = (digest: ArrayBuffer) =>
   [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 /** SHA-256 of `prefix` followed by the object's bytes, streamed in Workers and read whole elsewhere (tests). */
-async function proofOfObject(prefix: Uint8Array, object: R2ObjectBody): Promise<string> {
+async function proofOfObject(prefix: Uint8Array, object: BlobBody): Promise<string> {
   const DigestStream = (crypto as { DigestStream?: DigestStreamConstructor }).DigestStream;
   if (DigestStream === undefined) {
     const bytes = new Uint8Array(prefix.length + object.size);
@@ -129,7 +130,7 @@ export async function claimUploads(
   }
   const proven = new Set<string>();
   await runWithConcurrency(checked, R2_CONCURRENCY, async (file) => {
-    const object = await artifacts.get(blobKey(file.sha256));
+    const object = await readBlob(artifacts, blobKey(file.sha256));
     if (object === null) return;
     if (object.size !== file.size) {
       await object.body.cancel();

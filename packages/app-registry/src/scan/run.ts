@@ -1,3 +1,4 @@
+import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { addOnAssetLookup } from './add-on-assets.ts';
@@ -27,7 +28,7 @@ export const scanReportKey = (draftId: string, generation: number, jobId: string
   `drafts/${draftId}/scans/${generation}/${jobId}.json`;
 
 /** SHA-256 of an R2 object, streamed through `crypto.DigestStream` in Workers, read whole elsewhere (tests). */
-async function sha256OfObject(object: R2ObjectBody): Promise<string> {
+async function sha256OfObject(object: BlobBody): Promise<string> {
   const DigestStream = (
     crypto as {
       DigestStream?: new (algorithm: string) => WritableStream<Uint8Array> & { digest: Promise<ArrayBuffer> };
@@ -72,7 +73,9 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
     }
     // A claimed file's bytes are the blob of its SHA-256 (section 5.1); any other's are in staging.
     const claimed = row.source === 'blob' && row.sha256 !== null;
-    const object = claimed ? await artifacts?.get(blobKey(row.sha256!)) : await staging.get(row.r2_key);
+    const object = claimed
+      ? artifacts && (await readBlob(artifacts, blobKey(row.sha256!)))
+      : await staging.get(row.r2_key);
     if (object === null || object === undefined) {
       if (claimed) throw new PermanentJobError(`The Registry no longer holds ${row.path}; upload it again.`);
       throw new Error(`The uploaded file ${row.path} is missing from staging.`);
