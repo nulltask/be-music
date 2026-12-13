@@ -42,6 +42,12 @@ function recipesOfExtension(path: string): readonly ConversionRecipe[] {
 }
 
 /**
+ * Whether a source file's extension names a web recipe: a profile of converted files then most likely delivers another
+ * file in its place.
+ */
+export const hasWebRecipe = (path: string): boolean => recipesOfExtension(path).length > 0;
+
+/**
  * The recipes that convert a source file (section 5.3): Opus for a WAV or FLAC sound at least `WEB_SOUND_MIN_MS` long
  * and Ogg Vorbis for any WAV or FLAC whose header it reads; lossless WebP and PNG for a BMP without alpha. A file whose
  * header does not say so is left as it is.

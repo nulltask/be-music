@@ -497,6 +497,115 @@ describe('claimed files', () => {
   });
 });
 
+describe('what a preparation leaves in storage', () => {
+  const blobKeys = async () => {
+    const keys = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await env.ARTIFACTS!.list({ prefix: 'blobs/', ...(cursor === undefined ? {} : { cursor }) });
+      for (const object of page.objects) keys.add(object.key);
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor !== undefined);
+    return keys;
+  };
+  /** Every SHA-256 a manifest names: its source files, and what its profiles and distributions deliver. */
+  const sha256sOf = (value: unknown, found = new Set<string>()): Set<string> => {
+    if (Array.isArray(value)) for (const item of value) sha256sOf(item, found);
+    else if (typeof value === 'object' && value !== null) {
+      for (const [name, item] of Object.entries(value)) {
+        if (name === 'sha256' && typeof item === 'string') found.add(item);
+        else sha256sOf(item, found);
+      }
+    }
+    return found;
+  };
+  const staged = async (id: string) =>
+    (await env.STAGING!.list({ prefix: `drafts/${id}/uploads/` })).objects.map((object) => object.key);
+  const files = (tag: string) => ({
+    'song/a.bms': `#TITLE ${tag}\n#ARTIST Ann\n#WAV01 kick.wav\n#WAV02 snare.wav\n#WAV03 hat.ogg\n#00111:010203`,
+    'song/hat.ogg': `OggS:${tag} hat`,
+    'song/kick.wav': wavText(200, `${tag}k`),
+    'song/readme.txt': `${tag} notes`,
+    'song/snare.wav': wavText(200, `${tag}s`),
+  });
+
+  test('stores no bundle of originals that no profile delivers', async () => {
+    const before = await blobKeys();
+    const rights = { ...uses, derivatives: true };
+    const { id, generation } = await scannedDraft('lean-ann', rights, files('lean'));
+    await declare('lean-ann', id, rights);
+    await prepare('lean-ann', id, generation);
+    await registry.runBackground();
+    const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'lean-ann' }));
+    // The sounds are delivered converted, so the originals are in no bundle of a profile.
+    expect(manifest.profiles.map((profile: { id: string }) => profile.id)).toEqual(['native-web-opus', 'native-web']);
+    const named = sha256sOf(manifest);
+    const made = [...(await blobKeys())].filter((key) => !before.has(key)).map((key) => key.slice('blobs/'.length));
+    expect(made.length).toBeGreaterThan(Object.keys(files('lean')).length);
+    expect(made.filter((sha256) => !named.has(sha256))).toEqual([]);
+  });
+
+  test('keeps the bundles of the originals where a profile delivers them', async () => {
+    const before = await blobKeys();
+    const rights = { ...uses, derivatives: true, originalDownload: true };
+    const { id, generation } = await scannedDraft('lean-bob', rights, files('whole'));
+    await declare('lean-bob', id, rights);
+    await prepare('lean-bob', id, generation);
+    await registry.runBackground();
+    const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'lean-bob' }));
+    const original = manifest.profiles.find((profile: { id: string }) => profile.id === 'native-original');
+    expect(original.bundles).toHaveLength(1);
+    const named = sha256sOf(manifest);
+    const made = [...(await blobKeys())].filter((key) => !before.has(key)).map((key) => key.slice('blobs/'.length));
+    expect(made).toContain(original.bundles[0].blob.sha256);
+    expect(made.filter((sha256) => !named.has(sha256))).toEqual([]);
+  });
+
+  test('lets go of the staged files once they are blobs, and reads the blobs from then on', async () => {
+    const draftFiles = files('freed');
+    const { id, generation } = await scannedDraft('lean-cat', uses, draftFiles);
+    expect(await staged(id)).toHaveLength(Object.keys(draftFiles).length);
+    await declare('lean-cat', id, uses);
+    await prepare('lean-cat', id, generation);
+    await registry.runBackground();
+    expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'lean-cat' }))).state).toBe('READY');
+    expect(await staged(id)).toEqual([]);
+    const sessions = await env.DB.prepare(
+      `select source, sha256 from upload_sessions where draft_id = ? and state = 'completed' order by path`,
+    )
+      .bind(id)
+      .all<{ source: string; sha256: string }>();
+    expect(sessions.results).toEqual(
+      Object.keys(draftFiles)
+        .sort()
+        .map((path) => ({ source: 'blob', sha256: sha256Hex(draftFiles[path as keyof typeof draftFiles]) })),
+    );
+
+    // Other settings prepare the same files again, now from the blobs: the ZIP of the originals holds them all.
+    const rights = { ...uses, originalDownload: true };
+    const changed = await json(
+      await registry.request(`/v0/drafts/${id}`, {
+        method: 'PATCH',
+        as: 'lean-cat',
+        headers: { 'if-match': `"${generation}"` },
+        json: { rights },
+      }),
+    );
+    await registry.runBackground();
+    await declare('lean-cat', id, rights);
+    const again = await json(await registry.request(`/v0/drafts/${id}`, { as: 'lean-cat' }));
+    expect((await prepare('lean-cat', id, again.generation)).status).toBe(202);
+    await registry.runBackground();
+    expect(changed.id).toBe(id);
+    expect((await json(await registry.request(`/v0/drafts/${id}`, { as: 'lean-cat' }))).state).toBe('READY');
+    const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'lean-cat' }));
+    const archive = await env.ARTIFACTS!.get(blobKey(manifest.distributions.originalArchive.sha256));
+    const unzipped = unzipSync(new Uint8Array(await archive!.arrayBuffer()));
+    expect(Object.keys(unzipped).sort()).toEqual(Object.keys(draftFiles).sort());
+    expect(new TextDecoder().decode(unzipped['song/kick.wav'])).toBe(draftFiles['song/kick.wav']);
+  });
+});
+
 describe('the web videos', () => {
   const web = { ...uses, derivatives: true };
   const chart =

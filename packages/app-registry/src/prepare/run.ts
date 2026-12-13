@@ -30,12 +30,20 @@ import {
   bundleId,
   ManifestProblem,
   planBundles,
+  planBundlesBeforeReplaced,
   trackDefaults,
   type ManifestInput,
   type PreparedBundle,
   type ProfilePlan,
 } from './manifest.ts';
-import { BROWSER_PROFILE_ID, planWebProfiles, startWebConversions, type WebConversionRun } from './web-profiles.ts';
+import {
+  BROWSER_PROFILE_ID,
+  hasWebRecipe,
+  planWebProfiles,
+  startWebConversions,
+  type WebConversionRun,
+} from './web-profiles.ts';
+import { releaseStaging } from './release-staging.ts';
 import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
@@ -543,8 +551,14 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       videoRun.catch(() => undefined);
     };
     // The originals' bundles, which a profile delivering the originals takes as they are, are made as the files are
-    // read.
-    const groups = planBundles(prepared.manifest.profiles[0]!.assets.filter(ownBlob).flatMap((a) => a.blob ?? []));
+    // read. Where no profile delivers every original as it is, only the bundles before the first file a recipe takes
+    // are made: the others would be blobs no release names.
+    const originals = prepared.manifest.profiles[0]!.assets.filter(ownBlob);
+    const originalBlobs = originals.map((asset) => asset.blob!);
+    const groups =
+      rights.originalDownload || conversions === undefined
+        ? planBundles(originalBlobs)
+        : planBundlesBeforeReplaced(originalBlobs, (index) => hasWebRecipe(originals[index]!.sourcePath));
     const stored = await storeAndConvert(runner, job, {
       ...(crc32s === undefined ? {} : { crc32s }),
       report: uploaded,
@@ -556,6 +570,8 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       onVideosStored,
     });
     storing = false;
+    // Every file is a blob now: the staged copies go, and the draft reads its files from the blobs from here on.
+    await releaseStaging(runner, job, { generation: uploaded.generation, files: uploaded.files });
     const web = await conversions?.finish();
     // Each profile bundles the files it delivers, converted or not; a bundle two profiles share is stored once.
     const bundlesOf = async (plans: readonly ProfilePlan[], onBundle: (total: number) => Promise<void>) => {

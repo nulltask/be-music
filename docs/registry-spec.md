@@ -752,7 +752,8 @@ So the v0 Registry works as follows:
 - Spread the small R2 calls over relays (`BlobRelayObject`, `src/storage/relay.ts`). A call to a Durable Object is an invocation with six connections of its own, so a job hands batches to `RELAY_INSTANCES` relays: a relay copies up to `RELAY_BATCH_ITEMS` staged uploads into blobs and returns their bytes, stores as many conversions, or tells the sizes of `RELAY_BATCH_KEYS` stored objects. A file over `RELAY_FILE_MAX_BYTES`, a bundle and a ZIP stay with the job. Without the binding the job makes every call itself.
 - Publishing checks that every blob of the release is stored, through the relays or with `R2_CONCURRENCY` requests at once. The publication a preparation makes itself (§3.1) skips the check: that job stored the blobs a moment before.
 - The video conversion is looked at after one second and then at growing pauses up to five (`videoPollDelayMs`), so a short video is not waited for longer than it takes.
-- Read each uploaded file once in the preparation. It stores the file as a blob and converts it from the bytes it read, without asking first whether the blob exists. It reads the small originals in the order of their bundles and stores each bundle of originals once its last file arrives, so a profile delivering the originals takes those bundles as they are. A profile with converted images bundles other files, and its bundles leave the originals' ones unused. Other small files and the results stay in memory for the bundles (`BUNDLE_CACHE_BYTES`), so the bundles read only what did not fit. The videos are stored first and convert while the other files are stored and converted.
+- Read each uploaded file once in the preparation. It stores the file as a blob and converts it from the bytes it read, without asking first whether the blob exists. It reads the small originals in the order of their bundles and stores each bundle of originals once its last file arrives, so a profile delivering the originals takes those bundles as they are. Where no profile delivers every original as it is (derivatives without `originalDownload`), a profile of converted files groups its files differently from the first file a recipe takes (WAV, FLAC or BMP, by extension) on, so only the bundles of originals that close before that file are made: the others would be blobs no release names. Other small files and the results stay in memory for the bundles (`BUNDLE_CACHE_BYTES`), so the bundles read only what did not fit. The videos are stored first and convert while the other files are stored and converted.
+- Once every file is stored as a blob, the preparation lets go of the staged copies: each upload session of the inventory becomes one of the blob of its SHA-256 (`source = 'blob'`, as a claimed file, §5.1) and its staged object is deleted. The scan and a later preparation of the draft read the files from the blobs. The sessions change before the objects are deleted, so a run that stops in between leaves staged copies nothing reads, which go with the draft's other staging (§9.3).
 - The preparation computes each original's CRC-32 as it stores the file, so the originals' ZIP reads each file twice, for its SHA-256 and to store it, instead of three times. Each of those reads keeps the next small files in flight (`R2_CONCURRENCY`) rather than reading one file after another.
 - A preparation runs as one Worker invocation, a Workflow step, and a BMS of a thousand files makes several thousand R2, D1 and converter calls. The Worker raises its subrequest limit (`limits.subrequests`), since the default stopped such a preparation midway.
 - Measured on 2026-12-10 in Miniflare with 20 ms added to every R2 call:
@@ -1142,18 +1143,18 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 
 ### 9.3 Initial limits (product proposals, not Cloudflare limits)
 
-| Item                | Initial value                                       |
-| ------------------- | --------------------------------------------------- |
-| Compressed upload   | 512 MiB per distribution                            |
-| Total extracted     | 2 GiB per distribution                              |
-| Files               | 10,000 per distribution                             |
-| Single file         | 512 MiB                                             |
-| Charts              | 200 per distribution                                |
-| Compression ratio   | 200×, together with a cap on the total extracted    |
-| Concurrent prepares | 1 per publisher; global value set by operations     |
-| Unfinished uploads  | Aborted after 24 hours                              |
-| Unpublished staging | 7 days after the last action (excluding processing) |
-| Manifest            | 8 MiB                                               |
+| Item                | Initial value                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Compressed upload   | 512 MiB per distribution                                                                                                             |
+| Total extracted     | 2 GiB per distribution                                                                                                               |
+| Files               | 10,000 per distribution                                                                                                              |
+| Single file         | 512 MiB                                                                                                                              |
+| Charts              | 200 per distribution                                                                                                                 |
+| Compression ratio   | 200×, together with a cap on the total extracted                                                                                     |
+| Concurrent prepares | 1 per publisher; global value set by operations                                                                                      |
+| Unfinished uploads  | Aborted after 24 hours                                                                                                               |
+| Unpublished staging | 7 days after the last action (excluding processing); the uploaded files leave staging once a preparation stored them as blobs (§5.4) |
+| Manifest            | 8 MiB                                                                                                                                |
 
 Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
 
