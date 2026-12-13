@@ -1067,4 +1067,34 @@ describe('managing a draft from its page', () => {
       'The registration was deleted.',
     );
   });
+
+  test('archive a registration from the list, offer to undo it, and restore it from the archive', async () => {
+    const id = await draftThroughPage('page-ivy', 'Typo');
+    const read = async (path: string) => (await registry.request(path, { as: 'page-ivy' })).text();
+    const row = `data-row-link href="/drafts/${id}"`;
+    expect(await read('/registrations')).toContain(`action="/drafts/${id}/archive"`);
+    expect((await post(`/drafts/${id}/archive`, 'page-hal', {})).status).toBe(404);
+
+    const archived = await post(`/drafts/${id}/archive`, 'page-ivy', {});
+    expect(archived.status).toBe(303);
+    expect(archived.headers.get('location')).toBe(`/registrations?archived=${id}`);
+    const list = await read(`/registrations?archived=${id}`);
+    expect(list).not.toContain(row);
+    expect(list).toContain(`action="/drafts/${id}/restore"`);
+    expect(await read('/registrations?archived=%22%3E')).not.toContain('data-archived-notice');
+    expect(await read('/registrations/archived')).toContain(row);
+    expect(await read(`/drafts/${id}`)).toContain('data-archived');
+
+    for (const [from, location] of [
+      ['archived', '/registrations/archived?notice=restored'],
+      ['list', '/registrations?notice=restored'],
+      ['draft', `/drafts/${id}?notice=restored`],
+    ] as const) {
+      const restored = await post(`/drafts/${id}/restore`, 'page-ivy', { from });
+      expect(restored.headers.get('location')).toBe(location);
+      expect(await read(location)).toContain('The registration was restored.');
+    }
+    expect(await read('/registrations')).toContain(row);
+    expect(await read('/registrations/archived')).not.toContain(row);
+  });
 });

@@ -84,6 +84,8 @@ export interface DraftView {
   config: DraftConfig;
   createdAt: string;
   updatedAt: string;
+  /** When the registration was archived; null while the author's list shows it. */
+  archivedAt: string | null;
   latestJob: { id: string; kind: string; state: string; generation: number } | null;
   /** The latest rights declaration, the terms version a new one is made under, and the uses still undeclared. */
   rights: {
@@ -183,6 +185,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
     config,
     createdAt: new Date(draft.createdAt).toISOString(),
     updatedAt: new Date(draft.updatedAt).toISOString(),
+    archivedAt: draft.archivedAt === null ? null : new Date(draft.archivedAt).toISOString(),
     latestJob: job ?? null,
     rights: {
       declaration,
@@ -260,6 +263,7 @@ export async function createDraft(
     configJSON: JSON.stringify(input.config ?? {}),
     createdAt: now,
     updatedAt: now,
+    archivedAt: null,
   };
   await db.batch([
     db.insert(drafts).values(row),

@@ -145,6 +145,7 @@ flowchart LR
 - 解析が成功し、権利がブラウザでのプレイを許可していれば、Registry が配信準備を進める。受付停止中や同じ公開元の別の準備が実行中なら待機し、処理枠が空いた後の定期実行で開始する。準備済みの下書きで曲の情報か権利を変えて保存すると、もう一度準備する。公開範囲や Package への収録許可だけの変更では準備をやり直さない。
 - Artist 本人かチームのオーナー・管理者がフォームを送信すると、配信準備が終わり次第、選んだ公開範囲が適用される。Registry はリリースの作成時にも送信者の公開権限を確かめる。チームの編集者が送信した場合は配信準備まで進み、オーナーか管理者が登録内容を送信し直すと公開範囲が適用される。準備をやり直さなくてよい下書きは、その場で公開する。下書きのページに別の公開ボタンはない。
 - 下書きのページは各工程とジョブの進捗を表示する。譜面一覧にはタイトル、キー数、BPM、ノート数、長さ、MD5、Scoreboard の譜面ページへのリンクを表示する。
+- 登録は、状態によらずアーカイブできる。「自分の登録」の一覧の行か、登録のページから操作する。アーカイブした登録は、この一覧、Package の編集画面にある進行中の下書き、Dashboard の集計に表示しない。状態・ファイル・ジョブ・リリースは変わらず、ファイルの保持期間（§9.3）もそのまま進み、公開中のリリースの配信も続く。アーカイブの直後は一覧から取り消せる。あとからでも「アーカイブした登録」（`/registrations/archived`）で元に戻せる。チームの登録のアーカイブはメンバー全員に共通で、下書きを編集できる人がアーカイブと復元を行える。元に戻せない「取り下げ」と、未公開の下書きの「削除」とは別の操作とする。
 
 ### 3.2 入力方法と再開
 
@@ -885,8 +886,10 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v0/charts/resolve?sha256=...`                                                                       | 譜面原本ハッシュから配信候補を検索                                                                                                                                       |
 | GET            | `/v0/charts/resolve?md5=...`                                                                          | LR2等との互換検索                                                                                                                                                        |
 | POST           | `/v0/drafts`                                                                                          | 新規登録・既存distributionの更新下書き（publisherId必須、更新時は所有主体一致）。同じPublisherのpackageIdを任意で指定すると、公開時にReleaseをそのPackageのdraftに加える |
+| GET            | `/v0/drafts`                                                                                          | 自分の下書きの一覧（新しい順）。`?archived=true` はアーカイブしたものだけを返す                                                                                          |
 | GET            | `/v0/drafts/:id`                                                                                      | 下書きと状態・最新ジョブ                                                                                                                                                 |
 | PATCH          | `/v0/drafts/:id`                                                                                      | メタデータ・許諾・対象譜面・変換設定                                                                                                                                     |
+| PUT/DELETE     | `/v0/drafts/:id/archive`                                                                              | アーカイブ・元に戻す（冪等、204）                                                                                                                                        |
 | POST           | `/v0/drafts/:id/uploads`                                                                              | multipartセッション作成                                                                                                                                                  |
 | GET            | `/v0/uploads/:id`                                                                                     | 有効期限、アップロード済みパート                                                                                                                                         |
 | PUT            | `/v0/uploads/:id/parts/:number`                                                                       | パート送信、ETag応答                                                                                                                                                     |
@@ -1030,7 +1033,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 | charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                    |
 | chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                       |
 | chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                        |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at                                    |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                       |
 | releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)       |
 | release_charts                 | release_id, chart_revision_id; composite PK                                                                                                        |
 | blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                |

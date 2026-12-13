@@ -324,6 +324,10 @@ describe('Package pages', () => {
     const editPage = await (await registry.request(edit, { as: 'cpage-reg' })).text();
     expect(editPage).toContain(`href="${draftURL}"`);
     expect(editPage).toContain('data-package-uploads');
+    // An archived draft leaves the Package's list too.
+    const archive = `/v0${draftURL}/archive`;
+    expect((await registry.request(archive, { method: 'PUT', as: 'cpage-reg' })).status).toBe(204);
+    expect(await (await registry.request(edit, { as: 'cpage-reg' })).text()).not.toContain(`href="${draftURL}"`);
 
     // Someone who cannot author the owner's drafts cannot start one.
     const refused = await registry.request('/v0/registrations', {
