@@ -41,7 +41,7 @@ Sources: for Be-Music, the implementation in `packages/app-scoreboard`, `package
 - **Scores from elsewhere.** Only the web player submits. The terminal player does not, and nothing imports scores from other players. Score trackers accept scores from several players and from score files.
 - **Progress by difficulty table.** A player's page links to their lamps per level of a table, under the three rulesets side by side. It covers only a fixed list of tables and only the charts someone has submitted a play of; lamp viewers and score trackers read a player's whole local score database.
 - **Analysis.** There is no skill rating, goal, session or folder view. Score trackers are built around these.
-- **Community features.** There are no user-run contests, no chart level voting, and no shared collections that appear in music select. Some rankings for desktop players have them.
+- **Community features.** A player can run an event: a ranking over a few charts and a period that others join through a link. There is no chart level voting and no shared collection that appears in music select; some rankings for desktop players have them.
 - **Multiplayer and social.** There is no online versus play, chat, title or achievement. Some players with their own ranking have them.
 - **Ecosystem.** Difficulty table sites and lamp viewers read the established rankings' accounts and data. None reads the Scoreboard.
 

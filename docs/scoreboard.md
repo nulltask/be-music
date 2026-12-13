@@ -258,7 +258,7 @@ flowchart TD
 
 ## 7. Data model (D1)
 
-The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; events, their charts and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
 
 - Ranking queries use an index on `best_scores (chart_fp, ruleset, assisted, best_ex DESC)`.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
@@ -297,6 +297,10 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
 | `GET`            | `/me/blocks`                                 |
 | `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
+| `GET`            | `/me/events`                                 |
+| `POST`           | `/events`                                    |
+| `GET` / `DELETE` | `/events/{id}`                               |
+| `PUT` / `DELETE` | `/events/{id}/entry`                         |
 | `POST`           | `/scores`                                    |
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
@@ -328,6 +332,15 @@ A player follows other players as **rivals** and plays against their bests: the 
 
 A skin's rival slots are not filled yet: the rivals reach a play as a target and a ghost only.
 
+### 9.1 Events
+
+An **event** is a ranking over a few charts and a period, joined through its link (`event`, `event_chart`, `event_entry`, `src/events.ts`). It needs nothing from the player's client: the ranking is computed from the plays the Scoreboard already stores.
+
+- **Creating**: `POST /events` takes a title, a description, one ruleset the Scoreboard ranks, a period (the end after the start and in the future, 92 days at most) and one to ten charts, as fingerprints or links to chart pages. Each chart needs at least one submitted play. A guest account cannot own an event, and a player owns at most 20. The owner is entered.
+- **Joining**: an event is listed nowhere, and its id (a UUID) is the secret part of its link. Whoever has the link reads the event and, signed in with any account, a guest one included, joins with `PUT /events/{id}/entry` until it ends (up to 500 players). `DELETE` leaves. `GET /me/events` lists the events a player owns or joined.
+- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
+- **Deleting**: only the owner can (`DELETE /events/{id}`). The plays stay.
+
 ## 10. Pages (`scoreboard.be-music.app`)
 
 The Scoreboard Worker's Hono routes read D1 directly and render Lit templates through `@be-music/service-web-theme/server`. Tailwind CSS v4 and Basecoat style the pages, following the system colour scheme. Shared service views use the same presentation models on the server and client; browser components import `@be-music/service-web-theme/client`, while htmx handles asynchronous requests and partial navigation.
@@ -343,6 +356,7 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/players/:handle/tables/:tableId` — the player's progress through one difficulty table: per level, a bar of the
   clear lamps of their unassisted bests under each of the three rulesets side by side, whatever the display ruleset.
   `?level=` lists that level's charts with the three lamps. The profile links to every table that has been read.
+- `/events` — the signed-in player's events (owned or joined) and the form that creates one; `/events/:id` — an event's period, ruleset and charts, the button that joins or leaves, and its ranking with each player's total and per-chart EX scores linked to the plays. Both stay out of search engines.
 - `/rivals` — the signed-in player's rivals, the switch that lets others add them, and the players they block. It is
   on the Scoreboard because Accounts owns `/settings` in OIDC deployments.
 - `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs,

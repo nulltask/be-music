@@ -25,6 +25,24 @@ export function describeAccountError(
       return m.signInRequired;
     case 'not-your-score':
       return m.notYourScore;
+    case 'invalid-event-title':
+      return m.eventTitle;
+    case 'invalid-event-description':
+      return m.eventDescription;
+    case 'invalid-event-ruleset':
+      return m.eventRuleset;
+    case 'invalid-event-period':
+      return m.eventPeriod;
+    case 'invalid-event-charts':
+      return detail !== undefined ? m.eventChartUnknown(detail) : m.eventCharts;
+    case 'account-required':
+      return m.accountRequired;
+    case 'event-limit':
+      return m.eventLimit;
+    case 'event-closed':
+      return m.eventClosed;
+    case 'event-full':
+      return m.eventFull;
     case 'rivals-not-allowed':
       return m.rivalsNotAllowed;
     case 'rival-limit':
