@@ -576,6 +576,22 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveCabinetLayout(cabinetLayout);
     },
   });
+  const cabinet = skinSdkAPI.resolveCabinetLayout(cabinetLayout);
+  define('player-skin-sdk.namesPlayersOnScore', {
+    run: () => {
+      skinSdkAPI.namesPlayersOnScore(cabinet);
+    },
+  });
+  define('player-skin-sdk.firstScoreCaption', {
+    run: () => {
+      skinSdkAPI.firstScoreCaption(cabinet, { playerName: 'Player One' });
+    },
+  });
+  define('player-skin-sdk.secondScoreCaption', {
+    run: () => {
+      skinSdkAPI.secondScoreCaption(cabinet, {});
+    },
+  });
   define('player-skin-sdk.formatPacemakerLabel', {
     run: () => {
       skinSdkAPI.formatPacemakerLabel('SCORE RATE 90%');
