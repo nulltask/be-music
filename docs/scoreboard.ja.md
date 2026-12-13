@@ -24,7 +24,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   共有します。
 - **パッケージ**: `packages/app-scoreboard`（private）。プレイの再計算と fingerprint の検証のために
   `@be-music/player-engine/replay` と `@be-music/chart-model` を import します。
-- **型付きクライアント**: Hono RPC（`hc<AppType>`）で、`player-browser` と `player-terminal` に API の型をそのまま渡します。
+- **クライアント**: Web プレイヤー（`packages/app-play/src/scoreboard.ts`）が `fetch` で API を呼びます。パッケージは Hono RPC（`hc<AppType>`）用に `AppType` を公開していますが、これを使うクライアントはまだありません。`player-terminal` は Scoreboard を呼びません。
 - **入力検証**: Valibot と `@hono/standard-validator`。
 - **ORM**: Drizzle。drizzle-kit で SQL のマイグレーションをパッケージ内に生成し、Better Auth のテーブルも同じ
   マイグレーションで管理します。
@@ -267,7 +267,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
   - 初めて見た譜面は、送信の直後に問い合わせます（`waitUntil`）。
   - 1 時間ごとの Cron Trigger で、最大 20 譜面を問い合わせます。未確認の譜面を先に、次に紐付けのない譜面を前回から 1 週間後、紐付け済みの譜面を 1 か月後に確認し直します。紐付けは後から追加・変更されることがあるためです。
   - BMS Search が知らない譜面や、まだ紐付けのない譜面は単独のままです。問い合わせの `User-Agent` で Scoreboard からのアクセスだと分かるようにしています。
-- R2 は単曲・コースのリプレイと正規化した譜面ドキュメントを gzip した JSON（`Content-Encoding: gzip`）で保存します。スコア共有画像は圧縮しません。リプレイのダウンロード時はルートで権限を確認します。ゴーストの保存と API は未実装です。
+- R2 は単曲・コースのリプレイと正規化した譜面ドキュメントを gzip した JSON（`Content-Encoding: gzip`）で保存します。スコア共有画像は圧縮しません。リプレイのダウンロード時はルートで権限を確認します。ゴースト専用の保存先はなく、ゴーストは保存済みのリプレイを再生します（9 章）。
 
 ## 8. API（`/api/v0`）
 
@@ -296,7 +296,11 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 ## 9. ライバル、ターゲット、ゴースト
 
-Scoreboard のライバル、ターゲット、ゴースト API は未実装です。スキンに表示枠があっても、サーバーの対応を意味しません。
+Scoreboard には、ライバル、ターゲット、ゴースト専用の API がありません。Web プレイヤーは、ランキングとリプレイの API（8 章）からターゲットとゴーストを作ります。
+
+- **ライバル**は未実装です。テーブルもルートもなく、プレイヤーは beatoraja の `RIVAL_*` スコアターゲットを出しません。スキンにライバルの表示枠があっても、サーバーの対応を意味しません。
+- **ターゲット**: ランキングのスコアターゲット（`IR_NEXT_*`、`IR_RANK_*`、`IR_RANKRATE_*`）は、譜面のランキングの指定した順位の EX スコアを使います。プレイヤーは `GET /charts/{chartFingerprint}/scoreboard` を 1 ページずつ読みます（`packages/app-play/src/services/ranking-target.ts`）。
+- **ゴースト**: ゴーストの `SCOREBOARD TOP` は、プレイするルールセットで、アシストなしの 1 位のリプレイを再生します。プレイヤーはランキングの先頭を読み、続けて `GET /scores/{id}/replay` を読みます（`fetchScoreboardTopReplay`）。順位の付いたプレイがない譜面や、リプレイを読めない場合は、ゴーストなしでプレイします。
 
 ## 10. ページ（`scoreboard.be-music.app`）
 
@@ -314,8 +318,8 @@ Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/servi
 プレイ自体のルールセットは「played with」として併記します。切り替えは専用の URL（`/ruleset/:id?next=…`。
 戻り先は Scoreboard のページに限る）で行うので、ページの URL を共有しても、開いた人の設定は変わりません。ページが
 Cookie に依存するので、`Cache-Control: private, max-age=0` を返します。譜面のページには、既知のファイルごとに、BMS Search 自身が使う形式で他のサイトへのリンクを置きます。ファイルの
-SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を、MD5 を記録するようになれば LR2IR を
-引きます。ハッシュが 1 つも分からない譜面には、BMS Search での曲名検索を置きます。
+SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を、プレイが MD5 を報告していれば MD5 で LR2IR Archive（`lr2ir.com`）を
+引きます。LR2IR の本家は閉鎖したので、リンク先はアーカイブだけです。ハッシュが 1 つも分からない譜面には、BMS Search での曲名検索を置きます。
 
 ブラウザー側の動作は、htmx 4 を同梱した 1 つのクライアントスクリプト（`client/main.ts`）が担います。フィルターのスイッチ、譜面のページのファイル選択、ルールセットのメニューは通常のリンクのままで、htmx が同じページを取得し、`<main>` とヘッダーだけを表示中のページへモーフィングで差し替えます（`src/pages/partial-swap.ts`）。スクロール位置、フォーカス、開いているポップオーバーは保たれ、フィルターの URL は履歴に積みます（ルールセットの切り替えは積みません）。サインアウト、プレイの非表示、プロフィールの保存も、再読み込みせずに同じ方法でページを更新します。スクリプトがなければ、リンクは従来どおりページを移動します。
 

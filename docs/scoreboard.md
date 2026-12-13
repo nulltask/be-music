@@ -23,7 +23,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 - **Framework**: Hono. The API and the server-rendered pages live in one Worker and share the data-access functions.
 - **Package**: `packages/app-scoreboard` (private). It imports `@be-music/player-engine/replay` and `@be-music/chart-model` to
   re-simulate plays and verify fingerprints.
-- **Typed client**: Hono RPC (`hc<AppType>`) gives `player-browser` and `player-terminal` the API types directly.
+- **Clients**: the web player (`packages/app-play/src/scoreboard.ts`) calls the API with `fetch`. The package exports `AppType` for Hono RPC (`hc<AppType>`), which no client uses yet. `player-terminal` does not call the Scoreboard.
 - **Validation**: Valibot through `@hono/standard-validator`.
 - **ORM**: Drizzle. drizzle-kit generates SQL migrations into the package; Better Auth's tables use the same
   migrations.
@@ -272,7 +272,7 @@ The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db
     after their last check and linked charts a month after theirs, since a link may be added or changed.
   - A chart BMS Search does not know, or has not linked, stays on its own. Calls identify the Scoreboard in their
     `User-Agent`.
-- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes; ghost storage and APIs are not implemented.
+- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).
 
 ## 8. API (`/api/v0`)
 
@@ -301,7 +301,11 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 
 ## 9. Rivals, targets and ghosts
 
-Scoreboard rival, target and ghost APIs are not implemented. Skin presentation slots do not imply server support.
+The Scoreboard has no dedicated rival, target or ghost API. The web player builds targets and ghosts from the ranking and replay APIs (section 8).
+
+- **Rivals** are not implemented: there is no table or route for them, and the player does not offer beatoraja's `RIVAL_*` score targets. A skin's rival slots do not imply server support.
+- **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`).
+- **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
 
 ## 10. Pages (`scoreboard.be-music.app`)
 
@@ -326,8 +330,8 @@ cookie; a play's own ruleset is shown alongside as "played with". The switch is 
 (`/ruleset/:id?next=…`, which only returns to Scoreboard pages), so page URLs stay shareable without
 changing the setting of whoever opens them. Since a page depends on that cookie, pages are `Cache-Control: private,
 max-age=0`. The chart page links to the chart elsewhere, once per file it is known by, in the formats BMS Search itself
-uses: Mocha-Repository, MinIR and BMS Search (`/patterns/{sha256}`) by the file SHA-256, and LR2IR by the MD5 once it
-is recorded. A chart with no known hash gets a title search on BMS Search.
+uses: Mocha-Repository, MinIR and BMS Search (`/patterns/{sha256}`) by the file SHA-256, and LR2IR Archive
+(`lr2ir.com`) by the MD5 when a play has reported it. The original LR2IR has closed, so the archive is the only link. A chart with no known hash gets a title search on BMS Search.
 
 Browser-side behaviour is one plain client script (`client/main.ts`) bundled with htmx 4. The filter switches, the chart
 page's file choice and the ruleset menu keep their plain links, and htmx fetches the same page and morphs only `<main>`
