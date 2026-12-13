@@ -338,7 +338,7 @@ An **event** is a ranking over a few charts and a period, joined through its lin
 
 - **Creating**: `POST /events` takes a title, a description, one ruleset the Scoreboard ranks, a period (the end after the start and in the future, 92 days at most) and one to ten charts, as fingerprints or links to chart pages. Each chart needs at least one submitted play. A guest account cannot own an event, and a player owns at most 20. The owner is entered.
 - **Joining**: an event is listed nowhere, and its id (a UUID) is the secret part of its link. Whoever has the link reads the event and, signed in with any account, a guest one included, joins with `PUT /events/{id}/entry` until it ends (up to 500 players). `DELETE` leaves. `GET /me/events` lists the events a player owns or joined.
-- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
+- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results truncated under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
 - **Deleting**: only the owner can (`DELETE /events/{id}`). The plays stay.
 
 ## 10. Pages (`scoreboard.be-music.app`)

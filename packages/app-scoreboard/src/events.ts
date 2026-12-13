@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import { chart, event, eventChart, eventEntry, profile, user } from './db/schema.ts';
@@ -123,6 +123,7 @@ export function normalizeEventInput(
     !Number.isSafeInteger(startsAt) ||
     !Number.isSafeInteger(endsAt) ||
     startsAt < 0 ||
+    !Number.isFinite(new Date(endsAt).getTime()) ||
     endsAt <= startsAt ||
     endsAt <= now ||
     endsAt - startsAt > EVENT_LIMITS.durationMs
@@ -154,37 +155,50 @@ export async function createEvent(
 ): Promise<EventCreation> {
   const normalized = normalizeEventInput(input, options.now);
   if (!normalized.ok) return { ok: false, status: 400, error: normalized.error };
-  const [[owner], [owned]] = await Promise.all([
-    db.select({ anonymous: user.isAnonymous }).from(user).where(eq(user.id, ownerUserId)),
-    db.select({ events: count() }).from(event).where(eq(event.ownerUserId, ownerUserId)),
-  ]);
+  const [owner] = await db.select({ anonymous: user.isAnonymous }).from(user).where(eq(user.id, ownerUserId));
   if (owner === undefined || owner.anonymous === true) return { ok: false, status: 403, error: 'account-required' };
-  if ((owned?.events ?? 0) >= EVENT_LIMITS.owned) return { ok: false, status: 409, error: 'event-limit' };
   const { chartFingerprints, ...fields } = normalized.event;
   const known = await db
     .select({ chartFingerprint: chart.chartFingerprint })
     .from(chart)
-    .where(inArray(chart.chartFingerprint, chartFingerprints));
+    .where(
+      and(
+        inArray(chart.chartFingerprint, chartFingerprints),
+        sql`exists (select 1 from score s where s.chart_fingerprint = ${chart.chartFingerprint})`,
+      ),
+    );
   const knownSet = new Set(known.map((row) => row.chartFingerprint));
   const unknown = chartFingerprints.find((fp) => !knownSet.has(fp));
   if (unknown !== undefined) return { ok: false, status: 400, error: 'invalid-event-charts', detail: unknown };
   const id = options.newId();
-  await db.batch([
-    db.insert(event).values({
-      id,
-      ownerUserId,
-      title: fields.title,
-      description: fields.description,
-      ruleset: fields.ruleset,
-      startsAt: new Date(fields.startsAt),
-      endsAt: new Date(fields.endsAt),
-      createdAt: new Date(options.now),
-    }),
-    db
-      .insert(eventChart)
-      .values(chartFingerprints.map((chartFingerprint, position) => ({ eventId: id, position, chartFingerprint }))),
-    db.insert(eventEntry).values({ eventId: id, userId: ownerUserId, createdAt: new Date(options.now) }),
+  // The batch serializes competing creations. When the owner has no room, the child inserts also select no rows.
+  const d1 = db.$client;
+  const [created] = await d1.batch([
+    d1
+      .prepare(`insert into event (id, owner_user_id, title, description, ruleset, starts_at, ends_at, created_at)
+      select ?, ?, ?, ?, ?, ?, ?, ? where (select count(*) from event where owner_user_id = ?) < ?`)
+      .bind(
+        id,
+        ownerUserId,
+        fields.title,
+        fields.description,
+        fields.ruleset,
+        fields.startsAt,
+        fields.endsAt,
+        options.now,
+        ownerUserId,
+        EVENT_LIMITS.owned,
+      ),
+    d1
+      .prepare(`insert into event_chart (event_id, position, chart_fingerprint)
+      select e.id, j.key, j.value from event e, json_each(?) j where e.id = ?`)
+      .bind(JSON.stringify(chartFingerprints), id),
+    d1
+      .prepare(`insert into event_entry (event_id, user_id, created_at)
+      select id, owner_user_id, created_at from event where id = ?`)
+      .bind(id),
   ]);
+  if (created!.meta.changes === 0) return { ok: false, status: 409, error: 'event-limit' };
   return { ok: true, id };
 }
 
@@ -204,23 +218,20 @@ export type EventEntryChange =
 
 /** Enters a player in an event that has not ended. Plays made in the period before joining count too. */
 export async function joinEvent(db: Database, eventId: string, userId: string, now: number): Promise<EventEntryChange> {
-  const [found] = await db.select({ endsAt: event.endsAt }).from(event).where(eq(event.id, eventId));
-  if (found === undefined) return { ok: false, status: 404, error: 'not-found' };
-  const [[existing], [entries]] = await Promise.all([
-    db
-      .select({ userId: eventEntry.userId })
-      .from(eventEntry)
-      .where(and(eq(eventEntry.eventId, eventId), eq(eventEntry.userId, userId))),
-    db.select({ entries: count() }).from(eventEntry).where(eq(eventEntry.eventId, eventId)),
-  ]);
-  if (existing !== undefined) return { ok: true, created: false };
-  if (now >= found.endsAt.getTime()) return { ok: false, status: 409, error: 'event-closed' };
-  if ((entries?.entries ?? 0) >= EVENT_LIMITS.entries) return { ok: false, status: 409, error: 'event-full' };
-  await db
-    .insert(eventEntry)
-    .values({ eventId, userId, createdAt: new Date(now) })
-    .onConflictDoNothing();
-  return { ok: true, created: true };
+  const added = await db.all(sql`
+    insert into event_entry (event_id, user_id, created_at)
+    select id, ${userId}, ${now} from event
+    where id = ${eventId} and ends_at > ${now}
+      and (select count(*) from event_entry where event_id = ${eventId}) < ${EVENT_LIMITS.entries}
+    on conflict do nothing returning event_id`);
+  if (added.length > 0) return { ok: true, created: true };
+  const [found] = await db.all<{ ends_at: number; joined: number }>(sql`
+    select ends_at, exists (select 1 from event_entry where event_id = ${eventId} and user_id = ${userId}) as joined
+    from event where id = ${eventId}`);
+  if (!found) return { ok: false, status: 404, error: 'not-found' };
+  if (found.joined) return { ok: true, created: false };
+  if (now >= found.ends_at) return { ok: false, status: 409, error: 'event-closed' };
+  return { ok: false, status: 409, error: 'event-full' };
 }
 
 /** Takes a player out of an event. Their plays stay; only the event stops ranking them. */
@@ -344,7 +355,7 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
       join score s on s.user_id = en.user_id and s.chart_fingerprint = ec.chart_fingerprint
         and s.hidden = 0 and s.unranked is null and s.assisted = 0
         and s.created_at >= ${summary.startsAt} and s.created_at < ${summary.endsAt}
-      join score_result r on r.score_id = s.id and r.ruleset = ${summary.ruleset}
+      join score_result r on r.score_id = s.id and r.ruleset = ${summary.ruleset} and r.outcome is null
       where en.event_id = ${eventId}
       group by en.user_id, ec.position`),
   ]);
