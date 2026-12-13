@@ -26,6 +26,7 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
+import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
 import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
@@ -39,6 +40,7 @@ import { decideReport, decisionSchema, isModerator, listReports, requireModerato
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
 import { browseTracks, embedReleaseURL, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
+import { ARCHIVED_REGISTRATIONS_PATH, restoredPath } from './archive-controls.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
@@ -49,6 +51,7 @@ import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
 import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_ZIP_JS } from './client.generated.ts';
 import {
+  archivedDraftsBody,
   draftBody,
   draftFormError,
   draftPageRefreshes,
@@ -127,6 +130,24 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     confirmTakeDown(await c.req.formData());
     await deleteDraft(c, author.actor, idParam(c));
     return seeOther(c, `${REGISTRATIONS_PATH}?notice=deleted`);
+  });
+
+  // Archiving leaves for the list, whose notice offers to undo it; restoring returns to the page it was done on.
+  pages.post('/drafts/:id/archive', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    await setDraftArchived(c, author.actor, draftId, true);
+    return seeOther(c, `${REGISTRATIONS_PATH}?archived=${draftId}`);
+  });
+
+  pages.post('/drafts/:id/restore', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const from = text(await c.req.formData(), 'from');
+    await setDraftArchived(c, author.actor, draftId, false);
+    return seeOther(c, restoredPath(from, draftId));
   });
 
   pages.post('/drafts/:id/update', async (c) => {
@@ -242,7 +263,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
       ? { embedURL: embedReleaseURL(c, release.manifestURL) }
       : {}),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
-    ...(notice === 'saved' || notice === 'stale' ? { notice } : {}),
+    ...(notice === 'saved' || notice === 'stale' || notice === 'restored' ? { notice } : {}),
     scoreboardOrigin: serviceOrigins(new URL(c.req.url).hostname).scoreboard,
   };
 }
@@ -511,10 +532,31 @@ export function createPages() {
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    const drafts = await listMyDrafts(c, author.actor, context?.current.id);
-    const notice = c.req.query('notice') === 'deleted' ? ({ notice: 'deleted' } as const) : {};
-    const input = { issuer: c.env.AUTH_ISSUER, context, drafts, termsVersion: termsVersionOf(c), ...notice };
+    const drafts = await listMyDrafts(c, author.actor, { publisherId: context?.current.id });
+    const notice = c.req.query('notice');
+    const archivedId = c.req.query('archived');
+    const input = {
+      issuer: c.env.AUTH_ISSUER,
+      context,
+      drafts,
+      termsVersion: termsVersionOf(c),
+      ...(notice === 'deleted' || notice === 'restored' ? { notice } : {}),
+      ...(archivedId !== undefined && UUID.test(archivedId) ? { archivedId } : {}),
+    } as const;
     return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, input));
+  });
+
+  pages.get(ARCHIVED_REGISTRATIONS_PATH, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
+    const drafts = await listMyDrafts(c, author.actor, { publisherId: frame.context?.current.id, archived: true });
+    const body = archivedDraftsBody(frame.locale, {
+      issuer: c.env.AUTH_ISSUER,
+      drafts,
+      ...(c.req.query('notice') === 'restored' ? { notice: 'restored' } : {}),
+    });
+    return page(c, frame, pageText(frame.locale).archive.list, body);
   });
 
   // What an upload agrees to; public, so it can be read before signing in.

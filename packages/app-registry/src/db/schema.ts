@@ -170,6 +170,8 @@ export const drafts = sqliteTable(
     configJSON: text('config_json').notNull().default('{}'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    /** Set while the registration is archived: the author's lists leave it out, and nothing else changes. */
+    archivedAt: integer('archived_at'),
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),

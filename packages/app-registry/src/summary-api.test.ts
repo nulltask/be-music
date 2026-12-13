@@ -57,6 +57,13 @@ describe('GET /v0/me/summary', () => {
       subscriptions: { total: 1, updated: 1 },
     });
 
+    // An archived registration counts as neither in progress nor needing attention; its Release still does.
+    await env.DB.prepare('update drafts set archived_at = 1 where publisher_id = ?').bind(artist).run();
+    expect(await (await summaryOf('sam')).json()).toMatchObject({
+      drafts: { inProgress: 0, needsAttention: 0 },
+      published: { releases: 1 },
+    });
+
     const elsewhere = await summaryOf('sam', 'https://evil.example');
     expect(elsewhere.headers.get('access-control-allow-origin')).toBeNull();
     expect(elsewhere.headers.get('vary')).toContain('origin');
