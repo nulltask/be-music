@@ -100,9 +100,10 @@ d=$(mktemp -d) && mkfifo -m 600 "$d/secrets" && (op inject -i secrets/preview.en
 
 Later deploys keep the secrets already set.
 
-| Secret           | Purpose                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `SESSION_SECRET` | A separate random secret of at least 32 characters per app/environment; encrypts the OIDC app cookie |
+| Secret           | Purpose                                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET` | A separate random secret of at least 32 characters per app/environment; encrypts the OIDC app cookie                                                                  |
+| `MODERATOR_SUBS` | Optional Worker secret. Set comma-separated Accounts subject IDs separately per environment. Without it, reports are stored and nobody can open the moderation queue. |
 
 ## Database
 

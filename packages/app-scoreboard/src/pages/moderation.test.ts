@@ -19,6 +19,9 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     const queue = () => request('/moderation', { headers: { cookie: moderator } });
     expect((await queue()).status).toBe(404);
     await env.DB.prepare('update user set is_anonymous=0').run();
+    delete env.MODERATOR_SUBS;
+    expect((await queue()).status).toBe(404);
+    env.MODERATOR_SUBS = session.user.id;
     expect((await request('/moderation', { headers: { cookie: reporter } })).status).toBe(404);
     const post = (who: string, path: string, fields: Record<string, string>, origin = ORIGIN) =>
       request(path, { method: 'POST', headers: { cookie: who, origin }, body: new URLSearchParams(fields) });
