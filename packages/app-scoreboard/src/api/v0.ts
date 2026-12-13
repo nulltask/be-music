@@ -19,6 +19,7 @@ import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
 import { mountRivalRoutes } from './v0-rivals.ts';
+import { mountTableRoutes } from './v0-tables.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
 import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
@@ -498,6 +499,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   mountCourseRoutes(v0, { now, newId });
   mountLibraryRoutes(v0);
   mountRivalRoutes(v0, { now });
+  mountTableRoutes(v0);
 
   return v0;
 }

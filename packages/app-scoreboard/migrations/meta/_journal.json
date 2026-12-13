@@ -148,6 +148,13 @@
       "when": 1797171771349,
       "tag": "0021_rivals",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797171772349,
+      "tag": "0022_difficulty_tables",
+      "breakpoints": true
     }
   ]
 }

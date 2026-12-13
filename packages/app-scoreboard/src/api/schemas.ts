@@ -135,6 +135,37 @@ const rivalPlayer = v.object({
   since: epochMs('When the player was added'),
 });
 
+const difficultyTableSummary = v.object({
+  id: described(v.string(), 'The Scoreboard’s slug for the table.'),
+  name: v.string(),
+  symbol: described(v.string(), 'The prefix of the table’s levels, such as `sl`.'),
+  sourceURL: described(v.string(), 'The table’s own page.'),
+  entryCount: v.pipe(v.number(), v.integer()),
+  updatedAt: v.nullable(epochMs('When the entries were last read')),
+});
+
+export const tablesResponse = v.object({ tables: v.array(difficultyTableSummary) });
+
+const levelLamps = v.object({
+  played: described(v.pipe(v.number(), v.integer()), 'Charts of the level the player has an unassisted best on.'),
+  lamps: v.array(v.object({ lamp: v.pipe(v.number(), v.integer()), count: v.pipe(v.number(), v.integer()) })),
+});
+
+export const tableProgressResponse = v.object({
+  handle: v.string(),
+  table: difficultyTableSummary,
+  levels: described(
+    v.array(
+      v.object({
+        level: v.string(),
+        charts: described(v.pipe(v.number(), v.integer()), 'Charts the table lists at this level.'),
+        rulesets: described(v.record(v.string(), levelLamps), 'The lamps under each ruleset, keyed by ruleset id.'),
+      }),
+    ),
+    'The table’s levels, in its own order.',
+  ),
+});
+
 export const rivalsResponse = v.object({
   rivals: described(v.array(rivalPlayer), 'The players I follow as rivals, oldest first.'),
   limit: described(v.pipe(v.number(), v.integer()), 'How many rivals I may have.'),

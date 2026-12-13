@@ -17,7 +17,7 @@ Sources: for Be-Music, the implementation in `packages/app-scoreboard`, `package
 ## Summary
 
 - **Ahead**: the server recomputes every result from the replay, ranks one play under three rulesets, keeps every replay and plays it back in the browser, and needs no install.
-- **Behind**: it has few players and little history, almost no moderation, no way in for scores from other players, and no progress view per difficulty table.
+- **Behind**: it has few players and little history, almost no moderation, and no way in for scores from other players.
 - **Not behind, although it may look so**: ranking score targets and a ghost of the top run both work. The web player builds them from the ranking and replay APIs.
 
 ## Where the Scoreboard is ahead
@@ -39,7 +39,7 @@ Sources: for Be-Music, the implementation in `packages/app-scoreboard`, `package
 - **Rivals.** Rivals exist (one-way, as a score target and a ghost), but a skin's rival slots stay empty and there is no feed of what rivals played. Rankings for desktop players have had rivals for years.
 - **Moderation.** A player can hide their own plays, submissions are rate-limited, and a chart is listed only after two non-guest players have played it. There is no report route, no admin view, no ban, and no detection of unusual input. A recomputed result is not proof that a person played it.
 - **Scores from elsewhere.** Only the web player submits. The terminal player does not, and nothing imports scores from other players. Score trackers accept scores from several players and from score files.
-- **Progress by difficulty table.** The player page shows lamp and rank distributions over all charts. It has no view per table or per level, which lamp viewers and score trackers offer.
+- **Progress by difficulty table.** A player's page links to their lamps per level of a table, under the three rulesets side by side. It covers only a fixed list of tables and only the charts someone has submitted a play of; lamp viewers and score trackers read a player's whole local score database.
 - **Analysis.** There is no skill rating, goal, session or folder view. Score trackers are built around these.
 - **Community features.** There are no user-run contests, no chart level voting, and no shared collections that appear in music select. Some rankings for desktop players have them.
 - **Multiplayer and social.** There is no online versus play, chat, title or achievement. Some players with their own ranking have them.
