@@ -107,7 +107,7 @@ flowchart LR
 ```
 
 - **オプション。** Options ダイアログ → Play options → **Replay / ghost**:
-  - **Ghost** でソースを選びます。OFF（既定）、OWN BEST、REPLAY SLOT 1-4、SCOREBOARD TOP、REPLAY FILE です。
+  - **Ghost** でソースを選びます。OFF（既定）、OWN BEST、REPLAY SLOT 1-4、SCOREBOARD TOP、RIVAL TOP、REPLAY FILE です。
   - **Ghost mode** で見せ方を選びます。SECOND PLAYFIELD（既定）、PACEMAKER、PACEMAKER + LANES です。
   - **Ghost status** は、カーソルのバーで選んだゴーストを見せられるか、見せられない理由を示します。見せ方が組み込みスキン専用、譜面に 2 つ目のプレイフィールドの余地がない、ソースにその譜面のリプレイがない、のいずれかです。
   - **Ghost replay file…** で REPLAY FILE 用の `*.bmplay.json` を選びます。この訪問の間だけ保持し、記録された譜面のゴーストにだけなります。
@@ -118,6 +118,7 @@ flowchart LR
   - OWN BEST は、その譜面のリプレイスロットのうち EX スコアが最も高いもの（同点なら新しい保存）です。スロット 1 の既定の条件がこれを更新し続けます。
   - REPLAY SLOT n は、その譜面のそのスロットです。
   - SCOREBOARD TOP は、プレイを判定するルールセットでの、その譜面の Scoreboard ランキング（アシストなし）の 1 位のリプレイです。`GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1` の後に `GET /api/v0/scores/:id/replay` で取ります。Scoreboard にない譜面や、読めないリプレイではゴーストなしで遊びます。
+  - RIVAL TOP は、ログイン中のプレイヤーの Scoreboard のライバルの中で、その譜面の 1 位のリプレイです。同じ手順に `rivals=1` を付けて取ります。ログインしていないときや、ライバルがその譜面を遊んでいないときは、ゴーストなしで遊びます。
   - REPLAY FILE は、選んだファイルがその譜面で記録されたものならそれです。
 
   プレイは読み込み中にソースを読み、譜面は BGA と同じくそれを待ちます。

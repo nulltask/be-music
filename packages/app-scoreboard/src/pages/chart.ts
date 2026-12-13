@@ -47,14 +47,19 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   // A chart not listed yet shows each signed-in player their own record (anonymous or not) and nobody else's.
   const listed = found.status === 'listed';
   const viewer = c.get('viewer');
+  // Only the viewer's rivals, guests among them included; signed out, the switch is not there and the query does nothing.
+  const rivalsOnly = viewer !== null && listed && isOn(c.req.query('rivals'));
   const filter = {
     chartFingerprint,
     ruleset,
     assisted,
-    includeAnonymous: includeAnonymous || !listed,
+    includeAnonymous: includeAnonymous || !listed || rivalsOnly,
     playedHereOnly: false,
     ...(listed ? {} : { onlyUserId: viewer?.userId ?? '' }),
+    ...(rivalsOnly && viewer !== null ? { rivalsOf: viewer.userId } : {}),
   };
+  // The page header counts every player, whatever the rivals switch says.
+  const { rivalsOf: _rivalsOf, ...everyoneFilter } = filter;
   const page = { offset: 0, limit: RANKING_LIMIT };
   // Everything below depends only on the chart: ask D1 for it at once rather than one query after another.
   const [ranking, everyoneCount, aliases, stats, filed, files] = await Promise.all([
@@ -64,9 +69,9 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
       ? loadPlayRanking(db, filter, { everyPlay, fileSha256 }, page, { playInfo: true })
       : loadRanking(db, filter, page, { playInfo: true }),
     // Every player, anonymous ones included: the kept-bests ranking's own count already is that when it includes them.
-    !everyPlay && fileSha256 === undefined && filter.includeAnonymous && filter.onlyUserId === undefined
+    !everyPlay && fileSha256 === undefined && filter.includeAnonymous && filter.onlyUserId === undefined && !rivalsOnly
       ? undefined
-      : countPlayers(db, { ...filter, includeAnonymous: true }),
+      : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
     loadChartAliases(db, chartFingerprint),
     loadChartStats(db, filter),
     loadChartsetOf(db, found.chartsetId),
@@ -161,7 +166,20 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                   href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
                 },
                 messages,
-              )}`,
+              )}${
+                viewer !== null && listed
+                  ? Toggle(
+                      {
+                        help: 'filters',
+                        label: t.filters.rivals,
+                        description: t.filters.rivalsHelp,
+                        on: rivalsOnly,
+                        href: withQuery(c, 'rivals', rivalsOnly ? undefined : '1'),
+                      },
+                      messages,
+                    )
+                  : null
+              }`,
             })}${
               files.length > 1
                 ? html`<div class="flex flex-wrap items-center gap-3">

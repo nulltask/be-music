@@ -294,7 +294,7 @@ flowchart TD
 
 ## 7. Data model (D1)
 
-The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
 
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
@@ -321,6 +321,10 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET` / `PATCH`  | `/me`                                        |
 | `PUT` / `DELETE` | `/me/avatar`                                 |
 | `GET`            | `/me/summary`                                |
+| `GET` / `PATCH`  | `/me/rivals`                                 |
+| `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
+| `GET`            | `/me/blocks`                                 |
+| `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
 | `POST`           | `/scores`                                    |
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
@@ -339,11 +343,16 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 
 ## 9. Rivals, targets and ghosts
 
-The Scoreboard has no dedicated rival, target or ghost API. The web player builds targets and ghosts from the ranking and replay APIs (section 8).
+A player follows other players as **rivals** and plays against their bests: the rivals' scores are a score target, and a rival's replay is a ghost. The web player builds targets and ghosts from the ranking and replay APIs (section 8).
 
-- **Rivals** are not implemented: there is no table or route for them, and the player does not offer beatoraja's `RIVAL_*` score targets. A skin's rival slots do not imply server support.
-- **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`).
-- **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
+- **Rivals** are one-way and need no approval, and the rival is not told (`rival`, `src/rivals.ts`).
+  - `PUT` / `DELETE /me/rivals/{handle}` adds and removes one; `GET /me/rivals` lists them with the limit (`RIVAL_LIMIT`, 100 by default). A guest account can have rivals and be one.
+  - A player controls who follows them. `PATCH /me/rivals` with `allowRivals: false` (`profile.allow_rivals`) stops new followers and drops the existing ones. `PUT /me/blocks/{handle}` (`rival_block`) does the same for one player. Adding a player who does not allow it and one who blocks the caller both answer `403 rivals-not-allowed`, so a block does not show.
+  - `rivals=1` on a chart's or a course's ranking keeps only the caller's rivals, guests among them included, ranked among themselves; the caller is left out. It needs a session (`401` without one).
+- **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`). The rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`) read the same route with `rivals=1` and pick a score among the rivals and the player's own best as beatoraja does ([Score target](./play-options.md#score-target)).
+- **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). `RIVAL TOP` does the same on the ranking of the player's rivals. A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
+
+A skin's rival slots are not filled yet: the rivals reach a play as a target and a ghost only.
 
 ## 10. Pages (`scoreboard.be-music.app`)
 
@@ -353,11 +362,14 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons)
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
-  judge rank, long-note mode, file hashes)
+  judge rank, long-note mode, file hashes). Signed in, a **Rivals** switch keeps only the viewer's rivals.
 - `/players/:handle` — a profile with the player's figures (plays, charts, average rate, and the lamp and DJ
-  Rank spreads of their bests) and their latest plays and course runs
-- `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs
-  and guests behind the chart page's switches), its stages linked to their chart pages, its run counts,
+  Rank spreads of their bests) and their latest plays and course runs. A signed-in visitor gets buttons that add the
+  player as a rival or remove them, and block or unblock them.
+- `/rivals` — the signed-in player's rivals, the switch that lets others add them, and the players they block. It is
+  on the Scoreboard because Accounts owns `/settings` in OIDC deployments.
+- `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs,
+  guests and rivals behind the chart page's switches), its stages linked to their chart pages, its run counts,
   lamp spread and details (kind, constraints). A course no player with an account has run stays out of search engines.
 - `/course-scores/:id` — a course run under every ruleset (stages reached, trophy), broken down stage by
   stage under the display ruleset (judgments, BP, the gauge each stage handed on, the stages never reached), with its

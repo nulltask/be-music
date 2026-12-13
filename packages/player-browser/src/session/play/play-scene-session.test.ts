@@ -170,7 +170,7 @@ describe('PlaySceneSession', () => {
       rankingTarget,
     });
     expect(session.frame(10).scoreTargets).toBeUndefined();
-    expect(rankingTarget).toHaveBeenCalledWith({ kind: 'RANK', value: 5, label: 'IR RANK 5' });
+    expect(rankingTarget).toHaveBeenCalledWith({ board: 'ranking', kind: 'RANK', value: 5, label: 'IR RANK 5' });
     await Promise.resolve();
     expect(session.frame(20).scoreTargets).toEqual({ targetEXScore: 1987, targetLabel: 'IR RANK 5' });
     session.frame(30);

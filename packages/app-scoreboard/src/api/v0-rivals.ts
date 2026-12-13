@@ -1,0 +1,172 @@
+import type { Hono } from 'hono';
+import { describeRoute, resolver, validator } from 'hono-openapi';
+import type { AppEnv } from '../app.ts';
+import {
+  addRival,
+  blockPlayer,
+  listBlocks,
+  listRivals,
+  loadAllowRivals,
+  removeRival,
+  resolveRivalLimit,
+  setAllowRivals,
+  unblockPlayer,
+} from '../rivals.ts';
+import { blocksResponse, errorResponse, rivalSettingsBody, rivalsResponse } from './schemas.ts';
+
+const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
+  description,
+  content: { 'application/json': { schema: resolver(schema) } },
+});
+
+const signInRequired = json('No session: sign in first (anonymously is enough).', errorResponse(['sign-in-required']));
+const noPlayer = json('No player has this handle.', errorResponse(['not-found']));
+const noStore = { 'cache-control': 'private, no-store' };
+
+/**
+ * The rival routes of the version 0 API (docs/scoreboard.md section 9): a player's rivals, the setting that lets
+ * others add them, and their blocks. Following is one way and needs no approval; the rival is not told.
+ */
+export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
+
+  const rivalsOf = async (
+    c: { get: (key: 'db') => AppEnv['Variables']['db']; env: AppEnv['Bindings'] },
+    userId: string,
+  ) => {
+    const [rivals, allowRivals] = await Promise.all([
+      listRivals(c.get('db'), userId),
+      loadAllowRivals(c.get('db'), userId),
+    ]);
+    return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
+  };
+
+  v0.get(
+    '/me/rivals',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'My rivals',
+      description: 'The players I follow as rivals, oldest first, with the limit and whether others may add me.',
+      responses: { 200: json('My rivals.', rivalsResponse), 401: signInRequired },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      return c.json(await rivalsOf(c, userId), 200, noStore);
+    },
+  );
+
+  v0.patch(
+    '/me/rivals',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Let others add me as a rival, or not',
+      description: 'Turning it off also removes me from the rivals of every player who had added me.',
+      responses: { 200: json('My rivals and the setting after the change.', rivalsResponse), 401: signInRequired },
+      requestBody: { required: true, content: { 'application/json': { schema: resolver(rivalSettingsBody) } } },
+    }),
+    validator('json', rivalSettingsBody),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      await setAllowRivals(c.get('db'), userId, c.req.valid('json').allowRivals);
+      return c.json(await rivalsOf(c, userId), 200, noStore);
+    },
+  );
+
+  v0.put(
+    '/me/rivals/:handle',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Add a rival',
+      description:
+        'One way, without approval; the player is not told. A player who does not allow rivals and one who blocks me answer alike.',
+      responses: {
+        200: json('The player was my rival already.', rivalsResponse),
+        201: json('The player is now my rival.', rivalsResponse),
+        400: json('The handle is my own.', errorResponse(['cannot-rival-yourself'])),
+        401: signInRequired,
+        403: json('The player cannot be added as a rival.', errorResponse(['rivals-not-allowed'])),
+        404: noPlayer,
+        409: json('I have as many rivals as the limit allows.', errorResponse(['rival-limit'])),
+      },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      const result = await addRival(c.get('db'), userId, c.req.param('handle'), {
+        limit: resolveRivalLimit(c.env.RIVAL_LIMIT),
+        now: now(),
+      });
+      if (!result.ok) return c.json({ error: result.error }, result.status);
+      return c.json(await rivalsOf(c, userId), result.created ? 201 : 200, noStore);
+    },
+  );
+
+  v0.delete(
+    '/me/rivals/:handle',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Remove a rival',
+      responses: { 204: { description: 'The player is not my rival (any more).' }, 401: signInRequired, 404: noPlayer },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      const found = await removeRival(c.get('db'), userId, c.req.param('handle'));
+      return found ? c.body(null, 204) : c.json({ error: 'not-found' }, 404);
+    },
+  );
+
+  v0.get(
+    '/me/blocks',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'The players I block',
+      responses: { 200: json('My blocks, oldest first.', blocksResponse), 401: signInRequired },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      return c.json({ blocks: await listBlocks(c.get('db'), userId) }, 200, noStore);
+    },
+  );
+
+  v0.put(
+    '/me/blocks/:handle',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Block a player',
+      description: 'The player loses me as a rival and cannot add me again. They are not told.',
+      responses: {
+        200: json('The player was blocked already.', blocksResponse),
+        201: json('The player is now blocked.', blocksResponse),
+        400: json('The handle is my own.', errorResponse(['cannot-block-yourself'])),
+        401: signInRequired,
+        404: noPlayer,
+      },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      const result = await blockPlayer(c.get('db'), userId, c.req.param('handle'), now());
+      if (!result.ok) return c.json({ error: result.error }, result.status);
+      return c.json({ blocks: await listBlocks(c.get('db'), userId) }, result.created ? 201 : 200, noStore);
+    },
+  );
+
+  v0.delete(
+    '/me/blocks/:handle',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Lift a block',
+      responses: { 204: { description: 'The player is not blocked (any more).' }, 401: signInRequired, 404: noPlayer },
+    }),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
+      const found = await unblockPlayer(c.get('db'), userId, c.req.param('handle'));
+      return found ? c.body(null, 204) : c.json({ error: 'not-found' }, 404);
+    },
+  );
+}

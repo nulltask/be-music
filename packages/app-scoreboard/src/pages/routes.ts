@@ -20,6 +20,7 @@ import { playerPage } from './player.ts';
 import { RULESET_COOKIE, safeReturnPath } from './preferences.ts';
 import { scorePage } from './score.ts';
 import { settingsPage } from './settings.ts';
+import { rivalsPage } from './rivals.ts';
 import { APP_CSS } from './styles.generated.ts';
 import { topPage } from './top.ts';
 import { loadViewer } from './viewer.ts';
@@ -41,6 +42,7 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.get('/players/:handle/avatar', avatarImage);
   app.get('/chartsets/:id', chartsetPage);
   app.get('/settings', settingsPage);
+  app.get('/rivals', rivalsPage);
   app.get('/about', aboutPage);
   app.get('/help', helpPage);
 

@@ -234,6 +234,14 @@ describe('fetchScoreboardTopReplay', () => {
     ]);
   });
 
+  test('asks for the rivals’ ranking for a rival ghost', async () => {
+    const { urls, fetchImpl } = routes({ '/api/v0/charts/': () => new Response('', { status: 401 }) });
+    await expect(
+      fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl, rivals: true }),
+    ).resolves.toBeUndefined();
+    expect(urls).toEqual(['/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1']);
+  });
+
   test('has none for an unranked chart or a replay that cannot be read', async () => {
     const empty = routes({ '/api/v0/charts/': () => Response.json({ entries: [] }) });
     await expect(fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: empty.fetchImpl })).resolves.toBeUndefined();
@@ -435,6 +443,23 @@ describe('fetchScoreboardRankingPage', () => {
       players: 42,
     });
     expect(urls).toEqual(['/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=beatoraja&offset=100&limit=2']);
+  });
+
+  test('reads the ranking of the player’s rivals when asked, and has none signed out', async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (input: string) => {
+      urls.push(input);
+      return urls.length === 1
+        ? Response.json({ entries: [{ exScore: 1700 }], players: 1, offset: 0, limit: 100 })
+        : Response.json({ error: 'sign-in-required' }, { status: 401 });
+    }) as typeof fetch;
+    const options = { fetch: fetchImpl, rivals: true };
+    expect(await fetchScoreboardRankingPage('bmfp0:chart', 'lr2', 0, 100, options)).toEqual({
+      exScores: [1700],
+      players: 1,
+    });
+    expect(await fetchScoreboardRankingPage('bmfp0:chart', 'lr2', 0, 100, options)).toBeUndefined();
+    expect(urls[0]).toBe('/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&offset=0&limit=100&rivals=1');
   });
 
   test('has none when the ranking cannot be read', async () => {

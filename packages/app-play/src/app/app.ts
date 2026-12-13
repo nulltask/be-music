@@ -649,10 +649,14 @@ export class PlayApp {
         // The top run under the ruleset the play is judged by.
         fetchScoreboardTopReplay: (chartFingerprint) =>
           fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset),
+        fetchRivalTopReplay: (chartFingerprint) =>
+          fetchScoreboardTopReplay(chartFingerprint, this.guiState.judgeRuleset, { rivals: true }),
       },
       // The ranking under the ruleset the play is judged by, as the ghost's top run is.
-      fetchRankingPage: (chartFingerprint, offset, limit) =>
-        fetchScoreboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit),
+      fetchRankingPage: (chartFingerprint, offset, limit, board) =>
+        fetchScoreboardRankingPage(chartFingerprint, this.guiState.judgeRuleset, offset, limit, {
+          rivals: board === 'rivals',
+        }),
       optionsDialog: this.optionsDialog,
       compressorMode: this.compressorMode,
       deviceProfile,

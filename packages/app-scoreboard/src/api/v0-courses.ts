@@ -305,20 +305,28 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       tags: ['Courses'],
       summary: 'A course’s ranking',
       description:
-        'Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned.',
-      responses: { 200: json('A page of the ranking.', courseRankingResponse) },
+        'Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned. With `rivals`, only my rivals, guests among them included.',
+      responses: {
+        200: json('A page of the ranking.', courseRankingResponse),
+        401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
+      },
     }),
     validator('query', rankingQuery),
     async (c) => {
       const query = c.req.valid('query');
+      const rivals = isOn(query.rivals);
+      const userId = c.get('userId');
+      if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const ranking = await loadCourseRanking(
         c.get('db'),
         {
           courseFingerprint: c.req.param('courseFingerprint'),
           ruleset: query.ruleset,
           assisted: isOn(query.assisted),
-          includeAnonymous: isOn(query.anonymous),
+          // A rival is someone the player picked, guest or not.
+          includeAnonymous: rivals || isOn(query.anonymous),
           playedHereOnly: isOn(query.played),
+          ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
         },
         { offset: query.offset, limit: query.limit },
       );

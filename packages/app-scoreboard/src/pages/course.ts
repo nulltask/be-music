@@ -33,8 +33,15 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
   const assisted = isOn(c.req.query('assisted'));
   const includeAnonymous = isOn(c.req.query('anonymous'));
   const filter = { courseFingerprint, ruleset, assisted, includeAnonymous, playedHereOnly: false };
+  const viewer = c.get('viewer');
+  // Only the viewer's rivals, guests among them included; signed out, the switch is not there and the query does nothing.
+  const rivalsOnly = viewer !== null && isOn(c.req.query('rivals'));
   const [ranking, stats, named] = await Promise.all([
-    loadCourseRanking(db, filter, { offset: 0, limit: RANKING_LIMIT }),
+    loadCourseRanking(
+      db,
+      rivalsOnly && viewer !== null ? { ...filter, includeAnonymous: true, rivalsOf: viewer.userId } : filter,
+      { offset: 0, limit: RANKING_LIMIT },
+    ),
     loadCourseStats(db, filter),
     // Players with an account: a course none of them ran stays out of search engines, as a chart not listed yet does.
     includeAnonymous ? countCoursePlayers(db, { ...filter, includeAnonymous: false }) : undefined,
@@ -94,7 +101,20 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
                   href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
                 },
                 messages,
-              )}`,
+              )}${
+                viewer !== null
+                  ? Toggle(
+                      {
+                        help: 'filters',
+                        label: t.filters.rivals,
+                        description: t.filters.rivalsHelp,
+                        on: rivalsOnly,
+                        href: withQuery(c, 'rivals', rivalsOnly ? undefined : '1'),
+                      },
+                      messages,
+                    )
+                  : null
+              }`,
             })}${CourseRankingList({ entries: ranking.entries, highlight: c.get('viewer')?.handle }, messages)}
           </section>
           <section class="space-y-3" aria-labelledby="stages">

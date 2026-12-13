@@ -126,6 +126,24 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'show-score'(button) {
     await setScoreHidden(button, false);
   },
+  async 'add-rival'(button) {
+    await changeRival(button, 'rivals', 'PUT');
+  },
+  async 'remove-rival'(button) {
+    await changeRival(button, 'rivals', 'DELETE');
+  },
+  async 'block-player'(button) {
+    await changeRival(button, 'blocks', 'PUT');
+  },
+  async 'unblock-player'(button) {
+    await changeRival(button, 'blocks', 'DELETE');
+  },
+  async 'allow-rivals'() {
+    await setAllowRivals(true);
+  },
+  async 'disallow-rivals'() {
+    await setAllowRivals(false);
+  },
   async 'remove-avatar'() {
     const result = await callAccountAPI('/api/v0/me/avatar', { method: 'DELETE' });
     if (!result.ok) return say(result.message, '[data-settings-status]');
@@ -149,6 +167,26 @@ async function setScoreHidden(button: HTMLButtonElement, hidden: boolean): Promi
     body: JSON.stringify({ hidden }),
   });
   if (!result.ok) return say(result.message, '[data-visibility-status]');
+  await refresh();
+}
+
+/** Adds or removes the player the button names as a rival or a block, then updates the page. */
+async function changeRival(button: HTMLButtonElement, list: 'rivals' | 'blocks', method: 'PUT' | 'DELETE') {
+  const handle = button.dataset.playerHandle;
+  if (handle === undefined) return;
+  const result = await callAccountAPI(`/api/v0/me/${list}/${encodeURIComponent(handle)}`, { method });
+  if (!result.ok) return say(result.message, '[data-rival-status]');
+  await refresh();
+}
+
+/** Lets other players add this one as a rival, or stops it, then updates the page. */
+async function setAllowRivals(allowRivals: boolean): Promise<void> {
+  const result = await callAccountAPI('/api/v0/me/rivals', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ allowRivals }),
+  });
+  if (!result.ok) return say(result.message, '[data-rival-status]');
   await refresh();
 }
 

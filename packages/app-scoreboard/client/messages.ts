@@ -27,6 +27,9 @@ const en = {
     signInRequired: 'Sign in first.',
     notYourScore: 'You can only change your own plays.',
     notFound: 'This play no longer exists.',
+    rivalsNotAllowed: 'This player cannot be added as a rival.',
+    rivalLimit: 'You have as many rivals as you can. Remove one first.',
+    notYourself: 'Pick another player.',
     unknown: (error: string) => `Something went wrong (${error}).`,
   },
 };
@@ -60,6 +63,9 @@ const ja: ClientMessages = {
     signInRequired: '先にログインしてください。',
     notYourScore: '変更できるのは自分のプレイだけです。',
     notFound: 'このプレイはもう存在しません。',
+    rivalsNotAllowed: 'このプレイヤーはライバルに追加できません。',
+    rivalLimit: 'ライバルが上限に達しています。先に誰かを外してください。',
+    notYourself: 'ほかのプレイヤーを選んでください。',
     unknown: (error) => `問題が発生しました（${error}）。`,
   },
 };

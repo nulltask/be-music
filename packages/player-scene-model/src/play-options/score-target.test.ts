@@ -4,16 +4,24 @@ import {
   DEFAULT_SCORE_TARGET_RATE,
   parseRankingScoreTarget,
   resolveRankingTargetIndex,
+  resolveRivalTargetEXScore,
   resolveScoreTarget,
   SCORE_TARGET_IDS,
 } from './score-target.ts';
 
-test('offers beatoraja’s default targets but its rival ones, then SCORE RATE', () => {
-  expect(SCORE_TARGET_IDS).toHaveLength(36);
+test('offers beatoraja’s default targets, its rival places among them, then SCORE RATE', () => {
+  expect(SCORE_TARGET_IDS).toHaveLength(42);
   expect(SCORE_TARGET_IDS[0]).toBe('RATE_A-');
   expect(SCORE_TARGET_IDS[11]).toBe('RANK_NEXT');
-  expect(SCORE_TARGET_IDS.slice(12, 35).every((id) => parseRankingScoreTarget(id) !== undefined)).toBe(true);
-  expect(SCORE_TARGET_IDS.some((id) => id.startsWith('RIVAL'))).toBe(false);
+  expect(SCORE_TARGET_IDS.slice(12, 41).every((id) => parseRankingScoreTarget(id) !== undefined)).toBe(true);
+  expect(SCORE_TARGET_IDS.slice(35, 41)).toEqual([
+    'RIVAL_RANK_1',
+    'RIVAL_RANK_2',
+    'RIVAL_RANK_3',
+    'RIVAL_NEXT_1',
+    'RIVAL_NEXT_2',
+    'RIVAL_NEXT_3',
+  ]);
   expect(SCORE_TARGET_IDS.at(-1)).toBe('SCORE_RATE');
 });
 
@@ -72,9 +80,24 @@ test('clampScoreTargetRate keeps a rate from 0 to 100 on the 0.1 grid', () => {
 });
 
 test('a ranking target is named as beatoraja names it and waits for the ranking’s score', () => {
-  expect(parseRankingScoreTarget('IR_NEXT_3')).toEqual({ kind: 'NEXT', value: 3, label: 'IR NEXT 3RANK' });
-  expect(parseRankingScoreTarget('IR_RANK_10')).toEqual({ kind: 'RANK', value: 10, label: 'IR RANK 10' });
-  expect(parseRankingScoreTarget('IR_RANKRATE_25')).toEqual({ kind: 'RANKRATE', value: 25, label: 'IR RANK TOP 25%' });
+  expect(parseRankingScoreTarget('IR_NEXT_3')).toEqual({
+    board: 'ranking',
+    kind: 'NEXT',
+    value: 3,
+    label: 'IR NEXT 3RANK',
+  });
+  expect(parseRankingScoreTarget('IR_RANK_10')).toEqual({
+    board: 'ranking',
+    kind: 'RANK',
+    value: 10,
+    label: 'IR RANK 10',
+  });
+  expect(parseRankingScoreTarget('IR_RANKRATE_25')).toEqual({
+    board: 'ranking',
+    kind: 'RANKRATE',
+    value: 25,
+    label: 'IR RANK TOP 25%',
+  });
   expect(parseRankingScoreTarget('RATE_AAA')).toBeUndefined();
   expect(parseRankingScoreTarget('SCORE_RATE')).toBeUndefined();
   expect(resolveScoreTarget('IR_RANK_1', { totalNotes: 1000 })).toBeUndefined();
@@ -100,4 +123,57 @@ test('resolveRankingTargetIndex picks the place beatoraja’s getTargetRank pick
   expect(index('IR_NEXT_5', 30, 3)).toBe(0);
   expect(index('IR_NEXT_1', 30)).toBe(0);
   expect(index('IR_RANK_1', 0)).toBeUndefined();
+});
+
+test('a rival target is named as beatoraja’s RivalTargetProperty names it', () => {
+  expect(parseRankingScoreTarget('RIVAL_RANK_1')).toEqual({
+    board: 'rivals',
+    kind: 'RANK',
+    value: 1,
+    label: 'RIVAL TOP',
+  });
+  expect(parseRankingScoreTarget('RIVAL_RANK_3')).toEqual({
+    board: 'rivals',
+    kind: 'RANK',
+    value: 3,
+    label: 'RIVAL RANK 3',
+  });
+  expect(parseRankingScoreTarget('RIVAL_NEXT_1')).toEqual({
+    board: 'rivals',
+    kind: 'NEXT',
+    value: 1,
+    label: 'RIVAL NEXT 1',
+  });
+  expect(resolveScoreTarget('RIVAL_RANK_1', { totalNotes: 1000 })).toBeUndefined();
+  expect(resolveScoreTarget('RIVAL_NEXT_2', { totalNotes: 1000, rankingEXScore: 1500 })).toEqual({
+    label: 'RIVAL NEXT 2',
+    exScore: 1500,
+  });
+});
+
+test('resolveRivalTargetEXScore picks the score beatoraja’s RivalTargetProperty picks', () => {
+  const score = (id: Parameters<typeof parseRankingScoreTarget>[0], rivals: number[], own?: number) =>
+    resolveRivalTargetEXScore(parseRankingScoreTarget(id)!, rivals, own);
+  const rivals = [1500, 2400, 1980, 2210];
+  // RANK: the place among the rivals and the player's own best, or the last place when there are fewer.
+  expect(score('RIVAL_RANK_1', rivals, 2000)).toBe(2400);
+  expect(score('RIVAL_RANK_2', rivals, 2000)).toBe(2210);
+  expect(score('RIVAL_RANK_3', rivals, 2000)).toBe(2000);
+  expect(score('RIVAL_RANK_3', [1500], 2000)).toBe(1500);
+  expect(score('RIVAL_RANK_2', [1500])).toBe(1500);
+  // NEXT counts up from the player's own place by n - 1: NEXT 1 is the player's own best.
+  expect(score('RIVAL_NEXT_1', rivals, 2000)).toBe(2000);
+  expect(score('RIVAL_NEXT_2', rivals, 2000)).toBe(2210);
+  expect(score('RIVAL_NEXT_3', rivals, 2000)).toBe(2400);
+  expect(score('RIVAL_NEXT_3', rivals, 2300)).toBe(2400);
+  // A rival's equal score stays ahead of the player's own.
+  expect(score('RIVAL_NEXT_2', [2000, 1500], 2000)).toBe(2000);
+  expect(score('RIVAL_RANK_1', [1500], 3000)).toBe(3000);
+  // Without a best of the player's own, NEXT counts up from the last place.
+  expect(score('RIVAL_NEXT_1', rivals)).toBe(1500);
+  expect(score('RIVAL_NEXT_2', rivals)).toBe(1980);
+  expect(score('RIVAL_NEXT_3', [1500])).toBe(1500);
+  // Nobody has a score: no target.
+  expect(score('RIVAL_RANK_1', [])).toBeUndefined();
+  expect(score('RIVAL_NEXT_1', [], 1200)).toBe(1200);
 });
