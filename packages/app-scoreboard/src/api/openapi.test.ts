@@ -25,10 +25,12 @@ describe('OpenAPI document', () => {
       '/me/rivals',
       '/me/rivals/{handle}',
       '/me/summary',
+      '/players/{handle}/tables/{tableId}',
       '/scores',
       '/scores/{id}',
       '/scores/{id}/card',
       '/scores/{id}/replay',
+      '/tables',
     ]);
     const ranking = spec.paths?.['/charts/{chartFingerprint}/scoreboard']?.get;
     // The query parameters come from the validator the route runs.

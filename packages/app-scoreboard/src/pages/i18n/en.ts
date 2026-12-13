@@ -286,6 +286,7 @@ export const en = {
     player: 'This player',
     score: 'This score',
     course: 'This course',
+    table: 'This difficulty table',
     page: 'This page',
   },
   player: {
@@ -318,6 +319,21 @@ export const en = {
     block: 'Block',
     unblock: 'Unblock',
     blockHelp: 'A blocked player cannot have you as a rival. They are not told.',
+  },
+  tables: {
+    title: 'Difficulty tables',
+    cardLead: 'Clear lamps per level of each table, under all three rulesets.',
+    charts: (count: number) => plural(count, 'chart', 'charts'),
+    progressTitle: (player: string, table: string) => `${table} — ${player}`,
+    description: (player: string, table: string) =>
+      `${player}’s clear lamps per level of ${table} on the Be-Music Scoreboard.`,
+    lead: 'Best lamps without assists under each ruleset, per level. Grey is not played. Select a level to list its charts.',
+    level: 'Level',
+    chart: 'Chart',
+    notPlayed: 'NO PLAY',
+    unknownChart: 'Nobody has submitted a play of this chart yet.',
+    source: 'Table site',
+    updated: 'read',
   },
   rivals: {
     title: 'Rivals',

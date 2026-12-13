@@ -279,6 +279,7 @@ export const ja: Messages = {
     player: 'このプレイヤー',
     score: 'このスコア',
     course: 'このコース',
+    table: 'この難易度表',
     page: 'このページ',
   },
   player: {
@@ -311,6 +312,20 @@ export const ja: Messages = {
     block: 'ブロック',
     unblock: 'ブロックを解除',
     blockHelp: 'ブロックした相手は、あなたをライバルにできません。相手には通知されません。',
+  },
+  tables: {
+    title: '難易度表',
+    cardLead: '表ごとに、レベル別のクリアランプを 3 つのルールで表示します。',
+    charts: (count) => `${count} 譜面`,
+    progressTitle: (player, table) => `${table} — ${player}`,
+    description: (player, table) => `Be-Music Scoreboard での、${player} の ${table} のレベル別クリアランプ。`,
+    lead: 'アシストなしのベストランプを、ルールごと・レベルごとに表示します。灰色は未プレイです。レベルを選ぶと、その譜面を一覧します。',
+    level: 'レベル',
+    chart: '譜面',
+    notPlayed: 'NO PLAY',
+    unknownChart: 'この譜面のプレイは、まだ誰も送信していません。',
+    source: '表のサイト',
+    updated: '取得',
   },
   rivals: {
     title: 'ライバル',

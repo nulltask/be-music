@@ -258,11 +258,21 @@ flowchart TD
 
 ## 7. Data model (D1)
 
-The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
 
 - Ranking queries use an index on `best_scores (chart_fp, ruleset, assisted, best_ex DESC)`.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
-  so they do not count), or once it appears in a difficulty table.
+  so they do not count), or once it appears in a difficulty table the Scoreboard follows.
+- **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
+  progress pages (section 10). The list is fixed in `src/tables/sources.ts` and matches the web player's default
+  course tables; players do not add tables.
+  - The hourly Cron Trigger reads one table again when its entries are a day old: the table's page, the header its
+    `bmstable` meta names (`name`, `symbol`, `level_order`) and the chart list behind `data_url`. Calls identify the
+    Scoreboard in their `User-Agent`. A table that cannot be read keeps its entries and records the error.
+  - An entry names a chart by its file MD5 and, where the table gives one, SHA-256. It joins a chart through
+    `chart_alias`, the SHA-256 first. A chart nobody has submitted a play of has no alias, so the Scoreboard does not
+    know it and counts it as not played.
+  - Storing a table lists the provisional charts it names; a chart's own submission checks the tables too.
 - **Chartsets** group the charts of one work: the original package's charts and the add-ons (差分). The grouping
   comes from BMS Search (https://bmssearch.net), whose maintainers file each chart, by its file SHA-256 or MD5, under a
   work by hand. `chartset.id` is BMS Search's id for the work; `chart.chartset_id` and `chart.pack_type` (original or
@@ -297,6 +307,8 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET` / `PATCH`  | `/course-scores/{id}`                        |
 | `GET`            | `/course-scores/{id}/replay`                 |
 | `PUT`            | `/course-scores/{id}/card`                   |
+| `GET`            | `/tables`                                    |
+| `GET`            | `/players/{handle}/tables/{tableId}`         |
 | `GET`            | `/courses/{courseFingerprint}`               |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
@@ -328,6 +340,9 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/players/:handle` — a profile with the player's figures (plays, charts, average rate, and the lamp and DJ
   Rank spreads of their bests) and their latest plays and course runs. A signed-in visitor gets buttons that add the
   player as a rival or remove them, and block or unblock them.
+- `/players/:handle/tables/:tableId` — the player's progress through one difficulty table: per level, a bar of the
+  clear lamps of their unassisted bests under each of the three rulesets side by side, whatever the display ruleset.
+  `?level=` lists that level's charts with the three lamps. The profile links to every table that has been read.
 - `/rivals` — the signed-in player's rivals, the switch that lets others add them, and the players they block. It is
   on the Scoreboard because Accounts owns `/settings` in OIDC deployments.
 - `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs,
