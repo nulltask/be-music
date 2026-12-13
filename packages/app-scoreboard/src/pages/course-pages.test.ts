@@ -194,6 +194,7 @@ describe('course pages', () => {
     expect(response.status).toBe(200);
 
     expect((await page(`/course-scores/${hidden.courseScoreId}`)).status).toBe(404);
+    expect((await fetchApp(`/course-scores/${hidden.courseScoreId}/card`)).status).toBe(404);
     const own = await page(`/course-scores/${hidden.courseScoreId}`, erin);
     expect(own.html).toContain('This run is hidden');
     expect(own.html).toContain('data-account-action="show-score"');

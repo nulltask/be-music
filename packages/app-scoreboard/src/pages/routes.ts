@@ -25,6 +25,7 @@ import { rivalsPage } from './rivals.ts';
 import { eventPage, eventsPage } from './events.ts';
 import { playerTablePage } from './tables.ts';
 import { APP_CSS } from './styles.generated.ts';
+import { mountModeration } from './moderation.ts';
 import { referencesPage } from './references.ts';
 import { READER_PATH, READER_JS } from './reference.generated.ts';
 import { topPage } from './top.ts';
@@ -36,6 +37,7 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.use('/', loadViewer);
   app.use('/*', loadViewer);
 
+  mountModeration(app);
   app.get('/references', referencesPage);
   app.get(READER_PATH, (c) =>
     c.body(READER_JS, 200, {

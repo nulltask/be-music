@@ -162,6 +162,13 @@
       "when": 1797163742548,
       "tag": "0023_replay_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797165944204,
+      "tag": "0024_score_reports",
+      "breakpoints": true
     }
   ]
 }

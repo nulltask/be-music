@@ -1490,7 +1490,7 @@
             }
           },
           "403": {
-            "description": "Someone else played it.",
+            "description": "Someone else played it or a moderator has hidden it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1498,7 +1498,8 @@
                   "properties": {
                     "error": {
                       "enum": [
-                        "not-your-score"
+                        "not-your-score",
+                        "score-moderated"
                       ],
                       "type": "string",
                       "description": "Error code."

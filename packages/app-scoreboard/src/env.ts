@@ -21,6 +21,7 @@ export interface Env {
   BLOBS: R2Bucket;
   /** Submissions per user or device and minute. Absent in tests and local runs that do not configure it. */
   SUBMIT_LIMITER?: RateLimit;
+  MODERATOR_SUBS?: string;
   RIVAL_LIMIT?: string;
   BETTER_AUTH_SECRET: string;
   DISCORD_CLIENT_ID?: string;
