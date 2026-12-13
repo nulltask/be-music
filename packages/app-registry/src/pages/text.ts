@@ -198,6 +198,21 @@ const TEXT = {
       submit: 'Delete this registration',
     },
     deleted: 'The registration was deleted.',
+    archive: {
+      heading: 'Archive',
+      lead: 'Archiving takes this registration out of your list. Nothing is deleted, and you can restore it at any time. A published release stays public; take it down to stop delivering it.',
+      submit: 'Archive',
+      submitNamed: (title: string) => `Archive ${title}`,
+      restore: 'Restore',
+      restoreNamed: (title: string) => `Restore ${title}`,
+      archived: 'The registration was archived.',
+      restored: 'The registration was restored.',
+      isArchived: 'This registration is archived, so your list does not show it.',
+      list: 'Archived registrations',
+      listLead:
+        'Your list does not show these registrations. Restore one to bring it back. A published release stays public while it is archived.',
+      none: 'No archived registrations.',
+    },
     update: {
       start: 'Register an update',
       lead: 'To change this release, register an update: a new draft that publishes the next revision of the same track. Its information and rights start from this one.',
@@ -434,6 +449,21 @@ const TEXT = {
       submit: 'この登録を削除する',
     },
     deleted: '登録を削除しました。',
+    archive: {
+      heading: 'アーカイブ',
+      lead: 'アーカイブすると、この登録は自分の登録の一覧に表示されなくなります。データは消えず、いつでも元に戻せます。公開中の release は公開されたままです。配信を止めるには取り下げてください。',
+      submit: 'アーカイブする',
+      submitNamed: (title: string) => `${title} をアーカイブする`,
+      restore: '元に戻す',
+      restoreNamed: (title: string) => `${title} を元に戻す`,
+      archived: '登録をアーカイブしました。',
+      restored: '登録を元に戻しました。',
+      isArchived: 'この登録はアーカイブ済みのため、自分の登録の一覧には表示されません。',
+      list: 'アーカイブした登録',
+      listLead:
+        '自分の登録の一覧に表示していない登録です。元に戻すと、一覧にまた表示されます。公開中の release は、アーカイブしても公開されたままです。',
+      none: 'アーカイブした登録はありません。',
+    },
     update: {
       start: '更新を登録する',
       lead: 'この release を変えるには、更新を登録してください。同じ曲の次の revision として公開する新しい下書きを作ります。情報と権利はこの登録から引き継ぎます。',

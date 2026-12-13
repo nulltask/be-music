@@ -117,7 +117,8 @@ export const CREATE_ITEMS = [
  * an invitation are author pages at their own paths.
  */
 export function authorSectionOf(path: string): AuthorSection | undefined {
-  if (path === REGISTRATIONS_PATH || path.startsWith('/drafts/')) return 'tracks';
+  if (path === REGISTRATIONS_PATH || path === `${REGISTRATIONS_PATH}/archived` || path.startsWith('/drafts/'))
+    return 'tracks';
   const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
   if (list !== undefined) return list[0];
   const edit = /^\/(packages|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);

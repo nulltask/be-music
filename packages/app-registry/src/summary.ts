@@ -36,6 +36,9 @@ const MY_PUBLISHERS = `select a.publisher_id as id from artists a join publisher
 
 const DONE_DRAFT_STATES = `('PUBLISHED', 'YANKED', 'CANCELLED')`;
 
+/** A registration the author's list shows: an archived one counts nowhere. */
+const LISTED_DRAFT = `d.publisher_id in (select id from mine) and d.archived_at is null`;
+
 /** The summary of `sub`, read in one batch so the totals agree with each other. */
 export async function accountSummary(c: AppContext, sub: string): Promise<AccountSummary> {
   const db = c.env.DB;
@@ -43,11 +46,11 @@ export async function accountSummary(c: AppContext, sub: string): Promise<Accoun
   const count = (sql: string, ...values: unknown[]) =>
     db.prepare(`with mine(id) as (${MY_PUBLISHERS}) select count(*) as n from ${sql}`).bind(sub, ...values);
   const results = await db.batch<{ n: number }>([
-    count(`drafts d where d.publisher_id in (select id from mine) and d.state not in ${DONE_DRAFT_STATES}`),
-    count(`drafts d where d.publisher_id in (select id from mine) and d.state in ('NEEDS_FIX', 'FAILED')`),
+    count(`drafts d where ${LISTED_DRAFT} and d.state not in ${DONE_DRAFT_STATES}`),
+    count(`drafts d where ${LISTED_DRAFT} and d.state in ('NEEDS_FIX', 'FAILED')`),
     count(
       `jobs j join drafts d on d.id = j.draft_id
-       where d.publisher_id in (select id from mine) and d.state not in ${DONE_DRAFT_STATES}
+       where ${LISTED_DRAFT} and d.state not in ${DONE_DRAFT_STATES}
          and j.generation = d.generation and j.state = 'failed'`,
     ),
     count(`distributions x where x.publisher_id in (select id from mine) and x.current_release_id is not null`),

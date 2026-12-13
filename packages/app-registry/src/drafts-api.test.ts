@@ -347,4 +347,39 @@ describe('inventory commit', () => {
     expect(refused.status).toBe(409);
     expect((await readDraft('kai', held.id)).state).toBe('UPLOADED');
   });
+
+  test('can be archived out of the list and restored unchanged, by those who may author them', async () => {
+    const draft = await newDraft('ned');
+    const other = await newDraft('ned');
+    const before = await readDraft('ned', draft.id);
+    const listed = async (query = '') =>
+      (await json(await registry.request(`/v0/drafts${query}`, { as: 'ned' }))).items.map(
+        (item: { id: string }) => item.id,
+      );
+    const archive = (as: string, method: 'PUT' | 'DELETE') =>
+      registry.request(`/v0/drafts/${draft.id}/archive`, { method, as });
+
+    expect((await archive('lou', 'PUT')).status).toBe(404);
+    expect((await archive('ned', 'PUT')).status).toBe(204);
+    const { archivedAt } = await readDraft('ned', draft.id);
+    expect(archivedAt).toEqual(expect.any(String));
+    expect((await archive('ned', 'PUT')).status).toBe(204);
+    // Archiving again keeps the first time, and only the flag changed.
+    expect(await readDraft('ned', draft.id)).toEqual({ ...before, archivedAt });
+    expect(await listed()).toEqual([other.id]);
+    expect(await listed('?archived=true')).toEqual([draft.id]);
+
+    expect((await archive('lou', 'DELETE')).status).toBe(404);
+    expect((await archive('ned', 'DELETE')).status).toBe(204);
+    expect((await archive('ned', 'DELETE')).status).toBe(204);
+    expect(await readDraft('ned', draft.id)).toEqual(before);
+    expect(new Set(await listed())).toEqual(new Set([draft.id, other.id]));
+    expect(await listed('?archived=true')).toEqual([]);
+    const { results } = await env.DB.prepare(
+      "select action from audit_events where target_id = ? and action <> 'draft.create' order by created_at, id",
+    )
+      .bind(draft.id)
+      .all();
+    expect(results).toEqual([{ action: 'draft.archive' }, { action: 'draft.restore' }]);
+  });
 });

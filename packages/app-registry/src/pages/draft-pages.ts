@@ -1,5 +1,6 @@
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
+import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
@@ -85,7 +86,9 @@ export function draftsBody(
     context: PublisherContext | undefined;
     drafts: DraftSummary[];
     termsVersion: string;
-    notice?: 'deleted';
+    notice?: 'deleted' | 'restored';
+    /** The registration just archived, whose notice offers to restore it. */
+    archivedId?: string;
   },
 ): TemplateResult {
   const t = pageText(locale);
@@ -93,7 +96,19 @@ export function draftsBody(
   return html`<div>
       <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
-      ${input.notice === 'deleted' ? html`<p class="text-sm" role="status">${t.deleted}</p>` : nothing}
+      ${
+        input.notice === undefined
+          ? nothing
+          : html`<p class="text-sm" role="status">${input.notice === 'deleted' ? t.deleted : t.archive.restored}</p>`
+      }
+      ${
+        input.archivedId === undefined
+          ? nothing
+          : html`<div class="mt-2 flex flex-wrap items-center gap-3" data-archived-notice>
+              <p class="text-sm" role="status">${t.archive.archived}</p>
+              ${restoreButton(t, input.archivedId, 'list')}
+            </div>`
+      }
     </div>
     ${
       context === undefined
@@ -112,22 +127,56 @@ export function draftsBody(
     ${
       input.drafts.length === 0
         ? html`<p class="text-muted-foreground">${t.noDrafts}</p>`
-        : compactList(
-            t.drafts,
-            input.drafts.map((draft) =>
-              compactRow({
-                title: entityLabel('track', draft.title ?? t.untitled),
-                href: `/drafts/${draft.id}`,
-                titleHint: draft.title ?? t.untitled,
-                details: [
-                  publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer),
-                  formatDate(draft.updatedAt, locale),
-                ],
-                end: stateBadge(t, draft.state),
-              }),
-            ),
-          )
+        : draftList(locale, t.drafts, input, (draft, title) => archiveButton(t, draft.id, title))
+    }
+    <p class="text-sm">
+      <a class="underline underline-offset-4" href=${ARCHIVED_REGISTRATIONS_PATH}>${t.archive.list}</a>
+    </p>`;
+}
+
+/** The rows of a list of registrations, each with its state and `action`. */
+function draftList(
+  locale: Locale,
+  label: string,
+  input: { issuer?: string | undefined; drafts: readonly DraftSummary[] },
+  action: (draft: DraftSummary, title: string) => TemplateResult,
+): TemplateResult {
+  const t = pageText(locale);
+  return compactList(
+    label,
+    input.drafts.map((draft) => {
+      const title = draft.title ?? t.untitled;
+      return compactRow({
+        title: entityLabel('track', title),
+        href: `/drafts/${draft.id}`,
+        titleHint: title,
+        details: [
+          publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer),
+          formatDate(draft.updatedAt, locale),
+        ],
+        end: html`${stateBadge(t, draft.state)} ${action(draft, title)}`,
+      });
+    }),
+  );
+}
+
+/** The archived registrations, each with the button that restores it (section 3.1). */
+export function archivedDraftsBody(
+  locale: Locale,
+  input: { issuer?: string | undefined; drafts: DraftSummary[]; notice?: 'restored' },
+): PageContent {
+  const t = pageText(locale);
+  const body = html`<div>
+      <h1 class="text-2xl font-semibold tracking-tight">${t.archive.list}</h1>
+      <p class="text-muted-foreground text-sm">${t.archive.listLead}</p>
+      ${input.notice === 'restored' ? html`<p class="text-sm" role="status">${t.archive.restored}</p>` : nothing}
+    </div>
+    ${
+      input.drafts.length === 0
+        ? html`<p class="text-muted-foreground">${t.archive.none}</p>`
+        : draftList(locale, t.archive.list, input, (draft, title) => restoreButton(t, draft.id, 'archived', title))
     }`;
+  return { crumbs: [{ label: t.drafts, href: REGISTRATIONS_PATH }, { label: t.archive.list }], body };
 }
 
 export interface DraftShareLinks {
@@ -206,8 +255,8 @@ export interface DraftPageInput {
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
   share?: DraftShareLinks;
-  /** A message after a form was sent: saved, or the draft changed meanwhile. */
-  notice?: 'saved' | 'stale';
+  /** A message after a form was sent: saved, restored from the archive, or the draft changed meanwhile. */
+  notice?: 'saved' | 'stale' | 'restored';
   /** A settings form the server refused, shown again with its input and why. */
   form?: DraftFormState;
   /** The Scoreboard's origin with its trailing slash, to link each chart's page there. */
@@ -326,6 +375,17 @@ function deleteSection(t: PageText, draft: DraftView) {
     t.deleteHeading,
     html`<p class="text-muted-foreground text-sm">${t.deleteLead}</p>
       ${takeDownControl(`/drafts/${draft.id}/delete`, t.deleteDraft)}`,
+  );
+}
+
+/** Archiving a registration, which hides it from the author's list and can be undone. */
+function archiveSection(t: PageText, draft: DraftView) {
+  if (draft.archivedAt !== null) return nothing;
+  return section(
+    'archive',
+    t.archive.heading,
+    html`<p class="text-muted-foreground text-sm">${t.archive.lead}</p>
+      ${archiveButton(t, draft.id)}`,
   );
 }
 
@@ -1141,6 +1201,14 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
         ${publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer)}
         ${stateBadge(t, draft.state)}
       </p>
+      ${
+        draft.archivedAt === null
+          ? nothing
+          : html`<div class="flex flex-wrap items-center gap-3" data-archived>
+              <p class="text-sm">${t.archive.isArchived}</p>
+              ${restoreButton(t, draft.id, 'draft')}
+            </div>`
+      }
       ${registrationShown(input) ? settingsOpener(t) : nothing}
       ${
         draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
@@ -1159,14 +1227,14 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
         input.notice === undefined
           ? nothing
           : html`<p class=${input.notice === 'stale' ? 'text-destructive text-sm' : 'text-sm'} role="status">
-              ${input.notice === 'stale' ? t.stale : t.saved}
+              ${input.notice === 'stale' ? t.stale : input.notice === 'restored' ? t.archive.restored : t.saved}
             </p>`
       }
     </div>
     ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
     ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
-    ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
+    ${archiveSection(t, draft)} ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }
 
