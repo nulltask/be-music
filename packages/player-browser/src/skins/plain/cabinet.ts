@@ -1,5 +1,8 @@
 import {
+  firstScoreCaption,
   formatScoreDiff,
+  namesPlayersOnScore,
+  secondScoreCaption,
   resolveCabinetLayout,
   resolveScratchAngle,
   resolveDifficultyName,
@@ -41,7 +44,7 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   drawKeys(ctx, frame, cabinet.keys);
   drawGauges(ctx, runtime, cabinet);
   if (cabinet.center) drawCenter(ctx, cabinet.center, runtime);
-  drawFigure(ctx, cabinet.score, cabinet.secondSide ? '1P SCORE' : 'SCORE', String(runtime.score ?? 0));
+  drawFigure(ctx, cabinet.score, firstScoreCaption(cabinet, runtime), String(runtime.score ?? 0));
   drawFigure(
     ctx,
     cabinet.hiSpeed,
@@ -52,10 +55,15 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   if (cabinet.graph) drawGraph(ctx, cabinet.graph, pace, runtime);
   drawStage(ctx, cabinet.stage, resolveStageLabel(runtime.course, runtime.practice), nowMs);
   if (cabinet.controls) drawControls(ctx, cabinet.controls, runtime);
-  if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs);
+  if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs, !namesPlayersOnScore(cabinet));
   else drawPlayers(ctx, cabinet.players, runtime, nowMs);
   if (cabinet.secondSide && runtime.secondPlayer) {
-    drawFigure(ctx, cabinet.secondSide.score, '2P SCORE', String(runtime.secondPlayer.score ?? 0));
+    drawFigure(
+      ctx,
+      cabinet.secondSide.score,
+      secondScoreCaption(cabinet, runtime),
+      String(runtime.secondPlayer.score ?? 0),
+    );
     drawFigure(
       ctx,
       cabinet.secondSide.hiSpeed,
@@ -74,7 +82,8 @@ function panel(ctx: CanvasRenderingContext2D, rect: BeMusicRect, caption?: strin
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   ctx.strokeStyle = LINE;
   ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
-  if (caption) text(ctx, caption, rect.x + 8, rect.y + 10, { size: 9, color: MUTED, weight: 700 });
+  if (caption)
+    text(ctx, caption, rect.x + 8, rect.y + 10, { size: 9, color: MUTED, weight: 700, maxWidth: rect.w - 16 });
 }
 
 function drawProgress(ctx: CanvasRenderingContext2D, rect: BeMusicRect, ratio: number): void {
@@ -385,12 +394,16 @@ function drawPlayers(
   }
 }
 
-/** The double-play chart panel, narrow: the title and artist over the difficulty, the level and the player's name. */
+/**
+ * The double-play chart panel, narrow: the title and artist over the difficulty, the level and, unless the score panels
+ * name the players (`namesPlayer` false), the player's name.
+ */
 function drawChartStack(
   ctx: CanvasRenderingContext2D,
   rect: BeMusicRect,
   runtime: BeMusicGameplayRuntime,
   nowMs: number,
+  namesPlayer: boolean,
 ): void {
   panel(ctx, rect);
   const inner = rect.w - 16;
@@ -408,7 +421,7 @@ function drawChartStack(
     x += 62;
   }
   text(ctx, level === undefined ? 'Lv.-' : `Lv.${level}`, x, rect.y + 46, { size: 11, weight: 800 });
-  if (runtime.playerName) {
+  if (namesPlayer && runtime.playerName) {
     text(ctx, runtime.playerName, rect.x + rect.w - 8, rect.y + 46, {
       size: 8,
       color: MUTED,
