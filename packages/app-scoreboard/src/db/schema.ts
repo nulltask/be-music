@@ -113,8 +113,47 @@ export const profile = sqliteTable('profile', {
   displayName: text('display_name').notNull(),
   /** Accounts avatar URL in OIDC deployments; a legacy R2 key only for standalone local development. */
   avatarKey: text('avatar_key'),
+  /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
+  allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,
 });
+
+/**
+ * A rival: `userId` follows `rivalUserId`, one way and without approval (docs/scoreboard.md section 9). The rival is
+ * not told. A player who does not allow rivals, or who blocks the follower, has no row pointing at them.
+ */
+export const rival = sqliteTable(
+  'rival',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    rivalUserId: text('rival_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.rivalUserId] }),
+    // The players following one player, to drop them when that player stops allowing rivals.
+    index('rival_followed_idx').on(table.rivalUserId),
+  ],
+);
+
+/** A block: `blockedUserId` cannot add `userId` as a rival, and loses them as one. */
+export const rivalBlock = sqliteTable(
+  'rival_block',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    blockedUserId: text('blocked_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.blockedUserId] })],
+);
 
 /**
  * Handles an account used before. They stay reserved for that account, and their URLs redirect to its current handle.

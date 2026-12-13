@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, sql, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
@@ -13,6 +13,8 @@ export interface CourseRankingFilter {
   includeAnonymous: boolean;
   /** Only players who ran the course under this ruleset at least once. */
   playedHereOnly: boolean;
+  /** Only the rivals of this player, ranked among themselves; the player is left out. */
+  rivalsOf?: string;
 }
 
 export interface CourseRankingEntry {
@@ -44,6 +46,11 @@ export function courseFilterConditions(filter: CourseRankingFilter): SQL[] {
   ];
   if (!filter.includeAnonymous) conditions.push(eq(user.isAnonymous, false));
   if (filter.playedHereOnly) conditions.push(eq(courseBestScore.playedHere, true));
+  if (filter.rivalsOf !== undefined) {
+    conditions.push(
+      sql`${courseBestScore.userId} in (select rival_user_id from rival where user_id = ${filter.rivalsOf})`,
+    );
+  }
   return conditions;
 }
 

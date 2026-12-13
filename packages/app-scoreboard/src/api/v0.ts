@@ -18,6 +18,7 @@ import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/de
 import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
+import { mountRivalRoutes } from './v0-rivals.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
 import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
@@ -432,18 +433,27 @@ export function createV0API(options: { now: () => number; newId: () => string; c
     describeRoute({
       tags: ['Rankings'],
       summary: 'A chart’s ranking',
-      description: 'Players by best EX-Score under one ruleset; ties share a rank.',
-      responses: { 200: json('A page of the ranking.', rankingResponse) },
+      description:
+        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.',
+      responses: {
+        200: json('A page of the ranking.', rankingResponse),
+        401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
+      },
     }),
     validator('query', rankingQuery),
     async (c) => {
       const query = c.req.valid('query');
+      const rivals = isOn(query.rivals);
+      const userId = c.get('userId');
+      if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const filter: RankingFilter = {
         chartFingerprint: c.req.param('chartFingerprint'),
         ruleset: query.ruleset,
         assisted: isOn(query.assisted),
-        includeAnonymous: isOn(query.anonymous),
+        // A rival is someone the player picked, guest or not.
+        includeAnonymous: rivals || isOn(query.anonymous),
         playedHereOnly: isOn(query.played),
+        ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
       };
       const ranking = await loadRanking(c.get('db'), filter, { offset: query.offset, limit: query.limit });
       return c.json({ ...ranking, offset: query.offset, limit: query.limit });
@@ -480,6 +490,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
 
   mountCourseRoutes(v0, { now, newId });
   mountLibraryRoutes(v0);
+  mountRivalRoutes(v0, { now });
 
   return v0;
 }

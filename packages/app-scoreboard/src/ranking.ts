@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, gt, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import { bestScore, profile, score, user } from './db/schema.ts';
+import { rivalIdsOf } from './rivals.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from './play-info.ts';
 
 export interface RankingFilter {
@@ -15,6 +16,8 @@ export interface RankingFilter {
   playedHereOnly: boolean;
   /** Only this player (a chart not listed yet shows a signed-in player their own place, and nobody else's). */
   onlyUserId?: string;
+  /** Only the rivals of this player, ranked among themselves; the player is left out. */
+  rivalsOf?: string;
 }
 
 export interface RankingEntry {
@@ -32,7 +35,7 @@ export interface RankingEntry {
   achievedAt: number;
 }
 
-export function filterConditions(filter: RankingFilter): SQL[] {
+export function filterConditions(db: Database, filter: RankingFilter): SQL[] {
   const conditions: SQL[] = [
     eq(bestScore.chartFingerprint, filter.chartFingerprint),
     eq(bestScore.ruleset, filter.ruleset),
@@ -41,6 +44,7 @@ export function filterConditions(filter: RankingFilter): SQL[] {
   if (!filter.includeAnonymous) conditions.push(eq(user.isAnonymous, false));
   if (filter.playedHereOnly) conditions.push(eq(bestScore.playedHere, true));
   if (filter.onlyUserId !== undefined) conditions.push(eq(bestScore.userId, filter.onlyUserId));
+  if (filter.rivalsOf !== undefined) conditions.push(inArray(bestScore.userId, rivalIdsOf(db, filter.rivalsOf)));
   return conditions;
 }
 
@@ -54,7 +58,7 @@ export async function loadRanking(
   page: { offset: number; limit: number },
   options: { playInfo?: boolean } = {},
 ): Promise<{ entries: RankingEntry[]; players: number; infos?: Map<string, PlayInfo> }> {
-  const conditions = filterConditions(filter);
+  const conditions = filterConditions(db, filter);
   // The page and the player count are independent: one round trip to D1 for both. Each row's play (the one that set the
   // best EX-Score, by primary key) comes along, so `playInfo` callers need no second round trip after it.
   const rowsQuery = db
@@ -118,7 +122,7 @@ export async function rankOfExScore(db: Database, filter: RankingFilter, exScore
     .select({ above: count() })
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
-    .where(and(...filterConditions(filter), gt(bestScore.bestEx, exScore)));
+    .where(and(...filterConditions(db, filter), gt(bestScore.bestEx, exScore)));
   return (above ?? 0) + 1;
 }
 
@@ -128,7 +132,7 @@ export async function countPlayers(db: Database, filter: RankingFilter): Promise
     .select({ players: count() })
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
-    .where(and(...filterConditions(filter)));
+    .where(and(...filterConditions(db, filter)));
   return players ?? 0;
 }
 

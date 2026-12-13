@@ -134,6 +134,13 @@
       "when": 1793578541557,
       "tag": "0019_rejudge_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797150633163,
+      "tag": "0020_rivals",
+      "breakpoints": true
     }
   ]
 }

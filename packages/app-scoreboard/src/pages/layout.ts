@@ -216,6 +216,8 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
         class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5"
         href=${playerHref(viewer.handle) ?? nothing}
         >${EntityIcon({ kind: 'player', size: 'md', class: 'text-current' })}${t.account.yourPage}</a
+      ><a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/rivals"
+        >${EntityIcon({ kind: 'rivals', size: 'md', class: 'text-current' })}${t.account.rivals}</a
       ><a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/settings"
         >${EntityIcon({ kind: 'settings', size: 'md', class: 'text-current' })}${t.account.settings}</a
       ><button
