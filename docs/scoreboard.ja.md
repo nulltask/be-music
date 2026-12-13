@@ -370,7 +370,7 @@ Registry のアーティスト、チーム、楽曲から `/creators/{kind}/{id}
 
 ### 参考記録
 
-`/references` で [LR2](https://alchemistark.hatenablog.jp/entry/2013/12/16/032132) または [beatoraja](https://github.com/exch-bms2/beatoraja/blob/master/src/bms/player/beatoraja/PlayDataAccessor.java) の SQLite スコアファイルを選びます。上限は 1 ファイルあたり 64 MiB、ハッシュ 10 万種類です。ブラウザーの Worker がファイルハッシュごとの最高 EX スコアを求め、譜面ページでは別名のハッシュで照合します。記録はブラウザー内に保存し、送信や順位付けはしません。同じブラウザープロフィールでこのサイトを使う全員が IndexedDB を共有するため、共用端末を返す前に参考記録ページで削除してください。
+`/references` で [LR2](https://alchemistark.hatenablog.jp/entry/2013/12/16/032132) または [beatoraja](https://github.com/exch-bms2/beatoraja/blob/master/src/bms/player/beatoraja/PlayDataAccessor.java) の SQLite スコアファイルを選びます。上限は 1 ファイルあたり 64 MiB、ハッシュ 10 万種類です。ブラウザーの Worker がファイルハッシュごとの最高 EX スコアを求め、譜面ページでは別名のハッシュで照合します。記録はブラウザー内に保存し、送信や順位付けはしません。同じハッシュの参考記録は今回読み込んだ最高値で上書きします。以前の記録より低い場合も同様です。同じブラウザープロフィールでこのサイトを使う全員が IndexedDB を共有するため、共用端末を返す前に参考記録ページで削除してください。
 
 ## 11. OG 画像と共有
 
