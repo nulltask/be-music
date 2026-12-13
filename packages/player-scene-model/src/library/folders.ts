@@ -58,11 +58,17 @@ const ROOT_FOLDERS = new WeakMap<readonly LibraryChart[], RootFoldersMemo>();
  * the charts once per library.
  */
 export function libraryRootFolders(library: Library): readonly LibraryFolder[] {
+  // Only the memo lookup lives here: a select screen calls this every frame, and the engine inlines a body this small.
   const memo = ROOT_FOLDERS.get(library.charts);
   const { bemuseServerFolders, courseFolders } = library;
   if (memo !== undefined && memo.courseFolders === courseFolders && memo.bemuseServerFolders === bemuseServerFolders) {
     return memo.folders;
   }
+  return buildRootFolders(library);
+}
+
+function buildRootFolders(library: Library): readonly LibraryFolder[] {
+  const { bemuseServerFolders, courseFolders } = library;
   const chartFolders = groupChartsByFolder(library.charts);
   const labels = new Set(chartFolders.map(({ label }) => label));
   for (const label of bemuseServerFolders ?? []) {
