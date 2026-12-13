@@ -1,3 +1,4 @@
+import { reportBlobGC } from '../gc/report.ts';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../context.ts';
 import { readJSONBody } from '../http/body.ts';
@@ -18,6 +19,11 @@ import { privateJSON, uuidParam } from './v0.ts';
  * 404, as for a route that does not exist.
  */
 export function mountAdminRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/admin/gc/report', async (c) => {
+    await requireModerator(c);
+    return privateJSON(c, await reportBlobGC(c.env, c.get('deps').now()));
+  });
+
   v0.get('/admin/reports', async (c) => {
     await requireModerator(c);
     return privateJSON(c, { items: await listReports(c, c.req.query()) });
