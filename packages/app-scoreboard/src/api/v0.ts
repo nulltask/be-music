@@ -258,8 +258,9 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         415: json('Not gzip-compressed JSON.', errorResponse(['expected-json', 'unsupported-encoding'])),
         422: json(
           'The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a ' +
-            'fingerprint document that does not hash to the replay’s fingerprint, or a replay whose chart gameplay ' +
-            'options are not the ones its chart runs.',
+            'fingerprint document that does not hash to the replay’s fingerprint, a replay whose chart gameplay ' +
+            'options are not the ones its chart runs, or a replay whose notes, judge rank or TOTAL are not the ' +
+            'ones its play document describes.',
           errorResponse([
             'invalid-replay',
             'auto-play',
@@ -270,6 +271,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
             'chart-document-not-a-document',
             'chart-document-fingerprint-mismatch',
             'chart-play-options-mismatch',
+            'replay-chart-mismatch',
           ]),
         ),
         429: json('Too many submissions; retry after `Retry-After` seconds.', errorResponse(['rate-limited'])),
@@ -311,7 +313,10 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         },
       );
       if (outcome.status === 'rejected') {
-        return c.json({ error: outcome.reason }, outcome.httpStatus);
+        return c.json(
+          { error: outcome.reason, ...(outcome.detail !== undefined ? { detail: outcome.detail } : {}) },
+          outcome.httpStatus,
+        );
       }
       const { status, ...rest } = outcome;
       // A chart seen for the first time is filed under its chartset after the response, without holding it up.

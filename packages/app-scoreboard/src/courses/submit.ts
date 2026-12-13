@@ -24,10 +24,13 @@ import {
 } from '../rulesets.ts';
 import {
   checkPlayedChart,
+  checkReplayChart,
   gzipText,
+  lowestVerification,
   playedChartStatements,
   putChartDocument,
   type PlayedChart,
+  type PlayVerification,
 } from '../scores/played-chart.ts';
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
 import { identifyPlay, type NotSimulatedOutcome, type SubmissionDeps } from '../scores/submit.ts';
@@ -146,12 +149,17 @@ export async function submitCourseScore(
 
   // Each played stage's chart, as a single play's (L3, chart registration, L4).
   const playedCharts: PlayedChart[] = [];
+  const stageVerifications: PlayVerification[] = [];
   for (const [index, stage] of eligibility.stages.entries()) {
     const check = await checkPlayedChart(db, { ...stage, ...input.stages[index]! });
     if (!check.ok) return { status: 'rejected', httpStatus: check.httpStatus, reason: check.reason, stage: index };
     const chartOptions = checkChartPlayOptions(playedLogs[index]!, input.stages[index]!.playDocument);
     if (!chartOptions.ok) return { status: 'rejected', httpStatus: 422, reason: chartOptions.reason, stage: index };
+    // L5, as for a single play. A NONSTOP run sends no stage documents and is rebuilt from its stage charts below.
+    const replayChart = checkReplayChart(playedLogs[index]!, input.stages[index]!.playDocument, check.verification);
+    if (!replayChart.ok) return { status: 'rejected', httpStatus: 422, reason: replayChart.reason, stage: index };
     playedCharts.push(check);
+    stageVerifications.push(replayChart.verification);
   }
 
   // A NONSTOP run's stitched play runs no stage's gameplay options.
@@ -256,7 +264,7 @@ export async function submitCourseScore(
       assisted,
       assistFlags,
       // A NONSTOP run's charts were all rebuilt here from the stage charts, which hash to their chart fingerprints.
-      verification: playedCharts.every((played) => played.verification === 'L4') ? 'L4' : 'L3',
+      verification: lowestVerification(stageVerifications),
       stagesPlayed: playedLogs.length,
       recordedBy: courseLog.recorder !== undefined ? { ...courseLog.recorder } : null,
       submittedBy: input.submittedBy ?? null,

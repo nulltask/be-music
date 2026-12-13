@@ -22,7 +22,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
 
 - 独立した Accounts に OIDC でログイン。ゲスト、パスキー、設定済みの Discord／Google に対応。
 - `POST /api/v0/scores`: リプレイ（gzip）を送信します。サーバーは対象かどうかの判定と、play / chart fingerprint の
-  ドキュメントの確認（検証レイヤー L1〜L3、`#RANDOM` のない譜面では L4 も）を行い、`lr2`・`beatoraja`・`____` で再計算し、
+  ドキュメントの確認（検証レイヤー L1〜L3、`#RANDOM` のない譜面では L4、リプレイの譜面を play document と照合できるときは L5）を行い、`lr2`・`beatoraja`・`____` で再計算し、
   ログを R2 に保存して自己ベストを更新します。再送された同じプレイはそれと分かり、別のアカウントからの同じプレイは
   拒否します。
 - `GET /api/v0/charts/:chartFingerprint/scoreboard` と `.../scoreboard/me`: ランキング。アシスト付きのプレイ、匿名の
@@ -38,7 +38,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
 - `scoreboard.be-music.app` のルートのページ: 新着スコアとコースのプレイ（トップ）、スコア、譜面のランキング、作品、コース、
   コースのプレイ、プレイヤー。
 
-未実装: 新しい `#RANDOM` の結果に対する L4 と L5、ライバル。スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
+未実装: 新しい `#RANDOM` の結果に対する L4、ライバル。スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
 
 Worker はスコアの送信を次の順で検証します（`src/api/v0.ts`、`src/scores/submit.ts`）。クライアントを含む処理全体は [docs/scoreboard.ja.md 5.2 節](../../docs/scoreboard.ja.md#52-送信処理) を参照してください。
 
@@ -49,7 +49,7 @@ flowchart TD
   gate -->|はい| dup{"submission id が<br/>保存済み?"}
   dup -->|"はい、同じプレイヤー"| r200["200: 保存済みの結果"]
   dup -->|"はい、別のアカウント"| e409["409"]
-  dup -->|いいえ| docs{"ドキュメントが fingerprint<br/>と一致（L1〜L4）?"}
+  dup -->|いいえ| docs{"ドキュメントが fingerprint<br/>やリプレイの譜面<br/>と一致（L1〜L5）?"}
   docs -->|いいえ| reject["409 / 422"]
   docs -->|はい| sim["lr2・beatoraja・____<br/>で再計算"]
   sim --> store["R2: リプレイ<br/>D1: スコア、結果、ベスト"]
