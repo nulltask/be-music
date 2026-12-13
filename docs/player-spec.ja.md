@@ -153,7 +153,7 @@ parser が IR へ保持するだけで、player が実行時に参照しない�
 - **`#MAKER`** metadata-only / unsupported です。
 - **`#VIDEOFILE`, `#MIDIFILE`** LR2・beatoraja と同じく未実装です。保持のみで再生しません。動画 BGA は `#BMPxx` で参照した動画ファイルを使います。後続対応：[#841](https://github.com/nulltask/be-music/issues/841)、[#842](https://github.com/nulltask/be-music/issues/842)。[歴史的なコマンド](./research/historical-bms-commands.ja.md#midifile-と-videofile836)を参照してください。
 - **`#VIDEOf/s`, `#VIDEODLY`** `metadata.extras` に保持し、実行しません。`#VIDEOFILE` を補うだけの命令です（[#842](https://github.com/nulltask/be-music/issues/842)）。
-- **`#CHARFILE`, `#ExtChr`, `#CDDA`, `#VIDEOCOLORS`, `#SEEKxx`, `#MATERIALSBMP`, `#MATERIALSWAV`** 実行せず、往復で失わないよう `metadata.extras` に保持します。後続対応：[#848](https://github.com/nulltask/be-music/issues/848)（`#ExtChr`・`#CHARFILE`）、[#849](https://github.com/nulltask/be-music/issues/849)（`#SEEKxx`・`#VIDEOCOLORS`）。`#CDDA` と Materials 系は未対応のままです（Be-Music には音楽 CD も実行ファイル基準のフォルダーもないため）。出自・使用状況・理由は[歴史的なコマンド](./research/historical-bms-commands.ja.md)を参照してください。
+- **`#CHARFILE`, `#ExtChr`, `#CDDA`, `#VIDEOCOLORS`, `#SEEKxx`, `#MATERIALSBMP`, `#MATERIALSWAV`** 実行せず、往復で失わないよう `metadata.extras` に保持します。後続対応：[#848](https://github.com/nulltask/be-music/issues/848)（`#ExtChr`・`#CHARFILE`）。`#SEEKxx` と `#VIDEOCOLORS` は未対応のままです。LR2 も beatoraja も実装しておらず、`#SEEKxx` を定める一次資料もありません（[#849](https://github.com/nulltask/be-music/issues/849)）。`#CDDA` と Materials 系も未対応のままです（Be-Music には音楽 CD も実行ファイル基準のフォルダーもないため）。出自・使用状況・理由は[歴史的なコマンド](./research/historical-bms-commands.ja.md)を参照してください。
 - **`#MATERIALS`, `#DIVIDEPROP`** `bms` に保持し、実行しません。`<folder>` による Materials 参照は解決しません。位置は厳密な分数で扱うため、`#DIVIDEPROP` で変わるものはありません。
 
 ### HDX の BGA 配置
