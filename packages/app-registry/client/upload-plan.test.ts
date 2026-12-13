@@ -4,7 +4,10 @@ import {
   BUNDLE_FILE_BYTES,
   BUNDLE_FILES,
   bytesInParts,
+  CLAIM_BATCH,
+  claimBatchLength,
   PACK_SHARE,
+  planClaims,
   distributionPathOf,
   partRange,
   planSends,
@@ -134,6 +137,63 @@ describe('planSends', () => {
     const many = planSends(fresh(BUNDLE_FILES + 1), Array(BUNDLE_FILES + 1).fill(1)).bundles;
     expect(many.map((bundle) => bundle.length)).toEqual([BUNDLE_FILES, 1]);
     expect(planSends([], [])).toEqual({ bundles: [], singles: [] });
+  });
+});
+
+describe('planClaims', () => {
+  test('claims the new files worth a request, the largest first, and leaves the rest as they are', () => {
+    const steps: UploadStep[] = [
+      { kind: 'new', path: 'small.wav' },
+      { kind: 'new', path: 'tiny.txt' },
+      { kind: 'skip', path: 'there.wav', sessionId: 's' },
+      { kind: 'new', path: 'movie.mpg' },
+      { kind: 'resume', path: 'half.mpg', sessionId: 'r', parts: [2] },
+      { kind: 'new', path: 'same.wav' },
+    ];
+    expect(planClaims(steps, [5000, 10, 9000, 80_000, 70_000, 5000])).toEqual([3, 0, 5]);
+    expect(planClaims([], [])).toEqual([]);
+  });
+
+  test('plans the sends of only the files named', () => {
+    const steps: UploadStep[] = [
+      { kind: 'new', path: 'a.ogg' },
+      { kind: 'new', path: 'b.ogg' },
+      { kind: 'new', path: 'movie.mpg' },
+      { kind: 'new', path: 'c.ogg' },
+    ];
+    const sizes = [10, 10, BUNDLE_FILE_BYTES + 1, 10];
+    expect(planSends(steps, sizes, new Set([1, 2]))).toEqual({ bundles: [[1]], singles: [2] });
+    expect(planSends(steps, sizes, new Set())).toEqual({ bundles: [], singles: [] });
+  });
+});
+
+describe('claimBatchLength', () => {
+  const files = (count: number, size = 1000, name = 'k') =>
+    Array.from({ length: count }, (_, index) => ({ path: `${name}${index}.wav`, size }));
+
+  test('waits for more files until a batch is full, and takes what is left at the end', () => {
+    expect(claimBatchLength([], false)).toBe(0);
+    expect(claimBatchLength([], true)).toBe(0);
+    expect(claimBatchLength(files(3), false)).toBe(0);
+    expect(claimBatchLength(files(3), true)).toBe(3);
+    expect(claimBatchLength(files(CLAIM_BATCH.files), false)).toBe(CLAIM_BATCH.files);
+    expect(claimBatchLength(files(CLAIM_BATCH.files + 5), true)).toBe(CLAIM_BATCH.files);
+  });
+
+  test('ends a batch at the bytes its files declare and at the bytes of its JSON', () => {
+    const half = CLAIM_BATCH.checkedBytes / 2;
+    expect(claimBatchLength(files(3, half), false)).toBe(2);
+    expect(claimBatchLength(files(2, half), false)).toBe(0);
+    // A file over the limit alone still makes a batch.
+    expect(claimBatchLength(files(2, CLAIM_BATCH.checkedBytes + 1), false)).toBe(1);
+    const long = files(CLAIM_BATCH.files, 1000, 'あ'.repeat(200));
+    const fitting = claimBatchLength(long, false);
+    expect(fitting).toBeGreaterThan(0);
+    expect(fitting).toBeLessThan(CLAIM_BATCH.files);
+    const body = JSON.stringify({
+      files: long.slice(0, fitting).map((file) => ({ ...file, sha256: 'a'.repeat(64), proof: 'b'.repeat(64) })),
+    });
+    expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(64 * 1024);
   });
 });
 

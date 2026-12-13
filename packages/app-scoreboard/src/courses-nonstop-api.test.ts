@@ -244,3 +244,20 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
     expect(stored?.verification).toBe('L4');
   }
 });
+
+test('matches NONSTOP runs by their continuous input sequence', async () => {
+  const sources = [OTHER_SOURCE, OTHER_SOURCE];
+  const log = await nonstopRun(undefined, sources);
+  const post = async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submit(cookie, log, sources);
+    expect(response.status).toBe(201);
+    return ((await response.json()) as Outcome).courseScoreId;
+  };
+  const original = await post();
+  for (const input of log.nonstop!.replay.inputs) input.timeUs++;
+  const shifted = await post();
+  const db = openDatabase(env.DB);
+  const row = await db.query.courseScore.findFirst({ where: eq(courseScore.id, shifted) });
+  expect(row?.matchingScoreId).toBe(original);
+});

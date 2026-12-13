@@ -1012,6 +1012,10 @@ describe('author pages', () => {
     expect(worker.headers.get('content-type')).toMatch(/^text\/javascript/);
     expect(worker.headers.get('cache-control')).toBe('no-cache');
     expect(await worker.text()).toContain('postMessage');
+    const hasher = await registry.request('/assets/upload-hash.js');
+    expect(hasher.status).toBe(200);
+    expect(hasher.headers.get('content-type')).toMatch(/^text\/javascript/);
+    expect(await hasher.text()).toContain('postMessage');
   });
 });
 

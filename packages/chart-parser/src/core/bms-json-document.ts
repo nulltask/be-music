@@ -198,6 +198,12 @@ function migrateBMSExtensionHeadersFromExtras(json: BeMusicJSON): void {
       }
       continue;
     }
+    if (upper === 'CHARFILE') {
+      if (typeof json.bms.charFile !== 'string' && value.length > 0) {
+        json.bms.charFile = value;
+      }
+      continue;
+    }
     if (upper === 'MIDIFILE') {
       if (typeof json.bms.midiFile !== 'string' && value.length > 0) {
         json.bms.midiFile = value;
@@ -481,6 +487,10 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   const videoFile = raw.videoFile ?? raw.video_file;
   if (typeof videoFile === 'string' && videoFile.length > 0) {
     normalized.videoFile = videoFile;
+  }
+
+  if (typeof raw.charFile === 'string' && raw.charFile.length > 0) {
+    normalized.charFile = raw.charFile;
   }
 
   const midiFile = raw.midiFile ?? raw.midi_file;
