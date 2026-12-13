@@ -329,6 +329,8 @@ export interface BeMusicJudgmentState {
 
 /** The 2P player's live values in a two-player play (LR2 BATTLE): its own score, combo and gauge. */
 export interface BeMusicSecondPlayerRuntime {
+  /** The 2P player's name, where it has one (a replay ghost's, such as the rival who set its run). */
+  name?: string;
   score: number;
   exScore: number;
   exScoreMax: number;
