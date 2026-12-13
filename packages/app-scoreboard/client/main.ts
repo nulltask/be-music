@@ -138,6 +138,16 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'unblock-player'(button) {
     await changeRival(button, 'blocks', 'DELETE');
   },
+  async 'join-event'(button) {
+    await changeEvent(button, 'PUT', '/entry');
+  },
+  async 'leave-event'(button) {
+    await changeEvent(button, 'DELETE', '/entry');
+  },
+  async 'delete-event'(button) {
+    if (!confirm(t.confirmDeleteEvent)) return;
+    if (await changeEvent(button, 'DELETE', '', false)) location.assign('/events');
+  },
   async 'allow-rivals'() {
     await setAllowRivals(true);
   },
@@ -177,6 +187,24 @@ async function changeRival(button: HTMLButtonElement, list: 'rivals' | 'blocks',
   const result = await callAccountAPI(`/api/v0/me/${list}/${encodeURIComponent(handle)}`, { method });
   if (!result.ok) return say(result.message, '[data-rival-status]');
   await refresh();
+}
+
+/** Joins or leaves the event the button names, or deletes it, then updates the page unless told not to. */
+async function changeEvent(
+  button: HTMLButtonElement,
+  method: 'PUT' | 'DELETE',
+  suffix: string,
+  update = true,
+): Promise<boolean> {
+  const { eventId } = button.dataset;
+  if (eventId === undefined) return false;
+  const result = await callAccountAPI(`/api/v0/events/${encodeURIComponent(eventId)}${suffix}`, { method });
+  if (!result.ok) {
+    say(result.message, '[data-event-status]');
+    return false;
+  }
+  if (update) await refresh();
+  return true;
 }
 
 /** Lets other players add this one as a rival, or stops it, then updates the page. */
@@ -228,6 +256,42 @@ document.addEventListener('submit', (event) => {
     }),
   })
     .then((result) => (result.ok ? refresh() : say(result.message, '[data-settings-status]')))
+    .finally(() => {
+      if (submit !== null) submit.disabled = false;
+    });
+});
+
+/**
+ * The event form: its times are the visitor's local times, sent as instants, and its charts one a line. The new
+ * event's page opens once it is created.
+ */
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches('[data-event-form]')) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (submit !== null) submit.disabled = true;
+  say(undefined, '[data-event-status]');
+  void fetch('/api/v0/events', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: formText(data, 'title'),
+      description: formText(data, 'description'),
+      ruleset: formText(data, 'ruleset'),
+      startsAt: new Date(formText(data, 'startsAt')).getTime(),
+      endsAt: new Date(formText(data, 'endsAt')).getTime(),
+      charts: formText(data, 'charts').split(/\r?\n/u),
+    }),
+  })
+    .then(async (response) => {
+      const body = (await response.json().catch(() => ({}))) as { id?: string; error?: string; detail?: string };
+      if (response.ok && body.id !== undefined) return location.assign(`/events/${encodeURIComponent(body.id)}`);
+      say(describeAccountError(body.error ?? `http-${response.status}`, body.detail, t), '[data-event-status]');
+    })
+    .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), '[data-event-status]'))
     .finally(() => {
       if (submit !== null) submit.disabled = false;
     });

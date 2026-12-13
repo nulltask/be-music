@@ -580,3 +580,56 @@ export const difficultyTableEntry = sqliteTable(
     index('difficulty_table_entry_sha256_idx').on(table.sha256),
   ],
 );
+
+/**
+ * An event: a ranking over a few charts and a period, joined through its link (docs/scoreboard.md section 9.1). It is
+ * not listed anywhere; whoever has the link can read it and join. `id` is the unguessable part of the link.
+ */
+export const event = sqliteTable(
+  'event',
+  {
+    id: text('id').primaryKey(),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** The ruleset the event ranks under. */
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
+    /** Plays accepted from `startsAt` up to, not including, `endsAt` count. */
+    startsAt: integer('starts_at', { mode: 'timestamp_ms' }).notNull(),
+    endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [index('event_owner_idx').on(table.ownerUserId)],
+);
+
+/** The charts of an event, in the order its owner gave them. */
+export const eventChart = sqliteTable(
+  'event_chart',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.position] })],
+);
+
+/** A player who joined an event. Only their plays are ranked in it. */
+export const eventEntry = sqliteTable(
+  'event_entry',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.userId] }), index('event_entry_user_idx').on(table.userId)],
+);
