@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm';
+import type { StoredDraftConfig } from './drafts.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { artists, drafts, teamMembers, publishers, type DraftState } from '../db/schema.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
@@ -8,6 +9,7 @@ export interface DraftSummary {
   publisher: PublisherView;
   state: DraftState;
   generation: number;
+  publishing?: boolean;
   title: string | null;
   updatedAt: string;
 }
@@ -23,7 +25,7 @@ export const MAX_LISTED_DRAFTS = 200;
 export async function listMyDrafts(
   c: AppContext,
   actor: Actor,
-  options: { publisherId?: string | undefined; archived?: boolean } = {},
+  options: { publisherId?: string | undefined; archived?: boolean; includePublication?: boolean } = {},
 ): Promise<DraftSummary[]> {
   const db = c.get('db');
   const ownArtist = db.select({ id: artists.publisherId }).from(artists).where(eq(artists.accountSub, actor.sub));
@@ -36,6 +38,7 @@ export async function listMyDrafts(
       id: drafts.id,
       state: drafts.state,
       generation: drafts.generation,
+      addOnReleaseId: drafts.addOnReleaseId,
       configJSON: drafts.configJSON,
       updatedAt: drafts.updatedAt,
       publisherId: publishers.id,
@@ -55,14 +58,24 @@ export async function listMyDrafts(
     )
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(MAX_LISTED_DRAFTS);
-  return rows.map((row) => ({
-    id: row.id,
-    publisher: { id: row.publisherId, kind: row.kind, slug: row.slug, displayName: row.displayName },
-    state: row.state,
-    generation: row.generation,
-    title: (JSON.parse(row.configJSON) as { track?: { title?: string } }).track?.title ?? null,
-    updatedAt: new Date(row.updatedAt).toISOString(),
-  }));
+  return rows.map((row) => {
+    const { track, publication } = JSON.parse(row.configJSON) as StoredDraftConfig;
+    return {
+      id: row.id,
+      publisher: { id: row.publisherId, kind: row.kind, slug: row.slug, displayName: row.displayName },
+      state: row.state,
+      generation: row.generation,
+      title: track?.title ?? null,
+      ...(options.includePublication &&
+      row.addOnReleaseId === null &&
+      (row.state === 'SCANNED' || row.state === 'READY') &&
+      publication?.generation === row.generation &&
+      publication.blocked === undefined
+        ? { publishing: true }
+        : {}),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+    };
+  });
 }
 
 /** A draft started from a Package and not yet published, as the Package's edit page lists it. */
