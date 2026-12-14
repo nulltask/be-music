@@ -185,12 +185,18 @@ describe('author pages', () => {
     expect(mine).toContain('data-compact-list');
     expect(mine).not.toContain('<table');
     expect(mine).toContain('href="/registrations/packages"');
+    // Beside what they register: their own public page, the profile and the Teams.
+    expect(mine).toMatch(
+      /data-author-nav[\s\S]*href="\/artists\/page-front"[\s\S]*href="\/settings"[\s\S]*href="\/teams"/,
+    );
     expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
     // The avatar opens the author's menu rather than going straight to the Account.
     const menu = front.slice(front.indexOf('id="account-menu"'), front.indexOf('</header>')).replace(/\s+/g, ' ');
     const entries = [
       'href="/registrations" data-account-menu="registrations"',
+      'href="/artists/page-front" data-account-menu="player"',
       'href="/settings" data-account-menu="settings"',
+      'href="/teams" data-account-menu="teams"',
       'href="/api/auth/manage" data-account-menu="account-settings"',
       'action="/api/auth/sign-out?returnTo=%2F"',
     ].map((entry) => menu.indexOf(entry));

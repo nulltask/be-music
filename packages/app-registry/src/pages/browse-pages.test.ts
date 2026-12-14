@@ -103,10 +103,20 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/courses/x/edit')).toBe('courses');
     expect(authorSectionOf('/registrations/tables')).toBe('tables');
     expect(authorSectionOf('/tables/x/edit')).toBe('tables');
-    expect(authorSectionOf('/settings')).toBe('settings');
-    expect(authorSectionOf('/teams/x/manage')).toBe('settings');
-    expect(authorSectionOf('/invitations/x')).toBe('settings');
-    for (const path of ['/', '/tracks', '/packages', '/packages/pack', '/courses/x', '/tables/x/', '/admin']) {
+    expect(authorSectionOf('/settings')).toBe('profile');
+    expect(authorSectionOf('/teams')).toBe('teams');
+    expect(authorSectionOf('/teams/x/manage')).toBe('teams');
+    expect(authorSectionOf('/invitations/x')).toBe('teams');
+    for (const path of [
+      '/',
+      '/tracks',
+      '/packages',
+      '/packages/pack',
+      '/courses/x',
+      '/tables/x/',
+      '/admin',
+      '/teams/x',
+    ]) {
       expect(authorSectionOf(path)).toBeUndefined();
     }
   });

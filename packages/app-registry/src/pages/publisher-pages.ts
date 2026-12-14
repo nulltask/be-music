@@ -1,5 +1,5 @@
 import { actionIcon } from './action-icon.ts';
-import { publisherLabel } from './publisher-label.ts';
+import { publisherLabel, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -14,7 +14,7 @@ import {
   type MyPublishers,
   type TeamView,
 } from '../publishers/teams.ts';
-import type { PageContent } from './layout.ts';
+import { TEAMS_PATH, teamManagePath, type PageContent } from './layout.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult) =>
@@ -34,28 +34,20 @@ const status = (message: string | undefined) =>
 const can = (role: TeamRole, action: keyof typeof TEAM_PERMISSIONS) =>
   (TEAM_PERMISSIONS[action] as readonly TeamRole[]).includes(role);
 
-export interface SettingsInput {
+export interface ProfileInput {
   issuer?: string | undefined;
   artist: ArtistView;
-  publishers: MyPublishers;
-  notice?: 'saved' | 'joined' | 'left';
+  notice?: 'saved';
 }
 
-function noticeText(t: PublisherText, notice: SettingsInput['notice']) {
-  if (notice === 'saved') return t.saved;
-  if (notice === 'joined') return t.joinedNotice;
-  if (notice === 'left') return t.left;
-  return undefined;
-}
-
-/** The Account's Artist profile and its Teams, with a form to start one (docs/registry-spec.md section 3.4). */
-export function settingsBody(locale: Locale, input: SettingsInput): TemplateResult {
+/** The Account's Artist profile (docs/registry-spec.md section 3.4). */
+export function profileBody(locale: Locale, input: ProfileInput): TemplateResult {
   const t = publisherText(locale);
-  const { artist, publishers } = input;
+  const { artist } = input;
   return html`<div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${t.settings}</h1>
       <p class="text-muted-foreground text-sm">${t.settingsLead}</p>
-      ${status(noticeText(t, input.notice))}
+      ${status(input.notice === 'saved' ? t.saved : undefined)}
     </div>
     ${card(
       'profile',
@@ -65,7 +57,7 @@ export function settingsBody(locale: Locale, input: SettingsInput): TemplateResu
             >${publisherLabel({ kind: 'artist', slug: artist.slug, name: artist.displayName }, input.issuer)}</strong
           >
           <span class="text-muted-foreground">@${artist.slug}</span> ·
-          <a href=${'/users/' + encodeURIComponent(artist.slug)}>${t.publicPage}</a>
+          <a href=${publisherPath({ kind: 'artist', slug: artist.slug })}>${t.publicPage}</a>
         </p>
         <p class="text-muted-foreground text-sm">${t.profileLead} <a href="/api/auth/manage">${t.manageAccount}</a></p>
         <form class="grid gap-3" method="post" action="/settings/artist">
@@ -93,7 +85,23 @@ ${artist.bio}</textarea
           >
           <div><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></div>
         </form>`,
-    )}
+    )}`;
+}
+
+export interface TeamsInput {
+  publishers: MyPublishers;
+  notice?: 'joined' | 'left';
+}
+
+/** The Account's Teams, with a form to start one (docs/registry-spec.md section 3.4). */
+export function teamsBody(locale: Locale, input: TeamsInput): TemplateResult {
+  const t = publisherText(locale);
+  const { publishers } = input;
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.teamsTitle}</h1>
+      <p class="text-muted-foreground text-sm">${t.teamsLead}</p>
+      ${status(input.notice === 'joined' ? t.joinedNotice : input.notice === 'left' ? t.left : undefined)}
+    </div>
     ${card(
       'teams',
       t.teams,
@@ -104,13 +112,15 @@ ${artist.bio}</textarea
                 t.teams,
                 publishers.teams.map((team) =>
                   compactRow({
-                    title: team.displayName,
+                    title: html`<span class="inline-flex max-w-full items-center gap-2"
+                      >${teamAvatar(team, 24)}<span class="truncate">${team.displayName}</span></span
+                    >`,
                     href: publisherPath(team),
                     titleHint: team.displayName,
                     details: [t.roles[team.role]],
                     end: html`<a
                       class="text-sm font-medium underline underline-offset-4"
-                      href=${`/teams/${team.id}/manage`}
+                      href=${teamManagePath(team.id)}
                       >${t.manage}</a
                     >`,
                   }),
@@ -150,6 +160,8 @@ export interface TeamManageInput {
   /** An invitation just made, whose link is shown this once. */
   invited?: { name: string; link: string };
   notice?: 'saved';
+  /** The version of the Team's avatar (`teamAvatarVersion`), so the page shows a new upload at once. */
+  avatarVersion?: string;
 }
 
 function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, member: MemberView) {
@@ -205,11 +217,14 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
   const { team, role } = input;
   const action = `/teams/${team.id}`;
   const crumbs: PageContent['crumbs'] = [
-    { label: t.settings, href: '/settings' },
+    { label: t.teamsTitle, href: TEAMS_PATH },
     { label: team.displayName, kind: 'team' },
   ];
   const body = html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="shrink-0">${teamAvatar({ slug: team.slug, avatarVersion: input.avatarVersion }, 40)}</span>
+        <h1 class="text-2xl font-semibold tracking-tight">${team.displayName}</h1>
+      </div>
       <p class="text-muted-foreground text-sm">
         ${team.slug === team.id ? nothing : `@${team.slug} · `}${t.role}: ${t.roles[role]} ·
         <a href=${publisherPath(team)}>${t.publicPage}</a>
@@ -239,7 +254,8 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
                 /></label>
                 <button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button>
               </form>
-              <p class="text-muted-foreground text-xs" id="team-slug-hint">${t.slugHint}</p>`,
+              <p class="text-muted-foreground text-xs" id="team-slug-hint">${t.slugHint}</p>
+              ${avatarForm(t, input)}`,
           )
         : nothing
     }
@@ -254,6 +270,38 @@ export function teamManageBody(locale: Locale, input: TeamManageInput): PageCont
     )}
     ${input.invitations === null ? nothing : invitationsCard(t, locale, input, input.invitations)}`;
   return { crumbs, body };
+}
+
+/** The Team's avatar and the forms that upload a new one or go back to the drawn one. */
+function avatarForm(t: PublisherText, input: TeamManageInput) {
+  const action = `/teams/${input.team.id}/avatar`;
+  return html`<div class="grid gap-3 border-t pt-4" data-team-avatar>
+    <h3 class="font-medium">${t.avatar}</h3>
+    <div class="flex flex-wrap items-center gap-4">
+      ${teamAvatar({ slug: input.team.slug, avatarVersion: input.avatarVersion }, 64)}
+      <form class="flex flex-wrap items-end gap-2" method="post" action=${action} enctype="multipart/form-data">
+        <label class="grid gap-1 text-sm"
+          >${t.avatarFile}
+          <input
+            class="input"
+            type="file"
+            name="avatar"
+            accept="image/png,image/jpeg,image/webp"
+            required
+            data-avatar-shrink
+        /></label>
+        <button class="btn" type="submit">${actionIcon('Upload')} ${t.avatarUpload}</button>
+      </form>
+      ${
+        input.avatarVersion === undefined || input.avatarVersion === 'g'
+          ? nothing
+          : html`<form method="post" action=${`${action}/remove`}>
+              <button class="btn" data-variant="outline" type="submit">${actionIcon('X')} ${t.avatarRemove}</button>
+            </form>`
+      }
+    </div>
+    <p class="text-muted-foreground text-xs">${t.avatarHint}</p>
+  </div>`;
 }
 
 function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInput, invitations: InvitationView[]) {
