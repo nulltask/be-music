@@ -483,6 +483,19 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ${body}
           </main>
           ${frame.account?.anonymous === false ? playDialog(frame.locale) : nothing}
+          ${
+            frame.clientScript === undefined
+              ? nothing
+              : // An upload that goes on while the author opens other pages, which the script moves here and htmx keeps
+                // across page swaps (client/upload-dock.ts). It shows the upload's progress; choosing files is for its page.
+                html`<aside
+                  id="upload-dock"
+                  hx-preserve
+                  hidden
+                  aria-label=${t.uploadDock}
+                  class="bg-background fixed right-4 bottom-4 z-40 grid max-h-[60vh] w-[min(28rem,calc(100vw-2rem))] gap-4 overflow-y-auto rounded-lg border p-4 shadow-lg [&_[data-bulk-form]]:hidden [&_[data-upload-picker]]:hidden"
+                ></aside>`
+          }
           ${serviceFooterTemplate({
             current: 'registry',
             hostname,
