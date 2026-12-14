@@ -232,6 +232,8 @@ export interface TrackListing {
   artist: string;
   genre: string | null;
   publisher: PublisherLink;
+  /** The track's current Release. */
+  releaseId: string;
   manifestURL: string;
   publishedAt: string;
 }
@@ -305,6 +307,7 @@ export async function browseTracks(
       artist: row.artist,
       genre: row.genre,
       publisher: publisherOf(row),
+      releaseId: row.release_id,
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
     })),
