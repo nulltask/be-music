@@ -55,28 +55,54 @@ export async function queuePrepareAfterScan(
   return moved!.meta.changes === 0 ? undefined : jobId;
 }
 
-/** Picks up submitted registrations that were still waiting for a publisher's preparation slot. */
-export async function queueWaitingRegistrations(runner: JobRunner, limit: number): Promise<void> {
+/**
+ * Queues the preparations of submitted registrations that were still waiting for their Publisher's preparation slot,
+ * oldest first, and returns the queued jobs' IDs. With `publisherId`, only that Publisher's.
+ */
+export async function queueWaitingRegistrations(
+  runner: JobRunner,
+  limit: number,
+  publisherId?: string,
+): Promise<string[]> {
   const rows = await runner.env.DB.prepare(
     `select registration.id as draft_id, registration.publisher_id, registration.generation, registration.config_json,
        (select j.id from jobs j where j.draft_id = registration.id and j.kind = 'scan' and j.state = 'succeeded'
         order by j.generation desc, j.id desc limit 1) as scan_id
      from drafts registration join publishers p on p.id = registration.publisher_id
      where registration.state = 'SCANNED' and p.status = 'active'
+       and (?2 is null or registration.publisher_id = ?2)
        and json_extract(registration.config_json, '$.releaseVisibility') is not null
        and json_extract(registration.config_json, '$.rights.webPlayback') = 1
        and not exists (${PREPARING_FOR_PUBLISHER.replace('?4', 'registration.publisher_id')})
-     order by registration.updated_at, registration.id limit ?`,
+     order by registration.updated_at, registration.id limit ?1`,
   )
-    .bind(limit)
+    .bind(limit, publisherId ?? null)
     .all<{ draft_id: string; publisher_id: string; generation: number; config_json: string; scan_id: string | null }>();
+  const queued: string[] = [];
   for (const row of rows.results) {
     if (row.scan_id === null) continue;
-    await queuePrepareAfterScan(
+    const jobId = await queuePrepareAfterScan(
       runner,
       { id: row.scan_id, draft_id: row.draft_id, generation: row.generation, kind: 'scan' },
       row.publisher_id,
       JSON.parse(row.config_json) as DraftConfig,
     );
+    if (jobId !== undefined) queued.push(jobId);
+  }
+  return queued;
+}
+
+/**
+ * Hands the Publisher's preparation slot to its next waiting registration once a preparation of `draftId` has ended,
+ * so a batch of registrations is prepared one after another instead of one per Cron sweep. Started now where the
+ * runner can; a start that fails leaves the job queued for the sweep.
+ */
+export async function prepareNextRegistration(runner: JobRunner, draftId: string): Promise<void> {
+  const draft = await runner.env.DB.prepare(`select publisher_id from drafts where id = ?`)
+    .bind(draftId)
+    .first<{ publisher_id: string }>();
+  if (draft === null) return;
+  for (const jobId of await queueWaitingRegistrations(runner, 1, draft.publisher_id)) {
+    await runner.startJob?.(jobId).catch(() => undefined);
   }
 }
