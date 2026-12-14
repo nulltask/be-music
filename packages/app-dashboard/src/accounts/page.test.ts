@@ -136,6 +136,35 @@ describe('Accounts page', () => {
     expect(linked).not.toContain('data-auth-action="link-discord"');
     expect(linked).not.toContain('data-auth-action="google"');
   });
+  test.each(['ja', 'en'] as const)('explains profile changes and available sign-in methods in %s', (locale) => {
+    const settings = {
+      ...input,
+      signedIn: true,
+      login: false,
+      locale,
+      passkeyCount: 2,
+      profile: { handle: 'haru_77', displayName: 'Haru', avatarURL: '/haru.png', customAvatar: true },
+      apps: { scoreboard: 'https://scoreboard.example' },
+    };
+    const page = renderAccountPage(settings);
+    expect(page).toContain('href="https://scoreboard.example/players/haru_77"');
+    expect(page).toContain('aria-describedby="display-name-hint"');
+    expect(page).toContain('aria-describedby="handle-hint handle-status"');
+    expect(page).toContain('aria-describedby="avatar-help"');
+    expect(page).toContain('data-action="remove-avatar"');
+    expect(page).toContain(locale === 'ja' ? 'パスキーを 2 件登録済み' : '2 passkeys added');
+    expect(page).not.toContain(locale === 'ja' ? '外部アカウント連携' : 'Linked accounts');
+    const guest = renderAccountPage({
+      ...settings,
+      anonymous: true,
+      passkeyCount: 0,
+      profile: { ...settings.profile, customAvatar: false },
+    });
+    expect(guest.indexOf('id="methods-title"')).toBeLessThan(guest.indexOf('id="profile-title"'));
+    expect(guest).toContain(locale === 'ja' ? 'ログアウトする前に' : 'Add a sign-in method first');
+    expect(guest).not.toContain('data-action="remove-avatar"');
+    expect(guest).not.toContain('/players/haru_77');
+  });
   test('keeps continuation and account actions available in the shared shell', () => {
     const page = renderAccountPage({ ...input, signedIn: true, anonymous: true, name: 'Guest' });
     expect(page).toContain('href="#main"');
