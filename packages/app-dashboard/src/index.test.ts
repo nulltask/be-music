@@ -145,6 +145,17 @@ describe('Dashboard host', () => {
 
   test('signs out through Better Auth only for a same-origin form', async () => {
     const cookie = cookies(await signInAsGuest());
+    // The Account page posts its header's sign-out form with the page's origin: `no-referrer` would send `null`.
+    await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/profile/onboarded`, {
+        method: 'POST',
+        headers: { cookie, origin: env.AUTH_ORIGIN },
+      }),
+      env,
+    );
+    const accountPage = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/account`, { headers: { cookie } }), env);
+    expect(accountPage.headers.get('referrer-policy')).toBe('same-origin');
+    expect(await accountPage.text()).toContain('action="/sign-out"');
     const forged = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/sign-out`, {
         method: 'POST',
