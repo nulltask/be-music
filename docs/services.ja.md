@@ -111,7 +111,7 @@ flowchart LR
 - **公開のままにするホストが 1 つ**: プレビューの配信ホスト（`usercontent.preview.be-music.app`）には、Bypass の
   ポリシーを持つ専用の Access アプリケーションを置きます。このホストに限って、ワイルドカードより優先されます。
   ブラウザー以外のプレイヤーは公開されたファイルを匿名で読み、Access にサインインできないためです。このホストが
-  配信するのは、公開済みの release のファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
+  配信するのは、公開済みのリリースのファイルだけです（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
   `USER_CONTENT_DOMAIN` がサイトのサブドメインのとき、`access-apply.ts` がこれを作ります。
 - **Registry の 4 つのパスも公開のまま**: `registry.preview.be-music.app/v0/*`、`/preview/*`、`/bemuse/*`、`/tables/*`
   には、同じ Bypass のポリシーを持つ Access アプリケーションを置きます。プレイヤーは Registry の API と下書きの
@@ -219,7 +219,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
   公式の環境では `usercontent.be-music.app`、プレビューでは `usercontent.preview.be-music.app` です。サイトのサブドメインなので、
   [ADR 0048](./adr/0048-user-content-subdomain.ja.md) の条件の下で認めます。スクリプトを実行しうるものを配信せず、
   Cookie を発行せず、サービスの Cookie はホスト専用にします。インスタンスは別の登録ドメインを使うこともできます。
-- ファイルはすべて Registry の配信ハンドラーを通し、release の公開状態を確かめます。バケットは公開しません。
+- ファイルはすべて Registry の配信ハンドラーを通し、リリースの公開状態を確かめます。バケットは公開しません。
 - BMS は他人の楽曲を使うことが多いので、Registry はアップロードを受け付ける前に、利用規約、削除依頼の窓口、通報の仕組み
   を用意します。
 
@@ -280,12 +280,12 @@ Registry のデプロイ、ロールバック、インシデント対応の手�
 
 公開プロフィールとアバターの正本は Accounts に置き、編集もそこで行います。Scoreboard はランキング用のコピー、プレイヤー ID の対応、スコアを保持します。同期と移行順は [ADR 0009](./adr/0009-accounts-profiles.ja.md) を参照してください。
 
-| Worker                              | D1            | R2                                                                                                                                                                                     |
-| ----------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード                                                                                                                                    |
-| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                                                                                                                                                             |
-| `registry` / `registry-preview`     | Worker と同名 | `registry-staging` / `registry-staging-preview`：scan 前のアップロード。`registry-artifacts` / `registry-artifacts-preview`：draft と release の blob、変換結果、Bemuse 向けの書き出し |
-| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター                                                                                                                                              |
-| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                                                                                                                                                     |
+| Worker                              | D1            | R2                                                                                                                                                                                    |
+| ----------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Worker と同名 | Worker と同名：リプレイ、譜面構造データ、共有カード                                                                                                                                   |
+| `play` / `play-preview`             | なし          | Worker と同名：FFmpeg core                                                                                                                                                            |
+| `registry` / `registry-preview`     | Worker と同名 | `registry-staging` / `registry-staging-preview`：scan 前のアップロード。`registry-artifacts` / `registry-artifacts-preview`：draft とリリースの blob、変換結果、Bemuse 向けの書き出し |
+| `dashboard` / `dashboard-preview`   | Worker と同名 | `accounts` / `accounts-preview`：アバター                                                                                                                                             |
+| `donate` / `donate-preview`         | なし          | なし。収支データはリポジトリで管理                                                                                                                                                    |
 
 公開の静的アセットは `assets` バケットを `assets.be-music.app` で配信します。FFmpeg のアップロード先は既定で `play` です。`pnpm --filter @be-music/app-play run cf:r2:push:preview` で `play-preview` を別に更新します。

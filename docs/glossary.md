@@ -33,6 +33,9 @@ Use these terms in documentation, source comments, and user-facing text. Code id
 | Code-based browser-player skin                                  | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
 | Opening a release in Be-Music Play to try it, without adding it | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
 | Files of one BMS uploaded to the Registry                       | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
+| One published, immutable version of a BMS in the Registry       | release              | リリース              | `release` (`releaseId`)                                             |
+| Personal publishing name of one account in the Registry         | Artist               | アーティスト          | `artist` (`artistId`)                                               |
+| Publishing name that several accounts share in the Registry     | Team                 | チーム                | `team` (`teamId`)                                                   |
 | Curated collection of Registry releases                         | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
@@ -40,6 +43,8 @@ Use **play history** for a collection or list of plays, and **replay** for one r
 Use **replay** for recorded playback data: `BeMusicReplay` for its type, `replay` for data, and verbs such as `parseReplay`, `serializeReplay` and `simulateReplay` for operations. Reserve **log** for diagnostic or execution logs.
 
 In the Be-Music Registry, a **Package** is a collection of releases that an Artist or a Team curates and publishes in Editions; it was called a Compilation before. The files uploaded for one work are a **BMS**, and a Distribution in code and the data model. Qualify other packages: an npm package, a Bemuse asset package. The manifest of one release is the **BMS Release Manifest**.
+
+In Japanese prose and UI text, write the Registry's Artist, Team and release as **アーティスト**, **チーム** and **リリース**. Keep the English names only in code, API paths and data model names. Call the release of a held key 解放 in Japanese, so it does not read as a Registry release.
 
 Use **chart** in code names for playable arrangements and **track** for musical works. Keep external names such as beatoraja’s `song` table and `BMSONDecoder` unchanged.
 

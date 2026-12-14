@@ -71,7 +71,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/player-browser`](./packages/player-browser/README.ja.md): browser の PixiJS ランタイム。選曲・決定・プレイ・リザルトの各画面を、built-in・LR2・beatoraja のファミリービューが描くシーンセッションとして 1 つのホスト向け API から作る。音声サービス、譜面のコレクション、スキンの読み込み、gameplay の録画も持つ
 - [`@be-music/app-play`](./packages/app-play/README.ja.md): folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤー
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.ja.md): Cloudflare Workers で動く private な Scoreboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
-- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。今は Artist、Team とそのメンバーを扱う
+- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。今はアーティスト、チームとそのメンバーを扱う
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
@@ -164,7 +164,7 @@ pnpm run test
 
 ローカルで同じレポートを取得するには、`pnpm run test:coverage` を実行し、`coverage/index.html` を開いてください。
 
-## package ごとの release
+## package ごとのリリース
 
 このリポジトリでは `Changesets` で package ごとの version と changelog を管理します。
 
@@ -175,10 +175,10 @@ pnpm run release:version
 ```
 
 - 通常の feature PR では、変更した package に対する `.changeset/*.md` を追加します
-- release したいタイミングで `devel` 上で `pnpm run release:version` を実行し、生成された `packages/*/package.json` と `packages/*/CHANGELOG.md` の更新をまとめてコミットします
-- その状態で `devel -> main` の release PR を merge すると、version が上がった公開 package だけ GitHub Release が個別に作成されます（プレイヤーのプレイヤーや Scoreboard などの private package は対象外です）
-- player SEA 実行ファイルは `@be-music/player-terminal` から build し、`@be-music/player-terminal` release に添付します。`@be-music/chart-audio-renderer` も SEA zip を添付します
-- private な repository root の `package.json` は `0.0.0` のままで、release 対象 version は `packages/*/package.json` で管理します
+- リリースしたいタイミングで `devel` 上で `pnpm run release:version` を実行し、生成された `packages/*/package.json` と `packages/*/CHANGELOG.md` の更新をまとめてコミットします
+- その状態で `devel -> main` のリリース PR を merge すると、version が上がった公開 package だけ GitHub リリースが個別に作成されます（プレイヤーのプレイヤーや Scoreboard などの private package は対象外です）
+- player SEA 実行ファイルは `@be-music/player-terminal` から build し、`@be-music/player-terminal` リリースに添付します。`@be-music/chart-audio-renderer` も SEA zip を添付します
+- private な repository root の `package.json` は `0.0.0` のままで、リリース対象 version は `packages/*/package.json` で管理します
 - changelog の行は `scripts/release/changelog.ts` が書きます。changeset ごとに `- <commit>: <summary>`、workspace の依存が上がっただけの package には、依存の新しい version を並べた `- Updated dependencies: ...` を 1 行だけ書きます
 
 tag は `@be-music/package-name@x.y.z` 形式で作成されます。
