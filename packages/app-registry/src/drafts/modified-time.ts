@@ -99,13 +99,14 @@ export function formatModifiedAt(instant: number, offset: number): string | unde
 /** The `ModifiedAt` string of a time in milliseconds (`File.lastModified`), on this runtime's clock. */
 export function localModifiedAt(milliseconds: number): string | undefined {
   if (!Number.isFinite(milliseconds)) return undefined;
-  return formatModifiedAt(Math.floor(milliseconds / 1000), -new Date(milliseconds).getTimezoneOffset());
+  return formatModifiedAt(Math.floor(milliseconds / 1000), 0 - new Date(milliseconds).getTimezoneOffset());
 }
 
 /** The UTC offset, in minutes east, of this runtime's clock at a local time. */
 export function localOffsetAt(wall: WallClock): number {
   const date = new Date(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
-  return -date.getTimezoneOffset();
+  // `0 -` keeps UTC at 0, not -0.
+  return 0 - date.getTimezoneOffset();
 }
 
 /** The earliest and latest times a DOS timestamp can hold: 1980-01-01 00:00:00 and 2107-12-31 23:59:58. */
