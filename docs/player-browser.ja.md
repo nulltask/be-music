@@ -300,7 +300,7 @@ flowchart TD
 - すべてのファイルのサイズと SHA-256、譜面の MD5 が manifest と一致する必要があります。一致しない譜面は除いてログに記録し、一致しないアセットは開けません。
 - 譜面の読み込み後、chart fingerprint を manifest の値と比べます。不一致は警告のログだけです。バイト列は公開されたものと同じですが、この Player の読み方が違うため、記録が公開者のランキングと一致しません。
 
-`?release=` のリンク（Registry のページの「プレイ」）は、まず「ライブラリに追加する」チェックボックスのあるダイアログを開きます（`release-play-dialog.ts`）。チェックは最初は外れています。チェックすると、Player は release の楽曲をフォローし（仕様 §3.5）、楽曲がライブラリに残ります。必要ならログインを求めます。チェックしなければ、その訪問のあいだだけ release を使うテストプレイになります。別の Registry の release ではチェックボックスを出しません。追加せずにプレイした release は、このブラウザーに最新 20 件まで残し（`services/played-releases.ts`）、Options → Library & records → カタログ に「ライブラリに追加」ボタン付きで並べます。ボタンはフォローのダイアログを開くので、テストプレイした曲もあとから追加できます。
+`?release=` のリンクで読み込んだ release は、その訪問のあいだだけ使います。Registry のページの「プレイ」は、ログインしていれば、先に Registry 側で「ライブラリーに追加する」チェックボックスのあるダイアログを開きます。チェックは最初は外れています。チェックすると、Registry が release の楽曲をフォローしてから（仕様 §3.5）リンクを開くので、楽曲がライブラリに残ります。チェックしなければ、テストプレイとしてリンクを開きます。この Player の Registry の release のうち、楽曲がライブラリにない状態でリンクから開いたものは、このブラウザーに最新 20 件まで残し（`services/played-release-note.ts`、`services/played-releases.ts`）、Options → Library & records → カタログ に「ライブラリに追加」ボタン付きで並べます。ボタンはフォローのダイアログを開くので、テストプレイした曲もあとから追加できます。
 
 Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースの release を読み込みます（仕様 §3.5、`services/external-sources.ts`）。
 
