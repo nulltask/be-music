@@ -520,11 +520,10 @@ export interface TrackPageInput {
     publisherId: string | undefined;
     pending: { id: string; generation: number; title: string; author: string }[];
   };
-  /** `https://play…/library/add?type=track&id=…`. */
-  followURL: string;
+  /** Whether the signed-in Account has the track in its library already. */
   following: boolean;
   catalogURL: string;
-  /** The link that tries each Release, by its ID. */
+  /** The link that plays each Release in Be-Music Play, which asks whether to add the track to the library. */
   tryURLs: ReadonlyMap<string, string>;
   /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
   embedURL?: string;
@@ -671,7 +670,6 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${actionIcon('Download')} ${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
               >`
         }
-        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
         <a
           class="text-sm"
@@ -681,7 +679,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
       <p class="text-muted-foreground text-sm">
-        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : html`${t.compactLead} `}${shared.followLead}
+        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : t.compactLead}
       </p>
     </div>
     ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}

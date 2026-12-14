@@ -286,7 +286,8 @@ describe('public pages', () => {
     expect(track).toContain('href="/artists/browse-ann"');
     expect(track).toContain('song/a.bms');
     expect(track).toMatch(/MD5 [0-9a-f]{32}/);
-    expect(track).toContain(`library/add?type=track&amp;id=${alpha.trackId}`);
+    // One Play link: Be-Music Play asks there whether to add the track to the library.
+    expect(track).not.toContain(`library/add?type=track`);
     expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
     // The newest Release plays in Be-Music Play's embed on the page, and the page offers the code that embeds it.
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
