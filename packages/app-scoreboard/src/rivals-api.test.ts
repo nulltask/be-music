@@ -5,7 +5,7 @@ import { loadChartStats, loadCourseStats } from './pages/stats.ts';
 import { loadPlayRanking } from './ranking-plays.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
-import { loadRivalHandles, resolveRivalLimit } from './rivals.ts';
+import { listFollowers, loadRivalHandles, resolveRivalLimit } from './rivals.ts';
 import { movedRivalOrder } from './pages/rivals.ts';
 import {
   makeChart,
@@ -207,6 +207,49 @@ describe('rivals', () => {
 
     expect((await call(other.cookie, 'DELETE', `/me/blocks/${me.handle}`)).status).toBe(204);
     expect((await call(me.cookie, 'PUT', `/me/rivals/${other.handle}`)).status).toBe(201);
+  });
+
+  test('a player sees who has them as a rival, and nobody else does', async () => {
+    const me = await signIn();
+    const fan = await signIn();
+    const friend = await signIn();
+    const stranger = await signIn();
+    const db = openDatabase(env.DB);
+    const userIdOf = async (handle: string) =>
+      (await env.DB.prepare('select user_id from profile where handle = ?').bind(handle).first<{ user_id: string }>())!
+        .user_id;
+    const followers = async () =>
+      (await listFollowers(db, await userIdOf(me.handle))).map(({ handle, mutual }) => ({ handle, mutual }));
+
+    expect(await followers()).toEqual([]);
+    await call(fan.cookie, 'PUT', `/me/rivals/${me.handle}`);
+    await call(friend.cookie, 'PUT', `/me/rivals/${me.handle}`);
+    await call(me.cookie, 'PUT', `/me/rivals/${friend.handle}`);
+    // Newest first; a follower I have as a rival too is mutual. My own rivals are not followers.
+    expect(await followers()).toEqual([
+      { handle: friend.handle, mutual: true },
+      { handle: fan.handle, mutual: false },
+    ]);
+
+    const page = async (cookie: string) => (await fetchApp('/rivals', { headers: { cookie } })).text();
+    // The buttons a row offers, as "action handle" pairs.
+    const buttons = (html: string) =>
+      [...html.matchAll(/data-account-action="([^"]+)"\s+data-player-handle="([^"]+)"/g)].map(
+        ([, action, handle]) => `${action} ${handle}`,
+      );
+    const mine = buttons(await page(me.cookie));
+    expect(mine).toContain(`add-rival ${fan.handle}`);
+    expect(mine).toContain(`block-player ${fan.handle}`);
+    expect(mine).not.toContain(`add-rival ${friend.handle}`);
+    expect(mine).toContain(`block-player ${friend.handle}`);
+    // Another player's page lists their own followers only.
+    expect(buttons(await page(stranger.cookie))).not.toContain(`block-player ${fan.handle}`);
+
+    // A block takes the follower off; so does turning rivals off.
+    await call(me.cookie, 'PUT', `/me/blocks/${fan.handle}`);
+    expect((await followers()).map(({ handle }) => handle)).toEqual([friend.handle]);
+    await call(me.cookie, 'PATCH', '/me/rivals', { allowRivals: false });
+    expect(await followers()).toEqual([]);
   });
 
   test('stops at the limit', async () => {

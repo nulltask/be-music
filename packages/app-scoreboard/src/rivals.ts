@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import { profile, rival, rivalBlock, user } from './db/schema.ts';
@@ -81,6 +81,31 @@ export async function listRivals(db: Database, userId: string): Promise<RivalPla
     .where(eq(rival.userId, userId))
     .orderBy(asc(rival.position), asc(rival.createdAt), asc(profile.handle));
   return rows.map(toRivalPlayer);
+}
+
+/** A player who has someone as a rival, and whether that someone has them back. */
+export interface RivalFollower extends RivalPlayer {
+  mutual: boolean;
+}
+
+/**
+ * The players who have `userId` as a rival, newest first, for that player's own eyes only: nobody else sees who follows
+ * whom. `mutual` marks a follower `userId` has as a rival too.
+ */
+export async function listFollowers(db: Database, userId: string): Promise<RivalFollower[]> {
+  const rows = await db
+    .select({
+      ...PLAYER_COLUMNS,
+      since: rival.createdAt,
+      mutual: sql<number>`exists (select 1 from rival as back
+        where back.user_id = ${userId} and back.rival_user_id = ${rival.userId})`,
+    })
+    .from(rival)
+    .innerJoin(profile, eq(profile.userId, rival.userId))
+    .innerJoin(user, eq(user.id, rival.userId))
+    .where(eq(rival.rivalUserId, userId))
+    .orderBy(desc(rival.createdAt), asc(profile.handle));
+  return rows.map((row) => ({ ...toRivalPlayer(row), mutual: Boolean(row.mutual) }));
 }
 
 /**
