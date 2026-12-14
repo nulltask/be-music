@@ -90,23 +90,25 @@ flowchart LR
 
 ## 5. 制限
 
-| 制限                                 | 値                                                            | 場所                                       |
-| ------------------------------------ | ------------------------------------------------------------- | ------------------------------------------ |
-| アップロードセッション               | Account ごとに毎分 300                                        | `cloudflare.config.ts` の `UPLOAD_LIMITER` |
-| 公開（すべての種類）                 | Account ごとに毎分 10                                         | `PUBLISH_LIMITER`                          |
-| 報告                                 | Account またはアドレスごとに毎分 5                            | `REPORT_LIMITER`                           |
-| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                          | `SEARCH_LIMITER`                           |
-| 新しいドラフト                       | Account ごとに毎分 30                                         | `DRAFT_LIMITER`                            |
-| 新しいドラフト                       | Account ごとに 1 日 100                                       | `src/drafts/drafts.ts` の `DRAFT_QUOTA`    |
-| ジョブの再試行                       | Account ごとに毎分 10                                         | `RETRY_LIMITER`                            |
-| 同時に進める準備                     | Publisher ごとに 1（再試行を含む）                            | `src/prepare/start.ts`                     |
-| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                     | `UPLOAD_LIMITS`、`src/scan/analyze.ts`     |
-| 終わっていないアップロード           | 開始から 24 時間で中止                                        | `abortExpiredUploads`（毎時）              |
-| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除 | `discardStaleStaging`（毎時）              |
-| 冪等キー                             | リクエストから 24 時間で削除                                  | `purgeExpiredIdempotencyKeys`（毎時）      |
-| 変換 Container                       | 4 インスタンス                                                | `cloudflare.config.ts` の `maxInstances`   |
+| 制限                                 | 値                                                            | 場所                                                                    |
+| ------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| アップロードセッション               | Account ごとに毎分 300                                        | `cloudflare.config.ts` の `UPLOAD_LIMITER`                              |
+| 公開（すべての種類）                 | Account ごとに毎分 10                                         | `PUBLISH_LIMITER`                                                       |
+| 報告                                 | Account またはアドレスごとに毎分 5                            | `REPORT_LIMITER`                                                        |
+| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                          | `SEARCH_LIMITER`                                                        |
+| 新しいドラフト                       | Account ごとに毎分 30                                         | `DRAFT_LIMITER`                                                         |
+| 新しいドラフト                       | Account ごとに 1 日 100                                       | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                 |
+| ジョブの再試行                       | Account ごとに毎分 10                                         | `RETRY_LIMITER`                                                         |
+| 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                  | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER` |
+| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                     | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                  |
+| 終わっていないアップロード           | 開始から 24 時間で中止                                        | `abortExpiredUploads`（毎時）                                           |
+| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除 | `discardStaleStaging`（毎時）                                           |
+| 冪等キー                             | リクエストから 24 時間で削除                                  | `purgeExpiredIdempotencyKeys`（毎時）                                   |
+| 変換 Container                       | 4 インスタンス                                                | `cloudflare.config.ts` の `maxInstances`                                |
 
 Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。ドラフトは削除されないので、上限は開いているドラフトの数ではなく、直近 24 時間に Account が始めたドラフトの数で数えます。レート制限や Container 数の変更にはデプロイが必要です。
+
+送信済みの登録が準備の枠を待っているときは、枠が空きしだい始まります。準備が終わると、Registry は空いた枠を Publisher に順に割り当てます。各 Publisher のいちばん古い登録から、準備中の件数が少ない Publisher を先にするので、一人の一括登録がほかの Publisher を待たせません。Cron も毎分同じことをします。
 
 ### 5.1 回収候補の集計
 

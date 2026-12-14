@@ -1,4 +1,4 @@
-import { prepareNextRegistration } from '../prepare/auto.ts';
+import { fillPrepareSlots } from '../prepare/auto.ts';
 import { runPrepareJob } from '../prepare/run.ts';
 import { publishRegistration } from '../releases/automatic.ts';
 import { runScanJob } from '../scan/run.ts';
@@ -11,8 +11,8 @@ export const JOB_HANDLERS: JobHandlers = {
     const outcome = await runPrepareJob(runner, job);
     // The preparation stored every object of its manifest in this run, so the publication does not ask for them again.
     if (outcome === 'succeeded') await publishRegistration(runner, job.draft_id, job.generation, job.id, job.id);
-    // A retried attempt still holds the slot; any other end frees it for the Publisher's next registration.
-    if (outcome !== 'retry') await prepareNextRegistration(runner, job.draft_id);
+    // A retried attempt still holds its slot; any other end frees it for a registration waiting for one.
+    if (outcome !== 'retry') await fillPrepareSlots(runner);
     return outcome;
   },
 };

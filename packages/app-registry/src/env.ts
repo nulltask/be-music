@@ -8,6 +8,10 @@ export interface Env {
   /** Private blobs of drafts and releases; the Delivery Worker serves the published ones. */
   ARTIFACTS?: R2Bucket;
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
+  /** Preparations that run at once in all, a positive integer (`src/prepare/slots.ts`); 4 when unset. */
+  PREPARES_IN_TOTAL?: string;
+  /** Preparations of one Publisher that run at once, a positive integer (`src/prepare/slots.ts`); 2 when unset. */
+  PREPARES_PER_PUBLISHER?: string;
   /** `preview` keeps every response out of search engines (`X-Robots-Tag`, docs/services.md section 2.1). */
   REGISTRY_ENVIRONMENT?: string;
   AUTH_ISSUER?: string;

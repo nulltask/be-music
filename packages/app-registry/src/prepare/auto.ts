@@ -3,7 +3,7 @@ import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
 import { systemAudit, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { readIntake } from '../operations/intake.ts';
-import { PREPARING_FOR_PUBLISHER } from './start.ts';
+import { allPreparations, freePrepareSlot, prepareSlotsOf, publisherPreparations } from './slots.ts';
 
 /**
  * Whether a scanned draft can go on to its preparation without the author: the rights its settings ask for are
@@ -18,7 +18,7 @@ export function preparesAfterScan(config: DraftConfig, declaredUses: Record<Righ
  * Queues the preparation of the draft a scan just finished (docs/registry-spec.md section 3.1), so an upload goes on
  * to a release that can be tried without another step. It is the system's `startPrepare`: the same guards in the same
  * batch, by the scan job instead of an Account. Nothing is queued when the rights are not declared, the intake is
- * paused or the Publisher is preparing another draft; the draft stays SCANNED and its page offers the preparation.
+ * paused or no preparation slot is free (`prepareSlotsOf`); the draft stays SCANNED and waits its turn.
  * Returns the queued job's ID.
  */
 export async function queuePrepareAfterScan(
@@ -41,7 +41,7 @@ export async function queuePrepareAfterScan(
   const [moved] = await DB.batch([
     DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
-       where id = ?1 and generation = ?2 and state = 'SCANNED' and not exists (${PREPARING_FOR_PUBLISHER})`,
+       where id = ?1 and generation = ?2 and state = 'SCANNED' and ${freePrepareSlot('?4', prepareSlotsOf(runner.env))}`,
     ).bind(scan.draft_id, scan.generation, now, publisherId),
     systemAudit(runner, scan, 'draft.prepare', { generation: scan.generation, jobId }),
     DB.prepare(
@@ -56,27 +56,37 @@ export async function queuePrepareAfterScan(
 }
 
 /**
- * Queues the preparations of submitted registrations that were still waiting for their Publisher's preparation slot,
- * oldest first, and returns the queued jobs' IDs. With `publisherId`, only that Publisher's.
+ * Queues the preparations of submitted registrations that wait for a slot (section 9.3) and returns the queued jobs'
+ * IDs: as many as the free slots allow, at most `limit`. The slots go round the Publishers: each Publisher's oldest
+ * waiting registration first, the Publishers with the fewest preparations under way before the others, so that one
+ * Publisher's batch does not hold back the rest.
  */
-export async function queueWaitingRegistrations(
-  runner: JobRunner,
-  limit: number,
-  publisherId?: string,
-): Promise<string[]> {
+export async function queueWaitingRegistrations(runner: JobRunner, limit: number): Promise<string[]> {
+  const slots = prepareSlotsOf(runner.env);
+  const under = await runner.env.DB.prepare(`select ${allPreparations} as count`).first<{ count: number }>();
+  const free = Math.min(limit, slots.total - (under?.count ?? 0));
+  if (free <= 0) return [];
   const rows = await runner.env.DB.prepare(
-    `select registration.id as draft_id, registration.publisher_id, registration.generation, registration.config_json,
-       (select j.id from jobs j where j.draft_id = registration.id and j.kind = 'scan' and j.state = 'succeeded'
-        order by j.generation desc, j.id desc limit 1) as scan_id
-     from drafts registration join publishers p on p.id = registration.publisher_id
-     where registration.state = 'SCANNED' and p.status = 'active'
-       and (?2 is null or registration.publisher_id = ?2)
-       and json_extract(registration.config_json, '$.releaseVisibility') is not null
-       and json_extract(registration.config_json, '$.rights.webPlayback') = 1
-       and not exists (${PREPARING_FOR_PUBLISHER.replace('?4', 'registration.publisher_id')})
-     order by registration.updated_at, registration.id limit ?1`,
+    `with waiting as (
+       select registration.id as draft_id, registration.publisher_id, registration.generation,
+         registration.config_json, registration.updated_at,
+         (select j.id from jobs j where j.draft_id = registration.id and j.kind = 'scan' and j.state = 'succeeded'
+          order by j.generation desc, j.id desc limit 1) as scan_id,
+         -- The slot of its Publisher's this registration would take: the preparations under way, then its turn.
+         ${publisherPreparations('registration.publisher_id')}
+           + row_number() over (partition by registration.publisher_id order by registration.updated_at, registration.id)
+           as slot
+       from drafts registration join publishers p on p.id = registration.publisher_id
+       where registration.state = 'SCANNED' and p.status = 'active'
+         and json_extract(registration.config_json, '$.releaseVisibility') is not null
+         and json_extract(registration.config_json, '$.rights.webPlayback') = 1
+     )
+     select draft_id, publisher_id, generation, config_json, scan_id from waiting
+     where slot <= ?2
+     order by slot, updated_at, draft_id
+     limit ?1`,
   )
-    .bind(limit, publisherId ?? null)
+    .bind(free, slots.perPublisher)
     .all<{ draft_id: string; publisher_id: string; generation: number; config_json: string; scan_id: string | null }>();
   const queued: string[] = [];
   for (const row of rows.results) {
@@ -93,16 +103,13 @@ export async function queueWaitingRegistrations(
 }
 
 /**
- * Hands the Publisher's preparation slot to its next waiting registration once a preparation of `draftId` has ended,
- * so a batch of registrations is prepared one after another instead of one per Cron sweep. Started now where the
- * runner can; a start that fails leaves the job queued for the sweep.
+ * Gives the free preparation slots to the registrations waiting for one, once a preparation has ended, so a batch of
+ * registrations goes on at once instead of one per Cron sweep. Started now where the runner can; a start that fails
+ * leaves the job queued for the sweep.
  */
-export async function prepareNextRegistration(runner: JobRunner, draftId: string): Promise<void> {
-  const draft = await runner.env.DB.prepare(`select publisher_id from drafts where id = ?`)
-    .bind(draftId)
-    .first<{ publisher_id: string }>();
-  if (draft === null) return;
-  for (const jobId of await queueWaitingRegistrations(runner, 1, draft.publisher_id)) {
+export async function fillPrepareSlots(runner: JobRunner): Promise<void> {
+  const { total } = prepareSlotsOf(runner.env);
+  for (const jobId of await queueWaitingRegistrations(runner, total)) {
     await runner.startJob?.(jobId).catch(() => undefined);
   }
 }

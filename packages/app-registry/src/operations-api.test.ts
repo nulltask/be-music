@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { abortExpiredUploads, discardStaleStaging, STAGING_GRACE_MS } from './drafts/expiry.ts';
 import { DRAFT_QUOTA, DRAFT_QUOTA_WINDOW_MS } from './drafts/drafts.ts';
+import { DEFAULT_PREPARE_SLOTS } from './prepare/slots.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
 import type { Env } from './env.ts';
 import { IDEMPOTENCY_RESERVATION_MS, IDEMPOTENCY_TTL_MS, purgeExpiredIdempotencyKeys } from './http/idempotency.ts';
@@ -175,25 +176,27 @@ describe('intake', () => {
 });
 
 describe('preparations', () => {
-  test('one at a time per publisher', async () => {
-    const first = await steps.scannedDraft('quinn');
-    const second = await steps.scannedDraft('quinn');
-    expect((await declareAndPrepare('quinn', first)).status).toBe(202);
-    const busy = await declareAndPrepare('quinn', second);
+  test('at most PREPARES_PER_PUBLISHER at a time per publisher', async () => {
+    const drafts = [];
+    for (let n = 0; n <= DEFAULT_PREPARE_SLOTS.perPublisher; n += 1) drafts.push(await steps.scannedDraft('quinn'));
+    const last = drafts.pop()!;
+    for (const draft of drafts) expect((await declareAndPrepare('quinn', draft)).status).toBe(202);
+    const busy = await declareAndPrepare('quinn', last);
     expect(busy.status).toBe(429);
     expect(await json(busy)).toMatchObject({ code: 'too-many-jobs' });
     await registry.runBackground();
-    expect((await declareAndPrepare('quinn', second)).status).toBe(202);
+    expect((await declareAndPrepare('quinn', last)).status).toBe(202);
     await registry.runBackground();
   });
 
-  test('a retried preparation waits for the publisher too', async () => {
+  test('a retried preparation waits for a slot too', async () => {
     const first = await steps.scannedDraft('sage');
-    const second = await steps.scannedDraft('sage');
+    const others = [];
+    for (let n = 0; n < DEFAULT_PREPARE_SLOTS.perPublisher; n += 1) others.push(await steps.scannedDraft('sage'));
     const job = await json(await declareAndPrepare('sage', first));
     const cancelled = await registry.request(`/v0/jobs/${job.id}/cancel`, { method: 'POST', as: 'sage', key: key() });
     expect(cancelled.status).toBe(200);
-    expect((await declareAndPrepare('sage', second)).status).toBe(202);
+    for (const draft of others) expect((await declareAndPrepare('sage', draft)).status).toBe(202);
     const retry = () => registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'sage', key: key() });
     const busy = await retry();
     expect(busy.status).toBe(429);
