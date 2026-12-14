@@ -110,7 +110,9 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
         ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
         'content-security-policy':
           "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-        'referrer-policy': 'no-referrer',
+        // Not `no-referrer`: under it a browser sends `Origin: null` with the page's own forms, and the Dashboard's
+        // sign-out form (`/sign-out`) refuses them. `same-origin` still keeps the URL from every other site.
+        'referrer-policy': 'same-origin',
         'x-content-type-options': 'nosniff',
       },
     });
