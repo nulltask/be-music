@@ -37,14 +37,20 @@ export async function uploadTextures(
   for (const texture of textures) {
     if (isCancelled()) return;
     if (!texture) continue;
-    // BGA video textures are skipped: the underlying `<video>` element hasn't decoded any frames yet at load time (the
-    // chart hasn't started, the cue hasn't fired), so its `videoFrame` / `videoSource` is empty. WebGPU's
-    // `copyExternalImageToTexture` rejects an unbacked `<video>` with "Failed to import texture from video element
-    // that doesn't have back resource", which Pixi propagates as an uncaught `OperationError` that recurs every frame
-    // inside the renderer's PrepareSystem queue. Skipping the eager upload lets each video texture take Pixi's lazy
-    // first-frame path (`Texture.source.update()` once a frame is decoded), which is bounded by the video's natural
-    // decode latency rather than a runaway rAF loop.
-    if (texture.source instanceof VideoSource) continue;
+    // The BGA loader waits for the first decoded frame. Upload it before the cue so the first video
+    // copy cannot stall the playfield. Pixi's prepare queue runs on a later tick, when disposal or a
+    // seek may already have invalidated the frame. Check and upload in the same turn for WebGPU.
+    if (texture.source instanceof VideoSource) {
+      const source = texture.source;
+      const video = source.resource;
+      if (!source.isValid || video.readyState < 2 || video.seeking) continue;
+      try {
+        renderer.texture.initSource(source);
+      } catch (error) {
+        log.warn('Video upload failed; falling back to lazy upload', error);
+      }
+      continue;
+    }
     try {
       await prepare.upload(texture);
     } catch (error) {
