@@ -118,12 +118,20 @@ async function copyWithCRC32(
     await put(bytes);
     return crc32Update(0, bytes);
   }
-  const [toStore, toCheck] = object.body.tee();
+  // Not `tee()`: the CRC side reads ahead of the slower upload, and Workers fail a tee whose other branch has buffered
+  // too much (`ReadableStream.tee() buffer limit exceeded`, seen on the preview with large files). Each piece is
+  // counted as it passes to R2, so the read keeps the upload's pace.
+  let crc = 0;
+  const counted = object.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(piece, controller) {
+        crc = crc32Update(crc, piece);
+        controller.enqueue(piece);
+      },
+    }),
+  );
   const fixed = new FixedLengthStream(object.size);
-  void toStore.pipeTo(fixed.writable).catch(() => undefined);
-  const crc = crc32OfStream(toCheck);
-  // Awaited below; a failed put first must not leave it unhandled.
-  crc.catch(() => undefined);
+  void counted.pipeTo(fixed.writable).catch(() => undefined);
   await put(fixed.readable);
   return crc;
 }
