@@ -129,7 +129,7 @@ export function serviceSwitcherTemplate(
     width: 'w-72',
     trigger: html`<span
       aria-hidden="true"
-      class="inline-block text-xs leading-none motion-safe:transition-transform motion-safe:duration-200 group-has-[:popover-open]/switcher:rotate-90"
+      class="inline-block text-[0.625rem] leading-none motion-safe:transition-transform motion-safe:duration-200 group-has-[:popover-open]/switcher:rotate-90"
       >▶︎</span
     >`,
     content: html`<nav aria-label=${label} hx-boost="false">
