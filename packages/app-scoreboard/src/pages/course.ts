@@ -4,7 +4,8 @@ import { loadCourseDetail } from '../courses/detail.ts';
 import { countCoursePlayers, loadCourseRanking } from '../courses/ranking.ts';
 import { isOn } from '../http/query.ts';
 import { CourseRankingList, CourseStagesList } from './components/course-lists.ts';
-import { Details, DistributionCard, Stats } from './components/cards.ts';
+import { Details, DistributionCard, RegistryCard, Stats } from './components/cards.ts';
+import { registryCourses, registryCourseURL, registryOrigin } from '../registry.ts';
 import { Filters, LocalTime, SectionHeading, Tag, Toggle } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { RULESET_LABELS } from './format.ts';
@@ -39,14 +40,22 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
   const rivalsOnly = viewer !== null && isOn(c.req.query('rivals'));
   const rankingFilter =
     rivalsOnly && viewer !== null ? { ...filter, includeAnonymous: true, rivalsOf: viewer.userId } : filter;
-  const [ranking, stats, named, rivals] = await Promise.all([
+  const [ranking, stats, named, rivals, registryCourseLinks] = await Promise.all([
     loadCourseRanking(db, rankingFilter, { offset: 0, limit: RANKING_LIMIT }),
     loadCourseStats(db, rankingFilter),
     // Players with an account: a course none of them ran stays out of search engines, as a chart not listed yet does.
     includeAnonymous || rivalsOnly ? countCoursePlayers(db, { ...filter, includeAnonymous: false }) : undefined,
     // The viewer's rivals, for the rival buttons on the other players' rows.
     viewer !== null ? loadRivalHandles(db, viewer.userId) : undefined,
+    // Where Be-Music Registry publishes the course; nothing when it does not answer in time (ADR 0055).
+    registryCourses(c.env, courseFingerprint),
   ]);
+  const registry = registryOrigin(c.env, c.req.url);
+  const registryLinks = registryCourseLinks.map((course) => ({
+    url: registryCourseURL(registry, course.slug),
+    title: course.name,
+    publisher: course.publisher,
+  }));
   const namedPlayers = named ?? ranking.players;
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
@@ -158,7 +167,7 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
               [t.course.rows.fingerprint, html`<span class="font-mono text-xs break-all">${courseFingerprint}</span>`],
               [t.course.rows.firstRun, LocalTime({ at: found.createdAt })],
             ],
-          })}`,
+          })}${RegistryCard({ links: registryLinks, lead: t.cards.registryCourseLead }, messages)}`,
       }),
     ),
   );

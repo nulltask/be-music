@@ -7,7 +7,8 @@ import { countPlayers, loadRanking } from '../ranking.ts';
 import { loadChartFiles, loadPlayRanking, type ChartFile } from '../ranking-plays.ts';
 import { RankingList } from './components/lists.ts';
 import { loadRivalHandles } from '../rivals.ts';
-import { Details, DistributionCard, Elsewhere, Stats } from './components/cards.ts';
+import { Details, DistributionCard, Elsewhere, RegistryCard, Stats } from './components/cards.ts';
+import { registryChartTracks, registryOrigin, registryTrackURL } from '../registry.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import { chartsetHref, Filters, LocalTime, SectionHeading, Segmented, Toggle } from './components/basics.ts';
 import { loadChart, loadChartAliases, loadChartsetOf } from './data.ts';
@@ -67,32 +68,45 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const { rivalsOf: _rivalsOf, ...everyoneFilter } = filter;
   const page = { offset: 0, limit: RANKING_LIMIT };
   // Everything below depends only on the chart: ask D1 for it at once rather than one query after another.
-  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats, rivals] = await Promise.all([
-    // The kept personal bests answer the plain ranking; every play and one file's plays need the plays themselves.
-    // Each row's play info comes with the ranking: no second round trip for the info popovers.
-    everyPlay || fileSha256 !== undefined || device !== undefined
-      ? loadPlayRanking(db, filter, { everyPlay, fileSha256, device }, page, { playInfo: true })
-      : loadRanking(db, filter, page, { playInfo: true }),
-    // Every player, anonymous ones included: the kept-bests ranking's own count already is that when it includes them.
-    !everyPlay &&
-    device === undefined &&
-    fileSha256 === undefined &&
-    filter.includeAnonymous &&
-    filter.onlyUserId === undefined &&
-    !rivalsOnly
-      ? undefined
-      : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
-    loadChartAliases(db, chartFingerprint),
-    loadChartStats(db, filter),
-    loadChartsetOf(db, found.chartsetId),
-    loadChartFiles(db, chartFingerprint),
-    listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
-    // The viewer's rivals, for the rival buttons on the other players' rows of a listed chart.
-    viewer !== null && listed ? loadRivalHandles(db, viewer.userId) : undefined,
-  ]);
+  const [ranking, everyoneCount, aliases, stats, filed, files, replayStats, rivals, registryTracks] = await Promise.all(
+    [
+      // The kept personal bests answer the plain ranking; every play and one file's plays need the plays themselves.
+      // Each row's play info comes with the ranking: no second round trip for the info popovers.
+      everyPlay || fileSha256 !== undefined || device !== undefined
+        ? loadPlayRanking(db, filter, { everyPlay, fileSha256, device }, page, { playInfo: true })
+        : loadRanking(db, filter, page, { playInfo: true }),
+      // Every player, anonymous ones included: the kept-bests ranking's own count already is that when it includes them.
+      !everyPlay &&
+      device === undefined &&
+      fileSha256 === undefined &&
+      filter.includeAnonymous &&
+      filter.onlyUserId === undefined &&
+      !rivalsOnly
+        ? undefined
+        : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
+      loadChartAliases(db, chartFingerprint),
+      loadChartStats(db, filter),
+      loadChartsetOf(db, found.chartsetId),
+      loadChartFiles(db, chartFingerprint),
+      listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
+      // The viewer's rivals, for the rival buttons on the other players' rows of a listed chart.
+      viewer !== null && listed ? loadRivalHandles(db, viewer.userId) : undefined,
+      // Where Be-Music Registry publishes the chart; nothing when it does not answer in time (ADR 0055).
+      registryChartTracks(c.env, chartFingerprint),
+    ],
+  );
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
-  const title = chartTitle(found.title, chartFingerprint);
+  // A chart whose plays never named it takes the name the Registry publishes it under; the plays' own name comes first.
+  const named = registryTracks[0];
+  const blank = (value: string | null | undefined) => (value?.trim() ? value : null);
+  const title = chartTitle(blank(found.title) ?? named?.chartTitle ?? named?.title ?? null, chartFingerprint);
+  const registry = registryOrigin(c.env, c.req.url);
+  const registryLinks = registryTracks.map((track) => ({
+    url: registryTrackURL(registry, track.trackId),
+    title: track.title,
+    publisher: track.publisher,
+  }));
   const origin = new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
   const embedURL =
     origin +
@@ -124,7 +138,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                 ? html`<span class="text-muted-foreground ms-2 text-lg font-normal">${found.subtitle}</span>`
                 : null
             }`,
-            children: html`${withArtist(found.artist)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
+            children: html`${withArtist(blank(found.artist) ?? named?.artist ?? null)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
               found.playLevel !== null
                 ? html`<span title=${difficultyName(found.difficulty) ?? nothing}
                     >☆${found.playLevel}${difficultyName(found.difficulty) !== undefined ? ` ${difficultyName(found.difficulty)}` : ''}
@@ -332,7 +346,10 @@ ${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Score
               [t.chart.rows.firstSeen, LocalTime({ at: found.createdAt.getTime() })],
               [t.chart.rows.listed, found.status === 'listed' ? t.chart.listedYes : t.chart.listedNo],
             ]),
-          })}${Elsewhere({ links: elsewhere }, messages)}`,
+          })}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
+            { links: elsewhere },
+            messages,
+          )}`,
       }),
     ),
   );
