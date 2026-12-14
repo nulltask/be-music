@@ -290,7 +290,6 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         trackBody(frame.locale, {
           issuer: c.env.AUTH_ISSUER,
           track,
-          followURL: followURL(c, 'track', track.id),
           following: await isSubscribed(c, actor, 'track', track.id),
           catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
           ...(baseRelease === null

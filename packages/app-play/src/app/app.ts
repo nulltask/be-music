@@ -1,5 +1,8 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
+import { openReleasePlayDialog } from '../release-play-dialog.ts';
+import { parseURLMediaParams } from '../url-load.ts';
+import { forgetPlayedRelease } from '../services/played-releases.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
 import {
@@ -896,6 +899,16 @@ export class PlayApp {
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
+    // A play link from a Registry page (`?release=<manifest URL>`) asks whether to add the track to the library first.
+    const releaseURL = parseURLMediaParams(window.location.href).releaseURL;
+    if (releaseURL !== undefined) {
+      void initialSelectReady.then(() =>
+        openReleasePlayDialog(releaseURL, {
+          play: (manifestURL) => void this.library.loadRegistryRelease(manifestURL),
+          subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
+        }),
+      );
+    }
     // A replay link from a Scoreboard score page (`?replay=<score ID>`).
     const linkedScore = parseReplayLink(window.location.href);
     if (linkedScore !== undefined) {
@@ -944,7 +957,11 @@ export class PlayApp {
       a.stages.length === b.stages.length &&
       a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
     openLibraryAddDialog(request, {
-      subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
+      subscriptionsChanged: () => {
+        // A track played without adding it leaves the list of those once it is followed.
+        if (request.type === 'track') forgetPlayedRelease(request.id);
+        void this.library.refreshRegistryLibrary();
+      },
       addCourse: (course) => maker.addCourse(course) !== undefined,
       hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,

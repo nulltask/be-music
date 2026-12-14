@@ -103,10 +103,20 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/courses/x/edit')).toBe('courses');
     expect(authorSectionOf('/registrations/tables')).toBe('tables');
     expect(authorSectionOf('/tables/x/edit')).toBe('tables');
-    expect(authorSectionOf('/settings')).toBe('settings');
-    expect(authorSectionOf('/teams/x/manage')).toBe('settings');
-    expect(authorSectionOf('/invitations/x')).toBe('settings');
-    for (const path of ['/', '/tracks', '/packages', '/packages/pack', '/courses/x', '/tables/x/', '/admin']) {
+    expect(authorSectionOf('/settings')).toBe('profile');
+    expect(authorSectionOf('/teams')).toBe('teams');
+    expect(authorSectionOf('/teams/x/manage')).toBe('teams');
+    expect(authorSectionOf('/invitations/x')).toBe('teams');
+    for (const path of [
+      '/',
+      '/tracks',
+      '/packages',
+      '/packages/pack',
+      '/courses/x',
+      '/tables/x/',
+      '/admin',
+      '/teams/x',
+    ]) {
       expect(authorSectionOf(path)).toBeUndefined();
     }
   });
@@ -276,7 +286,8 @@ describe('public pages', () => {
     expect(track).toContain('href="/artists/browse-ann"');
     expect(track).toContain('song/a.bms');
     expect(track).toMatch(/MD5 [0-9a-f]{32}/);
-    expect(track).toContain(`library/add?type=track&amp;id=${alpha.trackId}`);
+    // One Play link: Be-Music Play asks there whether to add the track to the library.
+    expect(track).not.toContain(`library/add?type=track`);
     expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
     // The newest Release plays in Be-Music Play's embed on the page, and the page offers the code that embeds it.
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;

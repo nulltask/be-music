@@ -5,6 +5,7 @@ import {
   scoreboardLink,
   siteOfPlayHost,
   registryOrigin,
+  isRegistryIssuer,
 } from './service-links.ts';
 
 describe('siteOfPlayHost', () => {
@@ -108,4 +109,12 @@ test('routes only configured avatar images through the preview player', () => {
   ]) {
     expect(scoreboardAvatarURL(other, hostname, origins)).toBe(other);
   }
+});
+
+describe('isRegistryIssuer', () => {
+  test('matches the Registry by origin only', () => {
+    expect(isRegistryIssuer('https://registry.be-music.app', 'https://registry.be-music.app/')).toBe(true);
+    expect(isRegistryIssuer('https://registry.example', 'https://registry.be-music.app')).toBe(false);
+    expect(isRegistryIssuer('not a url', 'https://registry.be-music.app')).toBe(false);
+  });
 });

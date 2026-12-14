@@ -6,6 +6,7 @@ import { mountInPlaceUpdates } from './in-place.ts';
 import { mountSuggest } from './suggest.ts';
 import { animateJobProgress } from './job-progress.ts';
 import { mountUpload } from './upload.ts';
+import { mountAvatarShrink } from './avatar.ts';
 
 // Every author page's forms wait for a good session before they post (client/forms.ts).
 guardForms(document);
@@ -28,6 +29,8 @@ mountInPlaceUpdates((opensDialog) => {
 // Mount suggestions on server-rendered fields. Each row editor mounts its own.
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
 for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);
+// A Team's avatar is shrunk before it is sent.
+mountAvatarShrink(document);
 
 // Package entries save in one generation-checked request, even when the drag crosses many rows.
 function enablePackageGrips() {

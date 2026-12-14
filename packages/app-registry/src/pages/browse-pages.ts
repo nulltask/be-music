@@ -1,5 +1,5 @@
 import { actionIcon } from './action-icon.ts';
-import { publisherLabel, artistAvatar } from './publisher-label.ts';
+import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
@@ -394,7 +394,15 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               >
             </div>
           </div>`
-        : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
+        : input.kind === 'team' && input.slug !== undefined
+          ? html`<div class="flex min-w-0 items-center gap-3">
+              <span class="shrink-0">${teamAvatar({ slug: input.slug }, 56)}</span>
+              <div class="min-w-0">
+                <h1 class="text-xl font-semibold tracking-tight">${input.name}</h1>
+                ${/^[0-9a-f-]{36}$/.test(input.slug) ? nothing : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`}
+              </div>
+            </div>`
+          : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
     ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
     ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
@@ -512,11 +520,10 @@ export interface TrackPageInput {
     publisherId: string | undefined;
     pending: { id: string; generation: number; title: string; author: string }[];
   };
-  /** `https://play…/library/add?type=track&id=…`. */
-  followURL: string;
+  /** Whether the signed-in Account has the track in its library already. */
   following: boolean;
   catalogURL: string;
-  /** The link that tries each Release, by its ID. */
+  /** The link that plays each Release in Be-Music Play, which asks whether to add the track to the library. */
   tryURLs: ReadonlyMap<string, string>;
   /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
   embedURL?: string;
@@ -663,7 +670,6 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${actionIcon('Download')} ${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
               >`
         }
-        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
         <a
           class="text-sm"
@@ -673,7 +679,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
       <p class="text-muted-foreground text-sm">
-        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : html`${t.compactLead} `}${shared.followLead}
+        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : t.compactLead}
       </p>
     </div>
     ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}

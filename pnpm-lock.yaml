@@ -454,6 +454,9 @@ importers:
       '@be-music/service-auth-client':
         specifier: workspace:*
         version: link:../service-auth-client
+      '@be-music/service-avatar':
+        specifier: workspace:*
+        version: link:../service-avatar
       '@be-music/service-web-theme':
         specifier: workspace:*
         version: link:../service-web-theme

@@ -43,7 +43,16 @@ describe('profile and Team pages', () => {
     expect(created.status).toBe(303);
     const manage = created.headers.get('location')!;
     const id = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(manage)![1]!;
-    expect(await text('/settings', 'pub-ben')).toContain(`href="/teams/${id}/manage"`);
+    const teams = await text('/teams', 'pub-ben');
+    expect(teams).toContain(`href="/teams/${id}/manage"`);
+    // The profile no longer lists Teams; the Teams page and its nested navigation do.
+    const profile = await text('/settings', 'pub-ben');
+    expect(profile).not.toContain('id="teams"');
+    expect(profile).not.toContain('data-team-nav');
+    expect(teams).toContain('data-team-nav');
+    const nested = await text(manage, 'pub-ben');
+    expect(nested).toContain('data-team-nav');
+    expect(nested).toMatch(new RegExp(`href="/teams/${id}/manage"\\s*aria-current="page"`));
     expect((await registry.request(manage, { as: 'pub-cat' })).status).toBe(403);
 
     const search = `/teams/${id}/artist-suggestions?q=pub-cat`;
@@ -62,16 +71,16 @@ describe('profile and Team pages', () => {
     const { pathname, searchParams } = new URL(link);
     expect(await text(`${pathname}?${searchParams}`, 'pub-cat')).toContain(`action="${pathname}/accept"`);
     const accepted = await post(`${pathname}/accept`, 'pub-cat', { token: searchParams.get('token')! });
-    expect(accepted.headers.get('location')).toBe('/settings?notice=joined');
-    expect(await text('/settings', 'pub-cat')).toContain('Pub Team');
+    expect(accepted.headers.get('location')).toBe('/teams?notice=joined');
+    expect(await text('/teams?notice=joined', 'pub-cat')).toContain('Pub Team');
 
     // An owner changes roles; the editor leaves on their own.
     const members = await text(manage, 'pub-ben');
     expect(members).toContain('/members/pub-cat/role');
     expect((await post(`/teams/${id}/members/pub-cat/role`, 'pub-ben', { role: 'admin' })).status).toBe(303);
     const left = await post(`/teams/${id}/members/pub-cat/remove`, 'pub-cat', {});
-    expect(left.headers.get('location')).toBe('/settings?notice=left');
-    expect(await text('/settings', 'pub-cat')).not.toContain('Pub Team');
+    expect(left.headers.get('location')).toBe('/teams?notice=left');
+    expect(await text('/teams', 'pub-cat')).not.toContain('Pub Team');
   });
 
   test('rename a Team from its settings', async () => {
@@ -85,5 +94,45 @@ describe('profile and Team pages', () => {
       ),
     ).toBe(`${manage}?notice=saved`);
     expect(await text(manage, 'pub-dan')).toContain('@pub-renamed');
+  });
+
+  test('give a Team an avatar, shown as a squircle, and go back to the generated one', async () => {
+    await registry.artistOf('pub-eve');
+    await registry.artistOf('pub-fay');
+    const created = await post('/teams', 'pub-eve', { slug: 'pub-avatar', displayName: 'Avatar Team' });
+    const manage = created.headers.get('location')!;
+    const id = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(manage)![1]!;
+
+    // Without an upload, the Registry draws one from the Team's ID.
+    const generated = await registry.request('/teams/pub-avatar/avatar');
+    expect(generated.status).toBe(200);
+    expect(generated.headers.get('content-type')).toContain('image/svg+xml');
+    expect(await generated.text()).toContain('<svg');
+    expect((await registry.request('/teams/nobody-here/avatar')).status).toBe(404);
+    const page = await text(manage, 'pub-eve');
+    expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g"/);
+    expect(page).not.toContain('/avatar/remove');
+
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const upload = (as: string, bytes: Uint8Array<ArrayBuffer>) => {
+      const body = new FormData();
+      body.set('avatar', new File([bytes], 'a.png', { type: 'image/png' }));
+      return registry.request(`/teams/${id}/avatar`, { method: 'POST', as, body, redirect: 'manual' });
+    };
+    expect((await upload('pub-fay', png)).status).toBe(403);
+    expect((await upload('pub-eve', new Uint8Array([1, 2, 3]))).status).toBe(415);
+    const saved = await upload('pub-eve', png);
+    expect(saved.headers.get('location')).toBe(`${manage}?notice=saved`);
+    const uploaded = await registry.request('/teams/pub-avatar/avatar?v=1');
+    expect(uploaded.headers.get('content-type')).toBe('image/png');
+    expect(uploaded.headers.get('cache-control')).toContain('immutable');
+    expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(png);
+    expect(await text(manage, 'pub-eve')).toContain('/avatar/remove');
+
+    const keys = async () => (await env.ARTIFACTS!.list({ prefix: `avatars/${id}/` })).objects.map((o) => o.key);
+    expect(await keys()).toHaveLength(1);
+    await post(`/teams/${id}/avatar/remove`, 'pub-eve', {});
+    expect(await keys()).toHaveLength(0);
+    expect((await registry.request('/teams/pub-avatar/avatar')).headers.get('content-type')).toContain('svg');
   });
 });
