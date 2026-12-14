@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { changesPreparation } from './drafts.ts';
+import { changesPreparation, packageReleaseVisibilities } from './drafts.ts';
 
 describe('changesPreparation', () => {
   const rights = { webPlayback: true, originalDownload: false, derivatives: false, bemuseDistribution: false };
@@ -20,5 +20,12 @@ describe('changesPreparation', () => {
     expect(changesPreparation({ track: { title: 'A' }, rights }, { track: { title: 'B' }, rights })).toBe(true);
     expect(changesPreparation({ track: { title: 'A' } }, { track: { title: 'A', genre: 'C' } })).toBe(true);
     expect(changesPreparation({ rights }, { rights: { ...rights, derivatives: true } })).toBe(true);
+  });
+});
+
+describe('packageReleaseVisibilities', () => {
+  test('lets a public Package list public releases only, and an unlisted one unlisted releases too', () => {
+    expect(packageReleaseVisibilities('public')).toEqual(['public']);
+    expect(packageReleaseVisibilities('unlisted')).toEqual(['public', 'unlisted']);
   });
 });
