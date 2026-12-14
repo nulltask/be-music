@@ -1,6 +1,6 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
-import { openReleasePlayDialog } from '../release-play-dialog.ts';
+import { notePlayedRelease } from '../services/played-release-note.ts';
 import { parseURLMediaParams } from '../url-load.ts';
 import { forgetPlayedRelease } from '../services/played-releases.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
@@ -899,15 +899,11 @@ export class PlayApp {
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
-    // A play link from a Registry page (`?release=<manifest URL>`) asks whether to add the track to the library first.
+    // A play link (`?release=<manifest URL>`) the library loads; one played without adding its track is kept, so
+    // Options → Library can add it later.
     const releaseURL = parseURLMediaParams(window.location.href).releaseURL;
     if (releaseURL !== undefined) {
-      void initialSelectReady.then(() =>
-        openReleasePlayDialog(releaseURL, {
-          play: (manifestURL) => void this.library.loadRegistryRelease(manifestURL),
-          subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
-        }),
-      );
+      void initialSelectReady.then(() => notePlayedRelease(releaseURL, registryOrigin(window.location.hostname)));
     }
     // A replay link from a Scoreboard score page (`?replay=<score ID>`).
     const linkedScore = parseReplayLink(window.location.href);
