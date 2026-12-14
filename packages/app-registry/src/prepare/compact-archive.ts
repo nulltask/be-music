@@ -37,7 +37,13 @@ export function compactArchiveFiles(
     const path = `${file.path.slice(0, dot)}.${extension}`;
     if (taken.has(path.toLowerCase())) return file;
     taken.add(path.toLowerCase());
-    return { path, size: delivered.size, sha256: delivered.sha256 };
+    // A converted file keeps the date of the file it was made from.
+    return {
+      path,
+      size: delivered.size,
+      sha256: delivered.sha256,
+      ...(file.modifiedAt === undefined ? {} : { modifiedAt: file.modifiedAt }),
+    };
   });
 }
 

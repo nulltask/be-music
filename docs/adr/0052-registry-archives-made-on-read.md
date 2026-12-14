@@ -8,11 +8,11 @@ A release whose originals may be downloaded offers them as a ZIP, and a compact 
 
 - A ZIP holds every byte of its files again. In the preview Registry (2026-12-13) the ZIPs were 2.3 GB of 7.4 GB of blobs, the largest single class, and about as much as every individually stored file together.
 - A changed release makes a new ZIP of mostly unchanged files, so content addressing does not share anything between revisions.
-- The ZIP is stored (uncompressed) entries with UTF-8 names and one fixed timestamp, and each local header carries the entry's CRC-32 and size. Nothing in it depends on when or how it was built.
+- The ZIP is stored (uncompressed) entries with UTF-8 names and one fixed timestamp, and each local header carries the entry's CRC-32 and size. Nothing in it depends on when or how it was built. (Later, each entry took its file's own time from the upload instead, which the index records; it still does not depend on when the ZIP is built. See the specification §4.4.)
 
 ## Decision
 
-The Registry stores no ZIP. The preparation stores the ZIP's index, `archives/{sha256}.json`: the entries in order, each with its path, size, CRC-32 and the SHA-256 of the blob that holds its bytes. The Delivery Worker makes the ZIP from the index and the blobs as the response is read.
+The Registry stores no ZIP. The preparation stores the ZIP's index, `archives/{sha256}.json`: the entries in order, each with its path, size, CRC-32, the SHA-256 of the blob that holds its bytes and, where the upload recorded one, the file's time. The Delivery Worker makes the ZIP from the index and the blobs as the response is read.
 
 ```mermaid
 sequenceDiagram

@@ -8,6 +8,7 @@ import { uploadSessions } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import { loadDraftFor } from './drafts.ts';
+import { zipModifiedTimes } from './modified-time.ts';
 import {
   discardStoredFiles,
   requireEditable,
@@ -36,8 +37,11 @@ export interface UploadBundleResult {
 const invalid = (message: string, details?: { path: string; message: string }[]) =>
   new Problem(422, 'invalid-request', message, details);
 
-/** The bundle's files by path. Only stored entries are accepted: their bytes are the files', so no entry can expand. */
-function readBundle(bytes: Uint8Array): Map<string, Uint8Array> {
+/**
+ * The bundle's files by path, with the times its entries record. Only stored entries are accepted: their bytes are the
+ * files', so no entry can expand.
+ */
+function readBundle(bytes: Uint8Array): { files: Map<string, Uint8Array>; times: Map<string, string> } {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(bytes, {
@@ -67,7 +71,8 @@ function readBundle(bytes: Uint8Array): Map<string, Uint8Array> {
     keys.set(key, path);
   }
   if (problems.length > 0) throw invalid('The bundle names files a BMS cannot hold.', problems.slice(0, 20));
-  return files;
+  // An entry with a DOS time alone is read as UTC, the Worker's clock; the client sends the instant beside it.
+  return { files, times: zipModifiedTimes(bytes, () => 0) };
 }
 
 /** The request body, refused before it is read when it is longer than a bundle may be. */
@@ -96,7 +101,7 @@ export async function createUploadBundle(
   const { draft } = await loadDraftFor(c, actor, draftId);
   requireEditable(draft);
   await assertIntakeOpen(c);
-  const files = readBundle(await readBody(request));
+  const { files, times } = readBundle(await readBody(request));
   const db = c.get('db');
   const existing = await db
     .select()
@@ -131,6 +136,7 @@ export async function createUploadBundle(
         r2Key,
         bytes,
         sha256: await sha256HexAsync(bytes),
+        modifiedAt: times.get(path) ?? null,
       };
     }),
   );
@@ -143,6 +149,7 @@ export async function createUploadBundle(
       r2Key: row.r2Key,
       size: row.bytes.length,
       sha256: row.sha256,
+      modifiedAt: row.modifiedAt,
     })),
   );
   const totalBytes = rows.reduce((sum, row) => sum + row.bytes.length, 0);
@@ -150,10 +157,10 @@ export async function createUploadBundle(
     and path not in (select json_extract(value, '$.path') from json_each(?2))`;
   const results = await c.env.DB.batch([
     c.env.DB.prepare(
-      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, state, created_by_account_sub, created_at, expires_at)
+      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, modified_at, state, created_by_account_sub, created_at, expires_at)
        select json_extract(j.value, '$.id'), ?1, json_extract(j.value, '$.path'), json_extract(j.value, '$.pathKey'),
               json_extract(j.value, '$.r2Key'), '', json_extract(j.value, '$.size'), json_extract(j.value, '$.sha256'),
-              'completed', ?3, ?4, ?5
+              json_extract(j.value, '$.modifiedAt'), 'completed', ?3, ?4, ?5
        from json_each(?2) j
        where (select coalesce(sum(expected_size), 0) ${others}) + ?6 <= ?7
          and (select count(*) ${others}) + ?8 <= ?9

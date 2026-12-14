@@ -489,3 +489,59 @@ describe('inventory commit', () => {
     expect(results).toEqual([{ action: 'draft.archive' }, { action: 'draft.restore' }]);
   });
 });
+
+describe('file dates', () => {
+  const modifiedAtOf = async (id: string) =>
+    (await env.DB.prepare('select modified_at from upload_sessions where id = ?').bind(id).first())?.modified_at;
+
+  test('an upload keeps the time the client gives its file, and refuses one without an offset', async () => {
+    const draft = await newDraft('date-ann');
+    const body = { path: 'song/a.bms', size: 1, modifiedAt: '2008-05-01T21:30:13+09:00' };
+    const response = await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+      method: 'POST',
+      as: 'date-ann',
+      key: key(),
+      json: body,
+    });
+    expect(response.status).toBe(201);
+    expect(await modifiedAtOf((await json(response)).id)).toBe('2008-05-01T21:30:13+09:00');
+    const undated = await json(await startUpload('date-ann', draft.id, 'song/b.bms', 1));
+    expect(await modifiedAtOf(undated.id)).toBeNull();
+    const bad = await registry.request(`/v0/drafts/${draft.id}/uploads`, {
+      method: 'POST',
+      as: 'date-ann',
+      key: key(),
+      json: { ...body, modifiedAt: '2008-05-01T12:30:13Z' },
+    });
+    expect(bad.status).toBe(422);
+  });
+
+  test('a bundle keeps the times its entries record, with the offset of the clock that dated them', async () => {
+    const draft = await newDraft('date-bob');
+    const stamp = new Uint8Array(5);
+    stamp[0] = 1;
+    new DataView(stamp.buffer).setInt32(1, Date.UTC(2008, 4, 1, 12, 30, 12) / 1000, true);
+    // fflate writes the DOS fields from the local getters: this Date's are 21:30:12, nine hours ahead of the stamp.
+    const mtime = new Date(2008, 4, 1, 21, 30, 12);
+    const { items } = await json(
+      await sendBundle('date-bob', draft.id, {
+        'song/a.bms': [new Uint8Array([1]), { level: 0, mtime, extra: { 0x5455: stamp } }],
+        'song/b.bms': [new Uint8Array([2]), { level: 0, mtime: new Date(1980, 0, 1) }],
+      }),
+    );
+    expect(await modifiedAtOf(items[0].id)).toBe('2008-05-01T21:30:12+09:00');
+    expect(await modifiedAtOf(items[1].id)).toBeNull();
+  });
+
+  test('a claim keeps the time the client gives its file', async () => {
+    const kick = new TextEncoder().encode('RIFF dated claimed kick');
+    await storeBlob(kick);
+    const draft = await newDraft('date-cat');
+    const { items } = await json(
+      await sendClaims('date-cat', draft.id, [
+        { ...claimOf(draft.id, 'song/kick.wav', kick), modifiedAt: '2008-05-01T21:30:13+09:00' },
+      ]),
+    );
+    expect(await modifiedAtOf(items[0].id)).toBe('2008-05-01T21:30:13+09:00');
+  });
+});

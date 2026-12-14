@@ -42,6 +42,8 @@ export interface ScanFileInput {
   path: string;
   size: number;
   sha256: string;
+  /** When the file last changed (`ModifiedAt`), where its upload recorded it; the ZIPs date the file with it. */
+  modifiedAt?: string;
 }
 
 export interface ScanIssue {
