@@ -454,7 +454,7 @@ function jobProgressView(t: PageText, job: JobView) {
   </div>`;
 }
 
-function scanStatus(t: PageText, input: DraftPageInput) {
+function scanStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   if (input.job?.kind === 'prepare') return nothing;
   const job = currentJob(input, 'scan');
   if (job === null) return input.report === null ? html`<p class="text-sm">${t.noScan}</p>` : nothing;
@@ -481,7 +481,10 @@ function scanStatus(t: PageText, input: DraftPageInput) {
   </form>`;
   switch (job.state) {
     case 'queued':
-      return html`${waitingStatus(t.scanQueued)} ${cancel}`;
+      // Put off after a passing failure: it says when it runs again, and can be run now.
+      return job.retryAt === null
+        ? html`${waitingStatus(t.scanQueued)} ${cancel}`
+        : html`${waitingStatus(t.jobDeferred(formatDate(job.retryAt, locale)))} ${retry} ${cancel}`;
     case 'running':
       return html`${waitingStatus(t.scanning)} ${jobProgressView(t, job)} ${cancel}`;
     case 'failed':
@@ -983,7 +986,7 @@ function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typ
   </dialog>`;
 }
 
-function prepareStatus(t: PageText, input: DraftPageInput) {
+function prepareStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   const job = currentJob(input, 'prepare');
   if (job === null || job.state === 'succeeded') return nothing;
   const lastError = (job.progress as { lastError?: string }).lastError;
@@ -1003,6 +1006,10 @@ function prepareStatus(t: PageText, input: DraftPageInput) {
     </form>`;
   switch (job.state) {
     case 'queued':
+      if (job.retryAt !== null) {
+        return html`${waitingStatus(t.jobDeferred(formatDate(job.retryAt, locale)))} ${form('retry')} ${form('cancel')}`;
+      }
+    // falls through
     case 'running':
       return html`${waitingStatus(job.state === 'queued' ? t.prepare.queued : t.prepare.running)}
       ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
@@ -1210,7 +1217,7 @@ const STEP_MARK: Record<StepState, string> = { done: '✓', current: '●', wait
  * The draft's progress in one place: the steps from the upload to a release that can be tried, and the scan's or the
  * preparation's own progress while it runs in the background.
  */
-function progressSection(t: PageText, input: DraftPageInput) {
+function progressSection(t: PageText, locale: Locale, input: DraftPageInput) {
   const { draft } = input;
   const steps = progressSteps(draft.state);
   const names = ['upload', 'scan', 'prepare', 'ready'] as const;
@@ -1231,7 +1238,7 @@ function progressSection(t: PageText, input: DraftPageInput) {
             </li>`,
         )}
       </ol>
-      ${scanStatus(t, input)} ${prepareStatus(t, input)}
+      ${scanStatus(t, locale, input)} ${prepareStatus(t, locale, input)}
       ${
         draft.state === 'READY' && input.autoPublication === undefined && input.mayPublish !== false
           ? html`<p class="text-sm" role="status">${t.progress.ready}</p>`
@@ -1296,7 +1303,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </p>`
       }
     </div>
-    ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
+    ${progressSection(t, locale, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
     ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin, input.sameWork))}
     ${archiveSection(t, draft)} ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
