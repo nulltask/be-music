@@ -90,8 +90,11 @@ export default defineConfig(({ mode }) => {
         // Accounts runs in the Dashboard Worker (ADR 0039): sign-in, token verification and the public profiles an
         // Artist projects are reached through the binding, not the public network.
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
-        // Course stages over charts the Registry does not host find their chart fingerprints in the Scoreboard.
+        // Course stages over charts the Registry does not host find their chart fingerprints in the Scoreboard, and the
+        // public pages its chartsets and play counts (src/scoreboard/, docs/adr/0055-registry-scoreboard-bindings.md).
         SCOREBOARD: bindings.worker({ worker: `scoreboard${suffix}`, exportName: 'ScoreboardCharts' }),
+        // The links to the Scoreboard's pages. On workers.dev the hosts share no parent domain to derive it from.
+        SCOREBOARD_ORIGIN: bindings.text(`https://${hosts.scoreboard}/`),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         // The preview answers with `X-Robots-Tag: noindex` (src/app.ts): parts of it are open to anyone.
         REGISTRY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),

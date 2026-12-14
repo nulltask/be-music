@@ -1,6 +1,15 @@
-import { catalogStatsPage } from './chart-stats.ts';
+import type {
+  RegistryChartStatsPage,
+  RegistryChartTrack,
+  RegistryCourseLink,
+  RegistryLibraryAPI,
+  RegistryPublishedTable,
+} from '@be-music/registry-schema';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { createApp } from '../app.ts';
 import type { Env } from '../env.ts';
+import { catalogStatsPage } from './chart-stats.ts';
+import { chartTracks, coursesByFingerprint, publishedTables, TABLE_FILE_PATH } from './scoreboard-reads.ts';
 import { run, target, type LibraryResult } from './rpc.ts';
 import {
   listSubscriptions,
@@ -10,20 +19,59 @@ import {
   type SubscriptionView,
 } from './subscriptions.ts';
 
+let app: ReturnType<typeof createApp> | undefined;
+
 /**
- * The subscription operations for the Workers that sign players in (docs/registry-spec.md section 3.5): the Scoreboard
- * serves the player's `/api/*` on the player's origin, so it calls these through a service binding with the Account
- * its session holds. No public route reaches this entrypoint; only a bound Worker can, and it vouches for `accountSub`
- * (an Accounts `sub` of a non-guest Account).
+ * What the Scoreboard asks the Registry over a service binding (ADR 0055). The subscription operations serve the
+ * player's `/api/*` on the player's origin (docs/registry-spec.md section 3.5): the Scoreboard calls them with the
+ * Account its session holds, and vouches for `accountSub` (an Accounts `sub` of a non-guest Account). The reads answer
+ * only what the Registry's public pages already show: where a chart or a Course is published, the chart statistics
+ * of a catalog, and the difficulty tables it publishes. No public route reaches this entrypoint; only a bound Worker
+ * can.
  */
-export class RegistryLibrary extends WorkerEntrypoint<Env> {
+export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLibraryAPI {
   private context(): LibraryContext {
     const origin = this.env.PUBLIC_ORIGIN ?? 'http://localhost';
     return { env: this.env, now: Date.now, origin: new URL(origin).origin };
   }
 
-  async chartStatsPage(kind: 'artist' | 'team' | 'track', id: string, page: number) {
+  async chartStatsPage(
+    kind: 'artist' | 'team' | 'track',
+    id: string,
+    page: number,
+  ): Promise<RegistryChartStatsPage | null> {
     return catalogStatsPage(this.context(), kind, id, page);
+  }
+
+  async chartTracks(fingerprints: string[]): Promise<Record<string, RegistryChartTrack[]>> {
+    return chartTracks(this.env, fingerprints);
+  }
+
+  async coursesByFingerprint(courseFingerprint: string): Promise<RegistryCourseLink[]> {
+    return coursesByFingerprint(this.env, courseFingerprint);
+  }
+
+  async publishedTables(): Promise<RegistryPublishedTable[]> {
+    return publishedTables(this.env);
+  }
+
+  /**
+   * A published table's page, header or data, as the public routes serve them, so the Scoreboard reads a table through
+   * the binding while the preview's hosts are behind Cloudflare Access. Nothing else is served here.
+   */
+  override async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || !TABLE_FILE_PATH.test(url.pathname)) {
+      return new Response('Not found', { status: 404 });
+    }
+    // On the Registry's own host, whichever origin the caller named: the routes answer by host.
+    const own = new URL(url.pathname, this.env.PUBLIC_ORIGIN ?? url.origin);
+    app ??= createApp();
+    return app.fetch(
+      new Request(own, { headers: { accept: request.headers.get('accept') ?? '*/*' } }),
+      this.env,
+      this.ctx,
+    );
   }
 
   async subscriptions(accountSub: string): Promise<LibraryResult<SubscriptionView[]>> {

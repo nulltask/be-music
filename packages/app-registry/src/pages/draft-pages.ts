@@ -20,6 +20,8 @@ import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import type { ScanChart, ScanReport } from '../scan/analyze.ts';
+import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
+import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
 import { formatBytes } from './format.ts';
 import { grantControl } from './package-pages.ts';
@@ -261,6 +263,8 @@ export interface DraftPageInput {
   form?: DraftFormState;
   /** The Scoreboard's origin with its trailing slash, to link each chart's page there. */
   scoreboardOrigin?: string;
+  /** The work the Scoreboard files the charts under, and the Registry's tracks of it: suggestions only (ADR 0055). */
+  sameWork?: SameWork;
   /** The add-on policy of the track an update or a published registration is of. */
   trackAddOnPolicy?: AddOnPolicy;
   /** The Be-Music Play embed previewing the published Release, when Be-Music Play can open it. */
@@ -507,7 +511,37 @@ export function lengthLabel(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | undefined) {
+/**
+ * The work the Scoreboard files the charts under, and the Registry's tracks of the same work (docs/registry-spec.md
+ * section 5.2): for the author to compare, never to join them to another track.
+ */
+function sameWorkNote(t: PageText, work: SameWork, scoreboardOrigin: string | undefined) {
+  const name =
+    scoreboardOrigin === undefined
+      ? work.chartset.title
+      : html`<a class="underline" href=${scoreboardChartsetURL(scoreboardOrigin, work.chartset.id)}
+          >${work.chartset.title}</a
+        >`;
+  return html`<div class="grid gap-1 text-sm" data-same-work>
+    <p>${t.sameWork.lead} ${name}</p>
+    ${
+      work.tracks.length === 0
+        ? html`<p class="text-muted-foreground">${t.sameWork.none}</p>`
+        : html`<p class="text-muted-foreground">${t.sameWork.tracks}</p>
+            <ul class="list-disc ps-5">
+              ${work.tracks.map(
+                (track) =>
+                  html`<li>
+                    <a class="underline" href=${track.href}>${track.title}</a>
+                    <span class="text-muted-foreground">${track.artist} · ${track.publisher}</span>
+                  </li>`,
+              )}
+            </ul>`
+    }
+  </div>`;
+}
+
+function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | undefined, work?: SameWork) {
   const { summary } = report;
   return html`<p class="text-sm">${t.summary(summary.files, summary.charts, summary.errors, summary.warnings)}</p>
     ${
@@ -520,7 +554,9 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
                 title: chart.title,
                 // The chart's detail is its Scoreboard page.
                 href:
-                  scoreboardOrigin === undefined ? undefined : `${scoreboardOrigin}charts/${chart.chartFingerprint}`,
+                  scoreboardOrigin === undefined
+                    ? undefined
+                    : scoreboardChartURL(scoreboardOrigin, chart.chartFingerprint),
                 titleHint: chart.path,
                 details: [
                   chart.subtitle,
@@ -538,6 +574,7 @@ function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | 
             { charts: true },
           )
     }
+    ${work === undefined ? nothing : sameWorkNote(t, work, scoreboardOrigin)}
     <h3 class="font-medium">${t.issues}</h3>
     ${
       report.issues.length === 0
@@ -1233,7 +1270,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
     </div>
     ${progressSection(t, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
     ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
-    ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin))}
+    ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin, input.sameWork))}
     ${archiveSection(t, draft)} ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }
