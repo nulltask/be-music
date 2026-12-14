@@ -413,7 +413,7 @@ const TEXT = {
     },
     publish: {
       heading: '公開',
-      previewTitle: '公開した release の Be-Music Play でのプレビュー',
+      previewTitle: '公開したリリースの Be-Music Play でのプレビュー',
       visibility: '公開範囲',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
       published: (revision: number, visibility: string) =>
@@ -421,7 +421,7 @@ const TEXT = {
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
       manifest: 'manifest',
-      releaseId: 'release ID（パッケージや難易度表に加えるときに使います）',
+      releaseId: 'リリース ID（パッケージや難易度表に加えるときに使います）',
       share: '共有',
       shareLead: {
         public: 'Registry で誰でも見つけられ、Be-Music Play で遊べます。',
@@ -434,14 +434,14 @@ const TEXT = {
       takeDown: {
         open: '取り下げる…',
         warning:
-          '取り下げると、この release の配信を止め、Be-Music Play などのプレイヤーから読み込めなくなります。取り下げた release は元に戻せません。',
+          '取り下げると、このリリースの配信を止め、Be-Music Play などのプレイヤーから読み込めなくなります。取り下げたリリースは元に戻せません。',
         confirm: '元に戻せないことを理解しました',
-        submit: 'この release を取り下げる',
+        submit: 'このリリースを取り下げる',
       },
     },
     admin: {
       heading: '通報',
-      lead: '未対応の通報を古い順に表示します。権利侵害の通報があった release は、判断が下るまで配信を停止します。',
+      lead: '未対応の通報を古い順に表示します。権利侵害の通報があったリリースは、判断が下るまで配信を停止します。',
       none: '未対応の通報はありません。',
       release: 'release',
       reporter: '通報者',
@@ -462,7 +462,7 @@ const TEXT = {
     fileListLead: '間違えて送ったファイルを削除できます。ファイルを変えると、もう一度スキャンします。',
     removeFiles: '選んだファイルを削除する',
     deleteHeading: '削除',
-    deleteLead: '不要になった登録を削除できます。公開した登録は、release の記録として残ります。',
+    deleteLead: '不要になった登録を削除できます。公開した登録は、リリースの記録として残ります。',
     deleteDraft: {
       open: 'この登録を削除する…',
       warning:
@@ -473,7 +473,7 @@ const TEXT = {
     deleted: '登録を削除しました。',
     archive: {
       heading: 'アーカイブ',
-      lead: 'アーカイブすると、この登録は自分の登録の一覧に表示されなくなります。データは消えず、いつでも元に戻せます。公開中の release は公開されたままです。配信を止めるには取り下げてください。',
+      lead: 'アーカイブすると、この登録は自分の登録の一覧に表示されなくなります。データは消えず、いつでも元に戻せます。公開中のリリースは公開されたままです。配信を止めるには取り下げてください。',
       submit: 'アーカイブする',
       submitNamed: (title: string) => `${title} をアーカイブする`,
       restore: '元に戻す',
@@ -483,7 +483,7 @@ const TEXT = {
       isArchived: 'この登録はアーカイブ済みのため、自分の登録の一覧には表示されません。',
       list: 'アーカイブした登録',
       listLead:
-        '自分の登録の一覧に表示していない登録です。元に戻すと、一覧にまた表示されます。公開中の release は、アーカイブしても公開されたままです。',
+        '自分の登録の一覧に表示していない登録です。元に戻すと、一覧にまた表示されます。公開中のリリースは、アーカイブしても公開されたままです。',
       none: 'アーカイブした登録はありません。',
     },
     update: {
