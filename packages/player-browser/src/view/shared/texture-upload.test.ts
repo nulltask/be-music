@@ -15,3 +15,23 @@ test('prepares the decoded video frame before gameplay, skipping videos without 
   expect(initSource).toHaveBeenCalledExactlyOnceWith(ready.source);
   expect(upload).toHaveBeenCalledExactlyOnceWith(Texture.WHITE);
 });
+
+test('queues each image source once even when several sprites crop it', async () => {
+  const upload = vi.fn(async () => {});
+  const renderer = { prepare: { upload } } as unknown as Renderer;
+  const sheet = new Texture();
+  const crop = new Texture({ source: sheet.source });
+  await uploadTextures(renderer, [undefined, sheet, crop, Texture.WHITE, sheet], () => false);
+  expect(upload).toHaveBeenCalledExactlyOnceWith([sheet, Texture.WHITE]);
+});
+
+test('stops between batches if the play is abandoned', async () => {
+  let cancelled = false;
+  const upload = vi.fn(async () => {
+    cancelled = true;
+  });
+  const renderer = { prepare: { upload } } as unknown as Renderer;
+  const textures = Array.from({ length: 5 }, () => new Texture());
+  await uploadTextures(renderer, textures, () => cancelled);
+  expect(upload).toHaveBeenCalledExactlyOnceWith(textures.slice(0, 4));
+});

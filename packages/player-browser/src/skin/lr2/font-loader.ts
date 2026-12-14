@@ -16,7 +16,8 @@ import { logger } from '../../logger.ts';
 const log = logger('lr2-font');
 
 /**
- * Loads every `#LR2FONT,n,path` declared by a parsed skin into runtime `LR2LoadedFont` payloads.
+ * Loads the skin's `#LR2FONT` declarations, optionally limiting them to the slots a scene uses.
+ * Skipping a sheet preserves the original font indices referenced by `#SRC_TEXT`.
  *
  * Each declared path can resolve to either:
  *
@@ -32,13 +33,14 @@ const log = logger('lr2-font');
 export async function loadSkinBitmapFonts(
   fontPaths: ReadonlyArray<string>,
   files: ReadonlyMap<string, LR2SkinFileEntry>,
+  used?: ReadonlySet<number>,
 ): Promise<Map<number, LR2LoadedFont>> {
   const declared = fontPaths.filter((path) => path.length > 0).length;
   log.info(`start: ${declared}/${fontPaths.length} non-empty font slots, ${files.size} files in source`);
   const out = new Map<number, LR2LoadedFont>();
   await Promise.all(
     fontPaths.map(async (path, index) => {
-      if (path.length === 0) return;
+      if (path.length === 0 || (used !== undefined && !used.has(index))) return;
       const loaded = await tryLoadFont(path, files);
       if (loaded) out.set(index, loaded);
     }),
