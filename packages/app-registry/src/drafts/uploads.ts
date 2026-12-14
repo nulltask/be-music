@@ -359,10 +359,23 @@ async function partBody(
     void body.pipeTo(fixed.writable).catch(() => undefined);
     return { body: fixed.readable };
   }
-  const [stored, hashed] = body.tee();
-  void stored.pipeTo(fixed.writable).catch(() => undefined);
+  // Not `tee()`: a branch that reads ahead of the other makes the Worker buffer the difference, and fails past its
+  // limit. Each piece goes to the digest as it passes to R2 instead, at the upload's pace.
   const digest = new DigestStream!('SHA-256');
-  const sha256 = hashed.pipeTo(digest).then(async () => hexOf(await digest.digest));
+  const digesting = digest.getWriter();
+  const counted = body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      async transform(piece, controller) {
+        await digesting.write(piece);
+        controller.enqueue(piece);
+      },
+      async flush() {
+        await digesting.close();
+      },
+    }),
+  );
+  void counted.pipeTo(fixed.writable).catch((error: unknown) => digesting.abort(error).catch(() => undefined));
+  const sha256 = digest.digest.then(hexOf);
   // Read only after the part is stored; a body that broke fails the part upload first.
   sha256.catch(() => undefined);
   return { body: fixed.readable, sha256 };
