@@ -272,6 +272,7 @@ function uploadsSection(t: PackageText, input: PackageEditInput) {
           ? nothing
           : html`${uploadControls(page, {
               publisherId: pkg.owner.id,
+              locale: input.locale,
               termsVersion: input.termsVersion,
               packageId: pkg.id,
             })}

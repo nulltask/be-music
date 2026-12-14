@@ -24,7 +24,10 @@ export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): vo
   document.addEventListener('htmx:before:request', (event) => {
     const source = event.target instanceof Element ? event.target : null;
     // The poll waits while a dialog is open, so the author reads or types without the page moving under them.
-    if (source?.hasAttribute(POLL_ATTRIBUTE) && document.querySelector('dialog[open]') !== null) {
+    if (
+      source?.hasAttribute(POLL_ATTRIBUTE) &&
+      document.querySelector('dialog[open], [data-bulk-progress]:not([hidden])') !== null
+    ) {
       event.preventDefault();
       return;
     }
