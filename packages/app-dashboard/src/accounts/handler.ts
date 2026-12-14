@@ -10,7 +10,7 @@ import { avatarURL } from './avatars.ts';
 import { profileHTTP } from './profile-http.ts';
 import { createProfile, needsOnboarding, welcomeNextPath } from './profiles.ts';
 import { openDatabase } from './db/client.ts';
-import { account, profile } from './schema.ts';
+import { account, passkey, profile } from './schema.ts';
 
 /** A redirect that is never cached. */
 function redirect(location: string, status: 301 | 302 = 302): Response {
@@ -45,6 +45,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
     let current;
     let linkedDiscord = false;
     let linkedGoogle = false;
+    let passkeyCount = 0;
     if (session) {
       const db = openDatabase(env.DB);
       await createProfile(db, session.user.id, session.user.isAnonymous === true);
@@ -56,8 +57,11 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
       linkedDiscord = providers.some((row) => row.providerId === 'discord');
       linkedGoogle = providers.some((row) => row.providerId === 'google');
       // A new account is welcomed before its account page (docs/services.md, "Welcome after sign-up").
-      if (url.pathname === '/account' && (await needsOnboarding(db, session.user.id)))
-        return redirect(`/welcome?next=${encodeURIComponent('/account')}`);
+      if (url.pathname === '/account') {
+        if (await needsOnboarding(db, session.user.id))
+          return redirect(`/welcome?next=${encodeURIComponent('/account')}`);
+        passkeyCount = await db.$count(passkey, eq(passkey.userId, session.user.id));
+      }
     } else if (url.pathname === '/welcome') return redirect('/sign-in');
     const locale = resolveLocale({
       query: url.searchParams.get('lang') ?? undefined,
@@ -77,6 +81,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
             handle: current.handle,
             displayName: current.displayName,
             avatarURL: avatarURL(current.handle, current.avatarKey),
+            customAvatar: current.avatarKey !== null,
           }
         : undefined,
       locale,
@@ -96,7 +101,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
             continuing: url.searchParams.has('oauth_query'),
             step: url.searchParams.get('step') === 'finish' ? 'finish' : 'profile',
           })
-        : renderAccountPage({ ...common, signedIn: !!session, login: url.pathname === '/sign-in' });
+        : renderAccountPage({ ...common, passkeyCount, signedIn: !!session, login: url.pathname === '/sign-in' });
     return new Response(body, {
       headers: {
         'content-type': 'text/html; charset=utf-8',
