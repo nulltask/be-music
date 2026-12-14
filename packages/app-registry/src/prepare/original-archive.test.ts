@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import { describe, expect, test } from 'vite-plus/test';
+import { zipModifiedTimes } from '../drafts/modified-time.ts';
 import {
   crc32Update,
   originalArchiveChunks,
@@ -17,8 +18,13 @@ const files: Record<string, Uint8Array> = {
 
 const crcOf = (bytes: Uint8Array) => crc32Update(0, bytes);
 
-async function archiveOf(input: Record<string, Uint8Array>): Promise<Uint8Array> {
-  const entries = Object.entries(input).map(([path, bytes]) => ({ path, size: bytes.length, crc32: crcOf(bytes) }));
+async function archiveOf(input: Record<string, Uint8Array>, dates: Record<string, string> = {}): Promise<Uint8Array> {
+  const entries = Object.entries(input).map(([path, bytes]) => ({
+    path,
+    size: bytes.length,
+    crc32: crcOf(bytes),
+    ...(dates[path] === undefined ? {} : { modifiedAt: dates[path] }),
+  }));
   const pieces: Uint8Array[] = [];
   for await (const piece of originalArchiveChunks(entries, async function* (entry) {
     const bytes = input[entry.path]!;
@@ -59,13 +65,39 @@ describe('the original archive', () => {
     expect(await archiveOf(files)).toEqual(archive);
   });
 
+  test("dates each entry with its file's time: the local time in the DOS fields, the instant beside it", async () => {
+    const dates = { 'song/a.bms': '2008-05-01T21:30:13+09:00', 'song/kick.wav': '2024-12-31T23:59:58-05:00' };
+    const archive = await archiveOf(files, dates);
+    expect(unzipSync(archive)).toEqual(files);
+    const entries: ArchiveEntry[] = Object.entries(files).map(([path, bytes]) => ({
+      path,
+      size: bytes.length,
+      ...(path in dates ? { modifiedAt: dates[path as keyof typeof dates] } : {}),
+    }));
+    expect(archive.length).toBe(originalArchiveSize(entries));
+    // Read on a clock that is neither offset, so only the extended timestamp can give these back.
+    expect(Object.fromEntries(zipModifiedTimes(archive, () => 60))).toEqual(dates);
+    const view = new DataView(archive.buffer);
+    // The first local header's DOS time and date: 21:30:12 (two-second steps) on 2008-05-01.
+    expect(view.getUint16(10, true)).toBe((21 << 11) | (30 << 5) | 6);
+    expect(view.getUint16(12, true)).toBe((28 << 9) | (5 << 5) | 1);
+    expect(await archiveOf(files, dates)).toEqual(archive);
+  });
+
+  test('dates an entry without a time 1980-01-01 00:00 with no extra field, as before the Registry kept dates', async () => {
+    const archive = await archiveOf({ 'a.bms': encoder.encode('#TITLE A') });
+    const view = new DataView(archive.buffer);
+    expect([view.getUint16(10, true), view.getUint16(12, true), view.getUint16(28, true)]).toEqual([0, 0x21, 0]);
+    expect(zipModifiedTimes(archive).size).toBe(0);
+  });
+
   test('refuses a file whose bytes do not match its size', async () => {
     const entries = [{ path: 'a.bms', size: 10, crc32: 0 }];
     const chunks = originalArchiveChunks(entries, async function* () {
       yield new Uint8Array(4);
     });
     await expect(async () => {
-      for await (const _ of chunks) void _;
+      for await (const _ of chunks) _;
     }).rejects.toThrow('has 4 bytes, not 10');
   });
 
@@ -75,7 +107,14 @@ describe('the original archive', () => {
 });
 
 describe('originalArchiveParts', () => {
-  const entries = Object.entries(files).map(([path, bytes]) => ({ path, size: bytes.length, crc32: crcOf(bytes) }));
+  // One dated file, whose headers carry an extra field.
+  const dates = { 'song/kick.wav': '2008-05-01T21:30:13+09:00' };
+  const entries = Object.entries(files).map(([path, bytes]) => ({
+    path,
+    size: bytes.length,
+    crc32: crcOf(bytes),
+    ...(path in dates ? { modifiedAt: dates[path as keyof typeof dates] } : {}),
+  }));
   const contents = Object.values(files);
   /** The bytes the parts stand for. */
   const bytesOf = (range?: { offset: number; length: number }) => {
@@ -92,19 +131,19 @@ describe('originalArchiveParts', () => {
   };
 
   test('lays out the archive originalArchiveChunks writes', async () => {
-    expect(bytesOf()).toEqual(await archiveOf(files));
+    expect(bytesOf()).toEqual(await archiveOf(files, dates));
   });
 
   test('gives any byte range of it, naming only the stretches of the files the range covers', async () => {
-    const archive = await archiveOf(files);
+    const archive = await archiveOf(files, dates);
     for (let offset = 0; offset < archive.length; offset += 37) {
       for (const length of [1, 29, 30, 31, 500, archive.length]) {
         expect(bytesOf({ offset, length }), `${offset}+${length}`).toEqual(archive.subarray(offset, offset + length));
       }
     }
-    // The second file alone: nothing of the first or the third, and no header.
+    // The second file alone: nothing of the first or the third, and no header (with its 9-byte extra field).
     const second = 30 + encoder.encode(entries[0]!.path).length + entries[0]!.size + 30;
-    const start = second + encoder.encode(entries[1]!.path).length + 10;
+    const start = second + encoder.encode(entries[1]!.path).length + 9 + 10;
     expect([...originalArchiveParts(entries, { offset: start, length: 100 })]).toEqual([
       { entry: 1, offset: 10, length: 100 },
     ]);

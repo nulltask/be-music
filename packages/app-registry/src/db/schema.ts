@@ -214,6 +214,8 @@ export const uploadSessions = sqliteTable(
      * the Worker holds, so the scan need not read it again. Null for a multipart upload, which the scan hashes.
      */
     sha256: text('sha256'),
+    /** When the file last changed, as the client dated it (`ModifiedAt`); null when it sent no date. */
+    modifiedAt: text('modified_at'),
     /** `blob` for a claimed file: nothing is in staging, `r2_key` is unused and `sha256` names the blob. */
     source: text('source', { enum: UPLOAD_SESSION_SOURCES }).notNull().default('staging'),
     state: text('state', { enum: UPLOAD_SESSION_STATES }).notNull().default('open'),

@@ -8,6 +8,7 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { uploadParts, uploadSessions, type UploadSessionState } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { FINAL_DRAFT_STATES, loadDraftFor, type DraftRow } from './drafts.ts';
+import { isModifiedAt } from './modified-time.ts';
 
 /** Every part but the last is exactly this long (docs/registry-spec.md section 5.1), above R2's 5 MiB minimum. */
 export const UPLOAD_PART_BYTES = 16 * 1024 * 1024;
@@ -22,9 +23,17 @@ export const UPLOAD_LIMITS = {
 /** An unfinished upload is abandoned after this long. */
 export const UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** A file's `ModifiedAt` time, as a client sends it. */
+export const modifiedAtSchema = v.pipe(
+  v.string(),
+  v.check(isModifiedAt, 'Give the time as YYYY-MM-DDTHH:MM:SS with its UTC offset (+HH:MM).'),
+);
+
 export const uploadCreateSchema = v.strictObject({
   path: v.string(),
   size: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** When the file last changed: the ZIPs the track offers date the file with it. */
+  modifiedAt: v.optional(modifiedAtSchema),
 });
 
 /** How many parts a file of `size` bytes is sent in; an empty file is one empty part. */
@@ -166,8 +175,8 @@ export async function createUploadSession(
   const multipart = await bucket.createMultipartUpload(r2Key);
   const results = await c.env.DB.batch([
     c.env.DB.prepare(
-      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, state, created_by_account_sub, created_at, expires_at)
-       select ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'open', ?8, ?9, ?10
+      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, modified_at, state, created_by_account_sub, created_at, expires_at)
+       select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?13, 'open', ?8, ?9, ?10
        where (select coalesce(sum(expected_size), 0) from upload_sessions where draft_id = ?2 and state <> 'aborted' and path <> ?3) + ?7 <= ?11
          and (select count(*) from upload_sessions where draft_id = ?2 and state <> 'aborted' and path <> ?3) < ?12
          and exists (select 1 from drafts where id = ?2 and state not in ('PUBLISHED', 'YANKED'))`,
@@ -184,6 +193,7 @@ export async function createUploadSession(
       now + UPLOAD_SESSION_TTL_MS,
       UPLOAD_LIMITS.totalBytes,
       UPLOAD_LIMITS.files,
+      input.modifiedAt ?? null,
     ),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,

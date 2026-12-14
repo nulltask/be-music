@@ -14,6 +14,8 @@ const auth = createAuthClient({
 const query = location.pathname === '/sign-in' ? location.search.slice(1) : '';
 defineServiceUI();
 const status = document.querySelector<BeMusicStatusElement>('#status')!;
+const profileStatus = document.querySelector<BeMusicStatusElement>('#profile-status') ?? status;
+const avatarStatus = document.querySelector<BeMusicStatusElement>('#avatar-status') ?? status;
 const messages = clientMessages(document.documentElement.lang);
 
 const welcome = document.querySelector<HTMLElement>('[data-welcome]');
@@ -150,8 +152,9 @@ document.addEventListener('click', (event) => {
         location.assign('/sign-in');
     }
   })()
-    .catch(() => {
-      status.message = messages.tryAgain;
+    .catch((error: unknown) => {
+      if (action === 'remove-avatar') avatarStatus.message = error instanceof Error ? error.message : messages.tryAgain;
+      else status.message = messages.tryAgain;
     })
     .finally(() => {
       button.disabled = false;
@@ -203,7 +206,7 @@ document.querySelector<HTMLFormElement>('#profile-form')?.addEventListener('subm
     body: JSON.stringify({ handle: data.get('handle'), displayName: data.get('displayName') }),
   })
     .catch((error: Error) => {
-      status.message = error.message;
+      profileStatus.message = error.message;
     })
     .finally(() => {
       button.disabled = false;
@@ -231,7 +234,7 @@ document.querySelector<HTMLInputElement>('#avatar-input')?.addEventListener('cha
     }
   })()
     .catch((error: Error) => {
-      status.message = error.message;
+      avatarStatus.message = error.message;
     })
     .finally(() => {
       input.disabled = false;
@@ -246,17 +249,10 @@ function welcomeReturnURL(step: 'keep' | 'finish'): string {
   return `/welcome?${params}`;
 }
 
-// The welcome: the steps move forward without reloading, and its handle is checked as it is typed.
-if (welcome !== null) {
-  const initial = new URLSearchParams(location.search).get('step');
-  if (initial === 'finish' || initial === 'keep') showWelcomeStep(initial);
-  document.addEventListener('click', (event) => {
-    const target = (event.target as Element).closest<HTMLButtonElement>('button[data-welcome-go]');
-    if (target) showWelcomeStep(target.dataset.welcomeGo ?? 'finish');
-  });
-  const form = document.querySelector<HTMLFormElement>('#welcome-profile-form');
-  const handle = form?.querySelector<HTMLInputElement>('input[name="handle"]');
-  const handleStatus = document.querySelector<HTMLElement>('#welcome-handle-status');
+function checkHandle(selector: string, statusSelector: string) {
+  const handle = document.querySelector<HTMLInputElement>(selector);
+  const handleStatus = document.querySelector<HTMLElement>(statusSelector);
+  const hint = handleStatus?.textContent ?? '';
   const original = handle?.value ?? '';
   let checking: ReturnType<typeof setTimeout> | undefined;
   handle?.addEventListener('input', () => {
@@ -264,7 +260,7 @@ if (welcome !== null) {
     if (!handleStatus) return;
     const value = handle.value;
     if (value === original) {
-      handleStatus.textContent = messages.welcome.handleHint;
+      handleStatus.textContent = hint;
       return;
     }
     handleStatus.textContent = messages.welcome.handleChecking;
@@ -278,10 +274,24 @@ if (welcome !== null) {
             : messages.welcome.handle[result.reason ?? 'format'];
         })
         .catch(() => {
-          handleStatus.textContent = messages.welcome.handleHint;
+          handleStatus.textContent = hint;
         });
     }, 300);
   });
+}
+
+checkHandle('#profile-handle', '#handle-status');
+
+// The welcome: the steps move forward without reloading, and its handle is checked as it is typed.
+if (welcome !== null) {
+  const initial = new URLSearchParams(location.search).get('step');
+  if (initial === 'finish' || initial === 'keep') showWelcomeStep(initial);
+  document.addEventListener('click', (event) => {
+    const target = (event.target as Element).closest<HTMLButtonElement>('button[data-welcome-go]');
+    if (target) showWelcomeStep(target.dataset.welcomeGo ?? 'finish');
+  });
+  const form = document.querySelector<HTMLFormElement>('#welcome-profile-form');
+  checkHandle('#welcome-handle', '#welcome-handle-status');
   form?.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);

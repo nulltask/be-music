@@ -8,6 +8,8 @@ import { html, nothing, render } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
+import { localModifiedAt } from '../src/drafts/modified-time.ts';
+import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { protectUpload } from './upload-guard.ts';
@@ -58,6 +60,8 @@ interface DistributionFile {
   file: Blob;
   /** When the file last changed: a picked file's own date, a ZIP entry's the ZIP's. */
   lastModified?: number;
+  /** The file's own date (`ModifiedAt`), which the track's ZIPs give it: a ZIP entry's is the one the ZIP records. */
+  modifiedAt?: string;
 }
 
 type FileState = 'waiting' | 'checking' | 'packing' | 'sending' | 'done' | 'failed';
@@ -165,7 +169,10 @@ const postJSON = (path: string, body: unknown, headers: Record<string, string> =
   });
 
 /** A file the author picked or dropped, dated so that one changed since its upload is sent again. */
-const pickedFile = (path: string, file: File): DistributionFile => ({ path, file, lastModified: file.lastModified });
+const pickedFile = (path: string, file: File): DistributionFile => {
+  const modifiedAt = localModifiedAt(file.lastModified);
+  return { path, file, lastModified: file.lastModified, ...(modifiedAt === undefined ? {} : { modifiedAt }) };
+};
 
 /** Every file under a dropped folder: `readEntries` answers in batches until it returns none. */
 async function walkEntry(entry: FileSystemEntry, prefix: string, out: DistributionFile[]): Promise<void> {
@@ -197,10 +204,11 @@ async function unzipFile(file: File): Promise<DistributionFile[]> {
     });
     if ('error' in result) throw new Error(result.error);
     // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
-    return result.files.map(([path, entry]) => ({
+    return result.files.map(([path, entry, modifiedAt]) => ({
       path: distributionPathOf(path, path),
       file: entry,
       lastModified: file.lastModified,
+      ...(modifiedAt === undefined ? {} : { modifiedAt }),
     }));
   } finally {
     worker.terminate();
@@ -334,7 +342,10 @@ function fileSender({ draftId, picked, controller, state, update }: Transfer) {
     try {
       const zip: Zippable = {};
       for (const { entry, progress } of files) {
-        zip[entry.path] = [new Uint8Array(await entry.file.arrayBuffer()), { level: 0 }];
+        zip[entry.path] = [
+          new Uint8Array(await entry.file.arrayBuffer()),
+          { level: 0, ...zipDatingOf(entry.modifiedAt) },
+        ];
         progress.packed = progress.size;
         update();
       }
@@ -389,7 +400,11 @@ function fileSender({ draftId, picked, controller, state, update }: Transfer) {
       progress.sent = progress.size - bytesInParts(entry.file.size, partSize, parts);
     } else {
       const session = (await (
-        await postJSON(`/v0/drafts/${draftId}/uploads`, { path: entry.path, size: entry.file.size })
+        await postJSON(`/v0/drafts/${draftId}/uploads`, {
+          path: entry.path,
+          size: entry.file.size,
+          ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+        })
       ).json()) as { id: string; partCount: number; partSize: number };
       sessionId = session.id;
       partSize = session.partSize;
@@ -430,7 +445,8 @@ async function claimFiles(
   if (indices.length === 0) return;
   const signal = controller.signal;
   const prefix = claimProofPrefix(draftId);
-  const waiting: { index: number; path: string; size: number; sha256: string; proof: string }[] = [];
+  const waiting: { index: number; path: string; size: number; sha256: string; proof: string; modifiedAt?: string }[] =
+    [];
   let hashed = 0;
   let asking: Promise<void> = Promise.resolve();
   /** Claims the batches that are ready, one request at a time, while the next files are hashed. */
@@ -443,7 +459,13 @@ async function claimFiles(
         try {
           const response = await retrying(() =>
             postJSON(`/v0/drafts/${draftId}/upload-claims`, {
-              files: batch.map(({ path, size, sha256, proof }) => ({ path, size, sha256, proof })),
+              files: batch.map(({ path, size, sha256, proof, modifiedAt }) => ({
+                path,
+                size,
+                sha256,
+                proof,
+                ...(modifiedAt === undefined ? {} : { modifiedAt }),
+              })),
             }),
           );
           const answer = (await response.json()) as { items: { path: string }[]; deferred: string[] };
@@ -498,8 +520,15 @@ async function claimFiles(
           state.files[index]!.state = 'waiting';
           send(new Set([index]));
         } else {
-          const { path, file } = picked[index]!;
-          waiting.push({ index, path, size: file.size, sha256: result.sha256, proof: result.proof });
+          const { path, file, modifiedAt } = picked[index]!;
+          waiting.push({
+            index,
+            path,
+            size: file.size,
+            sha256: result.sha256,
+            proof: result.proof,
+            ...(modifiedAt === undefined ? {} : { modifiedAt }),
+          });
         }
         const next = indices[result.id + 1];
         if (next !== undefined) state.files[next]!.state = 'checking';

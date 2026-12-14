@@ -13,7 +13,13 @@ import { assertIntakeOpen } from '../operations/intake.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { claimProofPrefix } from './claim-proof.ts';
 import { loadDraftFor } from './drafts.ts';
-import { discardStoredFiles, requireEditable, UPLOAD_LIMITS, UPLOAD_SESSION_TTL_MS } from './uploads.ts';
+import {
+  discardStoredFiles,
+  modifiedAtSchema,
+  requireEditable,
+  UPLOAD_LIMITS,
+  UPLOAD_SESSION_TTL_MS,
+} from './uploads.ts';
 
 /**
  * One request claims at most this many files, which fits the JSON body the API reads, and checks files of at most
@@ -36,6 +42,8 @@ export const uploadClaimSchema = v.strictObject({
         sha256: hex64,
         /** SHA-256 of `claimProofPrefix(draftId)` followed by the file's bytes. */
         proof: hex64,
+        /** When the file last changed, as for an upload. */
+        modifiedAt: v.optional(modifiedAtSchema),
       }),
     ),
     v.minLength(1),
@@ -175,6 +183,7 @@ export async function claimUploads(
       r2Key: `drafts/${draftId}/uploads/${id}`,
       size: file.size,
       sha256: file.sha256,
+      modifiedAt: file.modifiedAt ?? null,
     };
   });
   const listed = JSON.stringify(rows);
@@ -183,10 +192,10 @@ export async function claimUploads(
     and path not in (select json_extract(value, '$.path') from json_each(?2))`;
   const results = await c.env.DB.batch([
     c.env.DB.prepare(
-      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, source, state, created_by_account_sub, created_at, expires_at)
+      `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, modified_at, source, state, created_by_account_sub, created_at, expires_at)
        select json_extract(j.value, '$.id'), ?1, json_extract(j.value, '$.path'), json_extract(j.value, '$.pathKey'),
               json_extract(j.value, '$.r2Key'), '', json_extract(j.value, '$.size'), json_extract(j.value, '$.sha256'),
-              'blob', 'completed', ?3, ?4, ?5
+              json_extract(j.value, '$.modifiedAt'), 'blob', 'completed', ?3, ?4, ?5
        from json_each(?2) j
        where (select coalesce(sum(expected_size), 0) ${others}) + ?6 <= ?7
          and (select count(*) ${others}) + ?8 <= ?9
