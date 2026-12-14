@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
-import { concurrencyLimit, JOB_LEASE_MS, leaseKeeper, type ClaimedJob, type JobRunner } from './runner.ts';
+import {
+  concurrencyLimit,
+  isPassingFailure,
+  JOB_LEASE_MS,
+  JOB_RETRY_DELAYS_MS,
+  jobRetryDelay,
+  leaseKeeper,
+  type ClaimedJob,
+  type JobRunner,
+} from './runner.ts';
 
 /** A runner on a hand-set clock whose database counts lease renewals; `held` says whether the job is still this run's. */
 function leaseRunner() {
@@ -76,5 +85,39 @@ describe('concurrencyLimit', () => {
       'fulfilled',
       'fulfilled',
     ]);
+  });
+});
+
+describe('isPassingFailure', () => {
+  test('takes a stopped Worker, an overloaded D1, no Container and an unknown recipe for passing', () => {
+    for (const message of [
+      'The job stopped before it finished.',
+      'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.',
+      'There is no container instance that can be provided to this Durable Object, try again later',
+      'No such recipe: web-webp-1',
+    ]) {
+      expect(isPassingFailure(message)).toBe(true);
+    }
+  });
+
+  test('takes anything else for a failure of the job', () => {
+    for (const message of [
+      'The uploaded file song/a.wav is missing from staging.',
+      'Declare the rights before preparing.',
+      'It failed.',
+      'Worker exceeded memory limit.',
+    ]) {
+      expect(isPassingFailure(message)).toBe(false);
+    }
+  });
+});
+
+describe('jobRetryDelay', () => {
+  test('waits longer each time, up to the last delay', () => {
+    expect(jobRetryDelay(0)).toBe(60_000);
+    expect(jobRetryDelay(1)).toBe(5 * 60_000);
+    expect(jobRetryDelay(4)).toBe(60 * 60_000);
+    expect(jobRetryDelay(23)).toBe(JOB_RETRY_DELAYS_MS.at(-1));
+    expect(jobRetryDelay(-1)).toBe(60_000);
   });
 });

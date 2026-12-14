@@ -59,6 +59,8 @@ const TEXT = {
     },
     jobStep: (step: number, steps: number, stage: string) => `Step ${step} of ${steps}: ${stage}`,
     jobCount: (done: number, total: number) => `${done} of ${total}`,
+    jobDeferred: (time: string) =>
+      `It stopped for a passing reason, such as an update of the Registry. It runs again at ${time}.`,
     scanQueued: 'The scan is waiting to start.',
     scanFailed: (error: string | undefined) => `The scan failed${error ? `: ${error}` : '.'}`,
     scanCancelled: 'The scan was cancelled.',
@@ -327,6 +329,7 @@ const TEXT = {
     },
     jobStep: (step: number, steps: number, stage: string) => `ステップ ${step} / ${steps}: ${stage}`,
     jobCount: (done: number, total: number) => `${done} / ${total}`,
+    jobDeferred: (time: string) => `Registry の更新などの一時的な理由で止まりました。${time} にもう一度実行します。`,
     scanQueued: 'スキャンの開始を待っています。',
     scanFailed: (error: string | undefined) => `スキャンに失敗しました${error ? `: ${error}` : '。'}`,
     scanCancelled: 'スキャンはキャンセルされました。',

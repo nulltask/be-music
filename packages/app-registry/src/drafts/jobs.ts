@@ -53,11 +53,13 @@ export async function cancelJob(c: AppContext, actor: Actor, jobId: string): Pro
 }
 
 /**
- * Queues a failed or cancelled job again with fresh attempts. Only a job of the draft's current generation is retried;
- * an older one would describe files the draft no longer has.
+ * Queues a failed or cancelled job again with fresh attempts, or runs a job put off after a passing failure now
+ * instead of at its `retryAt`. Only a job of the draft's current generation is retried; an older one would describe
+ * files the draft no longer has.
  */
 export async function retryJob(c: AppContext, actor: Actor, jobId: string): Promise<JobView> {
   const { job, draft } = await loadJobFor(c, actor, jobId);
+  if (job.state === 'queued' && job.retryAt !== null) return runDeferredNow(c, actor, job, draft.publisherId);
   if (job.state !== 'failed' && job.state !== 'cancelled') {
     throw new Problem(409, 'invalid-state', `A ${job.state} job cannot be retried.`);
   }
@@ -91,6 +93,36 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
     throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
   }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
+}
+
+/** A job put off until later runs now, a preparation only into a free slot (section 9.3). */
+async function runDeferredNow(
+  c: AppContext,
+  actor: Actor,
+  job: { id: string; draftId: string; kind: string },
+  publisherId: string,
+): Promise<JobView> {
+  await assertIntakeOpen(c);
+  const now = c.get('deps').now();
+  const [brought] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `update jobs set retry_at = null, updated_at = ?2
+       where id = ?1 and state = 'queued' and retry_at is not null
+         and (kind != 'prepare' or (${freePrepareSlot('?3', prepareSlotsOf(c.env))}))`,
+    ).bind(job.id, now, publisherId),
+    auditIfChangedStatement(c, {
+      actorSub: actor.sub,
+      publisherId,
+      action: 'job.retry',
+      targetId: job.id,
+      detail: { draftId: job.draftId, kind: job.kind, deferred: true },
+    }),
+  ]);
+  if (brought!.meta.changes === 0) {
+    if (job.kind === 'prepare') await assertPrepareSlotFree(c, publisherId);
+    throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
+  }
+  return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, job.id) }))!);
 }
 
 /** The latest finished scan of the draft's current generation, with its report from staging. */
