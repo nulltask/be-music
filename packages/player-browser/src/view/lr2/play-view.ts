@@ -148,6 +148,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   public readonly text: LR2PlayText = new LR2PlayText();
   /** The skin's images by path, and the chart's images under LR2's special paths; destroyed with the view. */
   public readonly textures: Map<string, Texture> = new Map();
+  private fontSheets: Texture[] = [];
   /** Where this view's textures go when the play switches family, so the same bytes are not decoded again. */
   private textureRetainer: LR2TextureRetainer | undefined;
   /** The frame's LR2 state (`resolveLR2PlayState`). */
@@ -268,16 +269,16 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /**
    * Loads the skin for the play once its chart is prepared and before its samples decode (the play session's
    * `prepareView`): the LR2 state's setup, the skin's images and the chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER`,
-   * its bitmap fonts (in the background) and its timer spans, then uploads the images to the GPU so the intro's first
+   * its bitmap fonts and its timer spans, then uploads the images to the GPU so the intro's first
    * frames do not stall on them.
    */
   public async prepare(): Promise<void> {
     // Each chart starts the disc at angle 0, spinning at the baseline (an F5 mid-spin would otherwise carry it over).
     this.turntable.reset();
     this.initializeSetup();
-    await this.loadSkin();
+    await Promise.all([this.loadSkin(), this.loadFonts()]);
     if (this.isGone()) return;
-    await this.uploadTextures(this.textures.values(), () => this.isGone());
+    await this.uploadTextures([...this.textures.values(), ...this.fontSheets], () => this.isGone());
   }
 
   public attach(host: PixiSceneHost, emit: IntentSink<PlayIntent>): void {
@@ -417,7 +418,8 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.dropNonstopBackBMPAlias();
     this.handTexturesBack();
     try {
-      releaseTexturesOnHost(this.host, [...this.textures.values()]);
+      releaseTexturesOnHost(this.host, [...this.textures.values(), ...this.fontSheets]);
+      this.fontSheets = [];
     } catch (error) {
       log.warn('texture cleanup threw', error);
     }
@@ -593,10 +595,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     }
   }
 
-  /**
-   * The skin's bitmap fonts (in the background: a text draws in a system font until its font is in), its timer spans,
-   * its images (LR2's special graphics `gr=100..111` aside), the 9-keys skin's invisible note, and the chart's images.
-   */
   /** Gives this view's textures back to the play's retainer. Destroying them is the retainer's, when the play ends. */
   private handTexturesBack(): void {
     const retainer = this.textureRetainer;
@@ -616,16 +614,29 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     for (const dropped of retainer.keep(this.skin, new Map([[path, texture]])).values()) dropped.destroy(true);
   }
 
+  private async loadFonts(): Promise<void> {
+    const { texts, lr2FontPaths, files } = this.skin;
+    const used = new Set(texts.map((text) => text.font));
+    try {
+      const fonts = await loadSkinBitmapFonts(lr2FontPaths, files, used);
+      const sheets = [...fonts.values()].flatMap((font) => [...font.textures.values()]);
+      if (this.isGone()) {
+        releaseTexturesOnHost(this.host, sheets);
+        return;
+      }
+      this.fontSheets = sheets;
+      this.text.setFonts(fonts);
+    } catch (error) {
+      log.warn('Bitmap font loading failed; using system fonts', error);
+    }
+  }
+
   private async loadSkin(): Promise<void> {
     const skin = this.skin;
     const adopted = this.textureRetainer?.adopt(skin);
     if (adopted !== undefined) {
       for (const [path, texture] of adopted) this.textures.set(path, texture);
     }
-    void loadSkinBitmapFonts(skin.lr2FontPaths, skin.files).then((loaded) => {
-      if (this.isGone()) return;
-      this.text.setFonts(loaded);
-    });
     this.timers.setSpans(skin);
     const imagePaths = new Set<string>();
     skin.images.forEach((image) => imagePaths.add(image.source.imagePath));

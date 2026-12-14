@@ -264,6 +264,15 @@ export class BeatorajaViewChartImages {
     return resolveBeatorajaChartImage(this.images, syntheticId);
   }
 
+  /** Include later NONSTOP stages and character motions that the opening frame doesn't show. */
+  public *textures(): Iterable<Texture | undefined> {
+    yield this.images.stageFile;
+    yield this.images.backBMP;
+    yield this.images.banner;
+    if (this.stageBackBMPs) yield* this.stageBackBMPs;
+    if (this.chara) yield* this.chara.textures.values();
+  }
+
   /** The chart's POMYU character (`#CHARFILE`), once loaded; a stitched NONSTOP play shows none. */
   public pomyuChara(): BeatorajaPomyuChara | undefined {
     return this.chara;
