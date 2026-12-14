@@ -3,6 +3,7 @@ import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
+import { DEFAULT_PREPARE_SLOTS } from '../prepare/slots.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
 import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
@@ -579,14 +580,16 @@ describe('author pages', () => {
       rights: { declaration: null },
     });
 
-    // Another preparation can hold the publisher slot until after the scan's workflow has finished.
+    // Other preparations can hold the publisher's slots until after the scan's workflow has finished.
     const other = await draftThroughPage(as);
-    await env.DB.prepare(
-      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
-       values ('registration-test-slot', ?, 1, 'prepare', 'running', 0, '{}', 0, 0)`,
-    )
-      .bind(other)
-      .run();
+    for (let slot = 0; slot < DEFAULT_PREPARE_SLOTS.perPublisher; slot += 1) {
+      await env.DB.prepare(
+        `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
+         values (?, ?, 1, 'prepare', 'running', 0, '{}', 0, 0)`,
+      )
+        .bind(`registration-test-slot-${slot}`, other)
+        .run();
+    }
     const finished = await submit();
     expect(finished.status).toBe(303);
     const registrations = async () => (await registry.request('/registrations', { as })).text();
@@ -601,7 +604,7 @@ describe('author pages', () => {
     await registry.runBackground();
     expect(await read()).toMatchObject({ state: 'SCANNED' });
     expect(await registrations()).toContain('registry-waiting-ring');
-    await env.DB.prepare("delete from jobs where id = 'registration-test-slot'").run();
+    await env.DB.prepare("delete from jobs where id like 'registration-test-slot-%'").run();
     await sweepAndDispatch(env, registry.scanRunner);
     expect(await registrations()).not.toContain('registry-waiting-ring');
     expect(await registrations()).not.toContain('hx-target="#registration-list"');
