@@ -7,6 +7,7 @@ import { mountSuggest } from './suggest.ts';
 import { animateJobProgress } from './job-progress.ts';
 import { mountUpload } from './upload.ts';
 import { mountAvatarShrink } from './avatar.ts';
+import { mountPlayDialog } from './play-dialog.ts';
 
 // Every author page's forms wait for a good session before they post (client/forms.ts).
 guardForms(document);
@@ -31,6 +32,8 @@ for (const input of document.querySelectorAll<HTMLInputElement>('input[data-sugg
 for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);
 // A Team's avatar is shrunk before it is sent.
 mountAvatarShrink(document);
+// A play link asks, in a dialog, whether to add the track to the library first.
+mountPlayDialog(document);
 
 // Package entries save in one generation-checked request, even when the drag crosses many rows.
 function enablePackageGrips() {

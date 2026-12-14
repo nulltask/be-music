@@ -58,7 +58,7 @@ const TEXT = {
     compactLead:
       'The compact version uses Ogg Vorbis for audio and converts BMP images to PNG. Both LR2 and beatoraja support these formats.',
     tryLead:
-      'Playing opens the release in Be-Music Play, where you choose whether to add the track to your library. You can also add it later.',
+      'Play opens the release in Be-Music Play. Signed in, you choose first whether to add the track to your library; you can also add it later.',
     following: 'In your library',
     mine: { packages: 'Your Packages', courses: 'Your Courses', tables: 'Your difficulty tables' },
     publishYours: 'Register your own',
@@ -147,7 +147,7 @@ const TEXT = {
     compact: '圧縮版（ZIP）',
     compactLead: '圧縮版は、音声を Ogg Vorbis に、BMP 画像を PNG にしたものです。LR2 と beatoraja で読めます。',
     tryLead:
-      'プレイすると、Be-Music Play で release を開きます。ライブラリーに追加するかはそこで選べます。追加しなかった曲も、あとから追加できます。',
+      'プレイすると、Be-Music Play で release を開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
     following: 'ライブラリーに追加済み',
     mine: { packages: '自分のパッケージ', courses: '自分のコース', tables: '自分の難易度表' },
     publishYours: '自分でも登録する',

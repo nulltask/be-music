@@ -185,7 +185,10 @@ export function tracksBody(
                 href: trackPath(track.publisher, track.id),
                 titleHint: track.title,
                 details: [track.artist, track.genre, publisherAnchor(track.publisher, input.issuer)],
-                end: html`<a class="text-sm font-medium underline underline-offset-4" href=${track.tryURL}
+                end: html`<a
+                  class="text-sm font-medium underline underline-offset-4"
+                  href=${track.tryURL}
+                  data-play=${track.title}
                   >${t.try}</a
                 >`,
               }),
@@ -468,7 +471,10 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 entry.artist,
                 entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
               ],
-              end: html`<a class="text-sm font-medium underline underline-offset-4" href=${entry.tryURL}
+              end: html`<a
+                class="text-sm font-medium underline underline-offset-4"
+                href=${entry.tryURL}
+                data-play=${entry.title}
                 >${browse.try}</a
               >`,
             }),
@@ -644,7 +650,11 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         ${
           main === undefined
             ? nothing
-            : html`<a class="text-sm font-medium underline underline-offset-4" href=${input.tryURLs.get(main.id) ?? ''}
+            : html`<a
+                class="text-sm font-medium underline underline-offset-4"
+                href=${input.tryURLs.get(main.id) ?? ''}
+                data-play=${track.title}
+                ?data-play-following=${input.following}
                 >${t.tryInPlay}</a
               >`
         }
@@ -697,7 +707,13 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
             ${
               index === 0
                 ? nothing
-                : html`<a class="text-sm font-normal" href=${input.tryURLs.get(release.id) ?? ''}>${t.try}</a>`
+                : html`<a
+                    class="text-sm font-normal"
+                    href=${input.tryURLs.get(release.id) ?? ''}
+                    data-play=${track.title}
+                    ?data-play-following=${input.following}
+                    >${t.try}</a
+                  >`
             }
             ${
               index === 0 || release.originalArchive === undefined
