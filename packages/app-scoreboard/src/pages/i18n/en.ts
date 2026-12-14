@@ -315,6 +315,11 @@ export const en = {
     search: (site: string) => `Search ${site}`,
     opensAnotherSite: (name: string) => `${name} (opens another site)`,
     file: (hash: string) => `file ${hash}`,
+    registry: 'On Be-Music Registry',
+    registryChartLead:
+      'Be-Music Registry publishes this chart. Its track page plays it in Be-Music Play and offers the download.',
+    registryCourseLead: 'Be-Music Registry publishes this course. Its page adds it to Be-Music Play and exports it.',
+    byPublisher: (publisher: string) => `by ${publisher}`,
   },
   playInfo: {
     details: 'Play details',
