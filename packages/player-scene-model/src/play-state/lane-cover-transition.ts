@@ -1,6 +1,9 @@
-import { easeHiSpeed, HISPEED_TRANSITION_MS } from '../play-options/hi-speed.ts';
+import { easeHiSpeed } from '../play-options/hi-speed.ts';
 import type { LaneCoverState } from './lane-cover.ts';
 import type { PlaySide } from './types.ts';
+
+/** How long the drawn covers slide to a new setting: quick enough to follow the cover keys held down. */
+export const LANE_COVER_TRANSITION_MS = 100;
 
 /** How much of the lane each cover of a side shows: 0 for one switched off. */
 interface ShownHeights {
@@ -21,7 +24,7 @@ function shownHeights(cover: LaneCoverState): ShownHeights {
 
 /**
  * The lane covers as drawn, sliding to each new setting instead of jumping: a step of the cover keys, a switch or a
- * replay's recorded change moves each SUDDEN+, HIDDEN+ and LIFT over {@link HISPEED_TRANSITION_MS} with the hi-speed
+ * replay's recorded change moves each SUDDEN+, HIDDEN+ and LIFT over {@link LANE_COVER_TRANSITION_MS} with the hi-speed
  * scroll's ease, from wherever it is (mid-slide included). A cover switched on rises from 0 and one switched off falls
  * to 0. Visual only: the play state, the judgment and the replay keep the setting itself. Time comes in as `nowMs`.
  */
@@ -31,7 +34,7 @@ export class LaneCoverTransition {
   private startMs = 0;
   private readonly durationMs: number;
 
-  public constructor(durationMs: number = HISPEED_TRANSITION_MS) {
+  public constructor(durationMs: number = LANE_COVER_TRANSITION_MS) {
     this.durationMs = durationMs;
   }
 
