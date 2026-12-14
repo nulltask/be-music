@@ -527,13 +527,13 @@ const ja: typeof en = {
     invalidBemuseServerURL: 'Bemuse 音楽サーバーの http(s) URL を入力してください。',
     externalSources: 'カタログ',
     externalSourcesHint:
-      'ほかのサイトのカタログや release の manifest、Bemuse サーバーの URL を追加できます。カタログと release は、ログインしたどのブラウザでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、フォローのダイアログが開きます。',
+      'ほかのサイトのカタログやリリースの manifest、Bemuse サーバーの URL を追加できます。カタログとリリースは、ログインしたどのブラウザでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、フォローのダイアログが開きます。',
     externalSourceURL: 'カタログの URL',
     addExternalSource: '追加',
     removeExternalSource: (url: string) => `${url} の登録を削除`,
-    externalSourceKinds: { catalog: 'カタログ', manifest: 'Release' },
+    externalSourceKinds: { catalog: 'カタログ', manifest: 'リリース' },
     externalSourceAdded: (name: string) => `${name} を追加しました。`,
-    externalSourceUnknown: 'この URL はカタログでも release の manifest でも Bemuse サーバーでもありません。',
+    externalSourceUnknown: 'この URL はカタログでもリリースの manifest でも Bemuse サーバーでもありません。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,
     externalSourceFull: (max: number) => `追加できるカタログは ${max} 件までです。先にどれかを削除してください。`,
     externalURLProblems: {
