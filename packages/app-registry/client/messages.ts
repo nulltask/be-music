@@ -19,7 +19,7 @@ const MESSAGES = {
     submitted: 'Registration submitted',
     registrationFailed: 'Could not submit the registration. Check the draft.',
     retryUploads: 'Retry failed uploads',
-    bulkRunning: 'Keep this page open until all uploads finish.',
+    bulkRunning: 'Keep this tab open until all uploads finish. You can open other Registry pages in it meanwhile.',
     pause: 'Pause',
     resume: 'Resume',
     retry: (failed: number) => `Retry ${failed} failed ${failed === 1 ? 'file' : 'files'}`,
@@ -28,8 +28,12 @@ const MESSAGES = {
     startingScan: 'Files uploaded. Starting the scan…',
     scanStarted:
       'Upload complete. The scan will continue if you close this page. Submit the registration below to prepare your files for distribution.',
+    scanStartedElsewhere:
+      'Upload complete. The scan will continue on its own. Open the upload page to submit the registration.',
+    dockedUpload: 'This upload goes on while you open other Registry pages in this tab.',
+    openUploadPage: 'Open the upload page',
     registrationSaved:
-      'Registration saved. Keep this page open until the upload finishes. You can then close it while the Registry processes your files.',
+      'Registration saved. Keep this tab open until the upload finishes. You can then close it while the Registry processes your files.',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
@@ -52,7 +56,8 @@ const MESSAGES = {
     submitted: '登録受付済み',
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
     retryUploads: '失敗した曲を再試行',
-    bulkRunning: 'すべてのアップロードが終わるまで、このページを開いたままにしてください。',
+    bulkRunning:
+      'すべてのアップロードが終わるまで、このタブを開いたままにしてください。その間もこのタブで Registry のほかのページを開けます。',
     pause: '一時停止',
     resume: '再開',
     retry: (failed: number) => `失敗した ${failed} ファイルを再試行`,
@@ -61,8 +66,12 @@ const MESSAGES = {
     startingScan: 'アップロードが完了しました。スキャンを始めています…',
     scanStarted:
       'アップロードが完了しました。このページを閉じてもスキャンは続きます。下の登録内容を送信すると、配信準備に進みます。',
+    scanStartedElsewhere:
+      'アップロードが完了しました。スキャンはこのまま進みます。アップロードしたページを開いて、登録内容を送信してください。',
+    dockedUpload: 'このアップロードは、このタブで Registry のほかのページを開いても続きます。',
+    openUploadPage: 'アップロードしたページを開く',
     registrationSaved:
-      '登録内容を受け付けました。アップロードが終わるまではこのページを開いたままにしてください。その後はページを閉じても処理が進みます。',
+      '登録内容を受け付けました。アップロードが終わるまではこのタブを開いたままにしてください。その後はページを閉じても処理が進みます。',
     zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>

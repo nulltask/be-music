@@ -15,6 +15,7 @@ import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
 import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
+import { isDocked, keepUpload, uploadsPending, type LiveUpload } from './upload-dock.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
@@ -653,12 +654,15 @@ async function createRegistration(root: HTMLElement) {
 export function mountUpload(root: HTMLElement): void {
   // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
   let draftId = root.dataset['draftId'] ?? '';
+  const startPath = location.pathname;
   const form = root.querySelector<HTMLFormElement>('[data-bulk-form]');
   const list = document.querySelector<HTMLElement>('[data-bulk-progress]');
   let items: BulkItem<DistributionFile>[] = [];
   let active: BulkItem<DistributionFile> | undefined;
   let settings: FormData | undefined;
   let batch: 'running' | 'paused' | 'failed' | 'done' | undefined;
+  /** Whether the files sent were committed, after which the Registry carries on without the page. */
+  let committed = false;
 
   /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
   async function ensureDraft() {
@@ -669,8 +673,8 @@ export function mountUpload(root: HTMLElement): void {
       active.draftId = draftId;
       return;
     }
-    // A reload now opens the draft, where the same files resume and the registration asks for its details.
-    history.replaceState(null, '', `/drafts/${draftId}`);
+    // A reload now opens the draft, where the same files resume; a docked upload's draft is not the page in view.
+    if (!isDocked(upload)) history.replaceState(history.state, '', `/drafts/${draftId}`);
   }
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
@@ -681,6 +685,14 @@ export function mountUpload(root: HTMLElement): void {
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
   const registration = watchRegistration(isBusy, () => update());
+  const upload = keepUpload({
+    root,
+    list,
+    active: () => isBusy() || batch === 'running',
+    pending: () =>
+      isBusy() || (items.length > 0 ? batch !== undefined && batch !== 'done' : state.files.length > 0 && !committed),
+    home: () => ({ draftId: items.length > 0 ? '' : draftId, path: startPath }),
+  });
 
   /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
   let scheduled = false;
@@ -761,19 +773,18 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
       return;
     }
-    if (registration.typing()) {
+    committed = true;
+    // The draft page opens the registration while it waits.
+    if (registration.typing() || !reloadInto(upload, `/drafts/${draftId}`)) {
       state.committing = false;
-      state.notice = messages().scanStarted;
+      state.notice = isDocked(upload) ? messages().scanStartedElsewhere : messages().scanStarted;
       renderNow();
-      return;
     }
-    // A new draft already has this path after replaceState. The draft page opens the registration while it waits.
-    history.replaceState(null, '', `/drafts/${draftId}`);
-    location.reload();
   }
 
   function selectFiles(files: DistributionFile[]) {
     picked = files;
+    committed = false;
     state.files = files.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
     state.reused = { files: 0, bytes: 0 };
     state.notice = undefined;
@@ -809,29 +820,22 @@ export function mountUpload(root: HTMLElement): void {
       }
     });
     if (batch !== 'paused') active = undefined;
-    if (batch === 'done') location.reload();
-    else renderNow();
+    if (batch !== 'done' || !reloadInto(upload)) renderNow();
   }
 
-  form?.addEventListener('reset', () => {
-    items = [];
-    form.hidden = true;
-    renderNow();
-  });
-  form?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (!items.length || batch !== undefined) return;
-    settings = new FormData(form);
-    form.hidden = true;
-    if (list) {
-      root.closest('dialog')?.close();
-      for (const opener of document.querySelectorAll<HTMLElement>('[data-dialog-open="new-track-dialog"]'))
-        opener.hidden = true;
-      const empty = document.querySelector<HTMLElement>('[data-empty-registrations]');
-      if (empty) empty.hidden = true;
-    }
-    void sendBatch();
-  });
+  if (form)
+    bindBulkForm(form, list, {
+      reset: () => {
+        items = [];
+        renderNow();
+      },
+      submit: () => {
+        if (!items.length || batch !== undefined) return false;
+        settings = new FormData(form);
+        void sendBatch();
+        return true;
+      },
+    });
 
   async function choose(read: () => DistributionFile[] | Promise<DistributionFile[]>) {
     if (isBusy() || items.length > 0) return;
@@ -868,6 +872,44 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   bindPicker(root, choose);
+}
+
+/**
+ * Opens the page at `path` (or reloads it) to show what the upload started, and says whether it did. An upload away
+ * from its page, or beside another upload that a reload would stop, shows where to go on instead. The history entry
+ * keeps its state, by which htmx restores pages.
+ */
+function reloadInto(upload: LiveUpload, path?: string): boolean {
+  if (isDocked(upload) || uploadsPending(upload)) return false;
+  if (path !== undefined) history.replaceState(history.state, '', path);
+  location.reload();
+  return true;
+}
+
+/**
+ * The bulk settings form of a pick of many chart folders: sending it starts the batch, which shows its progress in
+ * the list beside the upload while the dialog that held the form closes.
+ */
+function bindBulkForm(
+  form: HTMLFormElement,
+  list: HTMLElement | null,
+  actions: { reset: () => void; submit: () => boolean },
+) {
+  form.addEventListener('reset', () => {
+    form.hidden = true;
+    actions.reset();
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!actions.submit()) return;
+    form.hidden = true;
+    if (!list) return;
+    form.closest('[data-upload]')?.closest('dialog')?.close();
+    for (const opener of document.querySelectorAll<HTMLElement>('[data-dialog-open="new-track-dialog"]'))
+      opener.hidden = true;
+    const empty = document.querySelector<HTMLElement>('[data-empty-registrations]');
+    if (empty) empty.hidden = true;
+  });
 }
 
 function bindPicker(
