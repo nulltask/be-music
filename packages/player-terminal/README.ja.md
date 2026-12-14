@@ -42,7 +42,7 @@
 - `node-web-audio-api` 固定バックエンドで再生
 - `#LNTYPE` 未指定時の自動推測 (`--ln-type-auto` / `--no-ln-type-auto`)
 - 再生前 audio render (`--render-audio`) と bus ごとの音量調整 (`--volume`, `--bgm-volume`, `--key-volume`)
-- compressor / limiter の有効化切り替えと threshold / release 系の出力ダイナミクス調整
+- compressor / limiter の有効化切り替えと threshold / リリース系の出力ダイナミクス調整
 - 構造化ログ出力 (`~/.be-music/logs/player.ndjson`, `--log-file` で上書き)
 - gameplay、TUI 描画、video BGA decode を分離する Node worker 構成
 - 記録したリプレイから LR2 / beatoraja / 名前を言ってはいけないあのゲームの結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
@@ -201,4 +201,4 @@ pnpm run player:sea --node-binary /path/to/node
 
 - Node.js 26+ が必要です。
 - SEA 生成は built-in の `--build-sea` を使用します。
-- player SEA 実行ファイルは `@be-music/player-terminal` の release に添付します。
+- player SEA 実行ファイルは `@be-music/player-terminal` のリリースに添付します。

@@ -135,7 +135,7 @@ Play はページが表示されてから Scoreboard のアカウントを読み
 - **Course**（Library タブ）: Skip stage results、My courses…、NONSTOP placement（曲の開始時に確定し、プレイ中は無効）。難易度表の一覧は Library & records の難易度表タブにあります。
 - **Skin & display**（Skin タブ）: Skin system で使用するファミリーを選び、未読み込みの場合はドロップを促します。**Built-in** タブには Built-in skin、Skin effects、**Skin settings**、**Add skin**、**LR2** タブには Load LR2 skin と検出したテーマの選択、**beatoraja** タブには Load beatoraja skin とシーンごとの選択を配置します。タブは設定の分類であり、開いただけでは使用中のスキンは切り替わりません。Render resolution、Play layout、Toggle fullscreen は共通です。スキンを検知すると、テーマのアセットを置き換える前に確認ダイアログを表示します。キャンセルすると現在のスキンを維持し、同じドロップに含まれる譜面は読み込みます。LR2 と beatoraja が両方含まれる場合は、どちらを使用するか選べます。
 - **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Camera resolution、Camera aspect ratio、カメラがオンでタブを表示している間に動くプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-browser-media.ja.md#bga-カメラ) を参照。
-- **Audio**: Mute、Master / Key sound / BGM の音量 (%)、Play in silent mode（Audio Session API があるブラウザーのみ。後述）、Loudness normalization (next play) とオンのときの Loudness offset (dB)（[音量の正規化](./loudness-normalization.ja.md)）、Output buffer (next play)（[音声出力](./player-browser-media.ja.md#音声出力)）、Latency compensation (next play) と、現在と前回のプレイの Output latency（[出力遅延の補正](./player-browser-media.ja.md#出力遅延の補正)）、**Compressor** フォルダー（Enabled、Engine、stage ごとの切り替え、各 compressor の threshold / knee / ratio / attack / release とリセット）。Mute はマスター音量を保持したまま、プレイヤーの音声をすべて消音します。
+- **Audio**: Mute、Master / Key sound / BGM の音量 (%)、Play in silent mode（Audio Session API があるブラウザーのみ。後述）、Loudness normalization (next play) とオンのときの Loudness offset (dB)（[音量の正規化](./loudness-normalization.ja.md)）、Output buffer (next play)（[音声出力](./player-browser-media.ja.md#音声出力)）、Latency compensation (next play) と、現在と前回のプレイの Output latency（[出力遅延の補正](./player-browser-media.ja.md#出力遅延の補正)）、**Compressor** フォルダー（Enabled、Engine、stage ごとの切り替え、各 compressor の threshold / knee / ratio / attack / リリースとリセット）。Mute はマスター音量を保持したまま、プレイヤーの音声をすべて消音します。
 - **Library & records**: 先頭で譜面の入手元ごとに 3 つのタブに分けます。**ローカルフォルダ**（記憶したフォルダと Add folder、Reload folders（選曲画面の F8 / F2））、**Bemuse サーバー**（サーバーの一覧と Bemuse ReplayGain）、**難易度表**（コースを一覧にする難易度表）です。フォルダや ZIP、リプレイを一度だけ開くときは、ページにドロップするか、スタートカードのボタンを使います。その下に Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-download replays、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
 - **Capture**（Capture タブ）: 毎回プレイを録画（既定はオフ）、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、Video quality（低・標準（既定）・高・最高。映像はキャンバスの大きさと 60 fps に対して 1 ピクセル・1 フレームあたり 0.05・0.1・0.2・0.35 ビットで、1〜80 Mbps に収め、音声は 128・192・256・320 kbps。`resolveRecordingBitrates`）、📸 Screenshot。Video format と Video quality は録画の開始時に反映し、録画中は無効になります。BGA の枠に映したカメラの映像も記録されます。
@@ -290,24 +290,24 @@ flowchart TD
 
 音声はすべてブラウザがデコードします（`decodeAudioData`）。例外は 1 つです（[`runtime/audio-decode.ts`](../packages/player-browser/src/runtime/audio-decode.ts) の `decodeAudioBytes`）。Safari のデコーダは Ogg Vorbis の先頭を切り落とします。公開されている BMS のキー音 249 件を Safari 27.2 で測ると、247 件で先頭の 128 フレームが欠け、音声が Ogg の 1 ページに収まる音では、ストリームが末尾で切るはずのフレーム数も先頭から欠けました（中央値 5 ms、最大 44 ms）。そこで、最初の Ogg Vorbis を読むときに 40 ms のプローブ音をデコードし（`decodesOggVorbisFromStart`）、音の立ち上がりが早く出るブラウザでは、Ogg Vorbis を libvorbis（`@wasm-audio-decoders/ogg-vorbis`。このとき初めて読み込みます）で [CPU Worker](#cpu-worker) 上でデコードします。サンプルレートがオーディオコンテキストと違うストリームは、float の WAV にして `decodeAudioData` に戻し、ほかの音と同じようにブラウザにリサンプリングさせます。この経路で、Safari は 249 件すべてを libvorbis のデコード結果と 1 サンプルも違わずに返しました。libvorbis が読めないストリームはブラウザのデコードに戻ります。Chrome と Firefox は先頭を保つので、ネイティブのままデコードします。Chrome 158 はこうした音の約半数で末尾が最大 256 フレーム短くなりますが、プレイヤーはそのままにしています。
 
-### Be-Music Registry の release
+### Be-Music Registry のリリース
 
-`?release=<manifest の URL>` のリンクは、Be-Music Registry の release を 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`services/registry-releases.ts`）。
+`?release=<manifest の URL>` のリンクは、Be-Music Registry のリリースを 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`services/registry-releases.ts`）。
 
 - ほかのものを取得する前に、`@be-music/registry-schema` で manifest を検証します。拒否された manifest では読み込みを止め、ステータスに問題のコードを出します。
 - Player が対応する capability の optimized プロファイルのうち最初のものを選び、なければ original プロファイルを選びます。どれにも対応しないときは、各プロファイルに必要な capability をステータスに出します。
-- release は `Be-Music Registry` の下のフォルダになります。譜面は読み込み時に、アセットはプレイで開くときに取得します。バンドルのスライスは `Range` リクエストで読みます。Range を無視するサーバーはバンドル全体を返すので、それを同じ release のほかのスライスにも使います。
+- リリースは `Be-Music Registry` の下のフォルダになります。譜面は読み込み時に、アセットはプレイで開くときに取得します。バンドルのスライスは `Range` リクエストで読みます。Range を無視するサーバーはバンドル全体を返すので、それを同じリリースのほかのスライスにも使います。
 - すべてのファイルのサイズと SHA-256、譜面の MD5 が manifest と一致する必要があります。一致しない譜面は除いてログに記録し、一致しないアセットは開けません。
 - 譜面の読み込み後、chart fingerprint を manifest の値と比べます。不一致は警告のログだけです。バイト列は公開されたものと同じですが、この Player の読み方が違うため、記録が公開者のランキングと一致しません。
 
-`?release=` のリンクで読み込んだ release は、その訪問のあいだだけ使います。Registry のページの「プレイ」は、ログインしていれば、先に Registry 側で「ライブラリーに追加する」チェックボックスのあるダイアログを開きます。チェックは最初は外れています。チェックすると、Registry が release の楽曲をフォローしてから（仕様 §3.5）リンクを開くので、楽曲がライブラリに残ります。チェックしなければ、テストプレイとしてリンクを開きます。この Player の Registry の release のうち、楽曲がライブラリにない状態でリンクから開いたものは、このブラウザーに最新 20 件まで残し（`services/played-release-note.ts`、`services/played-releases.ts`）、Options → Library & records → カタログ に「ライブラリに追加」ボタン付きで並べます。ボタンはフォローのダイアログを開くので、テストプレイした曲もあとから追加できます。
+`?release=` のリンクで読み込んだリリースは、その訪問のあいだだけ使います。Registry のページの「プレイ」は、ログインしていれば、先に Registry 側で「ライブラリーに追加する」チェックボックスのあるダイアログを開きます。チェックは最初は外れています。チェックすると、Registry がリリースの楽曲をフォローしてから（仕様 §3.5）リンクを開くので、楽曲がライブラリに残ります。チェックしなければ、テストプレイとしてリンクを開きます。この Player の Registry のリリースのうち、楽曲がライブラリにない状態でリンクから開いたものは、このブラウザーに最新 20 件まで残し（`services/played-release-note.ts`、`services/played-releases.ts`）、Options → Library & records → カタログ に「ライブラリに追加」ボタン付きで並べます。ボタンはフォローのダイアログを開くので、テストプレイした曲もあとから追加できます。
 
-Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースの release を読み込みます（仕様 §3.5、`services/external-sources.ts`）。
+Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースのリリースを読み込みます（仕様 §3.5、`services/external-sources.ts`）。
 
 - カタログの入力欄は、URL を一度読んで種類を判別します。BMS Library Catalog と BMS Release Manifest はソースとして保存し、Bemuse サーバーは Bemuse サーバーの一覧に加えます。Registry の曲ページ、カタログ、コース、難易度表の URL では、代わりにフォローのダイアログが開きます。それ以外は不明な形式として知らせます。
 - 保存するのは公開された HTTPS の URL だけです。一覧はアカウントでサインインしたすべてのブラウザーに同期されるため、ユーザー名やパスワード、このコンピューターやプライベートネットワーク上のホスト、トークンやキーを運ぶクエリパラメーターを含む URL は保存しません。
 - 外部の文書は資格情報なしで取得し、1 件あたり最大 4 MiB、15 秒までです。直接取得し、CORS で読めないときだけ Player のプロキシを通します。Registry がこれらを取得することはありません。
-- 一覧は Options の設定ドキュメントの一部（`externalSources`）で、最大 50 件です。削除したソースの release は、Player を次に開くまで一覧に残ります。
+- 一覧は Options の設定ドキュメントの一部（`externalSources`）で、最大 50 件です。削除したソースのリリースは、Player を次に開くまで一覧に残ります。
 
 ## コースと段位認定
 
