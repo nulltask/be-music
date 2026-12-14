@@ -15,6 +15,7 @@ import {
   type LibraryChart,
   type PlayOptions,
   type PlayResult,
+  type PlaySide,
   type PracticeRange,
   type GuideSoundSlot,
   type RankingScoreTarget,
@@ -74,6 +75,7 @@ export type PlaySceneSettings = Omit<
   | 'onChartFinished'
   | 'onJudgeTimingChange'
   | 'onHiSpeedChange'
+  | 'onLiftChange'
   | 'onSkinAdjustChange'
   | 'onTempoChange'
   | 'onLoudnessAnalysis'
@@ -105,6 +107,8 @@ export interface PlaySceneEvents {
   restart(): void;
   /** The player stepped the hi-speed; on the player's own scale, to remember for the next play. */
   hiSpeed?(hiSpeed: number, normalLevel?: number, floating?: boolean): void;
+  /** The player changed a side's LIFT (its height as a fraction of the lane, or whether it is on), to remember it. */
+  lift?(side: PlaySide, lift: number, liftOn: boolean): void;
   /** The play's tempo changed (a live change, or a replay following its log). */
   tempo?(tempo: number): void;
   judgeTiming?(judgeTimingMs: number): void;
@@ -825,6 +829,9 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
             onHiSpeedChange: (hiSpeed: number, normalLevel?: number, floating?: boolean) =>
               on.hiSpeed?.(hiSpeed, normalLevel, floating),
           }
+        : {}),
+      ...(on.lift !== undefined
+        ? { onLiftChange: (side: PlaySide, lift: number, liftOn: boolean) => on.lift?.(side, lift, liftOn) }
         : {}),
       ...(on.tempo !== undefined ? { onTempoChange: (tempo: number) => on.tempo?.(tempo) } : {}),
       ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),

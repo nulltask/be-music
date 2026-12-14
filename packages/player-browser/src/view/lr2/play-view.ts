@@ -334,6 +334,8 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.playfieldSkin.stage,
       this.app.screen,
       this.designRoot.alpha,
+      undefined,
+      this.app.renderer.resolution,
     );
     this.chartText.show(frame.chartText ?? '', this.playfieldSkin.stage, this.app.screen, this.designRoot.alpha);
     // LR2's EARTHQUAKE sways the whole play screen.
