@@ -31,15 +31,20 @@
 | デプロイ先の環境                                    | production / preview | 本番 / プレビュー     | `production` / `preview`                                  |
 | プロダクト名                                        | Be-Music             | Be-Music              | `be-music` は識別子だけ。コード名は `BeMusic` / `beMusic` |
 | コードで書く browser player のスキン                | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`。family id は `built-in`                    |
-| release を追加せずに Be-Music Play で開いて遊ぶこと | try                  | テストプレイ          | `try`（`tryURL`、`tryInPlay`）                            |
+| リリースを追加せずに Be-Music Play で開いて遊ぶこと | try                  | テストプレイ          | `try`（`tryURL`、`tryInPlay`）                            |
 | Registry にアップロードする 1 作品分のファイル      | BMS                  | BMS                   | `distribution`（`distributionPathOf`）                    |
-| Registry の release を集めた作品集                  | Package              | パッケージ            | `package`（`packageId`）。変数名は `pkg`                  |
+| Registry で公開した BMS の不変の版                  | release              | リリース              | `release`（`releaseId`）                                  |
+| Registry でアカウントごとに 1 つ持つ個人の公開名義  | Artist               | アーティスト          | `artist`（`artistId`）                                    |
+| Registry で複数のアカウントが共有する公開名義       | Team                 | チーム                | `team`（`teamId`）                                        |
+| Registry のリリースを集めた作品集                   | Package              | パッケージ            | `package`（`packageId`）。変数名は `pkg`                  |
 
 **プレイ履歴（play history）** はプレイの集合や一覧、**リプレイ（replay）** は 1 回分の入力リプレイを指し、区別します。英語では修飾語・名詞に **sign-in / sign-out**、動詞に **sign in / sign out** を使います。UI の操作や対象を表す記号は **アイコン（icon）**、ユーザーのプロフィール画像は **アバター（avatar）** です。
 
 記録データの正規語は **リプレイ（replay）** です。型は `BeMusicReplay`、変数は `replay`、操作は `parseReplay`・`serializeReplay`・`simulateReplay` のように動詞で区別します。`log` は診断・実行ログを指します。
 
-Be-Music Registry の**パッケージ**は、Artist や Team が release を選んで並べ、Edition として公開する作品集です。以前は Compilation と呼んでいました。1 作品分のファイルは **BMS** と呼び、コードとデータモデルでは Distribution と呼びます。ほかの「パッケージ」は、npm パッケージ、Bemuse の asset package のように修飾して区別します。1 つの release のマニフェストは **BMS Release Manifest** です。
+Be-Music Registry の**パッケージ**は、アーティストやチームがリリースを選んで並べ、Edition として公開する作品集です。以前は Compilation と呼んでいました。1 作品分のファイルは **BMS** と呼び、コードとデータモデルでは Distribution と呼びます。ほかの「パッケージ」は、npm パッケージ、Bemuse の asset package のように修飾して区別します。1 つのリリースのマニフェストは **BMS Release Manifest** です。
+
+日本語の文章と UI の文言では、Registry の Artist・Team・release を **アーティスト**・**チーム**・**リリース** と書きます。英語のまま書くのは、コード、API のパス、データモデルの名前だけです。押していたキーを離す release は、Registry のリリースと紛れないよう日本語では「解放」と書きます。
 
 譜面を指すコード名は chart、楽曲は track に揃えます。beatoraja の `song` テーブルや `BMSONDecoder` などの外部名は原文を維持します。
 

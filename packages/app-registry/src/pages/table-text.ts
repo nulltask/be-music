@@ -42,7 +42,7 @@ const TEXT = {
   ja: {
     tables: '難易度表',
     tablesLead:
-      '難易度表は、譜面をレベルごとに、コースとあわせて並べたものです。beatoraja や Be-Music Play に URL を追加して使います。Team のメンバーで一緒に編集でき、公開するたびにリビジョンとして残ります。',
+      '難易度表は、譜面をレベルごとに、コースとあわせて並べたものです。beatoraja や Be-Music Play に URL を追加して使います。チームのメンバーで一緒に編集でき、公開するたびにリビジョンとして残ります。',
     newTable: '新しい難易度表',
     none: '難易度表はまだありません。',
     name: '名前',
@@ -53,9 +53,9 @@ const TEXT = {
     courseIdsLead: '公開済みのコースの ID を 1 行に 1 つずつ書きます。ヘッダーにはこの順で載ります。',
     entries: '譜面',
     entriesLead:
-      '1 行に 1 譜面ずつ、タブ区切りで、レベル、MD5、SHA-256、タイトル、アーティスト、URL、差分の URL、コメント、Registry の release ID の順に書きます。必須はレベルと MD5 だけで、URL は HTTPS に限ります。Registry の release の譜面は公開ページにリンクし、release が取り下げられると表から外れます。',
-    addRelease: 'Registry の release を追加',
-    addReleaseLead: '公開済みの公開 release の譜面を、すべて 1 つのレベルに追加します。',
+      '1 行に 1 譜面ずつ、タブ区切りで、レベル、MD5、SHA-256、タイトル、アーティスト、URL、差分の URL、コメント、Registry のリリース ID の順に書きます。必須はレベルと MD5 だけで、URL は HTTPS に限ります。Registry のリリースの譜面は公開ページにリンクし、リリースが取り下げられると表から外れます。',
+    addRelease: 'Registry のリリースを追加',
+    addReleaseLead: '公開済みの公開リリースの譜面を、すべて 1 つのレベルに追加します。',
     addFiles: '譜面ファイルから追加',
     addFilesLead:
       'Registry にない譜面は、ファイルを選ぶと指定のレベルにまとめて追加できます。各譜面の MD5、SHA-256、タイトル、アーティストを読み取ります。記録するのはハッシュと譜面のフィンガープリント だけで、ファイルは保存も配布もしません。',

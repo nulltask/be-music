@@ -34,7 +34,7 @@ const TEXT = {
     contactRequired: 'Include your contact details when reporting a rights violation.',
   },
   ja: {
-    heading: 'この release を通報する',
+    heading: 'このリリースを通報する',
     lead: '問題の内容をモデレーターに知らせてください。通報はモデレーターだけが読みます。',
     category: '問題の種類',
     categories: {
@@ -45,7 +45,7 @@ const TEXT = {
       other: 'その他',
     } satisfies Record<Category, string>,
     rightsLead:
-      '権利侵害の通報があると、モデレーターが判断するまで該当する release の配信を停止します。連絡先を書いてください。',
+      '権利侵害の通報があると、モデレーターが判断するまで該当するリリースの配信を停止します。連絡先を書いてください。',
     details: '詳しい内容',
     contact: '連絡先（メールアドレスか URL。権利侵害の通報では必須）',
     submit: '通報する',

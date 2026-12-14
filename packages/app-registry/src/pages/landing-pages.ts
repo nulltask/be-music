@@ -22,13 +22,13 @@ const TEXT = {
   },
   ja: {
     heading: 'Be-Music Registry',
-    lead: 'アーティスト自身が公開した BMS の楽曲を集めています。Be-Music Play でテストプレイしたり、アーティストをフォローして新しい release を受け取ったりできます。',
+    lead: 'アーティスト自身が公開した BMS の楽曲を集めています。Be-Music Play でテストプレイしたり、アーティストをフォローして新しいリリースを受け取ったりできます。',
     newTracks: '新着の楽曲',
     noTracks: 'まだ公開された楽曲はありません。',
     allTracks: 'すべての楽曲',
     explore: '探す',
     publish: '自分の BMS を公開する',
-    publishLead: '個人または Team の名義で BMS を登録・公開できます。',
+    publishLead: '個人またはチームの名義で BMS を登録・公開できます。',
   },
 } as const;
 
