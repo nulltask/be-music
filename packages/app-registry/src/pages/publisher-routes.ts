@@ -20,7 +20,15 @@ import {
   updateTeam,
 } from '../publishers/teams.ts';
 import { authorOrSignIn, frameFor, idParam, page, parse, seeOther, text } from './page-kit.ts';
-import { invitationBody, teamManageBody, settingsBody, type TeamManageInput } from './publisher-pages.ts';
+import {
+  putTeamAvatar,
+  removeTeamAvatar,
+  teamAvatarKey,
+  teamAvatarResponse,
+  teamAvatarVersion,
+} from '../publishers/team-avatars.ts';
+import { TEAMS_PATH, teamManagePath } from './layout.ts';
+import { invitationBody, profileBody, teamManageBody, teamsBody, type TeamManageInput } from './publisher-pages.ts';
 import { publisherText } from './publisher-text.ts';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -47,13 +55,14 @@ async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise
     actorSub: actor.sub,
     members,
     invitations,
+    avatarVersion: teamAvatarVersion(await teamAvatarKey(c, teamId)),
     ...(c.req.query('notice') === 'saved' ? { notice: 'saved' as const } : {}),
   };
 }
 
 /**
- * The Account's profile and its Teams (docs/registry-spec.md section 3.4): the pages over the same operations
- * as `/v0/me/artist` and `/v0/teams`, with their checks.
+ * The Account's profile (`/settings`) and its Teams (`/teams`) (docs/registry-spec.md section 3.4): the pages over
+ * the same operations as `/v0/me/artist` and `/v0/teams`, with their checks.
  */
 export function mountPublisherPages(pages: Hono<AppEnv>): void {
   pages.get('/me', (c) => seeOther(c, '/settings'));
@@ -76,18 +85,30 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
-    const [artist, publishers] = await Promise.all([ensureArtist(c, author.actor), listMyPublishers(c, author.actor)]);
-    const notice = c.req.query('notice');
+    const artist = await ensureArtist(c, author.actor);
     return page(
       c,
       frame,
       publisherText(frame.locale).settings,
-      settingsBody(frame.locale, {
+      profileBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         artist,
-        publishers,
-        ...(notice === 'saved' || notice === 'joined' || notice === 'left' ? { notice } : {}),
+        ...(c.req.query('notice') === 'saved' ? { notice: 'saved' as const } : {}),
       }),
+    );
+  });
+
+  pages.get(TEAMS_PATH, async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const frame = await frameFor(c, author.actor);
+    const publishers = await listMyPublishers(c, author.actor);
+    const notice = c.req.query('notice');
+    return page(
+      c,
+      frame,
+      publisherText(frame.locale).teamsTitle,
+      teamsBody(frame.locale, { publishers, ...(notice === 'joined' || notice === 'left' ? { notice } : {}) }),
     );
   });
 
@@ -142,6 +163,31 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     return seeOther(c, `/teams/${id}/manage?notice=saved`);
   });
 
+  pages.post('/teams/:id/avatar', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const file = (await c.req.formData()).get('avatar');
+    const bytes = file instanceof File ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+    await putTeamAvatar(c, author.actor, id, bytes);
+    return seeOther(c, `${teamManagePath(id)}?notice=saved`);
+  });
+
+  pages.post('/teams/:id/avatar/remove', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    await removeTeamAvatar(c, author.actor, id);
+    return seeOther(c, `${teamManagePath(id)}?notice=saved`);
+  });
+
+  // Public: every page that names a Team shows its avatar, signed in or not.
+  pages.get('/teams/:slug/avatar', async (c) => {
+    const response = await teamAvatarResponse(c, c.req.param('slug'));
+    if (response === undefined) throw new Problem(404, 'not-found', 'No such Team.');
+    return response;
+  });
+
   pages.post('/teams/:id/members/:account/role', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -158,7 +204,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const account = accountParam(c);
     await removeMember(c, author.actor, id, account);
-    return seeOther(c, account === author.actor.sub ? '/settings?notice=left' : `/teams/${id}/manage?notice=saved`);
+    return seeOther(c, account === author.actor.sub ? `${TEAMS_PATH}?notice=left` : `/teams/${id}/manage?notice=saved`);
   });
 
   pages.get('/teams/:id/artist-suggestions', async (c) => {
@@ -222,6 +268,6 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const token = text(await c.req.formData(), 'token') ?? '';
     if (!TOKEN.test(token)) throw new Problem(404, 'not-found', 'No such invitation.');
     await acceptInvitation(c, author.actor, idParam(c), token);
-    return seeOther(c, '/settings?notice=joined');
+    return seeOther(c, `${TEAMS_PATH}?notice=joined`);
   });
 }

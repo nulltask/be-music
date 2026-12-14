@@ -175,6 +175,42 @@ export class BundleReader {
   }
 }
 
+/** What the play dialog shows of a release before it loads its files: the manifest's track and who issued it. */
+export interface RegistryReleaseSummary {
+  manifestURL: string;
+  issuer: string;
+  trackId: string;
+  title: string;
+  artist: string;
+}
+
+/** Reads only the manifest at `manifestURL`, as {@link readRegistryReleaseFiles} does first. */
+export async function readRegistryReleaseSummary(
+  manifestURL: string,
+  options: Pick<RegistryReleaseReadOptions, 'fetch' | 'pageHref' | 'signal'> = {},
+): Promise<RegistryReleaseSummary> {
+  const fetcher = createBemuseFetcher({
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.pageHref ? { pageHref: options.pageHref } : {}),
+    proxiedOrigins: { has: () => false, add: () => undefined },
+  });
+  const parsed = parseBMSReleaseManifest(
+    await fetcher.bytes(manifestURL, {
+      cache: 'no-cache',
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    }),
+  );
+  if (!parsed.ok) throw new Error('the release manifest is not valid');
+  const { manifest } = parsed;
+  return {
+    manifestURL,
+    issuer: manifest.issuer,
+    trackId: manifest.trackId,
+    title: manifest.track.title,
+    artist: manifest.track.artist,
+  };
+}
+
 /**
  * Reads the release whose manifest is at `manifestURL` into a folder the library loads as a drop. Throws when the
  * manifest is invalid or no profile is supported, saying why; a chart whose bytes do not match is left out.

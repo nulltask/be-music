@@ -69,3 +69,11 @@ header nav :is(a, button).btn:active {
     transform: rotate(360deg);
   }
 }
+
+/* A Team's avatar: a squircle rather than an Artist's circle, so a group reads apart from a person at a glance. The mask
+   scales with the avatar; browsers with `corner-shape` draw the same shape from the border radius. */
+.avatar[data-shape='squircle'] {
+  border-radius: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C10 0 0 10 0 50s10 50 50 50 50-10 50-50S90 0 50 0Z'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}

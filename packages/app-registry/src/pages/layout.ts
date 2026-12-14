@@ -1,4 +1,4 @@
-import { publisherLabel } from './publisher-label.ts';
+import { publisherLabel, teamAvatar } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import {
   serviceOrigins,
@@ -20,6 +20,7 @@ import {
 } from '@be-music/service-web-theme/server';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import type { PublisherContext } from '../publishers/context.ts';
+import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel, type EntityKind } from './entity-icon.ts';
@@ -88,13 +89,23 @@ const SECTION_KINDS: Record<Section, EntityKind> = {
   tables: 'table',
 };
 
-/** The sections of the author pages' navigation, in order: what an Account registers, then its settings. */
+/** The Account's Artist profile. */
+export const PROFILE_PATH = '/settings';
+
+/** The list of the Account's Teams, which a Team's management page sits under in the author navigation. */
+export const TEAMS_PATH = '/teams';
+
+/** Where a member manages Team `id`. */
+export const teamManagePath = (id: string) => `${TEAMS_PATH}/${id}/manage`;
+
+/** The sections of the author pages' navigation, in order: what an Account registers, then its profile and Teams. */
 export const AUTHOR_SECTIONS = [
   ['tracks', REGISTRATIONS_PATH],
   ['packages', `${REGISTRATIONS_PATH}/packages`],
   ['courses', `${REGISTRATIONS_PATH}/courses`],
   ['tables', `${REGISTRATIONS_PATH}/tables`],
-  ['settings', '/settings'],
+  ['profile', PROFILE_PATH],
+  ['teams', TEAMS_PATH],
 ] as const;
 
 export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
@@ -113,8 +124,8 @@ export const CREATE_ITEMS = [
 
 /**
  * The section of the author pages a path belongs to, or `undefined` for a public page. The lists live under
- * `/registrations`; a draft, the edit page of a Package, a Course or a table, the profile, managing a Team and
- * an invitation are author pages at their own paths.
+ * `/registrations`; a draft, the edit page of a Package, a Course or a table, the profile, the Teams, managing a
+ * Team and an invitation are author pages at their own paths.
  */
 export function authorSectionOf(path: string): AuthorSection | undefined {
   if (path === REGISTRATIONS_PATH || path === `${REGISTRATIONS_PATH}/archived` || path.startsWith('/drafts/'))
@@ -123,7 +134,7 @@ export function authorSectionOf(path: string): AuthorSection | undefined {
   if (list !== undefined) return list[0];
   const edit = /^\/(packages|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);
   if (edit !== null) return edit[1] as AuthorSection;
-  if (/^\/teams\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'settings';
+  if (/^\/teams\/[^/]+\/manage$/.test(path) || path.startsWith('/invitations/')) return 'teams';
   return undefined;
 }
 
@@ -268,6 +279,66 @@ export function contextPublisherField(
 /** A navigation link's classes: the one for where the reader is stands out from the rest, on both rows. */
 const navLinkClass = (current: boolean) => (current ? 'font-medium' : 'text-muted-foreground');
 
+/** The signed-in Account's public Artist page, or `undefined` for a guest or an Account without one. */
+export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): string | undefined {
+  const artist = frame.context?.options.find((publisher) => publisher.kind === 'artist');
+  if (artist !== undefined) return publisherPath(artist);
+  const account = frame.account;
+  if (account === undefined || account.anonymous || account.handle === '') return undefined;
+  return publisherPath({ kind: 'artist', slug: account.handle });
+}
+
+/**
+ * The author pages' navigation: what an Account registers, then its page, profile and Teams. On the Teams pages a
+ * nested row lists each Team the Account belongs to and leads to its management page.
+ */
+function authorNavigation(frame: PageFrame, section: AuthorSection, pathname: string, returnTo: string) {
+  const nav = browseText(frame.locale).nav;
+  const t = publisherText(frame.locale);
+  const myPage = myPagePath(frame);
+  const labels: Record<AuthorSection, string> = { ...nav, profile: t.settings, teams: t.teamsTitle };
+  const teams = frame.context?.options.filter((publisher) => publisher.kind === 'team') ?? [];
+  // `active` marks the section the page belongs to; `page` the link to this very page.
+  const link = (href: string, label: unknown, active: boolean, page = active) =>
+    html`<a
+      class="hover:text-foreground whitespace-nowrap ${navLinkClass(active)}"
+      href=${href}
+      aria-current=${page ? 'page' : nothing}
+      >${label}</a
+    >`;
+  return html`<div class="grid gap-2 border-b pb-3" data-author-nav>
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <nav class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
+        ${AUTHOR_SECTIONS.map(([name, href]) => {
+          const current = name === section;
+          const label =
+            name === 'profile' || name === 'teams' ? labels[name] : entityLabel(SECTION_KINDS[name], labels[name]);
+          return html`${name === 'profile' ? html`<span class="bg-border h-4 w-px" aria-hidden="true"></span>${myPage === undefined ? nothing : link(myPage, t.myPage, false)}` : nothing}${link(href, label, current, current && pathname === href)}`;
+        })}
+      </nav>
+      ${contextSwitcher(frame.locale, frame.context, returnTo, frame.issuer)}
+    </div>
+    ${
+      section !== 'teams' || teams.length === 0
+        ? nothing
+        : html`<nav
+            class="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-2 pl-3 text-sm"
+            aria-label=${t.teams}
+            data-team-nav
+          >
+            ${teams.map((team) => {
+              const current = pathname === teamManagePath(team.id);
+              return link(
+                teamManagePath(team.id),
+                html`<span class="inline-flex items-center gap-1.5">${teamAvatar(team, 18)}${team.displayName}</span>`,
+                current,
+              );
+            })}
+          </nav>`
+    }
+  </div>`;
+}
+
 export interface PageContent {
   crumbs: readonly Crumb[];
   body: TemplateResult;
@@ -284,7 +355,8 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const pathname = new URL(frame.requestURL).pathname;
   const section = sectionOf(pathname);
   const authorSection = authorSectionOf(pathname);
-  const authorNav = { ...nav, settings: publisherText(frame.locale).settings };
+  const pt = publisherText(frame.locale);
+  const myPage = myPagePath(frame);
   return renderHTML(
     html`<!doctype html>
       <html lang=${frame.locale} class="scroll-pt-32">
@@ -322,7 +394,9 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               accountMenu: {
                 links: [
                   { kind: 'registrations', label: t.drafts, href: REGISTRATIONS_PATH },
-                  { kind: 'settings', label: authorNav.settings, href: '/settings' },
+                  ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
+                  { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
+                  { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
                 ],
                 // The session ends on this host and, through the shared sign-in cookie, on the others; the author pages
                 // need a sign-in, so the form returns to the top page.
@@ -404,27 +478,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ),
           )}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            ${
-              authorSection === undefined
-                ? nothing
-                : html`<div
-                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-3"
-                    data-author-nav
-                  >
-                    <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
-                      ${AUTHOR_SECTIONS.map(
-                        ([name, href]) =>
-                          html`<a
-                            class=${navLinkClass(name === authorSection)}
-                            href=${href}
-                            aria-current=${name === authorSection ? 'page' : nothing}
-                            >${name === 'settings' ? authorNav[name] : entityLabel(SECTION_KINDS[name], authorNav[name])}</a
-                          >`,
-                      )}
-                    </nav>
-                    ${contextSwitcher(frame.locale, frame.context, requestPath, frame.issuer)}
-                  </div>`
-            }
+            ${authorSection === undefined ? nothing : authorNavigation(frame, authorSection, pathname, requestPath)}
             ${body}
           </main>
           ${serviceFooterTemplate({

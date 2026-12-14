@@ -88,3 +88,12 @@ function scoreboardSite(hostname: string): string {
     ? 'preview.be-music.app'
     : 'be-music.app';
 }
+
+/** Whether a release issued by `issuer` (its manifest's `issuer`) comes from the Registry at `registryOrigin`. */
+export function isRegistryIssuer(issuer: string, registryOrigin: string): boolean {
+  try {
+    return new URL(issuer).origin === new URL(registryOrigin).origin;
+  } catch {
+    return false;
+  }
+}

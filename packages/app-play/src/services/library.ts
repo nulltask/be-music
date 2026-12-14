@@ -341,7 +341,7 @@ export class LibraryService {
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
-      if (mediaParams.releaseURL) await this.loadRegistryRelease(mediaParams.releaseURL);
+      // `?release=` asks first, in the play dialog (`openReleasePlayDialog`), which then loads it.
       const startedAt = Date.now();
       await Promise.all([
         this.refreshRegistryLibrary(),
