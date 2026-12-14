@@ -26,3 +26,4 @@ const { manifest, manifestDigest } = result;
 - `checkDistributionPath(path)`、`distributionPathCollisionKey(path)`、`checkManifestURL(url)`、`isHTTPSOrigin(url)`: パスと URL の規則。
 - `createUUIDv7(unixMs, randomBytes)` と `readUUIDv7Time(uuid)`: `Date.now()` と `crypto.getRandomValues(new Uint8Array(UUID_V7_RANDOM_BYTES))` を渡します。
 - `parseStrictJSON(text)`: ほかの関数が使う厳密な JSON パーサー。
+- `RegistryLibraryAPI` と `ScoreboardChartsAPI`: Registry と Scoreboard の間のサービスバインディングと、そこを通る値の型。`askBinding(call, fallback)` は時間制限つきで呼び出し、`bindingFingerprints(value)` は呼び出しに渡せる譜面 fingerprint を取り出します（[ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.ja.md)）。

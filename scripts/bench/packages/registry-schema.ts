@@ -127,5 +127,21 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.bmsLibraryCatalogJSONSchema('https://registry.be-music.app');
       },
     });
+    const fingerprints = Array.from({ length: 50 }, (_, i) => `bmfp0:${i.toString(16).padStart(64, '0')}`);
+    define('registry-schema.bindingFingerprints', {
+      run: () => {
+        api.bindingFingerprints(fingerprints);
+      },
+    });
+    define('registry-schema.askBinding', {
+      run: async () => {
+        await api.askBinding(async () => 1, 0);
+      },
+    });
+    define('registry-schema.chartHashKey', {
+      run: () => {
+        api.chartHashKey({ kind: 'md5', hash: 'd41d8cd98f00b204e9800998ecf8427e' });
+      },
+    });
   },
 };
