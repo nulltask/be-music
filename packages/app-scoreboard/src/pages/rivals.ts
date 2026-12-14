@@ -2,7 +2,14 @@ import { Card } from './components/cards.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { ArrowDown, ArrowUp } from 'lucide-static';
 import { openDatabase } from '../db/client.ts';
-import { listBlocks, listRivals, loadAllowRivals, resolveRivalLimit, type RivalPlayer } from '../rivals.ts';
+import {
+  listBlocks,
+  listFollowers,
+  listRivals,
+  loadAllowRivals,
+  resolveRivalLimit,
+  type RivalPlayer,
+} from '../rivals.ts';
 import { Avatar, Tag } from './components/basics.ts';
 import { Icon } from './components/icon.ts';
 import { Layout, PageHeader } from './layout.ts';
@@ -34,17 +41,34 @@ function MoveButton(props: { order: string[] | undefined; label: string; svg: st
   </button>`;
 }
 
+/** A button on a player's row: the account action it runs on that player (wired by client/main.ts). */
+interface RowAction {
+  action: string;
+  label: string;
+}
+
 /**
- * A list of players, each with one button that acts on them (`data-account-action`, wired by client/main.ts). With
- * `ordered`, each row also shows the rival's number (`RIVAL_<n>` targets the n-th) and buttons that move it.
+ * A list of players, each with the buttons `actions` gives for them (`data-account-action`, wired by
+ * client/main.ts) and the tag `badge` gives, if any. With `ordered`, each row also shows the rival's number
+ * (`RIVAL_<n>` targets the n-th) and buttons that move it.
  */
-function PlayerRows(
-  props: { players: readonly RivalPlayer[]; empty: string; action: string; actionLabel: string; ordered?: boolean },
+function PlayerRows<P extends RivalPlayer>(
+  props: {
+    players: readonly P[];
+    empty: string;
+    actions: (player: P) => readonly RowAction[];
+    badge?: (player: P) => string | undefined;
+    ordered?: boolean;
+  },
   messages: Messages,
 ) {
   if (props.players.length === 0) return html`<p class="text-muted-foreground text-sm">${props.empty}</p>`;
   const t = messages.rivals;
   const last = props.players.length - 1;
+  const badgeOf = (player: P) => {
+    const label = props.badge?.(player);
+    return label === undefined ? null : Tag({ children: html`${label}` });
+  };
   return html`<ul class="divide-y">
     ${props.players.map(
       (player, index) =>
@@ -68,24 +92,30 @@ function PlayerRows(
           }<a class="flex min-w-0 flex-1 items-center gap-3 hover:underline" href=${`/players/${player.handle}`}
             >${Avatar({ src: player.avatarUrl, size: 32 })}<span class="min-w-0 truncate"
               >${player.displayName}<span class="text-muted-foreground ms-2 text-sm">@${player.handle}</span></span
-            >${player.anonymous ? Tag({ children: html`${messages.lists.anonymous}` }) : null}</a
-          ><button
-            type="button"
-            class="btn"
-            data-size="sm"
-            data-variant="outline"
-            data-account-action=${props.action}
-            data-player-handle=${player.handle}
-          >
-            ${props.actionLabel}
-          </button>
+            >${player.anonymous ? Tag({ children: html`${messages.lists.anonymous}` }) : null}${badgeOf(player)}</a
+          >${props
+            .actions(player)
+            .map(
+              (button) =>
+                html`<button
+                  type="button"
+                  class="btn"
+                  data-size="sm"
+                  data-variant="outline"
+                  data-account-action=${button.action}
+                  data-player-handle=${player.handle}
+                >
+                  ${button.label}
+                </button>`,
+            )}
         </li>`,
     )}
   </ul>`;
 }
 
 /**
- * The signed-in player's rivals: the players they follow, whether others may add them, and the players they block
+ * The signed-in player's rivals: the players they follow, the players who follow them (shown to them alone), whether
+ * others may add them, and the players they block
  * (docs/scoreboard.md section 9). The buttons are wired by the client script, which calls the rival API.
  */
 export async function rivalsPage(c: PageContext<'/rivals'>) {
@@ -110,8 +140,9 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
     );
   }
   const db = openDatabase(c.env.DB);
-  const [rivals, blocks, allowRivals] = await Promise.all([
+  const [rivals, followers, blocks, allowRivals] = await Promise.all([
     listRivals(db, viewer.userId),
+    listFollowers(db, viewer.userId),
     listBlocks(db, viewer.userId),
     loadAllowRivals(db, viewer.userId),
   ]);
@@ -126,7 +157,28 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
             title: t.yourRivals,
             description: t.yourRivalsLead(rivals.length, limit),
             children: PlayerRows(
-              { players: rivals, empty: t.noRivals, action: 'remove-rival', actionLabel: t.remove, ordered: true },
+              {
+                players: rivals,
+                empty: t.noRivals,
+                actions: () => [{ action: 'remove-rival', label: t.remove }],
+                ordered: true,
+              },
+              messages,
+            ),
+          })}${Card({
+            title: t.followers,
+            description: t.followersLead,
+            children: PlayerRows(
+              {
+                players: followers,
+                empty: allowRivals ? t.noFollowers : t.noFollowersDisallowed,
+                // Adding back is offered only where it is not done; blocking drops the follower (section 9).
+                actions: (follower) => [
+                  ...(follower.mutual ? [] : [{ action: 'add-rival', label: t.addBack }]),
+                  { action: 'block-player', label: t.block },
+                ],
+                badge: (follower) => (follower.mutual ? t.mutual : undefined),
+              },
               messages,
             ),
           })}${Card({
@@ -146,7 +198,7 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
             title: t.blocks,
             description: t.blocksLead,
             children: PlayerRows(
-              { players: blocks, empty: t.noBlocks, action: 'unblock-player', actionLabel: t.unblock },
+              { players: blocks, empty: t.noBlocks, actions: () => [{ action: 'unblock-player', label: t.unblock }] },
               messages,
             ),
           })}`,
