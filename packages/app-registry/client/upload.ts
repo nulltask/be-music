@@ -1,3 +1,4 @@
+import { chartFolders, runBatch, type BulkItem } from './bulk.ts';
 import { Check, Pause, Play, RotateCw } from 'lucide-static';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { zipSync, type Zippable } from 'fflate';
@@ -244,56 +245,39 @@ async function distributionFiles(files: readonly DistributionFile[]): Promise<Di
   return files.filter((entry) => !/(^|\/)\.DS_Store$/.test(entry.path));
 }
 
-export function mountUpload(root: HTMLElement): void {
-  // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
-  let draftId = root.dataset['draftId'] ?? '';
+/** The same settings submission as a single registration, with track fields left for the scan. */
+async function registerFolder(draftId: string, settings: FormData) {
+  const path = `/drafts/${draftId}`;
+  const draft = (await (await call('/v0' + path)).json()) as { generation: number; state: string };
+  // The POST may have succeeded even if the connection broke before its response arrived.
+  if (draft.state !== 'UPLOADING') throw new Error(messages().registrationFailed);
+  settings.set('generation', String(draft.generation));
+  const response = await sendWithRenewal(
+    () =>
+      fetch(path + '/settings', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: settings,
+        credentials: 'same-origin',
+      }),
+    renewSession,
+  );
+  if (response.status === 401) throw await requestError(response);
+  if (response.status === 204) return;
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  throw new Error(page.querySelector('[data-form-error]')?.textContent?.trim() || messages().registrationFailed);
+}
 
-  /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
-  async function ensureDraft() {
-    if (draftId !== '') return;
-    const packageId = root.dataset['packageId'];
-    const addOnTrackId = root.dataset['addOnTrackId'];
-    const draft = (await (
-      await postJSON('/v0/registrations', {
-        publisherId: root.dataset['publisherId'] ?? '',
-        declareAfterUpload: true,
-        termsVersion: root.dataset['termsVersion'] ?? '',
-        ...(packageId === undefined ? {} : { packageId }),
-        ...(addOnTrackId === undefined ? {} : { addOnTrackId }),
-      })
-    ).json()) as { id: string };
-    draftId = draft.id;
-    // A reload now opens the draft, where the same files resume and the registration asks for its details.
-    history.replaceState(null, '', `/drafts/${draftId}`);
-  }
+/** Bind every request, including retries, to one folder's draft and abort signal. */
+interface Transfer {
+  draftId: string;
+  picked: DistributionFile[];
+  controller: AbortController;
+  state: UploadState;
+  update: () => void;
+}
 
-  const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
-  const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
-  let picked: DistributionFile[] = [];
-  let controller: AbortController | undefined;
-  const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
-  let choosing = false;
-  const isBusy = () => choosing || state.running || state.committing;
-  const registration = watchRegistration(isBusy, () => update());
-
-  /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
-  let scheduled = false;
-  const update = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      renderNow();
-    });
-  };
-  const renderNow = () => {
-    picker.hidden = isBusy();
-    render(
-      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
-      status,
-    );
-  };
-
+function fileSender({ draftId, picked, controller, state, update }: Transfer) {
   /**
    * `send` until it succeeds: a refused request (4xx) will be refused again, but a lost connection, a 5xx or the rate
    * limit (429) is worth another try.
@@ -305,7 +289,7 @@ export function mountUpload(root: HTMLElement): void {
       } catch (error) {
         const status = error instanceof RequestError ? error.status : undefined;
         const retryable = status === undefined || status >= 500 || status === 429;
-        if (controller?.signal.aborted || !retryable || attempt >= SEND_ATTEMPTS) throw error;
+        if (controller.signal.aborted || !retryable || attempt >= SEND_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, status === 429 ? RATE_LIMITED_WAIT_MS : 500 * 2 ** attempt));
       }
     }
@@ -324,7 +308,7 @@ export function mountUpload(root: HTMLElement): void {
       await retrying(() =>
         callSending(
           `/v0/uploads/${sessionId}/parts/${number}`,
-          { method: 'PUT', body: file.slice(start, end), signal: controller?.signal },
+          { method: 'PUT', body: file.slice(start, end), signal: controller.signal },
           (fraction) => onSent((end - start) * fraction),
         ),
       );
@@ -362,7 +346,7 @@ export function mountUpload(root: HTMLElement): void {
             method: 'POST',
             headers: { 'content-type': 'application/zip' },
             body,
-            signal: controller?.signal,
+            signal: controller.signal,
           },
           (fraction) => {
             // The bundle goes out as one body, so its files advance together.
@@ -383,110 +367,6 @@ export function mountUpload(root: HTMLElement): void {
       progress.sent = progress.size;
       progress.state = 'done';
     }
-  }
-
-  /**
-   * Claims the files of `indices` (docs/registry-spec.md section 5.1): each is hashed in a worker, with the proof that
-   * the page has its bytes, and the Registry answers which it holds already. Those are done without being sent; the
-   * others, and any the page could not hash or claim, go to `send`. Only a lost session stops the upload.
-   */
-  async function claimFiles(indices: readonly number[], send: (indices: ReadonlySet<number>) => void) {
-    if (indices.length === 0) return;
-    const signal = controller?.signal;
-    const prefix = claimProofPrefix(draftId);
-    const waiting: { index: number; path: string; size: number; sha256: string; proof: string }[] = [];
-    let hashed = 0;
-    let asking: Promise<void> = Promise.resolve();
-    /** Claims the batches that are ready, one request at a time, while the next files are hashed. */
-    const ask = (final: boolean) => {
-      asking = asking.then(async () => {
-        for (let count = claimBatchLength(waiting, final); count > 0; count = claimBatchLength(waiting, final)) {
-          const batch = waiting.splice(0, count);
-          let taken = new Set<string>();
-          let deferred = new Set<string>();
-          try {
-            const response = await retrying(() =>
-              postJSON(`/v0/drafts/${draftId}/upload-claims`, {
-                files: batch.map(({ path, size, sha256, proof }) => ({ path, size, sha256, proof })),
-              }),
-            );
-            const answer = (await response.json()) as { items: { path: string }[]; deferred: string[] };
-            taken = new Set(answer.items.map((item) => item.path));
-            // A request that got to none of its files would be asked for ever: its files are sent instead.
-            if (answer.deferred.length < batch.length) deferred = new Set(answer.deferred);
-          } catch (error) {
-            if (signal?.aborted) return;
-            if (error instanceof RequestError && error.status === 401) throw error;
-            // Claiming only saves sending: whatever else went wrong, the files are sent.
-          }
-          const missed = new Set<number>();
-          for (const file of batch) {
-            const progress = state.files[file.index]!;
-            if (taken.has(file.path)) {
-              progress.sent = progress.size;
-              progress.state = 'done';
-              state.reused.files += 1;
-              state.reused.bytes += progress.size;
-            } else if (deferred.has(file.path)) {
-              waiting.unshift(file);
-            } else {
-              progress.state = 'waiting';
-              missed.add(file.index);
-            }
-          }
-          send(missed);
-          update();
-        }
-      });
-      // Awaited at the end; a failure meanwhile must not go unhandled.
-      asking.catch(() => undefined);
-    };
-    let worker: Worker;
-    try {
-      worker = new Worker('/assets/upload-hash.js');
-    } catch {
-      send(new Set(indices));
-      return;
-    }
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const failed = () => reject(new Error('The hash worker stopped.'));
-        worker.addEventListener('error', failed, { once: true });
-        worker.addEventListener('messageerror', failed, { once: true });
-        signal?.addEventListener('abort', () => resolve(), { once: true });
-        worker.addEventListener('message', (event: MessageEvent<HashResult>) => {
-          const result = event.data;
-          const index = indices[result.id]!;
-          hashed += 1;
-          if ('error' in result) {
-            state.files[index]!.state = 'waiting';
-            send(new Set([index]));
-          } else {
-            const { path, file } = picked[index]!;
-            waiting.push({ index, path, size: file.size, sha256: result.sha256, proof: result.proof });
-          }
-          const next = indices[result.id + 1];
-          if (next !== undefined) state.files[next]!.state = 'checking';
-          ask(hashed === indices.length);
-          update();
-          if (hashed === indices.length) resolve();
-        });
-        state.files[indices[0]!]!.state = 'checking';
-        update();
-        indices.forEach((index, id) => {
-          worker.postMessage({ id, file: picked[index]!.file, prefix } satisfies HashRequest);
-        });
-      });
-    } catch {
-      // The worker answers in the order asked: the files it did not get to are sent, those hashed are still claimed.
-      const rest = indices.slice(hashed);
-      for (const index of rest) state.files[index]!.state = 'waiting';
-      send(new Set(rest));
-      ask(true);
-    } finally {
-      worker.terminate();
-    }
-    await asking;
   }
 
   async function sendFile(step: UploadStep, entry: DistributionFile, progress: FileProgress) {
@@ -531,6 +411,278 @@ export function mountUpload(root: HTMLElement): void {
     progress.state = 'done';
   }
 
+  return { retrying, sendBundle, sendFile };
+}
+
+/**
+ * Claims the files of `indices` (docs/registry-spec.md section 5.1): each is hashed in a worker, with the proof that
+ * the page has its bytes, and the Registry answers which it holds already. Those are done without being sent; the
+ * others, and any the page could not hash or claim, go to `send`. Only a lost session stops the upload.
+ */
+async function claimFiles(
+  { draftId, picked, controller, state, update }: Transfer,
+  retrying: ReturnType<typeof fileSender>['retrying'],
+  indices: readonly number[],
+  send: (indices: ReadonlySet<number>) => void,
+) {
+  if (indices.length === 0) return;
+  const signal = controller.signal;
+  const prefix = claimProofPrefix(draftId);
+  const waiting: { index: number; path: string; size: number; sha256: string; proof: string }[] = [];
+  let hashed = 0;
+  let asking: Promise<void> = Promise.resolve();
+  /** Claims the batches that are ready, one request at a time, while the next files are hashed. */
+  const ask = (final: boolean) => {
+    asking = asking.then(async () => {
+      for (let count = claimBatchLength(waiting, final); count > 0; count = claimBatchLength(waiting, final)) {
+        const batch = waiting.splice(0, count);
+        let taken = new Set<string>();
+        let deferred = new Set<string>();
+        try {
+          const response = await retrying(() =>
+            postJSON(`/v0/drafts/${draftId}/upload-claims`, {
+              files: batch.map(({ path, size, sha256, proof }) => ({ path, size, sha256, proof })),
+            }),
+          );
+          const answer = (await response.json()) as { items: { path: string }[]; deferred: string[] };
+          taken = new Set(answer.items.map((item) => item.path));
+          // A request that got to none of its files would be asked for ever: its files are sent instead.
+          if (answer.deferred.length < batch.length) deferred = new Set(answer.deferred);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error instanceof RequestError && error.status === 401) throw error;
+          // Claiming only saves sending: whatever else went wrong, the files are sent.
+        }
+        const missed = new Set<number>();
+        for (const file of batch) {
+          const progress = state.files[file.index]!;
+          if (taken.has(file.path)) {
+            progress.sent = progress.size;
+            progress.state = 'done';
+            state.reused.files += 1;
+            state.reused.bytes += progress.size;
+          } else if (deferred.has(file.path)) {
+            waiting.unshift(file);
+          } else {
+            progress.state = 'waiting';
+            missed.add(file.index);
+          }
+        }
+        send(missed);
+        update();
+      }
+    });
+    // Awaited at the end; a failure meanwhile must not go unhandled.
+    asking.catch(() => undefined);
+  };
+  let worker: Worker;
+  try {
+    worker = new Worker('/assets/upload-hash.js');
+  } catch {
+    send(new Set(indices));
+    return;
+  }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const failed = () => reject(new Error('The hash worker stopped.'));
+      worker.addEventListener('error', failed, { once: true });
+      worker.addEventListener('messageerror', failed, { once: true });
+      signal.addEventListener('abort', () => resolve(), { once: true });
+      worker.addEventListener('message', (event: MessageEvent<HashResult>) => {
+        const result = event.data;
+        const index = indices[result.id]!;
+        hashed += 1;
+        if ('error' in result) {
+          state.files[index]!.state = 'waiting';
+          send(new Set([index]));
+        } else {
+          const { path, file } = picked[index]!;
+          waiting.push({ index, path, size: file.size, sha256: result.sha256, proof: result.proof });
+        }
+        const next = indices[result.id + 1];
+        if (next !== undefined) state.files[next]!.state = 'checking';
+        ask(hashed === indices.length);
+        update();
+        if (hashed === indices.length) resolve();
+      });
+      state.files[indices[0]!]!.state = 'checking';
+      update();
+      indices.forEach((index, id) => {
+        worker.postMessage({ id, file: picked[index]!.file, prefix } satisfies HashRequest);
+      });
+    });
+  } catch {
+    // The worker answers in the order asked: the files it did not get to are sent, those hashed are still claimed.
+    const rest = indices.slice(hashed);
+    for (const index of rest) state.files[index]!.state = 'waiting';
+    send(new Set(rest));
+    ask(true);
+  } finally {
+    worker.terminate();
+  }
+  await asking;
+}
+
+async function transferFiles(transfer: Transfer) {
+  const { draftId, picked, controller, state, update } = transfer;
+  const { sendFile, sendBundle, retrying } = fileSender(transfer);
+  controller.signal.throwIfAborted();
+  const uploads = await call(`/v0/drafts/${draftId}/uploads`, { signal: controller.signal });
+  const existing = (await uploads.json()) as { items: ExistingUpload[] };
+  controller.signal.throwIfAborted();
+  const steps = planUploads(
+    picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
+    existing.items,
+    Date.now(),
+  );
+  steps.forEach((step, index) => {
+    if (step.kind !== 'skip') return;
+    state.files[index]!.sent = state.files[index]!.size;
+    state.files[index]!.state = 'done';
+  });
+  const sizes = picked.map((entry) => entry.file.size);
+  // The files to claim are hashed first and sent only if the Registry does not hold them; the others go out now.
+  const claiming = planClaims(steps, sizes);
+  const held = new Set(claiming);
+  const queue: { indices: number[]; send: () => Promise<void> }[] = [];
+  let filling = claiming.length > 0;
+  const wake: (() => void)[] = [];
+  const woken = () => {
+    for (const resolve of wake.splice(0)) resolve();
+  };
+  controller.signal.addEventListener('abort', woken, { once: true });
+  /** Queues the sends of the files of `indices`: large files first, so their parts go out beside the bundles. */
+  const enqueue = (indices: ReadonlySet<number>) => {
+    const { bundles, singles } = planSends(steps, sizes, indices);
+    queue.push(
+      ...singles.map((index) => ({
+        indices: [index],
+        send: () => sendFile(steps[index]!, picked[index]!, state.files[index]!),
+      })),
+      ...bundles.map((indices) => ({ indices, send: () => sendBundle(indices) })),
+    );
+    woken();
+  };
+  enqueue(new Set(steps.map((_, index) => index).filter((index) => !held.has(index))));
+  const claims = claimFiles(transfer, retrying, claiming, enqueue)
+    .catch((error: unknown) => {
+      if (!(error instanceof RequestError && error.status === 401)) throw error;
+      // As for a send: every other request would be refused too.
+      state.signedOut = true;
+      controller.abort();
+    })
+    .finally(() => {
+      filling = false;
+      woken();
+    });
+  const worker = async () => {
+    for (;;) {
+      const job = queue.shift();
+      if (job === undefined) {
+        if (!filling || controller.signal.aborted) return;
+        await new Promise<void>((resolve) => wake.push(resolve));
+        continue;
+      }
+      try {
+        await job.send();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof RequestError && error.status === 401) {
+          // Every other request would be refused too: stop, and resume from what was sent once signed in again.
+          state.signedOut = true;
+          controller.abort();
+          return;
+        }
+        for (const index of job.indices) {
+          state.files[index]!.state = 'failed';
+        }
+        state.error ??= error instanceof Error ? error.message : String(error);
+      }
+      update();
+    }
+  };
+  await Promise.all([claims, ...Array.from({ length: CONCURRENT_SENDS }, worker)]);
+}
+
+async function createRegistration(root: HTMLElement) {
+  const packageId = root.dataset['packageId'];
+  const addOnTrackId = root.dataset['addOnTrackId'];
+  const draft = (await (
+    await postJSON('/v0/registrations', {
+      publisherId: root.dataset['publisherId'] ?? '',
+      declareAfterUpload: true,
+      termsVersion: root.dataset['termsVersion'] ?? '',
+      ...(packageId === undefined ? {} : { packageId }),
+      ...(addOnTrackId === undefined ? {} : { addOnTrackId }),
+    })
+  ).json()) as { id: string };
+  return draft;
+}
+
+export function mountUpload(root: HTMLElement): void {
+  // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
+  let draftId = root.dataset['draftId'] ?? '';
+  const form = root.querySelector<HTMLFormElement>('[data-bulk-form]');
+  const list = document.querySelector<HTMLElement>('[data-bulk-progress]');
+  let items: BulkItem<DistributionFile>[] = [];
+  let active: BulkItem<DistributionFile> | undefined;
+  let settings: FormData | undefined;
+  let batch: 'running' | 'paused' | 'failed' | 'done' | undefined;
+
+  /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
+  async function ensureDraft() {
+    if (draftId !== '') return;
+    const draft = await createRegistration(root);
+    draftId = draft.id;
+    if (active) {
+      active.draftId = draftId;
+      return;
+    }
+    // A reload now opens the draft, where the same files resume and the registration asks for its details.
+    history.replaceState(null, '', `/drafts/${draftId}`);
+  }
+
+  const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
+  const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
+  let picked: DistributionFile[] = [];
+  let controller: AbortController | undefined;
+  const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
+  let choosing = false;
+  const isBusy = () => choosing || state.running || state.committing;
+  const registration = watchRegistration(isBusy, () => update());
+
+  /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
+  let scheduled = false;
+  const update = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      renderNow();
+    });
+  };
+  const renderNow = () => {
+    picker.hidden = isBusy() || items.length > 0;
+    if (batch !== undefined) {
+      const target = list ?? status;
+      target.hidden = false;
+      const resume = () => void sendBatch();
+      render(
+        batchView(items, active, batch === 'failed', state, {
+          pause: () => controller?.abort(),
+          start: resume,
+          commit: resume,
+        }),
+        target,
+      );
+      return;
+    }
+    render(
+      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
+      status,
+    );
+  };
+
   async function start() {
     if (isBusy() || picked.length === 0) return;
     controller = new AbortController();
@@ -540,82 +692,7 @@ export function mountUpload(root: HTMLElement): void {
     renderNow();
     try {
       await ensureDraft();
-      controller.signal.throwIfAborted();
-      const uploads = await call(`/v0/drafts/${draftId}/uploads`, { signal: controller.signal });
-      const existing = (await uploads.json()) as { items: ExistingUpload[] };
-      controller.signal.throwIfAborted();
-      const steps = planUploads(
-        picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
-        existing.items,
-        Date.now(),
-      );
-      steps.forEach((step, index) => {
-        if (step.kind !== 'skip') return;
-        state.files[index]!.sent = state.files[index]!.size;
-        state.files[index]!.state = 'done';
-      });
-      const sizes = picked.map((entry) => entry.file.size);
-      // The files to claim are hashed first and sent only if the Registry does not hold them; the others go out now.
-      const claiming = planClaims(steps, sizes);
-      const held = new Set(claiming);
-      const queue: { indices: number[]; send: () => Promise<void> }[] = [];
-      let filling = claiming.length > 0;
-      const wake: (() => void)[] = [];
-      const woken = () => {
-        for (const resolve of wake.splice(0)) resolve();
-      };
-      controller.signal.addEventListener('abort', woken, { once: true });
-      /** Queues the sends of the files of `indices`: large files first, so their parts go out beside the bundles. */
-      const enqueue = (indices: ReadonlySet<number>) => {
-        const { bundles, singles } = planSends(steps, sizes, indices);
-        queue.push(
-          ...singles.map((index) => ({
-            indices: [index],
-            send: () => sendFile(steps[index]!, picked[index]!, state.files[index]!),
-          })),
-          ...bundles.map((indices) => ({ indices, send: () => sendBundle(indices) })),
-        );
-        woken();
-      };
-      enqueue(new Set(steps.map((_, index) => index).filter((index) => !held.has(index))));
-      const claims = claimFiles(claiming, enqueue)
-        .catch((error: unknown) => {
-          if (!(error instanceof RequestError && error.status === 401)) throw error;
-          // As for a send: every other request would be refused too.
-          state.signedOut = true;
-          controller?.abort();
-        })
-        .finally(() => {
-          filling = false;
-          woken();
-        });
-      const worker = async () => {
-        for (;;) {
-          const job = queue.shift();
-          if (job === undefined) {
-            if (!filling || controller?.signal.aborted) return;
-            await new Promise<void>((resolve) => wake.push(resolve));
-            continue;
-          }
-          try {
-            await job.send();
-          } catch (error) {
-            if (controller?.signal.aborted) return;
-            if (error instanceof RequestError && error.status === 401) {
-              // Every other request would be refused too: stop, and resume from what was sent once signed in again.
-              state.signedOut = true;
-              controller?.abort();
-              return;
-            }
-            for (const index of job.indices) {
-              state.files[index]!.state = 'failed';
-            }
-            state.error ??= error instanceof Error ? error.message : String(error);
-          }
-          update();
-        }
-      };
-      await Promise.all([claims, ...Array.from({ length: CONCURRENT_SENDS }, worker)]);
+      await transferFiles({ draftId, picked, controller, state, update });
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
@@ -626,7 +703,7 @@ export function mountUpload(root: HTMLElement): void {
       }
       update();
     }
-    if (state.files.length > 0 && state.files.every((file) => file.state === 'done')) void commit();
+    if (!active && state.files.length > 0 && state.files.every((file) => file.state === 'done')) void commit();
   }
 
   /**
@@ -658,8 +735,69 @@ export function mountUpload(root: HTMLElement): void {
     location.reload();
   }
 
+  function selectFiles(files: DistributionFile[]) {
+    picked = files;
+    state.files = files.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
+    state.reused = { files: 0, bytes: 0 };
+    state.notice = undefined;
+  }
+
+  async function sendBatch() {
+    if (batch === 'running' || !settings) return;
+    const common = settings;
+    batch = 'running';
+    batch = await runBatch(items, async (item) => {
+      active = item;
+      draftId = item.draftId ?? '';
+      selectFiles(item.files);
+      await start();
+      if (state.signedOut || controller?.signal.aborted) return 'paused';
+      if (state.error !== undefined) return { error: state.error };
+      if (!state.files.every((file) => file.state === 'done')) return 'paused';
+      state.committing = true;
+      state.notice = messages().startingScan;
+      update();
+      try {
+        await registerFolder(draftId, common);
+        return 'submitted';
+      } catch (error) {
+        if (error instanceof RequestError && error.status === 401) {
+          state.signedOut = true;
+          return 'paused';
+        }
+        return { error: error instanceof Error ? error.message : String(error) };
+      } finally {
+        state.committing = false;
+        state.notice = undefined;
+      }
+    });
+    if (batch !== 'paused') active = undefined;
+    if (batch === 'done') location.reload();
+    else renderNow();
+  }
+
+  form?.addEventListener('reset', () => {
+    items = [];
+    form.hidden = true;
+    renderNow();
+  });
+  form?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!items.length || batch !== undefined) return;
+    settings = new FormData(form);
+    form.hidden = true;
+    if (list) {
+      root.closest('dialog')?.close();
+      for (const opener of document.querySelectorAll<HTMLElement>('[data-dialog-open="new-track-dialog"]'))
+        opener.hidden = true;
+      const empty = document.querySelector<HTMLElement>('[data-empty-registrations]');
+      if (empty) empty.hidden = true;
+    }
+    void sendBatch();
+  });
+
   async function choose(read: () => DistributionFile[] | Promise<DistributionFile[]>) {
-    if (isBusy()) return;
+    if (isBusy() || items.length > 0) return;
     choosing = true;
     // The page's resume hint gives way to the upload's own progress and controls.
     for (const element of root.closest('section')?.querySelectorAll('[data-upload-next]') ?? []) element.remove();
@@ -667,9 +805,20 @@ export function mountUpload(root: HTMLElement): void {
       state.notice = messages().readingFiles;
       state.error = undefined;
       renderNow();
-      picked = await distributionFiles(await read());
-      state.files = picked.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
-      state.reused = { files: 0, bytes: 0 };
+      const files = await distributionFiles(await read());
+      if (form && draftId === '') {
+        const groups = chartFolders(files);
+        if (groups.length > 1) {
+          items = groups;
+          render(
+            groups.map((group) => html`<li class="break-all">${group.folder}</li>`),
+            form.querySelector<HTMLElement>('[data-bulk-folders]')!,
+          );
+          form.hidden = false;
+          return;
+        }
+      }
+      selectFiles(files);
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
       return;
@@ -681,6 +830,13 @@ export function mountUpload(root: HTMLElement): void {
     await start();
   }
 
+  bindPicker(root, choose);
+}
+
+function bindPicker(
+  root: HTMLElement,
+  choose: (read: () => DistributionFile[] | Promise<DistributionFile[]>) => Promise<void>,
+) {
   const fromInput = (input: HTMLInputElement) => {
     const files = [...(input.files ?? [])];
     input.value = '';
@@ -715,6 +871,34 @@ interface StatusActions {
   pause: () => void;
   start: () => void;
   commit: () => void;
+}
+
+function batchView(
+  items: BulkItem<DistributionFile>[],
+  active: BulkItem<DistributionFile> | undefined,
+  failed: boolean,
+  state: UploadState,
+  actions: StatusActions,
+) {
+  const t = messages();
+  return html`<div class="grid gap-3">
+    <p class="text-sm" role="status">
+      ${t.bulkProgress(items.filter((item) => item.submitted).length, items.length)} ${failed ? nothing : t.bulkRunning}
+    </p>
+    <ol class="grid gap-2 text-sm">
+      ${items.map(
+        (item) =>
+          html`<li class="grid min-w-0 gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              ${item.draftId ? html`<a class="underline break-all" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : html`<span class="break-all">${item.folder}</span>`}
+              ${item.submitted ? t.submitted : item.error ? html`<span role="alert" class="text-destructive">${item.error}</span>` : item === active ? nothing : t.queued}
+            </div>
+            ${item === active ? statusView(state, actions) : nothing}
+          </li>`,
+      )}
+    </ol>
+    ${failed ? html`<button class="btn w-fit" type="button" @click=${actions.start}>${t.retryUploads}</button>` : nothing}
+  </div>`;
 }
 
 /** The upload's progress and controls, rendered by Lit into the section's empty status root. */

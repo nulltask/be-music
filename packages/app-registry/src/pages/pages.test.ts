@@ -300,6 +300,13 @@ describe('author pages', () => {
     expect(dialog).toContain('type="file"');
     expect(dialog).toContain('href="/terms"');
     expect(dialog).not.toContain('name="title"');
+    expect(dialog).not.toContain('name="artist"');
+    expect(dialog).not.toContain('name="genre"');
+    expect(dialog).toContain('data-bulk-form');
+    for (const name of ['role', 'uses', 'releaseVisibility', 'publicPackageAllowed', 'addOnPolicy']) {
+      expect(dialog).toContain(`name="${name}"`);
+    }
+    expect(list).toContain('data-bulk-progress');
   });
 
   test.each([
@@ -582,6 +589,9 @@ describe('author pages', () => {
       .run();
     const finished = await submit();
     expect(finished.status).toBe(303);
+    const registrations = async () => (await registry.request('/registrations', { as })).text();
+    expect(await registrations()).toContain('hx-target="#registration-list"');
+    expect(await registrations()).toContain('registry-waiting-ring');
     const scanning = await page();
     expect(scanning).not.toContain('Register and apply visibility');
     expect(scanning).toContain('http-equiv="refresh"');
@@ -590,8 +600,11 @@ describe('author pages', () => {
 
     await registry.runBackground();
     expect(await read()).toMatchObject({ state: 'SCANNED' });
+    expect(await registrations()).toContain('registry-waiting-ring');
     await env.DB.prepare("delete from jobs where id = 'registration-test-slot'").run();
     await sweepAndDispatch(env, registry.scanRunner);
+    expect(await registrations()).not.toContain('registry-waiting-ring');
+    expect(await registrations()).not.toContain('hx-target="#registration-list"');
     expect(await read()).toMatchObject({
       state: 'PUBLISHED',
       config: { track: { title: 'One submission', artist: 'Ann' }, releaseVisibility: 'public' },
@@ -1036,8 +1049,7 @@ describe('author pages', () => {
 });
 
 describe('managing a draft from its page', () => {
-  async function upload(as: string, draftId: string, path: string) {
-    const bytes = new Uint8Array([1, 2, 3]);
+  async function upload(as: string, draftId: string, path: string, bytes = new Uint8Array([1, 2, 3])) {
     const session = (await (
       await registry.request(`/v0/drafts/${draftId}/uploads`, {
         method: 'POST',
@@ -1049,12 +1061,58 @@ describe('managing a draft from its page', () => {
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
       method: 'PUT',
       as,
-      headers: { 'content-length': '3', 'content-type': 'application/octet-stream' },
+      headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' },
       body: bytes,
     });
     await registry.request(`/v0/uploads/${session.id}/complete`, { method: 'POST', as, key: key() });
     return session.id;
   }
+
+  test('registers each folder with its own chart metadata and the same publication settings', async () => {
+    const as = 'page-bulk';
+    const settings = {
+      intent: 'process',
+      generation: '1',
+      role: 'author',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      releaseVisibility: 'unlisted',
+      addOnPolicy: 'closed',
+      publicPackageAllowed: 'yes',
+    };
+    const ids = [];
+    for (const title of ['Morning', 'Evening']) {
+      const id = await draftThroughPage(as);
+      ids.push(id);
+      const bytes = new TextEncoder().encode(`#TITLE ${title}\n#ARTIST DJ ${title}\n#GENRE House\n#00111:01`);
+      await upload(as, id, 'song.bms', bytes);
+      const saved = await registry.request(`/drafts/${id}/settings`, {
+        as,
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: form(settings),
+      });
+      expect(saved.status).toBe(204);
+    }
+    const list = async () => (await registry.request('/registrations', { as })).text();
+    expect((await list()).match(/registry-waiting-ring/g)).toHaveLength(2);
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+    for (const [index, id] of ids.entries()) {
+      const title = index === 0 ? 'Morning' : 'Evening';
+      expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({
+        state: 'PUBLISHED',
+        config: {
+          track: { title, artist: `DJ ${title}`, genre: 'House' },
+          releaseVisibility: 'unlisted',
+          addOnPolicy: 'closed',
+          publicPackageAllowed: true,
+          rights: { webPlayback: true, originalDownload: false },
+        },
+      });
+    }
+    expect(await list()).not.toContain('registry-waiting-ring');
+  });
 
   test('remove files sent by mistake, and only the draft’s own', async () => {
     const id = await draftThroughPage('page-fay', 'Files');
