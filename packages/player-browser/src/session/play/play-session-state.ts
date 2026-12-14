@@ -437,7 +437,7 @@ export class PlaySessionState extends PlayPresentation {
    * readouts show the new target at once. Visual only — judging never reads it.
    */
   readonly scrollHiSpeed: HiSpeedTransition = new HiSpeedTransition(DEFAULT_HISPEED);
-  /** The covers as drawn, sliding to each new setting over the hi-speed glide's time instead of jumping. Visual only. */
+  /** The covers as drawn, sliding to each new setting (`LANE_COVER_TRANSITION_MS`) instead of jumping. Visual only. */
   readonly laneCoverTransition: LaneCoverTransition = new LaneCoverTransition();
   /**
    * BPM-aware seconds → beat resolver, prepared once per song. Used by `renderNotes` to position scrolling notes
