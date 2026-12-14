@@ -116,7 +116,7 @@ describe('Linking providers onto the signed-in account', () => {
       .run();
     const linkedPage = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/account`, { headers: { cookie } }), env);
     const linked = await linkedPage.text();
-    expect(linked).toContain('Discord is linked.');
+    expect(linked).toContain('Discord (linked)');
     expect(linked).toContain('1 passkey added');
     expect(linked).not.toContain('test-credential');
     expect(linked).not.toContain('data-auth-action="link-discord"');

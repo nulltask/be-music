@@ -53,6 +53,7 @@ const TEXT = {
 export interface AuthButtonInput {
   label: string;
   action?: string;
+  disabled?: boolean;
   method?: keyof typeof ICONS;
   type?: 'button' | 'submit';
   variant?: 'outline' | 'ghost' | 'link';
@@ -64,6 +65,7 @@ export function authButtonTemplate(input: AuthButtonInput): TemplateResult {
   return html`<button
     class=${input.className ?? 'btn w-full whitespace-normal'}
     type=${input.type ?? 'button'}
+    ?disabled=${input.disabled === true}
     data-auth-action=${ifDefined(input.action)}
     data-variant=${ifDefined(input.variant)}
   >

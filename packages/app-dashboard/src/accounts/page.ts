@@ -45,6 +45,7 @@ const TEXT = {
     continue: 'Continue with this account',
     passkey: 'Sign in with a passkey',
     signInWith: (label: string) => `Sign in with ${label}`,
+    linkedButton: (label: string) => `${label} (linked)`,
     linked: (label: string) => `${label} is linked.`,
     link: (label: string) => `Link ${label}`,
     guestStart: 'Start a guest account',
@@ -126,6 +127,7 @@ const TEXT = {
     continue: 'このアカウントで続ける',
     passkey: 'パスキーでログイン',
     signInWith: (label: string) => `${label} でログイン`,
+    linkedButton: (label: string) => `${label}（連携済み）`,
     linked: (label: string) => `${label} は連携済みです。`,
     link: (label: string) => `${label} を連携`,
     guestStart: 'ゲストアカウントで始める',
@@ -328,6 +330,15 @@ export function renderAccountPage(input: {
     // On the sign-in page a guest signs in to another account, which takes the guest's plays along; linking, which
     // keeps the guest's own account, is on the account page.
     if (input.login && input.anonymous) return button(provider, t.signInWith(label));
+    if (linked && !input.login) {
+      return authButtonTemplate({
+        method: provider,
+        label: t.linkedButton(label),
+        variant: 'outline',
+        disabled: true,
+        className: 'btn w-full whitespace-normal disabled:bg-muted disabled:opacity-100',
+      });
+    }
     if (linked) return html`<p class="text-muted-foreground text-sm">${t.linked(label)}</p>`;
     return button(`link-${provider}`, t.link(label));
   };
