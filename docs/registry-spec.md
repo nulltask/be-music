@@ -1153,7 +1153,7 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 | Single file         | 512 MiB                                                                                                                              |
 | Charts              | 200 per distribution                                                                                                                 |
 | Compression ratio   | 200×, together with a cap on the total extracted                                                                                     |
-| Concurrent prepares | 1 per publisher; global value set by operations                                                                                      |
+| Concurrent prepares | 4 in all and 2 per publisher, set by operations; free slots go round the publishers                                                  |
 | Unfinished uploads  | Aborted after 24 hours                                                                                                               |
 | Unpublished staging | 7 days after the last action (excluding processing); the uploaded files leave staging once a preparation stored them as blobs (§5.4) |
 | Manifest            | 8 MiB                                                                                                                                |

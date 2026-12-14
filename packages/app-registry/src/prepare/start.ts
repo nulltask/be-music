@@ -10,10 +10,7 @@ import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-mod
 import { notFound, Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import type { PrepareSummary } from './run.ts';
-
-/** A preparation of the Publisher's (`?4`) that is queued or running: a Publisher prepares one draft at a time. */
-export const PREPARING_FOR_PUBLISHER = `select 1 from jobs j join drafts d on d.id = j.draft_id
-  where d.publisher_id = ?4 and j.kind = 'prepare' and j.state in ('queued', 'running')`;
+import { allPreparations, freePrepareSlot, prepareSlotsOf, publisherPreparations } from './slots.ts';
 
 /**
  * Queues the preparation of a scanned draft (docs/registry-spec.md section 5): SCANNED, or READY again after a
@@ -42,12 +39,13 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
   await assertIntakeOpen(c);
   const now = c.get('deps').now();
   const jobId = newId(c);
-  // One preparation at a time per Publisher (section 9.3): checked in the update itself, so two starts cannot both pass.
+  const slots = prepareSlotsOf(c.env);
+  // A free slot in all and for the Publisher (section 9.3): checked in the update itself, so two starts cannot both pass.
   const [moved] = await c.env.DB.batch([
     c.env.DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
        where id = ?1 and generation = ?2 and state in ('SCANNED', 'READY')
-         and not exists (${PREPARING_FOR_PUBLISHER})`,
+         and ${freePrepareSlot('?4', slots)}`,
     ).bind(draftId, generation, now, draft.publisherId),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
@@ -62,17 +60,30 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
     ).bind(jobId, draftId, generation, now),
   ]);
   if (moved!.meta.changes === 0) {
-    await assertPublisherNotPreparing(c, draft.publisherId);
+    await assertPrepareSlotFree(c, draft.publisherId);
     throw generationMismatch();
   }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
 }
 
-/** Throws 429 `too-many-jobs` when the Publisher is preparing a draft. */
-export async function assertPublisherNotPreparing(c: AppContext, publisherId: string): Promise<void> {
-  const busy = await c.env.DB.prepare(PREPARING_FOR_PUBLISHER.replaceAll('?4', '?1')).bind(publisherId).first();
-  if (busy !== null) {
-    throw new Problem(429, 'too-many-jobs', 'This publisher is preparing another draft; try again when it finishes.');
+/** Throws 429 `too-many-jobs` when every slot is taken, in all or the Publisher's (section 9.3). */
+export async function assertPrepareSlotFree(c: AppContext, publisherId: string): Promise<void> {
+  const slots = prepareSlotsOf(c.env);
+  const counts = await c.env.DB.prepare(
+    `select ${publisherPreparations('?1')} as publisher, ${allPreparations} as total`,
+  )
+    .bind(publisherId)
+    .first<{ publisher: number; total: number }>();
+  if (counts === null) return;
+  if (counts.publisher >= slots.perPublisher) {
+    throw new Problem(
+      429,
+      'too-many-jobs',
+      `This publisher is preparing ${counts.publisher} drafts, as many as it may at once; try again when one finishes.`,
+    );
+  }
+  if (counts.total >= slots.total) {
+    throw new Problem(429, 'too-many-jobs', 'The Registry is preparing as many drafts as it can; try again soon.');
   }
 }
 
