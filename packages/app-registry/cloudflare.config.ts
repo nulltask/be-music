@@ -96,6 +96,9 @@ export default defineConfig(({ mode }) => {
         // The links to the Scoreboard's pages. On workers.dev the hosts share no parent domain to derive it from.
         SCOREBOARD_ORIGIN: bindings.text(`https://${hosts.scoreboard}/`),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
+        // Preparations at once, in all and per Publisher (src/prepare/slots.ts, docs/registry-operations.md section 2).
+        PREPARES_IN_TOTAL: bindings.text('4'),
+        PREPARES_PER_PUBLISHER: bindings.text('2'),
         // The preview answers with `X-Robots-Tag: noindex` (src/app.ts): parts of it are open to anyone.
         REGISTRY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         PUBLIC_ORIGIN: bindings.text(publicOrigin),

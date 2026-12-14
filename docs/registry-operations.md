@@ -90,23 +90,25 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 
 ## 5. Limits
 
-| Limit                             | Value                                                                              | Where                                      |
-| --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------ |
-| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts` |
-| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                          |
-| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                           |
-| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                           |
-| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                            |
-| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`    |
-| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                            |
-| Preparations at a time            | 1 per Publisher, retries included                                                  | `src/prepare/start.ts`                     |
-| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`     |
-| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly              |
-| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly              |
-| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly      |
-| Conversion Containers             | 4 instances                                                                        | `maxInstances` in `cloudflare.config.ts`   |
+| Limit                             | Value                                                                              | Where                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts`                              |
+| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                                                       |
+| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                        |
+| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                        |
+| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                         |
+| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                 |
+| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                         |
+| Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts` |
+| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                  |
+| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                           |
+| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                           |
+| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                   |
+| Conversion Containers             | 4 instances                                                                        | `maxInstances` in `cloudflare.config.ts`                                |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. Drafts are never deleted, so the quota counts the drafts an Account started in the last 24 hours, not the drafts still open. Changing a rate limit or the Container count takes a deploy.
+
+A submitted registration that waits for a preparation slot starts as soon as one is free: when a preparation ends, the Registry gives the free slots round the Publishers, each Publisher's oldest waiting registration first and the Publishers with the fewest preparations under way before the others, so one Publisher's batch does not hold back the rest. The Cron sweep does the same every minute.
 
 ### 5.1 Estimating reclaimable storage
 

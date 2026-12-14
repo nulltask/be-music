@@ -1155,7 +1155,7 @@ stateDiagram-v2
 | 単一ファイル         | 512 MiB                                                                                                                   |
 | 譜面数               | 200/distribution                                                                                                          |
 | 圧縮率               | 200倍、総展開量の上限も併用                                                                                               |
-| 同時prepare          | 1/publisher、全体は運用設定                                                                                               |
+| 同時prepare          | 全体で4、publisherごとに2（運用設定）。空いた枠はpublisherを順に回る                                                      |
 | 未完了upload         | 24時間でabort                                                                                                             |
 | 未公開staging        | 最終操作から7日（処理中は除く）。アップロードされたファイルは、prepareがblobとして保存した時点でstagingから消える（§5.4） |
 | manifest             | 8 MiB                                                                                                                     |

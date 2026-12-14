@@ -3,7 +3,8 @@ import { auditIfChangedStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { jobs } from '../db/schema.ts';
 import { RUNNING_DRAFT_STATE } from '../jobs/runner.ts';
-import { assertPublisherNotPreparing, PREPARING_FOR_PUBLISHER } from '../prepare/start.ts';
+import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
+import { assertPrepareSlotFree } from '../prepare/start.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import type { ScanReport } from '../scan/analyze.ts';
@@ -71,7 +72,7 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
       `update jobs set state = 'queued', attempts = 0, lease_until = null, progress_json = '{}', updated_at = ?2
        where id = ?1 and state in ('failed', 'cancelled')
          and generation = (select generation from drafts where id = ?3)
-         and (kind != 'prepare' or not exists (${PREPARING_FOR_PUBLISHER}))`,
+         and (kind != 'prepare' or (${freePrepareSlot('?4', prepareSlotsOf(c.env))}))`,
     ).bind(jobId, now, draft.id, draft.publisherId),
     auditIfChangedStatement(c, {
       actorSub: actor.sub,
@@ -86,7 +87,7 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
     ).bind(draft.id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
   ]);
   if (queued!.meta.changes === 0) {
-    if (job.kind === 'prepare') await assertPublisherNotPreparing(c, draft.publisherId);
+    if (job.kind === 'prepare') await assertPrepareSlotFree(c, draft.publisherId);
     throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
   }
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
