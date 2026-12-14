@@ -31,6 +31,7 @@ import {
   type HiSpeedCommand,
   type LaneCoverCommand,
   type LaneCoverState,
+  type LaneCoverTransition,
   type ReplayViewCursor,
 } from '@be-music/player-scene-model';
 import { setVideoPlaybackTempo } from '../../runtime/play-tempo.ts';
@@ -45,7 +46,9 @@ import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/cont
 
 /** The scene's members the view settings read and write: the play session's members of these names. */
 export interface PlayViewSettingsContext extends PlayStateContext {
-  readonly options: Readonly<Pick<PlaySessionOptions, 'onHiSpeedChange' | 'onTempoChange' | 'replayView' | 'replay'>>;
+  readonly options: Readonly<
+    Pick<PlaySessionOptions, 'onHiSpeedChange' | 'onLiftChange' | 'onTempoChange' | 'replayView' | 'replay'>
+  >;
   readonly timingResolver?: Pick<import('@be-music/chart-model').TimingResolver, 'bpmAtBeat'>;
   currentBeat?(seconds: number): number;
   readonly disposed: boolean;
@@ -57,6 +60,8 @@ export interface PlayViewSettingsContext extends PlayStateContext {
   drawnLaneCovers:
     | { covers: readonly LaneCoverState[]; manualSudden: boolean; lineLift: number; drawn: LaneCover[] }
     | undefined;
+  /** Slides the covers as drawn to each new setting (`LaneCoverTransition`); without it they move at once. */
+  readonly laneCoverTransition?: LaneCoverTransition;
   /** The engine's latest frame: a chart's M-SUDDEN and LINEMOVE (#931) change the covers as drawn. */
   readonly engineFrame?: Pick<PlayerUIFramePayload, 'chartOptions' | 'currentSeconds'>;
   replayViewCoalescer: ReplayViewCoalescer | undefined;
@@ -126,7 +131,24 @@ export function changePlayView(ctx: PlayViewSettingsContext, command: HiSpeedCom
     } else if (next.normalLevel !== undefined) ctx.options.onHiSpeedChange?.(next.player, next.normalLevel);
     else ctx.options.onHiSpeedChange?.(next.player);
   }
+  reportLiftChanges(ctx, previous.view.covers);
   return ctx.playState !== previous;
+}
+
+/**
+ * Tells the host of each side whose LIFT the player changed (its height or whether it is on), to remember it for the next
+ * play. A replay's covers are the recorded ones, not the player's, so it tells nothing.
+ */
+function reportLiftChanges(ctx: PlayViewSettingsContext, previous: readonly LaneCoverState[]): void {
+  const onLiftChange = ctx.options.onLiftChange;
+  const covers = ctx.playState.view.covers;
+  if (onLiftChange === undefined || ctx.options.replay !== undefined || covers === previous) return;
+  for (const cover of covers) {
+    const before = previous.find((entry) => entry.side === cover.side);
+    const liftOn = cover.liftOn ?? cover.lift > 0;
+    if (before !== undefined && before.lift === cover.lift && (before.liftOn ?? before.lift > 0) === liftOn) continue;
+    onLiftChange(cover.side, cover.lift, liftOn);
+  }
 }
 
 /**
@@ -146,10 +168,15 @@ export function followTempoChange(ctx: PlayViewSettingsContext, change: PlayerTe
 /**
  * The lane covers of each play side with lanes as drawn ({@link renderShutter} draws them; a skin that sets
  * `drawsLaneCover` reads them to draw its own): the play state's covers through `resolveLaneCover`, a replay's
- * included, under a chart's M-SUDDEN and LINEMOVE (`resolveChartCovers`). The array is kept until they change.
+ * included, under a chart's M-SUDDEN and LINEMOVE (`resolveChartCovers`), sliding to each new setting at `nowMs`
+ * (`laneCoverTransition`). The array is kept until they change.
  */
-export function resolveLaneCovers(ctx: PlayViewSettingsContext): readonly BeMusicLaneCover[] {
-  const covers = ctx.playState.view.covers;
+export function resolveLaneCovers(
+  ctx: PlayViewSettingsContext,
+  nowMs: number = performance.now(),
+): readonly BeMusicLaneCover[] {
+  // The wall clock, as the note scroll's hi-speed glide reads it.
+  const covers = ctx.laneCoverTransition?.update(ctx.playState.view.covers, nowMs) ?? ctx.playState.view.covers;
   const effect = resolveChartPlayfieldVisual(ctx.engineFrame?.chartOptions, ctx.engineFrame?.currentSeconds ?? 0);
   let cache = ctx.drawnLaneCovers;
   if (
@@ -167,6 +194,15 @@ export function resolveLaneCovers(ctx: PlayViewSettingsContext): readonly BeMusi
     ctx.drawnLaneCovers = cache;
   }
   return cache.drawn;
+}
+
+/**
+ * The lane covers as {@link resolveLaneCovers} draws them once they stop sliding: the setting, for readouts that show
+ * the covers' numbers while the covers slide to them.
+ */
+export function resolveSettledLaneCovers(ctx: PlayViewSettingsContext): readonly BeMusicLaneCover[] {
+  const effect = resolveChartPlayfieldVisual(ctx.engineFrame?.chartOptions, ctx.engineFrame?.currentSeconds ?? 0);
+  return applyChartLaneCovers(ctx.playState.view.covers, effect).map(resolveLaneCover);
 }
 
 /**

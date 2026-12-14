@@ -529,6 +529,18 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.reduceHiSpeed(BENCH_HI_SPEED, { type: 'chart-hi-speed', value: 100 });
     },
   });
+  define('player-scene-model.LaneCoverTransition', {
+    run: () => {
+      const transition = new sceneModelAPI.LaneCoverTransition();
+      const covers = sceneModelAPI.laneCoversFromPlayOptions(BENCH_COVER_OPTIONS, ['1P', '2P']);
+      transition.update(covers, 1_000);
+      transition.update(
+        covers.map((cover) => ({ ...cover, sudden: cover.sudden + 0.05 })),
+        1_100,
+      );
+      transition.update(covers, 1_150);
+    },
+  });
   define('player-scene-model.laneCoversFromPlayOptions', {
     run: () => {
       sceneModelAPI.laneCoversFromPlayOptions(BENCH_COVER_OPTIONS, ['1P', '2P']);
@@ -591,6 +603,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.resolveGreenNumber', {
     run: () => {
       sceneModelAPI.resolveGreenNumber(640);
+    },
+  });
+  define('player-scene-model.resolveACCoverLength', {
+    run: () => {
+      sceneModelAPI.resolveACCoverLength(482 / 723);
+    },
+  });
+  define('player-scene-model.resolveACGreenNumber', {
+    run: () => {
+      sceneModelAPI.resolveACGreenNumber(873.4);
     },
   });
   define('player-scene-model.captureReplayView', {

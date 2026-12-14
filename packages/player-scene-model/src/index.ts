@@ -45,6 +45,8 @@ export * from './play-state/hi-speed.ts';
 export * from './play-state/lane-cover.ts';
 export * from './play-state/state.ts';
 export * from './play-state/view.ts';
+export * from './play-state/display-area.ts';
+export * from './play-state/lane-cover-transition.ts';
 
 export * from './play-result/result.ts';
 export * from './play-result/course.ts';

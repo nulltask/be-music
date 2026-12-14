@@ -27,6 +27,7 @@ import {
   createPlayState,
   DEFAULT_HISPEED,
   HiSpeedTransition,
+  LaneCoverTransition,
   type LaneCover,
   type PlaySide,
   type LaneCoverState,
@@ -436,6 +437,8 @@ export class PlaySessionState extends PlayPresentation {
    * readouts show the new target at once. Visual only — judging never reads it.
    */
   readonly scrollHiSpeed: HiSpeedTransition = new HiSpeedTransition(DEFAULT_HISPEED);
+  /** The covers as drawn, sliding to each new setting (`LANE_COVER_TRANSITION_MS`) instead of jumping. Visual only. */
+  readonly laneCoverTransition: LaneCoverTransition = new LaneCoverTransition();
   /**
    * BPM-aware seconds → beat resolver, prepared once per song. Used by `renderNotes` to position scrolling notes
    * correctly across `#BPM` change events; the previous hand-rolled `beatAtSeconds` only saw the initial BPM, which

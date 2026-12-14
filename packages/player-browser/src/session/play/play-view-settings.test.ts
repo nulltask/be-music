@@ -280,3 +280,30 @@ describe('adjustWhiteNumber', () => {
     expect(view.playState.view.hiSpeed.player).toBeCloseTo(2);
   });
 });
+
+describe('LIFT changes during a play', () => {
+  test('are told to the host to keep for the next play, per side', () => {
+    const ctx = createView();
+    const changes: unknown[] = [];
+    Object.assign(ctx, { options: { onLiftChange: (...args: unknown[]) => changes.push(args) } });
+    changePlayView(ctx, { type: 'cover-adjust', part: 'lift', delta: 0.05 });
+    changePlayView(ctx, { type: 'cover-toggle', part: 'lift' });
+    // The SUDDEN+ cover is not the LIFT.
+    changePlayView(ctx, { type: 'cover-adjust', part: 'sudden', delta: 0.05 });
+    expect(changes).toEqual([
+      ['1P', 0.05, true],
+      ['1P', 0.05, false],
+    ]);
+  });
+
+  test('are not told while a replay plays', () => {
+    const ctx = createView();
+    const changes: unknown[] = [];
+    Object.assign(ctx, {
+      options: { replay: {}, onLiftChange: (...args: unknown[]) => changes.push(args) },
+    });
+    changePlayView(ctx, { type: 'cover-adjust', part: 'lift', delta: 0.05 });
+    expect(ctx.playState.view.covers[0]!.lift).toBe(0.05);
+    expect(changes).toEqual([]);
+  });
+});

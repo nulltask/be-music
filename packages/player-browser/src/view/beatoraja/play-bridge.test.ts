@@ -90,7 +90,13 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
   let state: PlayState = createPlayState({ totalSeconds: 100, view: { covers: [NO_COVER] } });
   let engine: BeatorajaPlayEngineInput | undefined;
   const variant = options.chartPlayVariant ?? '7';
-  const bridge = new BeatorajaPlayBridge({ chartPlayVariant: variant, baseOps: new Set(), ...options });
+  // The covers take each setting at once here; the slide has its own test.
+  const bridge = new BeatorajaPlayBridge({
+    chartPlayVariant: variant,
+    baseOps: new Set(),
+    coverTransitionMs: 0,
+    ...options,
+  });
   const update = (events: readonly PlayViewEvent[] = []) =>
     bridge.update({ nowMs: now, state, ...(engine !== undefined ? { engine } : {}), events });
   update();
@@ -979,6 +985,21 @@ describe('BeatorajaPlayBridge — lift and HIDDEN+', () => {
     expect(lift?.x).toBe(0);
     expect(lift?.a).toBe(0);
     expect(harness.bridge.resolveNumberValue(314)).toBe(500);
+  });
+
+  it('slides the drawn LIFT to a new setting over the transition', () => {
+    const harness = createHarness({ coverTransitionMs: 200 });
+    harness.play(setCover({ lift: 0.5, liftOn: true }));
+    expect(harness.bridge.laneCover?.lift).toBe(0);
+    harness.advance(100);
+    harness.update();
+    const midway = harness.bridge.laneCover?.lift ?? 0;
+    expect(midway).toBeGreaterThan(0);
+    expect(midway).toBeLessThan(0.5);
+    expect(harness.bridge.laneCovers[0]?.lift).toBe(midway);
+    harness.advance(100);
+    harness.update();
+    expect(harness.bridge.laneCover?.lift).toBe(0.5);
   });
 
   it('clamps LIFT moves to [0, 1] and ignores NaN', () => {
