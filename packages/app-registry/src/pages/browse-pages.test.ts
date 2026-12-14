@@ -201,7 +201,16 @@ describe('public pages', () => {
     expect(list).not.toContain('href="/artists/crew-ben" data-row-link');
 
     const page = await text('/teams/crew-team');
-    const members = page.slice(page.indexOf('id="members-heading"'));
+    expect(page).toContain('data-team-page');
+    expect(page).not.toContain('data-user-page');
+    const sidebar = page.slice(page.indexOf('data-team-page'), page.indexOf('</aside>'));
+    expect(sidebar).toContain('aria-labelledby="profile-name"');
+    expect(sidebar).toContain('id="profile-name"');
+    expect(sidebar).toContain('@crew-team');
+    expect(sidebar).not.toContain('Crew Track');
+    expect(page.slice(page.indexOf('data-publications'))).toContain('Crew Track');
+    expect(sidebar).toContain('id="members-heading"');
+    const members = sidebar.slice(sidebar.indexOf('id="members-heading"'));
     expect(members).toContain('href="/artists/crew-ann"');
     expect(members).toContain('href="/artists/crew-ben"');
     expect(page).toMatch(/href="\/artists"[^>]*>/);
