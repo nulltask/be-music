@@ -286,7 +286,7 @@ describe('public pages', () => {
     expect(track).toContain('href="/artists/browse-ann"');
     expect(track).toContain('song/a.bms');
     expect(track).toMatch(/MD5 [0-9a-f]{32}/);
-    // One Play link: Be-Music Play asks there whether to add the track to the library.
+    // One Play link, which asks a signed-in Account whether to add the track (the play dialog below).
     expect(track).not.toContain(`library/add?type=track`);
     expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
     // The newest Release plays in Be-Music Play's embed on the page, and the page offers the code that embeds it.
@@ -467,5 +467,54 @@ describe('the front page', () => {
     const page = await text('/');
     expect(page).toContain('data-landing');
     expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'landing-gil' }, shown.trackId)}"`);
+  });
+});
+
+describe('the play dialog', () => {
+  const post = (fields: Record<string, string>, as?: string) =>
+    registry.request('/play', {
+      method: 'POST',
+      ...(as === undefined ? {} : { as }),
+      body: new URLSearchParams(fields),
+      redirect: 'manual',
+    });
+  const following = async (as: string, trackId: string) => {
+    const response = await registry.request('/v0/me/subscriptions', { as });
+    const body = (await response.json()) as { items: { type: string; id: string }[] };
+    return body.items.some((item) => item.type === 'track' && item.id === trackId);
+  };
+
+  test('asks a signed-in Account whether to add the track, and plays it either way', async () => {
+    const shown = await published('browse-dj', 'Play Zeta');
+    const manifest = new URL(shown.release.manifestURL, 'http://localhost').href;
+    const playURL = `https://play.be-music.app/?release=${manifestOf(shown.release)}`;
+    const path = trackPath({ kind: 'artist', slug: 'browse-dj' }, shown.trackId);
+
+    // Only a signed-in Account's pages carry the dialog; the play link stays a link either way.
+    await registry.artistOf('browse-gig');
+    const page = await text(path, 'browse-gig');
+    expect(page).toMatch(/<dialog[^>]*id="play-dialog"/);
+    expect(page).toMatch(/<form[^>]*action="\/play"[\s\S]*?name="add"/);
+    expect(page).toMatch(new RegExp(`href="${playURL.replace(/[.?]/g, '\\$&')}"\\s+data-play="Play Zeta"`));
+    expect(await text(path)).not.toContain('id="play-dialog"');
+    expect(await text('/tracks', 'browse-gig')).toContain('data-play="Play Zeta"');
+
+    // Unchecked, it is a test play: Be-Music Play opens on the release, and the library stays as it was.
+    const tried = await post({ release: manifest }, 'browse-gig');
+    expect([tried.status, tried.headers.get('location')]).toEqual([303, playURL]);
+    expect(await following('browse-gig', shown.trackId)).toBe(false);
+
+    // Checked, the Registry follows the track first.
+    const added = await post({ release: manifest, add: '1' }, 'browse-gig');
+    expect([added.status, added.headers.get('location')]).toEqual([303, playURL]);
+    expect(await following('browse-gig', shown.trackId)).toBe(true);
+    expect(await text(path, 'browse-gig')).toMatch(/data-play="Play Zeta"\s+data-play-following/);
+
+    // Adding asks a visitor to sign in, and takes only this Registry's releases.
+    expect(await (await post({ release: manifest, add: '1' })).text()).toContain('Sign in');
+    expect((await post({ release: 'https://elsewhere.example/manifest.json', add: '1' }, 'browse-gig')).status).toBe(
+      404,
+    );
+    expect((await post({}, 'browse-gig')).status).toBe(400);
   });
 });

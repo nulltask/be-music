@@ -315,7 +315,11 @@ export function coursePublicBody(
           end:
             link === undefined
               ? nothing
-              : html`<a class="text-sm font-medium underline underline-offset-4" href=${link.tryURL} data-try
+              : html`<a
+                  class="text-sm font-medium underline underline-offset-4"
+                  href=${link.tryURL}
+                  data-try
+                  data-play=${title}
                   >${browse.try}</a
                 >`,
           extra: html`<details>

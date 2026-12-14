@@ -38,6 +38,45 @@ export function playReleaseURL(c: AppContext, manifestURL: string): string {
   return `${play}?release=${encodeURIComponent(manifest)}`;
 }
 
+const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const DISTRIBUTION_MANIFEST = new RegExp(`^/v0/distributions/(${ID})/releases/[1-9]\\d{0,8}/manifest$`);
+const RELEASE_MANIFEST = new RegExp(`^/v0/releases/(${ID})/manifest$`);
+
+/**
+ * What a Release's manifest URL names on the Registry at `registryOrigin`: its Distribution by the canonical URL, or
+ * the Release by the short one (docs/registry-spec.md section 4.4). `undefined` for any other URL, another site's
+ * among them.
+ */
+export function manifestTarget(
+  manifestURL: string,
+  registryOrigin: string,
+): { distributionId: string } | { releaseId: string } | undefined {
+  if (!URL.canParse(manifestURL, registryOrigin)) return undefined;
+  const url = new URL(manifestURL, registryOrigin);
+  if (url.origin !== new URL(registryOrigin).origin) return undefined;
+  const distribution = DISTRIBUTION_MANIFEST.exec(url.pathname)?.[1];
+  if (distribution !== undefined) return { distributionId: distribution };
+  const release = RELEASE_MANIFEST.exec(url.pathname)?.[1];
+  return release === undefined ? undefined : { releaseId: release };
+}
+
+/** The Track of the Release whose manifest is at `manifestURL`, or `undefined` when it names none here. */
+export async function trackOfManifest(c: AppContext, manifestURL: string): Promise<string | undefined> {
+  const target = manifestTarget(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin);
+  if (target === undefined) return undefined;
+  const row =
+    'distributionId' in target
+      ? await c.env.DB.prepare('select track_id from distributions where id = ?')
+          .bind(target.distributionId)
+          .first<{ track_id: string }>()
+      : await c.env.DB.prepare(
+          'select d.track_id from releases r join distributions d on d.id = r.distribution_id where r.id = ?',
+        )
+          .bind(target.releaseId)
+          .first<{ track_id: string }>();
+  return row?.track_id;
+}
+
 /**
  * The Be-Music Play embed (`/embed/?release=`) that previews the Release whose manifest is at `manifestURL`, for an
  * iframe. It names the manifest in full, so the embed reads this Registry whichever environment Play derives.
