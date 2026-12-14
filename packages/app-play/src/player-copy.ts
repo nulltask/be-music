@@ -172,7 +172,8 @@ const en = {
       'You’re signed in as a guest. Add a passkey or link Google or Discord to join the Scoreboard rankings.',
     chipSignedInTitle: (name: string, handle: string) =>
       `Signed in as ${name} (@${handle}). Opens your Scoreboard page.`,
-    startSignedOutHint: 'Sign in through Accounts before submitting plays. You can start with a guest account.',
+    startSignedOutHint:
+      'Sign up or sign in with a passkey, Google or Discord before submitting plays. You can also play as a guest.',
     startAnonymousHint:
       'Guest accounts work only in this browser. Add a passkey or link Google or Discord to join the rankings and sign in on other devices.',
     signUp: 'Sign up',
@@ -661,7 +662,8 @@ const ja: typeof en = {
     chipAnonymousTitle:
       'ゲストでログイン中です。パスキーを追加するか、Google または Discord と連携すると、Scoreboard のランキングに参加できます。',
     chipSignedInTitle: (name, handle) => `${name}（@${handle}）でログイン中です。Scoreboard のページを開きます。`,
-    startSignedOutHint: 'プレイを送る前に Accounts でログインしてください。ゲストアカウントから始められます。',
+    startSignedOutHint:
+      'プレイを送るには、パスキー、Google、Discord のいずれかで新規登録またはログインしてください。ゲストでも始められます。',
     startAnonymousHint:
       'ゲストアカウントはこのブラウザでのみ使えます。パスキーを追加するか、Google または Discord と連携すると、ランキングに参加でき、ほかの端末でもログインできます。',
     signUp: '登録',
