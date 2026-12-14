@@ -66,8 +66,12 @@ export function buildLibraryFolder(this: OptionsDialog): void {
     saveSettings: () => this.scheduleSettingsSave(),
   });
   // Catalogs and release manifests from other sites, synced with the settings and listed on every load.
+  // One row holds the sources and, below them, the releases played without adding them.
+  const externalSourcesRow = document.createElement('div');
   const externalSources = document.createElement('div');
-  this.place('externalSources').addElement(externalSources);
+  const playedReleases = document.createElement('div');
+  externalSourcesRow.append(externalSources, playedReleases);
+  this.place('externalSources').addElement(externalSourcesRow);
   mountExternalSourceManager(externalSources, {
     library: this.library,
     setStatus: (text) => this.setStatus(text),
@@ -75,8 +79,6 @@ export function buildLibraryFolder(this: OptionsDialog): void {
     openLibraryAdd: (request) => this.deps.openLibraryAdd(request),
   });
   // Releases played from a link without adding them, to add later.
-  const playedReleases = document.createElement('div');
-  this.place('externalSources').addElement(playedReleases);
   mountPlayedReleaseList(playedReleases, { openLibraryAdd: (request) => this.deps.openLibraryAdd(request) });
 
   const urlParams = parseURLMediaParams(window.location.href);
