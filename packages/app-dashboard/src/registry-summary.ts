@@ -81,7 +81,7 @@ const TEXT = {
   },
   ja: {
     loading: 'Registry を読み込み中…',
-    signedOut: 'Registry にログインすると、下書きや release の状況がここに表示されます。',
+    signedOut: 'Registry にログインすると、下書きやリリースの状況がここに表示されます。',
     unavailable: '登録状況を読み込めませんでした。Registry でご確認ください。',
     drafts: '編集中の下書き',
     needsAttention: '修正が必要な下書き',
