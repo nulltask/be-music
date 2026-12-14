@@ -9,15 +9,24 @@
  * the archive, or any byte range of it, from the files' blobs when it is downloaded (`originalArchiveParts`). Each
  * entry's CRC-32 is in its local header, so no data descriptor follows the data: every unzip tool reads the archive,
  * streaming ones included.
+ *
+ * Each entry carries its file's date where the upload recorded one (`ModifiedAt`): the local time in the DOS fields
+ * and the instant in an extended timestamp extra field, so the same files with the same dates make the same bytes. An
+ * entry without a date gets 1980-01-01 00:00, the earliest DOS date, and no extra field, as every entry did before
+ * the Registry kept dates, so the archives indexed then keep their bytes.
  */
+
+import { dosDateTimeOf, EXTENDED_TIMESTAMP_ID, extendedTimestampOf, parseModifiedAt } from '../drafts/modified-time.ts';
 
 /** The media type of the archive. */
 export const ORIGINAL_ARCHIVE_MEDIA_TYPE = 'application/zip';
 
-/** One file of the archive: its path in the BMS (UTF-8, `/`-separated) and its size. */
+/** One file of the archive: its path in the BMS (UTF-8, `/`-separated), its size and when it last changed. */
 export interface ArchiveEntry {
   path: string;
   size: number;
+  /** The file's `ModifiedAt` time; the archive dates the entry 1980-01-01 00:00 without it. */
+  modifiedAt?: string;
 }
 
 /** An entry with the CRC-32 of its bytes. */
@@ -39,9 +48,23 @@ const METHOD_STORED = 0;
 const FLAG_UTF8 = 0x0800;
 /** Version 2.0, the version a stored entry needs. */
 const VERSION = 20;
-/** 1980-01-01 00:00, the earliest DOS date: every entry gets it, so the archive depends on the files alone. */
-const DOS_TIME = 0;
-const DOS_DATE = (0 << 9) | (1 << 5) | 1;
+/** 1980-01-01 00:00, the earliest DOS date: the date of an entry whose file has none. */
+const UNDATED = { date: (0 << 9) | (1 << 5) | 1, time: 0 };
+
+/** The DOS date and time of an entry and its extra field, empty for an undated entry. */
+function datingOf(entry: ArchiveEntry): { date: number; time: number; extra: Uint8Array } {
+  const time = entry.modifiedAt === undefined ? undefined : parseModifiedAt(entry.modifiedAt);
+  if (time === undefined) return { ...UNDATED, extra: new Uint8Array(0) };
+  const stamp = extendedTimestampOf(time.instant);
+  const extra = new Uint8Array(stamp === undefined ? 0 : 4 + stamp.length);
+  if (stamp !== undefined) {
+    const view = new DataView(extra.buffer);
+    view.setUint16(0, EXTENDED_TIMESTAMP_ID, true);
+    view.setUint16(2, stamp.length, true);
+    extra.set(stamp, 4);
+  }
+  return { ...dosDateTimeOf(time.wall), extra };
+}
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -68,47 +91,53 @@ export function originalArchiveSize(entries: readonly ArchiveEntry[]): number {
   let size = END_OF_CENTRAL_DIRECTORY_BYTES;
   for (const entry of entries) {
     const name = encoder.encode(entry.path).length;
-    size += LOCAL_HEADER_BYTES + name + entry.size + CENTRAL_HEADER_BYTES + name;
+    const extra = datingOf(entry).extra.length;
+    size += LOCAL_HEADER_BYTES + name + extra + entry.size + CENTRAL_HEADER_BYTES + name + extra;
   }
   if (size > ZIP32_LIMIT) throw new RangeError('The files are too large for a ZIP archive.');
   return size;
 }
 
 function localHeader(entry: ArchiveEntryWithCRC, name: Uint8Array): Uint8Array {
-  const bytes = new Uint8Array(LOCAL_HEADER_BYTES + name.length);
+  const dating = datingOf(entry);
+  const bytes = new Uint8Array(LOCAL_HEADER_BYTES + name.length + dating.extra.length);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, 0x04034b50, true);
   view.setUint16(4, VERSION, true);
   view.setUint16(6, FLAG_UTF8, true);
   view.setUint16(8, METHOD_STORED, true);
-  view.setUint16(10, DOS_TIME, true);
-  view.setUint16(12, DOS_DATE, true);
+  view.setUint16(10, dating.time, true);
+  view.setUint16(12, dating.date, true);
   view.setUint32(14, entry.crc32, true);
   view.setUint32(18, entry.size, true);
   view.setUint32(22, entry.size, true);
   view.setUint16(26, name.length, true);
-  view.setUint16(28, 0, true);
+  view.setUint16(28, dating.extra.length, true);
   bytes.set(name, LOCAL_HEADER_BYTES);
+  bytes.set(dating.extra, LOCAL_HEADER_BYTES + name.length);
   return bytes;
 }
 
 function centralHeader(entry: ArchiveEntryWithCRC, name: Uint8Array, offset: number): Uint8Array {
-  const bytes = new Uint8Array(CENTRAL_HEADER_BYTES + name.length);
+  const dating = datingOf(entry);
+  const bytes = new Uint8Array(CENTRAL_HEADER_BYTES + name.length + dating.extra.length);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, 0x02014b50, true);
   view.setUint16(4, VERSION, true);
   view.setUint16(6, VERSION, true);
   view.setUint16(8, FLAG_UTF8, true);
   view.setUint16(10, METHOD_STORED, true);
-  view.setUint16(12, DOS_TIME, true);
-  view.setUint16(14, DOS_DATE, true);
+  view.setUint16(12, dating.time, true);
+  view.setUint16(14, dating.date, true);
   view.setUint32(16, entry.crc32, true);
   view.setUint32(20, entry.size, true);
   view.setUint32(24, entry.size, true);
   view.setUint16(28, name.length, true);
-  // Extra field, comment, disk number, internal and external attributes stay zero.
+  view.setUint16(30, dating.extra.length, true);
+  // Comment, disk number, internal and external attributes stay zero.
   view.setUint32(42, offset, true);
   bytes.set(name, CENTRAL_HEADER_BYTES);
+  bytes.set(dating.extra, CENTRAL_HEADER_BYTES + name.length);
   return bytes;
 }
 
@@ -174,7 +203,7 @@ export function* originalArchiveParts(
   for (const [index, entry] of entries.entries()) {
     const name = encoder.encode(entry.path);
     central.push(centralHeader(entry, name, offset));
-    const headerBytes = LOCAL_HEADER_BYTES + name.length;
+    const headerBytes = LOCAL_HEADER_BYTES + name.length + datingOf(entry).extra.length;
     if (offset < to && offset + headerBytes > from) {
       const part = cut(localHeader(entry, name), offset);
       if (part !== undefined) yield part;
