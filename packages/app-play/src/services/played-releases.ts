@@ -1,6 +1,7 @@
 /**
- * Registry releases played from a link without adding them to the library (the play dialog left "Add to library"
- * unchecked). The player keeps the latest ones in this browser, so Options → Library can still add them later.
+ * Registry releases played from a link without adding them to the library (`notePlayedRelease`: the Registry's play
+ * dialog left "Add to library" unchecked). The player keeps the latest ones in this browser, so Options → Library can
+ * still add them later.
  */
 
 /** A release played without adding it. */

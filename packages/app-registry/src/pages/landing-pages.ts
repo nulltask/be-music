@@ -71,7 +71,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
                       ${entityLink('track', trackPath(track.publisher, track.id), track.title)}
                       <span class="text-muted-foreground">${track.artist}</span>
                       <span class="text-muted-foreground">· ${publisherAnchor(track.publisher, input.issuer)}</span>
-                      <a class="ms-auto" href=${track.tryURL}>${b.try}</a>
+                      <a class="ms-auto" href=${track.tryURL} data-play=${track.title}>${b.try}</a>
                     </li>`,
                 )}
               </ul>`

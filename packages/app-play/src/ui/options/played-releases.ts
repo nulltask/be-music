@@ -1,5 +1,5 @@
-// The Options dialog's list of Registry releases played without adding them (the play dialog's "Add to library" left
-// unchecked), in the Library folder: each with an Add button that opens the follow dialog for its track.
+// The Options dialog's list of Registry releases played without adding them (a play link opened while the track
+// was not in the library), in the Library folder: each with an Add button that opens the follow dialog for its track.
 import { html, render } from 'lit';
 import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
 import { PLAYED_RELEASES_EVENT, readPlayedReleases } from '../../services/played-releases.ts';
