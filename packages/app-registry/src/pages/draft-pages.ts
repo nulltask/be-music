@@ -14,7 +14,7 @@ import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
-import { RELEASE_VISIBILITIES, RIGHTS_ROLES } from '../db/schema.ts';
+import { RELEASE_VISIBILITIES, RIGHTS_ROLES, type ReleaseVisibility } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
@@ -291,7 +291,15 @@ export function uploadControls(
   t: PageText,
   target:
     | { draftId: string }
-    | { publisherId: string; termsVersion: string; locale?: Locale; packageId?: string; addOnTrackId?: string },
+    | {
+        publisherId: string;
+        termsVersion: string;
+        locale?: Locale;
+        packageId?: string;
+        /** The release visibilities the Package lists, which its bulk settings offer alone. */
+        releaseVisibilities?: readonly ReleaseVisibility[];
+        addOnTrackId?: string;
+      },
 ) {
   return html`<div
     class="grid gap-3"
@@ -323,7 +331,11 @@ export function uploadControls(
         </div>
       </div>
     </div>
-    ${'locale' in target && target.locale !== undefined ? bulkForm(t, target.locale, target.termsVersion) : nothing}
+    ${
+      'locale' in target && target.locale !== undefined
+        ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities)
+        : nothing
+    }
     <div data-upload-status></div>
   </div>`;
 }
@@ -662,8 +674,8 @@ function settingsFields(t: PageText, draft: DraftView, content: unknown) {
     <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
 }
 
-function visibilityOptions(t: PageText, selected: string) {
-  return RELEASE_VISIBILITIES.map(
+function visibilityOptions(t: PageText, selected: string, visibilities: readonly ReleaseVisibility[]) {
+  return visibilities.map(
     (visibility) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>
         ${t.publish.visibilities[visibility]}
@@ -671,7 +683,12 @@ function visibilityOptions(t: PageText, selected: string) {
   );
 }
 
-function registrationOptions(t: PageText, locale: Locale, input?: DraftPageInput) {
+function registrationOptions(
+  t: PageText,
+  locale: Locale,
+  input?: DraftPageInput,
+  visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+) {
   const form = input?.form;
   const addOn = input?.addOn;
   const rights = input?.draft.config.rights;
@@ -757,7 +774,7 @@ function registrationOptions(t: PageText, locale: Locale, input?: DraftPageInput
       <label class="grid gap-1 text-sm">
         ${t.publish.visibility}
         <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
-          ${visibilityOptions(t, visibility ?? 'public')}
+          ${visibilityOptions(t, visibility ?? 'public', visibilities)}
         </select>
       </label>
       <label class="flex items-center gap-2 text-sm">
@@ -769,14 +786,19 @@ function registrationOptions(t: PageText, locale: Locale, input?: DraftPageInput
   `;
 }
 
-function bulkForm(t: PageText, locale: Locale, termsVersion: string) {
+function bulkForm(
+  t: PageText,
+  locale: Locale,
+  termsVersion: string,
+  visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+) {
   return html`<form hidden data-bulk-form>
     <div class="grid gap-3">
       <p class="text-sm">${t.bulkLead}</p>
       <ol class="max-h-48 overflow-y-auto text-sm" data-bulk-folders></ol>
       <input type="hidden" name="termsVersion" value=${termsVersion} />
       <input type="hidden" name="intent" value="process" />
-      ${registrationOptions(t, locale)} ${termsNote(t, t.termsSaveNote)}
+      ${registrationOptions(t, locale, undefined, visibilities)} ${termsNote(t, t.termsSaveNote)}
       <div class="flex flex-wrap gap-2">
         <button class="btn" type="submit">${t.bulkStart}</button>
         <button class="btn" type="reset" data-variant="outline">${t.chooseFolder}</button>

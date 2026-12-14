@@ -1129,6 +1129,109 @@ describe('managing a draft from its page', () => {
     expect(await list()).not.toContain('registry-waiting-ring');
   });
 
+  test('registers each folder of a Package page’s upload under the Package and adds every release to its draft', async () => {
+    const as = 'page-package-bulk';
+    const ownerPublisherId = await registry.artistOf(as);
+    // A public Package lists public releases only, so its bulk settings offer no other visibility.
+    const listed = await post('/packages', as, {
+      ownerPublisherId,
+      slug: 'bulk-public-pack',
+      title: 'Bulk Public Pack',
+      visibility: 'public',
+    });
+    const publicForm = await (await registry.request(listed.headers.get('location')!, { as })).text();
+    const visibilitySelect = (page: string) =>
+      /<form hidden data-bulk-form>[\s\S]*?<select[^>]*name="releaseVisibility"[\s\S]*?<\/select>/.exec(page)?.[0] ??
+      '';
+    expect(visibilitySelect(publicForm)).toContain('value="public"');
+    expect(visibilitySelect(publicForm)).not.toContain('value="unlisted"');
+    expect(visibilitySelect(publicForm)).not.toContain('value="private"');
+
+    const created = await post('/packages', as, {
+      ownerPublisherId,
+      slug: 'bulk-pack',
+      title: 'Bulk Pack',
+      visibility: 'unlisted',
+    });
+    const edit = created.headers.get('location')!;
+    const packageId = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const read = async () => (await registry.request(edit, { as })).text();
+    // The Package page offers the same bulk settings as the registrations page and a place for their progress.
+    const fresh = await read();
+    expect(visibilitySelect(fresh)).toContain('value="unlisted"');
+    expect(visibilitySelect(fresh)).not.toContain('value="private"');
+    expect(fresh).toContain('data-bulk-form');
+    expect(fresh).toContain('data-bulk-progress');
+    expect(fresh).toContain(`data-package-id="${packageId}"`);
+    expect(fresh).not.toContain('data-poll');
+
+    const settings = {
+      intent: 'process',
+      generation: '1',
+      role: 'author',
+      uses: ['webPlayback'],
+      termsVersion: DEFAULT_TERMS_VERSION,
+      releaseVisibility: 'unlisted',
+      addOnPolicy: 'closed',
+      publicPackageAllowed: 'yes',
+    };
+    const titles = ['Dawn', 'Dusk'];
+    const ids = [];
+    // What client/upload.ts sends for each chart folder: a registration under the Package, its files, the settings.
+    for (const title of titles) {
+      const started = await registry.request('/v0/registrations', {
+        method: 'POST',
+        as,
+        key: key(),
+        json: {
+          publisherId: ownerPublisherId,
+          declareAfterUpload: true,
+          termsVersion: DEFAULT_TERMS_VERSION,
+          packageId,
+        },
+      });
+      expect(started.status).toBe(201);
+      const id = ((await started.json()) as { id: string }).id;
+      ids.push(id);
+      await upload(as, id, 'song.bms', new TextEncoder().encode(`#TITLE ${title}\n#ARTIST DJ ${title}\n#00111:01`));
+      const saved = await registry.request(`/drafts/${id}/settings`, {
+        as,
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: form(settings),
+      });
+      expect(saved.status).toBe(204);
+    }
+    // The page lists them and polls while the Registry carries them on.
+    const waiting = await read();
+    for (const id of ids) expect(waiting).toContain(`href="/drafts/${id}"`);
+    expect(waiting.match(/registry-waiting-ring/g)).toHaveLength(2);
+    expect(waiting).toMatch(new RegExp(`data-poll\\s+hx-get="${edit}"[^>]*hx-select="#package-uploads"`));
+
+    await registry.runBackground();
+    await sweepAndDispatch(env, registry.scanRunner);
+    for (const [index, id] of ids.entries()) {
+      expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({
+        state: 'PUBLISHED',
+        config: { track: { title: titles[index] }, releaseVisibility: 'unlisted', addOnPolicy: 'closed' },
+      });
+    }
+    const releases = await env.DB.prepare(
+      `select id from releases where draft_id in (${ids.map(() => '?').join(', ')}) order by id`,
+    )
+      .bind(...ids)
+      .all<{ id: string }>();
+    const releaseIds = releases.results.map((row) => row.id);
+    expect(releaseIds).toHaveLength(2);
+    const packageDraft = (await (await registry.request(`/v0/packages/${packageId}/draft`, { as })).json()) as {
+      entries: { releaseId: string }[];
+    };
+    expect(packageDraft.entries.map((entry) => entry.releaseId).sort()).toEqual(releaseIds);
+    const done = await read();
+    expect(done).not.toContain('data-package-uploads');
+    expect(done).not.toContain('data-poll');
+  });
+
   test('remove files sent by mistake, and only the draft’s own', async () => {
     const id = await draftThroughPage('page-fay', 'Files');
     const kept = await upload('page-fay', id, 'song/a.bms');

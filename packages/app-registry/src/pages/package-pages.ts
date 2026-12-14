@@ -11,7 +11,9 @@ import type { PackageDraftSummary } from '../drafts/list.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
-import { termsNote, uploadControls } from './draft-pages.ts';
+import { DRAFT_POLL_SECONDS, termsNote, uploadControls } from './draft-pages.ts';
+import { JOB_HELD_DRAFT_STATES, packageReleaseVisibilities } from '../drafts/drafts.ts';
+import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
 import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
 import { packageText, type PackageText } from './package-text.ts';
@@ -275,26 +277,61 @@ function uploadsSection(t: PackageText, input: PackageEditInput) {
               locale: input.locale,
               termsVersion: input.termsVersion,
               packageId: pkg.id,
+              releaseVisibilities: packageReleaseVisibilities(input.draft.visibility),
             })}
             ${termsNote(page, page.termsNote)}`
       }
-      ${
-        input.uploads.length === 0
-          ? nothing
-          : html`<div class="grid gap-1">
-              <h3 class="text-sm font-medium">${t.uploadsInProgress}</h3>
-              <ul class="grid gap-1 text-sm" data-package-uploads>
-                ${input.uploads.map(
-                  (upload) =>
-                    html`<li class="flex flex-wrap items-center gap-2">
-                      ${entityLink('track', `/drafts/${upload.id}`, upload.title ?? t.untitled)}
-                      <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
-                    </li>`,
-                )}
-              </ul>
-            </div>`
-      }`,
+      <div data-bulk-progress hidden></div>
+      ${uploadsList(t, input)}`,
   );
+}
+
+/**
+ * The registrations started from the Package, which the page polls while the Registry carries one on: each folder
+ * of a bulk upload is scanned, then prepared and published in its turn, and leaves the list as an entry.
+ */
+function uploadsList(t: PackageText, input: PackageEditInput) {
+  const { package: pkg, uploads } = input;
+  const edit = `/packages/${pkg.id}/edit`;
+  // The Registry moves these on by itself; an upload moves on only while its page sends the files.
+  const carried = (upload: PackageDraftSummary) =>
+    JOB_HELD_DRAFT_STATES.has(upload.state) || upload.publishing === true;
+  return html`<div id="package-uploads">
+    ${
+      uploads.some(carried)
+        ? html`<div
+            hidden
+            data-poll
+            hx-get=${edit}
+            hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`}
+            hx-target="#package-uploads"
+            hx-select="#package-uploads"
+            hx-swap=${IN_PLACE_SWAP}
+          ></div>`
+        : nothing
+    }
+    ${
+      uploads.length === 0
+        ? nothing
+        : html`<div class="grid gap-1">
+            <h3 class="text-sm font-medium">${t.uploadsInProgress}</h3>
+            <ul class="grid gap-1 text-sm" data-package-uploads>
+              ${uploads.map(
+                (upload) =>
+                  html`<li class="flex flex-wrap items-center gap-2">
+                    ${entityLink('track', `/drafts/${upload.id}`, upload.title ?? t.untitled)}
+                    <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
+                    ${
+                      upload.state === 'UPLOADING' || carried(upload)
+                        ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>`
+                        : nothing
+                    }
+                  </li>`,
+              )}
+            </ul>
+          </div>`
+    }
+  </div>`;
 }
 
 /** Editing a Package: its details, ordered entries, and publishing or taking it down (section 3.4). */

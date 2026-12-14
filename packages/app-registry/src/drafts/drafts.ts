@@ -114,6 +114,11 @@ async function draftPackage(c: RegistryData, packageId: string) {
     .first<DraftPackage & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }>();
 }
 
+/** The release visibilities a Package lists: a public one only public releases, an unlisted one unlisted too. */
+export function packageReleaseVisibilities(packageVisibility: string): readonly ReleaseVisibility[] {
+  return packageVisibility === 'public' ? ['public'] : ['public', 'unlisted'];
+}
+
 export async function checkDraftPackage(
   c: RegistryData,
   publisherId: string,
@@ -131,7 +136,10 @@ export async function checkDraftPackage(
       { path: 'packageId', message: 'Choose a Package with room for another release.' },
     ]);
   }
-  if (releaseVisibility === 'private' || (releaseVisibility === 'unlisted' && pkg.draft_visibility === 'public')) {
+  if (
+    releaseVisibility !== undefined &&
+    !packageReleaseVisibilities(pkg.draft_visibility).includes(releaseVisibility)
+  ) {
     throw new Problem(422, 'invalid-body', 'The release visibility does not allow listing in this Package.', [
       { path: 'releaseVisibility', message: 'Choose a visibility this Package can list.' },
     ]);
