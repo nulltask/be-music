@@ -85,3 +85,4 @@
 - [0052: リリースの ZIP は目録だけを持ち、読まれるときに組み立てる](./0052-registry-archives-made-on-read.ja.md)
 - [0053: 小さな素材の本体を配信用バンドルに保存する](./0053-registry-bundle-slices.ja.md)
 - [0054: リプレイの入力が一致しても順位は変えず、記録だけを残す](./0054-replay-reuse.ja.md)
+- [0055: Registry と Scoreboard を、方向ごとに 1 本の型付きバインディングでつなぐ](./0055-registry-scoreboard-bindings.ja.md)

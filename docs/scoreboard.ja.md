@@ -301,7 +301,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 - ランキングの取得には `best_scores (chart_fp, ruleset, assisted, best_ex DESC)` のインデックスを使います。
 - 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、Scoreboard が取り込む難易度表に
   載った時点で**公開一覧に載ります**。
-- **難易度表**（`difficulty_table`、`difficulty_table_entry`）は、進捗ページ（10 節）のために、Scoreboard が取り込む表を保存します。対象の表は `src/tables/sources.ts` に固定で持ち、Web プレイヤーの既定のコース表と同じです。プレイヤーが表を追加することはできません。
+- **難易度表**（`difficulty_table`、`difficulty_table_entry`）は、進捗ページ（10 節）のために、Scoreboard が取り込む表を保存します。`src/tables/sources.ts` の固定のリストは、Web プレイヤーの既定のコース表と同じです。これに加えて、Be-Music Registry が公開しているすべての表を `registry-{slug}` という ID で取り込みます（10 節「Be-Music Registry」）。プレイヤーが表を追加することはできません。
   - 1 時間ごとの Cron Trigger が、取得から 1 日たった表を 1 つ読み直します。表のページ、その `bmstable` メタが指すヘッダー（`name`、`symbol`、`level_order`）、`data_url` の譜面一覧の順に取得します。`User-Agent` で Scoreboard からのアクセスだと分かるようにしています。読めなかった表は、掲載譜面を残したままエラーを記録します。
   - 掲載譜面は、ファイルの MD5 と、表にあれば SHA-256 で譜面を指します。`chart_alias` を SHA-256、MD5 の順に引いて譜面に結び付けます。誰もプレイを送信していない譜面には別名がなく、Scoreboard はその譜面を知らないので、未プレイとして数えます。
   - 表を保存すると、その表に載っている仮登録の譜面を公開一覧に載せます。譜面へのプレイの送信時にも表を確認します。
@@ -401,6 +401,14 @@ SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を�
 譜面ランキングの `?device=` で実際に入力イベントがあった機器の種類（`keyboard`、`controller`、`touch`、`mixed`、`unknown`）を選べます。リプレイの申告に基づく分類で、実機の確認はできません。譜面統計は絞り込みの影響を受けません。従来のプレイは失敗位置の記録がなく、機器は `unknown` です。
 
 Registry のアーティスト、チーム、楽曲から `/creators/{kind}/{id}?page=1` に移動できます。公開譜面を fingerprint でまとめ、選択中のルールセットの統計を 50 譜面ずつ表示します。Scoreboard のデプロイ前に、`RegistryLibrary.chartStatsPage` を含む Registry をデプロイし、Scoreboard のマイグレーション 0024 と 0025 を適用します。
+
+### Be-Music Registry
+
+Scoreboard と Be-Music Registry は、方向ごとに 1 本のサービスバインディングで互いに問い合わせます（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。インターフェイスは `@be-music/registry-schema` で宣言しています。ページは時間制限つきで問い合わせ、Registry がない、失敗した、または遅いときは、その情報なしで描画します。
+
+- **譜面ページとコースページ**: 譜面を配布している Registry の公開楽曲と、コース fingerprint が一致する公開コースを、ほかのサイトより先に表示します（`RegistryLibrary.chartTracks`、`coursesByFingerprint`）。プレイからタイトルやアーティストがわからない譜面は、Registry のものを表示します。リンク先は `REGISTRY_ORIGIN`、未設定ならリクエストのホストから導きます。
+- **難易度表**: 1 時間ごとの Cron Trigger は、Registry が公開している表（`publishedTables`）も取り込みます。表はバインディング経由（`RegistryLibrary.fetch`。表のファイルに限る）で読むので、プレビューのホストが Cloudflare Access の内側にあっても読めます。Registry が一覧に応答したときは、公開をやめた表を掲載譜面ごと削除します。応答しなかったときは、表を残します。
+- **Registry が読むもの**（`ScoreboardCharts`）: ファイルハッシュに対応する譜面 fingerprint、公開一覧にある譜面の chartset、ページがある譜面の LR2 でのプレイ人数・プレイ数・クリア数（公開一覧に載るまでは 0）です。仮登録の譜面の chartset は含めません。
 
 ### 譜面の公開読み取り API
 
