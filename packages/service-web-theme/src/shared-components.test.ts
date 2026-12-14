@@ -30,6 +30,10 @@ test('auth actions escape caller text and emit one app-independent intent', () =
   expect(output).toContain('data-variant="outline"');
   const submit = compact(authButtonTemplate({ type: 'submit', label: 'Create', method: 'passkey' }));
   expect(submit).toContain('type="submit"');
+  expect(submit).not.toContain('disabled');
+  const linked = compact(authButtonTemplate({ method: 'google', label: 'Google (linked)', disabled: true }));
+  expect(linked).toMatch(/<button[^>]* disabled/);
+  expect(linked).not.toContain('data-auth-action=');
   expect(submit).not.toContain('data-auth-action=');
   expect(submit).not.toContain('data-variant=');
 });

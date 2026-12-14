@@ -120,6 +120,28 @@ describe('Accounts page', () => {
     expect(buttonHTML(linked, 'link-discord')).toContain('#5865F2');
     expect(buttonHTML(linked, 'sign-out')).not.toContain('<svg');
   });
+  test.each(['en', 'ja'] as const)('shows linked providers as disabled buttons with their logos in %s', (locale) => {
+    const page = renderAccountPage({
+      ...input,
+      locale,
+      signedIn: true,
+      login: false,
+      google: true,
+      discord: true,
+      linkedGoogle: true,
+      linkedDiscord: true,
+    });
+    const buttons = page.match(/<button[^>]* disabled[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    for (const [provider, color] of [
+      ['Google', '#4285F4'],
+      ['Discord', '#5865F2'],
+    ] as const) {
+      const label = locale === 'ja' ? `${provider}（連携済み）` : `${provider} (linked)`;
+      const button = buttons.find((value) => value.includes(label));
+      expect(button).toContain(color);
+      expect(button).not.toContain('data-auth-action=');
+    }
+  });
   test('lets a signed-in account link each configured provider once', () => {
     const linked = renderAccountPage({
       ...input,
@@ -131,7 +153,7 @@ describe('Accounts page', () => {
     });
     expect(linked).toContain('data-auth-action="link-google"');
     expect(linked).toContain('data-auth-action="add-passkey"');
-    expect(linked).toContain('Discord is linked.');
+    expect(linked).toContain('Discord (linked)');
     expect(linked).not.toContain('data-auth-action="discord"');
     expect(linked).not.toContain('data-auth-action="link-discord"');
     expect(linked).not.toContain('data-auth-action="google"');
@@ -209,8 +231,8 @@ test('renders the sign-in page in Japanese when the locale is ja', () => {
   expect(signedIn).toContain('表示名');
   expect(signedIn).toContain('プロフィールを保存');
   expect(signedIn).toContain('アバター');
-  expect(signedIn).toContain('Discord は連携済みです。');
-  expect(signedIn).not.toContain('Discord is linked.');
+  expect(signedIn).toContain('Discord（連携済み）');
+  expect(signedIn).not.toContain('Discord (linked)');
 });
 
 test('includes stable build information in the account footer', () => {
