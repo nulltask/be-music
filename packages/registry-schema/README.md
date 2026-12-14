@@ -26,3 +26,4 @@ const { manifest, manifestDigest } = result;
 - `checkDistributionPath(path)`, `distributionPathCollisionKey(path)`, `checkManifestURL(url)` and `isHTTPSOrigin(url)`: the path and URL rules.
 - `createUUIDv7(unixMs, randomBytes)` and `readUUIDv7Time(uuid)`: pass `Date.now()` and `crypto.getRandomValues(new Uint8Array(UUID_V7_RANDOM_BYTES))`.
 - `parseStrictJSON(text)`: the strict JSON parser the others use.
+- `RegistryLibraryAPI` and `ScoreboardChartsAPI`: the service bindings between the Registry and the Scoreboard, with the values that cross them, `askBinding(call, fallback)` to call one with a time limit, and `bindingFingerprints(value)` to take the chart fingerprints a call may carry ([ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.md)).

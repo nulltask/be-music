@@ -83,3 +83,21 @@ export {
   type StrictJSONResult,
 } from './strict-json.ts';
 export { UUID_V7_RANDOM_BYTES, createUUIDv7, readUUIDv7Time } from './uuid-v7.ts';
+export {
+  BINDING_TIMEOUT_MS,
+  MAX_BINDING_FINGERPRINTS,
+  askBinding,
+  bindingFingerprints,
+  chartHashKey,
+  type ChartHash,
+  type LibraryResult,
+  type LibrarySubscription,
+  type RegistryChartStatsPage,
+  type RegistryChartTrack,
+  type RegistryCourseLink,
+  type RegistryLibraryAPI,
+  type RegistryPublishedTable,
+  type ScoreboardChartSummary,
+  type ScoreboardChartset,
+  type ScoreboardChartsAPI,
+} from './service-bindings.ts';
