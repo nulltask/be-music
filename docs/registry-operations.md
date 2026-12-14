@@ -168,7 +168,7 @@ Start every incident by writing down when it began, what users see and what you 
 
 1. Pause the intake (§4).
 2. Look at the jobs: `select kind, state, count(*) from jobs group by 1, 2`, and at Workers analytics for the Container and the Workflow.
-3. A job that keeps failing stops after `MAX_JOB_ATTEMPTS` (3). A job running past its lease (10 minutes without a heartbeat) is claimed again by the next sweep; if one draft loops, cancel its job from the draft page as its author, or set it `cancelled` in D1 and note why.
+3. A job that keeps failing stops after `MAX_JOB_ATTEMPTS` (3). A passing failure (a deployment, an overloaded D1, no Container) puts the job off for up to about a day instead: `select id, kind, deferrals, retry_at from jobs where retry_at is not null`. A job running past its lease (10 minutes without a heartbeat) is claimed again by the next sweep; if one draft loops, cancel its job from the draft page as its author, or set it `cancelled` in D1 and note why.
 4. Resume the intake once the cause is fixed and deployed.
 
 ### 6.2 A release must come down now

@@ -24,8 +24,10 @@ export interface JobView {
   generation: number;
   attempts: number;
   progress: unknown;
-  /** Whether `POST /v0/jobs/:id/retry` can run it again. */
+  /** Whether `POST /v0/jobs/:id/retry` can run it again (now, for a job put off until `retryAt`). */
   retryable: boolean;
+  /** When a queued job put off after a passing failure runs again; null for any other job. */
+  retryAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,7 +43,8 @@ export function jobView(job: JobRow): JobView {
     generation: job.generation,
     attempts: job.attempts,
     progress: JSON.parse(job.progressJSON) as unknown,
-    retryable: job.state === 'failed' || job.state === 'cancelled',
+    retryable: job.state === 'failed' || job.state === 'cancelled' || (job.state === 'queued' && job.retryAt !== null),
+    retryAt: job.state === 'queued' && job.retryAt !== null ? new Date(job.retryAt).toISOString() : null,
     createdAt: new Date(job.createdAt).toISOString(),
     updatedAt: new Date(job.updatedAt).toISOString(),
   };

@@ -747,6 +747,7 @@ sequenceDiagram
 - Workflowはscan、prepare、catalog refreshなどを独立jobとして開始。jobIdをinstance IDと関連付ける。巨大データはR2で渡す。
 - Containerへ短いstart/status/cancel RPCを発行。処理はcheckpoint単位で再実行可能にする。ジョブ状態をD1/R2に永続化し、Containerのローカルディスクやプロセスを唯一の状態保管場所にしない。
 - Container停止・timeout後は新規インスタンスで未完了工程を再実行する。最大再試行3回（指数backoff）、入力不正等は再試行しない。cancelは最終公開CASにも反映。
+- 入力と関係のない失敗（Workerの停止、D1の過負荷、Containerを確保できない、Containerがまだrecipeを知らない）で試行を使い切ったjobは、失敗にせず先送りする。試行回数を戻してqueuedのまま`retry_at`を1、5、15、30分後、以降は60分ごとに設定し、`MAX_JOB_DEFERRALS`（24）回、およそ1日先送りしてから失敗にする。その間draftの状態は変えず、prepareは枠を使わない（§9.3）。draftのページには次に実行する時刻を表示し、再試行するとすぐに実行する。sweepは時刻を過ぎた`retry_at`を消す。prepareは空き枠があるときだけ消す。handlerが例外を投げたときは、leaseが切れるのを待たずにその試行を失敗にする。
 - ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
 - D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
 - jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。job自身が同時に進めるR2の呼び出しは、1回の呼び出し（invocation）が応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換では入力を先読みする。読んでから結果が出るまでの入力を、`CONVERSIONS_IN_FLIGHT`件、合計`CONVERSION_BYTES_IN_FLIGHT`までメモリに持ち、変換インスタンスが空いたときに次のバッチがそろっているようにする。
@@ -930,7 +931,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | POST           | `/v0/drafts/:id/prepare`                                                                              | 変換・配信準備の開始                                                                                                                                                      |
 | GET            | `/v0/jobs/:id`                                                                                        | 状態、進捗、再試行可否                                                                                                                                                    |
 | POST           | `/v0/jobs/:id/cancel`                                                                                 | 中止要求                                                                                                                                                                  |
-| POST           | `/v0/jobs/:id/retry`                                                                                  | 失敗・中止したジョブの再試行                                                                                                                                              |
+| POST           | `/v0/jobs/:id/retry`                                                                                  | 失敗・中止したジョブの再試行、先送りしたジョブの即時実行                                                                                                                  |
 | POST           | `/v0/drafts/:id/preview`                                                                              | 認証済みテストプレイセッション発行                                                                                                                                        |
 | POST           | `/v0/drafts/:id/publish`                                                                              | 検証済みリリースを公開                                                                                                                                                    |
 | POST           | `/v0/releases/:id/yank`                                                                               | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                      |
@@ -1073,7 +1074,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 | release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                              |
 | catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                               |
 | upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                               |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                            |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until, retry_at, deferrals                                       |
 | outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                           |
 | courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                                     |
 | course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                          |

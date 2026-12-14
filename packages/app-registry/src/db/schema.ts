@@ -282,6 +282,13 @@ export const jobs = sqliteTable(
     reportKey: text('report_key'),
     progressJSON: text('progress_json').notNull().default('{}'),
     leaseUntil: integer('lease_until'),
+    /**
+     * Set while a job that stopped for a passing reason waits to run again (`deferJob` in `src/jobs/runner.ts`): the
+     * job stays queued but is not claimed, and holds no preparation slot, until the sweep clears it after this time.
+     */
+    retryAt: integer('retry_at'),
+    /** How many times the job was put off like that; it fails for good after `MAX_JOB_DEFERRALS`. */
+    deferrals: integer('deferrals').notNull().default(0),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },

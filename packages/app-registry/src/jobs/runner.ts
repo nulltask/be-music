@@ -2,12 +2,43 @@ import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
 import type { Env } from '../env.ts';
+import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
 
 /** A job that has not finished this long after it was claimed is claimed again. */
 export const JOB_LEASE_MS = 10 * 60 * 1000;
 
 /** Attempts before a job fails for good. */
 export const MAX_JOB_ATTEMPTS = 3;
+
+/**
+ * How long a job that stopped for a passing reason waits before it runs again, by how many times it was put off
+ * before: a deployment or an overloaded database is seldom over at once, and seldom lasts an hour.
+ */
+export const JOB_RETRY_DELAYS_MS = [1, 5, 15, 30, 60].map((minutes) => minutes * 60 * 1000);
+
+/** Times a job is put off before it fails for good: about a day at the longest delay. */
+export const MAX_JOB_DEFERRALS = 24;
+
+/** How long a job put off `deferrals` times before waits now. */
+export const jobRetryDelay = (deferrals: number) =>
+  JOB_RETRY_DELAYS_MS[Math.min(Math.max(deferrals, 0), JOB_RETRY_DELAYS_MS.length - 1)]!;
+
+/**
+ * Failures that say nothing about the job's input, so that it may well succeed later: its Worker stopped (a deployment,
+ * the memory limit), D1 was overloaded, no Container could be had, or a Container of another version did not know a
+ * recipe yet. The job is put off instead of failing once its attempts run out.
+ */
+const PASSING_FAILURES = [
+  /^The job stopped before it finished\.$/,
+  /D1 DB is overloaded/,
+  /no container instance that can be provided/i,
+  /^No such recipe: /,
+];
+
+/** Whether a failure is one that passes (`PASSING_FAILURES`). */
+export function isPassingFailure(message: string): boolean {
+  return PASSING_FAILURES.some((pattern) => pattern.test(message));
+}
 
 /** Jobs one scheduled run claims at most. */
 export const JOBS_PER_RUN = 4;
@@ -65,7 +96,7 @@ export interface ClaimedJob {
   kind: JobKind;
 }
 
-export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'failed';
+export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'deferred' | 'failed';
 
 /** The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. */
 export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING'> = {
@@ -91,7 +122,7 @@ export async function claimJob(runner: JobRunner, jobId: string): Promise<Claime
   return (
     (await runner.env.DB.prepare(
       `update jobs set state = 'running', attempts = attempts + 1, lease_until = ?2, updated_at = ?3
-       where id = ?1 and attempts < ?4
+       where id = ?1 and attempts < ?4 and retry_at is null
          and (state = 'queued' or (state = 'running' and lease_until < ?3))
        returning id, draft_id, generation, attempts, kind`,
     )
@@ -188,11 +219,16 @@ export async function startJobOnDraft(
 }
 
 /**
- * One attempt failed: the job is queued again while attempts remain, otherwise it fails with its draft. A
- * `PermanentJobError` fails at once. Only the attempt that still holds the job changes it: a run whose lease ran out
- * and whose job was claimed again must not queue or fail the job under the run that has it now.
+ * One attempt failed: the job is queued again while attempts remain. Once they run out, a failure that passes
+ * (`isPassingFailure`) puts the job off to run again later, up to `MAX_JOB_DEFERRALS` times; anything else fails it
+ * with its draft. A `PermanentJobError` fails at once. Only the attempt that still holds the job changes it: a run
+ * whose lease ran out and whose job was claimed again must not queue or fail the job under the run that has it now.
  */
-export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: unknown): Promise<'retry' | 'failed'> {
+export async function failJobAttempt(
+  runner: JobRunner,
+  job: ClaimedJob,
+  error: unknown,
+): Promise<'retry' | 'deferred' | 'failed'> {
   const { DB } = runner.env;
   const message = error instanceof Error ? error.message.slice(0, 500) : 'The job failed.';
   const details = error instanceof PermanentJobError ? error.details.slice(0, 50) : undefined;
@@ -207,9 +243,25 @@ export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: 
       .run();
     return 'retry';
   }
+  if (!(error instanceof PermanentJobError) && isPassingFailure(message)) {
+    const delays = JOB_RETRY_DELAYS_MS.slice(0, -1)
+      .map((delay, deferrals) => `when ${deferrals} then ${delay}`)
+      .join(' ');
+    const [deferred] = await DB.batch([
+      // The draft keeps its running state: the job is still under way, only later.
+      DB.prepare(
+        `update jobs set state = 'queued', attempts = 0, lease_until = null, updated_at = ?2, progress_json = ?3,
+           retry_at = ?2 + case deferrals ${delays} else ${JOB_RETRY_DELAYS_MS.at(-1)} end,
+           deferrals = deferrals + 1
+         where id = ?1 and state = 'running' and attempts = ?4 and deferrals < ?5`,
+      ).bind(job.id, now, progress, job.attempts, MAX_JOB_DEFERRALS),
+      systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message }),
+    ]);
+    if (deferred!.meta.changes > 0) return 'deferred';
+  }
   await DB.batch([
     DB.prepare(
-      `update jobs set state = 'failed', lease_until = null, updated_at = ?2, progress_json = ?3
+      `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
     ).bind(job.id, now, progress, job.attempts),
     DB.prepare(
@@ -223,15 +275,27 @@ export async function failJobAttempt(runner: JobRunner, job: ClaimedJob, error: 
 
 export type JobHandlers = Record<JobKind, (runner: JobRunner, job: ClaimedJob) => Promise<JobOutcome>>;
 
-/** Claims and runs one job by ID, if it can be claimed now. */
+/**
+ * Claims and runs one job by ID, if it can be claimed now. A handler that throws (D1 refused a write the handler does
+ * not guard) fails the attempt here, so the job is run again without waiting for its lease to run out; when even that
+ * cannot be written, the error goes on and the lease brings the job back.
+ */
 export async function runJob(runner: JobRunner, handlers: JobHandlers, jobId: string) {
   const job = await claimJob(runner, jobId);
-  return job === undefined ? 'not-claimed' : handlers[job.kind](runner, job);
+  if (job === undefined) return 'not-claimed';
+  try {
+    return await handlers[job.kind](runner, job);
+  } catch (error) {
+    return await failJobAttempt(runner, job, error).catch(() => {
+      throw error;
+    });
+  }
 }
 
 /**
  * The scheduled sweep: fails the jobs that used up their attempts while their lease ran out (a Worker that died
- * mid-job), and returns the jobs to run, queued or with a lease that ran out, oldest first.
+ * mid-job), which puts them off (`failJobAttempt`); brings back the jobs put off whose time has come, a preparation
+ * only into a free slot; and returns the jobs to run, queued or with a lease that ran out, oldest first.
  */
 export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promise<string[]> {
   const now = runner.now();
@@ -245,9 +309,26 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
   for (const job of exhausted.results) {
     await failJobAttempt(runner, job, new Error('The job stopped before it finished.'));
   }
+  const due = await DB.prepare(
+    `select id from jobs where state = 'queued' and retry_at <= ? order by retry_at, id limit ?`,
+  )
+    .bind(now, limit)
+    .all<{ id: string }>();
+  const slots = prepareSlotsOf(runner.env);
+  for (const { id } of due.results) {
+    // One at a time, so each preparation brought back sees the slots the ones before it took.
+    await DB.prepare(
+      `update jobs set retry_at = null, updated_at = ?2
+       where id = ?1 and state = 'queued' and retry_at is not null
+         and (kind != 'prepare' or exists (select 1 from drafts d where d.id = jobs.draft_id
+                                            and ${freePrepareSlot('d.publisher_id', slots)}))`,
+    )
+      .bind(id, now)
+      .run();
+  }
   const candidates = await DB.prepare(
     `select id from jobs
-     where (state = 'queued' or (state = 'running' and lease_until < ?)) and attempts < ?
+     where (state = 'queued' or (state = 'running' and lease_until < ?)) and attempts < ? and retry_at is null
      order by created_at, id limit ?`,
   )
     .bind(now, MAX_JOB_ATTEMPTS, limit)

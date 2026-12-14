@@ -26,13 +26,18 @@ export function prepareSlotsOf(env: Pick<Env, 'PREPARES_IN_TOTAL' | 'PREPARES_PE
   return { total, perPublisher: Math.min(perPublisher, total) };
 }
 
-/** Preparations of the Publisher named by the SQL expression `publisher` that are queued or running. */
+/**
+ * Preparations of the Publisher named by the SQL expression `publisher` that are queued or running. One put off until
+ * later (`retry_at`) holds no slot meanwhile.
+ */
 export const publisherPreparations = (publisher: string) =>
   `(select count(*) from jobs j join drafts d on d.id = j.draft_id
-    where d.publisher_id = ${publisher} and j.kind = 'prepare' and j.state in ('queued', 'running'))`;
+    where d.publisher_id = ${publisher} and j.kind = 'prepare' and j.state in ('queued', 'running')
+      and j.retry_at is null)`;
 
-/** Preparations that are queued or running, of every Publisher. */
-export const allPreparations = `(select count(*) from jobs where kind = 'prepare' and state in ('queued', 'running'))`;
+/** Preparations that are queued or running, of every Publisher, besides those put off until later. */
+export const allPreparations = `(select count(*) from jobs
+  where kind = 'prepare' and state in ('queued', 'running') and retry_at is null)`;
 
 /**
  * A SQL condition that holds while the Publisher named by the SQL expression `publisher` has a free slot: checked in

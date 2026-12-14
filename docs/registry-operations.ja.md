@@ -168,7 +168,7 @@ await migrateStorage('files');
 
 1. 受け付けを停止します（§4）。
 2. ジョブを確認します: `select kind, state, count(*) from jobs group by 1, 2`。Container と Workflow は Workers のアナリティクスで確認します。
-3. 失敗し続けるジョブは `MAX_JOB_ATTEMPTS`（3）回で止まります。リース（ハートビートなしで 10 分）を過ぎたジョブは次のスイープで再び取得されます。一つのドラフトが繰り返すときは、作者としてドラフトのページからジョブを取り消すか、D1 で `cancelled` にして理由を残します。
+3. 失敗し続けるジョブは `MAX_JOB_ATTEMPTS`（3）回で止まります。デプロイや D1 の過負荷、Container 不足などの一時的な失敗では、止まらずに最長でおよそ 1 日先送りします: `select id, kind, deferrals, retry_at from jobs where retry_at is not null`。リース（ハートビートなしで 10 分）を過ぎたジョブは次のスイープで再び取得されます。一つのドラフトが繰り返すときは、作者としてドラフトのページからジョブを取り消すか、D1 で `cancelled` にして理由を残します。
 4. 原因を直してデプロイしたら、受け付けを再開します。
 
 ### 6.2 リリースをすぐに取り下げる
