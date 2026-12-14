@@ -428,31 +428,29 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         ]),
     { label: input.name, artistSlug: input.slug, kind: input.kind },
   ];
-  const user = input.kind === 'artist' && input.slug !== undefined;
-  const summary = html`<div class=${user ? 'grid min-w-0 grid-cols-1 gap-4 wrap-anywhere' : 'grid gap-2'}>
+  const profile = !pkg && input.slug !== undefined;
+  const summary = html`<div class=${profile ? 'grid min-w-0 grid-cols-1 gap-4 wrap-anywhere' : 'grid gap-2'}>
     ${input.edition === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.edition(input.edition)}</p>`}
     ${
-      user
+      profile
         ? html`<div class="flex min-w-0 items-center gap-3">
-            <span class="shrink-0"
-              >${artistAvatar({ name: input.name, avatarURL: artistAvatarURL(input.issuer, input.slug!) }, 56)}</span
-            >
+            <span class="shrink-0">
+              ${input.kind === 'team' ? teamAvatar({ slug: input.slug! }, 56) : artistAvatar({ name: input.name, avatarURL: artistAvatarURL(input.issuer, input.slug!) }, 56)}
+            </span>
             <div class="min-w-0">
               <h1 id="profile-name" class="text-xl font-semibold tracking-tight">${input.name}</h1>
-              <a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(input.slug!)}
-                >@${input.slug}</a
-              >
+              ${
+                input.kind === 'artist'
+                  ? html`<a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(input.slug!)}
+                      >@${input.slug}</a
+                    >`
+                  : /^[0-9a-f-]{36}$/.test(input.slug!)
+                    ? nothing
+                    : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`
+              }
             </div>
           </div>`
-        : input.kind === 'team' && input.slug !== undefined
-          ? html`<div class="flex min-w-0 items-center gap-3">
-              <span class="shrink-0">${teamAvatar({ slug: input.slug }, 56)}</span>
-              <div class="min-w-0">
-                <h1 class="text-xl font-semibold tracking-tight">${input.name}</h1>
-                ${/^[0-9a-f-]{36}$/.test(input.slug) ? nothing : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`}
-              </div>
-            </div>`
-          : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
+        : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
     ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
     ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
@@ -478,16 +476,19 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     ${
       input.members === undefined || input.members.length === 0
         ? nothing
-        : html`<section aria-labelledby="members-heading" class="grid gap-1.5" data-team-members>
+        : html`<section aria-labelledby="members-heading" class="grid min-w-0 grid-cols-1 gap-2" data-team-members>
             <h2 id="members-heading" class="text-muted-foreground text-sm font-medium">${browse.members}</h2>
-            <ul class="flex flex-wrap gap-x-4 gap-y-2">
+            <ul class="grid min-w-0 grid-cols-1 gap-2">
               ${input.members.map(
                 (artist) =>
-                  html`<li>
-                    <a class="flex items-center gap-2 text-sm" href=${publisherPath(artist)}
-                      >${artistAvatar(artist, 28)}<span>${artist.name}</span
-                      ><span class="text-muted-foreground">@${artist.slug}</span></a
-                    >
+                  html`<li class="min-w-0">
+                    <a class="flex min-w-0 items-center gap-2 text-sm" href=${publisherPath(artist)}>
+                      <span class="shrink-0">${artistAvatar(artist, 28)}</span>
+                      <span class="grid min-w-0">
+                        <span>${artist.name}</span>
+                        <span class="text-muted-foreground text-xs">@${artist.slug}</span>
+                      </span>
+                    </a>
                   </li>`,
               )}
             </ul>
@@ -499,7 +500,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
       <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
       ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
     </p>
-    <p class="text-muted-foreground text-sm">${t.followLead} ${user ? nothing : browse.tryLead}</p>
+    <p class="text-muted-foreground text-sm">${t.followLead} ${profile ? nothing : browse.tryLead}</p>
   </div>`;
   const tracks = html` ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
   ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
@@ -524,7 +525,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           { id: 'tracks' },
         )
   }
-  ${user && input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}`;
+  ${profile && input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}`;
   const sections = groups.map(({ kind, heading, path, rows }) => ({
     link: html`<a href=${'#' + kind}>${heading} (${rows.length})</a>`,
     content: html`<section id=${kind} class="grid gap-2">
@@ -537,17 +538,18 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
   }));
   if (input.entries.length) {
     const section = { link: html`<a href="#tracks">${browse.tracks} (${input.entries.length})</a>`, content: tracks };
-    if (user) sections.unshift(section);
+    if (profile) sections.unshift(section);
     else sections.push(section);
   }
   const works = html`
     ${sections.length > 1 ? html`<nav class="flex flex-wrap gap-4 text-sm">${sections.map((section) => section.link)}</nav>` : nothing}
     ${sections.length ? sections.map((section) => section.content) : tracks}
   `;
-  const body = user
+  const body = profile
     ? html`<div
         class="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-8"
-        data-user-page
+        ?data-user-page=${input.kind === 'artist'}
+        ?data-team-page=${input.kind === 'team'}
       >
         <aside aria-labelledby="profile-name" class="min-w-0 border-b pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
           ${summary}
