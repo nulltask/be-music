@@ -7,6 +7,7 @@ import { collectGarbage } from './gc/collect.ts';
 import { purgeExpiredIdempotencyKeys } from './http/idempotency.ts';
 import { sweepAndDispatch } from './jobs/dispatch.ts';
 import { sweepOriginalArchives } from './releases/archive-backfill.ts';
+import { sweepTrackChartsets } from './scoreboard/chartsets.ts';
 
 export type { AppType } from './app.ts';
 export { ConverterContainer } from './convert/container.ts';
@@ -22,7 +23,8 @@ export default {
   /**
    * The Cron Trigger (`cloudflare.config.ts`): jobs that are queued or whose run stopped mid-job, outbox events not
    * delivered yet, and backfills for original archives and chart metadata. Hourly cleanup collects garbage and
-   * removes expired uploads, unused staging files and expired idempotency keys.
+   * removes expired uploads, unused staging files and expired idempotency keys, and the Scoreboard is asked which work
+   * the tracks asked about longest ago belong to (ADR 0055).
    */
   async scheduled(controller, env, context) {
     context.waitUntil(
@@ -37,6 +39,7 @@ export default {
       context.waitUntil(abortExpiredUploads(env, Date.now()));
       context.waitUntil(discardStaleStaging(env, Date.now()));
       context.waitUntil(purgeExpiredIdempotencyKeys(env.DB, Date.now()));
+      context.waitUntil(sweepTrackChartsets(env, Date.now()));
     }
   },
 } satisfies ExportedHandler<Env>;
