@@ -21,6 +21,7 @@ import {
   planClaims,
   planSends,
   planUploads,
+  prepareUploadPaths,
   UNSUPPORTED_ARCHIVES,
   uploadProgress,
   type ExistingUpload,
@@ -691,8 +692,11 @@ export function mountUpload(root: HTMLElement): void {
     state.signedOut = false;
     renderNow();
     try {
+      const paths = prepareUploadPaths(picked);
+      if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
+      if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
       await ensureDraft();
-      await transferFiles({ draftId, picked, controller, state, update });
+      await transferFiles({ draftId, picked: paths.entries, controller, state, update });
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);

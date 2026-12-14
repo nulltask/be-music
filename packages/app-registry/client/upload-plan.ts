@@ -1,3 +1,4 @@
+import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
 import { CLAIM_MIN_BYTES } from '../src/drafts/claim-proof.ts';
 
 /** A file the author picked, by its path inside the BMS. */
@@ -197,4 +198,21 @@ export function claimBatchLength(waiting: readonly ClaimCandidate[], final: bool
     if (over && count > 0) return count;
   }
   return final || waiting.length === CLAIM_BATCH.files ? waiting.length : 0;
+}
+
+/** Normalize within one registration, after folder grouping. A ZIP keyed by path would silently overwrite duplicates. */
+export function prepareUploadPaths<T extends { path: string }>(files: readonly T[]) {
+  const seen = new Map<string, string>();
+  const entries: T[] = [];
+  for (const file of files) {
+    const path = file.path.normalize('NFC');
+    const problem = checkDistributionPath(path);
+    if (problem) return { kind: 'invalid', path, problem } as const;
+    const key = distributionPathCollisionKey(path);
+    const previous = seen.get(key);
+    if (previous !== undefined) return { kind: 'collision', path: file.path, previous } as const;
+    seen.set(key, file.path);
+    entries.push(path === file.path ? file : { ...file, path });
+  }
+  return { kind: 'ready', entries } as const;
 }

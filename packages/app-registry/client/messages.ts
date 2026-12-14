@@ -12,6 +12,9 @@ const MESSAGES = {
     reused: (files: number, bytes: number) =>
       `${files} ${files === 1 ? 'file was' : 'files were'} already in the Registry and ${files === 1 ? 'was' : 'were'} not sent (${formatBytes(bytes)}).`,
     bulkProgress: (done: number, total: number) => `${done} of ${total} registrations submitted.`,
+    invalidPath: (path: string, reason: string) => `Rename the file or folder “${path}” before uploading (${reason}).`,
+    pathCollision: (path: string, other: string) =>
+      `“${path}” and “${other}” have equivalent names. Rename one before uploading.`,
     queued: 'Waiting',
     submitted: 'Registration submitted',
     registrationFailed: 'Could not submit the registration. Check the draft.',
@@ -41,6 +44,10 @@ const MESSAGES = {
     reused: (files: number, bytes: number) =>
       `${files} ファイルは Registry に既にあるため、送信を省きました（${formatBytes(bytes)}）。`,
     bulkProgress: (done: number, total: number) => `${total} 曲中 ${done} 曲の登録を受け付けました。`,
+    invalidPath: (path: string, reason: string) =>
+      `「${path}」は登録できません。ファイル名かフォルダー名を変更してください（${reason}）。`,
+    pathCollision: (path: string, other: string) =>
+      `「${path}」と「${other}」は同じ名前として扱われます。片方の名前を変更してください。`,
     queued: '待機中',
     submitted: '登録受付済み',
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
