@@ -302,8 +302,9 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
   so they do not count), or once it appears in a difficulty table the Scoreboard follows.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
-  progress pages (section 10). The list is fixed in `src/tables/sources.ts` and matches the web player's default
-  course tables; players do not add tables.
+  progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
+  tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`
+  (section 10, "Be-Music Registry"). Players do not add tables.
   - The hourly Cron Trigger reads one table again when its entries are a day old: the table's page, the header its
     `bmstable` meta names (`name`, `symbol`, `level_order`) and the chart list behind `data_url`. Calls identify the
     Scoreboard in their `User-Agent`. A table that cannot be read keeps its entries and records the error.
@@ -429,6 +430,14 @@ For listed charts, statistics count visible, unassisted ranked plays, including 
 Use `?device=` on the chart ranking to filter by the replay sources that produced input (`keyboard`, `controller`, `touch`, `mixed` or `unknown`). This describes reported input and cannot verify hardware. The filter leaves aggregate statistics unchanged. Older plays have no failure position and use `unknown`.
 
 Registry links to `/creators/{kind}/{id}?page=1` for an artist, team or track. The page shows the selected ruleset for up to 50 distinct published chart fingerprints. Deploy Registry with the `RegistryLibrary.chartStatsPage` method and apply Scoreboard migrations 0024 and 0025 before deploying Scoreboard.
+
+### Be-Music Registry
+
+The Scoreboard and Be-Music Registry ask each other over one service binding each way ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). The interfaces are declared in `@be-music/registry-schema`. A page asks with a time limit and renders without the answer when the Registry is missing, fails or is slow.
+
+- **Chart and course pages** list the Registry's public tracks that deliver the chart, and its published Courses with the course fingerprint, above the other sites (`RegistryLibrary.chartTracks`, `coursesByFingerprint`). A chart whose plays never gave a title or artist shows the Registry's. Links use `REGISTRY_ORIGIN`, or the sibling of the request's host.
+- **Difficulty tables**: the hourly Cron Trigger also follows the tables the Registry publishes (`publishedTables`) and reads them through the binding (`RegistryLibrary.fetch`, table files only), so it reads them while the preview's hosts are behind Cloudflare Access. When the Registry answers the list, the tables it no longer publishes are removed with their entries. When it does not answer, the tables stay.
+- **What the Registry reads** (`ScoreboardCharts`): the chart fingerprints of file hashes, the chartset of a listed chart, and the LR2 players, plays and clears of each chart that has a page here (zero until it is listed). A provisional chart's chartset stays out.
 
 ### Public chart reads
 
