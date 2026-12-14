@@ -120,7 +120,7 @@ describe('describeStartAccount', () => {
       label: 'Not signed in',
       href: undefined,
       actions: ['sign-in', 'sign-up'],
-      hint: 'Sign in through Accounts before submitting plays. You can start with a guest account.',
+      hint: 'Sign up or sign in with a passkey, Google or Discord before submitting plays. You can also play as a guest.',
     });
   });
 
