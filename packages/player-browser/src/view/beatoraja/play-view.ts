@@ -394,6 +394,10 @@ export class BeatorajaPlayView implements PlayView {
       autoPlay: this.options.autoPlay === true,
     });
     await this.chartImages.load();
+    const cancelled = () => this.disposed || play.disposed;
+    if (cancelled()) return;
+    await this.uploadTextures([...this.kit.kit.textures.values(), ...this.chartImages.textures()], cancelled);
+    if (cancelled()) return;
     // The character's motions set how long the play timers 900-907 run before they return to neutral.
     const chara = this.chartImages.pomyuChara();
     const motions =
