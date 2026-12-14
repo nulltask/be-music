@@ -101,16 +101,16 @@ const TEXT = {
     nav: {
       label: 'Registry',
       browse: '公開一覧',
-      artists: 'Artist',
+      artists: 'アーティスト',
       tracks: '楽曲',
       packages: 'パッケージ',
       courses: 'コース',
       tables: '難易度表',
       register: '自分の登録',
     },
-    artists: 'Artist',
+    artists: 'アーティスト',
     artistsLead:
-      'BMS を公開している Artist と Team の一覧です。フォローすると、新しい release が Be-Music Play に届きます。',
+      'BMS を公開しているアーティストとチームの一覧です。フォローすると、新しいリリースが Be-Music Play に届きます。',
     teams: '所属チーム',
     members: 'メンバー',
     moreMembers: (n: number) => `ほか ${n} 人`,
@@ -118,12 +118,12 @@ const TEXT = {
     tracksLead:
       '公開中の楽曲を新しい順に並べています。Be-Music Play でプレイして、気に入ったらライブラリーに追加できます。',
     packagesLead:
-      '複数の release をまとめた作品集です。フォローすると、最新の Edition が Be-Music Play に追加されます。',
+      '複数のリリースをまとめた作品集です。フォローすると、最新の Edition が Be-Music Play に追加されます。',
     coursesLead: '譜面を順に演奏するコースと段位認定です。',
     tablesLead: '譜面をレベル別に並べた難易度表です。Be-Music Play と beatoraja に追加できます。',
     search: '検索',
     searchLabel: {
-      artists: '名前またはユーザー名で Artist と Team を検索',
+      artists: '名前またはユーザー名でアーティストとチームを検索',
       tracks: 'タイトル、アーティスト、ジャンルで楽曲を検索',
       packages: 'タイトルでパッケージを検索',
       courses: '名前でコースを検索',
@@ -151,7 +151,7 @@ const TEXT = {
     compact: '圧縮版（ZIP）',
     compactLead: '圧縮版は、音声を Ogg Vorbis に、BMP 画像を PNG にしたものです。LR2 と beatoraja で読めます。',
     tryLead:
-      'プレイすると、Be-Music Play で release を開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
+      'プレイすると、Be-Music Play でリリースを開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
     following: 'ライブラリーに追加済み',
     mine: { packages: '自分のパッケージ', courses: '自分のコース', tables: '自分の難易度表' },
     publishYours: '自分でも登録する',
@@ -167,7 +167,7 @@ const TEXT = {
     rankingOf: (title: string) => `${title}：Scoreboard のランキング`,
     players: (count: number) => `${count} 人がプレイ`,
     scoreboardWork: 'Scoreboard の作品',
-    releaseId: 'release ID',
+    releaseId: 'リリース ID',
     report: '通報する',
     preview: 'プレビュー',
     previewTitle: (title: string) => `${title} — Be-Music Play のプレビュー`,
