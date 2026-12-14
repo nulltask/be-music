@@ -611,7 +611,7 @@ A blob a completed `source = 'blob'` session of a live draft names is referenced
 
 - Extract archives safely. Check paths, links, sizes, compression ratios and nesting. Verify file types by magic bytes and an actual decoder, not just the extension.
 - Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / bmson / LRX (including `.n2s`). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
-- Suggest candidates for the same track, but never merge into another author's track by title or hash alone. Candidates come from the Registry's Tracks and the Scoreboard's `chartset` (BMS Search's works). Record the chartset match as a reference only; never use it for Track ownership or permissions. When stripping a common folder prefix, check the path references.
+- Suggest candidates for the same track, but never merge into another author's track by title or hash alone. Candidates come from the Registry's Tracks and the Scoreboard's `chartset` (BMS Search's works). Record the chartset match as a reference only; never use it for Track ownership or permissions. An hourly sweep records each listed Track's chartset (`tracks.chartset_id`), and a draft's page shows the work its charts are filed under and the Registry's other Tracks of it ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). When stripping a common folder prefix, check the path references.
 - Extract BPM, STOP, SCROLL, RANDOM, LN, BGA, mode and so on with the existing parser (`@be-music/chart-parser`, with the `node-file` adapter in the Container) and `@be-music/chart-model`. State the noteCount algorithm and version. For RANDOM, check the assets each branch depends on; exceeding the search limit blocks publishing that chart rather than warning.
 - Resolve a BMS's asset references (case, relative paths, alternative extensions) exactly as the existing player does. The rules live in `@be-music/chart-model` (`resolveChartAssetKey`, `resolveChartAudioKey`, `resolveChartBGAKey` and the candidate lists they walk), which is runtime-neutral: the player and the Container pass their own case-insensitive file index as the lookup. Classify missing audio, conflicts and broken files. Having no BGA is not an error. A release delivers the files its charts refer to: the sounds the player loads (a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`), the `#PREVIEW` file (bmson `preview_music`) when it resolves to one, the BGA and the header images.
 
@@ -1041,47 +1041,47 @@ A subscribing client saves the first page’s `ETag` and sends it in `If-None-Ma
 
 The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them to the Storage ownership table of [Services and environments](./services.md)). Accounts and profiles live in Accounts' D1, a separate database, so no foreign key can reach them. Refer to an account by its OIDC `sub` (column `account_sub`) and check its existence and state when verifying tokens and in consistency audits. Do not copy display names, handles or avatars; if needed, keep a read projection as the Scoreboard does ([ADR 0009](./adr/0009-accounts-profiles.md)). The tables below are logical. Define the schema with drizzle and apply migrations with `scripts/cloudflare/d1-migrate.ts`. Artists and Teams reference the shared publishers table. UUID v7 is TEXT, sizes and times INTEGER, JSON TEXT stored after validation. Define FK, UNIQUE, CHECK and indexes in the migrations.
 
-| Table                          | Main columns and constraints                                                                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                           |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                     |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                               |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                           |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                               |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                    |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                             |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                     |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                     |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                  |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                           |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                        |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), created_at  |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                  |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                        |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                      |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                         |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                          |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                         |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)         |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                          |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                  |
-| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                              |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source (`staging`, or `blob` for a claimed file, §5.1); one session per file path |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                              |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                    |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                    |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                    |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                 |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                          |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                               |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                    |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                         |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                        |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)   |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                   |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                              |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                |
+| Table                          | Main columns and constraints                                                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug). An artist's display_name is projected from Accounts                                               |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                                         |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                                   |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                               |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                                   |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                                        |
+| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                                                 |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                                         |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                                         |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                                      |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                               |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                                            |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable; a reference to the Scoreboard's chartset), chartset_checked_at, created_at |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                                      |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                                            |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                                          |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                                             |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                                              |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                                             |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)                             |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                                              |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                                      |
+| release_blobs                  | release_id, sha256, role; composite PK (including role)                                                                                                                  |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source (`staging`, or `blob` for a claimed file, §5.1); one session per file path                     |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                                  |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; unique per scope                                        |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                                        |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                                        |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                                     |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                                    |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                                              |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                                   |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                                        |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                                             |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                                            |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)                       |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                                       |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                                  |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                                    |
 
 There is no table for external sources (§3.5).
 
@@ -1312,7 +1312,7 @@ In this repository:
 Open questions (the coding agent settles them in the first ADRs):
 
 - How the Dashboard gets the Registry summary. The Registry has a Service Binding to Accounts (the Dashboard Worker), so a binding from the Dashboard to the Registry would make them depend on each other ([ADR 0009](./adr/0009-accounts-profiles.md) avoided such a cycle). Weigh it against the browser calling the Registry's summary API. Settled: the browser calls it ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)).
-- How to look up the chart fingerprint of an external chart in the Scoreboard (an API or a Service Binding).
+- How to look up the chart fingerprint of an external chart in the Scoreboard (an API or a Service Binding). Settled: a Service Binding each way, typed in `@be-music/registry-schema`, which also carries the chartsets, play counts, tracks, Courses and difficulty tables the two services show of each other ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)).
 - Which fields of a table's `header.json` and `data.json` to support, as used by beatoraja and the major tables.
 - Whether Accounts' (better-auth) cookies can use the `__Host-` prefix, and what to do if not. Settled: Better Auth has no setting for it, so the prefix is part of its cookie prefix and its own `__Secure-` prefix is off; a cookie a plugin scopes to a path is rewritten to `Path=/` ([ADR 0048](./adr/0048-user-content-subdomain.md)).
 - How to scan original archives for malware (the scanner in the Container and keeping it updated).

@@ -1,4 +1,3 @@
-import { serviceOrigins } from '@be-music/service-web-theme';
 import { html } from '@be-music/service-web-theme/server';
 import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
@@ -30,6 +29,8 @@ import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
 import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
 import { Problem } from '../http/problem.ts';
+import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
+import { sameWork } from '../scoreboard/chartsets.ts';
 import { problemText, problemTitle } from '../http/problem-text.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
@@ -235,7 +236,18 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     release === null || release === undefined ? undefined : await releaseShareLinks(c, release, view.publisher);
   // The registration's add-on policy starts from the track's, for an update or a published registration.
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
-  const trackAddOnPolicy = trackId === null ? null : await addOnPolicyOf(c.env.DB, trackId);
+  // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
+  // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
+  const [trackAddOnPolicy, work] = await Promise.all([
+    trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
+    report === null || draft.addOnReleaseId !== null
+      ? undefined
+      : sameWork(
+          c.env,
+          report.charts.map((chart) => chart.chartFingerprint),
+          trackId,
+        ),
+  ]);
   return {
     draft: view,
     uploads,
@@ -264,7 +276,8 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
       : {}),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
     ...(notice === 'saved' || notice === 'stale' || notice === 'restored' ? { notice } : {}),
-    scoreboardOrigin: serviceOrigins(new URL(c.req.url).hostname).scoreboard,
+    scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
+    ...(work === undefined ? {} : { sameWork: work }),
   };
 }
 

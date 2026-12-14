@@ -611,7 +611,7 @@ sequenceDiagram
 
 - アーカイブを安全に展開する。パス・リンク・容量・圧縮率・ネストをチェック。ファイル型は拡張子だけでなくmagic bytesと実際のdecoderで検証する。
 - BMS/BME/BML/PMS/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
-- 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。共通フォルダprefixを除く場合はパス参照を検証する。
+- 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。1 時間ごとの処理で公開中の Track の chartset を記録し（`tracks.chartset_id`）、ドラフトのページには、譜面が分類されている作品と、Registry にある同じ作品のほかの Track を表示する（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。共通フォルダprefixを除く場合はパス参照を検証する。
 - BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`、Container では `node-file` アダプタ）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
 - BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。
 
@@ -1041,47 +1041,47 @@ console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
 
 Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。Artist/Teamは共通publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
 
-| テーブル                       | 主な列・制約                                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                                      |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                          |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                    |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                    |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                         |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                                  |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                          |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                          |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                       |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                             |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), created_at                |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                       |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                             |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                           |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                              |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                               |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                              |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)              |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                               |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                       |
-| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                                      |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source（`staging`、申告したファイルは `blob`、§5.1）; フォルダ入力はfile path別session |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                   |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                        |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                         |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                         |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                      |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                     |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                               |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                    |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                         |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                              |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                             |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)        |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                        |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                   |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                     |
+| テーブル                       | 主な列・制約                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                                            |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                                |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                          |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                      |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                          |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                               |
+| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                                        |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                                |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                                |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                             |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                      |
+| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                                   |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), chartset_checked_at, created_at |
+| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                             |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                                   |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                                 |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                                    |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                                     |
+| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                                    |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)                    |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                                     |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                             |
+| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                                            |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source（`staging`、申告したファイルは `blob`、§5.1）; フォルダ入力はfile path別session       |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                         |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                              |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                               |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                               |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until                                                            |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                           |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                                     |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                          |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                               |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                                    |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                                   |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)              |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                              |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                         |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                           |
 
 外部ソースのテーブルは持たない（§3.5）。
 
@@ -1312,7 +1312,7 @@ flowchart TD
 未確定事項（コーディングエージェントが最初のADRで確定）:
 
 - Dashboard が Registry の要約を取得する方法。Registry は Accounts（Dashboard Worker）へ Service Binding を持つため、Dashboard から Registry への binding は相互依存になる（[ADR 0009](./adr/0009-accounts-profiles.ja.md) はこの種の循環を避けた）。ブラウザから Registry の要約 API を呼ぶ方式と比べて決める。決定: ブラウザから呼ぶ（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。
-- 外部の譜面の chart fingerprint を Scoreboard から引く方法（API か Service Binding か）。
+- 外部の譜面の chart fingerprint を Scoreboard から引く方法（API か Service Binding か）。決定: 方向ごとに 1 本の Service Binding を使い、型は `@be-music/registry-schema` で宣言する。同じバインディングで、両サービスが互いに表示する作品、プレイ人数、楽曲、コース、難易度表もやり取りする（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。
 - 難易度表の `header.json`・`data.json` の項目のうち、beatoraja と主要な難易度表が使う範囲。
 - Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。決定: Better Auth に専用の設定はないため、cookie の接頭辞に `__Host-` を含め、Better Auth 自身の `__Secure-` 接頭辞は切る。プラグインがパスを限定する cookie は `Path=/` に書き換える（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
 - 原本アーカイブのマルウェア検査の方法（Container で動かす検査器と、その更新）。

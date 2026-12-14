@@ -15,8 +15,13 @@ export interface Env {
   API_AUDIENCE?: string;
   DB: D1Database;
   ACCOUNTS?: Pick<Fetcher, 'fetch'>;
-  /** The Registry's subscription entrypoint (`RegistryLibrary`): the player's library goes through it (src/library.ts). */
+  /**
+   * The Registry's `RegistryLibrary` entrypoint: the player's library goes through it (src/library.ts), and the chart
+   * and course pages ask it where to get a chart (ADR 0055). Without it those pages leave the Registry out.
+   */
   REGISTRY?: RegistryLibraryBinding;
+  /** The Registry's origin, for the links to it. Unset, it follows this host (`registryOrigin` in src/registry.ts). */
+  REGISTRY_ORIGIN?: string;
   /** Replays, chart documents and share-card images. Accounts owns avatars. */
   BLOBS: R2Bucket;
   /** Submissions per user or device and minute. Absent in tests and local runs that do not configure it. */

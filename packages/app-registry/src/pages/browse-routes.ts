@@ -24,6 +24,8 @@ import { termsVersionOf } from '../drafts/rights-model.ts';
 import { Problem } from '../http/problem.ts';
 import { createAddOnReviewPreview } from '../prepare/preview.ts';
 import { loadPublicArtist } from '../publishers/artists.ts';
+import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
+import { agreedChartset, scoreboardChartSummaries, scoreboardChartsets } from '../scoreboard/lookups.ts';
 import { artistsBody, publicBody, trackBody, tracksBody, type ListState } from './browse-pages.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
@@ -91,9 +93,18 @@ async function publisherOfPath(c: AppContext, kind: 'artist' | 'team', slug: str
   }
 }
 
-async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageInput) {
+async function publicPage(c: AppContext, actor: Actor | null, input: Omit<PublicPageInput, 'scoreboardOrigin'>) {
   const frame = await frameFor(c, actor);
-  return page(c, frame, input.name, publicBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
+  return page(
+    c,
+    frame,
+    input.name,
+    publicBody(frame.locale, {
+      ...input,
+      issuer: c.env.AUTH_ISSUER,
+      scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
+    }),
+  );
 }
 
 /**
@@ -296,10 +307,16 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       }
       const actor = await visitor(c);
       const frame = await frameFor(c, actor);
-      const [baseRelease, canManage] = await Promise.all([
+      const fingerprints = [
+        ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
+      ];
+      const [baseRelease, canManage, chartSummaries, chartsets] = await Promise.all([
         addOnBaseForTrack(c.env.DB, track.id),
         actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
+        scoreboardChartSummaries(c.env, fingerprints),
+        scoreboardChartsets(c.env, fingerprints),
       ]);
+      const chartset = agreedChartset(chartsets, fingerprints);
       const manage = canManage !== undefined;
       const pending =
         manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
@@ -310,6 +327,9 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         trackBody(frame.locale, {
           issuer: c.env.AUTH_ISSUER,
           track,
+          scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
+          chartSummaries,
+          ...(chartset === undefined ? {} : { chartset }),
           following: await isSubscribed(c, actor, 'track', track.id),
           catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
           ...(baseRelease === null

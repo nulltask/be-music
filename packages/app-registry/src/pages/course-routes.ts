@@ -1,3 +1,5 @@
+import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
+import { scoreboardChartSummaries } from '../scoreboard/lookups.ts';
 import type { Hono } from 'hono';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import {
@@ -214,7 +216,15 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       // An editor reaches an unpublished Course's page; send them to where it can be published.
       return seeOther(c, `/courses/${course.id}/edit`);
     }
-    const frame = await frameFor(c, actor);
+    const stages = course.currentRevision.definition.stages;
+    const [frame, chartLinks, summaries] = await Promise.all([
+      frameFor(c, actor),
+      listedChartLinks(c, stages),
+      scoreboardChartSummaries(
+        c.env,
+        stages.map((stage) => stage.chartFingerprint),
+      ),
+    ]);
     return page(
       c,
       frame,
@@ -223,7 +233,9 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
         issuer: c.env.AUTH_ISSUER,
         course,
         followURL: followURL(c, 'course', course.id),
-        chartLinks: await listedChartLinks(c, course.currentRevision.definition.stages),
+        chartLinks,
+        scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
+        rankedCharts: new Set(summaries.keys()),
       }),
     );
   });

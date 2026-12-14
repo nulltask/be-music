@@ -92,6 +92,13 @@
       "when": 1797211649428,
       "tag": "0012_team_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797220590373,
+      "tag": "0013_track_chartset",
+      "breakpoints": true
     }
   ]
 }

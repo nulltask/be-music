@@ -307,6 +307,12 @@ export const ja: Messages = {
     search: (site) => `${site} で検索`,
     opensAnotherSite: (name) => `${name}（別のサイトが開きます）`,
     file: (hash) => `ファイル ${hash}`,
+    registry: 'Be-Music Registry',
+    registryChartLead:
+      'この譜面は Be-Music Registry で公開されています。楽曲ページから Be-Music Play で遊んだり、ダウンロードしたりできます。',
+    registryCourseLead:
+      'このコースは Be-Music Registry で公開されています。ページから Be-Music Play に追加したり、エクスポートしたりできます。',
+    byPublisher: (publisher) => `${publisher} が公開`,
   },
   playInfo: {
     details: 'プレイの詳細',

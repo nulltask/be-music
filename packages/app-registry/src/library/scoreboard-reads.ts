@@ -1,0 +1,95 @@
+import {
+  bindingFingerprints,
+  type RegistryChartTrack,
+  type RegistryCourseLink,
+  type RegistryPublishedTable,
+} from '@be-music/registry-schema';
+import { LISTED_RELEASE } from '../catalogs/build.ts';
+import type { Env } from '../env.ts';
+
+/** The most tracks one chart names: the page links them, so a handful is plenty. */
+export const MAX_TRACKS_PER_CHART = 5;
+
+/** The most Courses one course fingerprint names. */
+export const MAX_COURSES_PER_FINGERPRINT = 5;
+
+/** The most difficulty tables the Scoreboard follows from the Registry, oldest first (ADR 0055). */
+export const MAX_FOLLOWED_TABLES = 500;
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+
+/**
+ * The public tracks that deliver each chart (ADR 0055), newest Release first, by chart fingerprint: what anyone reads
+ * on the Registry's track pages, of active Publishers' listed Releases. A chart the Registry does not list is left out.
+ */
+export async function chartTracks(
+  env: Pick<Env, 'DB'>,
+  fingerprints: unknown,
+): Promise<Record<string, RegistryChartTrack[]>> {
+  const asked = bindingFingerprints(fingerprints);
+  if (asked.length === 0) return {};
+  const rows = await env.DB.prepare(
+    `select cr.chart_fingerprint, t.id as track_id, t.title, t.artist, p.display_name as publisher, cr.metadata_json
+     from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
+       join releases r on r.id = rc.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
+     where cr.chart_fingerprint in (select value from json_each(?)) and p.status = 'active' and ${LISTED_RELEASE}
+     order by r.published_at desc, r.id desc`,
+  )
+    .bind(JSON.stringify(asked))
+    .all<{
+      chart_fingerprint: string;
+      track_id: string;
+      title: string;
+      artist: string;
+      publisher: string;
+      metadata_json: string;
+    }>();
+  const found: Record<string, RegistryChartTrack[]> = {};
+  for (const row of rows.results) {
+    const tracks = (found[row.chart_fingerprint] ??= []);
+    if (tracks.length >= MAX_TRACKS_PER_CHART || tracks.some((track) => track.trackId === row.track_id)) continue;
+    const metadata = JSON.parse(row.metadata_json) as Record<string, unknown>;
+    tracks.push({
+      trackId: row.track_id,
+      title: row.title,
+      artist: row.artist,
+      publisher: row.publisher,
+      chartTitle: text(metadata.title),
+      chartSubtitle: text(metadata.subtitle),
+    });
+  }
+  return found;
+}
+
+/** The published, public Courses of active Publishers whose current revision has the course fingerprint. */
+export async function coursesByFingerprint(
+  env: Pick<Env, 'DB'>,
+  courseFingerprint: unknown,
+): Promise<RegistryCourseLink[]> {
+  if (typeof courseFingerprint !== 'string' || !/^bmcourse0:[\x21-\x7e]{1,256}$/.test(courseFingerprint)) return [];
+  const rows = await env.DB.prepare(
+    `select c.slug, c.name, p.display_name as publisher
+     from courses c join course_revisions r on r.id = c.current_revision_id
+       join publishers p on p.id = c.owner_publisher_id
+     where r.course_fingerprint = ? and c.state = 'published' and c.visibility = 'public' and p.status = 'active'
+     order by r.published_at desc, c.id limit ${MAX_COURSES_PER_FINGERPRINT}`,
+  )
+    .bind(courseFingerprint)
+    .all<RegistryCourseLink>();
+  return rows.results;
+}
+
+/** The difficulty tables anyone finds on the Registry now: published, public, of an active Publisher. */
+export async function publishedTables(env: Pick<Env, 'DB'>): Promise<RegistryPublishedTable[]> {
+  const rows = await env.DB.prepare(
+    `select t.slug, t.name from difficulty_tables t join publishers p on p.id = t.owner_publisher_id
+     where t.state = 'published' and t.visibility = 'public' and t.current_revision_id is not null
+       and p.status = 'active'
+     order by t.created_at, t.id limit ${MAX_FOLLOWED_TABLES}`,
+  ).all<RegistryPublishedTable>();
+  return rows.results;
+}
+
+/** The paths of a published table the Scoreboard may read through the binding: its page, header and data. */
+export const TABLE_FILE_PATH = /^\/tables\/[a-z0-9-]+\/(?:header\.json|data\.json)?$/;

@@ -316,6 +316,8 @@ export async function browseTracks(
 export interface TrackChart {
   chartId: string;
   md5: string;
+  /** The chart fingerprint the Scoreboard ranks the chart by (`bmfp0:…`). */
+  chartFingerprint: string;
   sourcePath: string;
   title: string | null;
   subtitle: string | null;
@@ -374,12 +376,19 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   const [first] = rows.results;
   if (first === undefined) throw notFound('The track');
   const charts = await c.env.DB.prepare(
-    `select rc.release_id, cr.chart_id, cr.md5, cr.metadata_json, rc.source_path
+    `select rc.release_id, cr.chart_id, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path
      from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
      where rc.release_id in (select value from json_each(?)) order by rc.source_path`,
   )
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
-    .all<{ release_id: string; chart_id: string; md5: string; metadata_json: string; source_path: string }>();
+    .all<{
+      release_id: string;
+      chart_id: string;
+      md5: string;
+      chart_fingerprint: string;
+      metadata_json: string;
+      source_path: string;
+    }>();
   const archives = await releaseArchives(
     c,
     rows.results.map((row) => row.release_id),
@@ -393,6 +402,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
         return {
           chartId: chart.chart_id,
           md5: chart.md5,
+          chartFingerprint: chart.chart_fingerprint,
           sourcePath: chart.source_path,
           title: metadataLabel(metadata.title),
           subtitle: metadataLabel(metadata.subtitle),

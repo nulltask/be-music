@@ -5,7 +5,9 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import { type AddOnPolicy } from '../db/schema.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { pageText } from './text.ts';
-import { serviceOrigins, type Locale } from '@be-music/service-web-theme';
+import type { Locale } from '@be-music/service-web-theme';
+import type { ScoreboardChartSummary, ScoreboardChartset } from '@be-music/registry-schema';
+import { scoreboardChartURL, scoreboardChartsetURL, scoreboardCreatorURL } from '../http/scoreboard-origin.ts';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import {
   artistAvatarURL,
@@ -15,6 +17,7 @@ import {
   type PublisherListing,
   type PublicTrack,
   type PublisherLink,
+  type TrackChart,
   type TrackListing,
 } from '../browse/browse.ts';
 import type { PackageView } from '../packages/packages.ts';
@@ -317,6 +320,8 @@ export interface PublicEntry {
 /** The subject of a public page: what it is, its name, and where players follow it. */
 export interface PublicPageInput {
   issuer?: string | undefined;
+  /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the chart statistics link. */
+  scoreboardOrigin: string;
   slug?: string;
   publications?: { kind: 'package' | 'course' | 'table'; slug: string; name: string }[];
   kind: 'artist' | 'team' | 'package';
@@ -448,7 +453,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     }
     <p class="flex flex-wrap items-center gap-3">
       ${followControl(locale, input.followURL, input.following)}
-      ${pkg ? nothing : html`<a class="text-sm" href=${serviceOrigins(new URL(input.catalogURL).hostname).scoreboard + 'creators/' + input.kind + '/' + input.id}>${t.chartStats}</a>`}
+      ${pkg ? nothing : html`<a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, input.kind as 'artist' | 'team', input.id)}>${t.chartStats}</a>`}
       <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
       ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
     </p>
@@ -519,6 +524,12 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
 export interface TrackPageInput {
   issuer?: string | undefined;
   track: PublicTrack;
+  /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for its chart and statistics links. */
+  scoreboardOrigin: string;
+  /** How each chart has been played on the Scoreboard, by chart fingerprint; a chart it has no page for is absent. */
+  chartSummaries?: ReadonlyMap<string, ScoreboardChartSummary>;
+  /** The work the Scoreboard files the track's charts under, when they agree on one (a reference only, ADR 0055). */
+  chartset?: ScoreboardChartset;
   addOns?: {
     policy: AddOnPolicy;
     manage: boolean;
@@ -533,6 +544,24 @@ export interface TrackPageInput {
   tryURLs: ReadonlyMap<string, string>;
   /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
   embedURL?: string;
+}
+
+/**
+ * A chart's link to its ranking on the Scoreboard (ADR 0055), with how many have played it there. Only a chart the
+ * Scoreboard reported has a page there: one nobody has played yet, or any chart while the Scoreboard does not answer,
+ * gets no link.
+ */
+function rankingLink(t: BrowseText, input: TrackPageInput, chart: TrackChart, title: string) {
+  const summary = input.chartSummaries?.get(chart.chartFingerprint);
+  if (summary === undefined) return nothing;
+  return html`${summary.players === 0 ? nothing : html`<span class="text-muted-foreground">${t.players(summary.players)}</span>`}
+    <a
+      class="underline underline-offset-4"
+      href=${scoreboardChartURL(input.scoreboardOrigin, chart.chartFingerprint)}
+      aria-label=${t.rankingOf(title)}
+      data-ranking
+      >${t.ranking}</a
+    >`;
 }
 
 /** The track's add-on section, only on a track that accepts add-ons: pending reviews and the upload. */
@@ -681,11 +710,19 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
               >`
         }
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
-        <a
-          class="text-sm"
-          href=${serviceOrigins(new URL(input.catalogURL).hostname).scoreboard + 'creators/track/' + track.id}
+        <a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, 'track', track.id)}
           >${shared.chartStats}</a
         >
+        ${
+          input.chartset === undefined
+            ? nothing
+            : html`<a
+                class="text-sm"
+                href=${scoreboardChartsetURL(input.scoreboardOrigin, input.chartset.id)}
+                data-chartset
+                >${t.scoreboardWork}: ${input.chartset.title}</a
+              >`
+        }
         <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
       </p>
       <p class="text-muted-foreground text-sm">
@@ -754,6 +791,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                   chart.level === null ? null : `${t.level} ${chart.level}`,
                   chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
                 ],
+                end: rankingLink(t, input, chart, chart.title ?? track.title),
                 extra: html`<details>
                   <summary class="text-muted-foreground cursor-pointer">${t.file}</summary>
                   <div><code class="break-all">${chart.sourcePath}</code></div>

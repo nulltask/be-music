@@ -1,22 +1,11 @@
+import { chartHashKey, type ChartHash, type ScoreboardChartsAPI } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import type { CourseDraftStage, PublishedCourseStage } from './definition.ts';
 
-/** A chart file hash, as stages and table entries name charts. */
-export interface ChartHash {
-  kind: 'sha256' | 'md5';
-  hash: string;
-}
+export { chartHashKey, type ChartHash } from '@be-music/registry-schema';
 
-/**
- * What the Scoreboard offers the Registry over a service binding (`ScoreboardCharts` in app-scoreboard): the chart
- * fingerprints its file-hash aliases (`chart_alias`) know.
- */
-export interface ScoreboardChartsBinding {
-  chartFingerprints(hashes: ChartHash[]): Promise<Record<string, string[]>>;
-}
-
-/** The key of a hash in the answers: `sha256:<hex>` or `md5:<hex>`. */
-export const chartHashKey = (hash: ChartHash) => `${hash.kind}:${hash.hash}`;
+/** The Scoreboard's `ScoreboardCharts` entrypoint, reached through a service binding (ADR 0055). */
+export type ScoreboardChartsBinding = ScoreboardChartsAPI;
 
 /**
  * The chart fingerprints the Registry knows each hash by: chart revisions a published Release delivers, unless it is
