@@ -30,7 +30,12 @@ const TEXT = {
     linked: (label: string) => `${label} is linked.`,
     link: (label: string) => `Link ${label}`,
     guestStart: 'Start a guest account',
-    passkeyStart: 'Start with a passkey',
+    entry: 'Sign up or sign in',
+    signUp: 'New to Be-Music?',
+    signUpWith: (label: string) => `Sign up with ${label}`,
+    passkeyStart: 'Sign up with a passkey',
+    returning: 'Already have an account?',
+    guestHint: 'Guest accounts work only in this browser. You can add a sign-in method later.',
     addPasskey: 'Add a passkey',
     signOut: 'Sign out of Accounts',
     profile: 'Profile',
@@ -82,14 +87,19 @@ const TEXT = {
     yourAccount: 'アカウント',
     signedIn: (name: string, guest: boolean) =>
       guest ? `${name}（ゲスト）でログイン中です。` : `${name} でログイン中です。`,
-    lead: 'Be-Music の各サービスで共通のアカウントです。',
+    lead: 'Be-Music 共通のアカウントです。',
     continue: 'このアカウントで続ける',
     passkey: 'パスキーでログイン',
     signInWith: (label: string) => `${label} でログイン`,
     linked: (label: string) => `${label} は連携済みです。`,
     link: (label: string) => `${label} を連携`,
     guestStart: 'ゲストアカウントで始める',
-    passkeyStart: 'パスキーで始める',
+    entry: '新規登録・ログイン',
+    signUp: '初めての方',
+    signUpWith: (label: string) => `${label} で新規登録`,
+    passkeyStart: 'パスキーで新規登録',
+    returning: 'アカウントをお持ちの方',
+    guestHint: 'ゲストで遊べるのはこのブラウザだけです。あとからログイン方法を追加できます。',
     addPasskey: 'パスキーを追加',
     signOut: 'Accounts からログアウト',
     profile: 'プロフィール',
@@ -192,9 +202,23 @@ export function renderAccountPage(input: {
     if (!configured) return nothing;
     // On the sign-in page a guest signs in to another account, which takes the guest's plays along; linking, which
     // keeps the guest's own account, is on the account page.
-    if (!input.signedIn || (input.login && input.anonymous)) return button(provider, t.signInWith(label));
+    if (input.login && input.anonymous) return button(provider, t.signInWith(label));
     if (linked) return html`<p class="text-muted-foreground text-sm">${t.linked(label)}</p>`;
     return button(`link-${provider}`, t.link(label));
+  };
+  // Social providers create an account on first use and return to the same account on later visits.
+  const entryMethods = (register: boolean) => {
+    const label = register ? t.signUpWith : t.signInWith;
+    return html`<section class="grid gap-2" aria-labelledby=${register ? 'register-title' : 'login-title'}>
+      <h2 class="text-base font-semibold" id=${register ? 'register-title' : 'login-title'}>
+        ${register ? t.signUp : t.returning}
+      </h2>
+      ${register ? button('passkey-start', t.passkeyStart, true) : button('passkey', t.passkey, true)}
+      <div class=${input.google && input.discord ? 'grid gap-2 sm:grid-cols-2' : 'contents'}>
+        ${input.google ? button('google', label('Google')) : nothing}
+        ${input.discord ? button('discord', label('Discord')) : nothing}
+      </div>
+    </section>`;
   };
   const account = input.signedIn
     ? {
@@ -268,21 +292,29 @@ export function renderAccountPage(input: {
       <section class="card" data-size="sm" aria-labelledby="accounts-title">
         <header>
           <h1 class="text-2xl font-semibold tracking-tight" id="accounts-title">
-            ${input.login ? t.signIn : t.yourAccount}
+            ${!input.signedIn ? t.entry : input.login ? t.signIn : t.yourAccount}
           </h1>
           <p class="text-muted-foreground text-sm">
             ${input.signedIn ? t.signedIn(input.name || t.guest, input.anonymous) : t.lead}
           </p>
         </header>
-        <section class="grid gap-3">
-          ${input.login && input.signedIn ? button('continue', t.continue, true) : nothing}
-          ${!input.signedIn || input.login ? button('passkey', t.passkey, !input.signedIn) : nothing}
-          ${providerControl('discord', 'Discord', input.discord, input.linkedDiscord === true)}
-          ${providerControl('google', 'Google', input.google, input.linkedGoogle === true)}
-          ${!input.signedIn ? button('passkey-start', t.passkeyStart) : nothing}
-          ${!input.signedIn ? button('guest', t.guestStart) : nothing}
-          ${input.signedIn ? html`${button('add-passkey', t.addPasskey, !input.login)}${button('sign-out', t.signOut)}` : nothing}
-        </section>
+        ${
+          input.signedIn
+            ? html`<section class="grid gap-3">
+                ${input.login ? button('continue', t.continue, true) : nothing}
+                ${input.login ? button('passkey', t.passkey) : nothing}
+                ${providerControl('discord', 'Discord', input.discord, input.linkedDiscord === true)}
+                ${providerControl('google', 'Google', input.google, input.linkedGoogle === true)}
+                ${button('add-passkey', t.addPasskey, !input.login)}${button('sign-out', t.signOut)}
+              </section>`
+            : html`<div class="grid gap-5 px-4">
+                ${entryMethods(true)} ${entryMethods(false)}
+                <section class="grid gap-2 border-t pt-4">
+                  ${button('guest', t.guestStart)}
+                  <p class="text-muted-foreground text-sm">${t.guestHint}</p>
+                </section>
+              </div>`
+        }
         ${profile}
         <section>
           <be-music-status class="text-destructive min-h-6 text-sm" id="status" role="status" aria-live="polite"
@@ -291,7 +323,7 @@ export function renderAccountPage(input: {
         </section>
         ${services}
       </section>
-      <p class="text-muted-foreground mt-6 text-xs">${t.footnote}</p>
+      ${input.signedIn ? html`<p class="text-muted-foreground mt-6 text-xs">${t.footnote}</p>` : nothing}
     </main>`,
   });
 }

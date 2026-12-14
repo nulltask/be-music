@@ -215,8 +215,8 @@ export function renderDashboard(input: {
   const accountLabel =
     input.account === undefined
       ? input.locale === 'ja'
-        ? 'ログイン'
-        : 'Sign in'
+        ? '新規登録・ログイン'
+        : 'Sign up or sign in'
       : input.locale === 'ja'
         ? 'アカウント管理'
         : 'Manage account';

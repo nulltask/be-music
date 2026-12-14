@@ -24,6 +24,24 @@ describe('Accounts page', () => {
     expect(page).not.toContain('data-auth-action="discord"');
     expect(renderAccountPage({ ...input, google: true })).toContain('data-auth-action="google"');
   });
+  test.each(['en', 'ja'] as const)('separates registration, sign-in and guest access in %s', (locale) => {
+    const page = renderAccountPage({ ...input, locale, google: true, discord: true });
+    const [register, login] = page.split('id="login-title"');
+    expect(buttonHTML(register, 'passkey-start')).toContain(
+      locale === 'ja' ? 'パスキーで新規登録' : 'Sign up with a passkey',
+    );
+    expect(buttonHTML(login, 'passkey')).toContain(locale === 'ja' ? 'パスキーでログイン' : 'Sign in with a passkey');
+    for (const provider of ['Google', 'Discord']) {
+      expect(buttonHTML(register, provider.toLowerCase())).toContain(
+        locale === 'ja' ? `${provider} で新規登録` : `Sign up with ${provider}`,
+      );
+      expect(buttonHTML(login, provider.toLowerCase())).toContain(
+        locale === 'ja' ? `${provider} でログイン` : `Sign in with ${provider}`,
+      );
+    }
+    expect(register).not.toContain('data-auth-action="guest"');
+    expect(login).toContain(locale === 'ja' ? 'このブラウザだけ' : 'only in this browser');
+  });
   test('escapes names and offers account management and return links when signed in', () => {
     const page = renderAccountPage({
       ...input,
@@ -145,7 +163,7 @@ test('renders the sign-in page in Japanese when the locale is ja', () => {
   expect(page).toContain('lang="ja"');
   expect(page).toContain('パスキーでログイン');
   expect(page).toContain('ゲストアカウントで始める');
-  expect(page).toContain('>ログイン</h1>');
+  expect(page).toContain('>新規登録・ログイン</h1>');
   expect(page).not.toContain('Sign in with a passkey');
   expect(page).not.toContain('Start a guest account');
   const signedIn = renderAccountPage({
