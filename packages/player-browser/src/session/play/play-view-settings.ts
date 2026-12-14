@@ -31,6 +31,7 @@ import {
   type HiSpeedCommand,
   type LaneCoverCommand,
   type LaneCoverState,
+  type LaneCoverTransition,
   type ReplayViewCursor,
 } from '@be-music/player-scene-model';
 import { setVideoPlaybackTempo } from '../../runtime/play-tempo.ts';
@@ -59,6 +60,8 @@ export interface PlayViewSettingsContext extends PlayStateContext {
   drawnLaneCovers:
     | { covers: readonly LaneCoverState[]; manualSudden: boolean; lineLift: number; drawn: LaneCover[] }
     | undefined;
+  /** Slides the covers as drawn to each new setting (`LaneCoverTransition`); without it they move at once. */
+  readonly laneCoverTransition?: LaneCoverTransition;
   /** The engine's latest frame: a chart's M-SUDDEN and LINEMOVE (#931) change the covers as drawn. */
   readonly engineFrame?: Pick<PlayerUIFramePayload, 'chartOptions' | 'currentSeconds'>;
   replayViewCoalescer: ReplayViewCoalescer | undefined;
@@ -165,10 +168,15 @@ export function followTempoChange(ctx: PlayViewSettingsContext, change: PlayerTe
 /**
  * The lane covers of each play side with lanes as drawn ({@link renderShutter} draws them; a skin that sets
  * `drawsLaneCover` reads them to draw its own): the play state's covers through `resolveLaneCover`, a replay's
- * included, under a chart's M-SUDDEN and LINEMOVE (`resolveChartCovers`). The array is kept until they change.
+ * included, under a chart's M-SUDDEN and LINEMOVE (`resolveChartCovers`), sliding to each new setting at `nowMs`
+ * (`laneCoverTransition`). The array is kept until they change.
  */
-export function resolveLaneCovers(ctx: PlayViewSettingsContext): readonly BeMusicLaneCover[] {
-  const covers = ctx.playState.view.covers;
+export function resolveLaneCovers(
+  ctx: PlayViewSettingsContext,
+  nowMs: number = performance.now(),
+): readonly BeMusicLaneCover[] {
+  // The wall clock, as the note scroll's hi-speed glide reads it.
+  const covers = ctx.laneCoverTransition?.update(ctx.playState.view.covers, nowMs) ?? ctx.playState.view.covers;
   const effect = resolveChartPlayfieldVisual(ctx.engineFrame?.chartOptions, ctx.engineFrame?.currentSeconds ?? 0);
   let cache = ctx.drawnLaneCovers;
   if (
