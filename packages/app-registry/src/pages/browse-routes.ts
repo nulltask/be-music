@@ -9,6 +9,7 @@ import {
   embedCatalogURL,
   embedReleaseURL,
   playReleaseURL,
+  trackOfManifest,
   publisherPath,
   teamMemberArtists,
   trackPath,
@@ -27,6 +28,8 @@ import { artistsBody, publicBody, trackBody, tracksBody, type ListState } from '
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
+import { PLAY_PATH } from './play-dialog.ts';
+import { subscribe } from '../library/subscriptions.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -100,6 +103,23 @@ async function publicPage(c: AppContext, actor: Actor | null, input: PublicPageI
  * shows what the visitor registered, which the author pages under `/registrations` list.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
+  // The play dialog (src/pages/play-dialog.ts): follows the release's track when asked, then opens Be-Music Play on it.
+  pages.post(PLAY_PATH, async (c) => {
+    const form = await c.req.formData();
+    const manifestURL = text(form, 'release');
+    if (manifestURL === undefined || manifestURL.length > 2048 || !URL.canParse(manifestURL)) {
+      throw new Problem(400, 'invalid-body', 'The form names no release.');
+    }
+    if (form.get('add') !== null) {
+      const signedIn = await authorOrSignIn(c);
+      if ('response' in signedIn) return signedIn.response;
+      const trackId = await trackOfManifest(c, manifestURL);
+      if (trackId === undefined) throw new Problem(404, 'not-found', 'No such release.');
+      await subscribe({ env: c.env, now: c.get('deps').now, origin: origin(c) }, signedIn.actor.sub, 'track', trackId);
+    }
+    return seeOther(c, playReleaseURL(c, manifestURL));
+  });
+
   pages.get('/artists', async (c) => {
     const result = await browseArtists(c, listQuery(c));
     const frame = await frameFor(c, await visitor(c));
