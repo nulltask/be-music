@@ -20,7 +20,7 @@ Registry HTTP API v0 のうち publisher の部分です（仕様の §3.4 と �
 draft とアップロードです（仕様の §5.1 と §8）。
 
 - `POST /v0/drafts`、`GET` / `PATCH /v0/drafts/:id`: そのアカウントが作者として使える Publisher（自分のアーティスト、または任意のロールで所属するチーム）の下の draft。曲の名前と権利を設定します。`PATCH` には draft の ETag（generation）を `If-Match` で送る必要があり、generation を 1 つ進めます。
-- `POST /v0/drafts/:id/uploads`、`GET /v0/drafts/:id/uploads`、`GET /v0/uploads/:id`: ファイルのパスごとに 1 つの R2 multipart upload。R2 のキーはサーバーが決めます。同じパスで送り直したファイルは前のファイルを置き換えます。大文字小文字や正規化だけが違うパスは拒否します。draft に入るのは最大 10,000 ファイル、合計 2 GiB で、1 ファイルは最大 512 MiB です。
+- `POST /v0/drafts/:id/uploads`、`GET /v0/drafts/:id/uploads`、`GET /v0/uploads/:id`: ファイルのパスごとに 1 つの R2 multipart upload。R2 のキーはサーバーが決めます。同じパスで送り直したファイルは前のファイルを置き換えます。大文字小文字や正規化だけが違うパスは拒否します。draft に入るのは最大 10,000 ファイル、合計 2 GiB で、1 ファイルは最大 512 MiB です。`modifiedAt`（`2008-05-01T21:30:13+09:00`）でファイルの日時を渡すと、楽曲の ZIP にその日時が残ります。バンドルのエントリーは DOS フィールドと拡張タイムスタンプで、申告は `modifiedAt` で日時を渡します。
 - `PUT /v0/uploads/:id/parts/:number`、`POST /v0/uploads/:id/complete`、`DELETE /v0/uploads/:id`: part はちょうど 16 MiB（最後だけ短い）で、順不同で送れ、失われたら送り直せます。アップロードは受け取った part の一覧を返すので、中断したアップロードは残りだけを送ります。期限は 24 時間です。完了時には、すべての part と保存されたサイズを確かめます。
 - `POST /v0/drafts/:id/upload-bundles`: 小さいファイルを 1 回のリクエストでまとめて送ります。本文は無圧縮で格納したエントリの ZIP で、ファイルの合計は 16 MiB まで、エントリは 500 個までです。各ファイルはそれぞれ完了したアップロードになり、同じパスの以前のファイルを置き換えます。下書きの容量制限には、バンドル全体が収まるときだけ受け入れます。
 - `POST /v0/drafts/:id/upload-claims`: Registry がすでに持っているファイルを、送らずに draft のファイルとして受け付けます。1 回に 200 ファイルまで、それぞれのパス、サイズ、SHA-256 と、送信者がそのバイト列を持っていることの証明（`be-music-registry-claim-v1\n{draftId}\n` にファイルを続けたものの SHA-256）を渡します。応答の `items` は受理した申告、`deferred` は申告し直すパスです。それ以外のファイルは通常どおり送ります（[仕様](../../docs/registry-spec.ja.md) §5.1）。

@@ -2,6 +2,7 @@ import { readBlob } from './storage/blob-read.ts';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { claimProofPrefix } from './drafts/claim-proof.ts';
+import { zipModifiedTimes } from './drafts/modified-time.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import type { Env } from './env.ts';
 import { archiveStream, buildOriginalArchive, readArchiveIndex } from './prepare/archive-run.ts';
@@ -47,14 +48,16 @@ function claimOf(draftId: string, path: string, text: string) {
 
 /**
  * A scanned draft of `as` with a chart and its sound, its generation and its ID. With `claimed` the files are not
- * sent: the draft claims them, which takes blobs an earlier preparation stored.
+ * sent: the draft claims them, which takes blobs an earlier preparation stored. `dates` gives files their times.
  */
 async function scannedDraft(
   as: string,
   rights: typeof uses = uses,
   files: Record<string, string> = { 'song/a.bms': CHART, 'song/kick.wav': 'RIFF' },
   claimed = false,
+  dates: Record<string, string> = {},
 ) {
+  const dated = (path: string) => (dates[path] === undefined ? {} : { modifiedAt: dates[path] });
   const publisherId = await registry.artistOf(as);
   const draft = await json(
     await registry.request('/v0/drafts', {
@@ -68,7 +71,9 @@ async function scannedDraft(
     const response = await registry.request(`/v0/drafts/${draft.id}/upload-claims`, {
       method: 'POST',
       as,
-      json: { files: Object.entries(files).map(([path, text]) => claimOf(draft.id, path, text)) },
+      json: {
+        files: Object.entries(files).map(([path, text]) => ({ ...claimOf(draft.id, path, text), ...dated(path) })),
+      },
     });
     expect((await json(response)).items).toHaveLength(Object.keys(files).length);
   }
@@ -81,7 +86,7 @@ async function scannedDraft(
         method: 'POST',
         as,
         key: key(),
-        json: { path, size: bytes.length },
+        json: { path, size: bytes.length, ...dated(path) },
       }),
     );
     await registry.request(`/v0/uploads/${session.id}/parts/1`, {
@@ -257,8 +262,13 @@ describe('the web profiles', () => {
   };
   const tag = (recipeId: string, input: string) => `${recipeId}:${sha256Hex(input).slice(0, 8)}`;
 
-  async function prepared(as: string, rights = web, draftFiles: Record<string, string> = files) {
-    const { id, generation } = await scannedDraft(as, rights, draftFiles);
+  async function prepared(
+    as: string,
+    rights = web,
+    draftFiles: Record<string, string> = files,
+    dates: Record<string, string> = {},
+  ) {
+    const { id, generation } = await scannedDraft(as, rights, draftFiles, false, dates);
     await declare(as, id, rights);
     await prepare(as, id, generation);
     await registry.runBackground();
@@ -405,6 +415,20 @@ describe('the web profiles', () => {
     const none = await prepared('zip-bob', web, { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'y') });
     expect(none.manifest.distributions?.originalArchive).toBeUndefined();
     expect(none.summary.originalArchive).toBeUndefined();
+  });
+
+  test('dates each file of the ZIPs as it was uploaded, a converted file as the file it was made from', async () => {
+    const rights = { ...web, originalDownload: true };
+    const files = { 'song/a.bms': CHART, 'song/kick.wav': wavText(202, 'w'), 'song/notes.txt': 'notes' };
+    const dates = { 'song/a.bms': '2008-05-01T21:30:13+09:00', 'song/kick.wav': '2008-04-30T08:00:00+09:00' };
+    const { manifest } = await prepared('zip-eve', rights, files, dates);
+    const original = await zipOf(manifest.distributions.originalArchive.sha256);
+    expect(Object.fromEntries(zipModifiedTimes(original, () => 0))).toEqual(dates);
+    const compact = await zipOf(manifest.distributions.compactArchive.sha256);
+    expect(Object.fromEntries(zipModifiedTimes(compact, () => 0))).toEqual({
+      'song/a.bms': dates['song/a.bms'],
+      'song/kick.ogg': dates['song/kick.wav'],
+    });
   });
 
   test('packs the download profile into a compact ZIP where the originals may be downloaded and derivatives made', async () => {

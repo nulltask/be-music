@@ -4,6 +4,7 @@ import { createSHA256 } from '@be-music/shared-utils/hash';
 import type { ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { isModifiedAt } from '../drafts/modified-time.ts';
 import { archiveIndexKey } from '../storage/blob-key.ts';
 import { blobURL } from './manifest.ts';
 import {
@@ -78,6 +79,8 @@ export interface ArchiveSourceFile {
   path: string;
   size: number;
   sha256: string;
+  /** When the file last changed (`ModifiedAt`), where its upload recorded it. */
+  modifiedAt?: string;
 }
 
 /** Files up to this size are read ahead whole while the archive takes the ones before them. */
@@ -161,7 +164,8 @@ export async function readArchiveIndex(bucket: R2Bucket, sha256: string): Promis
       entry.crc32 < 0 ||
       entry.crc32 > 0xffffffff ||
       typeof entry.sha256 !== 'string' ||
-      !/^[0-9a-f]{64}$/.test(entry.sha256)
+      !/^[0-9a-f]{64}$/.test(entry.sha256) ||
+      (entry.modifiedAt !== undefined && (typeof entry.modifiedAt !== 'string' || !isModifiedAt(entry.modifiedAt)))
     )
       return null;
   }
@@ -263,6 +267,7 @@ export async function describeArchive(
     size: file.size,
     sha256: file.sha256,
     crc32: crcs.get(file.sha256)!,
+    ...(file.modifiedAt === undefined || !isModifiedAt(file.modifiedAt) ? {} : { modifiedAt: file.modifiedAt }),
   }));
   const size = originalArchiveSize(entries);
   const indexOf = new Map(entries.map((entry, index) => [entry, index]));

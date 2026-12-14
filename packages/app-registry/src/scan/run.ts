@@ -52,12 +52,20 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
   if (staging === undefined) throw new Error('Upload storage is not configured.');
   const artifacts = runner.env.ARTIFACTS;
   const rows = await runner.env.DB.prepare(
-    `select i.path as path, s.r2_key as r2_key, s.expected_size as size, s.sha256 as sha256, s.source as source
+    `select i.path as path, s.r2_key as r2_key, s.expected_size as size, s.sha256 as sha256, s.source as source,
+            s.modified_at as modified_at
      from upload_inventory i join upload_sessions s on s.id = i.session_id
      where i.draft_id = ? and i.generation = ? order by i.path`,
   )
     .bind(draftId, generation)
-    .all<{ path: string; r2_key: string; size: number; sha256: string | null; source: UploadSessionSource }>();
+    .all<{
+      path: string;
+      r2_key: string;
+      size: number;
+      sha256: string | null;
+      source: UploadSessionSource;
+      modified_at: string | null;
+    }>();
   const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
@@ -66,8 +74,9 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
   await runWithConcurrency(rows.results, R2_CONCURRENCY, async (row, index) => {
     await keepLease();
     await report('read', read, rows.results.length);
+    const dated = row.modified_at === null ? {} : { modifiedAt: row.modified_at };
     if (row.sha256 !== null && !readable.has(row.path)) {
-      files[index] = { path: row.path, size: row.size, sha256: row.sha256 };
+      files[index] = { path: row.path, size: row.size, sha256: row.sha256, ...dated };
       read += 1;
       return;
     }
@@ -88,9 +97,9 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
       const bytes = new Uint8Array(await object.arrayBuffer());
       chartBytes.set(row.path, bytes);
       // A chart of an upload bundle was hashed as it arrived; the analysis checks the bytes against that.
-      files[index] = { path: row.path, size: row.size, sha256: row.sha256 ?? (await sha256HexAsync(bytes)) };
+      files[index] = { path: row.path, size: row.size, sha256: row.sha256 ?? (await sha256HexAsync(bytes)), ...dated };
     } else {
-      files[index] = { path: row.path, size: row.size, sha256: await sha256OfObject(object) };
+      files[index] = { path: row.path, size: row.size, sha256: await sha256OfObject(object), ...dated };
     }
     read += 1;
   });
