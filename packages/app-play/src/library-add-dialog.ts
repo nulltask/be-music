@@ -59,16 +59,16 @@ const TEXT = {
   ja: {
     heading: 'Be-Music Play に追加',
     kinds: {
-      artist: 'Artist',
-      team: 'Team',
+      artist: 'アーティスト',
+      team: 'チーム',
       package: 'パッケージ',
       track: '楽曲',
       course: 'コース',
       table: '難易度表',
     },
-    releases: (count: number) => `いま ${count} 件の release があります。`,
+    releases: (count: number) => `いま ${count} 件のリリースがあります。`,
     stages: (count: number) => `${count} ステージ。`,
-    lead: 'フォローすると、公開済みの release と今後公開される release がライブラリに追加されます。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
+    lead: 'フォローすると、公開済みのリリースと今後公開されるリリースがライブラリに追加されます。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
     courseLead:
       '公開されたコースをそのまま「マイコース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。',
     tableLead: 'コースと一緒に「オプション」の「難易度表」に追加します。起動時に毎回、最新版を読み込みます。',
