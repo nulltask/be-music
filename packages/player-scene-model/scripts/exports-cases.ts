@@ -593,6 +593,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveGreenNumber(640);
     },
   });
+  define('player-scene-model.resolveACCoverLength', {
+    run: () => {
+      sceneModelAPI.resolveACCoverLength(482 / 723);
+    },
+  });
+  define('player-scene-model.resolveACGreenNumber', {
+    run: () => {
+      sceneModelAPI.resolveACGreenNumber(873.4);
+    },
+  });
   define('player-scene-model.captureReplayView', {
     run: () => {
       sceneModelAPI.captureReplayView(
