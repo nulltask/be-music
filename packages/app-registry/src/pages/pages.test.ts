@@ -1068,7 +1068,7 @@ describe('managing a draft from its page', () => {
     return session.id;
   }
 
-  test('registers each folder with its own chart metadata and the same publication settings', async () => {
+  test('registers each folder with its own chart metadata and the same publication settings, one after another', async () => {
     const as = 'page-bulk';
     const settings = {
       intent: 'process',
@@ -1081,7 +1081,8 @@ describe('managing a draft from its page', () => {
       publicPackageAllowed: 'yes',
     };
     const ids = [];
-    for (const title of ['Morning', 'Evening']) {
+    const titles = ['Morning', 'Noon', 'Evening'];
+    for (const title of titles) {
       const id = await draftThroughPage(as);
       ids.push(id);
       const bytes = new TextEncoder().encode(`#TITLE ${title}\n#ARTIST DJ ${title}\n#GENRE House\n#00111:01`);
@@ -1095,11 +1096,21 @@ describe('managing a draft from its page', () => {
       expect(saved.status).toBe(204);
     }
     const list = async () => (await registry.request('/registrations', { as })).text();
-    expect((await list()).match(/registry-waiting-ring/g)).toHaveLength(2);
+    expect((await list()).match(/registry-waiting-ring/g)).toHaveLength(3);
+    // Every folder is scanned before any is prepared, as when scans run side by side: they wait for the slot.
+    const intake = env.DB.prepare(
+      `insert or replace into registry_settings (key, value_json, updated_at, updated_by_sub) values ('intake', ?, 0, 'mod')`,
+    );
+    await intake.bind(JSON.stringify({ paused: true })).run();
     await registry.runBackground();
+    await intake.bind(JSON.stringify({ paused: false })).run();
+    for (const id of ids) {
+      expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({ state: 'SCANNED' });
+    }
+    // A Publisher prepares one draft at a time; one sweep starts the first, and each that ends starts the next.
     await sweepAndDispatch(env, registry.scanRunner);
     for (const [index, id] of ids.entries()) {
-      const title = index === 0 ? 'Morning' : 'Evening';
+      const title = titles[index]!;
       expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({
         state: 'PUBLISHED',
         config: {
