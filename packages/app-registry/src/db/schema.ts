@@ -224,7 +224,7 @@ export const uploadSessions = sqliteTable(
     expiresAt: integer('expires_at').notNull(),
   },
   (table) => [
-    index('upload_sessions_draft_idx').on(table.draftId, table.state),
+    index('idx_upload_sessions_draft_state_path').on(table.draftId, table.state, table.path),
     index('upload_sessions_path_idx').on(table.draftId, table.pathKey),
     index('upload_sessions_expiry_idx').on(table.state, table.expiresAt),
     check('upload_sessions_state_check', sql`${table.state} in (${inList(UPLOAD_SESSION_STATES)})`),
@@ -483,6 +483,7 @@ export const releases = sqliteTable(
   (table) => [
     uniqueIndex('releases_distribution_revision_idx').on(table.distributionId, table.revision),
     index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
+    index('idx_releases_state_rights').on(table.state, table.publishedAt, table.id),
     index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
     check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),
     check('releases_visibility_check', sql`${table.visibility} in (${inList(RELEASE_VISIBILITIES)})`),
