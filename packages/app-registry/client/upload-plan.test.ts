@@ -12,6 +12,7 @@ import {
   partRange,
   planSends,
   planUploads,
+  prepareUploadPaths,
   type ExistingUpload,
   type UploadStep,
   uploadProgress,
@@ -215,5 +216,33 @@ describe('uploadProgress', () => {
   test('is full once a bundled file is sent, and empty for no files', () => {
     expect(uploadProgress([{ size: 100, sent: 100, packed: 100 }])).toEqual({ value: 100, max: 100 });
     expect(uploadProgress([])).toEqual({ value: 0, max: 0 });
+  });
+});
+
+describe('prepareUploadPaths', () => {
+  test('composes macOS filenames and folder names without touching file contents or dates', () => {
+    const file = new Blob(['readme']);
+    const original = { path: '差分用/りと\u3099み.txt', file, lastModified: 42 };
+    const result = prepareUploadPaths([original, { ...original, path: 'ト\u3099ラム/a.wav' }]);
+    expect(result.kind).toBe('ready');
+    if (result.kind !== 'ready') throw new Error(result.kind);
+    expect(result.entries.map((entry) => entry.path)).toEqual(['差分用/りどみ.txt', 'ドラム/a.wav']);
+    expect(result.entries[0]?.file).toBe(file);
+    expect(result.entries[0]?.lastModified).toBe(42);
+    expect(original.path).toBe('差分用/りと\u3099み.txt');
+  });
+  test('refuses equivalent names before bundling and leaves invalid paths blocked', () => {
+    for (const path of ['りどみ.txt', 'りと\u3099み.txt', 'りどみ.TXT']) {
+      expect(prepareUploadPaths([{ path: 'りどみ.txt' }, { path }])).toEqual({
+        kind: 'collision',
+        path,
+        previous: 'りどみ.txt',
+      });
+    }
+    expect(prepareUploadPaths([{ path: '../a.bms' }])).toEqual({
+      kind: 'invalid',
+      path: '../a.bms',
+      problem: 'dot-segment',
+    });
   });
 });
