@@ -293,7 +293,7 @@ bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` �
 - ダメージは地雷オブジェクト値（大文字 base36）を **そのままパーセントとして解釈**します（LR2 / beatoraja 準拠。nanasi 系仕様の `value / 2` とは異なります）。bmson の `mine_channels[].notes[].damage` が付いた地雷はその値を優先します。`damage` のない bmson の地雷は 0 % です（オブジェクト値はパーサーが割り当てた WAV スロットでありダメージ表現ではないため、ダメージとしては読みません）。
 - ダメージは HARD の 30% 緩和・`#TOTAL` 補正の対象外です（beatoraja の `gauge.addValue()` 直接加算と同じ）。
 - `ZZ`（= 1295%）は survival 系（HARD / DEATH）では即 FAILED、GROOVE / EASY では下限 `2%` で止まります。
-- kitty keyboard protocol 入力では押下/解放の実状態を使います。release イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
+- kitty keyboard protocol 入力では押下/解放の実状態を使います。解放イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
 
 ### 不可視ノート
 

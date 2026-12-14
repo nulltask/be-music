@@ -52,7 +52,7 @@ flowchart LR
 | `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                              |
 | `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                  |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし |
-| `$REGISTRY` にサインインし、ドラフトのページを開く     | Artist とドラフトの一覧                                                  |
+| `$REGISTRY` にサインインし、ドラフトのページを開く     | アーティストとドラフトの一覧                                             |
 | モデレーターで管理ページを開く                         | 報告の一覧と「受け付け中」                                               |
 | フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                     |
 

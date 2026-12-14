@@ -37,4 +37,4 @@ pnpm run audio-renderer:sea --node-binary /path/to/node
 
 - Node.js 26+ が必要です。
 - SEA 生成は built-in の `--build-sea` を使用します。
-- `@be-music/chart-audio-renderer` の release に SEA zip を添付します。
+- `@be-music/chart-audio-renderer` のリリースに SEA zip を添付します。

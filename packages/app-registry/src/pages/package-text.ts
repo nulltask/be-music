@@ -91,7 +91,7 @@ const TEXT = {
   ja: {
     packages: 'パッケージ',
     packagesLead:
-      '公開済みの release を集めて、プレイヤーがフォローできる一覧を作ります。載せられるのは自分の release と、配布者が許可した release です。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
+      '公開済みのリリースを集めて、プレイヤーがフォローできる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
     newPackage: '新しいパッケージ',
     slug: 'スラッグ（URL に使います）',
     slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',
@@ -113,7 +113,7 @@ const TEXT = {
     save: '保存',
     entries: 'エントリー',
     entriesLead:
-      'このパッケージに収録する release を順番に並べます。ここでアップロードした BMS は、release を公開すると最後に加わります。同じ楽曲の新しい release が出ても、収録済みの release は自動では切り替わりません。',
+      'このパッケージに収録するリリースを順番に並べます。ここでアップロードした BMS は、リリースを公開すると最後に加わります。同じ楽曲の新しいリリースが出ても、収録済みのリリースは自動では切り替わりません。',
     noEntries: 'エントリーはまだありません。上で BMS をアップロードして追加してください。',
     preview: 'プレビュー',
     previewLead:
@@ -127,16 +127,16 @@ const TEXT = {
     down: '下へ',
     remove: '外す',
     add: '追加',
-    addOwn: '自分の release',
-    addById: 'または、タイトル・アーティスト名で検索するか release ID を指定',
-    noSuggestions: '一致する公開中の release はありません。',
+    addOwn: '自分のリリース',
+    addById: 'または、タイトル・アーティスト名で検索するかリリース ID を指定',
+    noSuggestions: '一致する公開中のリリースはありません。',
     addRegistered: '登録済みの BMS を追加',
     addRegisteredLead:
-      '自分の release を選ぶか、タイトルやアーティスト名で探します。ほかの Publisher の release には、配布者の許可が必要です。',
+      '自分のリリースを選ぶか、タイトルやアーティスト名で探します。ほかの Publisher のリリースには、配布者の許可が必要です。',
     unavailable: '利用不可',
     uploads: 'BMS をアップロード',
     uploadsLead:
-      'BMS を 1 作品ずつアップロードします。アップロードするたびに、このパッケージの公開元で登録が始まります。Registry が譜面を読み取って配信準備を行い、公開すると release がエントリーの最後に加わります。非公開の release は追加されません。公開パッケージには限定公開の release も追加されません。ほかの人の作品を登録する場合は、登録ページで許諾を受けた権利を選んでください。',
+      'BMS を 1 作品ずつアップロードします。アップロードするたびに、このパッケージの公開元で登録が始まります。Registry が譜面を読み取って配信準備を行い、公開するとリリースがエントリーの最後に加わります。非公開のリリースは追加されません。公開パッケージには限定公開のリリースも追加されません。ほかの人の作品を登録する場合は、登録ページで許諾を受けた権利を選んでください。',
     uploadsInProgress: '進行中の登録',
     untitled: '無題',
     publish: '公開',
@@ -148,7 +148,7 @@ const TEXT = {
     takeDownDialog: {
       open: '取り下げる…',
       warning: {
-        package: '取り下げると、このパッケージの公開をやめます。収録している release の公開はそのままです。',
+        package: '取り下げると、このパッケージの公開をやめます。収録しているリリースの公開はそのままです。',
         course: '取り下げると、このコースの公開をやめます。',
         table: '取り下げると、この難易度表の公開をやめます。',
       },
@@ -160,12 +160,12 @@ const TEXT = {
     stale: '開いたあとでパッケージが変わりました。確かめてから、もう一度試してください。',
     follow: 'Be-Music Play に追加',
     followLead:
-      'フォローすると、新しい release が Be-Music Play のライブラリーに加わります。Be-Music Play でログインすると、どの端末でも同じ一覧を使えます。',
+      'フォローすると、新しいリリースが Be-Music Play のライブラリーに加わります。Be-Music Play でログインすると、どの端末でも同じ一覧を使えます。',
     chartStats: '譜面統計',
     catalog: 'カタログ（JSON）',
     bemuse: 'Bemuse music server',
-    artist: 'Artist',
-    team: 'Team',
+    artist: 'アーティスト',
+    team: 'チーム',
     package: 'パッケージ',
     track: '曲',
     publisher: 'Publisher',
@@ -173,8 +173,8 @@ const TEXT = {
     edition: (revision: number) => `Edition ${revision}`,
     nothingListed: 'まだ何も公開されていません。',
     grants: 'パッケージ',
-    grantPublic: 'すべての公開パッケージにこの release を載せることを許可する',
-    grantedPublic: 'すべての公開パッケージがこの release を載せられます。',
+    grantPublic: 'すべての公開パッケージにこのリリースを載せることを許可する',
+    grantedPublic: 'すべての公開パッケージがこのリリースを載せられます。',
     revokePublic: '公開パッケージへの許可をやめる',
   },
 } as const;
