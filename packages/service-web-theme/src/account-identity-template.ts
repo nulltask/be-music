@@ -4,8 +4,8 @@ import { resolveAccountIdentity, type ServiceAccountIdentity } from './account-m
 import type { Locale } from './locale.ts';
 
 /**
- * A user's avatar, always a circle: Basecoat's `.avatar`, the one avatar style every service and the player share, with
- * a hairline border that follows the circle. A non-square image is cropped to the square (`object-cover`), never
+ * An avatar: Basecoat's `.avatar`, the one avatar style every service and the player share, with a hairline border
+ * that follows its shape. A user's is a circle; a group's (`shape: 'squircle'`, a Registry Team) is a squircle. A non-square image is cropped to the square (`object-cover`), never
  * stretched. `size` sets the box; a `className` size utility on the wrapper still wins. Upload and image fallback URLs
  * belong to the application.
  */
@@ -14,11 +14,14 @@ export function avatarTemplate(input: {
   size: number;
   className?: string;
   alt?: string;
+  /** `squircle` for a group such as a Team; a person's avatar is a circle. */
+  shape?: 'circle' | 'squircle';
 }): TemplateResult {
   return input.src === undefined
     ? html``
     : html`<span
         class=${`avatar bg-muted${input.className ? ` ${input.className}` : ''}`}
+        data-shape=${input.shape === 'squircle' ? 'squircle' : nothing}
         style=${`inline-size:${input.size}px;block-size:${input.size}px`}
         ><img
           src=${input.src}
