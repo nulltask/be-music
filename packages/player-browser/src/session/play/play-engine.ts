@@ -152,6 +152,7 @@ export interface PlayEngineContext
       | 'normalHiSpeedLevel'
       | 'hiSpeedLocked'
       | 'onHiSpeedChange'
+      | 'onLiftChange'
       | 'onTempoChange'
       | 'replayView'
       | 'laneCover'
