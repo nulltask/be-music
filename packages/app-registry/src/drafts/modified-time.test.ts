@@ -48,7 +48,7 @@ describe('parseModifiedAt / formatModifiedAt', () => {
   test('localModifiedAt dates a millisecond time on this clock', () => {
     const time = parseModifiedAt(localModifiedAt(Date.UTC(2020, 6, 1, 12, 0, 0, 999))!)!;
     expect(time.instant).toBe(instantOf('2020-07-01T12:00:00Z'));
-    expect(time.offset).toBe(-new Date(Date.UTC(2020, 6, 1, 12)).getTimezoneOffset());
+    expect(time.offset).toBe(0 - new Date(Date.UTC(2020, 6, 1, 12)).getTimezoneOffset());
     expect(localModifiedAt(Number.NaN)).toBeUndefined();
   });
 });
