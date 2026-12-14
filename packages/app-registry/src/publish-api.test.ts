@@ -152,6 +152,9 @@ describe('publish', () => {
     const page = await trackPage(manifest.trackId);
     expect(page).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download`));
     expect(page).toContain('data-original-archive');
+    // The track list offers the same ZIP as an icon button beside the play button.
+    const list = await (await registry.request('/tracks')).text();
+    expect(list).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download[^>]*data-row-archive`));
 
     const { release: closed } = await published('pub-nozip');
     const closedManifest = await json(await registry.request(pathOf(closed.manifestURL)));
@@ -327,6 +330,12 @@ describe('publish', () => {
     const page = await (await registry.request(moved.headers.get('location')!)).text();
     expect(page).toMatch(new RegExp(`href="[^"]*${compact.url}"[^>]*download`));
     expect(page).toContain('data-compact-archive');
+    // With the original files on offer too, the track list's one download button takes those.
+    const list = await (await registry.request('/tracks')).text();
+    expect(list).toMatch(
+      new RegExp(`href="[^"]*${manifest.distributions.originalArchive.url}"[^>]*download[^>]*data-row-archive`),
+    );
+    expect(list).not.toMatch(new RegExp(`href="[^"]*${compact.url}"`));
   });
 
   test('keeps a private Release to its authors', async () => {
