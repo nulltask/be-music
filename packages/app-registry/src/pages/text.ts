@@ -76,6 +76,11 @@ const TEXT = {
     scoreboard: 'Scoreboard',
     issues: 'Issues',
     noIssues: 'No issues.',
+    sameWork: {
+      lead: 'The Scoreboard files these charts under the work',
+      tracks: 'Tracks of the same work on the Registry, to compare with this one:',
+      none: 'No other track on the Registry is filed under it.',
+    },
     severity: { error: 'Error', warning: 'Warning' },
     information: 'Track information',
     settings: {
@@ -339,6 +344,11 @@ const TEXT = {
     scoreboard: 'Scoreboard',
     issues: '問題',
     noIssues: '問題はありません。',
+    sameWork: {
+      lead: 'Scoreboard では、これらの譜面を次の作品に分類しています:',
+      tracks: '同じ作品の楽曲が Registry にあります。この楽曲と見比べてください:',
+      none: 'Registry には、ほかにこの作品の楽曲はありません。',
+    },
     severity: { error: 'エラー', warning: '警告' },
     information: '楽曲情報',
     settings: {

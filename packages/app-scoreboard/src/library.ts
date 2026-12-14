@@ -1,32 +1,11 @@
+import type { LibraryResult, RegistryLibraryAPI } from '@be-music/registry-schema';
 import type { Context, Hono } from 'hono';
 import type { AppEnv } from './app.ts';
 
-/** A subscription as the Registry keeps it (app-registry `SubscriptionView`). */
-export interface LibrarySubscription {
-  type: 'artist' | 'team' | 'package' | 'track';
-  id: string;
-  name: string | null;
-  catalogURL: string;
-  subscribedAt: string;
-}
+export type { LibrarySubscription } from '@be-music/registry-schema';
 
-type LibraryResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; detail: string };
-
-/** The Registry's `RegistryLibrary` entrypoint, reached through a service binding (app-registry src/library). */
-export interface RegistryLibraryBinding {
-  chartStatsPage?(
-    kind: 'artist' | 'team' | 'track',
-    id: string,
-    page: number,
-  ): Promise<{ name: string; total: number; more: boolean; charts: { fingerprint: string; title: string }[] } | null>;
-  subscriptions(accountSub: string): Promise<LibraryResult<LibrarySubscription[]>>;
-  subscribe(
-    accountSub: string,
-    type: string,
-    id: string,
-  ): Promise<LibraryResult<{ subscription: LibrarySubscription; created: boolean }>>;
-  unsubscribe(accountSub: string, type: string, id: string): Promise<LibraryResult<null>>;
-}
+/** The Registry's `RegistryLibrary` entrypoint, reached through a service binding (ADR 0055). */
+export type RegistryLibraryBinding = RegistryLibraryAPI;
 
 type LibraryContext = Context<AppEnv>;
 

@@ -518,6 +518,9 @@ importers:
       '@be-music/player-engine':
         specifier: workspace:*
         version: link:../player-engine
+      '@be-music/registry-schema':
+        specifier: workspace:*
+        version: link:../registry-schema
       '@be-music/service-auth-client':
         specifier: workspace:*
         version: link:../service-auth-client

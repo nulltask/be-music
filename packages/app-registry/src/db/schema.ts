@@ -343,10 +343,18 @@ export const tracks = sqliteTable(
     /** Title, artist and genre, NFKC and lower-cased, for the partial-match search (section 8). */
     searchText: text('search_text').notNull(),
     addOnPolicy: text('add_on_policy', { enum: ADD_ON_POLICIES }).notNull().default('closed'),
+    /**
+     * The Scoreboard's chartset (BMS Search's work) the track's charts are filed under, when they agree on one: a
+     * reference for suggesting tracks of the same work, never for ownership or permissions (section 5.2, ADR 0055).
+     */
+    chartsetId: text('chartset_id'),
+    /** When the Scoreboard was last asked for the chartset; null until it first is. */
+    chartsetCheckedAt: integer('chartset_checked_at'),
     createdAt: integer('created_at').notNull(),
   },
   (table) => [
     index('tracks_publisher_idx').on(table.publisherId),
+    index('tracks_chartset_idx').on(table.chartsetId),
     check('tracks_add_on_policy_check', sql`${table.addOnPolicy} in (${inList(ADD_ON_POLICIES)})`),
   ],
 );

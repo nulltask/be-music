@@ -1,8 +1,6 @@
-/** A chart file hash, as Registry Course stages and difficulty table entries name charts. */
-export interface ChartHash {
-  kind: 'sha256' | 'md5';
-  hash: string;
-}
+import type { ChartHash } from '@be-music/registry-schema';
+
+export type { ChartHash } from '@be-music/registry-schema';
 
 /** The most hashes one lookup answers: a Course's or a table page's worth. */
 export const MAX_CHART_HASHES = 1000;

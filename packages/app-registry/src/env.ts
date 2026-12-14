@@ -34,9 +34,12 @@ export interface Env {
   MODERATOR_SUBS?: string;
   /**
    * The Scoreboard's `ScoreboardCharts` entrypoint: the chart fingerprints of charts the Registry does not host, for
-   * Course stages (docs/registry-spec.md section 3.7). Without it only the Registry's own charts are found.
+   * Course stages (docs/registry-spec.md section 3.7), and the chartsets and play counts the public pages show (ADR
+   * 0055). Without it only the Registry's own charts are found, and the pages show neither.
    */
   SCOREBOARD?: import('./courses/resolve.ts').ScoreboardChartsBinding;
+  /** The Scoreboard's origin, for the links to its pages. Unset, it follows this host (`src/http/scoreboard-origin.ts`). */
+  SCOREBOARD_ORIGIN?: string;
   /**
    * Rate limits (docs/registry-spec.md section 10, `src/http/rate-limit.ts`): upload sessions, publications, reports and
    * searches per Account or, signed out, per address. Unbound, nothing is limited.

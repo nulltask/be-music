@@ -93,7 +93,7 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - `/artists/:slug/tracks/:trackId`（チームの楽曲は `/teams/:slug/tracks/:trackId`）は楽曲のページです。譜面のモード、レベル、BPM、ファイル、MD5 と、テストプレイのボタン、ライブラリーに追加するボタンを表示します。`/tracks/:id` からもこのページに移動でき、この URL は Publisher のハンドルが変わっても変わりません。`/artists/:slug/tracks` は、楽曲が並ぶ Artist のページへ移動します。
 - 公開済みの release の draft ページでは、所有者がすべての公開 Package への掲載を許可したり、やめたりできます。
 
-プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。
+プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。このエントリポイントは、譜面やコースの公開先と、取り込むべき難易度表も Scoreboard に伝え、その表のファイルを返します（[ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.ja.md)）。逆に、楽曲ページは各譜面の Scoreboard のランキングとプレイ人数を、コースページはコースのランキングを示し、ドラフトのページは Scoreboard の同じ作品の Track を候補として表示します。作品は 1 時間ごとの処理で記録します（`src/scoreboard/`）。Scoreboard へのリンクには `SCOREBOARD_ORIGIN` を使います。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。
 
 コースと段位認定です（仕様の §3.7、§7）。
 

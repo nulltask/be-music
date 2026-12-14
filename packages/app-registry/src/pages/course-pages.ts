@@ -1,3 +1,4 @@
+import { scoreboardChartURL, scoreboardCourseURL } from '../http/scoreboard-origin.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -261,7 +262,16 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
 /** A Course's public page: its stages, fingerprints, exports and the link that adds it to Be-Music Play. */
 export function coursePublicBody(
   locale: Locale,
-  input: { issuer?: string | undefined; course: CourseView; followURL: string; chartLinks?: ChartLinks },
+  input: {
+    issuer?: string | undefined;
+    course: CourseView;
+    followURL: string;
+    chartLinks?: ChartLinks;
+    /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the course's ranking. */
+    scoreboardOrigin: string;
+    /** The stage charts the Scoreboard has a page for, which their fingerprints link to. */
+    rankedCharts?: ReadonlySet<string>;
+  },
 ): PageContent {
   const browse = browseText(locale);
   const t = courseText(locale);
@@ -286,6 +296,16 @@ export function coursePublicBody(
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner, input.issuer)}</p>
       <p class="flex flex-wrap items-center gap-3">
         <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
+        <a class="text-sm" href=${scoreboardCourseURL(input.scoreboardOrigin, revision.courseFingerprint)} data-ranking
+          >${t.ranking}</a
+        >
+        ${
+          revision.lr2CourseFingerprint === undefined
+            ? nothing
+            : html`<a class="text-sm" href=${scoreboardCourseURL(input.scoreboardOrigin, revision.lr2CourseFingerprint)}
+                >${t.rankingLR2Placement}</a
+              >`
+        }
         <span class="text-sm">${t.exports}:</span>
         ${lr2 ? html`<a class="text-sm" href=${exportURL('lr2crs')}>LR2 (.lr2crs)</a>` : nothing}
         ${course.kind === 'nonstop' ? nothing : html`<a class="text-sm" href=${exportURL('beatoraja')}>beatoraja</a>`}
@@ -326,7 +346,18 @@ export function coursePublicBody(
             <summary class="text-muted-foreground cursor-pointer">${t.hashes}</summary>
             ${stage.md5 === undefined ? nothing : html`<div><code class="break-all">md5 ${stage.md5}</code></div>`}
             ${stage.sha256 === undefined ? nothing : html`<div><code class="break-all">sha256 ${stage.sha256}</code></div>`}
-            <div><code class="break-all">${stage.chartFingerprint}</code></div>
+            <div>
+              ${
+                input.rankedCharts?.has(stage.chartFingerprint)
+                  ? html`<a
+                      class="break-all"
+                      href=${scoreboardChartURL(input.scoreboardOrigin, stage.chartFingerprint)}
+                      data-ranking
+                      ><code>${stage.chartFingerprint}</code></a
+                    >`
+                  : html`<code class="break-all">${stage.chartFingerprint}</code>`
+              }
+            </div>
           </details>`,
         });
       }),

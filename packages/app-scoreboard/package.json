@@ -27,6 +27,7 @@
   "dependencies": {
     "@be-music/chart-model": "workspace:*",
     "@be-music/player-engine": "workspace:*",
+    "@be-music/registry-schema": "workspace:*",
     "@be-music/service-auth-client": "workspace:*",
     "@be-music/service-avatar": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",

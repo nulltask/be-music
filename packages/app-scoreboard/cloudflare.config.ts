@@ -56,6 +56,8 @@ export default defineConfig(({ mode }) => {
         // not the public network, so they work while the preview hosts are behind Cloudflare Access.
         ACCOUNTS: bindings.worker({ worker: `dashboard${suffix}` }),
         // The player's subscriptions live in the Registry; this Worker vouches for the signed-in Account (src/library.ts).
+        // Chart and course pages also ask it where to get a chart, and the Registry's tables are read through it
+        // (docs/adr/0055-registry-scoreboard-bindings.md).
         REGISTRY: bindings.worker({ worker: `registry${suffix}`, exportName: 'RegistryLibrary' }),
         AUTH_ISSUER: bindings.text(`https://${hosts.dashboard}/api/auth`),
         PUBLIC_ORIGIN: bindings.text(`https://${hosts.scoreboard}`),
@@ -66,6 +68,8 @@ export default defineConfig(({ mode }) => {
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
         // The header's Play link and the footer. On workers.dev the hosts share no parent domain to derive it from.
         PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
+        // The links to the Registry's tracks, Courses and tables, for the same reason.
+        REGISTRY_ORIGIN: bindings.text(`https://${hosts.registry}/`),
         // cf requires every declared secret on deploy. MODERATOR_SUBS is an optional Worker secret:
         // deployments retain it when configured, and loadViewer grants no moderator access without it.
         SESSION_SECRET: bindings.secret(),
