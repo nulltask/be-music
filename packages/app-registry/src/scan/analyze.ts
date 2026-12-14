@@ -150,10 +150,10 @@ export function fileRoleOf(path: string): ScanFileRole {
 export function caseInsensitiveLookup(paths: Iterable<string>): ChartAssetLookup {
   const byKey = new Map<string, string>();
   for (const path of paths) {
-    const key = path.toLowerCase();
+    const key = path.normalize('NFC').toLowerCase();
     if (!byKey.has(key)) byKey.set(key, path);
   }
-  return (candidate) => byKey.get(candidate.replaceAll('\\', '/').toLowerCase());
+  return (candidate) => byKey.get(candidate.replaceAll('\\', '/').normalize('NFC').toLowerCase());
 }
 
 /** Parses a chart file's bytes in its format, with the encoding a BMS was read in. */

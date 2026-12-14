@@ -251,6 +251,7 @@ describe('file helpers', () => {
     const lookup = caseInsensitiveLookup(['Song/Kick.WAV', 'song/kick.wav']);
     expect(lookup('song\\KICK.wav')).toBe('Song/Kick.WAV');
     expect(lookup('nothing')).toBeUndefined();
+    expect(caseInsensitiveLookup(['音/ドラム.wav'])('音/ト\u3099ラム.WAV')).toBe('音/ドラム.wav');
   });
 });
 
