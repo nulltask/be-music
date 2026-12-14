@@ -10,6 +10,7 @@ import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-sta
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
+import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
 import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
@@ -695,8 +696,11 @@ export function mountUpload(root: HTMLElement): void {
       const paths = prepareUploadPaths(picked);
       if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
       if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
-      await ensureDraft();
-      await transferFiles({ draftId, picked: paths.entries, controller, state, update });
+      const current = controller;
+      await protectUpload(async () => {
+        await ensureDraft();
+        await transferFiles({ draftId, picked: paths.entries, controller: current, state, update });
+      });
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
       else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
@@ -720,7 +724,7 @@ export function mountUpload(root: HTMLElement): void {
     state.error = undefined;
     state.notice = messages().startingScan;
     renderNow();
-    const error = await commitFiles(draftId);
+    const error = await protectUpload(() => commitFiles(draftId));
     if (error !== undefined) {
       state.committing = false;
       state.notice = undefined;
@@ -762,7 +766,7 @@ export function mountUpload(root: HTMLElement): void {
       state.notice = messages().startingScan;
       update();
       try {
-        await registerFolder(draftId, common);
+        await protectUpload(() => registerFolder(draftId, common));
         return 'submitted';
       } catch (error) {
         if (error instanceof RequestError && error.status === 401) {
@@ -809,7 +813,7 @@ export function mountUpload(root: HTMLElement): void {
       state.notice = messages().readingFiles;
       state.error = undefined;
       renderNow();
-      const files = await distributionFiles(await read());
+      const files = await protectUpload(async () => distributionFiles(await read()));
       if (form && draftId === '') {
         const groups = chartFolders(files);
         if (groups.length > 1) {
