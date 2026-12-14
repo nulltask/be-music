@@ -26,8 +26,8 @@ export function breadcrumbs(
 ): TemplateResult | typeof nothing {
   if (crumbs.length === 0) return nothing;
   const step = (crumb: Crumb) =>
-    crumb.artistSlug && crumb.kind === 'artist'
-      ? publisherLabel({ kind: 'artist', name: crumb.label, slug: crumb.artistSlug }, issuer)
+    crumb.artistSlug && (crumb.kind === 'artist' || crumb.kind === 'team')
+      ? publisherLabel({ kind: crumb.kind, name: crumb.label, slug: crumb.artistSlug }, issuer)
       : html`${crumb.kind === undefined ? nothing : entityIcon(crumb.kind)}<span class="truncate"
             >${crumb.label}</span
           >`;

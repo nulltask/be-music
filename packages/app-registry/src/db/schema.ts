@@ -54,6 +54,8 @@ export const teams = sqliteTable('teams', {
     .references(() => publishers.id),
   createdByAccountSub: text('created_by_account_sub').notNull(),
   createdAt: integer('created_at').notNull(),
+  /** The R2 key (in `ARTIFACTS`) of the avatar a member uploaded, or null for the generated one. */
+  avatarKey: text('avatar_key'),
 });
 
 export const teamMembers = sqliteTable(

@@ -1,5 +1,5 @@
 import { actionIcon } from './action-icon.ts';
-import { publisherLabel, artistAvatar } from './publisher-label.ts';
+import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
@@ -394,7 +394,15 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               >
             </div>
           </div>`
-        : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
+        : input.kind === 'team' && input.slug !== undefined
+          ? html`<div class="flex min-w-0 items-center gap-3">
+              <span class="shrink-0">${teamAvatar({ slug: input.slug }, 56)}</span>
+              <div class="min-w-0">
+                <h1 class="text-xl font-semibold tracking-tight">${input.name}</h1>
+                ${/^[0-9a-f-]{36}$/.test(input.slug) ? nothing : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`}
+              </div>
+            </div>`
+          : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
     ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
     ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
