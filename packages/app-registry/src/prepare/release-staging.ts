@@ -35,11 +35,13 @@ export async function releaseStaging(
   });
   for (let start = 0; start < stored.length; start += CHUNK) {
     const chunk = stored.slice(start, start + CHUNK);
+    // The unary `+` keeps D1's planner from walking every completed session by `state` and matching each against the
+    // chunk (seconds on a large table, enough to overload the database); it looks each session up by its ID instead.
     await DB.prepare(
       `update upload_sessions set source = 'blob', sha256 = json_extract(j.value, '$[1]')
        from json_each(?1) as j
        where upload_sessions.id = json_extract(j.value, '$[0]')
-         and upload_sessions.state = 'completed' and upload_sessions.source = 'staging'`,
+         and +upload_sessions.state = 'completed' and +upload_sessions.source = 'staging'`,
     )
       .bind(JSON.stringify(chunk.map(({ id, sha256 }) => [id, sha256])))
       .run();
