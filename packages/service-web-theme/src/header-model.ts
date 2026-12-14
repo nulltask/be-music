@@ -6,7 +6,7 @@ export type ServiceHeaderAccount = ServiceAccountIdentity;
 
 /** A service's own entry in the account menu, above Account settings. `kind` picks the icon. */
 export interface ServiceAccountMenuLink {
-  kind: 'player' | 'registrations' | 'settings';
+  kind: 'player' | 'registrations' | 'settings' | 'teams';
   label: string;
   href: string;
   /** Opens in another tab, preserving the current application. */
@@ -75,6 +75,8 @@ const PLAYER_ICON =
   '<svg class="lucide lucide-user" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 const REGISTRATIONS_ICON =
   '<svg class="lucide lucide-folder-open" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>';
+const TEAMS_ICON =
+  '<svg class="lucide lucide-users" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg>';
 const ACCOUNT_SETTINGS_ICON =
   '<svg class="lucide lucide-user-cog" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m14.305 16.53.923-.382"/><path d="m15.228 13.852-.923-.383"/><path d="m16.852 12.228-.383-.923"/><path d="m16.852 17.772-.383.924"/><path d="m19.148 12.228.383-.923"/><path d="m19.53 18.696-.382-.924"/><path d="m20.772 13.852.924-.383"/><path d="m20.772 16.148.924.383"/><circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/></svg>';
 const SIGN_OUT_ICON =
@@ -84,6 +86,7 @@ const MENU_LINK_ICONS: Record<ServiceAccountMenuLink['kind'], string> = {
   player: PLAYER_ICON,
   registrations: REGISTRATIONS_ICON,
   settings: SETTINGS_ICON,
+  teams: TEAMS_ICON,
 };
 
 const CHEVRON_ICON =
