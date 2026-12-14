@@ -45,6 +45,7 @@ import {
   startWebConversions,
   type WebConversionRun,
 } from './web-profiles.ts';
+import { OPEN_BUNDLES, runOpenGroups } from './open-groups.ts';
 import { releaseStaging } from './release-staging.ts';
 import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
@@ -317,14 +318,13 @@ async function storeAndConvert(
   const storedFirst = new Set(videos.map((file) => file.sha256));
   const bySha256 = new Map(unique.map((file) => [file.sha256, file]));
   // A small video is in a group too, which it was added to as it was stored.
-  const grouped = input.groups
-    .flat()
-    .flatMap((file) => bySha256.get(file.sha256) ?? [])
-    .filter((file) => !storedFirst.has(file.sha256));
+  const grouped = input.groups.map((files) =>
+    files.flatMap((file) => bySha256.get(file.sha256) ?? []).filter((file) => !storedFirst.has(file.sha256)),
+  );
   const rest = unique.filter((file) => !storedFirst.has(file.sha256) && !groupOf.has(file.sha256));
   await Promise.all([
-    // In the groups' order, so a group's bytes wait in memory only for the few files still in flight.
-    runWithConcurrency(grouped, Math.max(CONVERSIONS_IN_FLIGHT, others), storeOne),
+    // In the groups' order and `OPEN_BUNDLES` groups at a time, so only that many bundles' bytes are in memory.
+    runOpenGroups(grouped, OPEN_BUNDLES, Math.max(CONVERSIONS_IN_FLIGHT, others), storeOne),
     runWithConcurrency(
       rest.filter((file) => web?.wants(file.sha256) ?? false),
       CONVERSIONS_IN_FLIGHT,
