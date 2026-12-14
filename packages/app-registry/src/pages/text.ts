@@ -33,6 +33,11 @@ const TEXT = {
     upload: 'Files',
     uploadLead:
       'Select a ZIP file, a folder or individual files, or drop them here. To resume an interrupted upload, reload the page and select the same files.',
+    bulkHint:
+      'To register several tracks, drop their parent folder. Each folder containing charts becomes one registration.',
+    bulkLead:
+      'The Registry reads the title, artist and genre from each folder’s charts. The following settings apply to all tracks. Keep this page open until all uploads finish.',
+    bulkStart: 'Upload and register all tracks',
     chooseFiles: 'Choose files or a ZIP',
     chooseFolder: 'Choose a folder',
     dropHere: 'Drop files or a folder here',
@@ -291,6 +296,11 @@ const TEXT = {
     upload: 'ファイル',
     uploadLead:
       'ZIP、フォルダー、ファイルを選ぶか、ここにドロップしてください。中断したアップロードは再開できます。再読み込みしたあとは、同じファイルをもう一度選んでください。',
+    bulkHint:
+      '複数の曲をまとめて登録するには、親フォルダーをドロップしてください。譜面のあるフォルダーごとに1曲として登録します。',
+    bulkLead:
+      '曲名、アーティスト、ジャンルは各曲の譜面から読み取ります。以下の設定は全曲に適用します。すべてのアップロードが終わるまで、このページを開いたままにしてください。',
+    bulkStart: '全曲をアップロードして登録する',
     chooseFiles: 'ファイルまたは ZIP を選ぶ',
     chooseFolder: 'フォルダーを選ぶ',
     dropHere: 'ファイルやフォルダーをここにドロップ',

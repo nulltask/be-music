@@ -1,3 +1,5 @@
+import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts';
+export { chartFormatOf, type ChartFormat } from './chart-format.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
 import {
   collectBmsWAVPlaybackModifiers,
@@ -35,7 +37,6 @@ export const MAX_CHARTS = 200;
 export const MAX_SCAN_CHART_BYTES = 48 * 1024 * 1024;
 
 export type ScanFileRole = 'chart' | 'audio' | 'image' | 'video' | 'other';
-export type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'n2s';
 
 export interface ScanFileInput {
   path: string;
@@ -131,33 +132,14 @@ export interface ScanReport {
   summary: { files: number; bytes: number; charts: number; errors: number; warnings: number };
 }
 
-const CHART_FORMATS: Record<string, ChartFormat> = {
-  bms: 'bms',
-  bme: 'bme',
-  bml: 'bml',
-  pms: 'pms',
-  bmson: 'bmson',
-  n2s: 'n2s',
-};
 const UNSUPPORTED_CHART_EXTENSIONS = new Set(['lrs', 'lrh']);
 const AUDIO_EXTENSIONS = new Set(['wav', 'ogg', 'oga', 'mp3', 'flac', 'opus', 'm4a', 'aac']);
 const IMAGE_EXTENSIONS = new Set(['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
 const VIDEO_EXTENSIONS = new Set(['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv', 'm1v', 'm2v']);
 
-function extensionOf(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
-}
-
-/** The chart format a path names, if any; `.lrs` / `.lrh` count as charts the scan does not read yet. */
-export function chartFormatOf(path: string): ChartFormat | undefined {
-  return CHART_FORMATS[extensionOf(path)];
-}
-
 export function fileRoleOf(path: string): ScanFileRole {
   const extension = extensionOf(path);
-  if (CHART_FORMATS[extension] !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
+  if (chartFormatOf(path) !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
   if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
   if (IMAGE_EXTENSIONS.has(extension)) return 'image';
   if (VIDEO_EXTENSIONS.has(extension)) return 'video';

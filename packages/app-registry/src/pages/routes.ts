@@ -309,6 +309,8 @@ async function draftSettingsForm(
   }
   // A saved edit sends a prepared draft back to SCANNED; prepare it again in the background, as after a scan.
   await prepareAgain(c, actor, draftId);
+  // A batch stays on the list. Skip the redirect and the full draft page for each successful submission.
+  if (sent.section === 'settings' && c.req.header('Prefer') === 'return=minimal') return c.body(null, 204);
   return seeOther(c, `/drafts/${draftId}?notice=saved`);
 }
 
@@ -539,7 +541,7 @@ export function createPages() {
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    const drafts = await listMyDrafts(c, author.actor, { publisherId: context?.current.id });
+    const drafts = await listMyDrafts(c, author.actor, { publisherId: context?.current.id, includePublication: true });
     const notice = c.req.query('notice');
     const archivedId = c.req.query('archived');
     const input = {
