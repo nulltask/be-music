@@ -109,9 +109,16 @@ describe('Linking providers onto the signed-in account', () => {
     await env.DB.prepare('insert into account (id, account_id, provider_id, user_id) values (?, ?, ?, ?)')
       .bind('linked-discord', 'discord-user', 'discord', userId)
       .run();
+    await env.DB.prepare(
+      'insert into passkey (id, public_key, user_id, credential_id, counter, device_type, backed_up) values (?, ?, ?, ?, 0, ?, 0)',
+    )
+      .bind('example-key', 'test-public-key', userId, 'test-credential', 'singleDevice')
+      .run();
     const linkedPage = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/account`, { headers: { cookie } }), env);
     const linked = await linkedPage.text();
     expect(linked).toContain('Discord is linked.');
+    expect(linked).toContain('1 passkey added');
+    expect(linked).not.toContain('test-credential');
     expect(linked).not.toContain('data-auth-action="link-discord"');
     expect(linked).toContain('data-auth-action="link-google"');
     expect(linked).toContain('data-auth-action="add-passkey"');
