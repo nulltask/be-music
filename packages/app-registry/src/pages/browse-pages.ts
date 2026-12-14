@@ -33,6 +33,52 @@ import { courseText } from './course-text.ts';
 import { tableText } from './table-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 
+/** A track's downloadable ZIPs, as the track page offers them. */
+export interface TrackRowArchives {
+  originalArchive?: { url: string; size: number };
+  compactArchive?: { url: string; size: number };
+}
+
+/**
+ * The icon-only buttons at the end of a track's row: play it in Be-Music Play and, when the rights allow, download
+ * its ZIP (the original files where offered, otherwise the compact version). The label names each action.
+ */
+function trackRowActions(
+  t: BrowseText,
+  track: { title: string; tryURL: string; archives?: TrackRowArchives | undefined },
+): TemplateResult {
+  const archive = track.archives?.originalArchive ?? track.archives?.compactArchive;
+  const downloadLabel =
+    archive === undefined
+      ? undefined
+      : track.archives?.originalArchive === archive
+        ? t.downloadOriginals(formatBytes(archive.size))
+        : t.downloadCompact(formatBytes(archive.size));
+  return html`<a
+      class="btn"
+      data-size="icon"
+      href=${track.tryURL}
+      data-play=${track.title}
+      aria-label=${t.tryInPlay}
+      title=${t.tryInPlay}
+      >${actionIcon('Play')}</a
+    >${
+      archive === undefined
+        ? nothing
+        : html`<a
+            class="btn"
+            data-size="icon"
+            data-variant="outline"
+            href=${archive.url}
+            download
+            data-row-archive
+            aria-label=${downloadLabel}
+            title=${downloadLabel}
+            >${actionIcon('Download')}</a
+          >`
+    }`;
+}
+
 /** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
 export function listHref(path: string, q: string | undefined, cursor?: string | null): string {
   const params = new URLSearchParams();
@@ -166,7 +212,7 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
 /** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
 export function tracksBody(
   locale: Locale,
-  input: ListState & { items: (TrackListing & { tryURL: string })[] },
+  input: ListState & { items: (TrackListing & { tryURL: string; archives?: TrackRowArchives })[] },
 ): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
@@ -188,12 +234,7 @@ export function tracksBody(
                 href: trackPath(track.publisher, track.id),
                 titleHint: track.title,
                 details: [track.artist, track.genre, publisherAnchor(track.publisher, input.issuer)],
-                end: html`<a
-                  class="text-sm font-medium underline underline-offset-4"
-                  href=${track.tryURL}
-                  data-play=${track.title}
-                  >${t.try}</a
-                >`,
+                end: trackRowActions(t, track),
               }),
             ),
           ),
@@ -315,6 +356,7 @@ export interface PublicEntry {
   position?: number;
   href: string;
   tryURL: string;
+  archives?: TrackRowArchives;
 }
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
@@ -476,12 +518,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 entry.artist,
                 entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
               ],
-              end: html`<a
-                class="text-sm font-medium underline underline-offset-4"
-                href=${entry.tryURL}
-                data-play=${entry.title}
-                >${browse.try}</a
-              >`,
+              end: trackRowActions(browse, entry),
             }),
           ),
           { id: 'tracks' },
@@ -680,36 +717,30 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
           main === undefined
             ? nothing
             : html`<a
-                class="text-sm font-medium underline underline-offset-4"
+                class="btn"
                 href=${input.tryURLs.get(main.id) ?? ''}
                 data-play=${track.title}
                 ?data-play-following=${input.following}
-                >${t.tryInPlay}</a
+                >${actionIcon('Play')} ${t.tryInPlay}</a
               >`
         }
         ${
           main?.originalArchive === undefined
             ? nothing
-            : html`<a
-                class="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4"
-                href=${main.originalArchive.url}
-                download
-                data-original-archive
+            : html`<a class="btn" data-variant="outline" href=${main.originalArchive.url} download data-original-archive
                 >${actionIcon('Download')} ${t.downloadOriginals(formatBytes(main.originalArchive.size))}</a
               >`
         }
         ${
           main?.compactArchive === undefined
             ? nothing
-            : html`<a
-                class="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4"
-                href=${main.compactArchive.url}
-                download
-                data-compact-archive
+            : html`<a class="btn" data-variant="outline" href=${main.compactArchive.url} download data-compact-archive
                 >${actionIcon('Download')} ${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
               >`
         }
         ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
+      </p>
+      <p class="flex flex-wrap items-center gap-3">
         <a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, 'track', track.id)}
           >${shared.chartStats}</a
         >

@@ -15,6 +15,7 @@ import {
   trackPath,
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
+import { releaseArchives } from '../releases/read.ts';
 import { loadPackageBySlug, loadPublisherBySlug } from '../packages/listing.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
@@ -145,7 +146,15 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/tracks', async (c) => {
     const result = await browseTracks(c, listQuery(c));
     const frame = await frameFor(c, await visitor(c));
-    const items = result.items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
+    const archives = await releaseArchives(
+      c,
+      result.items.map((track) => track.releaseId),
+    );
+    const items = result.items.map((track) => ({
+      ...track,
+      tryURL: playReleaseURL(c, track.manifestURL),
+      archives: archives.get(track.releaseId),
+    }));
     return page(
       c,
       frame,
@@ -203,6 +212,10 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       return seeOther(c, `/packages/${pkg.id}/edit`);
     }
     const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
+    const archives = await releaseArchives(
+      c,
+      entries.map((entry) => entry.releaseId),
+    );
     const owners = new Map(
       (
         await c.env.DB.prepare(
@@ -235,6 +248,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         ...(entry.position === undefined ? {} : { position: entry.position }),
         href: `/tracks/${entry.trackId}`,
         tryURL: playReleaseURL(c, entry.manifestURL),
+        archives: archives.get(entry.releaseId),
       })),
     });
   });
@@ -269,6 +283,10 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           .bind(publisher.id)
           .all<{ kind: 'package' | 'course' | 'table'; slug: string; name: string }>(),
       ]);
+      const archives = await releaseArchives(
+        c,
+        entries.map((entry) => entry.releaseId),
+      );
       return publicPage(c, actor, {
         kind,
         id: publisher.id,
@@ -289,6 +307,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           publisherName: entry.publisher.name,
           href: trackPath({ kind, slug }, entry.trackId),
           tryURL: playReleaseURL(c, entry.manifestURL),
+          archives: archives.get(entry.releaseId),
         })),
       });
     };
