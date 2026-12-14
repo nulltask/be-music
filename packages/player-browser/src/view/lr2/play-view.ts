@@ -324,6 +324,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         mode: frame.playOptions.displayAreaInfo,
         lanes: overlayLanes,
         covers: this.play.resolveLaneCovers(),
+        settled: this.play.resolveSettledLaneCovers(),
         visibleMs: (cover) =>
           this.play.resolveVisibleMs(
             cover,

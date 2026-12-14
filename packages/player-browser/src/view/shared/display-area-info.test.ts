@@ -78,6 +78,25 @@ describe('AC 34 display-area information', () => {
     expect(sudden).toMatchObject({ edge: 'sudden', length: 666, green: 525 });
     expect(lift).toMatchObject({ edge: 'lift', length: 42, green: 525 });
   });
+  test('a sliding cover keeps its box on the drawn edge and shows the numbers of its setting', () => {
+    const [sudden] = resolveDisplayAreaLabels({
+      mode: 'SUDDEN_ONLY',
+      lanes,
+      covers: [{ side: '1P', sudden: 0.1, hidden: 0, lift: 0 }],
+      settled: [{ side: '1P', sudden: 0.25, hidden: 0, lift: 0 }],
+      visibleMs: (cover) => (1 - cover.sudden) * 1000,
+    });
+    expect(sudden).toMatchObject({ y: 60, length: 250, green: 450 });
+    expect(
+      resolveDisplayAreaLabels({
+        mode: 'ON',
+        lanes,
+        covers: [{ side: '1P', sudden: 0.1, hidden: 0, lift: 0 }],
+        settled: [{ side: '1P', sudden: 0, hidden: 0, lift: 0 }],
+        visibleMs: () => 500,
+      }),
+    ).toEqual([]);
+  });
   test('HIDDEN+ and LIFT each get a label when both are on', () => {
     expect(
       resolveDisplayAreaLabels({
