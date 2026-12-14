@@ -313,6 +313,7 @@ export class BeatorajaPlayBridge {
   /** The covers slide to each new setting as the skin draws them; the play state keeps the setting. */
   private readonly coverTransition: LaneCoverTransition;
   private drawnCovers: readonly LaneCoverState[] = [];
+  private settledCovers: readonly LaneCoverState[] = [];
   /** The chart-authored playfield options of the frame being applied (#931). */
   private chartPlayfield: ChartPlayfieldVisual = CHART_PLAYFIELD_IDENTITY;
   /** When the player last moved a cover (play clock): `LANECOVER1_CHANGING` stays lit for a moment after. */
@@ -721,6 +722,7 @@ export class BeatorajaPlayBridge {
     // A chart's M-SUDDEN and LINEMOVE change the cover the skin draws, not the player's (which "changing" follows).
     const drawnCovers = applyChartLaneCovers(this.coverTransition.update(covers, this.nowMs), this.chartPlayfield);
     this.drawnCovers = drawnCovers;
+    this.settledCovers = applyChartLaneCovers(covers, this.chartPlayfield);
     play.cover = drawnCovers.find((cover) => cover.side === '1P') ?? drawnCovers[0] ?? NO_COVER;
   }
 
@@ -883,6 +885,11 @@ export class BeatorajaPlayBridge {
   /** Every side's covers as the skin draws them this frame: sliding, and under the chart's M-SUDDEN and LINEMOVE. */
   public get laneCovers(): readonly LaneCoverState[] {
     return this.drawnCovers;
+  }
+
+  /** Every side's covers where their slide ends: the setting, under the chart's M-SUDDEN and LINEMOVE. */
+  public get settledLaneCovers(): readonly LaneCoverState[] {
+    return this.settledCovers;
   }
 
   /** Use the selected note destination's height, which may differ from a cover slider's range. */

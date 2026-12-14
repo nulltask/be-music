@@ -197,6 +197,15 @@ export function resolveLaneCovers(
 }
 
 /**
+ * The lane covers as {@link resolveLaneCovers} draws them once they stop sliding: the setting, for readouts that show
+ * the covers' numbers while the covers slide to them.
+ */
+export function resolveSettledLaneCovers(ctx: PlayViewSettingsContext): readonly BeMusicLaneCover[] {
+  const effect = resolveChartPlayfieldVisual(ctx.engineFrame?.chartOptions, ctx.engineFrame?.currentSeconds ?? 0);
+  return applyChartLaneCovers(ctx.playState.view.covers, effect).map(resolveLaneCover);
+}
+
+/**
  * HIDDEN_M-SUDDEN's cover keys (#931): F3 lowers the player's SUDDEN+ cover (more of the lane covered) and F4 raises
  * it, by 1 % of the lane (5 % with Shift), as nanasigroove's F3 / F4. F5 stays the restart key, so there is no reset
  * key. The step moves the cover's height only, keeping whether the player has it switched on, and is taken while a

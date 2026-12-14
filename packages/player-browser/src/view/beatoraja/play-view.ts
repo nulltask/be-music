@@ -616,6 +616,7 @@ export class BeatorajaPlayView implements PlayView {
         mode: frame.playOptions.displayAreaInfo,
         lanes: overlayLanes,
         covers: (this.bridge?.laneCovers ?? frame.state.view.covers).map(resolveLaneCover),
+        settled: (this.bridge?.settledLaneCovers ?? frame.state.view.covers).map(resolveLaneCover),
         visibleMs: (cover) =>
           resolveWhiteNumber({
             laneBeats: 4,

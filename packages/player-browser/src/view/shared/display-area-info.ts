@@ -32,12 +32,15 @@ export interface DisplayAreaLabel {
 /**
  * AC 34's always-visible readouts: on each selected cover, its white number (0–999) and the green number, as AC 32
  * measures them (masaoblue, 2025-08-21). HIDDEN+ and LIFT each get their own box when both are on; AC 34's sources do
- * not show that case, so this is Be-Music's choice.
+ * not show that case, so this is Be-Music's choice. A box sits on the cover as drawn (`covers`, sliding to a new
+ * height) and shows the numbers of the setting (`settled`, where the slide ends), so they do not count through the
+ * heights it passes; without `settled` both come from `covers`.
  */
 export function resolveDisplayAreaLabels(input: {
   mode: 'OFF' | 'ON' | 'SUDDEN_ONLY' | 'HIDDEN_LIFT_ONLY';
   lanes: readonly DisplayAreaLane[];
   covers: readonly BeMusicLaneCover[];
+  settled?: readonly BeMusicLaneCover[];
   visibleMs: (cover: BeMusicLaneCover) => number | undefined;
 }): DisplayAreaLabel[] {
   if (input.mode === 'OFF') return [];
@@ -49,9 +52,11 @@ export function resolveDisplayAreaLabels(input: {
     const right = Math.max(...lanes.map((lane) => lane.x + lane.w));
     const top = Math.min(...lanes.map((lane) => lane.top));
     const bottom = Math.max(...lanes.map((lane) => lane.baseBottom ?? lane.bottom));
-    const visible = input.visibleMs(cover);
+    const settled = input.settled?.find((entry) => entry.side === cover.side) ?? cover;
+    const visible = input.visibleMs(settled);
     const green = visible === undefined ? undefined : resolveACGreenNumber(visible);
-    const add = (edge: DisplayAreaLabel['edge'], fraction: number, y: number) => {
+    const add = (edge: DisplayAreaLabel['edge'], y: number) => {
+      const fraction = settled[edge];
       if (!(fraction > 0)) return;
       result.push({
         side: cover.side,
@@ -63,10 +68,10 @@ export function resolveDisplayAreaLabels(input: {
         green,
       });
     };
-    if (input.mode !== 'HIDDEN_LIFT_ONLY') add('sudden', cover.sudden, top + (bottom - top) * cover.sudden);
+    if (input.mode !== 'HIDDEN_LIFT_ONLY') add('sudden', top + (bottom - top) * cover.sudden);
     if (input.mode !== 'SUDDEN_ONLY') {
-      add('hidden', cover.hidden, bottom - (bottom - top) * (cover.lift + cover.hidden));
-      add('lift', cover.lift, Math.max(...lanes.map((lane) => lane.bottom)));
+      add('hidden', bottom - (bottom - top) * (cover.lift + cover.hidden));
+      add('lift', Math.max(...lanes.map((lane) => lane.bottom)));
     }
   }
   return result;

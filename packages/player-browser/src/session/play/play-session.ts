@@ -99,7 +99,7 @@ import {
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
-import { resolveLaneCovers, resolveVisibleMs } from './play-view-settings.ts';
+import { resolveLaneCovers, resolveSettledLaneCovers, resolveVisibleMs } from './play-view-settings.ts';
 
 const log = logger('gameplay');
 
@@ -1136,6 +1136,11 @@ export class PlaySession extends PlaySessionState {
   /** The lane covers each play side shows (`resolveLaneCovers` in `play-view-settings.ts`), for the playfield and chrome. */
   resolveLaneCovers(): readonly BeMusicLaneCover[] {
     return resolveLaneCovers(this);
+  }
+
+  /** The covers' setting, where they end their slide (`resolveSettledLaneCovers`), for the readouts' numbers. */
+  resolveSettledLaneCovers(): readonly BeMusicLaneCover[] {
+    return resolveSettledLaneCovers(this);
   }
 
   /** How long a note stays visible below `cover` (`resolveVisibleMs` in `play-view-settings.ts`), for the chrome. */
