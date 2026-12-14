@@ -24,6 +24,26 @@ test('START BPM is selectable in Options dialog, remembered and recorded in a pl
   expect(await player.readOption(['View'], 'HS-FIX')).toBe('STARTBPM');
 });
 
+test('a LIFT raised during a play is kept for the next play and after a reload', async ({ player }) => {
+  await openWithLibrary(player);
+  await player.setOption(['Play options'], 'Auto play', true);
+  await player.browseTo(SONGS, 'Fixture A');
+  await player.key('Enter');
+  await player.waitFor((state) => (state.play?.seconds ?? 0) > 0.2, 'the chart to start');
+  await player.key('End');
+  await player.waitForResult(0);
+  const stored = () =>
+    player.page.evaluate(() => {
+      const { settings } = JSON.parse(localStorage.getItem('be-music.option-settings')!);
+      return { lift1P: settings.lift1P, liftOn1P: settings.liftOn1P };
+    });
+  await expect.poll(stored).toEqual({ lift1P: 0.01, liftOn1P: true });
+  await player.page.reload();
+  await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
+  expect(await player.readOption(['View'], 'LIFT 1P (beatoraja)')).toBe(true);
+  expect(await player.readOption(['View'], 'LIFT height 1P')).toBe(0.01);
+});
+
 test('a play leaves the covers and the select sort enabled and takes the covers live', async ({ player }) => {
   await openWithLibrary(player);
   await player.setOption(['Play options'], 'Auto play', true);
@@ -70,7 +90,9 @@ for (const skin of ['native', 'plain', 'lr2', 'beatoraja'] as const) {
     if (skin === 'native') {
       const readout = player.page.locator('[data-display-area-info] [data-side="1P"][data-edge="sudden"]');
       await expect(readout).toBeVisible();
-      await expect(readout).toContainText('SUD-LENGTH 250');
+      await expect(readout).toContainText('SUD-LENGTH');
+      await expect(readout).toContainText('250');
+      await expect(readout).toContainText('NOTES-TIME');
     }
     await player.page.locator('#stage').screenshot({ path: info.outputPath(`display-area-${skin}.png`) });
   });

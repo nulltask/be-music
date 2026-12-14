@@ -712,6 +712,13 @@ export class PlayRoute {
           this.optionsDialog.scheduleSettingsSave?.();
         },
         tempo: onTempoChange,
+        // A LIFT changed during the play is kept for the next play, as the hi-speed is.
+        lift: (side, lift, liftOn) => {
+          const changes = side === '1P' ? { lift1P: lift, liftOn1P: liftOn } : { lift2P: lift, liftOn2P: liftOn };
+          Object.assign(this.guiState, changes);
+          this.setPlayOptions(changes);
+          this.optionsDialog.scheduleSettingsSave?.();
+        },
         outputLatency: (latency) => this.optionsDialog.showOutputLatency?.(latency),
         // LR2's skin moves carry over to the next play.
         skinAdjust: (adjust) => {

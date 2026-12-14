@@ -288,6 +288,7 @@ export class BuiltInPlayView
         mode: frame.playOptions.displayAreaInfo,
         lanes: overlayLanes,
         covers: this.play.resolveLaneCovers(),
+        settled: this.play.resolveSettledLaneCovers(),
         visibleMs: (cover) =>
           this.play.resolveVisibleMs(
             cover,
@@ -298,6 +299,9 @@ export class BuiltInPlayView
       this.playfieldSkin.stage,
       this.app.screen,
       this.designRoot.alpha,
+      // The readouts take the skin's type and panel frame, as its BPM-change warning does.
+      resolveBuiltInBPMChangeWarningStyle(this.kit.skin.id),
+      this.app.renderer.resolution,
     );
     this.chartText.show(frame.chartText ?? '', this.playfieldSkin.stage, this.app.screen, this.designRoot.alpha);
     // LR2's EARTHQUAKE sways the whole play screen.

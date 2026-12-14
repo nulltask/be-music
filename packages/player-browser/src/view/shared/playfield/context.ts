@@ -215,6 +215,7 @@ export interface PlayfieldRuntime {
   /** The scratch lanes AUTO SCRATCH plays (empty when it is off, and under a full AUTO play's own switch). */
   readonly autoScratchChannels: ReadonlySet<string>;
   resolveLaneCovers(): readonly BeMusicLaneCover[];
+  resolveSettledLaneCovers(): readonly BeMusicLaneCover[];
   resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'];
   resolveChartDurationSeconds(): number;
   resolveVisibleMs(

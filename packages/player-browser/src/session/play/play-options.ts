@@ -123,6 +123,11 @@ export interface PlaySessionOptions {
    */
   onHiSpeedChange?: (hiSpeed: number, normalLevel?: number, floating?: boolean) => void;
   /**
+   * Fires when the player changes a side's LIFT during play (its height or whether it is on), with the height as a
+   * fraction of the lane, so a host can remember it for the next play as it does the hi-speed. Not fired for a replay.
+   */
+  onLiftChange?: (side: PlaySide, lift: number, liftOn: boolean) => void;
+  /**
    * Where the play skin is moved to and how far it is scaled (LR2's 1 / 2 + the arrows), in design pixels: the play
    * starts with it, and reports each change through {@link onSkinAdjustChange} for the next play.
    */

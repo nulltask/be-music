@@ -615,12 +615,19 @@ export class BeatorajaPlayView implements PlayView {
       resolveDisplayAreaLabels({
         mode: frame.playOptions.displayAreaInfo,
         lanes: overlayLanes,
-        covers: frame.state.view.covers.map(resolveLaneCover),
+        covers: (this.bridge?.laneCovers ?? frame.state.view.covers).map(resolveLaneCover),
+        settled: (this.bridge?.settledLaneCovers ?? frame.state.view.covers).map(resolveLaneCover),
         visibleMs: (cover) =>
           resolveWhiteNumber({
             laneBeats: 4,
             hiSpeed: frame.state.view.hiSpeed.drawn,
-            sudden: cover.sudden,
+            // The time from the SUDDEN+ edge to the judgement line: AC's geometry scrolls the whole lane, so the LIFT
+            // shortens it; otherwise the part above the LIFT is the lane, and SUDDEN+ covers its share of it.
+            sudden: frame.state.view.covers[0]?.absolute
+              ? cover.sudden + cover.lift
+              : cover.lift < 1
+                ? Math.min(1, cover.sudden / (1 - cover.lift))
+                : 1,
             bpm: frame.bpm ?? 0,
             scrollRate: frame.playfield.scrollMapper?.rateAt?.(frame.playfield.currentBeat(frame.seconds)) ?? 1,
           }),
@@ -628,6 +635,8 @@ export class BeatorajaPlayView implements PlayView {
       { width: stage.width, height: stage.height },
       host.app.screen,
       stage.canvas.alpha,
+      undefined,
+      host.app.renderer.resolution,
     );
     this.chartText.attachCanvas(stage.canvas);
     this.chartText.show(frame.chartText ?? '', stage, host.app.screen, stage.canvas.alpha);
