@@ -1023,23 +1023,28 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   // The progress section shows any running or failed job. This section holds the actions after a scan.
   if (draft.state !== 'SCANNED' && draft.state !== 'READY') return nothing;
   const declared = registrationDeclared(draft);
-  const start = !declared
-    ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
-        ${settingsOpener(t)}`
-    : html`<form
-        method="post"
-        action=${`/drafts/${draft.id}/prepare`}
-        hx-post=${`/drafts/${draft.id}/prepare`}
-        hx-target=${IN_PLACE_TARGET}
-        hx-select=${IN_PLACE_TARGET}
-        hx-swap=${IN_PLACE_SWAP}
-      >
-        <input type="hidden" name="generation" value=${String(draft.generation)} />
-        <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
-          ${actionIcon(draft.state === 'READY' ? 'RotateCw' : 'Play')}
-          ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
-        </button>
-      </form>`;
+  // A sent registration is prepared by the Registry in its turn (one draft per Publisher at a time): a button would only
+  // be refused while another draft prepares.
+  const queued = draft.state === 'SCANNED' && declared && draft.config.releaseVisibility !== undefined;
+  const start = queued
+    ? nothing
+    : !declared
+      ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
+          ${settingsOpener(t)}`
+      : html`<form
+          method="post"
+          action=${`/drafts/${draft.id}/prepare`}
+          hx-post=${`/drafts/${draft.id}/prepare`}
+          hx-target=${IN_PLACE_TARGET}
+          hx-select=${IN_PLACE_TARGET}
+          hx-swap=${IN_PLACE_SWAP}
+        >
+          <input type="hidden" name="generation" value=${String(draft.generation)} />
+          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
+            ${actionIcon(draft.state === 'READY' ? 'RotateCw' : 'Play')}
+            ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
+          </button>
+        </form>`;
   const ready =
     draft.state !== 'READY' || prepared === null
       ? nothing
@@ -1059,12 +1064,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
     'prepare',
     t.prepare.heading,
     html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
-      ${
-        draft.state === 'SCANNED' && declared && draft.config.releaseVisibility !== undefined
-          ? waitingStatus(t.settings.waiting, true)
-          : nothing
-      }
-      ${ready} ${start}`,
+      ${queued ? waitingStatus(t.settings.waiting, true) : nothing} ${ready} ${start}`,
   );
 }
 

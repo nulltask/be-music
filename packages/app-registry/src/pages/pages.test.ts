@@ -1106,6 +1106,10 @@ describe('managing a draft from its page', () => {
     await intake.bind(JSON.stringify({ paused: false })).run();
     for (const id of ids) {
       expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({ state: 'SCANNED' });
+      // Each waits its turn: the page says so and offers no button that the Registry would refuse meanwhile.
+      const page = await (await registry.request(`/drafts/${id}`, { as })).text();
+      expect(page).toContain('The Registry will start preparation when capacity is available.');
+      expect(page).not.toContain(`action="/drafts/${id}/prepare"`);
     }
     // A Publisher prepares one draft at a time; one sweep starts the first, and each that ends starts the next.
     await sweepAndDispatch(env, registry.scanRunner);
