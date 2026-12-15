@@ -16,6 +16,7 @@ import { entityLabel } from './entity-icon.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
+import { visibilityControl } from './visibility-control.ts';
 import { tableText } from './table-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -25,7 +26,7 @@ const card = (id: string, title: string, body: TemplateResult | typeof nothing) 
   </section>`;
 
 const visibilityOptions = (locale: Locale, selected: string) =>
-  (['public', 'unlisted'] as const).map(
+  (['public', 'unlisted', 'private'] as const).map(
     (visibility) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>
         ${packageText(locale).visibilities[visibility]}
@@ -230,6 +231,20 @@ ${tableTSV(draft.entries)}</textarea>
             </button>
           </form>
         </div>
+        ${
+          table.state === 'published'
+            ? visibilityControl(
+                `/tables/${table.id}/visibility`,
+                {
+                  label: shared.visibility,
+                  choices: shared.visibilities,
+                  note: shared.visibilityNote.table,
+                  submit: shared.changeVisibility,
+                },
+                table.visibility,
+              )
+            : nothing
+        }
         ${
           table.state === 'published'
             ? takeDownControl(`/tables/${table.id}/take-down`, {

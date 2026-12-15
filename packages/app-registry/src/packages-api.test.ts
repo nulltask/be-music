@@ -198,6 +198,21 @@ describe('Packages', () => {
     expect(entriesOf(latest)).toEqual([[0, later.id]]);
     expect((await registry.request(`/v0/packages/${pkg.id}/editions/1`)).status).toBe(200);
 
+    // Made private, it keeps its Editions to its members until it is made public again.
+    const visibility = (value: string, as = 'comp-ann') =>
+      registry.request(`/v0/packages/${pkg.id}/visibility`, { method: 'PUT', as, json: { visibility: value } });
+    expect((await visibility('private', 'comp-ben')).status).toBe(403);
+    expect(await json(await visibility('private'))).toMatchObject({ visibility: 'private', state: 'published' });
+    await registry.runBackground();
+    expect((await registry.request(`/v0/catalogs/package/${pkg.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/packages/${pkg.id}/editions/2`)).status).toBe(404);
+    expect((await registry.request(`/v0/packages/${pkg.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/packages/${pkg.id}`, { as: 'comp-ann' })).status).toBe(200);
+    expect((await visibility('secret')).status).toBe(422);
+    expect(await json(await visibility('public'))).toMatchObject({ visibility: 'public' });
+    await registry.runBackground();
+    expect(entriesOf(await json(await registry.request(`/v0/catalogs/package/${pkg.id}`)))).toEqual([[0, later.id]]);
+
     // Taking the Package down removes its catalogs and Editions, not its Releases.
     const yanked = await registry.request(`/v0/packages/${pkg.id}/yank`, {
       method: 'POST',

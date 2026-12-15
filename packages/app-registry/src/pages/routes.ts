@@ -20,7 +20,8 @@ import {
   setAddOnPolicy,
   trackOfDistribution,
 } from '../drafts/add-ons.ts';
-import { ADD_ON_POLICIES } from '../db/schema.ts';
+import { ADD_ON_POLICIES, RELEASE_VISIBILITIES } from '../db/schema.ts';
+import { changeReleaseVisibility } from '../releases/visibility.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
@@ -76,6 +77,7 @@ import {
   parse,
   seeOther,
   text,
+  visibilityOf,
 } from './page-kit.ts';
 
 /** Runs a form's change and returns to the draft; a draft that changed meanwhile says so instead of failing. */
@@ -615,6 +617,19 @@ export function createPages() {
     const preview = await createPreview(c, actor, idParam(c));
     c.header('cache-control', 'private, no-store');
     return c.redirect(preview.embedURL, 302);
+  });
+
+  pages.post('/drafts/:id/visibility', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const release = await releaseOfDraft(c, draftId);
+    if (release === null || release.id !== text(form, 'releaseId'))
+      throw new Problem(404, 'not-found', 'No such page.');
+    await changeReleaseVisibility(c, author.actor, release.id, visibilityOf(form, RELEASE_VISIBILITIES));
+    deliverOutbox(c);
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });
 
   pages.post('/drafts/:id/take-down', async (c) => {

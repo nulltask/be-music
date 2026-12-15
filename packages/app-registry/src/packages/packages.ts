@@ -110,7 +110,8 @@ async function loadPackageRow(c: AppContext, packageId: string): Promise<Package
 }
 
 /** Whether anyone may read the Package: published, by an active Publisher. */
-export const isPubliclyReadable = (row: PackageRow) => row.state === 'published' && row.owner_status === 'active';
+export const isPubliclyReadable = (row: PackageRow) =>
+  row.state === 'published' && row.visibility !== 'private' && row.owner_status === 'active';
 
 export function packageView(c: AppContext, row: PackageRow): PackageView {
   const published = row.state === 'published' && row.current_edition_id !== null;
@@ -552,6 +553,44 @@ export async function yankPackage(c: AppContext, actor: Actor, packageId: string
     ),
     outboxStatement(c, 'package.yanked', { packageId }, 'changes() > 0', packageId),
     auditStatement(c, actor, row.owner_publisher_id, 'package.yank', packageId, {}, 'changes() > 0'),
+  ]);
+  return packageView(c, (await loadPackageRow(c, packageId))!);
+}
+
+/**
+ * Changes who reaches a Package (section 3.3), published or not, and the visibility its next Edition takes: public,
+ * unlisted, or private to its owner's members. Its catalogs are built again (`package.visibility-changed`), as the
+ * entries it may list depend on it. Choosing the visibility it has changes nothing.
+ */
+export async function changePackageVisibility(
+  c: AppContext,
+  actor: Actor,
+  packageId: string,
+  visibility: PackageVisibility,
+): Promise<PackageView> {
+  const row = await packageFor(c, actor, packageId, 'publish');
+  if (row.visibility === visibility) return packageView(c, row);
+  const DB = c.env.DB;
+  const now = c.get('deps').now();
+  await DB.batch([
+    DB.prepare(`update packages set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
+      packageId,
+      visibility,
+      now,
+    ),
+    outboxStatement(c, 'package.visibility-changed', { packageId, visibility }, 'changes() > 0', packageId),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'package.visibility',
+      packageId,
+      { from: row.visibility, to: visibility },
+      'changes() > 0',
+    ),
+    DB.prepare(
+      `update package_drafts set metadata_json = json_set(metadata_json, '$.visibility', ?2) where package_id = ?1`,
+    ).bind(packageId, visibility),
   ]);
   return packageView(c, (await loadPackageRow(c, packageId))!);
 }

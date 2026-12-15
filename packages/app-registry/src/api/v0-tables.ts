@@ -2,6 +2,8 @@ import type { Hono } from 'hono';
 import { currentActor, requireAccount, type AppEnv } from '../context.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
+import { visibilitySchema } from '../http/visibility.ts';
+import { TABLE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
@@ -17,6 +19,7 @@ import {
   tableDraftPatchSchema,
   updateTableDraft,
   yankTable,
+  changeTableVisibility,
 } from '../tables/tables.ts';
 import { privateJSON, uuidParam } from './v0.ts';
 
@@ -66,6 +69,12 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
       status: 201,
       body: await publishTable(c, actor, tableId, generation),
     }));
+  });
+
+  v0.put('/tables/:id/visibility', async (c) => {
+    const actor = await requireAccount(c);
+    const { visibility } = await readJSONBody(c.req.raw, visibilitySchema(TABLE_VISIBILITIES));
+    return privateJSON(c, await changeTableVisibility(c, actor, uuidParam(c, 'id'), visibility));
   });
 
   v0.post('/tables/:id/yank', async (c) => {
