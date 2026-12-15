@@ -5,6 +5,8 @@ import {
   type LibraryChart,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
+import { seedChartFileHashes } from '@be-music/player-browser/collection';
+import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   linkedReleaseNavigation,
@@ -12,6 +14,7 @@ import {
   RegistryReleaseRoutes,
   releaseFolderOf,
   routeOf,
+  withoutRepeatedCharts,
   type RegistryRoute,
 } from './registry-folders.ts';
 
@@ -105,6 +108,49 @@ describe('registryFolder', () => {
     const folder = registryFolder({ charts: [one], routes: new Map(), tables: [], courses: [] });
     expect(folder).toEqual({ label: 'Be-Music Registry', charts: [], folders: [], disabled: true });
     expect(registryFolder({ charts: [local], routes: new Map(), tables: [], courses: [] })).toBeUndefined();
+  });
+});
+
+/** A Registry chart whose file has `sha256`. */
+function hashed(id: string, directoryLabel: string, sha256?: string): LibraryChart {
+  const json = createEmptyJSON('bms');
+  if (sha256 !== undefined) seedChartFileHashes(json, { sha256, md5: sha256.slice(0, 32) });
+  return { id, directoryLabel, chartPath: `${directoryLabel}/a.bms`, chart: json } as LibraryChart;
+}
+
+describe('withoutRepeatedCharts', () => {
+  const same = 'a'.repeat(64);
+  const older = hashed('older', 'Be-Music Registry/A - Song [00000001]', same);
+  const other = hashed('other', 'Be-Music Registry/A - Other [00000002]', 'b'.repeat(64));
+  const newer = hashed('newer', 'Be-Music Registry/A - Song [00000003]', same);
+  const unhashed = hashed('unhashed', 'Be-Music Registry/A - Song [00000004]');
+  const unhashedAgain = hashed('unhashed-again', 'Be-Music Registry/A - Song [00000005]');
+
+  test('keeps the chart of the release listed last in the library, where it is listed', () => {
+    const library = [older, other, newer];
+    expect(withoutRepeatedCharts([older, other, newer], library).map(({ id }) => id)).toEqual(['other', 'newer']);
+    expect(withoutRepeatedCharts([newer, other, older], library).map(({ id }) => id)).toEqual(['newer', 'other']);
+  });
+
+  test('keeps every chart whose file hash is not known', () => {
+    const library = [unhashed, unhashedAgain];
+    expect(withoutRepeatedCharts(library, library)).toEqual([unhashed, unhashedAgain]);
+  });
+});
+
+describe('registryFolder repeated releases', () => {
+  test('lists a chart file registered in two releases once, from the newer release', () => {
+    const same = 'c'.repeat(64);
+    const first = hashed('first', 'Be-Music Registry/A - Song [00000001]', same);
+    const again = hashed('again', 'Be-Music Registry/A - Song [00000002]', same);
+    const routes = new Map<string, RegistryRoute[]>([
+      ['A - Song [00000001]', [{ kind: 'artist', name: 'A' }]],
+      ['A - Song [00000002]', [{ kind: 'artist', name: 'A' }]],
+    ]);
+    const folder = registryFolder({ charts: [first, again], routes, tables: [], courses: [] })!;
+    expect(folder.folders![0]!.folders!.map(({ label, charts }) => [label, charts.map(({ id }) => id)])).toEqual([
+      ['A', ['again']],
+    ]);
   });
 });
 
