@@ -23,6 +23,7 @@
     "bench": "node --conditions=source scripts/bench.ts"
   },
   "dependencies": {
+    "@be-music/audio-synth": "workspace:*",
     "@be-music/chart-model": "workspace:*",
     "@be-music/chart-source": "workspace:*",
     "@be-music/shared-utils": "workspace:*",

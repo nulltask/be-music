@@ -8,6 +8,7 @@ export const PACKAGE_NAMES = [
   'chart-parser',
   'chart-writer',
   'chart-editor',
+  'audio-synth',
   'audio-sample',
   'service-avatar',
   'registry-schema',
