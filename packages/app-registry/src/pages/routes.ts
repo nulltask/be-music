@@ -1,3 +1,4 @@
+import { browseText } from './browse-text.ts';
 import { html } from '@be-music/service-web-theme/server';
 import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
@@ -565,7 +566,7 @@ export function createPages() {
       ...(notice === 'deleted' || notice === 'restored' ? { notice } : {}),
       ...(archivedId !== undefined && UUID.test(archivedId) ? { archivedId } : {}),
     } as const;
-    return page(c, frame, pageText(frame.locale).drafts, draftsBody(frame.locale, input));
+    return page(c, frame, browseText(frame.locale).mine.tracks, draftsBody(frame.locale, input));
   });
 
   pages.get(ARCHIVED_REGISTRATIONS_PATH, async (c) => {

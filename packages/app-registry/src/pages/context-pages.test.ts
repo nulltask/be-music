@@ -76,6 +76,7 @@ describe('the Publisher context', () => {
     const before = await text('/registrations/packages', 'ctx-amy');
     expect(before).toContain('action="/context"');
     expect(before).toMatch(new RegExp(`name="publisherId"\\s+value="${team}"`));
+    expect(before).toMatch(/href="\/artists\/ctx-amy"\s+data-public-page/);
     expect(sent(before, 'ownerPublisherId')).toBe(artist);
     await post('/packages', 'ctx-amy', { ownerPublisherId: artist, slug: 'ctx-own', title: 'Ctx Own' });
     await registry.request('/v0/drafts', {
@@ -95,6 +96,8 @@ describe('the Publisher context', () => {
     const packages = await text('/registrations/packages', 'ctx-amy', cookie);
     expect(sent(packages, 'ownerPublisherId')).toBe(team);
     expect(packages).not.toContain('Ctx Own');
+    expect(packages).toMatch(/href="\/teams\/ctx-crew"\s+data-public-page/);
+    expect(packages).not.toMatch(/href="\/artists\/ctx-amy"\s+data-public-page/);
     const drafts = await text('/registrations', 'ctx-amy', cookie);
     expect(registersAs(drafts)).toBe(team);
     expect(drafts).not.toContain('Ctx own draft');

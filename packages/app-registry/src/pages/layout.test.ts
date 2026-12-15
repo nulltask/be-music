@@ -1,0 +1,30 @@
+import { expect, test } from 'vite-plus/test';
+import { html } from '@be-music/service-web-theme/server';
+import { renderPage } from './layout.ts';
+
+test.each([
+  ['/tracks', '/registrations', '/teams/band/tracks/x', '/drafts/x'],
+  ['/packages', '/registrations/packages', '/packages/x', '/packages/x/edit'],
+  ['/courses', '/registrations/courses', '/courses/x', '/courses/x/edit'],
+  ['/difficulty-tables', '/registrations/tables', '/tables/x/', '/tables/x/edit'],
+])('switches between %s and %s from lists and detail pages', (published, registrations, detail, edit) => {
+  for (const path of [published, registrations, detail, edit]) {
+    const mine = path === registrations || path === edit;
+    const current = mine ? registrations : published;
+    const page = renderPage({ locale: 'ja', requestURL: `https://registry.be-music.app${path}` }, '', html``);
+    const scope = page.split('data-registry-scope')[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');
+    expect(scope).toContain('探す');
+    expect(scope).toContain('管理する');
+    expect(scope).toContain(`href="${current}" aria-current="true"`);
+    expect(scope).toContain(`href="${mine ? published : registrations}"`);
+    expect(scope.match(/aria-current/g)).toHaveLength(1);
+    for (const marker of ['data-registry-sections', 'id="registry-navigation"']) {
+      const links = page.split(marker)[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');
+      expect(links).toContain(`href="${current}" aria-current="${path === current ? 'page' : 'location'}"`);
+      expect(links).not.toContain(`href="${mine ? published : registrations}"`);
+      expect(links.includes('href="/artists"')).toBe(!mine);
+      expect(links.includes('href="/settings"')).toBe(mine);
+      expect(links.includes('href="/teams"')).toBe(mine);
+    }
+  }
+});

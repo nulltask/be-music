@@ -16,7 +16,7 @@ const TEXT = {
     newTracks: 'New tracks',
     noTracks: 'Nothing has been published yet.',
     allTracks: 'All tracks',
-    explore: 'Browse',
+    explore: 'Explore',
     publish: 'Publish your BMS',
     publishLead: 'Register your BMS and publish them under your own name or as a team.',
   },
@@ -51,11 +51,11 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
       <p class="text-muted-foreground max-w-prose">${t.lead}</p>
       <p class="flex flex-wrap gap-4 text-sm" aria-label=${t.explore}>
-        ${entityLink('artist', '/artists', html`${b.nav.artists} →`)}
         ${entityLink('track', '/tracks', html`${b.nav.tracks} →`)}
         ${entityLink('package', '/packages', html`${b.nav.packages} →`)}
         ${entityLink('course', '/courses', html`${b.nav.courses} →`)}
         ${entityLink('table', '/difficulty-tables', html`${b.nav.tables} →`)}
+        ${entityLink('artist', '/artists', html`${b.nav.artists} →`)}
       </p>
     </div>
     <section class="card" data-size="sm" aria-labelledby="new-tracks-heading">
@@ -89,7 +89,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
             : input.viewer === 'author'
               ? html`<p>
                   <a class="text-sm font-medium underline underline-offset-4" href=${REGISTRATIONS_PATH}
-                    >${b.nav.register}</a
+                    >${b.nav.studio}</a
                   >
                 </p>`
               : html`<p>
