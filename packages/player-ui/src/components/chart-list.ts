@@ -10,6 +10,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { browseEntryBadge, browseEntryCount, browseEntryTitle, type LibraryEntry } from '@be-music/player-skin-sdk';
 import { BeMusicElement } from '../base.ts';
 import { structureStyles } from '../styles/structure.ts';
+import { folderIcon } from './folder-icon.ts';
 
 export class BeMusicChartListElement extends BeMusicElement {
   static override properties: PropertyDeclarations = {
@@ -73,6 +74,13 @@ export class BeMusicChartListElement extends BeMusicElement {
         font-size: 0.85em;
         font-variant-numeric: tabular-nums;
         text-align: right;
+      }
+      /* A folder's icon in place of the badge, at the badge's right edge and about its cap height. */
+      .folder-icon {
+        display: block;
+        width: 1.25em;
+        height: 1.25em;
+        margin-left: auto;
       }
       .empty-list {
         padding: var(--be-music-gap, 8px);
@@ -138,7 +146,8 @@ export class BeMusicChartListElement extends BeMusicElement {
                   }
                 }}
               >
-                <span class="kind" part="row-kind">${browseEntryBadge(entry)}</span
+                <span class="kind" part="row-kind"
+                  >${entry.kind === 'folder' ? folderIcon(entry.folder) : browseEntryBadge(entry)}</span
                 ><span class="text"
                   ><strong>${browseEntryTitle(entry)}</strong
                   ><span class="muted"

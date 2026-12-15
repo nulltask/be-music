@@ -32,13 +32,18 @@ async function mount(entries = ENTRIES, selectedIndex = 0) {
 
 afterEach(() => document.body.replaceChildren());
 
-test('shows each entry’s badge, title and count or artist, and roves the tab stop with the selection', async () => {
+test('shows each entry’s badge or folder icon, title and count or artist, and roves the tab stop with the selection', async () => {
   const { list, rows } = await mount();
-  const text = (row: Element, selector: string) => row.querySelector(selector)!.textContent;
+  const text = (row: Element, selector: string) => row.querySelector(selector)!.textContent.trim();
   expect(rows().map((row) => [text(row, '.kind'), text(row, 'strong'), text(row, '.muted')])).toEqual([
-    ['DIR', 'Songs', '2 charts'],
-    ['DIR', 'Locked', '0 charts'],
+    ['', 'Songs', '2 charts'],
+    ['', 'Locked', '0 charts'],
     ['12', 'Third', 'Third artist'],
+  ]);
+  expect(rows().map((row) => row.querySelector('.kind svg')?.getAttribute('aria-label') ?? null)).toEqual([
+    'Folder',
+    'Folder',
+    null,
   ]);
   expect(rows().map((row) => [row.getAttribute('aria-current'), row.tabIndex])).toEqual([
     ['true', 0],
@@ -49,6 +54,23 @@ test('shows each entry’s badge, title and count or artist, and roves the tab s
   list.selectedIndex = 2;
   await list.updateComplete;
   expect(rows().map((row) => row.tabIndex)).toEqual([-1, -1, 0]);
+});
+
+test('a folder’s icon names what it lists', async () => {
+  const kinds = ['bemuse-server', 'difficulty-table', 'artist', 'team', 'package'] as const;
+  const { rows } = await mount(kinds.map((kind) => ({ kind: 'folder', folder: { label: kind, kind, charts: [] } })));
+  expect(
+    rows().map((row) => {
+      const icon = row.querySelector('.kind svg')!;
+      return [icon.getAttribute('data-folder-kind'), icon.getAttribute('aria-label')];
+    }),
+  ).toEqual([
+    ['bemuse-server', 'Bemuse server'],
+    ['difficulty-table', 'Difficulty table'],
+    ['artist', 'Artist'],
+    ['team', 'Team'],
+    ['package', 'Package'],
+  ]);
 });
 
 test('arrow keys move the selection and wrap at either end', async () => {
