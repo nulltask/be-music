@@ -21,6 +21,7 @@ const RELEASE_EVENTS = new Set([
   'release.held',
   'release.restored',
   'release.grants-changed',
+  'release.visibility-changed',
 ]);
 const PACKAGE_EVENTS = new Set(['package.published', 'package.yanked']);
 

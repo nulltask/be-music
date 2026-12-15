@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { changeReleaseVisibility, releaseVisibilitySchema } from '../releases/visibility.ts';
 import { processOutbox } from '../catalogs/outbox.ts';
 import { requireAccount, type AppContext, type AppEnv } from '../context.ts';
 import { requireIfMatch } from '../drafts/drafts.ts';
@@ -47,6 +48,14 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     const actor = await requireAccount(c);
     const { reason } = await readJSONBody(c.req.raw, yankSchema);
     const release = await yankRelease(c, actor, uuidParam(c, 'id'), reason);
+    deliverOutbox(c);
+    return privateJSON(c, release);
+  });
+
+  v0.put('/releases/:id/visibility', async (c) => {
+    const actor = await requireAccount(c);
+    const { visibility } = await readJSONBody(c.req.raw, releaseVisibilitySchema);
+    const release = await changeReleaseVisibility(c, actor, uuidParam(c, 'id'), visibility);
     deliverOutbox(c);
     return privateJSON(c, release);
   });
