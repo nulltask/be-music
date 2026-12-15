@@ -1,0 +1,112 @@
+*---------------------- METADATA FIELD
+
+#TITLE Frog Song
+#SUBTITLE KaleidBeat .bmd: every sound is synthesized
+#ARTIST Traditional (Froschgesang)
+#GENRE TEST
+#BPM 120
+#PLAYLEVEL 1
+#TOTAL 200
+#DIFFICULTY 1
+#PLAYER 1
+
+*---------------------- EXTENDED HEADER FIELD
+* A KaleidBeat `.bmd` chart: no audio file, only sound definitions in `#WAVxx`,
+* which the player renders with a SoundFont. It is the file-level guard for the
+* dialect and for synthesis:
+*
+*   - object ids are base 62 with no `#BASE 62`: `#WAV0A` (a half note) and
+*     `#WAV0a` (an eighth note) are different slots
+*   - `;` starts a comment and object data may hold spaces
+*   - melodic definitions (`P`) with a gate (`G`), a fixed pan (`A`) and a
+*     volume curve (`E`), and drum-kit definitions (`D`) with no gate
+*
+* The tune is the German round "Froschgesang" ("Kaeru no Uta"), which is in the
+* public domain. The melody is on the keys; the drum kit plays as BGM.
+
+*---------------------- SOUND DEFINITION FIELD
+* Piano, quarter notes (48 ticks): C4 D4 E4 F4 G4 A4
+#WAV01 P0 N60 V100 G48
+#WAV02 P0 N62 V100 G48
+#WAV03 P0 N64 V100 G48
+#WAV04 P0 N65 V100 G48
+#WAV05 P0 N67 V100 G48
+#WAV06 P0 N69 V100 G48
+
+* Piano, half notes (96 ticks) that fade out: C4 E4
+#WAV0A P0 N60 V100 G96 E0=127,96=40
+#WAV0C P0 N64 V100 G96 E0=127,96=40
+
+* Piano, eighth notes (24 ticks): C4 D4 E4 F4
+#WAV0a P0 N60 V90 G24
+#WAV0b P0 N62 V90 G24
+#WAV0c P0 N64 V90 G24
+#WAV0d P0 N65 V90 G24
+
+* Drum kit: no gate, so each plays once to its own end
+#WAVD1 D N36 V110        ; bass drum
+#WAVD2 D N38 V100        ; snare
+#WAVD3 D N42 V70 A80     ; closed hi-hat, a little to the right
+#WAVD4 D N49 V90 A48     ; crash cymbal, a little to the left
+
+*---------------------- MAIN DATA FIELD
+
+* Drum kit (BGM), the same pattern in every measure, and a crash on the first beat
+#00001:D4
+#00001:D1 00 D1 00
+#00001:00 D2 00 D2
+#00001:D3D3D3D3D3D3D3D3
+#00101:D1 00 D1 00
+#00101:00 D2 00 D2
+#00101:D3D3D3D3D3D3D3D3
+#00201:D1 00 D1 00
+#00201:00 D2 00 D2
+#00201:D3D3D3D3D3D3D3D3
+#00301:D1 00 D1 00
+#00301:00 D2 00 D2
+#00301:D3D3D3D3D3D3D3D3
+#00401:D1 00 D1 00
+#00401:00 D2 00 D2
+#00401:D3D3D3D3D3D3D3D3
+#00501:D1 00 D1 00
+#00501:00 D2 00 D2
+#00501:D3D3D3D3D3D3D3D3
+#00601:D1 00 D1 00
+#00601:00 D2 00 D2
+#00601:D3D3D3D3D3D3D3D3
+#00701:D1 00 D1 00
+#00701:00 D2 00 D2
+#00701:D3D3D3D3D3D3D3D3
+
+* Melody. Keys: 11 = C, 12 = D, 13 = E, 14 = F, 15 = G, 18 = A
+* C D E F
+#00011:01000000
+#00012:00020000
+#00013:00000300
+#00014:00000004
+* E D C -
+#00113:03000000
+#00112:00020000
+#00111:00000A00
+* E F G A
+#00213:03000000
+#00214:00040000
+#00215:00000500
+#00218:00000006
+* G F E -
+#00315:05000000
+#00314:00040000
+#00313:00000C00
+* C - C -
+#00411:01000100
+* C - C -
+#00511:01000100
+* CC DD EE FF
+#00611:0a0a000000000000
+#00612:00000b0b00000000
+#00613:000000000c0c0000
+#00614:0000000000000d0d
+* E D C -
+#00713:03000000
+#00712:00020000
+#00711:00000A00
