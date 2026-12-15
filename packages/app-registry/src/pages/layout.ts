@@ -289,13 +289,17 @@ export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): strin
   return publisherPath({ kind: 'artist', slug: account.handle });
 }
 
-/** Keep the category when changing scope, including from a detail or edit page. */
+/**
+ * Keep the category when changing scope, including from a detail or edit page. Studio's own scope link leads to its
+ * overview from anywhere inside Studio.
+ */
 function registryNavigation(locale: Locale, pathname: string, authorSection: AuthorSection | 'home' | undefined) {
   const nav = browseText(locale).nav;
   const mine = authorSection !== undefined;
   const current = authorSection ?? sectionOf(pathname);
   const publicPath = SECTIONS.find(([name]) => name === current)?.[1] ?? '/';
-  const authorPath = CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH;
+  // From a public page, Studio opens on the same category; inside Studio, it leads back to Studio's overview.
+  const authorPath = mine ? STUDIO_PATH : (CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH);
   const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
       class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 py-2.5 sm:px-2 ${
