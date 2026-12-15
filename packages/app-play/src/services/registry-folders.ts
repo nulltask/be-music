@@ -7,6 +7,7 @@ import {
   type LibraryChart,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
+import { seededChartFileHashes } from '@be-music/player-browser/collection';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { REGISTRY_RELEASES_FOLDER } from './registry-releases.ts';
 
@@ -96,8 +97,34 @@ function routeFolders(
     .map(([label, entries]) => ({
       label,
       kind: kinds.get(label)!,
-      charts: [...entries].sort(([, a], [, b]) => a - b).map(([chart]) => chart),
+      charts: withoutRepeatedCharts(
+        [...entries].sort(([, a], [, b]) => a - b).map(([chart]) => chart),
+        charts,
+      ),
     }));
+}
+
+/**
+ * `listed` with each chart file listed once: when several releases deliver the same file (the same SHA-256, as when a
+ * track is registered again), only the chart of the release that comes last in `library` stays, where it is listed. A
+ * catalog lists its releases oldest first, so that is the newest. A chart without a known SHA-256 always stays.
+ */
+export function withoutRepeatedCharts(
+  listed: readonly LibraryChart[],
+  library: readonly LibraryChart[],
+): LibraryChart[] {
+  const order = new Map(library.map((chart, index) => [chart, index]));
+  const kept = new Map<string, LibraryChart>();
+  for (const chart of listed) {
+    const sha256 = seededChartFileHashes(chart.chart)?.sha256;
+    if (sha256 === undefined) continue;
+    const previous = kept.get(sha256);
+    if (previous === undefined || (order.get(chart) ?? -1) > (order.get(previous) ?? -1)) kept.set(sha256, chart);
+  }
+  return listed.filter((chart) => {
+    const sha256 = seededChartFileHashes(chart.chart)?.sha256;
+    return sha256 === undefined || kept.get(sha256) === chart;
+  });
 }
 
 /** What the Registry folder is built from. */
