@@ -27,7 +27,9 @@ export interface PopoverInput {
   tooltipAlign?: 'end';
   width?: string;
   className?: string;
-  buttonSize?: 'sm' | 'icon-sm';
+  buttonSize?: 'sm' | 'icon-sm' | 'icon';
+  /** The button's look: quiet in a header (the default), outlined beside other buttons in a list row. */
+  buttonVariant?: 'ghost' | 'outline';
 }
 
 /** Native popover semantics, responsive placement, and accessible naming shared by header menus. */
@@ -38,7 +40,7 @@ export function popoverTemplate(input: PopoverInput): TemplateResult {
       type="button"
       class=${input.tooltip === undefined ? 'btn' : TOOLTIP_BUTTON_CLASS}
       data-size=${input.buttonSize ?? 'sm'}
-      data-variant="ghost"
+      data-variant=${input.buttonVariant ?? 'ghost'}
       popovertarget=${input.id}
       aria-label=${input.label}
       title=${ifDefined(input.title)}
