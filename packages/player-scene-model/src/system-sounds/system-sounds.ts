@@ -1,5 +1,5 @@
 import type { BrowseCommand, BrowseEvent } from '../browse/state.ts';
-import type { LibraryEntry } from '../library/entries.ts';
+import { canStartCourse, type LibraryEntry } from '../library/entries.ts';
 
 /**
  * The sounds a theme gives the screens, whatever skin family it is: the select screen's cues (cursor, decide, cancel,
@@ -256,15 +256,15 @@ export function browseSystemSound(command: BrowseCommand, event: BrowseEvent): S
 
 /**
  * The cue a select screen plays when the player starts the bar under the cursor: the decide cue for a chart or a
- * playable course, the cancel cue for a course with a stage missing (beatoraja's `MusicSelector` refuses it so), none
- * for a folder (opening it plays the folder cue).
+ * course that can start (`canStartCourse`), the cancel cue for a course with a stage missing (beatoraja's
+ * `MusicSelector` refuses it so), none for a folder (opening it plays the folder cue).
  */
 export function startSystemSound(entry: LibraryEntry): SystemSoundSlot | undefined {
   switch (entry.kind) {
     case 'chart':
       return 'decide';
     case 'course':
-      return entry.course.playable || entry.course.newCourse === true ? 'decide' : 'cancel';
+      return canStartCourse(entry.course) || entry.course.newCourse === true ? 'decide' : 'cancel';
     case 'folder':
       return undefined;
   }

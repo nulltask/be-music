@@ -80,7 +80,7 @@ export interface CourseRouteDeps {
   /** The course run in progress. */
   readonly courses: CourseRunService;
   /** The library: the charts a random course draws its stages from. */
-  readonly library: Pick<LibraryService, 'collection' | 'prepareDrawnCourse'>;
+  readonly library: Pick<LibraryService, 'collection' | 'prepareDrawnCourse' | 'loadCourseReleases'>;
   /** The chart hashes a random course's stage filters match, and the course's best record. */
   readonly records: Pick<
     RecordsService,
@@ -221,9 +221,17 @@ export class CourseRoute {
     this.unlockReplayOptions = deps.unlockReplayOptions;
   }
 
+  /** Says why a course that cannot start does not, and shows the stages it misses. */
+  private refuseCourse(entry: LibraryCourse): void {
+    this.setStatus(describeUnplayableCourse(entry));
+    // A random course is unplayable for a bad filter, not a missing chart: the status says which.
+    if (entry.random === undefined) this.showMissingCourseStages(entry);
+  }
+
   /**
    * Starts a course from its first stage. A beatoraja random course first draws its stages from the library (each
-   * stage filter against the songs and their chart hashes); a stage that finds no chart leaves it unstarted.
+   * stage filter against the songs and their chart hashes); a stage that finds no chart leaves it unstarted. A course
+   * whose missing stages the Be-Music Registry delivers first loads their releases.
    */
   public async startCourse(entry: LibraryCourse, options: { autoPlay?: boolean } = {}): Promise<void> {
     // AUTO on a course bar plays every stage itself; PLAY follows the Options dialog's auto play.
@@ -235,10 +243,16 @@ export class CourseRoute {
       this.setStatus(playerText().course.making);
       return;
     }
+    if (plan.action === 'fetch') {
+      // The Registry delivers the stages the course misses: load their releases, then start the course as listed now.
+      const loaded = await this.library.loadCourseReleases(entry);
+      if (loaded === undefined) return;
+      if (loaded.playable) await this.startCourse(loaded, options);
+      else this.refuseCourse(loaded);
+      return;
+    }
     if (plan.action === 'unplayable') {
-      this.setStatus(describeUnplayableCourse(entry));
-      // A random course is unplayable for a bad filter, not a missing chart: the status says which.
-      if (entry.random === undefined) this.showMissingCourseStages(entry);
+      this.refuseCourse(entry);
       return;
     }
     if (plan.action === 'random-mix') {

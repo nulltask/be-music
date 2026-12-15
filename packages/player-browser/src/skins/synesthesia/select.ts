@@ -64,6 +64,7 @@ import {
   browseEntryBadge,
   browseEntryCount,
   browseEntryTitle,
+  canStartCourse,
   type BeMusicChartBestRecord,
   type BestRecordSummary,
 } from '@be-music/player-skin-sdk';
@@ -354,7 +355,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
       const disabled =
-        entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !entry.course.playable;
+        entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !canStartCourse(entry.course);
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;
