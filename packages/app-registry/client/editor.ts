@@ -127,7 +127,7 @@ export function mountEditor(root: HTMLElement) {
                             data-size="sm"
                             data-variant="ghost"
                             aria-label=${label + ' ' + (i + 1)}
-                            title=${label}
+                            data-tooltip=${label}
                             ?disabled=${offset !== 0 && !rows[i + offset]}
                             @click=${() => change(i, offset)}
                           >

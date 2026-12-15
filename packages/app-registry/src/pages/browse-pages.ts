@@ -60,7 +60,7 @@ function trackRowActions(
       href=${track.tryURL}
       data-play=${track.title}
       aria-label=${t.tryInPlay}
-      title=${t.tryInPlay}
+      data-tooltip=${t.tryInPlay}
       >${actionIcon('Play')}</a
     >${
       archive === undefined
@@ -73,7 +73,8 @@ function trackRowActions(
             download
             data-row-archive
             aria-label=${downloadLabel}
-            title=${downloadLabel}
+            data-tooltip=${downloadLabel}
+            data-align="end"
             >${actionIcon('Download')}</a
           >`
     }`;
