@@ -5,7 +5,7 @@ import type { TeamRole } from '../db/schema.ts';
 const TEXT = {
   en: {
     context: {
-      publisher: 'Publisher',
+      publisher: 'Creator',
       switch: 'Switch who you act as',
       kinds: { artist: 'Artist', team: 'Team' },
     },
@@ -69,8 +69,8 @@ const TEXT = {
   },
   ja: {
     context: {
-      publisher: '公開元',
-      switch: '公開元を切り替える',
+      publisher: 'クリエイター',
+      switch: 'クリエイターを切り替える',
       kinds: { artist: 'アーティスト', team: 'チーム' },
     },
     viewPublicPage: '公開ページを見る',

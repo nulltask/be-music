@@ -17,26 +17,27 @@ These are the terms used in the `be-music` specifications and implementation. Th
 
 Use these terms in documentation, source comments, and user-facing text. Code identifiers follow [the naming rules](../AGENTS.md); preserve names required by BMS, bmson and external services while aligning project-owned names with this vocabulary.
 
-| Concept                                                         | English              | Japanese              | Code                                                                |
-| --------------------------------------------------------------- | -------------------- | --------------------- | ------------------------------------------------------------------- |
-| Playable arrangement                                            | chart                | 譜面                  | `chart`                                                             |
-| Musical work shared by charts                                   | track                | 楽曲                  | `track`                                                             |
-| JSON-based chart format                                         | bmson                | bmson                 | `bmson` / `Bmson`; existing `BMSON_*` constants remain unchanged    |
-| Judgment result                                                 | judgment             | 判定                  | `judge` in existing APIs                                            |
-| Recorded input replay                                           | replay               | リプレイ              | `replay` / `Replay`                                                 |
-| Profile image                                                   | avatar               | アバター              | `avatar`                                                            |
-| Unique public user name                                         | handle               | ユーザー名            | `handle`                                                            |
-| Name shown beside an avatar                                     | display name         | 表示名                | `displayName`                                                       |
-| Enter or end an authenticated session                           | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`; preserve authentication library contracts     |
-| Deployment environments                                         | production / preview | 本番 / プレビュー     | `production` / `preview`                                            |
-| Product name                                                    | Be-Music             | Be-Music              | `be-music` only in identifiers; `BeMusic` / `beMusic` in code names |
-| Code-based browser-player skin                                  | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
-| Opening a release in Be-Music Play to try it, without adding it | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
-| Files of one BMS uploaded to the Registry                       | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
-| One published, immutable version of a BMS in the Registry       | release              | リリース              | `release` (`releaseId`)                                             |
-| Personal publishing name of one account in the Registry         | Artist               | アーティスト          | `artist` (`artistId`)                                               |
-| Publishing name that several accounts share in the Registry     | Team                 | チーム                | `team` (`teamId`)                                                   |
-| Curated collection of Registry releases                         | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
+| Concept                                                                 | English              | Japanese              | Code                                                                |
+| ----------------------------------------------------------------------- | -------------------- | --------------------- | ------------------------------------------------------------------- |
+| Playable arrangement                                                    | chart                | 譜面                  | `chart`                                                             |
+| Musical work shared by charts                                           | track                | 楽曲                  | `track`                                                             |
+| JSON-based chart format                                                 | bmson                | bmson                 | `bmson` / `Bmson`; existing `BMSON_*` constants remain unchanged    |
+| Judgment result                                                         | judgment             | 判定                  | `judge` in existing APIs                                            |
+| Recorded input replay                                                   | replay               | リプレイ              | `replay` / `Replay`                                                 |
+| Profile image                                                           | avatar               | アバター              | `avatar`                                                            |
+| Unique public user name                                                 | handle               | ユーザー名            | `handle`                                                            |
+| Name shown beside an avatar                                             | display name         | 表示名                | `displayName`                                                       |
+| Enter or end an authenticated session                                   | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`; preserve authentication library contracts     |
+| Deployment environments                                                 | production / preview | 本番 / プレビュー     | `production` / `preview`                                            |
+| Product name                                                            | Be-Music             | Be-Music              | `be-music` only in identifiers; `BeMusic` / `beMusic` in code names |
+| Code-based browser-player skin                                          | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
+| Opening a release in Be-Music Play to try it, without adding it         | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
+| Files of one BMS uploaded to the Registry                               | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
+| One published, immutable version of a BMS in the Registry               | release              | リリース              | `release` (`releaseId`)                                             |
+| Personal publishing name of one account in the Registry                 | Artist               | アーティスト          | `artist` (`artistId`)                                               |
+| Group of accounts that manage and publish work together in the Registry | Team                 | チーム                | `team` (`teamId`)                                                   |
+| Artist or Team, as one who publishes in the Registry                    | Creator              | クリエイター          | `publisher` (`publisherId`)                                         |
+| Curated collection of Registry releases                                 | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
 
@@ -44,7 +45,7 @@ Use **replay** for recorded playback data: `BeMusicReplay` for its type, `replay
 
 In the Be-Music Registry, a **Package** is a collection of releases that an Artist or a Team curates and publishes in Editions; it was called a Compilation before. The files uploaded for one work are a **BMS**, and a Distribution in code and the data model. Qualify other packages: an npm package, a Bemuse asset package. The manifest of one release is the **BMS Release Manifest**.
 
-In Japanese prose and UI text, write the Registry's Artist, Team and release as **アーティスト**, **チーム** and **リリース**. Keep the English names only in code, API paths and data model names. Call the release of a held key 解放 in Japanese, so it does not read as a Registry release.
+Call an Artist or a Team a **Creator** in prose and UI text, and keep `publisher` for the code, the API and the data model. A Team's members manage its tracks, Packages, Courses and difficulty tables together, each with their own role. In Japanese prose and UI text, write the Registry's Artist, Team, Creator and release as **アーティスト**, **チーム**, **クリエイター** and **リリース**. Keep the English names only in code, API paths and data model names. Call the release of a held key 解放 in Japanese, so it does not read as a Registry release.
 
 Use **chart** in code names for playable arrangements and **track** for musical works. Keep external names such as beatoraja’s `song` table and `BMSONDecoder` unchanged.
 

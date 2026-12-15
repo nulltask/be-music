@@ -10,7 +10,7 @@ const TEXT = {
   en: {
     title: 'Terms of use for uploads',
     version: (version: string) => `Version ${version}`,
-    lead: 'Uploading to Be-Music Registry means you agree to these terms. The registration form records your Account, the Publisher you upload as and the time with the version above.',
+    lead: 'Uploading to Be-Music Registry means you agree to these terms. The registration form records your Account, the Creator you upload as and the time with the version above.',
     rulesHeading: 'What you may upload',
     rules: [
       'Upload only works you made yourself, or works whose redistribution their rights holders permit. That covers every file you upload: charts, sounds, images and videos.',
@@ -26,7 +26,7 @@ const TEXT = {
   ja: {
     title: 'アップロードの利用規約',
     version: (version: string) => `バージョン ${version}`,
-    lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。登録フォームの送信時に、アカウント、公開元、日時、規約のバージョンを記録します。',
+    lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。登録フォームの送信時に、アカウント、クリエイター、日時、規約のバージョンを記録します。',
     rulesHeading: 'アップロードできるもの',
     rules: [
       'アップロードできるのは、自分の著作物か、権利者が再配布を許可しているものだけです。譜面・音声・画像・動画など、アップロードするすべてのファイルが対象です。',
