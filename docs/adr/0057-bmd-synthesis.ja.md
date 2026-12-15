@@ -36,7 +36,9 @@ flowchart TD
 
 - KaleidBeat が同梱している SoundFont なので、KaleidBeat の既定に合わせて書かれた譜面は、作者が聴いた音色で鳴ります。ライセンスは、ソフトウェアでの利用と再パッケージを認めています。
 - 配信するファイルは、サンプルを Ogg Vorbis（品質 5）にした SFe のバンクで、約 8.5 MB です。エンコードには FFmpeg の libvorbis を使います。
-- デプロイのワークフローが、作者のリポジトリの固定したコミットから元のファイルを取得し、SHA-256 を確かめてからビルドして、Player の R2 バケットへアップロードします。SoundFont 本体は git にコミットしません。ライセンスの本文はリポジトリに置き（`packages/audio-synth/licenses/GeneralUser-GS.txt`）、ヘルプの Acknowledgements の一覧に表示します。
+- デプロイのワークフローが、作者のリポジトリの固定したコミットから元のファイルを取得し、SHA-256 を確かめてからビルドして、Player の R2 バケットへアップロードします。ffmpeg core の同期と同じく、バケットにこのビルドがないときだけ実行します。手で行うには `cf:r2:push:soundfont` を使います。
+- ダウンロードした元のリリースは、SHA-256 をキーにして Actions のキャッシュに保存します（手元でビルドするマシンではキャッシュフォルダに保存します）。ビルドのたびに作者のリポジトリからダウンロードすることはありません。
+- SoundFont 本体は git にコミットしません。ライセンスの本文はリポジトリに置き（`packages/audio-synth/licenses/GeneralUser-GS.txt`）、ヘルプの Acknowledgements の一覧に表示します。
 - ファイル名は作り方を表します（`GeneralUser-GS-2.0.3-vorbis-q5.sfe`）。Worker は `/soundfont/` で immutable として配信し、作り方を変えたら別のファイルになります。
 - ブラウザはプレイに必要になったときに取得し、Service Worker が保存します。Node のプレイヤーは、初めて使うときにユーザーのキャッシュフォルダへダウンロードします。
 

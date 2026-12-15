@@ -12,8 +12,9 @@ Pushes to `main` and `devel` deploy every service to production and the preview 
 
 ```bash
 pnpm --filter @be-music/app-play run cf:r2:push # when the pinned @ffmpeg/core changes: upload the core to R2
+pnpm --filter @be-music/app-play run cf:r2:push:soundfont # when the default SoundFont's recipe changes: build it and upload it to R2
 pnpm --filter @be-music/worker-play run deploy                # production, play.be-music.app
 pnpm --filter @be-music/worker-play run deploy:preview        # preview, play.preview.be-music.app
 ```
 
-`deploy` builds the player and runs `cf deploy`. The ffmpeg core (`ffmpeg-core.wasm` / `ffmpeg-core.js`) exceeds the Static Assets per-file limit, so it lives in R2 and is served through the Worker. The default SoundFont (`/soundfont/`) is in the same bucket; the deploy workflow builds and uploads it (`pnpm --filter @be-music/app-play run soundfont:sync`, which needs `ffmpeg`), and [ADR 0057](../../docs/adr/0057-bmd-synthesis.md) says why.
+`deploy` builds the player and runs `cf deploy`. The ffmpeg core (`ffmpeg-core.wasm` / `ffmpeg-core.js`) exceeds the Static Assets per-file limit, so it lives in R2 and is served through the Worker. The default SoundFont (`/soundfont/`) is in the same bucket; the deploy workflow builds and uploads it when the bucket lacks the current build, and `cf:r2:push:soundfont` does so by hand (it needs `ffmpeg`). [ADR 0057](../../docs/adr/0057-bmd-synthesis.md) says why.

@@ -12,8 +12,9 @@ Cloudflare Workers で動くプレイヤー配信用の Worker です。build �
 
 ```bash
 pnpm --filter @be-music/app-play run cf:r2:push # 固定している @ffmpeg/core が変わったとき: core を R2 へ upload
+pnpm --filter @be-music/app-play run cf:r2:push:soundfont # 既定の SoundFont の作り方が変わったとき: build して R2 へ upload
 pnpm --filter @be-music/worker-play run deploy                # 本番、play.be-music.app
 pnpm --filter @be-music/worker-play run deploy:preview        # プレビュー、play.preview.be-music.app
 ```
 
-`deploy` は player を build して `cf deploy` を実行します。ffmpeg core（`ffmpeg-core.wasm` / `ffmpeg-core.js`）は Static Assets の 1 file あたりの上限を超えるので、R2 に置いて Worker 経由で配信します。既定の SoundFont（`/soundfont/`）も同じバケットにあり、デプロイのワークフローがビルドしてアップロードします（`pnpm --filter @be-music/app-play run soundfont:sync`。`ffmpeg` が必要）。理由は [ADR 0057](../../docs/adr/0057-bmd-synthesis.ja.md) にあります。
+`deploy` は player を build して `cf deploy` を実行します。ffmpeg core（`ffmpeg-core.wasm` / `ffmpeg-core.js`）は Static Assets の 1 file あたりの上限を超えるので、R2 に置いて Worker 経由で配信します。既定の SoundFont（`/soundfont/`）も同じバケットにあり、バケットに現行のビルドがないときに、デプロイのワークフローがビルドしてアップロードします。手で行うには `cf:r2:push:soundfont` を使います（`ffmpeg` が必要）。理由は [ADR 0057](../../docs/adr/0057-bmd-synthesis.ja.md) にあります。
