@@ -364,7 +364,8 @@ function NavMenu(props: { current: Locale; path: string; signedIn: boolean }, me
   return popoverTemplate({
     id: 'nav-menu',
     label: t.nav.menu,
-    title: t.nav.menu,
+    tooltip: t.nav.menu,
+    tooltipAlign: 'end',
     width: 'w-56',
     className: 'relative sm:hidden',
     trigger: html` ${Icon({ svg: Menu })} `,
@@ -527,14 +528,16 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               data-size="sm"
               data-variant="ghost"
               href="/help"
-              title=${t.nav.helpTitle ?? nothing}
+              data-tooltip=${t.nav.help ?? nothing}
+              data-side="bottom"
               aria-label=${t.nav.help ?? nothing}
               >${EntityIcon({ kind: 'help', size: 'md', class: 'text-current' })}</a
             >${AccountMenu({ viewer: props.meta.viewer }, t)}<a
-              class="btn"
+              class="btn md:before:hidden"
               data-size="sm"
               href=${props.meta.services?.play ?? playerAppHref(props.meta.url)}
-              title=${t.nav.playTitle ?? nothing}
+              data-tooltip=${t.nav.play ?? nothing}
+              data-side="bottom"
               aria-label=${t.nav.play ?? nothing}
               >${Icon({ svg: Play })}<span class="hidden md:inline">${t.nav.play}</span></a
             >${LanguageMenu({ current: props.meta.locale, path: props.meta.path }, t)}${NavMenu(
