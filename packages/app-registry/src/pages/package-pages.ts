@@ -19,6 +19,7 @@ import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageConten
 import { packageText, type PackageText } from './package-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
+import { visibilityControl } from './visibility-control.ts';
 import { pageText } from './text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -35,7 +36,7 @@ const notice = (t: PackageText, value: 'saved' | 'stale' | undefined) =>
       </p>`;
 
 const visibilityOptions = (t: PackageText, selected: string) =>
-  (['public', 'unlisted'] as const).map(
+  (['public', 'unlisted', 'private'] as const).map(
     (visibility) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>${t.visibilities[visibility]}</option>`,
   );
@@ -426,6 +427,20 @@ ${draft.description}</textarea
             </button>
           </form>
         </div>
+        ${
+          pkg.state === 'published'
+            ? visibilityControl(
+                `/packages/${pkg.id}/visibility`,
+                {
+                  label: t.visibility,
+                  choices: t.visibilities,
+                  note: t.visibilityNote.package,
+                  submit: t.changeVisibility,
+                },
+                pkg.visibility,
+              )
+            : nothing
+        }
         ${
           pkg.state === 'published'
             ? takeDownControl(`/packages/${pkg.id}/take-down`, {

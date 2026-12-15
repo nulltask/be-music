@@ -10,12 +10,15 @@ import {
   searchPackages,
   updatePackageDraft,
   yankPackage,
+  changePackageVisibility,
 } from '../packages/packages.ts';
 import { grantPackage, listPackageGrants, revokePackageGrant } from '../packages/grants.ts';
 import { parseGrantTarget } from '../packages/rules.ts';
 import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
+import { visibilitySchema } from '../http/visibility.ts';
+import { PACKAGE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
@@ -92,6 +95,14 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
       deliverOutbox(c);
       return { status: 201, body: pkg };
     });
+  });
+
+  v0.put('/packages/:id/visibility', async (c) => {
+    const actor = await requireAccount(c);
+    const { visibility } = await readJSONBody(c.req.raw, visibilitySchema(PACKAGE_VISIBILITIES));
+    const pkg = await changePackageVisibility(c, actor, uuidParam(c, 'id'), visibility);
+    deliverOutbox(c);
+    return privateJSON(c, pkg);
   });
 
   v0.post('/packages/:id/yank', async (c) => {

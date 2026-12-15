@@ -29,6 +29,7 @@ import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
+import { visibilityControl } from './visibility-control.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -685,35 +686,6 @@ function settingsFields(t: PageText, draft: DraftView, content: unknown) {
     <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
 }
 
-/** The control that changes a published Release's visibility, including back from private (section 3.3). */
-function visibilityControl(t: PageText, draftId: string, release: { id: string; visibility: ReleaseVisibility }) {
-  const action = `/drafts/${draftId}/visibility`;
-  return html`<form
-    class="grid gap-2"
-    method="post"
-    action=${action}
-    hx-post=${action}
-    hx-target=${IN_PLACE_TARGET}
-    hx-select=${IN_PLACE_TARGET}
-    hx-swap=${IN_PLACE_SWAP}
-    data-release-visibility
-  >
-    <input type="hidden" name="releaseId" value=${release.id} />
-    <label class="grid gap-1 text-sm"
-      >${t.publish.visibility}
-      <select class="select" name="visibility">
-        ${visibilityOptions(t, release.visibility, RELEASE_VISIBILITIES)}
-      </select>
-    </label>
-    <p class="text-muted-foreground text-xs">${t.publish.visibilityNote}</p>
-    <p>
-      <button class="btn" data-variant="outline" type="submit">
-        ${actionIcon('Eye')} ${t.publish.changeVisibility}
-      </button>
-    </p>
-  </form>`;
-}
-
 function visibilityOptions(t: PageText, selected: string, visibilities: readonly ReleaseVisibility[]) {
   return visibilities.map(
     (visibility) =>
@@ -1193,7 +1165,21 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
                 ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
                 <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
                 <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
-                ${input.publicGranted === undefined ? nothing : visibilityControl(t, draft.id, release)}
+                ${
+                  input.publicGranted === undefined
+                    ? nothing
+                    : visibilityControl(
+                        `/drafts/${draft.id}/visibility`,
+                        {
+                          label: t.publish.visibility,
+                          choices: t.publish.visibilities,
+                          note: t.publish.visibilityNote,
+                          submit: t.publish.changeVisibility,
+                        },
+                        release.visibility,
+                        { releaseId: release.id },
+                      )
+                }
                 ${
                   input.publicGranted === undefined
                     ? nothing

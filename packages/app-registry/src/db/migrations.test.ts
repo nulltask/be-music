@@ -212,3 +212,69 @@ describe('0017_search_fts', () => {
     expect(await found('t-old')).toEqual([]);
   });
 });
+
+describe('0018_visibility_private', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0018')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  const found = async (table: string, text: string) =>
+    (
+      await db
+        .prepare(`select id from ${table}_search where ${table}_search match ? order by id`)
+        .bind(`search_text : "${text}"`)
+        .all<{ id: string }>()
+    ).results.map((row) => row.id);
+
+  test('lets Packages, Courses and tables be private, keeping their rows, references and search', async () => {
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p-artist', 'artist', 'alice', 'Alice', 1, 1)`,
+        `insert into packages (id, owner_publisher_id, slug, title, visibility, search_text, created_at, updated_at)
+           values ('pk-starter', 'p-artist', 'pack', 'Pack', 'public', 'starter pack', 1, 1)`,
+        `insert into package_editions (id, package_id, revision, title, digest, published_by_account_sub, published_at)
+           values ('ed', 'pk-starter', 1, 'Pack', 'd', 'sub', 1)`,
+        `insert into courses (id, owner_publisher_id, slug, name, kind, visibility, search_text, created_at, updated_at)
+           values ('co-dan', 'p-artist', 'dan', 'Dan', 'grade', 'unlisted', 'first dan', 1, 1)`,
+        `insert into difficulty_tables (id, owner_publisher_id, slug, name, symbol, visibility, search_text,
+             created_at, updated_at)
+           values ('tb-insane', 'p-artist', 'insane', 'Insane', '★', 'public', 'insane table', 1, 1)`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0018_visibility_private.sql');
+
+    for (const table of ['packages', 'courses', 'difficulty_tables']) {
+      await db.prepare(`update ${table} set visibility = 'private'`).run();
+      await expect(db.prepare(`update ${table} set visibility = 'secret'`).run()).rejects.toThrow();
+    }
+    expect(await db.prepare(`select package_id from package_editions`).first('package_id')).toBe('pk-starter');
+    expect(await found('packages', 'starter')).toEqual(['pk-starter']);
+    expect(await found('courses', 'dan')).toEqual(['co-dan']);
+    expect(await found('difficulty_tables', 'insane')).toEqual(['tb-insane']);
+    // The search triggers are back.
+    await db.prepare(`update packages set search_text = 'beginner pack' where id = 'pk-starter'`).run();
+    expect(await found('packages', 'starter')).toEqual([]);
+    expect(await found('packages', 'beginner')).toEqual(['pk-starter']);
+    await db.prepare(`delete from difficulty_tables where id = 'tb-insane'`).run();
+    expect(await found('difficulty_tables', 'insane')).toEqual([]);
+  });
+});
