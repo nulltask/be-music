@@ -115,7 +115,7 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   };
   const requested = await register('An add-on');
   const pending = await (await registry.request(`/drafts/${requested.id}`, { as: guest })).text();
-  expect(pending).toContain('Waiting for the publisher of the main BMS to approve this add-on.');
+  expect(pending).toContain('Waiting for the Creator of the main BMS to approve this add-on.');
   const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
   const reviewing = await (await registry.request(trackPage, { as: main })).text();
   expect(reviewing).toContain(reviewPath);
