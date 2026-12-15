@@ -2,14 +2,17 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 
 type RowContent = string | number | TemplateResult | typeof nothing | null | undefined;
 
-/** A card of compact rows with independent space for the title and actions. */
+/**
+ * A card of compact rows with independent space for the title and actions. The card lets its content overflow, so a
+ * tooltip on a row at its edge shows whole; the first and last rows keep its rounded corners for their hover colour.
+ */
 export function compactList(
   label: string,
   rows: readonly TemplateResult[],
   options: { id?: string; charts?: boolean } = {},
 ): TemplateResult {
   return html`<ol
-    class="card divide-border min-w-0 gap-0 divide-y py-0"
+    class="card divide-border min-w-0 gap-0 divide-y overflow-visible py-0 *:first:rounded-t-xl *:last:rounded-b-xl"
     id=${options.id ?? nothing}
     ?data-chart-list=${options.charts === true}
     aria-label=${label}
