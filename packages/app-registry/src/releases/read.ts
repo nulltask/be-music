@@ -115,6 +115,23 @@ export interface ReleaseArchives {
   compactArchive?: BlobDescriptor;
 }
 
+/**
+ * The Releases among `releaseIds` that a distributor the rights holder licensed uploaded on the holder's behalf: their
+ * draft's rights declaration names the role `licensed-distributor`. A published draft no longer changes, so its latest
+ * declaration is the one it was published under.
+ */
+export async function proxyUploadedReleases(c: AppContext, releaseIds: readonly string[]): Promise<Set<string>> {
+  if (releaseIds.length === 0) return new Set();
+  const rows = await c.env.DB.prepare(
+    `select r.id from releases r where r.id in (select value from json_each(?))
+       and (select d.role from rights_declarations d where d.draft_id = r.draft_id
+            order by d.declared_at desc, d.id desc limit 1) = 'licensed-distributor'`,
+  )
+    .bind(JSON.stringify(releaseIds))
+    .all<{ id: string }>();
+  return new Set(rows.results.map((row) => row.id));
+}
+
 /** The ZIPs currently available to an anonymous reader, including those added after publication, by Release. */
 export async function releaseArchives(
   c: AppContext,

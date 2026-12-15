@@ -100,7 +100,10 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       c,
       frame,
       courseText(frame.locale).courses,
-      courseListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+      courseListBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items: result.items.map((course) => ({ ...course, playURL: followURL(c, 'course', course.id) })),
+      }),
     );
   });
 

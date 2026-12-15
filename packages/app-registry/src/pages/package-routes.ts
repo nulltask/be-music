@@ -12,7 +12,15 @@ import {
   updatePackageDraft,
   yankPackage,
 } from '../packages/packages.ts';
-import { listMyPackages, ownReleaseCandidates, releaseSummaries, suggestReleases } from '../packages/listing.ts';
+import {
+  listMyPackages,
+  ownReleaseCandidates,
+  packageListedReleases,
+  releaseSummaries,
+  suggestReleases,
+} from '../packages/listing.ts';
+import { releaseArchives } from '../releases/read.ts';
+import { formatBytes } from './format.ts';
 import { grantPackage, revokePackageGrant } from '../packages/grants.ts';
 import { createPackagePreview } from '../packages/preview.ts';
 import type { PackageEntryInput } from '../packages/rules.ts';
@@ -22,7 +30,7 @@ import { releaseOfDraft } from '../releases/publish.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { packageListBody } from './browse-pages.ts';
-import { listState, parseList, visitor } from './browse-routes.ts';
+import { followURL, listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
 import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
@@ -109,11 +117,30 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
   pages.get('/packages', async (c) => {
     const frame = await frameFor(c, await visitor(c));
     const result = await searchPackages(c, parseList(c));
+    const listed = await packageListedReleases(
+      c,
+      result.items.map((pkg) => pkg.id),
+    );
+    const archives = await releaseArchives(
+      c,
+      [...listed.values()].flat().map((release) => release.releaseId),
+    );
+    const items = result.items.map((pkg) => ({
+      ...pkg,
+      playURL: followURL(c, 'package', pkg.id),
+      downloads: (listed.get(pkg.id) ?? []).flatMap((release) => {
+        const { originalArchive, compactArchive } = archives.get(release.releaseId) ?? {};
+        const archive = originalArchive ?? compactArchive;
+        return archive === undefined
+          ? []
+          : [{ label: `${release.title} (ZIP, ${formatBytes(archive.size)})`, href: archive.url }];
+      }),
+    }));
     return page(
       c,
       frame,
       packageText(frame.locale).packages,
-      packageListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+      packageListBody(frame.locale, { ...listState(c, result.nextCursor), items }),
     );
   });
 

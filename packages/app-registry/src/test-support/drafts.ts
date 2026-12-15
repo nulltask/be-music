@@ -23,6 +23,8 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       config?: object;
       /** The Publisher to author under; the Artist of `as` by default. */
       publisherId?: string;
+      /** Who the uploader declares themself toward the work; the author by default. */
+      role?: 'author' | 'licensed-distributor' | 'addon-author';
     } = {},
   ) {
     const publisherId = options.publisherId ?? (await registry.artistOf(as));
@@ -77,7 +79,7 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
       method: 'POST',
       as,
       key: key(),
-      json: { role: 'author', uses: options.rights ?? WEB_ONLY, termsVersion: DEFAULT_TERMS_VERSION },
+      json: { role: options.role ?? 'author', uses: options.rights ?? WEB_ONLY, termsVersion: DEFAULT_TERMS_VERSION },
     });
     const started = await registry.request(`/v0/drafts/${draft.id}/prepare`, {
       method: 'POST',

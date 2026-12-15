@@ -110,6 +110,8 @@ describe('Difficulty table pages', () => {
     // Published, anyone finds it in the list, by part of its name, which leads to the table's page for readers.
     const listed = await (await registry.request('/difficulty-tables?q=page%20tab')).text();
     expect(listed).toContain('href="/difficulty-tables/page-table"');
+    // Its row copies the URL players add.
+    expect(listed).toMatch(/data-copy="http:\/\/localhost\/tables\/page-table\/"[^>]*data-copied="Copied"/);
     expect(listed).not.toContain(`href="/tables/${id}/edit"`);
     expect(await (await registry.request('/difficulty-tables?q=nothing-like-it')).text()).not.toContain('page-table');
     // The readers' page: the same charts, with the track the Registry hosts linked and ready to try, and the URL
