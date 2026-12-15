@@ -36,7 +36,9 @@ flowchart TD
 
 - It is the font KaleidBeat ships, so a chart written against KaleidBeat's default gets the instruments its author heard. Its licence allows use in software and repackaging.
 - The served file is an SFe bank whose samples are Ogg Vorbis at quality 5, encoded by FFmpeg's libvorbis: about 8.5 MB.
-- The deploy workflow builds it from the author's repository at a pinned commit, checks the SHA-256 of the download, and uploads it to the Player's R2 bucket. The font is not committed to git. Its licence text is (`packages/audio-synth/licenses/GeneralUser-GS.txt`), and the Help's Acknowledgements list shows it.
+- The deploy workflow builds it from the author's repository at a pinned commit, checks the SHA-256 of the download, and uploads it to the Player's R2 bucket, only when the bucket lacks this build, as the ffmpeg core is synced. `cf:r2:push:soundfont` does the same by hand.
+- The downloaded release is kept in the Actions cache under its SHA-256 (and in the cache folder of a machine that builds by hand), so a build does not download it from the author's repository again.
+- The font is not committed to git. Its licence text is (`packages/audio-synth/licenses/GeneralUser-GS.txt`), and the Help's Acknowledgements list shows it.
 - The file is named after its recipe (`GeneralUser-GS-2.0.3-vorbis-q5.sfe`). The Worker serves it at `/soundfont/` as immutable, and a new recipe is a new file.
 - The browser fetches it when a play needs it, and the service worker keeps it. The Node players download it into the user's cache folder on first use.
 
