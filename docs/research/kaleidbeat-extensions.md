@@ -41,16 +41,16 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 
 `x` is the lane digit, `1`–`9`. None of these channels triggers a sample.
 
-| Channel     | KaleidBeat                               | Be-Music                                                                                |
-| ----------- | ---------------------------------------- | --------------------------------------------------------------------------------------- |
-| `Fx` / `Gx` | Potion note (1P / 2P).                   | Supported; see [Potion notes](#potion-notes).                                           |
-| `Hx` / `Ix` | Dummy note.                              | Supported; see [Dummy notes](#dummy-notes).                                             |
-| `Jx` / `Kx` | Dummy long note, as start and end pairs. | Supported. An unpaired start is drawn as a dummy note.                                  |
-| `Lx` / `Mx` | Dummy mine.                              | Supported.                                                                              |
-| `Nx` / `Ox` | Dummy potion.                            | Supported.                                                                              |
-| `ST`        | An extra bar line at the object.         | Supported: a bar line is drawn there. It does not change the measure structure.         |
-| `SF` / `SH` | A FREE ZONE note (1P / 2P).              | Supported when the lane mode has a FREE ZONE: a zone one beat long on lane `17` / `27`. |
-| `SG` / `SI` | A FREE ZONE long note, as pairs.         | Supported under the same condition.                                                     |
+| Channel     | KaleidBeat                               | Be-Music                                                                        |
+| ----------- | ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `Fx` / `Gx` | Potion note (1P / 2P).                   | Supported; see [Potion notes](#potion-notes).                                   |
+| `Hx` / `Ix` | Dummy note.                              | Supported; see [Dummy notes](#dummy-notes).                                     |
+| `Jx` / `Kx` | Dummy long note, as start and end pairs. | Supported. An unpaired start is drawn as a dummy note.                          |
+| `Lx` / `Mx` | Dummy mine.                              | Supported.                                                                      |
+| `Nx` / `Ox` | Dummy potion.                            | Supported.                                                                      |
+| `ST`        | An extra bar line at the object.         | Supported: a bar line is drawn there. It does not change the measure structure. |
+| `SF` / `SH` | A FREE ZONE note (1P / 2P).              | Supported when the lane mode has a FREE ZONE; see [FREE ZONE](#free-zone).      |
+| `SG` / `SI` | A FREE ZONE long note, as pairs.         | Supported under the same condition.                                             |
 
 ## HLN
 
@@ -84,6 +84,48 @@ A dummy object is drawn and never judged.
 - The lane options move them with the notes of their lane, as they move invisible objects.
 - The mine modifier REMOVE removes dummy mines. LR2's EXTRA mode removes every dummy, as it removes mines.
 - A dummy or a potion counts as a use of its lane when the lane mode is decided, as a note there does: a 5-key chart with a dummy on `H8` is a 7-key chart. Their `x7` is not a lane of these layouts and decides nothing.
+
+## FREE ZONE
+
+A FREE ZONE placed by `SF`–`SI` is **one judged note**. It is drawn on the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
+
+Where the zones are:
+
+- `SF` / `SH`: an object starts a zone one beat long. An object that starts no later than the running zone ends extends it to one beat after itself, so objects a beat apart or closer make one zone. When the chart defines `#LNOBJ` and the object right after a zone's first object is the `#LNOBJ` object, the zone runs from the first object to that one instead.
+- `SG` / `SI`: each two objects in a row on a channel are the start and the end of a zone. A start with no end after it is a zone of one beat.
+- Zones from `SF` and from `SG` are not merged with each other, nor are the two sides.
+- The taps of the scratch lane from the zone's start to its end, both included, are its **inner notes**. A tap inside two zones belongs to the one that starts first. Long notes are not inner notes.
+
+How a zone is judged:
+
+```mermaid
+flowchart TD
+  A[Zone ends] --> B{AUTO SCRATCH lane?}
+  B -- yes --> C[Played by AUTO SCRATCH]
+  B -- no --> D{Pressed?}
+  D -- no --> E[Missed POOR]
+  D -- yes --> F{Every inner note hit?}
+  F -- yes --> G[PGREAT]
+  F -- no --> H[GREAT]
+```
+
+- The zone counts as one note, and its judgment goes through the selected ruleset's score, combo and gauge like any other. The inner notes are not counted, and none of them is a judgment or a miss of its own.
+- A scratch press from the zone's start until a note at its end could no longer be pressed (the end plus the ruleset's late BAD reach) marks the zone as pressed. So does a press that hits one of its inner notes from outside that span.
+- The ruleset picks the note a press hits among the lane's notes and the inner notes together. An inner note hit GOOD or better counts towards the zone; one hit BAD is used up without counting.
+- Inside the zone, a press that reaches no note charges no empty POOR, and a press that would be a BAD on a tap that is not an inner note is not judged and leaves that tap in place. Any other judgment on a note outside the inner notes is applied as usual.
+- The zone is judged once its end has passed and every inner note has been hit or can no longer be pressed, and no later than the end plus the late BAD reach.
+- Full AUTO judges the zone a PGREAT at its end. On an AUTO SCRATCH lane the zone is played and counted as that ruleset counts AUTO SCRATCH notes, and the inner notes only sound.
+- Lane options, DP FLIP and BATTLE move the column and the scratch lane with their sides; a tap that a lane option moved off the scratch lane is judged on its own again.
+
+Be-Music's choices where KaleidBeat's behaviour was not determined:
+
+- A long note that starts inside a zone is judged as a long note, and a BAD on its head is applied. **[I]**
+- An inner note is always credited to the zone it was resolved into, whichever zone a press falls in. **[I]**
+- A silent press plays the lane's keysound, as an empty press does elsewhere. **[I]**
+- In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
+- NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
+
+`17` / `27` keep Be-Music's own rule, a one-beat note with no judging effect ([Player specification, FREE ZONE](../player-spec.md#free-zone)): LR2 and beatoraja drop those channels, existing charts use them, and changing their rule would change those charts' note counts, replays and fingerprints.
 
 ## `#OPTION` words
 
@@ -125,15 +167,13 @@ flowchart TD
 
 ## Replays and fingerprints
 
-- **Replay.** New values: `lnMode: 4`; the note type `potion` with `recovery`; `chartPlayOptions.options.strictMine`. Dummies are not recorded. The replay version stays `0`, and the play-option program keeps its version: a build that did not know `STRICTMINE` never recorded it.
-- **Fingerprint.** A potion is listed among `mines` with a negative `damage` (its recovery). `STRICTMINE` adds `playOptions.strictMine`. Long-note modes 2, 3 and 4 that come from `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` are the notes' `ln`. Dummies, `ST` bar lines and the FREE ZONE notes of `SF`–`SI` are left out. A chart that uses none of these keeps its fingerprint.
-- **Verification.** A replay's FREE ZONE notes that the fingerprint document has nothing for are not compared.
+- **Replay.** New values: `lnMode: 4`; the note type `potion` with `recovery`; `chartPlayOptions.options.strictMine`; `zone` on the `freezone` note of a judged FREE ZONE and `zoneInner` on its inner notes. Dummies are not recorded. The replay version stays `0`, and the play-option program keeps its version: a build that did not know `STRICTMINE` never recorded it.
+- **Fingerprint.** A potion is listed among `mines` with a negative `damage` (its recovery). `STRICTMINE` adds `playOptions.strictMine`. Long-note modes 2, 3 and 4 that come from `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` are the notes' `ln`. Each `SF`–`SI` object is listed among `notes` with its channel as the `lane`, and with `zoneEnd` when it is the `#LNOBJ` object that ends a zone. Dummies and `ST` bar lines are left out. A chart that uses none of these keeps its fingerprint.
+- **Verification.** A replay's judged zones are compared with the document's `SF`–`SI` objects: each zone starts on an object of its column, and each object lies inside a recorded zone.
 - A replay viewed on a re-arranged chart does not move the dummies with it.
 
 ## Open questions
 
-- A FREE ZONE in KaleidBeat is one judged note: it is a PGREAT when every note inside it was hit, a GREAT when it was pressed at all and a miss otherwise, and the notes inside it are not counted on their own. Be-Music keeps its own FREE ZONE rule for `SF`–`SI`, as for `17` / `27`: the zone has no judging effect.
-- KaleidBeat merges FREE ZONE objects that overlap on a lane into one zone, and ends a zone on the `#LNOBJ` object that follows it. Be-Music gives each `SF` / `SH` object its own beat.
 - KaleidBeat also reads the older headers `#ENABLECONSTANT`, `#ENABLEFORECAST`, `#DISPLAYINVISIBLE` and `#STRICTMINE` as the `#OPTION` words, and `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
 - The chart's own system sounds and loading images, `#BGAOVERFLOW` and `.bmd` synthesis are not implemented.
