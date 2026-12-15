@@ -5,7 +5,7 @@ import type { TeamRole } from '../db/schema.ts';
 const TEXT = {
   en: {
     context: {
-      publisher: 'Publisher',
+      publisher: 'Creator',
       switch: 'Switch who you act as',
       kinds: { artist: 'Artist', team: 'Team' },
     },
@@ -31,7 +31,7 @@ const TEXT = {
     manage: 'Manage',
     newTeam: 'New Team',
     newTeamLead:
-      'Members of a Team manage its tracks, Packages, Courses and difficulty tables together. You become its owner, and you switch to working as the Team.',
+      'Members of a Team manage its tracks, Packages, Courses and difficulty tables together. You become its owner, and the Team becomes the Creator you act as.',
     cancel: 'Cancel',
     slug: 'Handle (in its page address)',
     slugHint: 'Use 3–40 lowercase letters, digits or hyphens. Avoid consecutive hyphens. Leave blank to use the ID.',
@@ -70,8 +70,8 @@ const TEXT = {
   },
   ja: {
     context: {
-      publisher: '公開元',
-      switch: '公開元を切り替える',
+      publisher: 'クリエイター',
+      switch: 'クリエイターを切り替える',
       kinds: { artist: 'アーティスト', team: 'チーム' },
     },
     viewPublicPage: '公開ページを見る',
@@ -95,7 +95,7 @@ const TEXT = {
     manage: '管理',
     newTeam: 'チームを作る',
     newTeamLead:
-      'チームのメンバーは、楽曲やパッケージ、コース、難易度表を共同で管理できます。作成した人がオーナーになり、公開元が新しいチームに切り替わります。',
+      'チームのメンバーは、楽曲やパッケージ、コース、難易度表を共同で管理できます。作成した人がオーナーになり、クリエイターが新しいチームに切り替わります。',
     cancel: 'キャンセル',
     slug: 'チームのユーザー名（ページの URL に使います）',
     slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',
