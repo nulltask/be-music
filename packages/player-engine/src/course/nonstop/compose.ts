@@ -757,7 +757,8 @@ function addStageObjects(
     if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
   };
   for (const note of chart.notes) {
-    if (note.freeZone === true) continue;
+    // A stitched chart has no FREE ZONE: a judged zone is left out too, and the taps inside it play as plain notes.
+    if (note.freeZone === true || note.judgedZone === true) continue;
     const key = wav(note.sampleKey);
     if (asBmson) {
       for (const event of note.soundEvents ?? [note.event])

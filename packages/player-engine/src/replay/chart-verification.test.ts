@@ -107,6 +107,57 @@ describe('verifyReplayChart', () => {
     },
   );
 
+  describe('judged FREE ZONEs', () => {
+    const ZONE_CHART = [
+      '#00111:01010101',
+      '#001SF:01010000',
+      '#00116:00010000',
+      '#002SG:01000100',
+      '#003SG:00010000',
+      '#003SH:01000000',
+      '#00321:01000000',
+    ];
+    const zonesOf = (replay: BeMusicReplay) => replay.chart.notes.filter((note) => note.zone === true);
+
+    test('a chart with merged, paired and unpaired zone objects verifies', async () => {
+      const { replay, playDocument } = await record(bms(ZONE_CHART), undefined);
+      // On 17 the merged SF zone, the SG pair and the one-beat zone of the third SG object; the SH zone on 27.
+      expect(zonesOf(replay).map((note) => note.channel)).toEqual(['17', '17', '27', '17']);
+      expect(replay.chart.notes.filter((note) => note.zoneInner === true)).toHaveLength(1);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    });
+
+    test('a moved, added or removed zone is a mismatch', async () => {
+      for (const edit of [
+        (replay: BeMusicReplay) => {
+          zonesOf(replay)[0]!.timeUs += 50_000;
+        },
+        (replay: BeMusicReplay) => {
+          replay.chart.notes.push({ ...zonesOf(replay)[0]! });
+        },
+        (replay: BeMusicReplay) => {
+          const removed = zonesOf(replay)[0]!;
+          replay.chart.notes = replay.chart.notes.filter((note) => note !== removed);
+        },
+        (replay: BeMusicReplay) => {
+          // The zone no longer reaches its second object.
+          zonesOf(replay)[0]!.endTimeUs! -= 500_000;
+        },
+      ]) {
+        const { replay, playDocument } = await record(bms(ZONE_CHART), undefined);
+        edit(replay);
+        expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+      }
+    });
+
+    test('a zone on a chart without zone objects is a mismatch', async () => {
+      const { replay, playDocument } = await record(bms(['#00111:01010101', '#00117:01000000']), undefined);
+      const column = replay.chart.notes.find((note) => note.type === 'freezone')!;
+      column.zone = true;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+  });
+
   test('a chart with tempo changes, stops, odd measures, long notes, mines and #EXRANK verifies', async () => {
     const { replay, playDocument } = await record(bms(GIMMICK_CHART), undefined);
     expect(replay.chart.notes.some((note) => note.type === 'long')).toBe(true);

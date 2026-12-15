@@ -6,6 +6,7 @@
  * Every draw comes from a side's seed through Java's `Random`, or from the `random` the caller passes, so the
  * arrangement is reproducible from the seeds it returns.
  */
+import { linkJudgedZones } from './core/judged-zones.ts';
 import { PLAY_MODE_LAYOUTS, type ChartPlayVariant } from '@be-music/chart-model';
 import { isOnePlayerBattleMode } from './core/battle-mode.ts';
 import type { PreparedPlaybackChartData } from './core/bootstrap.ts';
@@ -157,6 +158,8 @@ export function arrangeChartLanes(
         applyRandomMode(notes, laneChannels(side), 'MIRROR', options.random, {}, mines, invisibles);
     }
   }
+  // The lanes moved: a judged FREE ZONE is played on the scratch lane beside its column as it is now.
+  linkJudgedZones(prepared);
   return { seeds };
 }
 

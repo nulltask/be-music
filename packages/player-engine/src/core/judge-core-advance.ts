@@ -1,4 +1,5 @@
 import { retireDummyNotes } from './dummy-notes.ts';
+import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
@@ -356,7 +357,7 @@ function hasWaitingNoteAtOrBefore(state: JudgeCoreState, channel: string, second
   for (let index = state.scorableMissCursor; index < notes.length; index += 1) {
     const note = notes[index]!;
     if (note.seconds > seconds) return false;
-    if (!note.judged && note.channel === channel) return true;
+    if (!note.judged && note.zone === undefined && note.channel === channel) return true;
   }
   return false;
 }
@@ -565,6 +566,12 @@ function completeAutoScratchLongNote(
 
 // ---- misses ---------------------------------------------------------------------------------------------------
 
+/** The microsecond past which a note is settled without a press: its miss deadline, or a judged FREE ZONE's due time. */
+function resolveScorableDeadlineUs(state: JudgeCoreState, note: TimedPlayableNote): number {
+  const zone = note.zone === undefined ? undefined : state.judgedZoneByNote?.get(note);
+  return zone === undefined ? resolveMissDeadlineUs(state.config, note) : resolveJudgedZoneDueUs(zone);
+}
+
 function applyExpiredScorableJudgements(
   state: JudgeCoreState,
   referenceSeconds: number,
@@ -585,7 +592,7 @@ function applyExpiredScorableJudgements(
     if (note.judged) {
       continue;
     }
-    const deadlineUs = resolveMissDeadlineUs(config, note);
+    const deadlineUs = resolveScorableDeadlineUs(state, note);
     if (deadlineUs < nowUs) {
       (due ??= []).push({ atUs: deadlineUs, note });
     }
@@ -608,6 +615,10 @@ function applyMissedScorableNotes(
   const { config } = state;
   due.sort((left, right) => left.atUs - right.atUs || compareJudgeChannels(left.note.channel, right.note.channel));
   for (const { atUs, note } of due) {
+    // A judged FREE ZONE somebody pressed is judged here; one nobody pressed is missed like any note.
+    if (note.zone !== undefined && settlePressedJudgedZone(state, note, referenceSeconds, emit)) {
+      continue;
+    }
     if (!markScorableJudged(state, note)) {
       continue;
     }
@@ -1016,6 +1027,7 @@ export function advanceJudgeState(
   // it stays unjudged forever — matching LR2's frozen judge pump.
   applyAutoScratchJudgements(state, clampToReversal(config, nowSec), emit);
   applyExpiredScorableJudgements(state, clampToReversal(config, nowSec), emit);
+  retireZoneInnerNotes(state, clampToReversal(config, nowSec), emit);
 
   processLandminePassage(state, nowSec, nowMs, emit);
   markExpiredInvisibleNotes(state, nowSec);
@@ -1076,7 +1088,7 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
     if (note.judged) {
       continue;
     }
-    const deadlineUs = resolveMissDeadlineUs(config, note);
+    const deadlineUs = resolveScorableDeadlineUs(state, note);
     if (deadlineUs < reversalUs) consider(deadlineUs);
   }
   const landmineNotes = config.landmineNotes;

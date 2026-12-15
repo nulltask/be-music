@@ -32,6 +32,23 @@ export interface TimedPlayableNote {
   invisible?: true;
   /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
   dummy?: true;
+  /** The note is a judged FREE ZONE drawn on its column (`ResolvedNote.judgedZone`); {@link zone} is what is judged. */
+  judgedZone?: true;
+  /** The note was resolved inside a judged FREE ZONE (`ResolvedNote.zoneInner`). */
+  zoneInner?: true;
+  /**
+   * Set on the note a judged FREE ZONE is judged as (`linkJudgedZones`): a note of the scratch lane at the zone's end,
+   * in `scorableNotes` only. It makes no sound.
+   */
+  zone?: JudgedZoneLink;
+}
+
+/** What the note of a judged FREE ZONE stands for. */
+export interface JudgedZoneLink {
+  /** The note the zone is drawn as, on the FREE ZONE column, from the zone's start to its end. */
+  column: TimedPlayableNote;
+  /** The taps inside the zone, by time: a press that hits one counts towards the zone and is not judged itself. */
+  inner: TimedPlayableNote[];
 }
 
 export interface TimedLandmineNote {
@@ -152,7 +169,7 @@ function createTimedPlayableNote(
 
 /** A fresh play note for a resolved judged (`tap` / `ln`) note. */
 export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
-  return createTimedPlayableNote(
+  const timed = createTimedPlayableNote(
     note,
     undefined,
     note.soundEvents,
@@ -161,6 +178,10 @@ export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
     note.endSeconds,
     note.lnMode,
   );
+  // Only the notes of a chart with judged FREE ZONEs carry these keys.
+  if (note.judgedZone === true) timed.judgedZone = true;
+  if (note.zoneInner === true) timed.zoneInner = true;
+  return timed;
 }
 
 /** A fresh play note for a resolved invisible object. */

@@ -1,3 +1,4 @@
+import { linkJudgedZones } from './judged-zones.ts';
 import { drawRandomOutcomes, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
@@ -53,9 +54,9 @@ export function resolveChartRulesetFacts(
     playVariant: resolved.playVariant,
   };
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, createLaneBindings(channels, laneOptions));
-  const scorableNotes = resolved.notes
-    .filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels))
-    .map(toTimedPlayableNote);
+  const notes = resolved.notes.map(toTimedPlayableNote);
+  const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   return rulesetChartFactsFromChart(chart, {
     scorableNotes,
     laneDisplayMode: resolveLaneDisplayMode(channels, laneOptions),
