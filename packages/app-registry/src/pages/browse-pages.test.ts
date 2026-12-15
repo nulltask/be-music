@@ -498,6 +498,46 @@ describe('the front page', () => {
     const page = await text('/');
     expect(page).toContain('data-landing');
     expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'landing-gil' }, shown.trackId)}"`);
+    expect(page).toContain('data-home-search');
+    expect(page).toContain('action="/search"');
+    expect(page).toContain('data-home-list="new-tracks"');
+  });
+
+  test('counts each public list, and a new track adds one to its count', async () => {
+    const countOf = (page: string, key: string) =>
+      Number(
+        new RegExp(`data-count="${key}"[\\s\\S]*?data-count-value\\s*>(?:<!--[\\s\\S]*?-->)*([\\d,]+)`)
+          .exec(page)![1]!
+          .replace(/,/g, ''),
+      );
+    const before = await text('/');
+    for (const key of ['tracks', 'packages', 'courses', 'tables', 'artists']) {
+      expect(before).toContain(`data-count="${key}"`);
+    }
+    await published('count-cal', 'Counted Kappa');
+    const after = await text('/');
+    expect(countOf(after, 'tracks')).toBe(countOf(before, 'tracks') + 1);
+    expect(countOf(after, 'artists')).toBe(countOf(before, 'artists') + 1);
+  });
+});
+
+describe('the search page', () => {
+  test('finds tracks and artists across the lists, each linking the whole list', async () => {
+    const shown = await published('search-sam', 'Searchable Sigma');
+    const page = await text('/search?q=Searchable');
+    expect(page).toContain('data-search-page');
+    expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'search-sam' }, shown.trackId)}"`);
+    expect(page).toContain('data-home-list="found-tracks"');
+    expect(page).not.toContain('data-home-list="found-packages"');
+    const artist = await text('/search?q=search-sam');
+    expect(artist).toContain('data-home-list="found-artists"');
+  });
+
+  test('says when nothing matches, and asks for a search without one', async () => {
+    expect(await text('/search?q=no-such-work-anywhere')).toContain('role="status"');
+    const empty = await text('/search');
+    expect(empty).toContain('data-home-search');
+    expect(empty).not.toContain('data-home-list');
   });
 });
 

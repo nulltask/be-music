@@ -41,13 +41,13 @@ import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
-import { browseTracks, embedReleaseURL, playReleaseURL, releaseShareLinks } from '../browse/browse.ts';
+import { embedReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoredPath } from './archive-controls.ts';
 import { adminBody } from './admin-pages.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
-import { landingBody } from './landing-pages.ts';
+import { mountHomePages } from './home-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
@@ -91,9 +91,6 @@ async function draftForm(c: AppContext, draftId: string, change: () => Promise<u
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** How many of the newest tracks the front page shows a visitor. */
-const LANDING_TRACKS = 8;
 
 /**
  * Changing a draft's files and the draft itself from its page: finishing the upload for an author who comes back after
@@ -193,6 +190,7 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
 
 /** The page groups that live in modules or functions of their own, mounted after the drafts' pages. */
 const PAGE_GROUPS = [
+  mountHomePages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,
@@ -533,21 +531,6 @@ export function createPages() {
       'x-content-type-options': 'nosniff',
     }),
   );
-
-  // The front page is the same for everyone: what the Registry holds, and the way in to the author pages.
-  pages.get('/', async (c) => {
-    const actor = await currentActor(c);
-    const frame = await frameFor(c, actor);
-    const { items } = await browseTracks(c, {}, LANDING_TRACKS);
-    const tracks = items.map((track) => ({ ...track, tryURL: playReleaseURL(c, track.manifestURL) }));
-    const viewer = actor === null ? 'visitor' : actor.anonymous ? 'guest' : 'author';
-    return page(
-      c,
-      frame,
-      'Be-Music Registry',
-      landingBody(frame.locale, { issuer: c.env.AUTH_ISSUER, viewer, tracks }),
-    );
-  });
 
   // The author pages start here: the tracks the Publisher they act as registered, and the form to add one.
   pages.get(REGISTRATIONS_PATH, async (c) => {
