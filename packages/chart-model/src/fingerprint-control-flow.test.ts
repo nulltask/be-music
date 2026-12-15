@@ -46,6 +46,10 @@ const CONTENT_LINES: ReadonlyArray<(pick: (n: number) => number) => string> = [
   (pick) => `#TOTAL ${[200, 0][pick(2)]}`,
   (pick) => `#RANK ${[1, 3][pick(2)]}`,
   () => '#LNOBJ ZZ',
+  // KaleidBeat: the `#LNOBJ` variants, an object one of them can name, and a potion.
+  (pick) => `#${['CNOBJ', 'HCNOBJ', 'HLNOBJ'][pick(3)]} ${['ZZ', 'ZY'][pick(2)]}`,
+  (pick) => `#00${pick(3) + 1}11:${['0100ZY00', '00ZY'][pick(2)]}`,
+  (pick) => `#00${pick(3) + 1}F1:${['0A', '01'][pick(2)]}`,
   (pick) => `#LNTYPE ${[1, 2][pick(2)]}`,
   (pick) => `#STP 00${pick(3) + 1}.500 ${[100, 250][pick(2)]}`,
   (pick) => `#OPTION 774:${['RANDOM_MIRROR', 'NOTES_COPY', 'NOTES_OFF', 'CRAZY_ADDMINE', 'CRAZY_OFF'][pick(5)]}`,
@@ -299,6 +303,23 @@ describe('reviewer repros (finding A6)', () => {
     [
       'long-note halves split across a branch boundary',
       ['#BPM 150', '#LNOBJ ZZ', '#00111:01', '#RANDOM 2', '#IF 1', '#00211:ZZ', '#ENDIF', '#ENDRANDOM'],
+    ],
+    [
+      'a KaleidBeat end object declared in a branch, and a potion placed in one',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#00211:ZZ',
+        '#RANDOM 2',
+        '#IF 1',
+        '#HLNOBJ ZZ',
+        '#003F1:0A',
+        '#ENDIF',
+        '#IF 2',
+        '#CNOBJ ZZ',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
     ],
     [
       'branch headers a later top-level line overrides (file order)',

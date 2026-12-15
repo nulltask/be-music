@@ -89,7 +89,7 @@ export function isSampleTriggerChannel(channel: string): boolean {
     if ((highCode & 0xdf) === 0x53 && (lowCode & 0xdf) === 0x50) {
       return false;
     }
-    return true;
+    return !isExtensionChannelCode(highCode & 0xdf, lowCode);
   }
   return matchesPackedOrNormalizedChannel(channel, isPackedSampleTriggerChannel, isSampleTriggerNormalizedChannel);
 }
@@ -269,7 +269,8 @@ function isSampleTriggerNormalizedChannel(normalized: string): boolean {
     normalized !== '99' &&
     !/^A[0-6]$/u.test(normalized) &&
     normalized !== 'SC' &&
-    normalized !== 'SP'
+    normalized !== 'SP' &&
+    !isExtensionChannelCode(normalized.charCodeAt(0), normalized.charCodeAt(1))
   );
 }
 
@@ -336,7 +337,26 @@ function isPackedSampleTriggerChannel(packed: number): boolean {
   ) {
     return false;
   }
+  if (isExtensionChannelCode((packed >> 8) & 0xff, packed & 0xff)) {
+    return false;
+  }
   return packed < 0x4130 || packed > 0x4136;
+}
+
+/**
+ * The channels only KaleidBeat defines (`classifyExtensionChannel`): `F1`-`O9` (potions and dummy notes) and `ST` /
+ * `SF` / `SG` / `SH` / `SI` (a barline and FREE ZONEs). Their object values are not keysounds to play as BGM. `high` is
+ * the uppercased first character.
+ */
+function isExtensionChannelCode(high: number, low: number): boolean {
+  if (high >= 0x46 && high <= 0x4f) {
+    return low >= 0x31 && low <= 0x39;
+  }
+  if (high !== 0x53) {
+    return false;
+  }
+  const letter = low & 0xdf;
+  return letter === 0x54 || (letter >= 0x46 && letter <= 0x49);
 }
 
 function isPackedPlayableChannel(packed: number): boolean {

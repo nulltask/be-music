@@ -1,3 +1,4 @@
+import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
@@ -136,6 +137,10 @@ export interface ResolvedChart {
   /** Duplicate notes that lost their lane and position to a judged note but carry another keysound. */
   readonly shadowedNotes: ReadonlyArray<ResolvedNote>;
   readonly mines: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat potion notes (`Fx` / `Gx`): held through, they refill the gauge. Never scored. */
+  readonly potions: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat dummy notes (`Hx`-`Ox`): drawn like the tap, long note, mine or potion they copy, never judged. */
+  readonly dummyNotes: ReadonlyArray<ResolvedNote>;
   readonly invisibleNotes: ReadonlyArray<ResolvedNote>;
   /**
    * Every sound the chart triggers by itself or from a lane: BGM (`01`), lane keysounds and invisible objects, with
@@ -233,6 +238,8 @@ class LazyResolvedChart implements ResolvedChart {
   private diagnosticsCache: ChartDiagnostic[] | undefined;
   private readonly droppedStackedNotes: BeMusicEvent[] = [];
   private minesCache: ResolvedNote[] | undefined;
+  private potionsCache: ResolvedNote[] | undefined;
+  private dummyCache: ResolvedNote[] | undefined;
   private invisibleCache: ResolvedNote[] | undefined;
   private triggersCache: TimedSampleTrigger[] | undefined;
   private bgaCache: BGATimelines | undefined;
@@ -298,6 +305,16 @@ class LazyResolvedChart implements ResolvedChart {
   get mines(): ReadonlyArray<ResolvedNote> {
     this.minesCache ??= resolveMineNotes(this.noteContext());
     return this.minesCache;
+  }
+
+  get potions(): ReadonlyArray<ResolvedNote> {
+    this.potionsCache ??= resolvePotionNotes(this.noteContext());
+    return this.potionsCache;
+  }
+
+  get dummyNotes(): ReadonlyArray<ResolvedNote> {
+    this.dummyCache ??= resolveDummyNotes(this.noteContext());
+    return this.dummyCache;
   }
 
   get invisibleNotes(): ReadonlyArray<ResolvedNote> {

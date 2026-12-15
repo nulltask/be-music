@@ -846,6 +846,44 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveChartLongNoteMode(BENCH_HDX_CHART);
     },
   });
+  define('chart-model.resolvePotionRecovery', {
+    run: () => {
+      chartAPI.resolvePotionRecovery({ value: '0A' });
+    },
+  });
+  define('chart-model.parseOptionWordDeclaration', {
+    run: () => {
+      chartAPI.parseOptionWordDeclaration('CONSTANT, forecast STRICTMINE');
+      chartAPI.parseOptionWordDeclaration('774:RANDOM_MIRROR');
+    },
+  });
+  define('chart-model.resolveOptionWordFlags', {
+    run: (fixtures) => {
+      chartAPI.resolveOptionWordFlags(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.classifyExtensionChannel', {
+    run: () => {
+      chartAPI.classifyExtensionChannel('F1');
+      chartAPI.classifyExtensionChannel('SG');
+      chartAPI.classifyExtensionChannel('11');
+    },
+  });
+  define('chart-model.isExtensionChannel', {
+    run: () => {
+      chartAPI.isExtensionChannel('ST');
+    },
+  });
+  define('chart-model.parseBMDSoundDefinition', {
+    run: () => {
+      chartAPI.parseBMDSoundDefinition('P0 N60 V100 G48');
+    },
+  });
+  define('chart-model.isLongNoteMode', {
+    run: () => {
+      chartAPI.isLongNoteMode(4);
+    },
+  });
   define('chart-model.resolveLandmineDamage', {
     run: () => {
       chartAPI.resolveLandmineDamage({ value: '0A' }, 36, 'bms');
@@ -854,10 +892,10 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.resolveChart', {
     run: (fixtures) => {
       const resolved = chartAPI.resolveChart(fixtures.sampleBmsJSON, { chartPath: 'sample.bms' });
-      void resolved.notes;
-      void resolved.mines;
-      void resolved.invisibleNotes;
-      void resolved.sampleTriggers;
+      resolved.notes;
+      resolved.mines;
+      resolved.invisibleNotes;
+      resolved.sampleTriggers;
     },
   });
   define('chart-model.countScoredNotes', {

@@ -8,6 +8,8 @@
  * the drops that depend on the state in effect (a BPM change to the BPM already in effect, …) and the FREE ZONE rule
  * (which depends on the lane mode) are applied afterwards by {@link canonicalizeItems}.
  */
+import { classifyExtensionChannel } from './extension-channels.ts';
+import { resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   DEFAULT_BPM,
   LRX_TICKS_PER_BEAT,
@@ -259,7 +261,8 @@ export function bucketOfChannel(channel: string): string | undefined {
   if (longNoteLane !== undefined) {
     return `lane:${longNoteLane}`;
   }
-  if (isLandmineChannel(channel)) {
+  // A KaleidBeat potion is the opposite of a mine and is listed with them (see `computeMines`).
+  if (isLandmineChannel(channel) || classifyExtensionChannel(channel)?.kind === 'potion') {
     return MINES_BUCKET;
   }
   if (isTempoChannel(channel)) {
@@ -670,11 +673,21 @@ function computeMines(context: ItemContext, events: BeMusicEvent[]): MineItem[] 
   if (events.length === 0) {
     return [];
   }
-  return resolveMineNotes(noteContext(withEvents(context, events), false)).map((mine) => ({
+  const resolveContext = noteContext(withEvents(context, events), false);
+  const mines = resolveMineNotes(resolveContext).map((mine) => ({
     t: eventTime(mine.event),
     lane: mine.channel,
     damage: snapValue(rationalFromNumber(mine.damage ?? 0) ?? RATIONAL_ZERO),
   }));
+  // A potion refills the gauge where a mine drains it: its recovery is listed as a negative damage.
+  for (const potion of resolvePotionNotes(resolveContext)) {
+    mines.push({
+      t: eventTime(potion.event),
+      lane: potion.channel,
+      damage: snapValue(rationalFromNumber(-(potion.recovery ?? 0)) ?? RATIONAL_ZERO),
+    });
+  }
+  return mines;
 }
 
 function computeTimeline(context: ItemContext, type: FingerprintTimelineType, events: BeMusicEvent[]): TimelineItem[] {
