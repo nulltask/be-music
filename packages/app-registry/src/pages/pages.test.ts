@@ -312,7 +312,9 @@ describe('author pages', () => {
     }
     expect(menu).not.toContain('href="/studio/tracks"');
     const scope = /<nav[^>]*data-registry-scope[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
-    expect(scope).toContain('href="/studio/tracks"');
+    // Inside Studio, the scope link leads back to Studio's overview.
+    expect(scope).toContain('href="/studio"');
+    expect(scope).not.toContain('href="/studio/tracks"');
   });
 
   test('starts BMS registration with a BMS upload in the New dialog', async () => {
