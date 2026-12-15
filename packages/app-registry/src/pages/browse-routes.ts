@@ -16,7 +16,11 @@ import {
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
 import { proxyUploadedReleases, releaseArchives } from '../releases/read.ts';
-import { loadPackageBySlug, loadPublisherBySlug } from '../packages/listing.ts';
+import { loadPackageBySlug, loadPublisherBySlug, packageListedReleases } from '../packages/listing.ts';
+import type { PackageView } from '../packages/packages.ts';
+import type { CourseView } from '../courses/courses.ts';
+import type { TrackListing } from '../browse/browse.ts';
+import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
 import { addOnBaseForTrack, pendingAddOns, reviewAddOn, setAddOnPolicy } from '../drafts/add-ons.ts';
@@ -27,7 +31,15 @@ import { createAddOnReviewPreview } from '../prepare/preview.ts';
 import { loadPublicArtist } from '../publishers/artists.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { agreedChartset, scoreboardChartSummaries, scoreboardChartsets } from '../scoreboard/lookups.ts';
-import { artistsBody, publicBody, trackBody, tracksBody, type ListState } from './browse-pages.ts';
+import {
+  artistsBody,
+  publicBody,
+  trackBody,
+  tracksBody,
+  type ListState,
+  type PackageRowActions,
+  type TrackRowItem,
+} from './browse-pages.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
@@ -51,6 +63,51 @@ export function slugParam(c: AppContext): string {
 /** Where Be-Music Play confirms a follow (docs/registry-spec.md section 3.5). */
 export const followURL = (c: AppContext, kind: string, id: string) =>
   new URL(`/library/add?type=${kind}&id=${id}`, serviceOrigins(new URL(c.req.url).hostname).play).href;
+
+/** Tracks with what their list rows offer: the Play link, the ZIP to download, and whether a distributor uploaded them. */
+export async function trackRowItems(c: AppContext, tracks: readonly TrackListing[]): Promise<TrackRowItem[]> {
+  const releaseIds = tracks.map((track) => track.releaseId);
+  const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
+  return tracks.map((track) => {
+    const trackArchives = archives.get(track.releaseId);
+    return {
+      ...track,
+      tryURL: playReleaseURL(c, track.manifestURL),
+      ...(trackArchives === undefined ? {} : { archives: trackArchives }),
+      proxyUpload: proxies.has(track.releaseId),
+    };
+  });
+}
+
+/** Packages with what their list rows offer: each listed Release's ZIP and the link that follows the Package. */
+export async function packageRowItems(
+  c: AppContext,
+  packages: readonly PackageView[],
+): Promise<(PackageView & PackageRowActions)[]> {
+  const listed = await packageListedReleases(
+    c,
+    packages.map((pkg) => pkg.id),
+  );
+  const archives = await releaseArchives(
+    c,
+    [...listed.values()].flat().map((release) => release.releaseId),
+  );
+  return packages.map((pkg) => ({
+    ...pkg,
+    playURL: followURL(c, 'package', pkg.id),
+    downloads: (listed.get(pkg.id) ?? []).flatMap((release) => {
+      const { originalArchive, compactArchive } = archives.get(release.releaseId) ?? {};
+      const archive = originalArchive ?? compactArchive;
+      return archive === undefined
+        ? []
+        : [{ label: `${release.title} (ZIP, ${formatBytes(archive.size)})`, href: archive.url }];
+    }),
+  }));
+}
+
+/** Courses with the link that follows each one. */
+export const courseRowItems = (c: AppContext, courses: readonly CourseView[]) =>
+  courses.map((course) => ({ ...course, playURL: followURL(c, 'course', course.id) }));
 
 const origin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
@@ -146,17 +203,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/tracks', async (c) => {
     const result = await browseTracks(c, listQuery(c));
     const frame = await frameFor(c, await visitor(c));
-    const releaseIds = result.items.map((track) => track.releaseId);
-    const [archives, proxies] = await Promise.all([
-      releaseArchives(c, releaseIds),
-      proxyUploadedReleases(c, releaseIds),
-    ]);
-    const items = result.items.map((track) => ({
-      ...track,
-      tryURL: playReleaseURL(c, track.manifestURL),
-      archives: archives.get(track.releaseId),
-      proxyUpload: proxies.has(track.releaseId),
-    }));
+    const items = await trackRowItems(c, result.items);
     return page(
       c,
       frame,

@@ -21,7 +21,7 @@ import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
-import { followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
+import { courseRowItems, followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { REGISTRATIONS_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
@@ -102,7 +102,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       courseText(frame.locale).courses,
       courseListBody(frame.locale, {
         ...listState(c, result.nextCursor),
-        items: result.items.map((course) => ({ ...course, playURL: followURL(c, 'course', course.id) })),
+        items: courseRowItems(c, result.items),
       }),
     );
   });
