@@ -23,7 +23,7 @@ import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
 import { courseRowItems, followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { STUDIO_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
 import { courseText } from './course-text.ts';
 import {
@@ -108,7 +108,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
   });
 
   // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
-  pages.get(`${REGISTRATIONS_PATH}/courses`, async (c) => {
+  pages.get(`${STUDIO_PATH}/courses`, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);

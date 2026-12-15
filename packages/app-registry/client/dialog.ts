@@ -23,7 +23,7 @@ function showDialog(dialog: HTMLDialogElement): void {
 }
 
 /**
- * Opens the dialog the page's fragment names (`/registrations/packages#new-package-dialog`), which a New menu link
+ * Opens the dialog the page's fragment names (`/studio/packages#new-package-dialog`), which a New menu link
  * followed from another page asks for, and drops the fragment so a reload does not open it again.
  */
 export function openDialogOfFragment(root: Document, location: Location, history: History): void {

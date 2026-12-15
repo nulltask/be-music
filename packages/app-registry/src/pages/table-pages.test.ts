@@ -48,10 +48,8 @@ describe('Difficulty table pages', () => {
     const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
     // The author pages' earlier list leads to the author's own list; the list anyone reads holds none of it.
     const moved = await registry.request('/tables', { as, redirect: 'manual' });
-    expect([moved.status, moved.headers.get('location')]).toEqual([303, '/registrations/tables']);
-    expect(await (await registry.request('/registrations/tables', { as })).text()).toContain(
-      `href="/tables/${id}/edit"`,
-    );
+    expect([moved.status, moved.headers.get('location')]).toEqual([303, '/studio/tables']);
+    expect(await (await registry.request('/studio/tables', { as })).text()).toContain(`href="/tables/${id}/edit"`);
     const publicList = await (await registry.request('/difficulty-tables', { as })).text();
     expect(publicList).not.toContain(`/tables/${id}/edit`);
     expect(publicList).not.toContain('method="post" action="/tables"');

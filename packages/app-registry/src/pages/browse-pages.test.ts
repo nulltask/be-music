@@ -95,21 +95,21 @@ describe('sectionOf', () => {
     expect(sectionOf('/admin')).toBeUndefined();
     expect(sectionOf('/artistsx')).toBeUndefined();
     // The front page and the author pages belong to no public section.
-    for (const path of ['/', '/registrations', '/registrations/courses', '/drafts/x', '/courses/x/edit', '/settings']) {
+    for (const path of ['/', '/studio/tracks', '/studio/courses', '/drafts/x', '/courses/x/edit', '/settings']) {
       expect(sectionOf(path)).toBeUndefined();
     }
   });
 
   test('names the author section of each author page, and none for a public page', () => {
     expect(authorSectionOf('/studio')).toBe('home');
-    expect(authorSectionOf('/registrations')).toBe('tracks');
+    expect(authorSectionOf('/studio/tracks')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
-    expect(authorSectionOf('/registrations/packages')).toBe('packages');
+    expect(authorSectionOf('/studio/packages')).toBe('packages');
     expect(authorSectionOf('/packages/x/edit')).toBe('packages');
     expect(authorSectionOf('/packages/x/preview-embed')).toBe('packages');
-    expect(authorSectionOf('/registrations/courses')).toBe('courses');
+    expect(authorSectionOf('/studio/courses')).toBe('courses');
     expect(authorSectionOf('/courses/x/edit')).toBe('courses');
-    expect(authorSectionOf('/registrations/tables')).toBe('tables');
+    expect(authorSectionOf('/studio/tables')).toBe('tables');
     expect(authorSectionOf('/tables/x/edit')).toBe('tables');
     expect(authorSectionOf('/settings')).toBe('profile');
     expect(authorSectionOf('/teams')).toBe('teams');

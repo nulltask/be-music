@@ -5,7 +5,7 @@ import { listMyDrafts } from '../drafts/list.ts';
 import { listMyPackages } from '../packages/listing.ts';
 import { listMyTables } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
-import { REGISTRATIONS_PATH, STUDIO_PATH } from './layout.ts';
+import { STUDIO_TRACKS_PATH, STUDIO_PATH } from './layout.ts';
 import { authorOrSignIn, frameFor, page } from './page-kit.ts';
 import { studioBody } from './studio-pages.ts';
 
@@ -19,7 +19,7 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    if (context === undefined) return c.redirect(REGISTRATIONS_PATH, 302);
+    if (context === undefined) return c.redirect(STUDIO_TRACKS_PATH, 302);
     const publisherId = context.current.id;
     const [drafts, packages, courses, tables] = await Promise.all([
       listMyDrafts(c, author.actor, { publisherId, includePublication: true }),
