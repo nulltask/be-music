@@ -259,6 +259,16 @@ describe('Package pages', () => {
     };
     expect(manifest.entries).toHaveLength(2);
 
+    // Its edit page changes its visibility at once, to private and back.
+    expect(await (await registry.request(`/packages/${id}/edit`, { as: 'cpage-ann' })).text()).toContain(
+      `action="/packages/${id}/visibility"`,
+    );
+    expect((await post(`/packages/${id}/visibility`, 'cpage-ann', { visibility: 'private' })).status).toBe(303);
+    await registry.runBackground();
+    expect((await registry.request('/packages/page-pack')).status).toBe(404);
+    expect((await post(`/packages/${id}/visibility`, 'cpage-ann', { visibility: 'public' })).status).toBe(303);
+    expect((await registry.request('/packages/page-pack')).status).toBe(200);
+
     expect((await post(`/packages/${id}/take-down`, 'cpage-ann', {})).status).toBe(400);
     expect((await registry.request('/packages/page-pack')).status).toBe(200);
     const takeDown = await post(`/packages/${id}/take-down`, 'cpage-ann', { confirm: 'yes' });

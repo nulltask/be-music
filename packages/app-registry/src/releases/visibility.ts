@@ -1,12 +1,9 @@
 import { eq } from 'drizzle-orm';
-import * as v from 'valibot';
 import { newId, type Actor, type AppContext } from '../context.ts';
-import { distributions, RELEASE_VISIBILITIES, releases, type ReleaseVisibility } from '../db/schema.ts';
+import { distributions, releases, type ReleaseVisibility } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { releaseView, type ReleaseView } from './publish.ts';
-
-export const releaseVisibilitySchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
 /**
  * Changes who reaches a published Release (docs/registry-spec.md section 3.3): public, unlisted, or private to its

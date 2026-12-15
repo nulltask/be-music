@@ -23,7 +23,7 @@ const RELEASE_EVENTS = new Set([
   'release.grants-changed',
   'release.visibility-changed',
 ]);
-const PACKAGE_EVENTS = new Set(['package.published', 'package.yanked']);
+const PACKAGE_EVENTS = new Set(['package.published', 'package.yanked', 'package.visibility-changed']);
 
 /** The wait before retrying an event: 30 seconds, doubling each attempt. */
 export const outboxBackoffMs = (attempts: number) => 30_000 * 2 ** Math.max(0, attempts - 1);

@@ -171,6 +171,8 @@ flowchart LR
 
 下書きは所有者・権限を付与された編集者・管理者のみ閲覧可。テストプレイ用ファイルは認証必須、短命セッションで配信し `Cache-Control: private, no-store`。Bemuse本体でのテストプレイは公開後に行う（第三者サイトへ下書きの署名URLを渡さない）。公開範囲は `public`（検索可能）、`unlisted`（URLでアクセス、検索非掲載）、`private`（未公開）。unlistedはアクセス制御ではない。
 
+リリース・パッケージ・コース・難易度表は、どれも `private` にでき、公開後も公開範囲を変更できる（非公開にすることも、戻すこともできる）。変更できるのは所有者として公開できる人で、各項目のページか `PUT /v0/{releases,packages,courses,tables}/:id/visibility` で変更する（それ以外の人には 404 を返す。ただし、閲覧できるパッケージ・コース・難易度表には 403）。下書きの公開範囲は次の公開まで反映されないが、この変更はすぐに反映される。パッケージ・コース・難易度表では下書きの公開範囲も同じ値になり、次の公開でも引き継がれる。非公開の項目は所有者のメンバーだけが閲覧でき、検索・一覧・カタログから外れ、公開側の読み出しは 404 を返す。非公開リリースのファイルとマニフェストは作者に `Cache-Control: private, no-store` で返す。非公開のパッケージのカタログ、コースのページとエクスポート、難易度表の URL は、プレイヤーがサインインせずに読むため、誰にも返さない。取り下げ済みのリリースは変更できない（409）。リリースとパッケージの公開範囲を変えると outbox イベント（`release.visibility-changed`、`package.visibility-changed`）を発行し、収録先のカタログを作り直す。読み出しのたびに公開範囲を確認するもの（マニフェスト、ファイル、パッケージのエディション、難易度表、コースの解決）はすぐに追従し、キャッシュ済みの応答も `max-age`（60 秒）以内に切れる。非公開パッケージに収録できるのは、所有者の公開・限定公開リリースと、そのパッケージへの許諾がある他の発行主体の公開リリース。公開済みの難易度表はヘッダーに取り込んだコースをそのまま持ち続け、以後に公開する難易度表には非公開のコースを収録できない。
+
 ### 3.4 登録主体・Package・共同管理（規範）
 
 | 用語                            | 定義                                                                                                                                                                                                                                                                                                                                         |
@@ -1004,6 +1006,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | POST           | `/v0/drafts/:id/preview`                                                                              | 認証済みテストプレイセッション発行                                                                                                                                        |
 | POST           | `/v0/drafts/:id/publish`                                                                              | 検証済みリリースを公開                                                                                                                                                    |
 | POST           | `/v0/releases/:id/yank`                                                                               | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                      |
+| PUT            | `/v0/{releases,packages,courses,tables}/:id/visibility`                                               | 公開後の公開範囲の変更。非公開にすることも、戻すこともできる（§3.3）                                                                                                      |
 | POST           | `/v0/reports`                                                                                         | 権利侵害・不正登録等の通報                                                                                                                                                |
 | GET            | `/bemuse/index.json`                                                                                  | 公開かつ互換判定済みの楽曲カタログ                                                                                                                                        |
 
@@ -1157,7 +1160,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 外部ソースのテーブルは持たない（§3.5）。
 
-追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
 
 インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。各公開一覧は正規化した検索列（`search_text`）を持ち、trigram トークナイザの FTS5 テーブル（`tracks_search`、`packages_search`、`courses_search`、`difficulty_tables_search`）で索引する。索引はトリガーで同期する。3 文字以上の検索は索引を引き、それより短い検索は列に LIKE をかける。どちらも文中のどこにでも一致する（[ADR 0056](./adr/0056-registry-fts5-trigram-search.ja.md)）。これらのテーブルを作り直すマイグレーションはトリガーも作り直す。D1 の `export` は仮想テーブルに対応しない（バックアップは Time Travel を使う）。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 

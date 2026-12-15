@@ -15,7 +15,19 @@ const TEXT = {
     create: 'Create',
     none: 'No Packages yet.',
     visibility: 'Visibility',
-    visibilities: { public: 'Public', unlisted: 'Unlisted (link only)' } as Record<'public' | 'unlisted', string>,
+    visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
+      'public' | 'unlisted' | 'private',
+      string
+    >,
+    changeVisibility: 'Change visibility',
+    visibilityNote: {
+      package:
+        'Changes at once, and for the next Edition too. Private keeps the Package to its members: it leaves the lists and its catalog stops answering until you make it public again.',
+      course:
+        'Changes at once, and for the next revision too. Private keeps the Course to its members: it leaves the lists and its page and exports stop answering. Difficulty tables published before keep their copy of it.',
+      table:
+        'Changes at once, and for the next revision too. Private keeps the table to its members: it leaves the lists and its URL stops answering until you make it public again.',
+    },
     states: { draft: 'Draft', published: 'Published', yanked: 'Taken down' } as Record<
       'draft' | 'published' | 'yanked',
       string
@@ -101,10 +113,19 @@ const TEXT = {
     create: '作成',
     none: 'パッケージはまだありません。',
     visibility: '公開範囲',
-    visibilities: { public: '公開', unlisted: '限定公開（リンクを知っている人のみ）' } as Record<
-      'public' | 'unlisted',
+    visibilities: { public: '公開', unlisted: '限定公開（リンクを知っている人のみ）', private: '非公開' } as Record<
+      'public' | 'unlisted' | 'private',
       string
     >,
+    changeVisibility: '公開範囲を変更',
+    visibilityNote: {
+      package:
+        'すぐに切り替わり、次のエディションにも引き継がれます。非公開にするとメンバーだけが見られます。公開に戻すまで一覧から外れ、カタログも配信しません。',
+      course:
+        'すぐに切り替わり、次のリビジョンにも引き継がれます。非公開にするとメンバーだけが見られます。一覧から外れ、ページとエクスポートも開けなくなります。公開済みの難易度表は、取り込んだコースをそのまま持ち続けます。',
+      table:
+        'すぐに切り替わり、次のリビジョンにも引き継がれます。非公開にするとメンバーだけが見られます。公開に戻すまで一覧から外れ、URL も応答しません。',
+    },
     states: { draft: '下書き', published: '公開中', yanked: '取り下げ済み' } as Record<
       'draft' | 'published' | 'yanked',
       string

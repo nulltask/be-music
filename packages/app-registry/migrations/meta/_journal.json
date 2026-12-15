@@ -127,6 +127,13 @@
       "when": 1797322167342,
       "tag": "0017_search_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797332621678,
+      "tag": "0018_visibility_private",
+      "breakpoints": true
     }
   ]
 }
