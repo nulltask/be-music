@@ -10,6 +10,7 @@ import { mountUpload } from './upload.ts';
 import { dockUploads, isLive, returnUploads } from './upload-dock.ts';
 import { mountAvatarShrink } from './avatar.ts';
 import { mountPlayDialog } from './play-dialog.ts';
+import { mountCopyButtons } from './copy.ts';
 
 // The listeners below sit on the document, so they serve every page this tab opens, in place or by navigation.
 // Every author page's forms wait for a good session before they post (client/forms.ts).
@@ -25,6 +26,8 @@ mountInPlaceUpdates((opensDialog) => {
 });
 // A play link asks, in a dialog, whether to add the track to the library first.
 mountPlayDialog(document);
+// A copy button copies its value, such as a difficulty table's URL, and says so.
+mountCopyButtons(document);
 // Links between the Registry's pages swap the page in, so an upload goes on in the dock (client/upload-dock.ts).
 mountNavigation({
   leaving: dockUploads,

@@ -238,6 +238,11 @@ describe('Package pages', () => {
     // Anyone finds the published Package in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/packages?q=page')).text();
     expect(listed).toContain('href="/packages/page-pack"');
+    // Its row plays it in Be-Music Play; it has no Download menu while none of its entries may be downloaded.
+    expect(listed).toMatch(
+      new RegExp(`href="https://play.be-music.app/library/add\\?type=package&amp;id=${id}"[^>]*data-row-play`),
+    );
+    expect(listed).not.toContain(`download-package-${id}`);
     const profile = await (await registry.request('/users/cpage-ann')).text();
     expect(profile).toContain('href="/packages/page-pack"');
     expect(profile).toMatch(/href="#tracks"[\s\S]*href="#package"/);

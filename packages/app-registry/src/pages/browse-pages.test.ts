@@ -327,7 +327,11 @@ describe('public pages', () => {
       expect(followed.status).toBe(201);
     }
     await registry.artistOf('browse-fan');
-    expect(await text('/artists/browse-ann', 'browse-fan')).toContain('In your library');
+    // An Artist's page says so on its Follow button, under the avatar.
+    expect(await text('/artists/browse-ann', 'browse-fan')).toMatch(
+      /data-variant="secondary"[^>]*data-follow[^>]*>[^]*?Following/,
+    );
+    expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-follow[^>]*>[^]*?Follow\s*</);
     expect(await text(alphaPath, 'browse-fan')).toContain('In your library');
     expect(await text(alphaPath, 'browse-ben')).not.toContain('In your library');
   });
