@@ -73,9 +73,15 @@ describe('planWebProfiles', () => {
       kind: 'optimized',
       capabilities: ['audio-opus'],
       conversion: {
-        recipeId: 'web-opus-1',
+        recipeId: 'web-opus-2',
         toolchain: WEB_OPUS_RECIPE.toolchain,
-        parameters: { codec: 'libopus', bitrate: 128000, imageRecipe: 'web-webp-3', videoRecipe: 'web-vp9-1' },
+        parameters: {
+          codec: 'libopus',
+          bitrate: 96000,
+          monoBitrate: 48000,
+          imageRecipe: 'web-webp-3',
+          videoRecipe: 'web-vp9-1',
+        },
       },
     });
     expect(plans[0]!.converted).toEqual(new Map([...sounds, ...images, ...videos]));

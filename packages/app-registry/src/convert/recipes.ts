@@ -40,13 +40,18 @@ export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
  * the source in every browser measured; Ogg Vorbis lost samples in two of three, so the web profile has no Vorbis
  * variant. FFmpeg resamples to the Opus rate nearest the source (48 kHz for 44.1 kHz) and writes the pre-skip and the
  * final granule position, from which a decoder restores the source's length. Nothing is normalized or trimmed.
+ *
+ * A stereo sound takes 96 kbit/s, the lower end of what Xiph recommends for stored music ("96 - 128" kbit/s,
+ * wiki.xiph.org/Opus_Recommended_Settings), where Opus 1.1 scored 4.65 of 5 in the public multiformat listening
+ * test of July 2014 (listening-test.coresv.net), ahead of AAC, Vorbis and MP3. A mono sound takes half, as its one
+ * channel carries half of what two do (`monoBitrate`). `web-opus-2` gave every sound 128 kbit/s.
  */
 export const WEB_OPUS_RECIPE: ConversionRecipe = {
-  recipeId: 'web-opus-1',
+  recipeId: 'web-opus-2',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'opus',
   mediaType: 'audio/ogg',
-  parameters: { codec: 'libopus', bitrate: 128000 },
+  parameters: { codec: 'libopus', bitrate: 96000, monoBitrate: 48000 },
 };
 
 /**
@@ -120,6 +125,8 @@ export function inputExtensionOf(path: string): string {
 /** One source of an FFmpeg run: the file it reads, and the file each recipe writes of it. */
 export interface ConversionJob {
   input: string;
+  /** The input's channels as its header gives them, which sets the bitrate of a recipe that has one per layout. */
+  channels?: number | undefined;
   outputs: readonly { recipe: ConversionRecipe; output: string }[];
 }
 
@@ -128,8 +135,8 @@ export interface ConversionJob {
  * (`-protocol_whitelist file`), metadata and every stream but the first audio one (the first image or video one for
  * an image or video recipe) are dropped, and one thread keeps a small instance responsive.
  */
-export function conversionArgs(recipe: ConversionRecipe, input: string, output: string): string[] {
-  return conversionBatchArgs([{ input, outputs: [{ recipe, output }] }]);
+export function conversionArgs(recipe: ConversionRecipe, input: string, output: string, channels?: number): string[] {
+  return conversionBatchArgs([{ input, channels, outputs: [{ recipe, output }] }]);
 }
 
 /**
@@ -142,13 +149,13 @@ export function conversionBatchArgs(jobs: readonly ConversionJob[]): string[] {
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error'];
   for (const job of jobs) args.push('-protocol_whitelist', 'file', '-threads', '1', '-i', job.input);
   for (const [index, job] of jobs.entries()) {
-    for (const { recipe, output } of job.outputs) args.push(...outputArgs(recipe, index), output);
+    for (const { recipe, output } of job.outputs) args.push(...outputArgs(recipe, index, job.channels), output);
   }
   return args;
 }
 
 /** What `recipe` makes of the input at `index`, up to the path it writes. */
-function outputArgs(recipe: ConversionRecipe, index: number): string[] {
+function outputArgs(recipe: ConversionRecipe, index: number, channels: number | undefined): string[] {
   const audio = `${index}:a:0`;
   const video = `${index}:v:0`;
   switch (recipe.recipeId) {
@@ -175,7 +182,7 @@ function outputArgs(recipe: ConversionRecipe, index: number): string[] {
         '-c:a',
         'libopus',
         '-b:a',
-        String(recipe.parameters['bitrate']),
+        String(recipe.parameters[channels === 1 ? 'monoBitrate' : 'bitrate']),
         '-f',
         'ogg',
         '-y',

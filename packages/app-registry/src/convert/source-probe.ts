@@ -36,6 +36,26 @@ export function soundDurationMs(bytes: Uint8Array): number | undefined {
   return undefined;
 }
 
+/** The channels of a WAV or FLAC sound, from its header; `undefined` for anything else. */
+export function soundChannels(bytes: Uint8Array): number | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WAVE') {
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      const id = ascii(bytes, offset, 4);
+      const size = view.getUint32(offset + 4, true);
+      if (id === 'fmt ')
+        return offset + 12 <= bytes.length ? view.getUint16(offset + 10, true) || undefined : undefined;
+      offset += 8 + size + (size % 2);
+    }
+    return undefined;
+  }
+  if (bytes.length >= 26 && ascii(bytes, 0, 4) === 'fLaC' && (bytes[4]! & 0x7f) === 0) {
+    // STREAMINFO: 20 bits of sample rate, then 3 bits of channels minus one.
+    return ((bytes[20]! >> 1) & 0x07) + 1;
+  }
+  return undefined;
+}
+
 /** The bits per pixel of a BMP with a Windows header, from that header. */
 export function bmpBitsPerPixel(bytes: Uint8Array): number | undefined {
   if (bytes.length < 30 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return undefined;

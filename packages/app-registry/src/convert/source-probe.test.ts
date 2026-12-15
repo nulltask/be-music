@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { bmpText, wavText } from '../test-support/support.ts';
-import { bmpBitsPerPixel, soundDurationMs } from './source-probe.ts';
+import { bmpBitsPerPixel, soundChannels, soundDurationMs } from './source-probe.ts';
 
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 
@@ -33,6 +33,32 @@ describe('soundDurationMs', () => {
     expect(soundDurationMs(bytesOf('OggS' + 'x'.repeat(60)))).toBeUndefined();
     expect(soundDurationMs(bytesOf(wavText(100).replace('data', 'dat_')))).toBeUndefined();
     expect(soundDurationMs(new Uint8Array(0))).toBeUndefined();
+  });
+});
+
+describe('soundChannels', () => {
+  test('reads the channels of a WAVE file from its fmt chunk, after any chunk before it', () => {
+    const mono = wavText(100);
+    expect(soundChannels(bytesOf(mono))).toBe(1);
+    const stereo = `${mono.slice(0, 22)}\x02${mono.slice(23)}`;
+    expect(soundChannels(bytesOf(stereo))).toBe(2);
+    expect(soundChannels(bytesOf(`${mono.slice(0, 12)}JUNK\x02\x00\x00\x00ab${mono.slice(12)}`))).toBe(1);
+  });
+
+  test('reads the channels of a FLAC file from its STREAMINFO', () => {
+    const flac = new Uint8Array(42);
+    flac.set(bytesOf('fLaC'));
+    flac[7] = 34;
+    flac.set([0x0a, 0xc4, 0x42, 0xf0, 0x00, 0x00, 0x56, 0x22], 18);
+    expect(soundChannels(flac)).toBe(2);
+    flac[20] = 0x40;
+    expect(soundChannels(flac)).toBe(1);
+  });
+
+  test('is undefined for anything it cannot read', () => {
+    expect(soundChannels(bytesOf('RIFF'))).toBeUndefined();
+    expect(soundChannels(bytesOf('OggS' + 'x'.repeat(60)))).toBeUndefined();
+    expect(soundChannels(bytesOf(wavText(100).replace('fmt ', 'fmx ')))).toBeUndefined();
   });
 });
 
