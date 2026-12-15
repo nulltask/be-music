@@ -19,6 +19,7 @@ import {
   type BGAOpacityTimelines,
   type KeyBoundBGACue,
   type BmsonBGAEventCue,
+  isLongNoteMode,
 } from '@be-music/chart-model';
 import {
   createEmptyJSON,
@@ -285,7 +286,7 @@ function stitchNonstopCourseAs(
     // Historical stitching predates HDX LONGMODE, including BMS stages in mixed bmson courses.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.sourceFormat === 'bms') {
       const mode = source.bms.lnMode;
-      if (mode !== 1 && mode !== 2 && mode !== 3) source = { ...source, bms: { ...source.bms, lnMode: 1 } };
+      if (!isLongNoteMode(mode)) source = { ...source, bms: { ...source.bms, lnMode: 1 } };
     }
     // It also predates bmson `up`, which then left the slice an ordinary judged note.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.events.some((event) => event.bmson?.up === true)) {

@@ -524,6 +524,21 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
     notes.push(entry);
   }
   for (const mine of chart.landmineNotes) {
+    // A dummy mine or dummy potion is only drawn: the replay does not need it.
+    if (mine.dummy === true) continue;
+    if (mine.potion === true) {
+      notes.push({
+        id: 0,
+        channel: mine.channel,
+        ...(resolveReplaySourceChannel(mine) !== mine.channel
+          ? { sourceChannel: resolveReplaySourceChannel(mine) }
+          : {}),
+        type: 'potion',
+        timeUs: secondsToMicroseconds(mine.seconds),
+        recovery: mine.recovery ?? 0,
+      });
+      continue;
+    }
     notes.push({
       id: 0,
       channel: mine.channel,

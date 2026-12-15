@@ -68,7 +68,9 @@ import {
 import { type PlayerGaugeSummary, type PlayerUISignalBus } from './ui-signal-bus.ts';
 import type { CreatePlayerUIRuntimeContext, PlayerOptions, PlayerSummary, PlayerUIRuntime } from './engine-types.ts';
 import {
+  toTimedDummyNote,
   toTimedInvisibleNote,
+  toTimedPotionNote,
   toTimedPlayableNote,
   type TimedLandmineNote,
   type TimedPlayableNote,
@@ -150,6 +152,11 @@ export interface PreparedPlaybackChartData {
   mineModifierChangeCount?: number;
   mineModifierApplied?: MineModifier;
   invisibleNotes: TimedPlayableNote[];
+  /**
+   * KaleidBeat dummy taps and dummy long notes: in `renderNotes` to be drawn, in no list the judge reads. The judge
+   * retires each one as it reaches the judgment line. Absent when the chart has none.
+   */
+  dummyNotes?: TimedPlayableNote[];
   renderNotes: TimedPlayableNote[];
   totalSeconds: number;
   /**
@@ -424,6 +431,20 @@ export function preparePlaybackChart(
     placements: options.mineModifierPlacements,
   });
   const landmineNotes = mineResult.mines;
+  // KaleidBeat potions travel with the mines and outlive mine REMOVE; dummy mines leave with the mines, and every
+  // potion and dummy leaves in LR2's EXTRA mode, whose chart is rebuilt from the notes, as the mines do.
+  const dummySources = lr2ExtraMode ? [] : resolved.dummyNotes;
+  const potionNotes = [
+    ...(lr2ExtraMode ? [] : resolved.potions),
+    ...dummySources.filter(
+      (note) => note.kind === 'potion' || (note.kind === 'mine' && (options.mineModifier ?? 'OFF') !== 'REMOVE'),
+    ),
+  ].map(toTimedPotionNote);
+  if (potionNotes.length > 0) {
+    landmineNotes.push(...potionNotes);
+    landmineNotes.sort((left, right) => left.seconds - right.seconds);
+  }
+  const dummyNotes = dummySources.filter((note) => note.kind === 'tap' || note.kind === 'ln').map(toTimedDummyNote);
   if (mania !== undefined) {
     if (mania.rates.addLongNotes > 0)
       mania.changes.addLongNotes = addLR2LongNotes(
@@ -515,7 +536,11 @@ export function preparePlaybackChart(
     practiceWindow && options.practice
       ? resolvePracticeLoopShift(resolved, options.practice, practiceWindow)
       : undefined;
-  const renderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
+  const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
+  const renderNotes =
+    dummyNotes.length > 0
+      ? [...playedRenderNotes, ...dummyNotes].sort((left, right) => left.beat - right.beat)
+      : playedRenderNotes;
   const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
   const laneModeOptions = {
     player: resolved.source.bms.player,
@@ -586,6 +611,7 @@ export function preparePlaybackChart(
       ? { mineModifierChangeCount: mineResult.changes, mineModifierApplied: options.mineModifier }
       : {}),
     invisibleNotes,
+    ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
     renderNotes,
     totalSeconds,
     ...(fixedEnd ? { fixedEnd } : {}),

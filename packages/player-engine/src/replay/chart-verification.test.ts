@@ -83,6 +83,30 @@ describe('verifyReplayChart', () => {
     );
   });
 
+  test.each(['OFF', 'REMOVE'] as const)(
+    'a chart with KaleidBeat potions, dummy notes, bar lines, FREE ZONE objects and an HLN verifies (mines %s)',
+    async (mineModifier) => {
+      const source = bms([
+        '#HLNOBJ ZZ',
+        '#00111:01010101',
+        '#001F2:000A0000',
+        '#001D3:00000500',
+        '#001H4:01000000',
+        '#001L5:00010000',
+        '#001N5:00000100',
+        '#001J4:00010100',
+        '#001ST:00010000',
+        '#001SF:01000000',
+        '#00212:0100ZZ00',
+      ]);
+      const { replay, playDocument } = await record(source, undefined, { mineModifier }, 'beatoraja');
+      expect(replay.chart.notes.filter((note) => note.type === 'potion')).toHaveLength(1);
+      expect(replay.chart.notes.filter((note) => note.type === 'mine')).toHaveLength(mineModifier === 'OFF' ? 1 : 0);
+      expect(replay.chart.notes.find((note) => note.type === 'long')?.lnMode).toBe(4);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    },
+  );
+
   test('a chart with tempo changes, stops, odd measures, long notes, mines and #EXRANK verifies', async () => {
     const { replay, playDocument } = await record(bms(GIMMICK_CHART), undefined);
     expect(replay.chart.notes.some((note) => note.type === 'long')).toBe(true);

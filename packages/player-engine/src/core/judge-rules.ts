@@ -159,7 +159,8 @@ export function resolveLoggedLongNoteMode(note: TimedPlayableNote): 1 | 2 | 3 {
 
 /** The UI-command spelling of an effective long-note mode. */
 export function toUILongNoteMode(mode: LongNoteMode): PlayerUILongNoteMode {
-  return mode === 3 ? 'hcn' : mode === 2 ? 'cn' : 'ln';
+  // An HLN is drawn as the HCN it ticks like; the skin APIs have no mode of their own for it.
+  return mode === 3 || mode === 4 ? 'hcn' : mode === 2 ? 'cn' : 'ln';
 }
 
 /** An auto-played long note waiting for its tail. */

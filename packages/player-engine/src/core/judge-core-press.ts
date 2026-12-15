@@ -4,7 +4,12 @@ import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import { findLaneSoundCandidate, lowerBoundBySeconds } from '../judging.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
-import { ignoresLateLongNoteHeadBad, isBackSpinScratch, isChargeLongNoteMode } from '../ruleset/long-note.ts';
+import {
+  ignoresLateLongNoteHeadBad,
+  isBackSpinScratch,
+  isChargeLongNoteMode,
+  isSingleJudgmentLongNoteMode,
+} from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
 import { selectAnyKeyLane, type AnyKeyCandidate } from './any-key.ts';
 import {
@@ -316,12 +321,13 @@ export function handleLanePress(
 
   // Record the press before settling any crossings. LR2 also accepts an early GREAT press, the Be-Music AC
   // extension accepts a press on either side within PGREAT, and beatoraja only checks the held key at crossing.
-  // Detonation never consumes the press, so regular note judgment still runs.
+  // A ruleset's own detonation never consumes the press, so regular note judgment still runs.
   for (const channel of candidateChannels) {
     recordLaneDown(laneHoldHistory(state, channel), tokens, nowMs);
   }
   processLandminePassage(state, nowSec, nowMs, emit);
-  detonateLandminesOnPress(state, candidateChannels, nowSec, emit);
+  // Under KaleidBeat's STRICTMINE a mine or potion ahead takes the press of its lane.
+  const absorbedChannels = detonateLandminesOnPress(state, candidateChannels, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
   for (const channel of candidateChannels) {
     setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
@@ -347,11 +353,14 @@ export function handleLanePress(
     }
   }
   const judgedChannels =
-    resumedChannels === undefined && heldLongNoteChannels.length === 0
+    resumedChannels === undefined && heldLongNoteChannels.length === 0 && absorbedChannels === undefined
       ? candidateChannels
       : new Set(
           [...candidateChannels].filter(
-            (channel) => resumedChannels?.has(channel) !== true && !heldLongNoteChannels.includes(channel),
+            (channel) =>
+              resumedChannels?.has(channel) !== true &&
+              !heldLongNoteChannels.includes(channel) &&
+              absorbedChannels?.has(channel) !== true,
           ),
         );
   if (judgedChannels.size === 0) {
@@ -440,7 +449,7 @@ export function handleLanePress(
       state.activeLongNotes.set(channel, {
         endSeconds,
         note: candidate,
-        mode: longNoteMode,
+        mode: longNoteMode === 3 ? 3 : 2,
         headJudge,
         headScored: true,
         audioStopped: false,
@@ -453,11 +462,14 @@ export function handleLanePress(
       if (ruleset.multiBad) applyLR2RejudgeChain(state, judgeSec, candidate, selected.judge, nowSec, emit);
       return;
     }
-    if (longNoteMode === 1) {
+    if (isSingleJudgmentLongNoteMode(longNoteMode)) {
+      // An HLN is held and judged as an LN, and its gauge ticks from the head on as an HCN's do.
+      startHCNPassing(state, candidate, toJudgeUs(nowSec), emit);
       state.activeLongNotes.set(channel, {
         endSeconds,
         note: candidate,
         mode: 1,
+        ...(longNoteMode === 4 ? { freeRelease: true as const } : {}),
         headJudge,
         headScored: false,
         audioStopped: false,
@@ -678,7 +690,7 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const margins = config.ruleset.longNoteReleaseMarginUs;
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
-  if (marginUs === 0 || judgeSec >= hold.endSeconds) {
+  if (marginUs === 0 || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
     return 0;
   }
   const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;

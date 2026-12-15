@@ -73,7 +73,12 @@ export function arrangeChartLanes(
   const { selection: lanes } = options;
   const ruleset = options.ruleset ?? 'lr2';
   const playVariant = prepared.resolvedChart.playVariant;
-  const arrays = [prepared.notes, prepared.landmineNotes, prepared.invisibleNotes] as Array<Array<{ channel: string }>>;
+  // KaleidBeat dummy taps and long notes take the lane options with the notes, placed as invisible objects are.
+  const invisibleObjects =
+    prepared.dummyNotes === undefined
+      ? prepared.invisibleNotes
+      : [...prepared.invisibleNotes, ...prepared.dummyNotes].sort((left, right) => left.seconds - right.seconds);
+  const arrays = [prepared.notes, prepared.landmineNotes, invisibleObjects] as Array<Array<{ channel: string }>>;
   const [notes, mines, invisibles] = arrays as [
     Array<{ channel: string }>,
     Array<{ channel: string }>,

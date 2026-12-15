@@ -1,8 +1,9 @@
+import { retireDummyNotes } from './dummy-notes.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { judgeWindowLateReachUs } from '../ruleset/judge.ts';
-import { addHCNPassing, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
+import { addHCNPassing, hasHellChargeTicks, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
 import {
   combineLongNoteJudges,
   insertPendingAutoLongNote,
@@ -123,7 +124,25 @@ function detonateLandmine(
     return;
   }
   const { config } = state;
-  if (isJudgingClosed(state)) {
+  if (isJudgingClosed(state) || landmine.dummy === true) {
+    return;
+  }
+  if (landmine.potion === true) {
+    // A KaleidBeat potion only refills the gauge: no sound, no judgment, no count. The raw path drops the gain on a
+    // gauge that never recovers.
+    const recovery = landmine.recovery ?? 0;
+    applyGaugeDelta(state, nowSec, recovery, 'potion', emit);
+    if (!state.config.omitTraceEffects) {
+      emit({
+        kind: 'trace',
+        name: 'potion',
+        seconds: nowSec,
+        fields: [
+          ['channel', landmine.channel],
+          ['recovery', recovery],
+        ],
+      });
+    }
     return;
   }
   const landmineGaugeEffect = resolveLandmineGaugeEffect(landmine.event, config.idBase, config.sourceFormat);
@@ -234,21 +253,28 @@ export function processLandminePassage(
 /**
  * LR2beta3 key-down detonates only ahead of the line, strictly inside GREAT; That-Which-Must-Not-Be-Named imports the rule on its own
  * GREAT window. Detonation never consumes the press: note judgment still runs.
+ *
+ * A chart that declares KaleidBeat's `#OPTION STRICTMINE` runs {@link absorbPressOnStrictItems} instead, under every
+ * ruleset. Returns the lanes whose press a mine or potion took: the press judges no note on them.
  */
 export function detonateLandminesOnPress(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
   emit: JudgeCoreEffectSink,
-): void {
+): ReadonlySet<string> | undefined {
   const { config } = state;
-  if (config.ruleset.mineTrigger === 'hold') {
-    return;
+  const strictMine = config.ruleset.strictMine === true;
+  if (config.ruleset.mineTrigger === 'hold' && !strictMine) {
+    return undefined;
   }
   const reversalSeconds = config.reversalSeconds;
   if (reversalSeconds !== undefined && toJudgeUs(nowSec) > toJudgeUs(reversalSeconds)) {
     // The press leg is dead past the reversal (#134); a press at the reversal itself still counts.
-    return;
+    return undefined;
+  }
+  if (strictMine) {
+    return absorbPressOnStrictItems(state, channels, nowSec, emit);
   }
   const landmineNotes = config.landmineNotes;
   const nowUs = toJudgeUs(nowSec);
@@ -262,7 +288,8 @@ export function detonateLandminesOnPress(
     if (mineUs - LANDMINE_SCAN_AHEAD_US > nowUs) {
       break;
     }
-    if (landmine.judged || !channels.has(landmine.channel)) {
+    // A potion is taken only by holding through it unless the chart declares STRICTMINE, and a dummy by nothing.
+    if (landmine.judged || landmine.potion === true || landmine.dummy === true || !channels.has(landmine.channel)) {
       continue;
     }
     // Read the window in force at the press (`#EXRANK` can change it).
@@ -270,6 +297,68 @@ export function detonateLandminesOnPress(
       detonateLandmine(state, landmine, nowSec, emit);
     }
   }
+  return undefined;
+}
+
+/** How far ahead of a press KaleidBeat looks for the mine or potion that takes it. */
+const STRICT_ITEM_REACH_US = 1_000_000;
+
+/**
+ * KaleidBeat's `STRICTMINE` press: on each pressed lane the first mine or potion still ahead, within one second, takes
+ * the press unless a note of the lane is waiting at or before it. It goes off when it is strictly inside the early
+ * GREAT window and is left alone otherwise; either way the press judges no note of that lane and charges no empty
+ * POOR. A lane whose long note is being held keeps its press.
+ */
+function absorbPressOnStrictItems(
+  state: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+  emit: JudgeCoreEffectSink,
+): ReadonlySet<string> | undefined {
+  const { config } = state;
+  const landmineNotes = config.landmineNotes;
+  const reversalSeconds = config.reversalSeconds;
+  const nowUs = toJudgeUs(nowSec);
+  let fronts: Map<string, TimedLandmineNote> | undefined;
+  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
+    const landmine = landmineNotes[index]!;
+    if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) break;
+    const mineUs = toJudgeUs(landmine.seconds);
+    if (mineUs - STRICT_ITEM_REACH_US > nowUs) break;
+    if (
+      landmine.judged ||
+      landmine.dummy === true ||
+      mineUs < nowUs ||
+      !channels.has(landmine.channel) ||
+      state.activeLongNotes.has(landmine.channel) ||
+      fronts?.has(landmine.channel) === true
+    ) {
+      continue;
+    }
+    (fronts ??= new Map()).set(landmine.channel, landmine);
+  }
+  if (fronts === undefined) return undefined;
+  let absorbed: Set<string> | undefined;
+  const greatUs = windowTablesAt(config, nowSec).note.judges[1][1];
+  for (const [channel, front] of fronts) {
+    if (hasWaitingNoteAtOrBefore(state, channel, front.seconds)) continue;
+    (absorbed ??= new Set()).add(channel);
+    if (toJudgeUs(front.seconds) - nowUs < greatUs) {
+      detonateLandmine(state, front, nowSec, emit);
+    }
+  }
+  return absorbed;
+}
+
+/** Whether `channel` has an unjudged note at or before `seconds`. */
+function hasWaitingNoteAtOrBefore(state: JudgeCoreState, channel: string, seconds: number): boolean {
+  const notes = state.config.scorableNotes;
+  for (let index = state.scorableMissCursor; index < notes.length; index += 1) {
+    const note = notes[index]!;
+    if (note.seconds > seconds) return false;
+    if (!note.judged && note.channel === channel) return true;
+  }
+  return false;
 }
 
 function markExpiredInvisibleNotes(state: JudgeCoreState, referenceSeconds: number): void {
@@ -591,8 +680,9 @@ export function finalizeActiveLongNote(
   while (passing !== undefined && passing.note !== heldNote) {
     passing = passing.next;
   }
-  if (passing !== undefined && isGoodOrBetter(judge.kind)) {
-    // A Hell Charge tail released at GOOD or better keeps its lane gaining until the tail passes.
+  if (passing !== undefined && hold?.freeRelease !== true && isGoodOrBetter(judge.kind)) {
+    // A Hell Charge tail released at GOOD or better keeps its lane gaining until the tail passes. An HLN has no tail
+    // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
   state.activeLongNotes.delete(channel);
@@ -633,7 +723,7 @@ export function startHCNPassing(
 ): void {
   const { config } = state;
   const endSeconds = resolveLongNoteEndSeconds(note);
-  if (endSeconds === undefined || resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) !== 3) {
+  if (endSeconds === undefined || !hasHellChargeTicks(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note))) {
     return;
   }
   if (config.autoScratch && (config.autoScratchChannels ?? config.scratchChannels).has(note.channel)) {
@@ -795,12 +885,14 @@ export function advanceJudgeState(
       finalizeActiveLongNote(
         state,
         channel,
-        resolveLongNoteEarlyReleaseJudge(
-          config.ruleset,
-          hold.headJudge,
-          (tailJudgeSeconds - hold.endSeconds) * 1000,
-          judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-        ),
+        hold.freeRelease === true
+          ? hold.headJudge
+          : resolveLongNoteEarlyReleaseJudge(
+              config.ruleset,
+              hold.headJudge,
+              (tailJudgeSeconds - hold.endSeconds) * 1000,
+              judgeWindowsFor(config, channel, tailJudgeSeconds, true),
+            ),
         tailAtSeconds,
         emit,
       );
@@ -927,6 +1019,7 @@ export function advanceJudgeState(
 
   processLandminePassage(state, nowSec, nowMs, emit);
   markExpiredInvisibleNotes(state, nowSec);
+  retireDummyNotes(config.dummyNotes, nowSec);
 }
 
 /**
