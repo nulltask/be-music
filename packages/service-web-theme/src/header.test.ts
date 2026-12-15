@@ -63,9 +63,16 @@ describe('renderServiceHeader', () => {
     expect(trigger).not.toContain('>Alice</span>');
     expect(html).not.toContain('data-service-header="account"');
 
-    expect(html).toContain(
-      'class="btn" data-size="sm" href="https://play.be-music.app/" title="ブラウザでプレイ" aria-label="プレイ"',
+    // Below `md` the Play link is only an icon, so it names itself in a tooltip there.
+    expect(html).toMatch(
+      /class="btn md:before:hidden md:after:hidden"\s+data-size="sm"\s+href="https:\/\/play\.be-music\.app\/"\s+data-tooltip="プレイ"\s+data-side="bottom"\s+aria-label="プレイ"/,
     );
+    expect(html).not.toContain('title="ブラウザでプレイ"');
+    // The service switcher and the language menu are icons alone too.
+    const tooltipOf = (target: string) =>
+      new RegExp(`popovertarget="${target}"[^>]*data-tooltip="([^"]+)"`).exec(html)?.[1];
+    expect(tooltipOf('service-switcher')).toBe('サービスを切り替える');
+    expect(tooltipOf('language-menu')).toBe('言語: 日本語');
     expect(html).toContain('class="lucide lucide-play"');
     expect(html).toContain('M5 5a2 2 0 0 1 3.008-1.728');
     expect(html).toContain('<span class="hidden md:inline">プレイ</span>');
