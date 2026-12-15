@@ -6,7 +6,7 @@ import {
   isPlayableChannel,
   sortEvents,
 } from '@be-music/chart-model';
-import { parseBMS } from '@be-music/chart-parser/core';
+import { EXTENSION_HEADER_COMMANDS, END_OBJECT_HEADER_COMMANDS, parseBMS } from '@be-music/chart-parser/core';
 import {
   intToBase36,
   normalizeChannel,
@@ -112,7 +112,8 @@ function resolvePreservedBMSSourceLinesForOutput(json: BeMusicJSON, skipValidati
     return undefined;
   }
 
-  const lines = renderPreservedBMSSourceLines(sourceLines);
+  // A `.bmd` chart's ids are base 62 with no `#BASE 62` line among the kept ones to say so.
+  const lines = renderPreservedBMSSourceLines(sourceLines, json.bms.bmd === true ? 62 : 36);
   if (lines.length === 0) {
     return undefined;
   }
@@ -124,7 +125,7 @@ function resolvePreservedBMSSourceLinesForOutput(json: BeMusicJSON, skipValidati
   return doPreservedBMSSourceLinesMatchChart(json, lines) ? lines : undefined;
 }
 
-function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[]): string[] {
+function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[], base: 36 | 62): string[] {
   const lines: string[] = [];
   for (const entry of sourceLines) {
     if (entry.kind === 'directive') {
@@ -142,7 +143,7 @@ function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[]): strin
       lines.push(`#${toMeasure(entry.measure)}${normalizeChannel(entry.channel)}:${formatNumber(entry.measureLength)}`);
       continue;
     }
-    const serialized = serializeBMSObjectLineEvents(entry.measure, entry.channel, entry.events);
+    const serialized = serializeBMSObjectLineEvents(entry.measure, entry.channel, entry.events, base);
     if (serialized) {
       lines.push(serialized);
     }
@@ -151,7 +152,8 @@ function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[]): strin
 }
 
 function doPreservedBMSSourceLinesMatchChart(json: BeMusicJSON, lines: string[]): boolean {
-  const reparsed = parseBMS(lines.join('\n'));
+  // A `.bmd` chart's lines only read back alike under the `.bmd` rules (base 62 without `#BASE 62`).
+  const reparsed = parseBMS(lines.join('\n'), { bmd: json.bms.bmd === true });
   return areBMSChartsEquivalent(json, reparsed);
 }
 
@@ -289,6 +291,21 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   }
   if (typeof json.bms.charset === 'string' && json.bms.charset.length > 0) {
     lines.push(`#CHARSET ${json.bms.charset}`);
+  }
+  pushExtensionHeaderLines(lines, json, base);
+}
+
+/** KaleidBeat's own headers, last among the extension headers: the `#LNOBJ` variants, then the single-value ones. */
+function pushExtensionHeaderLines(lines: string[], json: BeMusicJSON, base: 36 | 62): void {
+  const extensions = json.bms;
+  for (const [command, field] of END_OBJECT_HEADER_COMMANDS) {
+    for (const id of extensions[field] ?? []) {
+      if (id.length > 0) lines.push(`#${command} ${normalizeObjectKey(id, base)}`);
+    }
+  }
+  for (const [command, field] of EXTENSION_HEADER_COMMANDS) {
+    const value = extensions[field];
+    if (typeof value === 'string' && value.length > 0) lines.push(`#${command} ${value}`);
   }
 }
 
@@ -647,8 +664,13 @@ function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
 }
 
+const EXTENSION_DEDICATED_COMMANDS: ReadonlySet<string> = new Set(
+  [...END_OBJECT_HEADER_COMMANDS, ...EXTENSION_HEADER_COMMANDS].map(([command]) => command),
+);
+
 function isDedicatedBMSExtensionCommand(command: string): boolean {
   const upper = command.toUpperCase();
+  if (EXTENSION_DEDICATED_COMMANDS.has(upper)) return true;
   if (
     upper === 'PREVIEW' ||
     upper === 'LNTYPE' ||

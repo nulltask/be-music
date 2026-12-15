@@ -2,7 +2,15 @@ import { expect, test } from 'vite-plus/test';
 import { parseBMS, parseChart, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
 import { stringifyBMS } from './index.ts';
 
-const payloads = ['774:HI-SPEED_x2.00', 'charatbeatHDX:BGAMODE 0', '774:CRAZY_STAR', '774:HI-SPEED_x0.77'];
+const payloads = [
+  '774:HI-SPEED_x2.00',
+  'charatbeatHDX:BGAMODE 0',
+  '774:CRAZY_STAR',
+  '774:HI-SPEED_x0.77',
+  // KaleidBeat's words, as written: several on a line, in any case.
+  'CONSTANT',
+  'Forecast, DISPLAYINVISIBLE strictmine',
+];
 
 test.each([false, true])('repeated OPTION declarations round trip in order with canonical=%s', (canonical) => {
   const chart = parseBMS(payloads.map((value) => `#OPTION ${value}`).join('\n'));
