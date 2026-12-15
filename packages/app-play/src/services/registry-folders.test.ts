@@ -19,10 +19,12 @@ const publisher = { id: '00000000-0000-4000-8000-000000000001', kind: 'artist' a
 
 describe('routeOf', () => {
   test('lists a followed target by its kind, and a Track under its publisher', () => {
-    expect(routeOf({ type: 'artist', name: 'A' }, { publisher })).toEqual({ group: 'artist', name: 'A' });
-    expect(routeOf({ type: 'team', name: 'O' }, { publisher })).toEqual({ group: 'artist', name: 'O' });
-    expect(routeOf({ type: 'package', name: 'C' }, { publisher })).toEqual({ group: 'package', name: 'C' });
-    expect(routeOf({ type: 'track', name: 'T' }, { publisher })).toEqual({ group: 'artist', name: 'Label' });
+    expect(routeOf({ type: 'artist', name: 'A' }, { publisher })).toEqual({ kind: 'artist', name: 'A' });
+    expect(routeOf({ type: 'team', name: 'O' }, { publisher })).toEqual({ kind: 'team', name: 'O' });
+    expect(routeOf({ type: 'package', name: 'C' }, { publisher })).toEqual({ kind: 'package', name: 'C' });
+    expect(routeOf({ type: 'track', name: 'T' }, { publisher })).toEqual({ kind: 'artist', name: 'Label' });
+    const team = { ...publisher, kind: 'team' as const, name: 'Crew' };
+    expect(routeOf({ type: 'track', name: 'T' }, { publisher: team })).toEqual({ kind: 'team', name: 'Crew' });
   });
 });
 
@@ -42,11 +44,11 @@ describe('registryFolder', () => {
     [
       'A - One [00000001]',
       [
-        { group: 'artist', name: 'Zed' },
-        { group: 'package', name: 'Pack Vol.1' },
+        { kind: 'artist', name: 'Zed' },
+        { kind: 'package', name: 'Pack Vol.1' },
       ],
     ],
-    ['B - Two [00000002]', [{ group: 'artist', name: 'Alpha' }]],
+    ['B - Two [00000002]', [{ kind: 'team', name: 'Alpha' }]],
   ]);
   const table: LibraryFolder = { label: 'Insane', kind: 'difficulty-table', charts: [], courses: [] };
   const dan: LibraryFolder = { label: 'Dan', charts: [], courses: [{ id: 'd' } as never] };
@@ -61,11 +63,11 @@ describe('registryFolder', () => {
     expect(folder.label).toBe('Be-Music Registry');
     expect(folder.folders!.map(({ label }) => label)).toEqual(['Artist', 'Package', 'Difficulty Table', 'Dan']);
     const [artist, pkg, tables] = folder.folders!;
-    expect(artist!.folders!.map(({ label, charts }) => [label, charts.map(({ id }) => id)])).toEqual([
-      ['Alpha', ['two']],
-      ['Zed', ['one']],
+    expect(artist!.folders!.map(({ label, kind, charts }) => [label, kind, charts.map(({ id }) => id)])).toEqual([
+      ['Alpha', 'team', ['two']],
+      ['Zed', 'artist', ['one']],
     ]);
-    expect(pkg!.folders).toEqual([{ label: 'Pack Vol.1', charts: [one] }]);
+    expect(pkg!.folders).toEqual([{ label: 'Pack Vol.1', kind: 'package', charts: [one] }]);
     expect(tables!.folders).toEqual([table]);
   });
 
@@ -76,13 +78,26 @@ describe('registryFolder', () => {
     const folder = registryFolder({
       charts: [a, b, later],
       routes: new Map([
-        [releaseFolderOf(a)!, [{ group: 'package', name: 'Pack', paths: ['song/b.bms'], position: 3 }]],
-        [releaseFolderOf(later)!, [{ group: 'package', name: 'Pack', position: 1 }]],
+        [releaseFolderOf(a)!, [{ kind: 'package', name: 'Pack', paths: ['song/b.bms'], position: 3 }]],
+        [releaseFolderOf(later)!, [{ kind: 'package', name: 'Pack', position: 1 }]],
       ]),
       tables: [],
       courses: [],
     });
     expect(folder?.folders?.[0]?.folders?.[0]?.charts).toEqual([later, b]);
+  });
+
+  test('lists an Artist and a Team of the same name in one folder, of the kind first named', () => {
+    const folder = registryFolder({
+      charts: [one, two],
+      routes: new Map([
+        [releaseFolderOf(one)!, [{ kind: 'team', name: 'Same' }]],
+        [releaseFolderOf(two)!, [{ kind: 'artist', name: 'Same' }]],
+      ]),
+      tables: [],
+      courses: [],
+    });
+    expect(folder?.folders?.[0]?.folders).toEqual([{ label: 'Same', kind: 'team', charts: [one, two] }]);
   });
 
   test('leaves out a release no longer followed, and is disabled while only such releases are loaded', () => {
@@ -101,8 +116,8 @@ describe('linkedReleaseNavigation', () => {
     ];
     const charts = [chart('pack:x', 'Pack/Song'), listed, ...linked];
     const routes = new Map<string, RegistryRoute[]>([
-      ['Ann - Old [00000001]', [{ group: 'artist', name: 'Ann' }]],
-      ['Ann - New [00000002]', [{ group: 'artist', name: 'Ann' }]],
+      ['Ann - Old [00000001]', [{ kind: 'artist', name: 'Ann' }]],
+      ['Ann - New [00000002]', [{ kind: 'artist', name: 'Ann' }]],
     ]);
     const registry = registryFolder({ charts, routes, tables: [], courses: [] })!;
     const library = { charts, courseFolders: [registry] };

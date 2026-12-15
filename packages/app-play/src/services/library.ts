@@ -1155,7 +1155,10 @@ export class LibraryService {
   private rememberLinkedRelease(release: RegistryReleaseFiles): void {
     const { releaseId } = release.manifest;
     this.registryReleaseFolders.set(releaseId, release.folder.slice(release.folder.indexOf('/') + 1));
-    this.linkedReleaseRoutes.set(releaseId, { group: 'artist', name: release.manifest.track.artist });
+    const { publisher, track } = release.manifest;
+    // The credited artist is a Team when the Team that publishes the release is credited by its name.
+    const kind = publisher.kind === 'team' && publisher.name === track.artist ? 'team' : 'artist';
+    this.linkedReleaseRoutes.set(releaseId, { kind, name: track.artist });
     this.composeRegistryRoutes();
   }
 
