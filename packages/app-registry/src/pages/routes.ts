@@ -48,6 +48,7 @@ import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
+import { mountStudioPages } from './studio-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
@@ -191,6 +192,7 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
 /** The page groups that live in modules or functions of their own, mounted after the drafts' pages. */
 const PAGE_GROUPS = [
   mountHomePages,
+  mountStudioPages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,

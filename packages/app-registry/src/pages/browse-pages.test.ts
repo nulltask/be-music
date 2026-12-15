@@ -101,6 +101,7 @@ describe('sectionOf', () => {
   });
 
   test('names the author section of each author page, and none for a public page', () => {
+    expect(authorSectionOf('/studio')).toBe('home');
     expect(authorSectionOf('/registrations')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
     expect(authorSectionOf('/registrations/packages')).toBe('packages');
@@ -240,7 +241,7 @@ describe('public pages', () => {
     const header = artistList.slice(artistList.indexOf('<header'), artistList.indexOf('</header>'));
     expect(header).toContain('popovertarget="registry-navigation"');
     expect(header).toMatch(/href="\/artists"\s+aria-current="page"/);
-    expect(header).toContain('href="/registrations"');
+    expect(header).toContain('href="/studio"');
     for (const href of ['/tracks', '/packages', '/courses', '/difficulty-tables']) {
       expect(header).toContain(`href="${href}"`);
     }
