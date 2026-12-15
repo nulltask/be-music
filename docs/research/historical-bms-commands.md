@@ -35,6 +35,8 @@ The scan also counted `#BASEBPM` in **12 / 5,344** files. It is already executed
 
 ## Follow-ups
 
+KaleidBeat's own commands (`#CNOBJ`, `#CONDITIONAL`, the potion and dummy channels and others) are a current extension set, not historical ones: see [KaleidBeat extensions](./kaleidbeat-extensions.md).
+
 - `#EXBPMxx` (done): the parser rewrites it to `#BPMxx` on input, as it does for the control-flow spellings. File order, branches, fingerprints and output therefore treat both as one definition, and the later line for one index wins. Legacy Be-Music JSON that kept it in `metadata.extras` migrates into `resources.bpm` unless `#BPMxx` defines the index. See [format compatibility](../format-compat.md).
 - `#CHARFILE` (done, #848): the value is kept in `bms.charFile`, and a beatoraja play skin with `pmchara[]` destinations draws that character. No reference player defines this: LR2 has no such command [R], beatoraja and jbms-parser ignore it and take the character from the skin [V], and Sonorous only parses it [V]. The choices below are therefore Be-Music policy.
   - Meaning: in pomu2 the command makes the character the one assigned to the song, the opponent of the player's own character [C] [I]. Be-Music replaces the skin's 2P-side character and every `pmchara[]` entry that shares its source; a skin with no 2P character shows it on all entries. The other side keeps the skin's own pack.
