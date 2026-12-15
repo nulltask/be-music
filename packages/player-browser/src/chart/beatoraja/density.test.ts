@@ -41,6 +41,17 @@ describe('computeBeatorajaChartDensityValues (beatoraja SongInformation)', () =>
     expect(values.end).toBeCloseTo(5 / 3, 10);
   });
 
+  it('leaves a judged FREE ZONE out and keeps the notes inside it, as beatoraja reads the chart', () => {
+    const zone: BeMusicEvent[] = [
+      { measure: 1, channel: 'SF', position: [0, 1], value: '01' },
+      { measure: 1, channel: '16', position: [0, 1], value: '01' },
+    ];
+    const withZone = computeBeatorajaChartDensityValues(chart([...taps(1, 3), ...zone, ...taps(2, 1)]));
+    const without = computeBeatorajaChartDensityValues(chart([...taps(1, 3), zone[1]!, ...taps(2, 1)]));
+    expect(withZone).toEqual(without);
+    expect(withZone.peak).toBe(4);
+  });
+
   it('averages only the seconds that hold at least a quarter of the mean', () => {
     // Seconds 0..4: [0, 16, 16, 1, 0]; 33 notes / 5 seconds / 4 = 1, so the two empty seconds drop out.
     const values = computeBeatorajaChartDensityValues(chart([...taps(1, 16), ...taps(2, 16), ...taps(3, 1)]));
