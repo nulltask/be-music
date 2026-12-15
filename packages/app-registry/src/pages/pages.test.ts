@@ -169,6 +169,7 @@ describe('author pages', () => {
       const asked = await (await registry.request(path)).text();
       expect(asked).toContain(encodeURIComponent(path));
       expect(asked).not.toContain('action="/drafts"');
+      expect(asked).not.toContain('data-create-menu');
     }
   });
 
@@ -186,9 +187,9 @@ describe('author pages', () => {
     expect(mine).toContain('data-compact-list');
     expect(mine).not.toContain('<table');
     expect(mine).toContain('href="/registrations/packages"');
-    // Beside what they register: their own public page, the profile and the Teams.
+    // Studio puts the profile and Teams alongside the four categories.
     expect(mine).toMatch(
-      /data-author-nav[\s\S]*href="\/artists\/page-front"[\s\S]*href="\/settings"[\s\S]*href="\/teams"/,
+      /data-registry-sections[\s\S]*href="\/settings"[\s\S]*href="\/teams"[\s\S]*data-author-nav[\s\S]*href="\/artists\/page-front"\s+data-public-page/,
     );
     expect(await (await registry.request(`/drafts/${id}`, { as: 'page-front' })).text()).toContain('data-author-nav');
     // The avatar opens the author's menu rather than going straight to the Account.
@@ -274,10 +275,15 @@ describe('author pages', () => {
     }
   });
 
-  test("offers the header's New menu, whose items open the list that holds their dialog", async () => {
+  test('offers the New menu only in Studio, whose items open the list that holds their dialog', async () => {
     const as = 'page-create-menu';
     await registry.artistOf(as);
-    const page = await (await registry.request('/tracks', { as, headers: { 'accept-language': 'ja' } })).text();
+    const explore = await (await registry.request('/tracks', { as })).text();
+    expect(explore).not.toContain('data-create-menu');
+    expect(explore).not.toContain('publisher-context');
+    expect(explore).toContain('Explore');
+    expect(explore).toContain('Studio');
+    const page = await (await registry.request('/registrations', { as, headers: { 'accept-language': 'ja' } })).text();
     const menu = /<nav[^>]*data-create-menu[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
     expect(page).toContain('新規作成');
     for (const [, path, dialog] of CREATE_ITEMS) {
@@ -285,8 +291,9 @@ describe('author pages', () => {
       expect(menu).toContain(`data-dialog-open="${dialog}"`);
       expect(await (await registry.request(path, { as })).text()).toMatch(new RegExp(`<dialog[^>]*id="${dialog}"`));
     }
-    // The author's own lists stay a click away in the same menu.
-    expect(menu).toMatch(/href="\/registrations"[^>]*data-registrations-link/);
+    expect(menu).not.toContain('href="/registrations"');
+    const scope = /<nav[^>]*data-registry-scope[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
+    expect(scope).toContain('href="/registrations"');
   });
 
   test('starts BMS registration with a BMS upload in the New dialog', async () => {
