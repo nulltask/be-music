@@ -30,6 +30,7 @@ const BASECOAT_COMPONENTS: readonly BasecoatComponent[] = [
   'range',
   'table',
   'tabs',
+  'tooltip',
 ];
 
 try {

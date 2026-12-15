@@ -174,3 +174,13 @@ test('requests each option of the menu, and closes it on Escape or a press outsi
   await controls.updateComplete;
   expect(controls.optionsOpen).toBe(false);
 });
+
+test('names each icon button in a tooltip', async () => {
+  const { controls } = await mount();
+  const buttons = [...controls.shadowRoot!.querySelectorAll<HTMLButtonElement>('button[data-size="icon-sm"]')];
+  expect(buttons.map((button) => [button.getAttribute('aria-label'), button.dataset.tooltip])).toEqual([
+    ['Pause', 'Pause'],
+    ['Mute', 'Mute'],
+    ['Full screen', 'Full screen'],
+  ]);
+});
