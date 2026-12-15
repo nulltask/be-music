@@ -124,7 +124,7 @@ export interface ListChartFilesOptions {
   signal?: AbortSignal;
 }
 
-const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmson', '.n2s', '.lrs']);
+const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
 const CHART_SELECTION_CACHE_FORMAT = 'be-music-player-chart-selection-cache/7';
 const CHART_SELECTION_BUILD_CONCURRENCY = Math.max(1, Math.min(8, availableParallelism()));
 let buildChartSelectionEntriesWorker: WorkerizedChartSelectionEntriesBuilder | undefined;
@@ -557,7 +557,8 @@ function parseChartSelectionSourceBuffer(filePath: string, sourceBuffer: Buffer)
   if (extension === '.n2s') {
     return parseN2SBytes(sourceBuffer);
   }
-  return parseChart(decodeBMSText(sourceBuffer).text);
+  // KaleidBeat's `.bmd` is BMS read with its own rules (base-62 ids, `;` comments).
+  return parseChart(decodeBMSText(sourceBuffer).text, extension === '.bmd' ? 'bmd' : undefined);
 }
 
 function decodeUTF8Buffer(buffer: Buffer): string {
