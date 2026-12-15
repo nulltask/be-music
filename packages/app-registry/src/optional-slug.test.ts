@@ -62,7 +62,7 @@ describe.each(KINDS)('$path without a slug', ({ path, table = path, fields }) =>
     expect(response.status).toBe(303);
     const id = response.headers.get('location')!.split('/')[2]!;
     expect((await stored(id))?.slug).toBe(id);
-    const page = await (await registry.request(`/registrations/${path}`, { as: 'slug-form' })).text();
+    const page = await (await registry.request(`/studio/${path}`, { as: 'slug-form' })).text();
     const input = /<input[^>]*name="slug"[^>]*aria-describedby="slug-hint"[^>]*>/.exec(page)![0];
     expect(input).not.toContain('required');
   });
