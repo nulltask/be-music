@@ -1,6 +1,7 @@
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { scoreboardChartSummaries } from '../scoreboard/lookups.ts';
 import type { Hono } from 'hono';
+import { COURSE_VISIBILITIES } from '../db/schema.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import {
   courseCreateSchema,
@@ -14,6 +15,7 @@ import {
   searchCourses,
   updateCourseDraft,
   yankCourse,
+  changeCourseVisibility,
 } from '../courses/courses.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { listedChartLinks } from '../browse/chart-links.ts';
@@ -29,6 +31,7 @@ import { courseText } from './course-text.ts';
 import {
   authorOrSignIn,
   confirmTakeDown,
+  visibilityOf,
   frameFor,
   generationOf,
   idParam,
@@ -196,6 +199,14 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       }
       throw error;
     }
+  });
+
+  pages.post('/courses/:id/visibility', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const visibility = visibilityOf(await c.req.formData(), COURSE_VISIBILITIES);
+    return courseForm(c, id, () => changeCourseVisibility(c, author.actor, id, visibility));
   });
 
   pages.post('/courses/:id/take-down', async (c) => {

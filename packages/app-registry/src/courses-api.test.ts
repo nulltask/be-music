@@ -155,6 +155,23 @@ describe('Courses', () => {
       ],
     });
 
+    // Made private, it is read and exported by its members only, until it is made public again.
+    const visibility = (value: string) =>
+      registry.request(`/v0/courses/${course.id}/visibility`, {
+        method: 'PUT',
+        as: 'course-author',
+        json: { visibility: value },
+      });
+    expect(await json(await visibility('private'))).toMatchObject({ visibility: 'private', state: 'published' });
+    expect((await registry.request(`/v0/courses/${course.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/courses/${course.id}`, { as: 'course-author' })).status).toBe(200);
+    expect((await registry.request(`/v0/courses/${course.id}/export?format=lr2crs`)).status).toBe(404);
+    expect((await json(await registry.request('/v0/courses?q=DAN-1'))).items.map((item: any) => item.id)).not.toContain(
+      course.id,
+    );
+    await visibility('public');
+    expect((await registry.request(`/v0/courses/${course.id}/export?format=lr2crs`)).status).toBe(200);
+
     // Taken down, it is no longer read or exported; a new revision brings it back.
     expect(
       (await registry.request(`/v0/courses/${course.id}/yank`, { method: 'POST', as: 'course-author' })).status,

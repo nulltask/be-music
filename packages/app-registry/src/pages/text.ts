@@ -152,6 +152,9 @@ const TEXT = {
       heading: 'Publish',
       previewTitle: 'Preview of the published release in Be-Music Play',
       visibility: 'Visibility',
+      changeVisibility: 'Change visibility',
+      visibilityNote:
+        'Private keeps the release to its authors: it leaves the lists, Packages, difficulty tables and downloads until you make it public again.',
       visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
         'public' | 'unlisted' | 'private',
         string
@@ -420,6 +423,9 @@ const TEXT = {
       heading: '公開',
       previewTitle: '公開したリリースの Be-Music Play でのプレビュー',
       visibility: '公開範囲',
+      changeVisibility: '公開範囲を変更',
+      visibilityNote:
+        '非公開にすると作者だけが見られます。公開に戻すまで、一覧・パッケージ・難易度表・ダウンロードから外れます。',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
       published: (revision: number, visibility: string) =>
         `リビジョン ${revision} として公開しました（${visibility}）。`,

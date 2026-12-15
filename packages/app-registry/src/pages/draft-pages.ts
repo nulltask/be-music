@@ -29,6 +29,7 @@ import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
+import { visibilityControl } from './visibility-control.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -1164,6 +1165,21 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
                 ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
                 <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
                 <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
+                ${
+                  input.publicGranted === undefined
+                    ? nothing
+                    : visibilityControl(
+                        `/drafts/${draft.id}/visibility`,
+                        {
+                          label: t.publish.visibility,
+                          choices: t.publish.visibilities,
+                          note: t.publish.visibilityNote,
+                          submit: t.publish.changeVisibility,
+                        },
+                        release.visibility,
+                        { releaseId: release.id },
+                      )
+                }
                 ${
                   input.publicGranted === undefined
                     ? nothing

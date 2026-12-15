@@ -18,6 +18,7 @@ import { entityLabel } from './entity-icon.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
+import { visibilityControl } from './visibility-control.ts';
 import { courseText } from './course-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -162,7 +163,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
           <label class="grid gap-1 text-sm"
             >${shared.visibility}
             <select class="select" name="visibility">
-              ${options(['public', 'unlisted'] as const, shared.visibilities, definition.visibility)}
+              ${options(['public', 'unlisted', 'private'] as const, shared.visibilities, definition.visibility)}
             </select></label
           >
           <label class="grid gap-1 text-sm"
@@ -240,6 +241,20 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
             </button>
           </form>
         </div>
+        ${
+          course.state === 'published'
+            ? visibilityControl(
+                `/courses/${course.id}/visibility`,
+                {
+                  label: shared.visibility,
+                  choices: shared.visibilities,
+                  note: shared.visibilityNote.course,
+                  submit: shared.changeVisibility,
+                },
+                course.visibility,
+              )
+            : nothing
+        }
         ${
           course.state === 'published'
             ? takeDownControl(`/courses/${course.id}/take-down`, {

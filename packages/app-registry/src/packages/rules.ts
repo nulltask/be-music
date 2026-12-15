@@ -17,7 +17,7 @@ export interface EntryScope {
  * The SQL condition under which a Package may list a Release now (docs/registry-spec.md section 3.4): the Release
  * is published, not held and its Publisher active, and either
  *
- * - it is the Package owner's own, public, or unlisted in an unlisted Package; or
+ * - it is the Package owner's own, public, or unlisted in an unlisted or private Package; or
  * - it is another Publisher's public Release whose distributor allows this Package, or all public ones when the
  *   Package is public.
  *
@@ -30,7 +30,7 @@ export function entryAllowed(scope: EntryScope): string {
     select 1 from distributions ad join publishers ap on ap.id = ad.publisher_id
     where ad.id = ${r}.distribution_id and ap.status = 'active' and (
       (ad.publisher_id = ${ownerPublisherId}
-        and (${r}.visibility = 'public' or (${r}.visibility = 'unlisted' and ${visibility} = 'unlisted')))
+        and (${r}.visibility = 'public' or (${r}.visibility = 'unlisted' and ${visibility} in ('unlisted', 'private'))))
       or (ad.publisher_id <> ${ownerPublisherId} and ${r}.visibility = 'public' and exists (
         select 1 from release_package_grants ag where ag.release_id = ${r}.id and ag.revoked_at is null
           and ((ag.scope = 'specific_package' and ag.package_id = ${packageId})
