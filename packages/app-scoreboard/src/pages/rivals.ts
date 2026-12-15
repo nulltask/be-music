@@ -34,7 +34,7 @@ function MoveButton(props: { order: string[] | undefined; label: string; svg: st
     data-account-action="reorder-rivals"
     data-rival-order=${props.order === undefined ? nothing : JSON.stringify(props.order)}
     aria-label=${props.label}
-    title=${props.label}
+    data-tooltip=${props.label}
     disabled=${props.order === undefined ? '' : nothing}
   >
     ${Icon({ svg: props.svg })}

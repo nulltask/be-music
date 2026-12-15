@@ -3,6 +3,7 @@ import { renderHTML } from '@be-music/service-web-theme/server';
 import { messagesFor } from '../i18n/index.ts';
 import { ShareCard } from './share-card.ts';
 import { LocalTime, Toggle } from './basics.ts';
+import { RivalButton } from './lists.ts';
 
 const compact = (html: string) => html.replace(/\s+>/g, '>');
 
@@ -65,4 +66,12 @@ test('local times keep native UTC fallback markup before the client upgrades', (
   expect(output).toMatch(/<time[\s\S]*datetime="2026-10-13T06:20:00.000Z"/);
   expect(output).toContain('2026-10-13 06:20 UTC');
   expect(output).not.toContain('<!--lit-');
+});
+
+test("a ranking row's rival button names itself in a tooltip, as it is only an icon", () => {
+  const t = messagesFor('en');
+  const html = renderHTML(RivalButton({ handle: 'ann', displayName: 'Ann', rival: false }, t));
+  expect(html).toContain(`aria-label="${t.lists.addRival('Ann')}"`);
+  expect(html).toContain(`data-tooltip="${t.lists.addRival('Ann')}"`);
+  expect(html).not.toContain('title=');
 });
