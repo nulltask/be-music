@@ -155,6 +155,12 @@ describe('publish', () => {
     // The track list offers the same ZIP as an icon button beside the play button.
     const list = await (await registry.request('/tracks')).text();
     expect(list).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download[^>]*data-row-archive`));
+    // Download comes first, then Play, as in every list row.
+    const row = list.slice(
+      list.lastIndexOf('<li', list.indexOf(archive.url)),
+      list.indexOf('</li>', list.indexOf(archive.url)),
+    );
+    expect(row.indexOf('data-row-archive')).toBeLessThan(row.indexOf('data-play='));
 
     const { release: closed } = await published('pub-nozip');
     const closedManifest = await json(await registry.request(pathOf(closed.manifestURL)));

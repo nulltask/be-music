@@ -4,6 +4,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
 import { containsPattern } from '../publishers/publishers.ts';
 import { trackSearchText } from '../releases/stamp.ts';
+import { entryAllowed } from './rules.ts';
 import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
 
 /**
@@ -126,4 +127,44 @@ export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'team'
     .first<{ id: string; display_name: string }>();
   if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Team');
   return { id: row.id, name: row.display_name };
+}
+
+/** A Release a published Package lists now, as its row in the Package list offers it for download. */
+export interface PackageListedRelease {
+  releaseId: string;
+  title: string;
+}
+
+/**
+ * The Releases each of `packageIds` lists in its latest Edition and may list now (section 3.4), in the Edition's
+ * order: one query for a whole page of the Package list.
+ */
+export async function packageListedReleases(
+  c: AppContext,
+  packageIds: readonly string[],
+): Promise<Map<string, PackageListedRelease[]>> {
+  const listed = new Map<string, PackageListedRelease[]>();
+  if (packageIds.length === 0) return listed;
+  const allowed = entryAllowed({
+    release: 'r',
+    packageId: 'c.id',
+    visibility: 'c.visibility',
+    ownerPublisherId: 'c.owner_publisher_id',
+  });
+  const rows = await c.env.DB.prepare(
+    `select c.id as package_id, r.id as release_id, t.title
+     from packages c join package_entries e on e.edition_id = c.current_edition_id
+       join releases r on r.id = e.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id
+     where c.id in (select value from json_each(?)) and c.state = 'published' and ${allowed}
+     order by c.id, e.position`,
+  )
+    .bind(JSON.stringify(packageIds))
+    .all<{ package_id: string; release_id: string; title: string }>();
+  for (const row of rows.results) {
+    const releases = listed.get(row.package_id) ?? [];
+    releases.push({ releaseId: row.release_id, title: row.title });
+    listed.set(row.package_id, releases);
+  }
+  return listed;
 }

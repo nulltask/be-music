@@ -134,6 +134,22 @@ test('popover frame owns native semantics and responsive anchoring without clien
   expect(output).not.toContain('<script');
 });
 
+test('popover button is a quiet small button unless a list row asks for an outlined icon', () => {
+  const header = compact(popoverTemplate({ id: 'a', label: 'A', trigger: 'A', content: 'A' }));
+  expect(header).toContain('data-size="sm" data-variant="ghost"');
+  const row = compact(
+    popoverTemplate({
+      id: 'b',
+      label: 'B',
+      trigger: 'B',
+      content: 'B',
+      buttonSize: 'icon',
+      buttonVariant: 'outline',
+    }),
+  );
+  expect(row).toContain('data-size="icon" data-variant="outline"');
+});
+
 test('language picker preserves caller URL policy and marks only the current locale', () => {
   const output = compact(languageMenuTemplate({ label: 'Language: English', choices }));
   expect(output).toContain('popovertarget="language-menu"');
