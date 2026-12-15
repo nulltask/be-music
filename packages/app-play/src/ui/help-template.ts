@@ -580,7 +580,14 @@ export const PLAYER_HELP_TEMPLATE = html`
         </div>
       </section>
       <footer class="service-build-footer">${buildInfoTemplate(PLAYER_BUILD_INFO)}</footer>
-      <button type="button" id="help-modal-close" aria-label=${localized('close')}>
+      <button
+        type="button"
+        id="help-modal-close"
+        aria-label=${localized('close')}
+        data-tooltip=${localized('close')}
+        data-side="bottom"
+        data-align="end"
+      >
         <svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"
