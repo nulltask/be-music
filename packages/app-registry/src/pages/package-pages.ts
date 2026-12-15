@@ -15,7 +15,7 @@ import { DRAFT_POLL_SECONDS, termsNote, uploadControls } from './draft-pages.ts'
 import { JOB_HELD_DRAFT_STATES, packageReleaseVisibilities } from '../drafts/drafts.ts';
 import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { entityLabel, entityLink } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
+import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText, type PackageText } from './package-text.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
@@ -348,10 +348,10 @@ export function packageEditBody(locale: Locale, input: PackageEditInput): PageCo
   const revision = pkg.currentEdition?.revision;
   const nextRevision = (revision ?? 0) + 1;
   const crumbs: PageContent['crumbs'] = [
-    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
+    { label: pageText(locale).drafts, href: STUDIO_TRACKS_PATH },
     {
       label: browseText(locale).mine.packages,
-      href: `${REGISTRATIONS_PATH}/packages`,
+      href: `${STUDIO_PATH}/packages`,
       kind: 'package',
     },
     { label: draft.title, kind: 'package' },

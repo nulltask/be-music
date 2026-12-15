@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { isPage, languageOf, navigationPath } from './navigation-path.ts';
 
-const HERE = 'https://registry.example/registrations?q=a';
+const HERE = 'https://registry.example/studio/tracks?q=a';
 const link = (url: string, extra: Partial<Parameters<typeof navigationPath>[0]> = {}) =>
   navigationPath({ url, target: '', ...extra }, HERE);
 
@@ -9,8 +9,8 @@ describe('navigationPath', () => {
   test('opens the Registry pages in place, with their query and fragment', () => {
     expect(link('/drafts/1')).toBe('/drafts/1');
     expect(link('https://registry.example/tracks?q=b&cursor=c')).toBe('/tracks?q=b&cursor=c');
-    expect(link('/registrations/packages#new-package-dialog')).toBe('/registrations/packages#new-package-dialog');
-    expect(link('/registrations')).toBe('/registrations');
+    expect(link('/studio/packages#new-package-dialog')).toBe('/studio/packages#new-package-dialog');
+    expect(link('/studio/tracks')).toBe('/studio/tracks');
   });
 
   test('leaves other sites, browsing contexts and downloads to the browser', () => {
@@ -31,8 +31,8 @@ describe('navigationPath', () => {
 
   test('leaves a fragment of the page in view to the browser', () => {
     expect(link('#settings')).toBeUndefined();
-    expect(link('/registrations?q=a#settings')).toBeUndefined();
-    expect(link('/registrations?q=b#settings')).toBe('/registrations?q=b#settings');
+    expect(link('/studio/tracks?q=a#settings')).toBeUndefined();
+    expect(link('/studio/tracks?q=b#settings')).toBe('/studio/tracks?q=b#settings');
   });
 
   test('takes no URL it cannot read', () => {

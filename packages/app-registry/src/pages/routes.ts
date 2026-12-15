@@ -64,7 +64,7 @@ import {
   type DraftPageInput,
 } from './draft-pages.ts';
 import { pageText } from './text.ts';
-import { pageHeaders, REGISTRATIONS_PATH, renderPage, TERMS_PATH } from './layout.ts';
+import { pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
 import { termsBody, termsTitle } from './terms-pages.ts';
 import {
   authorOrSignIn,
@@ -129,7 +129,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     if ('response' in author) return author.response;
     confirmTakeDown(await c.req.formData());
     await deleteDraft(c, author.actor, idParam(c));
-    return seeOther(c, `${REGISTRATIONS_PATH}?notice=deleted`);
+    return seeOther(c, `${STUDIO_TRACKS_PATH}?notice=deleted`);
   });
 
   // Archiving leaves for the list, whose notice offers to undo it; restoring returns to the page it was done on.
@@ -138,7 +138,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     if ('response' in author) return author.response;
     const draftId = idParam(c);
     await setDraftArchived(c, author.actor, draftId, true);
-    return seeOther(c, `${REGISTRATIONS_PATH}?archived=${draftId}`);
+    return seeOther(c, `${STUDIO_TRACKS_PATH}?archived=${draftId}`);
   });
 
   pages.post('/drafts/:id/restore', async (c) => {
@@ -535,7 +535,7 @@ export function createPages() {
   );
 
   // The author pages start here: the tracks the Publisher they act as registered, and the form to add one.
-  pages.get(REGISTRATIONS_PATH, async (c) => {
+  pages.get(STUDIO_TRACKS_PATH, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
@@ -717,7 +717,7 @@ export async function problemPage(c: AppContext, problem: Problem): Promise<Resp
             </div>`
       }
       <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href=${REGISTRATIONS_PATH}>${t.back}</a></p>
+      <p><a href=${STUDIO_TRACKS_PATH}>${t.back}</a></p>
     </div>`,
     problem.status,
   );
