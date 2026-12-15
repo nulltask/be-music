@@ -84,7 +84,7 @@ describe('sectionOf', () => {
     expect(sectionOf('/courses/x')).toBe('courses');
     expect(sectionOf('/difficulty-tables')).toBe('tables');
     expect(sectionOf('/tables/x/')).toBe('tables');
-    expect(sectionOf('/teams/team')).toBeUndefined();
+    expect(sectionOf('/teams/team')).toBe('artists');
     expect(sectionOf('/admin')).toBeUndefined();
     expect(sectionOf('/artistsx')).toBeUndefined();
     // The front page and the author pages belong to no public section.

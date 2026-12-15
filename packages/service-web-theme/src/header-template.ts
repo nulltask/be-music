@@ -24,7 +24,11 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
   return html`<header class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur">
     <div class=${view.rowClass}>
       <div class="flex shrink-0 items-center gap-1 [&>.badge]:order-last max-sm:[&>.badge]:hidden">
-        <a class="font-semibold tracking-tight whitespace-nowrap no-underline" href=${view.homeHref}>${view.title}</a>
+        <a
+          class=${`font-semibold tracking-tight no-underline ${input.services?.current === 'registry' ? 'max-[375px]:w-20 max-[375px]:leading-tight' : 'whitespace-nowrap'}`}
+          href=${view.homeHref}
+          >${view.title}</a
+        >
         <span class=${view.badgeClass} data-variant="outline">Beta</span>
         ${serviceSwitcherTemplate({ locale: input.locale, ...input.services })}
       </div>

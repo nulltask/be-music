@@ -96,7 +96,7 @@ export function draftsBody(
   const t = pageText(locale);
   const { context } = input;
   return html`<div>
-      <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tracks}</h1>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
       ${
         input.notice === undefined
@@ -132,7 +132,9 @@ export function draftsBody(
       ${
         input.drafts.length === 0
           ? html`<p class="text-muted-foreground" data-empty-registrations>${t.noDrafts}</p>`
-          : draftList(locale, t.drafts, input, (draft, title) => archiveButton(t, draft.id, title))
+          : draftList(locale, browseText(locale).mine.tracks, input, (draft, title) =>
+              archiveButton(t, draft.id, title),
+            )
       }
     </div>
     <p class="text-sm">
