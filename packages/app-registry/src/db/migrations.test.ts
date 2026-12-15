@@ -151,3 +151,64 @@ describe('0009_rename_compilation_to_package', () => {
     expect(await all('pragma foreign_key_check')).toEqual([]);
   });
 });
+
+describe('0017_search_fts', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0017')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  const found = async (text: string) =>
+    (
+      await db
+        .prepare(`select id from tracks_search where tracks_search match ? order by id`)
+        .bind(`search_text : "${text}"`)
+        .all<{ id: string }>()
+    ).results.map((row) => row.id);
+
+  test('indexes the tracks already stored, and keeps the index in step with later changes', async () => {
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p-artist', 'artist', 'alice', 'Alice', 1, 1)`,
+        `insert into tracks (id, publisher_id, title, artist, search_text, created_at)
+           values ('t-old', 'p-artist', 'Starlight', 'Alice', 'starlight alice', 1)`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0017_search_fts.sql');
+
+    expect(await found('light')).toEqual(['t-old']);
+    await db
+      .prepare(
+        `insert into tracks (id, publisher_id, title, artist, search_text, created_at)
+         values ('t-new', 'p-artist', '白い夜', 'Alice', '白い夜 alice', 2)`,
+      )
+      .run();
+    expect(await found('白い夜')).toEqual(['t-new']);
+    expect(await found('alice')).toEqual(['t-new', 't-old']);
+    await db.prepare(`update tracks set search_text = 'moonlight alice' where id = 't-old'`).run();
+    expect(await found('starlight')).toEqual([]);
+    expect(await found('moonlight')).toEqual(['t-old']);
+    await db.prepare(`delete from tracks where id = 't-new'`).run();
+    expect(await found('alice')).toEqual(['t-old']);
+    // The IDs are indexed to find a row again, but a search of the text does not match them.
+    expect(await found('t-old')).toEqual([]);
+  });
+});

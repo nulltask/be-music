@@ -1,10 +1,11 @@
 import * as v from 'valibot';
+import { searchTextCondition } from '../browse/search-text.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
-import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import { releaseManifestURL } from '../releases/publish.ts';
 import {
   packageSearchText,
@@ -239,8 +240,9 @@ export async function searchPackages(c: AppContext, query: SearchQuery) {
   const params: string[] = [];
   const normalized = query.q === undefined ? '' : packageSearchText('', query.q);
   if (normalized !== '') {
-    conditions.push(`c.search_text like ? escape '\\'`);
-    params.push(containsPattern(normalized));
+    const search = searchTextCondition('c', 'packages_search', normalized);
+    conditions.push(search.sql);
+    params.push(search.param);
   }
   if (query.cursor !== undefined) {
     conditions.push('c.id < ?');
