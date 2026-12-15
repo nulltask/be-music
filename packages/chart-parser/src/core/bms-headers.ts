@@ -1,4 +1,5 @@
 import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
 
 const INDEXED_HEADER_COMMAND =
   /^(WAV|BMP|BPM|STOP|TEXT|SONG|EXRANK|ARGB|CHANGEOPTION|EXWAV|EXBMP|BGA|SCROLL|SPEED|SWBGA)([0-9A-Za-z]{2})$/;
@@ -46,7 +47,7 @@ const REPEATABLE_HEADER_COMMANDS: ReadonlySet<string> = new Set(['STP', 'WAVCMD'
  * indexed header (`WAV01`). `undefined` for repeatable headers.
  */
 export function resolveHeaderDefinitionKey(command: string, commandRaw: string, base: 36 | 62): string | undefined {
-  if (REPEATABLE_HEADER_COMMANDS.has(command)) {
+  if (REPEATABLE_HEADER_COMMANDS.has(command) || isRepeatableExtensionHeaderCommand(command)) {
     return undefined;
   }
   const indexed = command.match(INDEXED_HEADER_COMMAND);
@@ -245,6 +246,9 @@ export function pushHeaderLine(
       // it doesn't leak into `metadata.extras`.
       return;
     default:
+      if (applyExtensionHeaderLine(json, command, value, base)) {
+        return;
+      }
       if (value.length > 0) {
         json.metadata.extras[command] = value;
       }
