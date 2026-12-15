@@ -11,6 +11,18 @@ const renderServiceHeader = (input: Parameters<typeof renderHeader>[0]) =>
     .replace(/>\s*Sign in\s*<\/a>/g, '>Sign in</a>');
 
 describe('renderServiceHeader', () => {
+  test('lets the Registry title wrap on narrow screens', () => {
+    const header = renderServiceHeader({
+      locale: 'ja',
+      title: 'Be-Music Registry',
+      services: { hostname: 'registry.be-music.app', current: 'registry' },
+      homeHref: '/',
+      accountHref: '/account',
+      requestURL: 'https://registry.be-music.app/',
+    });
+    expect(header).toMatch(/<a class="[^"]*max-\[375px\]:w-20[^"]*" href="\/">Be-Music Registry<\/a>/);
+  });
+
   test('keeps the brand fixed and trails the Scoreboard: account, Play, then language', () => {
     const html = renderServiceHeader({
       locale: 'ja',

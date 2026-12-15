@@ -72,11 +72,11 @@ export const TERMS_PATH = '/terms';
 
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
-  ['artists', '/artists'],
   ['tracks', '/tracks'],
   ['packages', '/packages'],
   ['courses', '/courses'],
   ['tables', '/difficulty-tables'],
+  ['artists', '/artists'],
 ] as const;
 
 export type Section = (typeof SECTIONS)[number][0];
@@ -99,20 +99,8 @@ export const TEAMS_PATH = '/teams';
 /** Where a member manages Team `id`. */
 export const teamManagePath = (id: string) => `${TEAMS_PATH}/${id}/manage`;
 
-/** The sections of the author pages' navigation, in order: what an Account registers, then its profile and Teams. */
-export const AUTHOR_SECTIONS = [
-  ['tracks', REGISTRATIONS_PATH],
-  ['packages', `${REGISTRATIONS_PATH}/packages`],
-  ['courses', `${REGISTRATIONS_PATH}/courses`],
-  ['tables', `${REGISTRATIONS_PATH}/tables`],
-  ['profile', PROFILE_PATH],
-  ['teams', TEAMS_PATH],
-] as const;
-
-export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
-
 /**
- * What the header's New menu makes: the author list it is made on, and the dialog there that makes it. An item opens
+ * What the Studio's New menu makes: the author list it is made on, and the dialog there that makes it. An item opens
  * the dialog in place when the page holds it (client/dialog.ts); otherwise its link opens the list, whose fragment
  * opens the dialog on load.
  */
@@ -122,6 +110,15 @@ export const CREATE_ITEMS = [
   ['courses', `${REGISTRATIONS_PATH}/courses`, 'new-course-dialog'],
   ['tables', `${REGISTRATIONS_PATH}/tables`, 'new-table-dialog'],
 ] as const;
+
+/** The sections of the author pages' navigation, in order: what an Account registers, then its profile and Teams. */
+export const AUTHOR_SECTIONS = [
+  ...CREATE_ITEMS.map(([name, path]) => [name, path] as const),
+  ['profile', PROFILE_PATH],
+  ['teams', TEAMS_PATH],
+] as const;
+
+export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
 
 /**
  * The section of the author pages a path belongs to, or `undefined` for a public page. The lists live under
@@ -146,14 +143,14 @@ export function authorSectionOf(path: string): AuthorSection | undefined {
 export function sectionOf(path: string): Section | undefined {
   if (authorSectionOf(path) !== undefined) return undefined;
   if (/^\/(?:artists|teams)\/[^/]+\/tracks\//.test(path)) return 'tracks';
-  if (path.startsWith('/users/')) return 'artists';
+  if (path.startsWith('/users/') || /^\/teams\/[^/]+$/.test(path)) return 'artists';
   if (path.startsWith('/tables/')) return 'tables';
   return SECTIONS.find(([, start]) => path === start || path.startsWith(`${start}/`))?.[0];
 }
 
 /**
  * The context switcher: who the Account acts as, and a menu that posts the Publisher to act as and returns here.
- * Nothing for an Account with one Publisher, which has nothing to switch to.
+ * An Account with one Publisher can still use the menu to create a Team.
  */
 export function contextSwitcher(
   locale: Locale,
@@ -168,7 +165,7 @@ export function contextSwitcher(
     id: 'publisher-context',
     label: t.context.switch,
     width: 'w-64',
-    trigger: html`<span class="font-medium"
+    trigger: html`<span class="max-w-[min(48vw,20rem)] truncate font-medium"
         >${publisherLabel({ ...context.current, name: context.current.displayName }, issuer)}</span
       >
       <span aria-hidden="true">▾</span>`,
@@ -289,35 +286,96 @@ export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): strin
   return publisherPath({ kind: 'artist', slug: account.handle });
 }
 
-/**
- * The author pages' navigation: what an Account registers, then its page, profile and Teams. On the Teams pages a
- * nested row lists each Team the Account belongs to and leads to its management page.
- */
-function authorNavigation(frame: PageFrame, section: AuthorSection, pathname: string, returnTo: string) {
-  const nav = browseText(frame.locale).nav;
-  const t = publisherText(frame.locale);
-  const myPage = myPagePath(frame);
-  const labels: Record<AuthorSection, string> = { ...nav, profile: t.settings, teams: t.teamsTitle };
-  const teams = frame.context?.options.filter((publisher) => publisher.kind === 'team') ?? [];
-  // `active` marks the section the page belongs to; `page` the link to this very page.
-  const link = (href: string, label: unknown, active: boolean, page = active) =>
+/** Keep the category when changing scope, including from a detail or edit page. */
+function registryNavigation(locale: Locale, pathname: string, authorSection: AuthorSection | undefined) {
+  const nav = browseText(locale).nav;
+  const mine = authorSection !== undefined;
+  const current = authorSection ?? sectionOf(pathname);
+  const publicPath = SECTIONS.find(([name]) => name === current)?.[1] ?? '/';
+  const authorPath = CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? REGISTRATIONS_PATH;
+  const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
-      class="hover:text-foreground whitespace-nowrap ${navLinkClass(active)}"
+      class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 py-2.5 sm:px-2 ${
+        active ? 'border-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'
+      }"
       href=${href}
-      aria-current=${page ? 'page' : nothing}
-      >${label}</a
+      aria-current=${active ? 'true' : nothing}
+      ><span class="hidden sm:inline-flex">${actionIcon(icon)}</span>${label}</a
     >`;
-  return html`<div class="grid gap-2 border-b pb-3" data-author-nav>
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <nav class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" aria-label=${nav.register}>
-        ${AUTHOR_SECTIONS.map(([name, href]) => {
-          const current = name === section;
-          const label =
-            name === 'profile' || name === 'teams' ? labels[name] : entityLabel(SECTION_KINDS[name], labels[name]);
-          return html`${name === 'profile' ? html`<span class="bg-border h-4 w-px" aria-hidden="true"></span>${myPage === undefined ? nothing : link(myPage, t.myPage, false)}` : nothing}${link(href, label, current, current && pathname === href)}`;
+  const publisher = publisherText(locale);
+  const names = { ...nav, profile: publisher.settings, teams: publisher.teamsTitle };
+  const kinds = { ...SECTION_KINDS, profile: 'artist', teams: 'team' } as const;
+  const sections = mine ? AUTHOR_SECTIONS : SECTIONS;
+  const selected = sections.find(([name]) => name === current)?.[0];
+  const links = (mobile: boolean) =>
+    sections.map(
+      ([name, href]) =>
+        html`<a
+          class="${mobile ? 'hover:bg-muted rounded-md px-2 py-1.5' : 'hover:text-foreground whitespace-nowrap'} ${navLinkClass(name === current)}"
+          href=${href}
+          aria-current=${pathname === href ? 'page' : name === current ? 'location' : nothing}
+          >${entityLabel(kinds[name], names[name])}</a
+        >`,
+    );
+  const label = mine ? nav.studio : nav.explore;
+  return html`<nav class="flex shrink-0 gap-1 text-sm sm:gap-3" aria-label=${nav.scope} data-registry-scope>
+      ${scope(publicPath, nav.explore, 'Search', !mine)} ${scope(authorPath, nav.studio, 'Settings', mine)}
+    </nav>
+    <nav class="hidden items-center gap-4 border-l pl-6 text-sm lg:flex" aria-label=${label} data-registry-sections>
+      ${links(false)}
+    </nav>
+    ${popoverTemplate({
+      id: 'registry-navigation',
+      label: selected === undefined ? nav.categories : `${nav.categories} · ${names[selected]}`,
+      className: 'relative ms-auto lg:hidden',
+      trigger: html`<span
+          >${selected === undefined ? nav.categories : entityLabel(kinds[selected], names[selected])}</span
+        >
+        <span aria-hidden="true">▾</span>`,
+      content: html`<nav class="grid" aria-label=${label}>${links(true)}</nav>`,
+    })}`;
+}
+
+/** Publisher controls stay separate from the shared category links. */
+function authorNavigation(frame: PageFrame, section: AuthorSection, pathname: string, returnTo: string) {
+  const t = publisherText(frame.locale);
+  const context = frame.context;
+  if (context === undefined) return nothing;
+  const teams = context.options.filter((publisher) => publisher.kind === 'team');
+  const nav = browseText(frame.locale).nav;
+  const createNew = pageText(frame.locale).createNew;
+  return html`<div class="grid gap-3 border-b pb-4" data-author-nav>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <div class="flex w-full items-center gap-1 sm:w-auto">
+        <span class="text-muted-foreground">${t.context.publisher}</span>
+        ${contextSwitcher(frame.locale, context, returnTo, frame.issuer)}
+      </div>
+      <a
+        class="text-muted-foreground hover:text-foreground underline underline-offset-4"
+        href=${publisherPath(context.current)}
+        data-public-page
+        >${t.viewPublicPage}</a
+      >
+      <div class="bg-muted ms-auto rounded-md">
+        ${popoverTemplate({
+          id: 'registry-create',
+          label: createNew,
+          className: 'relative shrink-0',
+          width: 'w-48',
+          trigger: html`${actionIcon('Plus')} <span>${createNew}</span> <span aria-hidden="true">▾</span>`,
+          content: html`<nav class="grid" aria-label=${createNew} data-create-menu>
+            ${CREATE_ITEMS.map(
+              ([name, href, dialog]) =>
+                html`<a
+                  class="hover:bg-muted rounded-md px-2 py-1.5"
+                  href=${`${href}#${dialog}`}
+                  data-dialog-open=${dialog}
+                  >${entityLabel(SECTION_KINDS[name], nav[name])}</a
+                >`,
+            )}
+          </nav>`,
         })}
-      </nav>
-      ${contextSwitcher(frame.locale, frame.context, returnTo, frame.issuer)}
+      </div>
     </div>
     ${
       section !== 'teams' || teams.length === 0
@@ -329,11 +387,13 @@ function authorNavigation(frame: PageFrame, section: AuthorSection, pathname: st
           >
             ${teams.map((team) => {
               const current = pathname === teamManagePath(team.id);
-              return link(
-                teamManagePath(team.id),
-                html`<span class="inline-flex items-center gap-1.5">${teamAvatar(team, 18)}${team.displayName}</span>`,
-                current,
-              );
+              return html`<a
+                class="hover:text-foreground inline-flex items-center gap-1.5 ${navLinkClass(current)}"
+                href=${teamManagePath(team.id)}
+                aria-current=${current ? 'page' : nothing}
+              >
+                ${teamAvatar(team, 18)}${team.displayName}
+              </a>`;
             })}
           </nav>`
     }
@@ -354,13 +414,12 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const nav = browseText(frame.locale).nav;
   const requestPath = new URL(frame.requestURL).pathname + new URL(frame.requestURL).search;
   const pathname = new URL(frame.requestURL).pathname;
-  const section = sectionOf(pathname);
   const authorSection = authorSectionOf(pathname);
   const pt = publisherText(frame.locale);
   const myPage = myPagePath(frame);
   return renderHTML(
     html`<!doctype html>
-      <html lang=${frame.locale} class="scroll-pt-32">
+      <html lang=${frame.locale} class="scroll-pt-40">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -394,7 +453,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
               accountMenu: {
                 links: [
-                  { kind: 'registrations', label: t.drafts, href: REGISTRATIONS_PATH },
+                  { kind: 'registrations', label: nav.studio, href: REGISTRATIONS_PATH },
                   ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
                   { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
                   { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
@@ -407,64 +466,8 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             },
             renderHTML(
               html`<div class="border-t">
-                  <div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-1">
-                    <nav class="hidden min-w-0 items-center gap-4 text-sm md:flex" aria-label=${nav.label}>
-                      ${SECTIONS.map(
-                        ([name, href]) =>
-                          html`<a
-                            class="hover:text-foreground whitespace-nowrap ${navLinkClass(name === section)}"
-                            href=${href}
-                            aria-current=${name === section ? 'page' : nothing}
-                            >${entityLabel(SECTION_KINDS[name], nav[name])}</a
-                          >`,
-                      )}
-                    </nav>
-                    ${popoverTemplate({
-                      id: 'registry-navigation',
-                      label: nav.browse,
-                      className: 'relative md:hidden',
-                      trigger: html`<span
-                          >${section === undefined ? nav.browse : entityLabel(SECTION_KINDS[section], nav[section])}</span
-                        >
-                        <span aria-hidden="true">▾</span>`,
-                      content: html`<nav class="grid" aria-label=${nav.label}>
-                        ${SECTIONS.map(
-                          ([name, href]) =>
-                            html`<a
-                              class="hover:bg-muted rounded-md px-2 py-1.5 ${navLinkClass(name === section)}"
-                              href=${href}
-                              aria-current=${name === section ? 'page' : nothing}
-                              >${entityLabel(SECTION_KINDS[name], nav[name])}</a
-                            >`,
-                        )}
-                      </nav>`,
-                    })}
-                    ${popoverTemplate({
-                      id: 'registry-create',
-                      label: t.createNew,
-                      className: 'relative shrink-0',
-                      width: 'w-48',
-                      trigger: html`<span>${t.createNew}</span> <span aria-hidden="true">▾</span>`,
-                      content: html`<nav class="grid" aria-label=${t.createNew} data-create-menu>
-                        ${CREATE_ITEMS.map(
-                          ([name, href, dialog]) =>
-                            html`<a
-                              class="hover:bg-muted rounded-md px-2 py-1.5"
-                              href=${`${href}#${dialog}`}
-                              data-dialog-open=${dialog}
-                              >${entityLabel(SECTION_KINDS[name], nav[name])}</a
-                            >`,
-                        )}
-                        <hr class="my-1" />
-                        <a
-                          class="hover:bg-muted rounded-md px-2 py-1.5 ${navLinkClass(authorSection !== undefined)}"
-                          href=${REGISTRATIONS_PATH}
-                          aria-current=${pathname === REGISTRATIONS_PATH ? 'page' : nothing}
-                          data-registrations-link
-                          >${nav.register}</a
-                        >
-                      </nav>`,
-                    })}
+                  <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-1 px-4 sm:gap-x-6">
+                    ${registryNavigation(frame.locale, pathname, authorSection)}
                   </div>
                 </div>
                 ${

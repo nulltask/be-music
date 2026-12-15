@@ -5,12 +5,14 @@ import type { TeamRole } from '../db/schema.ts';
 const TEXT = {
   en: {
     context: {
+      publisher: 'Publisher',
       switch: 'Switch who you act as',
       kinds: { artist: 'Artist', team: 'Team' },
     },
+    viewPublicPage: 'View public page',
     settings: 'Profile',
     settingsLead: 'Publish under your own name as an Artist.',
-    myPage: 'My page',
+    myPage: 'My public profile',
     teamsTitle: 'Teams',
     teamsLead: 'Share a Team name with other members to publish together.',
     profile: 'Your Artist profile',
@@ -67,12 +69,14 @@ const TEXT = {
   },
   ja: {
     context: {
+      publisher: '公開元',
       switch: '公開元を切り替える',
       kinds: { artist: 'アーティスト', team: 'チーム' },
     },
+    viewPublicPage: '公開ページを見る',
     settings: 'プロフィール',
     settingsLead: '個人の名義（アーティスト）で公開するときのプロフィールです。',
-    myPage: 'マイページ',
+    myPage: '自分の公開ページ',
     teamsTitle: 'チーム',
     teamsLead: 'チームでは複数人で同じ名義を使って公開できます。',
     profile: 'アーティストのプロフィール',

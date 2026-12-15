@@ -7,7 +7,7 @@ import type { ScanIssue } from '../scan/analyze.ts';
 const TEXT = {
   en: {
     service: 'Be-Music Registry',
-    drafts: 'Your registrations',
+    drafts: 'Studio',
     draftsLead: 'Upload a BMS, then review the track information, rights and release visibility.',
     signInLead: 'Sign in to register and manage your BMS.',
     signIn: 'Sign in',
@@ -277,7 +277,7 @@ const TEXT = {
   },
   ja: {
     service: 'Be-Music Registry',
-    drafts: '登録',
+    drafts: '管理する',
     draftsLead: 'BMS をアップロードし、楽曲情報・権利・公開範囲を確認します。',
     signInLead: 'BMS の登録と管理にはログインが必要です。',
     signIn: 'ログイン',
@@ -478,17 +478,17 @@ const TEXT = {
     deleted: '登録を削除しました。',
     archive: {
       heading: 'アーカイブ',
-      lead: 'アーカイブすると、この登録は自分の登録の一覧に表示されなくなります。データは消えず、いつでも元に戻せます。公開中のリリースは公開されたままです。配信を止めるには取り下げてください。',
+      lead: 'アーカイブすると、この登録は「楽曲の管理」の一覧から外れます。データは消えず、いつでも元に戻せます。公開中のリリースは公開されたままです。配信を止めるには取り下げてください。',
       submit: 'アーカイブする',
       submitNamed: (title: string) => `${title} をアーカイブする`,
       restore: '元に戻す',
       restoreNamed: (title: string) => `${title} を元に戻す`,
       archived: '登録をアーカイブしました。',
       restored: '登録を元に戻しました。',
-      isArchived: 'この登録はアーカイブ済みのため、自分の登録の一覧には表示されません。',
+      isArchived: 'この登録はアーカイブ済みのため、「楽曲の管理」の一覧には表示されません。',
       list: 'アーカイブした登録',
       listLead:
-        '自分の登録の一覧に表示していない登録です。元に戻すと、一覧にまた表示されます。公開中のリリースは、アーカイブしても公開されたままです。',
+        '元に戻すと、「楽曲の管理」の一覧に再び表示されます。公開中のリリースは、アーカイブしても公開されたままです。',
       none: 'アーカイブした登録はありません。',
     },
     update: {

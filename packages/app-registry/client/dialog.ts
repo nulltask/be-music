@@ -8,7 +8,7 @@ export function mountDialogOpeners(root: Document): void {
     const opener = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-dialog-open]') : null;
     if (opener === null) return;
     const dialog = document.getElementById(opener.dataset['dialogOpen'] ?? '');
-    // A link to a page that holds the dialog (the header's New menu) is followed when this page does not.
+    // A link to a page that holds the dialog (the Studio's New menu) is followed when this page does not.
     if (!(dialog instanceof HTMLDialogElement)) return;
     if (opener instanceof HTMLAnchorElement) event.preventDefault();
     opener.closest<HTMLElement>('[popover]')?.hidePopover();
