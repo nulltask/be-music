@@ -1,5 +1,5 @@
 import { html, unsafeHTML, type TemplateResult } from '@be-music/service-web-theme/server';
-import { Library, ListMusic, Music, Table2, UserRound, UsersRound } from 'lucide-static';
+import { ListMusic, Music, Package, Table2, UserRound, UsersRound } from 'lucide-static';
 
 /**
  * Icons that tell the Registry's kinds of thing apart wherever one is named or linked: an Artist, a Team, a track, a
@@ -12,7 +12,7 @@ const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string }>> = {
   artist: { svg: UserRound, color: 'text-violet-600 dark:text-violet-400' },
   team: { svg: UsersRound, color: 'text-fuchsia-600 dark:text-fuchsia-400' },
   track: { svg: Music, color: 'text-sky-600 dark:text-sky-400' },
-  package: { svg: Library, color: 'text-amber-600 dark:text-amber-400' },
+  package: { svg: Package, color: 'text-amber-600 dark:text-amber-400' },
   course: { svg: ListMusic, color: 'text-rose-600 dark:text-rose-400' },
   table: { svg: Table2, color: 'text-emerald-600 dark:text-emerald-400' },
 };
