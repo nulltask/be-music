@@ -20,6 +20,7 @@ import {
   type ReplayCourseResult,
 } from '@be-music/player-engine/replay';
 import {
+  canStartCourse,
   resolveCourseView,
   resolveLibraryChartKeyMode,
   type CourseView,
@@ -50,6 +51,8 @@ export type CourseStartPlan =
   | { action: 'random-mix'; kind: 'expert' | 'nonstop' }
   /** A course with a stage missing from the collection: nothing starts. */
   | { action: 'unplayable' }
+  /** A course whose missing stages the Registry delivers (`registryReleases`): load them, then plan it again. */
+  | { action: 'fetch' }
   /** A random course: draw its stages first, then plan the drawn course. */
   | { action: 'draw' }
   /** A NONSTOP course: stitch its stages and play them as one chart. */
@@ -62,7 +65,7 @@ export function planCourseStart(entry: LibraryCourse): CourseStartPlan {
   if (entry.randomMix === true && entry.definition.kind !== 'grade') {
     return { action: 'random-mix', kind: entry.definition.kind };
   }
-  if (!entry.playable) return { action: 'unplayable' };
+  if (!entry.playable) return canStartCourse(entry) ? { action: 'fetch' } : { action: 'unplayable' };
   if (entry.random !== undefined) return { action: 'draw' };
   return entry.definition.kind === 'nonstop' ? { action: 'nonstop' } : { action: 'stages' };
 }

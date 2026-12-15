@@ -24,6 +24,7 @@ import {
   type ControlSettings,
 } from '@be-music/player-browser/host';
 import {
+  canStartCourse,
   resolveLibraryChartPlayVariant,
   type BrowseSnapshot,
   type LibraryChart,
@@ -461,6 +462,6 @@ export class SelectRoute {
       return true;
     }
     void this.courseRoute.startCourse(entry.course, autoPlay ? { autoPlay: true } : {});
-    return entry.course.playable;
+    return canStartCourse(entry.course);
   }
 }

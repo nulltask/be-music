@@ -158,6 +158,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
         course,
         remember: vi.fn(),
       })),
+      loadCourseReleases: vi.fn<CourseRouteDeps['library']['loadCourseReleases']>(async () => undefined),
       collection: { sources: [], charts: [chartEntry('a'), chartEntry('b')], errors: [] } as BrowserChartCollection,
     },
     records: {
@@ -248,6 +249,40 @@ describe('CourseRoute: starting a course', () => {
     expect(h.deps.showMissingCourseStages).toHaveBeenCalledWith(missing);
     expect(h.courses.active).toBeUndefined();
     expect(h.courses.takeReturnNavigation()).toBeUndefined();
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+  });
+
+  test('a course whose missing stages the Registry delivers loads them, then starts as listed again', async () => {
+    const h = harness();
+    const onRegistry = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a', chart: chartEntry('a') }, { title: 'b' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce(grade());
+    await h.route.startCourse(onRegistry);
+    expect(h.deps.library.loadCourseReleases).toHaveBeenCalledWith(onRegistry);
+    expect(h.courses.active?.course.id).toBe('dan#0');
+    expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
+  });
+
+  test('a Registry course still missing a stage once loaded lists it; one that fails to load starts nothing', async () => {
+    const h = harness();
+    const onRegistry = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a', chart: chartEntry('a') }, { title: 'x' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    const stillMissing = grade(['a'], { playable: false, stages: onRegistry.stages });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce(stillMissing);
+    await h.route.startCourse(onRegistry);
+    expect(h.deps.showMissingCourseStages).toHaveBeenCalledWith(stillMissing);
+    expect(h.courses.active).toBeUndefined();
+
+    h.deps.showMissingCourseStages.mockClear();
+    await h.route.startCourse(onRegistry);
+    expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
+    expect(h.courses.active).toBeUndefined();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
   });
 

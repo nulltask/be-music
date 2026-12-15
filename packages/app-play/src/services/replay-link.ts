@@ -54,17 +54,18 @@ export interface RegistryChartRelease {
 }
 
 /**
- * The newest Registry release that delivers a replay's chart (`GET /v0/charts/resolve`): by the chart file's SHA-256,
- * then by the chart fingerprint, which another file of the same chart shares. `undefined` when none does or the
- * Registry does not answer.
+ * The newest Registry release that delivers a chart (`GET /v0/charts/resolve`): by the chart file's SHA-256, then by its
+ * MD5 (all a difficulty table's song list may name), then by the chart fingerprint, which another file of the same chart
+ * shares. `undefined` when none does or the Registry does not answer.
  */
 export async function findRegistryChartRelease(
-  chart: Pick<BeMusicReplay['chart'], 'sha256' | 'chartFingerprint'>,
+  chart: { readonly sha256?: string; readonly md5?: string; readonly chartFingerprint?: string },
   registryOrigin: string,
   doFetch: Fetch = fetch,
 ): Promise<RegistryChartRelease | undefined> {
   const queries = [
     ['sha256', chart.sha256?.toLowerCase()],
+    ['md5', chart.md5?.toLowerCase()],
     ['fingerprint', chart.chartFingerprint],
   ] as const;
   for (const [key, value] of queries) {

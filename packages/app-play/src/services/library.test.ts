@@ -289,6 +289,43 @@ describe('LibraryService difficulty tables', () => {
   });
 });
 
+describe('LibraryService difficulty tables on the Registry', () => {
+  const REGISTRY_HEADER = 'https://registry.be-music.app/tables/insane/header.json';
+  const resolveURL = `https://registry.be-music.app/v0/charts/resolve?md5=${MD5[0]}`;
+  const MANIFEST = 'https://registry.be-music.app/v0/releases/r1/manifest';
+  const tableCourse = (library: LibraryService) =>
+    library.collection.courseFolders![0]!.folders!.find((folder) => folder.label === 'Difficulty Table')!.folders![0]!
+      .courses![0]!;
+
+  test('a course whose missing stages the Registry delivers carries their releases', async () => {
+    stubStorage();
+    vi.stubGlobal('location', { hostname: 'play.be-music.app', href: 'https://play.be-music.app/' });
+    const fetch = stubFetch({
+      [REGISTRY_HEADER]: tableHeader(),
+      [resolveURL]: JSON.stringify({ items: [{ sha256: 'a'.repeat(64), release: { manifestURL: MANIFEST } }] }),
+    });
+    const { library } = harness();
+    await library.importCourseTables([REGISTRY_HEADER], false);
+    await vi.waitFor(() => expect(tableCourse(library).registryReleases).toEqual([MANIFEST]));
+    expect(tableCourse(library).playable).toBe(false);
+    expect(requestedURLs(fetch).filter((url) => url.includes('/v0/charts/resolve'))).toEqual([resolveURL]);
+  });
+
+  test('a table from elsewhere is not looked up on the Registry', async () => {
+    stubStorage();
+    vi.stubGlobal('location', { hostname: 'play.be-music.app', href: 'https://play.be-music.app/' });
+    const fetch = stubFetch({
+      [TABLE_PAGE]: '<meta name="bmstable" content="header.json">',
+      [TABLE_HEADER]: tableHeader(),
+    });
+    const { library } = harness();
+    await library.importCourseTables([TABLE_PAGE], false);
+    await Promise.resolve();
+    expect(tableCourse(library).registryReleases).toBeUndefined();
+    expect(requestedURLs(fetch).some((url) => url.includes('/v0/charts/resolve'))).toBe(false);
+  });
+});
+
 describe('LibraryService missing course stages', () => {
   const TABLE_DATA = 'https://table.example/insane/data.json';
   const header = JSON.stringify({

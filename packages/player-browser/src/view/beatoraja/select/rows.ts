@@ -22,7 +22,7 @@ import {
 import { joinBeatorajaText } from '@be-music/skin-beatoraja/scene';
 import { resolveLR2ChartFeatures } from '@be-music/skin-lr2/state';
 import { type Container, type FederatedPointerEvent, Sprite, Text, Texture } from 'pixi.js';
-import { resolveLibraryChartDifficultyValue, type LibraryEntry } from '@be-music/player-scene-model';
+import { canStartCourse, resolveLibraryChartDifficultyValue, type LibraryEntry } from '@be-music/player-scene-model';
 import type { BeatorajaFontCache } from '../../../skin/beatoraja/fonts.ts';
 import { createCroppedBeatorajaTexture } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
@@ -654,7 +654,7 @@ export class BeatorajaSelectRows {
         if (frames !== undefined) {
           // `BarRenderer.java:150-166`: a GradeBar is frame 3, or 4 (`bar-nosong`) when a stage is missing.
           const frameIndex =
-            entry.kind === 'folder' ? 1 : entry.kind === 'course' ? (entry.course.playable ? 3 : 4) : 0;
+            entry.kind === 'folder' ? 1 : entry.kind === 'course' ? (canStartCourse(entry.course) ? 3 : 4) : 0;
           const frame = frames[frameIndex] ?? frames[0];
           if (frame !== undefined) bar.texture = frame;
         }

@@ -72,6 +72,17 @@ describe('findRegistryChartRelease', () => {
     });
   });
 
+  test('asks by MD5 after SHA-256, for a chart a difficulty table names by MD5 alone', async () => {
+    const doFetch = vi.fn(async (url: string | URL | Request) =>
+      Response.json({ items: (url as string).includes('md5=') ? [item('cc', `${REGISTRY}/t`)] : [] }),
+    );
+    expect(await findRegistryChartRelease({ md5: 'AB'.repeat(16) }, REGISTRY, doFetch)).toEqual({
+      manifestURL: `${REGISTRY}/t`,
+      sha256: 'cc',
+    });
+    expect(doFetch.mock.calls.map(([url]) => url)).toEqual([`${REGISTRY}/v0/charts/resolve?md5=${'ab'.repeat(16)}`]);
+  });
+
   test('is undefined when the Registry does not answer or the replay identifies no chart', async () => {
     const offline = vi.fn(async () => Promise.reject(new TypeError('offline')));
     expect(await findRegistryChartRelease({ sha256: 'aa' }, REGISTRY, offline)).toBeUndefined();

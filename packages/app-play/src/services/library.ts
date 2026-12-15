@@ -87,11 +87,13 @@ import {
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { fetchSubscriptions, readCatalog, type LibrarySubscription } from './registry-library.ts';
 import {
   linkedReleaseNavigation,
   REGISTRY_FOLDER_LABELS,
   registryFolder,
+  RegistryReleaseRoutes,
   routeOf,
   type RegistryRoute,
   type RouteSource,
@@ -194,14 +196,8 @@ export class LibraryService {
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, Awaited<ReturnType<typeof readCatalog>>>();
-  /** The library folder (`registryReleaseFolder`, without its prefix) of each Registry release loaded, by release ID. */
-  private readonly registryReleaseFolders = new Map<string, string>();
-  /** The route of each release loaded by its own link (`?release=`, an external manifest), by release ID. */
-  private readonly linkedReleaseRoutes = new Map<string, RegistryRoute>();
-  /** Where the Registry folder lists each loaded release, by its library folder: what the last Library read gave. */
-  private registryRoutes: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
-  /** Where the Account's subscriptions and the external catalogs list each release, by release ID. */
-  private subscribedRoutes: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+  /** Where the Registry folder lists each loaded release. */
+  private readonly registryRoutes = new RegistryReleaseRoutes();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -224,6 +220,8 @@ export class LibraryService {
   private readonly tableSongIndexes = new Map<string, Promise<TableSongIndex>>();
   /** The table song lists that arrived, by URL, whose titles the course folders show. */
   private readonly loadedSongIndexes = new Map<string, TableSongIndex>();
+  /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
+  private readonly registryStages = new RegistryCourseStages();
   /**
    * When the player last reloaded the folders: what was kept from the difficulty tables and the Bemuse servers before
    * then is asked for again (`services/remote-cache.ts`).
@@ -766,6 +764,7 @@ export class LibraryService {
       this.courseGroups = this.courseGroups.filter(({ label }) => label !== previous);
     }
     if (dataURL !== undefined) for (const course of group.courses) this.courseTableDataURLs.set(course, dataURL);
+    this.registryStages.addTable(url, group.courses);
     this.courseGroups = mergeCourseGroup(this.courseGroups, group);
     this.courseTableLabels.set(url, group.label);
   }
@@ -886,11 +885,15 @@ export class LibraryService {
     const listed = resolveCourseFolders(bindCourseStagePaths(this.courseGroups, hashed), lookup).map((folder) =>
       folder.courses === undefined
         ? folder
-        : { ...folder, courses: folder.courses.map((course) => this.withSongTitles(course)) },
+        : {
+            ...folder,
+            courses: folder.courses.map((course) => this.registryStages.withReleases(this.withSongTitles(course))),
+          },
     );
+    void this.lookUpRegistryStages(listed);
     const registry = registryFolder({
       charts: this.collection.charts,
-      routes: this.registryRoutes,
+      routes: this.registryRoutes.byFolder,
       tables: listed.filter((folder) => folder.kind === 'difficulty-table'),
       courses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, {
         expert: REGISTRY_FOLDER_LABELS.expert,
@@ -908,6 +911,15 @@ export class LibraryService {
       ],
     };
     this.appendKeptRandomCourses();
+  }
+
+  /** Asks the Registry for the stages the listed courses miss, and lists the courses again once one is found there. */
+  private async lookUpRegistryStages(folders: readonly LibraryFolder[]): Promise<void> {
+    try {
+      if (await this.registryStages.lookUp(folders)) await this.relistCourseFolders();
+    } catch (error) {
+      dropLog.warn('course table: Registry stage lookup failed', error);
+    }
   }
 
   /** A course with its missing stages titled by its table's song list, once the list has arrived. */
@@ -982,29 +994,11 @@ export class LibraryService {
     showLoadingOverlay(this.elements);
     const leftSelect = await this.leaveSelect();
     try {
-      this.setStatus('Fetching release…');
-      const release = await readRegistryReleaseFiles(manifestURL);
-      for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
-      for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
-      if (release.files.length === 0) {
-        this.setStatus('The release has no charts Be-Music can play');
-        return;
-      }
-      dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
-      this.rememberLinkedRelease(release);
-      await this.loadCharts(release.files);
-      const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
-      const loaded = this.collection.charts
-        .filter((chart) => sourceIds.has(chart.sourceId))
-        .map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
-      for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
-        dropLog.warn(
-          `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
-        );
-      }
+      const loaded = await this.appendRegistryRelease(manifestURL);
+      if (loaded === undefined) return;
       // The link's track is what the screen opens on: its artist's folder, with the cursor on its first chart.
-      const first = this.collection.charts.find((chart) => sourceIds.has(chart.sourceId));
-      if (first !== undefined) this.browseTo(linkedReleaseNavigation(release.manifest.track.artist, first));
+      const first = this.collection.charts.find((chart) => loaded.sourceIds.has(chart.sourceId));
+      if (first !== undefined) this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, first));
       await this.showSelect();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1014,6 +1008,54 @@ export class LibraryService {
       hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();
     }
+  }
+
+  /**
+   * Loads the Registry releases that deliver the stages `course` misses (`registryReleases`), each listed under its
+   * artist as a linked release is, and returns the course as it is listed now; `undefined` when a release fails to load.
+   */
+  public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | undefined> {
+    showLoadingOverlay(this.elements);
+    try {
+      for (const manifestURL of course.registryReleases ?? []) await this.appendRegistryRelease(manifestURL);
+      return findListedCourse(this.collection.courseFolders, course.id);
+    } catch (error) {
+      dropLog.error('Registry release load failed', error);
+      this.setStatus(`Release load failed: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    } finally {
+      hideLoadingOverlay(this.elements);
+    }
+  }
+
+  /**
+   * Reads a Registry release's files and adds its charts to the collection, listed under its artist: the profile this
+   * player supports, with every file checked against the manifest's hashes. `undefined` when it has no chart to play.
+   */
+  private async appendRegistryRelease(
+    manifestURL: string,
+  ): Promise<{ release: RegistryReleaseFiles; sourceIds: ReadonlySet<string> } | undefined> {
+    this.setStatus('Fetching release…');
+    const release = await readRegistryReleaseFiles(manifestURL);
+    for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
+    for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
+    if (release.files.length === 0) {
+      this.setStatus('The release has no charts Be-Music can play');
+      return undefined;
+    }
+    dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
+    this.registryRoutes.addLinked(release);
+    await this.loadCharts(release.files);
+    const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
+    const loaded = this.collection.charts
+      .filter((chart) => sourceIds.has(chart.sourceId))
+      .map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
+    for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
+      dropLog.warn(
+        `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
+      );
+    }
+    return { release, sourceIds };
   }
 
   public needsRegistryChart(chart: LibraryChart): boolean {
@@ -1091,7 +1133,7 @@ export class LibraryService {
         const releaseKey = `${issuer}:${entry.releaseId}`;
         if (entry.charts !== undefined) {
           const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
-          this.registryReleaseFolders.set(releaseKey, folder.slice(folder.indexOf('/') + 1));
+          this.registryRoutes.setFolder(releaseKey, folder);
         } else if (!this.registryLibraryReleases.has(releaseKey)) {
           try {
             const release = await readRegistryReleaseFiles(entry.manifestURL, {
@@ -1100,7 +1142,7 @@ export class LibraryService {
             });
             files.push(...release.files);
             this.registryLibraryReleases.add(releaseKey);
-            this.registryReleaseFolders.set(releaseKey, release.folder.slice(release.folder.indexOf('/') + 1));
+            this.registryRoutes.setFolder(releaseKey, release.folder);
             this.legacyRegistryChartPaths.set(
               releaseKey,
               new Map(release.manifest.charts.map(({ chartId, sourcePath }) => [chartId, sourcePath])),
@@ -1124,7 +1166,7 @@ export class LibraryService {
         ]);
       }
     }
-    this.subscribedRoutes = routes;
+    this.registryRoutes.setSubscribed(routes);
     const changed = this.catalogCharts.replace(remote);
     this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
@@ -1134,13 +1176,13 @@ export class LibraryService {
         const release = await readRegistryReleaseFiles(source.url, { signal });
         files.push(...release.files);
         this.registryLibraryReleases.add(source.url);
-        this.rememberLinkedRelease(release);
+        this.registryRoutes.addLinked(release);
       } catch (error) {
         signal.throwIfAborted();
         dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
-    const relisted = this.composeRegistryRoutes();
+    const relisted = this.registryRoutes.compose();
     if (files.length === 0) {
       // A subscription added or removed moves releases already loaded between the Registry's folders.
       if (!relisted && !changed) return false;
@@ -1149,37 +1191,6 @@ export class LibraryService {
     }
     await this.loadCharts(files, {}, signal);
     return true;
-  }
-
-  /** Lists a release loaded by its own link (`?release=`, an external manifest) under its artist in the Registry folder. */
-  private rememberLinkedRelease(release: RegistryReleaseFiles): void {
-    const { releaseId } = release.manifest;
-    this.registryReleaseFolders.set(releaseId, release.folder.slice(release.folder.indexOf('/') + 1));
-    const { publisher, track } = release.manifest;
-    // The credited artist is a Team when the Team that publishes the release is credited by its name.
-    const kind = publisher.kind === 'team' && publisher.name === track.artist ? 'team' : 'artist';
-    this.linkedReleaseRoutes.set(releaseId, { kind, name: track.artist });
-    this.composeRegistryRoutes();
-  }
-
-  /**
-   * Gathers where the Registry folder lists each loaded release, by its library folder: the subscriptions' routes and the
-   * linked releases' own. Returns whether that changed.
-   */
-  private composeRegistryRoutes(): boolean {
-    const byFolder = new Map<string, RegistryRoute[]>();
-    const add = (releaseId: string, route: RegistryRoute) => {
-      const folder = this.registryReleaseFolders.get(releaseId);
-      if (folder === undefined) return;
-      const listed = byFolder.get(folder) ?? [];
-      listed.push(route);
-      byFolder.set(folder, listed);
-    };
-    for (const [releaseId, routes] of this.subscribedRoutes) for (const route of routes) add(releaseId, route);
-    for (const [releaseId, route] of this.linkedReleaseRoutes) add(releaseId, route);
-    const changed = JSON.stringify([...byFolder]) !== JSON.stringify([...this.registryRoutes]);
-    this.registryRoutes = byFolder;
-    return changed;
   }
 
   /**
