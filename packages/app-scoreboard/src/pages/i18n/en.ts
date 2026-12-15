@@ -76,9 +76,7 @@ export const en = {
     latest: 'Latest',
     latestTitle: 'Latest plays',
     help: 'Help',
-    helpTitle: 'Help: what the figures and marks mean',
     play: 'Play',
-    playTitle: 'Play in the browser',
     breadcrumb: 'Breadcrumb',
   },
   language: {

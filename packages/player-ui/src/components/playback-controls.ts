@@ -355,6 +355,8 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
           data-size="icon-sm"
           part="play"
           aria-label=${playing ? 'Pause' : 'Play'}
+          data-tooltip=${playing ? 'Pause' : 'Play'}
+          data-align="start"
           @click=${() => this.emit('pause-request', undefined)}
         >
           ${icon(playing ? 'pause' : 'play')}
@@ -366,6 +368,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
             data-size="icon-sm"
             part="mute"
             aria-label=${muted ? 'Unmute' : 'Mute'}
+            data-tooltip=${muted ? 'Unmute' : 'Mute'}
             @click=${() => this.emit('volume-change', { volume, muted: !muted })}
           >
             ${icon(muted || volume === 0 ? 'muted' : 'volume')}
@@ -397,6 +400,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
                 data-size="icon-sm"
                 part="options"
                 aria-label="Options"
+                data-tooltip="Options"
                 aria-expanded=${this.menuOpen}
                 @click=${() => this.setMenuOpen(!this.menuOpen)}
               >
@@ -409,6 +413,8 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
           data-size="icon-sm"
           part="fullscreen"
           aria-label=${fullscreen ? 'Exit full screen' : 'Full screen'}
+          data-tooltip=${fullscreen ? 'Exit full screen' : 'Full screen'}
+          data-align="end"
           @click=${() => this.emit('fullscreen-request', undefined)}
         >
           ${icon(fullscreen ? 'exit' : 'enter')}

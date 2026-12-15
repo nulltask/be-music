@@ -242,7 +242,8 @@ export function RivalButton(props: { handle: string; displayName: string; rival:
     data-player-handle=${props.handle}
     aria-label=${label}
     aria-pressed=${props.rival ? 'true' : 'false'}
-    title=${label}
+    data-tooltip=${label}
+    data-side="left"
   >
     ${Icon({ svg: props.rival ? UserCheck : UserPlus })}
   </button>`;

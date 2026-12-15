@@ -131,7 +131,14 @@ function icon(svg: string, className = ''): TemplateResult {
 
 function actionTemplate(action: HeaderAction): TemplateResult {
   if (action.href !== undefined)
-    return html`<a class="btn" data-size="sm" href=${action.href} title=${action.title} aria-label=${action.label}
+    // Below `md` the link is only an icon, so its name shows on hover; from `md` up the name is beside the icon.
+    return html`<a
+      class="btn md:before:hidden md:after:hidden"
+      data-size="sm"
+      href=${action.href}
+      data-tooltip=${action.label}
+      data-side="bottom"
+      aria-label=${action.label}
       >${icon(action.iconHTML)}<span class="hidden md:inline">${action.label}</span></a
     >`;
   return html`<button
