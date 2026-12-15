@@ -15,6 +15,7 @@ import {
   type RulesetNoteCounts,
 } from '../ruleset/index.ts';
 import type { LongNoteMode } from '@be-music/chart-model';
+import { countedLongNoteMode, type CountedLongNoteMode } from '../ruleset/facts.ts';
 import type { BeMusicReplay, ReplayCourseStage } from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
 
@@ -28,7 +29,7 @@ export function rulesetChartFactsFromReplay(replay: BeMusicReplay): RulesetChart
     if (note.type === 'normal') {
       counts.normal += 1;
     } else if (note.type === 'long') {
-      counts.long[note.lnMode ?? chart.lnMode] += 1;
+      counts.long[countedLongNoteMode(note.lnMode ?? chart.lnMode)] += 1;
     }
   }
   return createChartFacts(replay, counts);
@@ -53,7 +54,7 @@ const NO_CHANNELS: ReadonlySet<string> = new Set();
 
 interface ReplayNoteTally {
   normal: number;
-  long: Record<LongNoteMode, number>;
+  long: Record<CountedLongNoteMode, number>;
 }
 
 function createTally(): ReplayNoteTally {
@@ -89,7 +90,7 @@ function tallyReplayNotes(replay: BeMusicReplay): {
       all.normal += 1;
       if (tally !== undefined) tally.normal += 1;
     } else if (note.type === 'long') {
-      const mode = note.lnMode ?? chart.lnMode;
+      const mode = countedLongNoteMode(note.lnMode ?? chart.lnMode);
       all.long[mode] += 1;
       if (tally !== undefined) tally.long[mode] += 1;
     }

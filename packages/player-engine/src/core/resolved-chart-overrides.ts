@@ -54,6 +54,12 @@ export function withChartOverrides(source: ResolvedChart, overrides: Partial<Res
     get mines() {
       return source.mines;
     },
+    get potions() {
+      return source.potions;
+    },
+    get dummyNotes() {
+      return source.dummyNotes;
+    },
     get invisibleNotes() {
       return source.invisibleNotes;
     },

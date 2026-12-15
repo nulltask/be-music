@@ -6,7 +6,7 @@ import {
   type BeatorajaCustomJudge,
 } from '../ruleset/custom-judge.ts';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
-import { getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
+import { getPlayModeLayouts, isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
 import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import { isSoftLanding, type ScrollModifier } from '../core/scroll-modifier.ts';
@@ -83,7 +83,8 @@ export const BE_MUSIC_REPLAY_VERSION = 0;
 /** Recommended file suffix for serialized replays (JSON payload). */
 export const REPLAY_FILE_SUFFIX = '.bmplay.json';
 
-export type ReplayNoteType = 'normal' | 'long' | 'mine' | 'invisible' | 'freezone';
+/** `potion` is a KaleidBeat potion note: held through, it refills the gauge by `recovery` and is never judged. */
+export type ReplayNoteType = 'normal' | 'long' | 'mine' | 'invisible' | 'freezone' | 'potion';
 
 export interface ReplayNote {
   /** Stable note id — index into the chart's note array at record time. */
@@ -102,6 +103,8 @@ export interface ReplayNote {
   lnMode?: LongNoteMode;
   /** Gauge damage percentage for `type: 'mine'` notes (base-36 value / bmson `damage`, already resolved). */
   damage?: number;
+  /** Gauge recovery percentage for `type: 'potion'` notes (the object value in base 36, already resolved). */
+  recovery?: number;
   /** Generated mines carry no explosion sample. Valid only for mine notes. */
   silent?: boolean;
   /**
@@ -616,8 +619,8 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   const notes = notesRaw.map((note, index) => parseNote(note, index));
 
   const lnMode = chart.lnMode;
-  if (lnMode !== 1 && lnMode !== 2 && lnMode !== 3) {
-    throw new ReplayParseError('chart.lnMode: expected 1 | 2 | 3');
+  if (!isLongNoteMode(lnMode)) {
+    throw new ReplayParseError('chart.lnMode: expected 1 | 2 | 3 | 4');
   }
 
   let bpmRange: ReplayChart['bpmRange'];
@@ -717,7 +720,7 @@ function parseStageRanks(value: unknown): ReplayJudgeRank['stageRanks'] {
   });
 }
 
-const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone']);
+const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
 function parseNote(value: unknown, index: number): ReplayNote {
   const record = expectRecord(value, `chart.notes[${index}]`);
@@ -739,13 +742,19 @@ function parseNote(value: unknown, index: number): ReplayNote {
   const endTimeUs = optionalFiniteNumber(record.endTimeUs, `chart.notes[${index}].endTimeUs`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
   if (record.lnMode !== undefined) {
-    if (record.lnMode !== 1 && record.lnMode !== 2 && record.lnMode !== 3) {
-      throw new ReplayParseError(`chart.notes[${index}].lnMode: expected 1 | 2 | 3`);
+    if (!isLongNoteMode(record.lnMode)) {
+      throw new ReplayParseError(`chart.notes[${index}].lnMode: expected 1 | 2 | 3 | 4`);
     }
     note.lnMode = record.lnMode;
   }
   const damage = optionalFiniteNumber(record.damage, `chart.notes[${index}].damage`);
   if (damage !== undefined) note.damage = damage;
+  const recovery = optionalFiniteNumber(record.recovery, `chart.notes[${index}].recovery`);
+  if (recovery !== undefined) {
+    if (type !== 'potion' || recovery < 0)
+      throw new ReplayParseError(`chart.notes[${index}].recovery: expected a potion's recovery, 0 or more`);
+    note.recovery = recovery;
+  }
   if (record.generatedLongNote !== undefined) {
     if (
       record.generatedLongNote !== true ||

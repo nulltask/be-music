@@ -30,6 +30,8 @@ export interface TimedPlayableNote {
   seconds: number;
   judged: boolean;
   invisible?: true;
+  /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
+  dummy?: true;
 }
 
 export interface TimedLandmineNote {
@@ -41,6 +43,15 @@ export interface TimedLandmineNote {
   mine: true;
   /** Generated beatoraja mines have no explosion sample (source WAV index -1). */
   silent?: true;
+  /**
+   * A KaleidBeat potion: the opposite of a mine. Held through, it refills the gauge by its recovery
+   * (`resolvePotionRecovery`) and changes nothing else; a press ahead of it does nothing.
+   */
+  potion?: true;
+  /** `potion` only: the gauge recovery in percent, as the chart resolved it. */
+  recovery?: number;
+  /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
+  dummy?: true;
 }
 
 export interface ExtractTimedNotesOptions {
@@ -171,4 +182,33 @@ export function createTimedLandmineNote(
 /** A fresh play note for a resolved mine. */
 export function toTimedLandmineNote(note: ResolvedNote): TimedLandmineNote {
   return createTimedLandmineNote(note.event, note.channel, note.beat, note.seconds, undefined);
+}
+
+/**
+ * A fresh play note for a resolved KaleidBeat potion, or for a dummy mine or dummy potion: they travel with the mines
+ * (lane options, drawing) and make no sound.
+ */
+export function toTimedPotionNote(note: ResolvedNote): TimedLandmineNote {
+  const timed = createTimedLandmineNote(note.event, note.channel, note.beat, note.seconds, true);
+  if (note.kind === 'potion') {
+    timed.potion = true;
+    if (note.recovery !== undefined) timed.recovery = note.recovery;
+  }
+  if (note.dummy === true) timed.dummy = true;
+  return timed;
+}
+
+/** A fresh play note for a resolved KaleidBeat dummy tap or dummy long note: drawn, never judged. */
+export function toTimedDummyNote(note: ResolvedNote): TimedPlayableNote {
+  const timed = createTimedPlayableNote(
+    note,
+    undefined,
+    undefined,
+    undefined,
+    note.endBeat,
+    note.endSeconds,
+    note.endBeat === undefined ? undefined : note.lnMode,
+  );
+  timed.dummy = true;
+  return timed;
 }

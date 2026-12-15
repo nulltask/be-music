@@ -17,7 +17,9 @@ import {
 import {
   classifyRulesetJudge,
   ignoresLateLongNoteHeadBad,
+  hasHellChargeTicks,
   isBackSpinScratch,
+  type RulesetLongNoteMode,
   noteLateReachUs,
   addHCNPassing,
   judgeWindowLateReachUs,
@@ -261,6 +263,10 @@ interface SimNote {
   isLong: boolean;
   /** Resolved long-note style for this ruleset (1 LN / 2 CN / 3 HCN). */
   longStyle?: SimLongStyle;
+  /** The gauge ticks while the note passes: an HCN, and a KaleidBeat HLN (which is judged as style 1). */
+  hellTicks?: true;
+  /** KaleidBeat's HLN: an early release keeps the head judgment. */
+  freeRelease?: true;
   judged: boolean;
   holding: boolean;
   /** AUTO: a charge note's head was cleared; its tail clears at the tail. */
@@ -274,6 +280,8 @@ interface SimMine {
   damage: number;
   /** Settled: detonated, or past the crossing, where it no longer can. */
   applied: boolean;
+  /** A KaleidBeat potion: `damage` is its recovery, negated; no POOR, no press-ahead reach. */
+  potion?: true;
 }
 
 interface ActiveHold {
@@ -488,14 +496,22 @@ class ReplaySimulation {
       }
       const lane = this.laneFor(note.channel, autoPlay, autoScratch);
       // plugout's AUTO SCRATCH only sounds its notes: they are neither judged nor counted.
-      if (this.config.autoScratchUnjudged === true && lane.auto && !autoPlay && note.type !== 'mine') continue;
+      const passed = note.type === 'mine' || note.type === 'potion';
+      if (this.config.autoScratchUnjudged === true && lane.auto && !autoPlay && !passed) continue;
       if (note.type === 'mine') {
         lane.mines.push({ timeUs: note.timeUs, damage: note.damage ?? 0, applied: false });
         continue;
       }
+      if (note.type === 'potion') {
+        // The opposite of a mine: taken on the same crossing check, never on a press ahead of it.
+        lane.mines.push({ timeUs: note.timeUs, damage: -(note.recovery ?? 0), applied: false, potion: true });
+        continue;
+      }
       const isLong =
         note.type === 'long' && typeof note.endTimeUs === 'number' && note.endTimeUs > note.timeUs ? true : false;
-      const longStyle = isLong ? this.resolveLongStyle(note.lnMode ?? this.replay.chart.lnMode) : undefined;
+      const playedMode = isLong ? this.resolveLongStyle(note.lnMode ?? this.replay.chart.lnMode) : undefined;
+      // An HLN is judged as an LN; only its gauge ticks set it apart.
+      const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;
       const windows = this.config.windowsAt(note.timeUs);
       const noteWindows = selectJudgeWindowSet(windows, { scratch: lane.scratch });
       const simNote: SimNote = {
@@ -509,6 +525,8 @@ class ReplaySimulation {
       if (isLong) {
         simNote.endTimeUs = note.endTimeUs;
         simNote.longStyle = longStyle;
+        if (hasHellChargeTicks(playedMode)) simNote.hellTicks = true;
+        if (playedMode === 4) simNote.freeRelease = true;
       }
       lane.notes.push(simNote);
     }
@@ -545,7 +563,7 @@ class ReplaySimulation {
     return lane;
   }
 
-  private resolveLongStyle(chartMode: SimLongStyle): SimLongStyle {
+  private resolveLongStyle(chartMode: RulesetLongNoteMode): RulesetLongNoteMode {
     return resolveEffectiveLongNoteMode(this.config.longNoteStyle, chartMode);
   }
 
@@ -590,7 +608,7 @@ class ReplaySimulation {
           if (!note.judged && !note.holding && note.missDeadlineUs < untilUs) {
             events.push({ timeUs: note.missDeadlineUs, kind: 'miss', lane, note });
             // No input falls inside this span, so a missed Hell Charge head starts ticking at its deadline.
-            if (note.isLong && note.longStyle === 3 && note.missDeadlineUs >= this.lastAdvanceUs) {
+            if (note.isLong && note.hellTicks === true && note.missDeadlineUs >= this.lastAdvanceUs) {
               this.startHCNPassing(lane, note, note.missDeadlineUs);
             }
           }
@@ -729,7 +747,7 @@ class ReplaySimulation {
     mine.applied = true;
     if (this.closed()) return;
     // Applied even at 0 damage, as the engine does: the raw path still settles a gauge sitting on its floor.
-    if (this.config.mineTrigger === 'press-ahead-or-hold') {
+    if (this.config.mineTrigger === 'press-ahead-or-hold' && mine.potion !== true) {
       this.counts[JUDGE_MISS_POOR]! += 1;
       this.minePoor += 1;
     }
@@ -741,21 +759,47 @@ class ReplaySimulation {
     this.noteFailure();
   }
 
-  /** LR2beta3's strict ahead-only GREAT reach, which That-Which-Must-Not-Be-Named imports on its own GREAT window. */
-  private detonateMinesOnPress(lanes: readonly SimLane[], timeUs: number): void {
-    if (this.config.mineTrigger === 'hold') return;
+  /**
+   * LR2beta3's strict ahead-only GREAT reach, which That-Which-Must-Not-Be-Named imports on its own GREAT window. Under KaleidBeat's `STRICTMINE`
+   * the first mine or potion ahead of a lane takes its press instead, as the engine's `absorbPressOnStrictItems` does;
+   * returns those lanes.
+   */
+  private detonateMinesOnPress(lanes: readonly SimLane[], timeUs: number): SimLane[] | undefined {
+    const strictMine = this.config.strictMine === true;
+    if (this.config.mineTrigger === 'hold' && !strictMine) return undefined;
     const reversalUs = this.replay.chart.reversalTimeUs;
+    const greatUs = this.config.windowsAt(timeUs).note.judges[1][1];
+    let absorbed: SimLane[] | undefined;
     for (const lane of lanes) {
+      if (strictMine && lane.hold !== undefined) continue;
       for (let index = lane.mineCursor; index < lane.mines.length; index += 1) {
         const mine = lane.mines[index]!;
         if (reversalUs !== undefined && mine.timeUs >= reversalUs) break;
         // Mines further ahead than any GREAT reach cannot be hit.
         if (mine.timeUs - timeUs > 1_000_000) break;
-        // Read the window at the press, including a dynamic LR2 rank.
-        const hit = mine.timeUs >= timeUs && mine.timeUs - timeUs < this.config.windowsAt(timeUs).note.judges[1][1];
-        if (!mine.applied && hit) this.detonateMine(mine);
+        if (mine.applied || mine.timeUs < timeUs) continue;
+        if (!strictMine) {
+          // Read the window at the press, including a dynamic LR2 rank.
+          if (mine.potion !== true && mine.timeUs - timeUs < greatUs) this.detonateMine(mine);
+          continue;
+        }
+        if (!this.hasWaitingNoteAtOrBefore(lane, mine.timeUs)) {
+          (absorbed ??= []).push(lane);
+          if (mine.timeUs - timeUs < greatUs) this.detonateMine(mine);
+        }
+        break;
       }
     }
+    return absorbed;
+  }
+
+  private hasWaitingNoteAtOrBefore(lane: SimLane, timeUs: number): boolean {
+    for (let index = lane.sweepCursor; index < lane.notes.length; index += 1) {
+      const note = lane.notes[index]!;
+      if (note.timeUs > timeUs) return false;
+      if (!note.judged) return true;
+    }
+    return false;
   }
 
   /**
@@ -763,7 +807,7 @@ class ReplaySimulation {
    * deadline), as the engine does: from the later of the head and that instant until the tail passes.
    */
   private startHCNPassing(lane: SimLane, note: SimNote, judgedUs: number): void {
-    if (lane.auto || !note.isLong || note.longStyle !== 3) return;
+    if (lane.auto || !note.isLong || note.hellTicks !== true) return;
     for (let passing = lane.passing; passing !== undefined; passing = passing.next) {
       if (passing.note === note) return;
     }
@@ -808,7 +852,7 @@ class ReplaySimulation {
     // Pressing a lane whose release is waiting out the margin resumes its hold: that press judges nothing else. A lane
     // whose long note is held (pressed by another key bound to it) judges no other note either: its current note is
     // the long note, and the ruleset says what the press does instead.
-    const lanes = pressed.filter((lane) => {
+    const unheld = pressed.filter((lane) => {
       if (lane.hold === undefined) return true;
       if (lane.hold.pendingRelease !== undefined) {
         lane.hold.pendingRelease = undefined;
@@ -819,12 +863,14 @@ class ReplaySimulation {
       }
       return false;
     });
-    if (lanes.length === 0) {
+    if (unheld.length === 0) {
       return;
     }
-    if (minePressLegLive) {
-      // Every pressed lane's key goes down, whatever the press then judges.
-      this.detonateMinesOnPress(pressed, timeUs);
+    // Every pressed lane's key goes down, whatever the press then judges.
+    const absorbed = minePressLegLive ? this.detonateMinesOnPress(pressed, timeUs) : undefined;
+    const lanes = absorbed === undefined ? unheld : unheld.filter((lane) => !absorbed.includes(lane));
+    if (lanes.length === 0) {
+      return;
     }
 
     const selected = this.selectCandidate(lanes, timeUs, windows);
@@ -873,7 +919,7 @@ class ReplaySimulation {
     this.judgingAt(timeUs, lane, note);
     this.applyJudge(judge, dmUs);
     for (let passing = lane.passing; passing !== undefined; passing = passing.next) {
-      if (passing.note === note && judge <= JUDGE_GOOD) {
+      if (passing.note === note && note.freeRelease !== true && judge <= JUDGE_GOOD) {
         // A Hell Charge tail released at GOOD or better keeps its lane gaining until the tail passes.
         passing.tailGood = true;
       }
@@ -932,15 +978,11 @@ class ReplaySimulation {
       if (note.longStyle === 1) {
         // LN: the ruleset decides how a release before the tail combines with the deferred head judgment.
         const headJudge = hold.headJudge ?? JUDGE_BAD;
-        released = resolveLNEarlyRelease(
-          this.config,
-          {
-            judge: (headJudge > JUDGE_MISS_POOR ? JUDGE_MISS_POOR : headJudge) as LNJudgeIndex,
-            dmUs: hold.headDmUs ?? 0,
-          },
-          dmUs,
-          endWindows,
-        );
+        const head = {
+          judge: (headJudge > JUDGE_MISS_POOR ? JUDGE_MISS_POOR : headJudge) as LNJudgeIndex,
+          dmUs: hold.headDmUs ?? 0,
+        };
+        released = note.freeRelease === true ? head : resolveLNEarlyRelease(this.config, head, dmUs, endWindows);
       } else {
         // CN / HCN tail: judged by the release timing; early releases beyond the windows are POOR (BAD under plugout,
         // `heldChargeTail.earlyRelease`).
@@ -951,7 +993,7 @@ class ReplaySimulation {
       const marginUs = note.scratch
         ? this.config.longNoteReleaseMarginUs.scratch
         : this.config.longNoteReleaseMarginUs.note;
-      if (marginUs > 0 && released.judge >= JUDGE_BAD && released.dmUs > 0) {
+      if (marginUs > 0 && note.freeRelease !== true && released.judge >= JUDGE_BAD && released.dmUs > 0) {
         // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).
         hold.pendingRelease = { atUs: timeUs + marginUs, ...released };
         this.setHCNGaining(lane, timeUs);

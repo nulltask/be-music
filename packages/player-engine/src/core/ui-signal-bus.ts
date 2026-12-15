@@ -1,5 +1,5 @@
 import type { ScratchSpin } from './scratch-spin.ts';
-import type { ChartOptionState, TempoReversalPoint } from '@be-music/chart-model';
+import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
 import { signal } from 'alien-signals';
 import type { KeyBoundBGAFrame } from './key-bound-bga.ts';
@@ -107,7 +107,7 @@ export interface PlayerUIFrameNote {
    * upstream's full note-sized head. LR2 renderers that don't
    * inspect this field continue to render as before.
    */
-  longNoteMode?: 1 | 2 | 3;
+  longNoteMode?: LongNoteMode;
 }
 
 /** A Hell Charge note passing the judgment line and whether its gauge currently gains. */

@@ -519,10 +519,20 @@ function checkNotes(
   // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
   let changed = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
-    const notes = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
       .sort((left, right) => left.timeUs - right.timeUs);
+    // KaleidBeat's `SF`-`SI` objects place FREE ZONE notes the fingerprint leaves out: a recorded FREE ZONE note the
+    // document has nothing for is one of those. It is not scored, so it is not compared.
+    const notes = (recorded.get(lane) ?? [])
+      .sort((left, right) => left.timeUs - right.timeUs)
+      .filter(
+        (note) =>
+          note.type !== 'freezone' ||
+          charted.some(
+            ({ note: source, timeUs }) => Math.abs(note.timeUs - timeUs) <= timing.toleranceUs(source, timeUs),
+          ),
+      );
     if (notes.length !== charted.length)
       return mismatch('notes', `lane ${lane}: ${notes.length} notes, document ${charted.length}`);
     for (const [index, { note: source, timeUs }] of charted.entries()) {
@@ -597,7 +607,8 @@ function checkMines(
     chart.chartPlayOptions?.options.addMine !== undefined ||
     (play.lr2Mania?.addMines ?? 0) > 0;
   const recorded = byLane(
-    chart.notes.filter((note) => note.type === 'mine'),
+    // A potion is listed among the chart's mines (with a negative damage) and outlives mine REMOVE.
+    chart.notes.filter((note) => note.type === 'mine' || note.type === 'potion'),
     sourceLane,
   );
   const expected = byLane(document.mines, (mine) => mine.lane);

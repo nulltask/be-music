@@ -8,6 +8,7 @@ import {
   type AutoJudgeInput,
 } from './auto-judge-core.ts';
 import { clampToReversal } from './judge-core.ts';
+import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import {
   insertPendingAutoLongNote,
   resolveLongNoteEndSeconds,
@@ -75,6 +76,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     scorableNotes,
     landmineNotes: playbackChart.landmineNotes,
     invisibleNotes: playbackChart.invisibleNotes,
+    dummyNotes: playbackChart.dummyNotes,
     keyLabels: new Map(playbackChart.laneBindings.map((binding) => [binding.channel, binding.keyLabel])),
     // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
     omitTraceEffects: uiEnabled,
@@ -91,7 +93,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       if (
         seconds >= note.seconds &&
         seconds < endSeconds &&
-        resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) === 3
+        hasHellChargeTicks(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note))
       ) {
         lanes.push({ channel: note.channel, gaining: true });
       }

@@ -31,6 +31,8 @@ export interface JudgeCoreConfig {
   scorableNotes: TimedPlayableNote[];
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
+  /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
+  dummyNotes?: readonly TimedPlayableNote[];
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: readonly TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
@@ -118,6 +120,8 @@ export interface ActiveLongNoteState {
   endSeconds: number;
   note: TimedPlayableNote;
   mode: 1 | 2 | 3;
+  /** KaleidBeat's HLN: letting go before the tail costs nothing, the note keeps its head judgment. */
+  freeRelease?: true;
   headJudge: TimedManualJudge;
   audioStopped: boolean;
   /**

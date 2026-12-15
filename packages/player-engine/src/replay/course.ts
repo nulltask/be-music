@@ -1,6 +1,7 @@
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
+import { isLongNoteMode } from '@be-music/chart-model';
 import { resolveRuleset, type RulesetId } from '../ruleset/index.ts';
 import {
   CLEAR_LAMPS,
@@ -551,8 +552,8 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
     throw new ReplayParseError(`${path}.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
   const lnMode = facts.lnMode;
-  if (lnMode !== 1 && lnMode !== 2 && lnMode !== 3) {
-    throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3`);
+  if (!isLongNoteMode(lnMode)) {
+    throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
   }
   const judgeRank = expectRecord(facts.judgeRank, `${path}.judgeRank`);
   const notes = expectRecord(facts.notes, `${path}.notes`);

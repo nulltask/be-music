@@ -1,3 +1,4 @@
+import { retireDummyNotes } from './dummy-notes.ts';
 import { normalizeChannel } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { RulesetConfig } from '../ruleset/definitions.ts';
@@ -37,6 +38,8 @@ export interface AutoJudgeConfig {
   scorableNotes: TimedPlayableNote[];
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
+  /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
+  dummyNotes?: readonly TimedPlayableNote[];
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
@@ -101,6 +104,7 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
       drainPendingLongNotes(state, clampToReversal(state.config, input.nowSec), emit);
       markExpiredLandmines(state, clampToReversal(state.config, input.nowSec));
       markExpiredInvisibleNotes(state, input.nowSec);
+      retireDummyNotes(state.config.dummyNotes, input.nowSec);
       return;
     case 'finish': {
       const horizon = input.totalSeconds + autoBadWindowSeconds(state.config);

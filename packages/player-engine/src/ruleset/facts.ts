@@ -59,8 +59,19 @@ export interface RulesetStageRank {
 export interface RulesetNoteCounts {
   /** Scorable notes with no tail. */
   normal: number;
-  /** Long notes keyed by their chart-declared mode (1 LN / 2 CN / 3 HCN). */
-  long: Readonly<Record<LongNoteMode, number>>;
+  /**
+   * Long notes keyed by their chart-declared mode (1 LN / 2 CN / 3 HCN). A KaleidBeat HLN (mode 4) is tallied as an
+   * LN: it has one judgment where an LN has one, and two where the ruleset plays every long note as a charge note.
+   */
+  long: Readonly<Record<CountedLongNoteMode, number>>;
+}
+
+/** The long-note modes {@link RulesetNoteCounts} tallies. */
+export type CountedLongNoteMode = 1 | 2 | 3;
+
+/** The tally a long note of `mode` goes to: an HLN (4) counts with the LNs. */
+export function countedLongNoteMode(mode: LongNoteMode): CountedLongNoteMode {
+  return mode === 4 ? 1 : mode;
 }
 
 export function createEmptyRulesetNoteCounts(): RulesetNoteCounts {
@@ -97,12 +108,12 @@ export function countRulesetNotesOf(
   notes: Iterable<{ seconds: number; endSeconds?: number; longNoteMode?: LongNoteMode }>,
   chartLNMode: LongNoteMode,
 ): RulesetNoteCounts {
-  const long: Record<LongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
+  const long: Record<CountedLongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
   let normal = 0;
   for (const note of notes) {
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
-    if (hasTail) long[note.longNoteMode ?? chartLNMode] += 1;
+    if (hasTail) long[countedLongNoteMode(note.longNoteMode ?? chartLNMode)] += 1;
     else normal += 1;
   }
   return { normal, long };
