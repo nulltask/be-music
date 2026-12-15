@@ -23,6 +23,7 @@ import {
 import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
 import {
+  isCountedNote,
   resolveInvisibleNotes,
   resolveJudgedNoteEntries,
   resolveJudgedNotes,
@@ -175,7 +176,10 @@ export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = 
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
 export interface ScoredNoteCount {
-  /** The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). */
+  /**
+   * The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). A judged FREE ZONE
+   * counts once and the taps inside it do not.
+   */
   readonly notes: number;
   readonly playVariant: ChartPlayVariant;
 }
@@ -213,7 +217,7 @@ export function countScoredNotes(
   });
   let count = 0;
   for (const note of notes) {
-    if (note.freeZone !== true) {
+    if (isCountedNote(note)) {
       count += 1;
     }
   }

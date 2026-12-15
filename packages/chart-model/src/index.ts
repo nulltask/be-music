@@ -101,6 +101,7 @@ export {
 
 export {
   isFreeZoneChannel,
+  isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
   type ResolvedChainSound,
