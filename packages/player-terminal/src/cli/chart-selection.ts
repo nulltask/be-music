@@ -13,7 +13,7 @@ import {
   resolveBMSControlFlow,
   resolveLRXHeaderPath,
 } from '@be-music/chart-parser';
-import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { isCountedNote, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import {
   estimateDifficultyFromNames,
   estimateDifficultyFromNoteCount,
@@ -499,8 +499,9 @@ async function buildChartSummary(
     genre = sanitizeChartSelectionMetadataText(chart.metadata.genre);
     comment = sanitizeChartSelectionMetadataText(chart.metadata.comment);
     bannerPath = resolveChartSelectionBannerPath(chart);
-    // The notes a play scores: FREE ZONE tails are judged by nobody (mines and invisible objects are not notes).
-    totalNotes = resolved.notes.filter((note) => note.freeZone !== true).length;
+    // The notes a play scores: FREE ZONE tails are judged by nobody, and a judged zone is one note whatever is inside
+    // it (mines and invisible objects are not notes).
+    totalNotes = resolved.notes.filter(isCountedNote).length;
     player = chart.bms.player;
     difficulty = resolveDisplayedDifficultyValue(chart);
     rank = resolveDisplayedJudgeRankValue(resolved);
