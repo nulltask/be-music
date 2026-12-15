@@ -1,8 +1,8 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { searchTextCondition } from '../browse/search-text.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
-import { containsPattern } from '../publishers/publishers.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 import { entryAllowed } from './rules.ts';
 import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
@@ -108,12 +108,13 @@ export async function ownReleaseCandidates(c: AppContext, publisherId: string): 
 export async function suggestReleases(c: AppContext, q: string, limit = 8): Promise<ReleaseSummary[]> {
   const normalized = trackSearchText({ title: q, artist: '' });
   if (normalized === '') return [];
+  const search = searchTextCondition('t', 'tracks_search', normalized);
   const rows = await c.env.DB.prepare(
     `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE} and p.status = 'active'
-       and t.search_text like ?1 escape '\\'
-     order by r.published_at desc, r.id desc limit ?2`,
+       and ${search.sql}
+     order by r.published_at desc, r.id desc limit ?`,
   )
-    .bind(containsPattern(normalized), limit)
+    .bind(search.param, limit)
     .all<SummaryRow>();
   return rows.results.map(summaryOf);
 }
