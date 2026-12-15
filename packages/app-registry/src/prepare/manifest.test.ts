@@ -138,7 +138,11 @@ describe('buildManifest', () => {
   test('writes each planned profile in order, mapping a converted source to its file', () => {
     const converted = new Map([[sha(3), { sha256: sha(5), size: 2, mediaType: 'audio/ogg' }]]);
     const bundles = [{ id: bundleId(0), sha256: sha(7), size: 9, offsets: new Map([[sha(5), 3]]) }];
-    const conversion = { recipeId: 'web-opus-1', toolchain: 'ffmpeg', parameters: { bitrate: 128000 } };
+    const conversion = {
+      recipeId: 'web-opus-2',
+      toolchain: 'ffmpeg',
+      parameters: { bitrate: 96000, monoBitrate: 48000 },
+    };
     const { manifest } = buildManifest({
       ...input({ derivatives: true }),
       profiles: [
