@@ -1293,11 +1293,12 @@ describe('managing a draft from its page', () => {
     );
   });
 
-  test('archive a registration from the list, offer to undo it, and restore it from the archive', async () => {
+  test('archive a registration from its page, offer to undo it on the list, and restore it from the archive', async () => {
     const id = await draftThroughPage('page-ivy', 'Typo');
     const read = async (path: string) => (await registry.request(path, { as: 'page-ivy' })).text();
     const row = `data-row-link href="/drafts/${id}"`;
-    expect(await read('/studio/tracks')).toContain(`action="/drafts/${id}/archive"`);
+    expect(await read('/studio/tracks')).not.toContain(`action="/drafts/${id}/archive"`);
+    expect(await read(`/drafts/${id}`)).toContain(`action="/drafts/${id}/archive"`);
     expect((await post(`/drafts/${id}/archive`, 'page-hal', {})).status).toBe(404);
 
     const archived = await post(`/drafts/${id}/archive`, 'page-ivy', {});
