@@ -86,3 +86,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0053: Store small assets in their delivery bundles](./0053-registry-bundle-slices.md)
 - [0054: Record matching replay inputs without changing rankings](./0054-replay-reuse.md)
 - [0055: Connect the Registry and the Scoreboard through one typed binding each way](./0055-registry-scoreboard-bindings.md)
+- [0056: Search the Registry's lists through FTS5 trigram indexes](./0056-registry-fts5-trigram-search.md)
