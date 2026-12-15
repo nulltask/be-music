@@ -1,5 +1,11 @@
 import type { BeMusicCourseBestRecord, BeMusicDanRank, LibraryCourse, LibraryEntry } from './chart.ts';
 
+/**
+ * Whether deciding a course bar starts it (`canStartCourse` of `@be-music/player-scene-model`): every stage is in the
+ * library, or the Be-Music Registry delivers the missing ones. A select screen greys out a course for which it is `false`.
+ */
+export { canStartCourse } from '@be-music/player-scene-model';
+
 /** One row of the select list to draw this frame. */
 export interface SelectListRow {
   /** Index into `frame.entries`. */

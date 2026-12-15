@@ -1,6 +1,7 @@
 import type { CourseDraft, LR2RandomMixSettings, NonstopConnection } from '@be-music/player-engine/course';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import {
+  canStartCourse,
   resolveCourseView,
   resolveLibraryChartDifficultyValue,
   type CourseView,
@@ -166,7 +167,7 @@ function selectOps(input: LR2SelectInput, chart: LibraryChart | undefined, cours
   }
   if (course !== undefined && input.focused?.kind === 'course') {
     ops.push(LR2_OP.COURSE_BAR);
-    if (input.focused.course.playable) ops.push(LR2_OP.PLAYABLE_BAR);
+    if (canStartCourse(input.focused.course)) ops.push(LR2_OP.PLAYABLE_BAR);
     // The course's best lamp (ops 100-105), from the player's record on it as LR2 keeps one per course.
     const noPlay = ops.indexOf(LR2_OP.LAMP_NO_PLAY);
     if (noPlay >= 0) ops.splice(noPlay, 1);

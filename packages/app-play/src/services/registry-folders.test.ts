@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   linkedReleaseNavigation,
   registryFolder,
+  RegistryReleaseRoutes,
   releaseFolderOf,
   routeOf,
   type RegistryRoute,
@@ -126,5 +127,34 @@ describe('linkedReleaseNavigation', () => {
     expect(state.path.map((folder) => folder.label)).toEqual(['Be-Music Registry', 'Artist', 'Ann']);
     const focused = browseEntries(library, state)[browseCursor(state)];
     expect(focused?.kind === 'chart' ? focused.chart.id : undefined).toBe('registry:b2');
+  });
+});
+
+describe('RegistryReleaseRoutes', () => {
+  const manifest = (releaseId: string, artist: string, publisher = { kind: 'user', name: 'someone' }) => ({
+    releaseId,
+    publisher,
+    track: { artist },
+  });
+
+  test('lists a linked release under its artist, by its library folder', () => {
+    const routes = new RegistryReleaseRoutes();
+    routes.addLinked({ folder: 'Registry/Artist - Track', manifest: manifest('r1', 'Artist') });
+    expect([...routes.byFolder]).toEqual([['Artist - Track', [{ kind: 'artist', name: 'Artist' }]]]);
+  });
+
+  test('lists a linked release under a Team credited by the name it publishes as', () => {
+    const routes = new RegistryReleaseRoutes();
+    routes.addLinked({ folder: 'Registry/T', manifest: manifest('r1', 'Crew', { kind: 'team', name: 'Crew' }) });
+    expect(routes.byFolder.get('T')).toEqual([{ kind: 'team', name: 'Crew' }]);
+  });
+
+  test("gathers the subscriptions' routes with the linked ones, and says whether they changed", () => {
+    const routes = new RegistryReleaseRoutes();
+    routes.setFolder('r2', 'Registry/Other');
+    routes.setSubscribed(new Map([['r2', [{ kind: 'package', name: 'Pack' } as const]]]));
+    expect(routes.compose()).toBe(true);
+    expect(routes.byFolder.get('Other')).toEqual([{ kind: 'package', name: 'Pack' }]);
+    expect(routes.compose()).toBe(false);
   });
 });

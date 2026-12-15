@@ -102,6 +102,8 @@ describe('select cues', () => {
     expect(startSystemSound({ kind: 'chart', chart: makeChart('a', 'P') })).toBe('decide');
     expect(startSystemSound({ kind: 'course', course: makeCourse('ok') })).toBe('decide');
     expect(startSystemSound({ kind: 'course', course: makeCourse('missing', { playable: false }) })).toBe('cancel');
+    const onRegistry = makeCourse('registry', { playable: false, registryReleases: ['https://registry.test/r/1'] });
+    expect(startSystemSound({ kind: 'course', course: onRegistry })).toBe('decide');
     expect(startSystemSound({ kind: 'folder', folder: { label: 'x', charts: [] } })).toBeUndefined();
   });
 });

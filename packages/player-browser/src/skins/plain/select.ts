@@ -1,4 +1,5 @@
 import {
+  canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
   describeCourseCard,
@@ -384,7 +385,7 @@ function drawList(
       ctx.globalAlpha /= light.alpha || 1;
     }
     // A course that cannot start (a stage missing) is drawn faint, as a disabled control is.
-    if (entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !entry.course.playable) {
+    if (entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !canStartCourse(entry.course)) {
       ctx.globalAlpha *= DISABLED_ALPHA;
     }
     drawEntry(ctx, entry, listX, y + (rowHeight - 2) / 2, rowW, selected ? frame.nowMs : undefined);

@@ -149,3 +149,61 @@ export function linkedReleaseNavigation(artist: string, chart: LibraryChart): Br
     focusKey: libraryEntryKey({ kind: 'chart', chart }),
   };
 }
+
+/**
+ * Where the Registry folder lists each loaded Registry release, by its library folder: the routes the Account's
+ * subscriptions and the external catalogs give, and those of releases loaded by their own link (`?release=`, an external
+ * manifest, a course's missing stage), each under its artist.
+ */
+export class RegistryReleaseRoutes {
+  /** The library folder (`registryReleaseFolder`, without its prefix) of each release loaded, by release ID. */
+  private readonly folders = new Map<string, string>();
+  /** The route of each release loaded by its own link, by release ID. */
+  private readonly linked = new Map<string, RegistryRoute>();
+  /** Where the subscriptions and the external catalogs list each release, by release ID. */
+  private subscribed: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+  /** The routes by library folder, as last composed. */
+  public byFolder: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+
+  /** Notes the library folder (`registryReleaseFolder`) a release's charts are listed in. */
+  public setFolder(releaseId: string, folder: string): void {
+    this.folders.set(releaseId, folder.slice(folder.indexOf('/') + 1));
+  }
+
+  /** Takes the routes the subscriptions and the external catalogs give now. */
+  public setSubscribed(routes: ReadonlyMap<string, readonly RegistryRoute[]>): void {
+    this.subscribed = routes;
+  }
+
+  /**
+   * Lists a release loaded by its own link under its artist: a Team when the Team that publishes it is credited by its
+   * name.
+   */
+  public addLinked(release: {
+    folder: string;
+    manifest: { releaseId: string; publisher: { kind: string; name: string }; track: { artist: string } };
+  }): void {
+    const { releaseId, publisher, track } = release.manifest;
+    this.setFolder(releaseId, release.folder);
+    const kind = publisher.kind === 'team' && publisher.name === track.artist ? 'team' : 'artist';
+    this.linked.set(releaseId, { kind, name: track.artist });
+    this.compose();
+  }
+
+  /** Gathers the routes by library folder again. Returns whether that changed. */
+  public compose(): boolean {
+    const byFolder = new Map<string, RegistryRoute[]>();
+    const add = (releaseId: string, route: RegistryRoute) => {
+      const folder = this.folders.get(releaseId);
+      if (folder === undefined) return;
+      const listed = byFolder.get(folder) ?? [];
+      listed.push(route);
+      byFolder.set(folder, listed);
+    };
+    for (const [releaseId, routes] of this.subscribed) for (const route of routes) add(releaseId, route);
+    for (const [releaseId, route] of this.linked) add(releaseId, route);
+    const changed = JSON.stringify([...byFolder]) !== JSON.stringify([...this.byFolder]);
+    this.byFolder = byFolder;
+    return changed;
+  }
+}
