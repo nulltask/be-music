@@ -64,8 +64,11 @@ export interface PageFrame {
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
   `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
-/** Where the author pages start: the list of the signed-in Account's own registrations. */
+/** The list of the signed-in Account's own registrations. */
 export const REGISTRATIONS_PATH = '/registrations';
+
+/** Where the author pages start: Studio's overview of what the Publisher the Account acts as is working on. */
+export const STUDIO_PATH = '/studio';
 
 /** The terms of use an upload is made under. */
 export const TERMS_PATH = '/terms';
@@ -125,7 +128,8 @@ export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
  * `/registrations`; a draft, the edit page of a Package, a Course or a table, the profile, the Teams, managing a
  * Team and an invitation are author pages at their own paths.
  */
-export function authorSectionOf(path: string): AuthorSection | undefined {
+export function authorSectionOf(path: string): AuthorSection | 'home' | undefined {
+  if (path === STUDIO_PATH) return 'home';
   if (path === REGISTRATIONS_PATH || path === `${REGISTRATIONS_PATH}/archived` || path.startsWith('/drafts/'))
     return 'tracks';
   const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
@@ -287,12 +291,12 @@ export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): strin
 }
 
 /** Keep the category when changing scope, including from a detail or edit page. */
-function registryNavigation(locale: Locale, pathname: string, authorSection: AuthorSection | undefined) {
+function registryNavigation(locale: Locale, pathname: string, authorSection: AuthorSection | 'home' | undefined) {
   const nav = browseText(locale).nav;
   const mine = authorSection !== undefined;
   const current = authorSection ?? sectionOf(pathname);
   const publicPath = SECTIONS.find(([name]) => name === current)?.[1] ?? '/';
-  const authorPath = CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? REGISTRATIONS_PATH;
+  const authorPath = CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH;
   const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
       class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 py-2.5 sm:px-2 ${
@@ -337,7 +341,7 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
 }
 
 /** Publisher controls stay separate from the shared category links. */
-function authorNavigation(frame: PageFrame, section: AuthorSection, pathname: string, returnTo: string) {
+function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pathname: string, returnTo: string) {
   const t = publisherText(frame.locale);
   const context = frame.context;
   if (context === undefined) return nothing;
@@ -453,7 +457,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
               accountMenu: {
                 links: [
-                  { kind: 'registrations', label: nav.studio, href: REGISTRATIONS_PATH },
+                  { kind: 'registrations', label: nav.studio, href: STUDIO_PATH },
                   ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
                   { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
                   { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
