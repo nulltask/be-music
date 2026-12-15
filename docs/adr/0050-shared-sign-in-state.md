@@ -35,7 +35,7 @@ sequenceDiagram
 - **Keeping a guest account**: a passkey, Google or Discord turns a guest into a kept account without a new sign-in, so Accounts replaces the session itself. The fingerprint changes with it, and the services drop the sessions that still say guest.
 - **The cookie**: `__Secure-be-music.signed-in.<domain>`, `Domain=<domain>`, `Secure`, `HttpOnly`, `SameSite=Lax`, 400 days. The name carries the domain because the production site's cookie also reaches the preview hosts under it.
 
-A page that skipped the Worker, from a service worker's cache or the back-forward cache, missed the silent sign-in a navigation starts; `GET /api/auth/get-session` then answers with `be-music-sign-in: available` when one would pick up the sign-in, and the player starts it. A host learns of a change on its next request: an open page shows its old state until it reloads or calls its API, which then answers as signed out.
+A page that skipped the Worker, from a service worker's cache or the back-forward cache, missed the silent sign-in a navigation starts; `GET /api/auth/get-session` then answers with `be-music-sign-in: available` when one would pick up the sign-in, and the player starts it. A speculative load (`Sec-Purpose`, such as the address bar's prerender) never starts a silent sign-in; when one would start, the host answers `503` so the browser discards the speculation and navigates for real. A host learns of a change on its next request: an open page shows its old state until it reloads or calls its API, which then answers as signed out.
 
 ## Trade-offs
 
