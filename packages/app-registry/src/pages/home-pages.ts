@@ -242,7 +242,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
         ${section('tracks', t.newTracks, t.empty)} ${section('packages', t.newPackages)}
       </div>
       <div class="grid min-w-0 content-start gap-8">
-        ${section('tables', t.newTables)} ${section('courses', t.newCourses)} ${section('artists', t.newArtists)}
+        ${section('artists', t.newArtists)} ${section('tables', t.newTables)} ${section('courses', t.newCourses)}
       </div>
     </div>
     <section class="card" data-size="sm" aria-labelledby="about-heading" data-home-about>
