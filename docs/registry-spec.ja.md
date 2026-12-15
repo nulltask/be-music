@@ -586,6 +586,38 @@ MUST: R2 multipart APIを使用。Upload Workerはブラウザからのパート
 
 各ファイルには最終更新日時を付けて送ります。`uploads` と `upload-claims` では `modifiedAt` に、バンドルでは各エントリーの DOS フィールドと拡張タイムスタンプに入れます。日時は秒までの ISO 8601 で、日時を付けた時計の UTC オフセットを添えます（`2008-05-01T21:30:13+09:00`）。こうすると、楽曲が提供する ZIP（§4.4）に時点と、拡張タイムスタンプを読まないアーカイバーが表示する現地時刻の両方が残ります。ブラウザは、選んだファイルには `lastModified` をブラウザの時計で付けます。ZIP から取り出したファイルにはエントリーの日時を使います。拡張タイムスタンプか NTFS 時刻があればそれに DOS 時刻から割り出したオフセットを添え、DOS 時刻しかなければブラウザの時計で読みます。DOS の 1980-01-01 00:00 しかないエントリーは日時を記録していないものとして扱います。コンパクト ZIP の変換済みファイルは、変換元のファイルの日時を引き継ぎます。日時のないファイル（Registry が日時を保存するようになる前にアップロードしたものを含む）の扱いは §4.4 のとおりです。
 
+ブラウザは draft のファイルを次の順に読み、送ります。
+
+```mermaid
+flowchart TD
+  zip["ZIP：Web Worker で展開<br/>日時はエントリーから"] --> list
+  folder["フォルダー・ファイル<br/>日時は lastModified から"] --> list
+  list["ファイル一覧<br/>path、size、modifiedAt"] --> sent["送信済みのファイルを除く<br/>GET uploads"]
+  sent -->|1 KiB 以上| claim["ハッシュを計算して申告<br/>upload-claims"]
+  sent -->|それ未満| queue
+  claim -->|受理| held["送らない<br/>保存済みの blob を使う"]
+  claim -->|受理されない| queue["送信キュー<br/>大きいファイルから、8 本並行"]
+  queue -->|大きい| parts["uploads と part<br/>16 MiB、3 つずつ"]
+  queue -->|小さい| bundles["upload-bundles<br/>16 MiB までの無圧縮 ZIP"]
+```
+
+どの方法で届いたファイルも、Upload Worker は `upload_sessions` の 1 行として記録します。
+
+```mermaid
+flowchart TD
+  subgraph requests[リクエスト]
+    bundle[upload-bundles]
+    upload[uploads と part]
+    claimed[upload-claims]
+  end
+  bundle --> staging[("R2 staging<br/>未検証のファイル")]
+  upload --> staging
+  claimed --> blobs[("R2 blobs<br/>何も書かない")]
+  staging --> sessions["D1 upload_sessions<br/>path、size、sha256、modifiedAt"]
+  blobs --> sessions
+  sessions --> commit["ファイル一覧を確定し<br/>スキャンをキューに入れる"]
+```
+
 Registry がすでに blob として持っているファイルは、もう一度送りません。ブラウザは 1 KiB 以上のファイルを送る前に Web Worker でハッシュを計算し、`POST /v0/drafts/:id/upload-claims` で申告します。
 
 ```mermaid
@@ -611,6 +643,18 @@ sequenceDiagram
 有効な draft の完了済み `source = 'blob'` セッションが指す blob は、参照されている blob です。blob の GC（§9.3）は消してはいけません。
 
 ### 5.2 検証・解析
+
+スキャンは次の手順で進む。各手順の規則は後に続く。
+
+```mermaid
+flowchart TD
+  read["ファイル一覧を読む<br/>upload_sessions"] --> parse["譜面を解析する<br/>chart-parser、アセット参照"]
+  parse --> report["レポートを R2 staging に保存し<br/>楽曲情報の空欄を補う"]
+  report -->|エラーあり| fix[NEEDS_FIX]
+  report -->|エラーなし| scanned[SCANNED]
+  scanned --> queued["権利が許せば<br/>prepare をキューに入れる"]
+  details["作者が登録情報を送る<br/>設定、権利、公開範囲"] --> queued
+```
 
 - アーカイブを安全に展開する。パス・リンク・容量・圧縮率・ネストをチェック。ファイル型は拡張子だけでなくmagic bytesと実際のdecoderで検証する。
 - BMS/BME/BML/PMS/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
@@ -744,6 +788,24 @@ sequenceDiagram
 - 解析不能は省略と理由表示。音声変換の成功だけでBGA互換を主張しない。
 
 ### 5.4 ジョブ実行と再試行
+
+prepare は次の手順で進む。各手順の進め方は下の規則のとおり。
+
+```mermaid
+flowchart TD
+  load["設定とスキャンのレポートを読み<br/>manifest を先に組む"] --> read["原本を 1 回だけ読む<br/>blob に保存、CRC-32"]
+  load --> convert["Container で変換<br/>FFmpeg、16 ファイルずつ"]
+  read --> convert
+  read --> bundles["profile ごとに bundle を作る"]
+  convert --> bundles
+  bundles --> original["元の ZIP<br/>目録だけ保存"]
+  bundles --> compact["コンパクト ZIP<br/>目録だけ保存"]
+  bundles --> bemuse["Bemuse 形式"]
+  original --> release["staging を手放す<br/>セッションを blob に切り替え"]
+  compact --> release
+  bemuse --> release
+  release --> manifest["manifest を保存<br/>PREPARING から READY へ"]
+```
 
 - Workflowはscan、prepare、catalog refreshなどを独立jobとして開始。jobIdをinstance IDと関連付ける。巨大データはR2で渡す。
 - Containerへ短いstart/status/cancel RPCを発行。処理はcheckpoint単位で再実行可能にする。ジョブ状態をD1/R2に永続化し、Containerのローカルディスクやプロセスを唯一の状態保管場所にしない。
@@ -1095,6 +1157,14 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 公開処理は、全成果物がR2に存在し、対象draft generationと許諾が一致することを確認してから、D1の原子的batchまたは同等のCASでリリース状態・current_release_id・outboxを更新する。D1の条件付き更新が0件でも後続SQLが実行されることを考慮し、全更新に同じ条件を適用するか失敗時ロールバックする実装にする。R2とD1の分散トランザクションは仮定しない。公開前のR2オブジェクトは外部から取得不可とし、孤立物はGC対象とする。認可と停止判定には古いread replicaを使わない。
 
+```mermaid
+flowchart TD
+  start["prepare 直後の自動公開<br/>またはオーナーの送信"] --> check["状態、generation、<br/>権利、権限を確認"]
+  check --> artifacts["R2 の成果物を確認<br/>prepare が公開するときは省く"]
+  artifacts --> batch["D1 の 1 つの batch<br/>Release、release_blobs、Package の許諾"]
+  batch --> outbox["outbox の release.published<br/>カタログは後で再生成"]
+```
+
 状態遷移:
 
 ```mermaid
@@ -1144,6 +1214,18 @@ stateDiagram-v2
 ### 9.2 配信と停止
 
 公開アセットはreleaseId付きURLを使い、対象リリースの可視性と当該blobへの参照を検証してからキャッシュを読む。R2のRange GETで部分取得、HEAD、Content-Length、ETag、206/416を実装。CORSは公開アセットのみ `*`（credentialsなし）。認証応答・エラー・private previewは共有キャッシュに保存しない。
+
+Delivery Worker はリリースのファイルを次の順に配信する。
+
+```mermaid
+flowchart TD
+  request["GET /releases/:releaseId/files/:sha256"] --> servable{"リリースを配信できるか"}
+  servable -->|停止済み| gone[410]
+  servable -->|できる| listed{"release_blobs にあり<br/>許諾されているか"}
+  listed -->|いいえ| missing[404]
+  listed -->|ZIP| zip["目録から組み立てる<br/>archives/{sha256}.json と blob"]
+  listed -->|ほかのファイル| blob["blobs/{sha256} を返す<br/>Range 対応"]
+```
 
 カタログは公開中かつBemuse対応のリリースのみから生成する。unlistedは含めない。アーティスト・チーム・Package別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。停止済みリリースのURLはキャッシュヒットでも拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。停止時に対象キャッシュをpurgeする。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTLまたは再検証を採用する。サーバ内部の不変blobキャッシュと公開可否は別に管理する。
 
