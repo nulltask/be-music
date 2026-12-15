@@ -98,7 +98,6 @@ const TEXT = {
     signIn: 'Sign in',
     checkingAccount: 'Checking account…',
     play: 'Play',
-    playTitle: 'Play in the browser',
     help: 'Help',
     install: 'Install',
     settings: 'Settings',
@@ -113,7 +112,6 @@ const TEXT = {
     signIn: 'ログイン',
     checkingAccount: 'アカウントを確認しています…',
     play: 'プレイ',
-    playTitle: 'ブラウザでプレイ',
     help: 'ヘルプ',
     install: 'インストール',
     settings: '設定',
@@ -142,7 +140,6 @@ export interface HeaderAction {
   label: string;
   iconHTML: string;
   href?: string;
-  title?: string;
   expanded?: boolean;
   pressed?: boolean;
   dialog?: string;
@@ -162,7 +159,7 @@ export function resolveServiceHeader(input: ServiceHeaderInput) {
       expanded: input.settingsOpen === true,
     });
   else if (input.playHref !== undefined)
-    actions.push({ key: 'play', label: t.play, title: t.playTitle, iconHTML: PLAY_ICON, href: input.playHref });
+    actions.push({ key: 'play', label: t.play, iconHTML: PLAY_ICON, href: input.playHref });
   if (input.fullscreen === true)
     actions.push({
       key: 'fullscreen',

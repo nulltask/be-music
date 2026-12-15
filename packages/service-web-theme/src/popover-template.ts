@@ -23,6 +23,8 @@ export interface PopoverInput {
   title?: string;
   /** Shown under the button on hover, in the style of the header's other buttons. */
   tooltip?: string;
+  /** Lines the tooltip's right edge up with the button's, for a button at the right edge of the screen. */
+  tooltipAlign?: 'end';
   width?: string;
   className?: string;
   buttonSize?: 'sm' | 'icon-sm';
@@ -42,6 +44,7 @@ export function popoverTemplate(input: PopoverInput): TemplateResult {
       title=${ifDefined(input.title)}
       data-tooltip=${ifDefined(input.tooltip)}
       data-side=${ifDefined(input.tooltip === undefined ? undefined : 'bottom')}
+      data-align=${ifDefined(input.tooltip === undefined ? undefined : input.tooltipAlign)}
       style=${`anchor-name:${anchor}`}
     >
       ${input.trigger}
@@ -93,6 +96,10 @@ export function languageMenuTemplate(input: {
   return popoverTemplate({
     ...input,
     id: 'language-menu',
+    // The button is only an icon: its name shows on hover, as every icon-only button's does.
+    title: undefined,
+    tooltip: input.title ?? input.label,
+    tooltipAlign: 'end',
     width: 'w-44',
     trigger: html`<span class="inline-flex shrink-0 [&>svg]:size-4 text-muted-foreground" aria-hidden="true"
       >${unsafeHTML(LANGUAGES_ICON)}</span
@@ -124,6 +131,7 @@ export function serviceSwitcherTemplate(
   return popoverTemplate({
     id: 'service-switcher',
     label,
+    tooltip: label,
     buttonSize: 'icon-sm',
     className: 'group/switcher relative',
     width: 'w-72',
