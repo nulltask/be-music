@@ -86,3 +86,4 @@
 - [0053: 小さな素材の本体を配信用バンドルに保存する](./0053-registry-bundle-slices.ja.md)
 - [0054: リプレイの入力が一致しても順位は変えず、記録だけを残す](./0054-replay-reuse.ja.md)
 - [0055: Registry と Scoreboard を、方向ごとに 1 本の型付きバインディングでつなぐ](./0055-registry-scoreboard-bindings.ja.md)
+- [0056: Registry の一覧を FTS5 の trigram インデックスで検索する](./0056-registry-fts5-trigram-search.ja.md)
