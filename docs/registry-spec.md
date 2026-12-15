@@ -586,6 +586,38 @@ Folder input is a file inventory with relative paths plus per-file uploads (smal
 
 Each file carries the time it last changed, as `modifiedAt` on `uploads` and `upload-claims`, and in each bundle entry's DOS fields and extended timestamp. The time is ISO 8601 to the second with the UTC offset of the clock that dated it (`2008-05-01T21:30:13+09:00`), so the ZIPs a track offers (§4.4) keep both the instant and the local time an archiver without the extended timestamp shows. The browser dates a picked file by its `lastModified` on the browser's clock, and a file from a ZIP by its entry: the extended timestamp or NTFS time with the offset its DOS time implies, or the DOS time alone on the browser's clock. An entry dated 1980-01-01 00:00 alone records no time. A converted file in the compact ZIP keeps the time of the file it was made from. A file without a time, including one uploaded before the Registry kept times, is dated as §4.4 says.
 
+The browser reads and sends a draft's files in this order:
+
+```mermaid
+flowchart TD
+  zip["ZIP: unpacked in a Web Worker,<br/>dated by its entries"] --> list
+  folder["Folder or files:<br/>dated by lastModified"] --> list
+  list["File list<br/>path, size, modifiedAt"] --> sent["Drop the files already sent<br/>GET uploads"]
+  sent -->|1 KiB or more| claim["Hash and claim<br/>upload-claims"]
+  sent -->|smaller| queue
+  claim -->|taken| held["Not sent:<br/>the stored blob is used"]
+  claim -->|not taken| queue["Send queue<br/>large files first, 8 at once"]
+  queue -->|large| parts["uploads and parts<br/>16 MiB, 3 at a time"]
+  queue -->|small| bundles["upload-bundles<br/>stored ZIP of up to 16 MiB"]
+```
+
+Whichever way a file arrives, the Upload Worker records it as one `upload_sessions` row:
+
+```mermaid
+flowchart TD
+  subgraph requests[Requests]
+    bundle[upload-bundles]
+    upload[uploads and parts]
+    claimed[upload-claims]
+  end
+  bundle --> staging[("R2 staging<br/>unverified files")]
+  upload --> staging
+  claimed --> blobs[("R2 blobs<br/>nothing written")]
+  staging --> sessions["D1 upload_sessions<br/>path, size, sha256, modifiedAt"]
+  blobs --> sessions
+  sessions --> commit["Commit the inventory<br/>and queue the scan"]
+```
+
 A file the Registry already holds as a blob is not sent again. Before sending a file of 1 KiB or more, the browser hashes it in a Web Worker and claims it with `POST /v0/drafts/:id/upload-claims`:
 
 ```mermaid
@@ -611,6 +643,18 @@ sequenceDiagram
 A blob a completed `source = 'blob'` session of a live draft names is referenced: blob GC (§9.3) must keep it.
 
 ### 5.2 Validation and analysis
+
+A scan runs these steps; the rules for each follow.
+
+```mermaid
+flowchart TD
+  read["Read the inventory<br/>upload_sessions"] --> parse["Analyze the charts<br/>chart-parser, asset references"]
+  parse --> report["Store the report in R2 staging<br/>and fill blank track fields"]
+  report -->|errors| fix[NEEDS_FIX]
+  report -->|no errors| scanned[SCANNED]
+  scanned --> queued["Queue the preparation<br/>when the rights allow it"]
+  details["Author sends the details<br/>settings, rights, visibility"] --> queued
+```
 
 - Extract archives safely. Check paths, links, sizes, compression ratios and nesting. Verify file types by magic bytes and an actual decoder, not just the extension.
 - Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / bmson / LRX (including `.n2s`). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
@@ -744,6 +788,24 @@ So the v0 Registry works as follows:
 - When analysis fails, omit the value and say why. Successful audio conversion alone never claims BGA compatibility.
 
 ### 5.4 Running and retrying jobs
+
+A preparation runs these steps; the rules below say how they run.
+
+```mermaid
+flowchart TD
+  load["Read the settings and scan report<br/>and build the manifest first"] --> read["Read each original once<br/>store it as a blob, CRC-32"]
+  load --> convert["Convert in the Container<br/>FFmpeg, 16 files a batch"]
+  read --> convert
+  read --> bundles["Bundle each profile's files"]
+  convert --> bundles
+  bundles --> original["Original ZIP<br/>index only"]
+  bundles --> compact["Compact ZIP<br/>index only"]
+  bundles --> bemuse["Bemuse export"]
+  original --> release["Let go of staging<br/>sessions switch to blobs"]
+  compact --> release
+  bemuse --> release
+  release --> manifest["Store the manifest<br/>PREPARING to READY"]
+```
 
 - A Workflow starts scan, prepare, catalog refresh and the like as independent jobs, linking the jobId to the instance ID. Large data passes through R2.
 - Send the Container short start / status / cancel RPCs. Make work rerunnable per checkpoint. Persist job state in D1 / R2; never make the Container's local disk or process the only place state lives.
@@ -1095,6 +1157,14 @@ Indexes: subscriptions(account_sub,target_kind), team_members(account_sub), dist
 
 Publishing first confirms that every artifact exists in R2 and that the draft generation and permissions match, then updates the release state, current_release_id and outbox in one atomic D1 batch or an equivalent CAS. D1 runs later statements even when a conditional update matched 0 rows, so apply the same condition to every update or roll back on failure. Do not assume distributed transactions across R2 and D1. R2 objects are unreachable from outside before publication; orphans are collected by GC. Authorization and takedown checks never use a stale read replica.
 
+```mermaid
+flowchart TD
+  start["Automatic after the preparation<br/>or an owner's submission"] --> check["Check state, generation,<br/>rights and permission"]
+  check --> artifacts["Check the artifacts in R2<br/>skipped when the preparation publishes"]
+  artifacts --> batch["One D1 batch<br/>Release, release_blobs, Package grants"]
+  batch --> outbox["outbox release.published<br/>catalogs regenerate later"]
+```
+
 State transitions:
 
 ```mermaid
@@ -1144,6 +1214,18 @@ Edits advance the generation, so a stale job can never move a draft to READY or 
 ### 9.2 Delivery and takedowns
 
 Public assets use URLs carrying the releaseId; check the release's visibility and its reference to the blob before reading the cache. Implement R2 range GETs, HEAD, Content-Length, ETag and 206 / 416. CORS is `*` (no credentials) for public assets only. Never store authenticated responses, errors or private previews in a shared cache.
+
+The Delivery Worker serves a release's file in this order:
+
+```mermaid
+flowchart TD
+  request["GET /releases/:releaseId/files/:sha256"] --> servable{"Release servable?"}
+  servable -->|taken down| gone[410]
+  servable -->|yes| listed{"In release_blobs<br/>and allowed?"}
+  listed -->|no| missing[404]
+  listed -->|ZIP| zip["Build it from the index<br/>archives/{sha256}.json and blobs"]
+  listed -->|other file| blob["Serve blobs/{sha256}<br/>with ranges"]
+```
 
 Generate catalogs only from published, Bemuse-compatible releases. Leave unlisted ones out. Per-Artist, per-Team and per-Package catalogs apply the same conditions. Regenerate through the outbox when publication changes, and reconcile periodically. Refuse a taken-down release's URLs even on a cache hit. Confirm that no automatic cache in front bypasses the Worker. Purge the affected cache on takedown. Data clients already fetched cannot be recalled. Because the first version values fast takedowns, it uses no long-lived immutable client caching, only short TTLs or revalidation. Manage the server-side immutable blob cache separately from publication state.
 
