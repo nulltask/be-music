@@ -5,6 +5,7 @@ import { isChartGaugeOptionDeclaration } from './chart-gauge-options.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 import { parseChartVisualOption, type ChartVisualOptionFields } from './chart-option-visual.ts';
 import { resolveChartLegacyOptionAlias } from './chart-option-legacy.ts';
+import { parseOptionWordDeclaration } from './option-words.ts';
 
 export interface ChartOptionState extends ChartVisualOptionFields {
   /** Compulsory visual spacing multiplier, independent of audio tempo and user hi-speed limits. */
@@ -120,6 +121,8 @@ function compileHiSpeed(declaration: string, timed: boolean): number | ChartOpti
   if (isChartPlayOptionDeclaration(declaration) && parseChartVisualOption(declaration) === undefined)
     return 'initial-only-option';
   if (declaration.startsWith('charatbeatHDX:LONGMODE')) return 'invalid-parameter';
+  // KaleidBeat's words declare a condition of the whole play.
+  if (parseOptionWordDeclaration(declaration) !== undefined) return 'initial-only-option';
   return 'unsupported-option';
 }
 
@@ -136,6 +139,12 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
     if (parseHDXLongNoteMode(declaration) !== undefined) continue;
     // GAMELEVEL and EXTRA choose the play's gauge (`compileChartGaugeOptions`), not a display operation.
     if (isChartGaugeOptionDeclaration(declaration)) continue;
+    // KaleidBeat's words are read by `resolveOptionWordFlags`; a word it does not know is ignored.
+    const words = parseOptionWordDeclaration(declaration);
+    if (words !== undefined) {
+      if (words.unknown.length > 0) diagnostics.push({ code: 'unsupported-option', declaration: source });
+      continue;
+    }
     // RANDOM and gameplay CRAZY are play options (`compileChartPlayOptions`), not display operations; `CRAZY_OFF` is both.
     if (isChartPlayOptionDeclaration(declaration) && parseChartVisualOption(declaration) === undefined) continue;
     const value = compileDeclaration(declaration, false);

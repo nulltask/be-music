@@ -287,12 +287,21 @@ function streamOfChannel(channel: string): { stream: string; legacy: boolean } |
   return undefined;
 }
 
+/** `#LNOBJ` and KaleidBeat's variants of it: each names an object that ends a long note. */
+const LONG_NOTE_END_OBJECT_COMMANDS: ReadonlySet<string> = new Set(['LNOBJ', 'CNOBJ', 'HCNOBJ', 'HLNOBJ']);
+
 function resolvePairingStreams(
   json: BeMusicJSON,
   entries: ReadonlyArray<BMSControlFlowEntry>,
   topBuckets: Map<string, BeMusicEvent[]>,
 ): PairingStreams {
-  let obj = json.sourceFormat === 'bms' && (json.bms.lnObjs ?? []).length > 0;
+  let obj =
+    json.sourceFormat === 'bms' &&
+    (json.bms.lnObjs ?? []).length +
+      (json.bms.cnObjs ?? []).length +
+      (json.bms.hcnObjs ?? []).length +
+      (json.bms.hlnObjs ?? []).length >
+      0;
   const lnLanes = new Set<string>();
   const topTimes = new Map<string, FpTime[]>();
   for (const [bucket, events] of topBuckets) {
@@ -319,7 +328,7 @@ function resolvePairingStreams(
     list.sort(compareTime);
   }
   for (const entry of entries) {
-    if (entry.kind === 'header' && entry.command === 'LNOBJ' && entry.value.length > 0) {
+    if (entry.kind === 'header' && LONG_NOTE_END_OBJECT_COMMANDS.has(entry.command) && entry.value.length > 0) {
       obj = true;
     } else if (entry.kind === 'object') {
       const target = streamOfChannel(normalizeChannel(entry.channel));
@@ -363,6 +372,9 @@ function collectStaticKeys(model: SegmentModel, entries: ReadonlyArray<BMSContro
           else if (isChartPlayOptionDeclaration(entry.value)) model.sets.add('H:OPTION');
           break;
         case 'LNOBJ':
+        case 'CNOBJ':
+        case 'HCNOBJ':
+        case 'HLNOBJ':
         case 'LNTYPE':
         case 'LNMODE':
           model.sets.add('D:LN');

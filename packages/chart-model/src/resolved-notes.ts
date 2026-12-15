@@ -6,16 +6,21 @@ import {
   type BeMusicJSON,
 } from '@be-music/chart-source';
 import { resolveBMSLongNotes, resolveLNOBJLongNotes, type BeatResolver, type ChartPlayVariant } from './index.ts';
+import { classifyExtensionChannel } from './extension-channels.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
+  isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
   type LongNoteMode,
 } from './note-rules.ts';
 import type { TimingResolver } from './timing.ts';
 
-/** What a resolved note is: a judged tap, a judged long note, a landmine, or an invisible (keysound-only) object. */
-export type ResolvedNoteKind = 'tap' | 'ln' | 'mine' | 'invisible';
+/**
+ * What a resolved note is: a judged tap, a judged long note, a landmine, an invisible (keysound-only) object, or a
+ * KaleidBeat potion (the opposite of a mine).
+ */
+export type ResolvedNoteKind = 'tap' | 'ln' | 'mine' | 'invisible' | 'potion';
 
 /**
  * One note of a resolved chart, with every format rule already applied: the lane is the playable `1x` / `2x` channel
@@ -39,6 +44,10 @@ export interface ResolvedNote {
   readonly sampleKey: string;
   /** `mine` only: the gauge damage in percent (`resolveLandmineDamage`). */
   readonly damage?: number;
+  /** `potion` only: the gauge recovery in percent (`resolvePotionRecovery`). */
+  readonly recovery?: number;
+  /** A KaleidBeat dummy note (`ResolvedChart.dummyNotes`): drawn like its `kind` and never judged. */
+  readonly dummy?: true;
   /** The source event the note was resolved from, for keysound lookup and diagnostics. */
   readonly event: BeMusicEvent;
   /** bmson layered note: every constituent source event, including `event`, triggered by one press. */
@@ -170,11 +179,40 @@ function resolveMutableJudgedNotes(
   const freeZoneActive = context.freeZone ?? variantUsesFreeZone(context.resolvePlayVariant());
   const bmsonResolution = json.sourceFormat === 'bmson' ? Math.max(1, json.bmson.info.resolution || 240) : undefined;
   const lnType = json.bmson.info.lnType;
-  const chartLongNoteType: LongNoteMode | undefined = lnType === 1 || lnType === 2 || lnType === 3 ? lnType : undefined;
+  const chartLongNoteType: LongNoteMode | undefined = isLongNoteMode(lnType) ? lnType : undefined;
   const notes: MutableNote[] = [];
 
+  // KaleidBeat `SG` / `SI`: the start of the FREE ZONE each lane has open, waiting for the object that ends it.
+  let openFreeZones: Map<string, MutableNote> | undefined;
   for (const event of context.sortedEvents) {
     const channel = normalizeChannel(event.channel);
+    if (channel.charCodeAt(0) === 0x53) {
+      // KaleidBeat's FREE ZONE channels: `SF` / `SH` place a zone of the usual length, `SG` / `SI` start and end pairs
+      // give it its own. Only where `17` / `27` are FREE ZONE columns, as for the objects written there.
+      const zone = freeZoneActive && json.sourceFormat === 'bms' ? classifyExtensionChannel(channel) : undefined;
+      if (zone?.kind !== 'free-zone' && zone?.kind !== 'free-zone-long') continue;
+      const value = event.value.toUpperCase();
+      if (value === '' || value === '00') continue;
+      const beat = beatResolver.eventToBeat(event);
+      const open = zone.kind === 'free-zone-long' ? openFreeZones?.get(zone.lane) : undefined;
+      if (open !== undefined) {
+        openFreeZones!.delete(zone.lane);
+        if (beat > open.beat) {
+          open.endBeat = beat;
+          open.endSeconds = timing.beatToSeconds(beat);
+        }
+        continue;
+      }
+      const note: MutableNote = { event, channel: zone.lane, beat, seconds: timing.beatToSeconds(beat) };
+      note.endBeat = beat + FREE_ZONE_BEAT_LENGTH;
+      note.endSeconds = timing.beatToSeconds(note.endBeat);
+      note.freeZone = true;
+      note.tail = { kind: 'free-zone' };
+      note.lnMode = resolveBmsonLongNoteMode(event, chartLongNoteType);
+      if (zone.kind === 'free-zone-long') (openFreeZones ??= new Map()).set(zone.lane, note);
+      notes.push(note);
+      continue;
+    }
     if (!isLaneChannel(channel) || (channel.charCodeAt(0) !== 0x31 && channel.charCodeAt(0) !== 0x32)) {
       continue;
     }
@@ -516,7 +554,7 @@ function applyLNOBJLongNotes(
   }
   const kept: MutableNote[] = [];
   for (const note of notes) {
-    if (resolved.endEvents.has(note.event)) {
+    if (resolved.endEvents.has(note.event) || resolved.endSoundEvents.has(note.event)) {
       continue;
     }
     if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
@@ -528,8 +566,11 @@ function applyLNOBJLongNotes(
     if (typeof endBeat === 'number' && Number.isFinite(endBeat) && endBeat > note.beat && endEvent !== undefined) {
       note.endBeat = endBeat;
       note.endSeconds = timing.beatToSeconds(endBeat);
-      note.lnMode = longNoteMode;
+      // A KaleidBeat `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end names the note's mode; `#LNOBJ` leaves it to the chart.
+      note.lnMode = resolved.startToMode.get(note.event) ?? longNoteMode;
       note.tail = { kind: 'event', event: endEvent };
+      const endSound = resolved.startToEndSoundEvent.get(note.event);
+      if (endSound !== undefined) note.endSoundEvent = endSound;
     }
     kept.push(note);
   }
@@ -578,7 +619,7 @@ export function resolveBmsonLongNoteMode(
   chartLongNoteType: LongNoteMode | undefined,
 ): LongNoteMode {
   const noteType = event.bmson?.t;
-  if (noteType === 1 || noteType === 2 || noteType === 3) {
+  if (isLongNoteMode(noteType)) {
     return noteType;
   }
   return chartLongNoteType ?? DEFAULT_LONG_NOTE_MODE;

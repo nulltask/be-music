@@ -294,7 +294,28 @@ export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: Be
     previous = beat;
   }
 
-  return boundaries;
+  return json.sourceFormat === 'bms' ? addExtraBarLines(json, beatResolver, boundaries) : boundaries;
+}
+
+/**
+ * Adds the bar lines a chart places itself: KaleidBeat's channel `ST`, one line at each object, whatever its value.
+ * A line on top of another one (a measure start, or a second object) is drawn once.
+ */
+function addExtraBarLines(json: BeMusicJSON, beatResolver: BeatResolver, boundaries: number[]): number[] {
+  let extra: number[] | undefined;
+  for (const event of json.events) {
+    if (event.channel.length !== 2 || normalizeChannel(event.channel) !== 'ST') continue;
+    const value = event.value.toUpperCase();
+    if (value === '' || value === '00') continue;
+    const beat = beatResolver.eventToBeat(event);
+    if (Number.isFinite(beat)) (extra ??= []).push(beat);
+  }
+  if (extra === undefined) return boundaries;
+  const merged: number[] = [];
+  for (const beat of [...boundaries, ...extra].sort((left, right) => left - right)) {
+    if (merged.length === 0 || Math.abs(beat - merged.at(-1)!) >= 1e-9) merged.push(beat);
+  }
+  return merged;
 }
 
 function secondsToBeatWithoutStops(

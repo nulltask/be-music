@@ -503,6 +503,16 @@ function applyFingerprintHeader(
         touched.add(ALL_LANES);
       }
       return;
+    case 'CNOBJ':
+    case 'HCNOBJ':
+    case 'HLNOBJ':
+      if (value.length > 0) {
+        // KaleidBeat's `#LNOBJ` variants add up over their lines too.
+        const field = command === 'CNOBJ' ? 'cnObjs' : command === 'HCNOBJ' ? 'hcnObjs' : 'hlnObjs';
+        json.bms[field] = [...(json.bms[field] ?? []), normalizeObjectKey(value, base)];
+        touched.add(ALL_LANES);
+      }
+      return;
     case 'STP':
       if (value.length > 0) {
         json.bms.stp.push(value);

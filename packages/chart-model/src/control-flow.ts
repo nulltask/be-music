@@ -77,6 +77,8 @@ export function drawRandomOutcomes(source: ControlFlowSource, random: () => numb
  *   `#SKIP` act on the innermost `#SWITCH`, with fall-through until `#SKIP`.
  * - A line is active when every `#IF` and `#SWITCH` frame on the stack is active. Header lines inside a taken
  *   branch (`#WAVxx`, `#BPM`, …) take effect for the whole chart, exactly like ones outside control flow.
+ * - A KaleidBeat `#CONDITIONAL` block adds a frame that is active only inside its first `#DEFAULT` branch; `#WHEN` /
+ *   `#ELSEWHEN` branches are never taken, because their conditions read values of the play in progress.
  *
  * @throws RangeError when `draws` was not drawn for this control flow (another line count, command, range, or a
  *   value outside the line's outcomes).
@@ -147,8 +149,19 @@ export interface SwitchControlFrame extends ControlFrameBase {
   terminated: boolean;
 }
 
+/**
+ * A KaleidBeat `#CONDITIONAL` block. Its `#WHEN` / `#ELSEWHEN` branches depend on values of the play in progress,
+ * which this evaluator does not have, so only the first `#DEFAULT` branch is ever active.
+ */
+export interface ConditionalControlFrame extends ControlFrameBase {
+  type: 'conditional';
+  active: boolean;
+  /** A `#DEFAULT` branch was already taken; a second one in the block is ignored. */
+  matched: boolean;
+}
+
 /** One frame of the control-flow stack. */
-export type ControlFlowFrame = RandomControlFrame | IfControlFrame | SwitchControlFrame;
+export type ControlFlowFrame = RandomControlFrame | IfControlFrame | SwitchControlFrame | ConditionalControlFrame;
 
 export function isRandomDrawCommand(command: BMSControlFlowCommand): command is RandomDrawCommand {
   return command === 'RANDOM' || command === 'SETRANDOM' || command === 'SWITCH' || command === 'SETSWITCH';
@@ -306,6 +319,26 @@ export function applyBranchCommand(
     case 'ENDSW':
       removeCurrentFrame(stack, 'switch');
       return;
+    case 'CONDITIONAL':
+      // Lines between `#CONDITIONAL` and its first branch belong to no branch.
+      stack.push({ type: 'conditional', active: false, matched: false, origin });
+      return;
+    case 'WHEN':
+    case 'ELSEWHEN': {
+      const frame = getCurrentFrame(stack, 'conditional');
+      if (frame) frame.active = false;
+      return;
+    }
+    case 'DEFAULT': {
+      const frame = getCurrentFrame(stack, 'conditional');
+      if (!frame) return;
+      frame.active = !frame.matched;
+      frame.matched = true;
+      return;
+    }
+    case 'ENDCONDITIONAL':
+      removeCurrentFrame(stack, 'conditional');
+      return;
     default:
       return;
   }
@@ -329,7 +362,7 @@ function drawValue(range: number, randomValue: number): number {
   return Math.floor(clamped * range) + 1;
 }
 
-/** A header or object line is applied when every `#IF` and `#SWITCH` frame on the stack is active. */
+/** A header or object line is applied when every `#IF`, `#SWITCH` and `#CONDITIONAL` frame on the stack is active. */
 export function isControlFlowActive(stack: ReadonlyArray<ControlFlowFrame>): boolean {
   for (const frame of stack) {
     if (frame.type !== 'random' && !frame.active) {
@@ -351,6 +384,10 @@ function getCurrentRandomValue(stack: ReadonlyArray<ControlFlowFrame>): number |
 export function getCurrentFrame(stack: ReadonlyArray<ControlFlowFrame>, type: 'random'): RandomControlFrame | undefined;
 export function getCurrentFrame(stack: ReadonlyArray<ControlFlowFrame>, type: 'if'): IfControlFrame | undefined;
 export function getCurrentFrame(stack: ReadonlyArray<ControlFlowFrame>, type: 'switch'): SwitchControlFrame | undefined;
+export function getCurrentFrame(
+  stack: ReadonlyArray<ControlFlowFrame>,
+  type: 'conditional',
+): ConditionalControlFrame | undefined;
 export function getCurrentFrame(
   stack: ReadonlyArray<ControlFlowFrame>,
   type: ControlFlowFrame['type'],
