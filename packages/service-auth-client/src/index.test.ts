@@ -96,7 +96,6 @@ test('never starts automatic SSO for APIs, assets, embeds, prefetches or non-GET
       ['/api/v0/me', { headers: navigation }],
       ['/style.css', { headers: { ...navigation, 'sec-fetch-dest': 'style' } }],
       ['/', { headers: { ...navigation, 'sec-fetch-dest': 'iframe' } }],
-      ['/', { headers: { ...navigation, 'sec-purpose': 'prefetch' } }],
       ['/', { method: 'POST', headers: navigation }],
       ['/', {}],
     ] as [string, RequestInit][]) {
@@ -106,6 +105,46 @@ test('never starts automatic SSO for APIs, assets, embeds, prefetches or non-GET
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe('speculative loads', () => {
+  const navigation = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html' };
+  const sharedEnv: OIDCEnv = {
+    ...env,
+    PUBLIC_ORIGIN: 'https://app.be-music.test',
+    SHARED_SIGN_IN_DOMAIN: 'be-music.test',
+  };
+  const cookieName = '__Secure-be-music.signed-in.be-music.test';
+
+  test.each<Record<string, string>>([
+    { 'sec-purpose': 'prefetch' },
+    { 'sec-purpose': 'prefetch;prerender' },
+    { purpose: 'prefetch' },
+  ])('decline a page that would start a silent sign-in (%o), without starting one', async (purpose) => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const response = await handleAuth(
+        new Request(`${env.PUBLIC_ORIGIN}/`, { headers: { ...navigation, ...purpose } }),
+        env,
+      );
+      expect(response?.status).toBe(503);
+      expect(response?.headers.get('cache-control')).toBe('no-store');
+      expect(response?.headers.getSetCookie()).toEqual([]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('serve the page while silent sign-in has nothing to pick up', async () => {
+    for (const cookie of [`${cookieName}=signed-out`, '__Host-be-music.sso-check=checked']) {
+      const request = new Request(`${sharedEnv.PUBLIC_ORIGIN}/`, {
+        headers: { ...navigation, 'sec-purpose': 'prefetch;prerender', cookie },
+      });
+      expect(await handleAuth(request, sharedEnv)).toBeNull();
+    }
+  });
 });
 
 test('reaches the issuer through its Service Binding when one is bound', async () => {
