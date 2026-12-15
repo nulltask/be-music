@@ -173,11 +173,30 @@ describe('author pages', () => {
     }
   });
 
+  test("open Studio on the overview of the Publisher's work, apart from the front page", async () => {
+    const id = await draftThroughPage('page-studio', 'Studio song');
+    const studio = await (await registry.request('/studio', { as: 'page-studio' })).text();
+    expect(studio).toContain('data-studio');
+    expect(studio).toContain('data-author-nav');
+    expect(studio).not.toContain('data-landing');
+    expect(studio).not.toContain('data-home-search');
+    // Each kind's tile counts what the Publisher has and starts a new one.
+    for (const kind of ['tracks', 'packages', 'courses', 'tables'])
+      expect(studio).toContain(`data-studio-count="${kind}"`);
+    expect(studio).toContain('href="/registrations#new-track-dialog"');
+    expect(studio).toContain(`href="/drafts/${id}"`);
+    expect(studio).not.toContain('data-studio-attention');
+    // The Studio scope link leads here from a page outside the categories.
+    expect(studio).toMatch(/data-registry-scope[\s\S]*href="\/studio"[\s\S]*aria-current="true"/);
+    const asked = await registry.request('/studio', { redirect: 'manual' });
+    expect((await asked.text()) + (asked.headers.get('location') ?? '')).toContain(encodeURIComponent('/studio'));
+  });
+
   test('keep the front page the same for a signed-in author, with the way to their registrations', async () => {
     const id = await draftThroughPage('page-front', 'Front song');
     const front = await (await registry.request('/', { as: 'page-front' })).text();
     expect(front).toContain('data-landing');
-    expect(front).toContain('href="/registrations"');
+    expect(front).toContain('href="/studio"');
     expect(front).not.toContain(`/drafts/${id}`);
     expect(front).not.toContain('action="/drafts"');
     // The author pages carry their own navigation; the public pages do not.
@@ -195,7 +214,7 @@ describe('author pages', () => {
     // The avatar opens the author's menu rather than going straight to the Account.
     const menu = front.slice(front.indexOf('id="account-menu"'), front.indexOf('</header>')).replace(/\s+/g, ' ');
     const entries = [
-      'href="/registrations" data-account-menu="registrations"',
+      'href="/studio" data-account-menu="registrations"',
       'href="/artists/page-front" data-account-menu="player"',
       'href="/settings" data-account-menu="settings"',
       'href="/teams" data-account-menu="teams"',
