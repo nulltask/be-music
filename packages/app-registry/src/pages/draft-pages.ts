@@ -149,24 +149,32 @@ function draftList(
   input: { issuer?: string | undefined; drafts: readonly DraftSummary[] },
   action: (draft: DraftSummary, title: string) => TemplateResult,
 ): TemplateResult {
-  const t = pageText(locale);
   return compactList(
     label,
-    input.drafts.map((draft) => {
-      const title = draft.title ?? t.untitled;
-      return compactRow({
-        title: entityLabel('track', title),
-        href: `/drafts/${draft.id}`,
-        titleHint: title,
-        details: [
-          publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer),
-          formatDate(draft.updatedAt, locale),
-        ],
-        end: html`${draft.state === 'UPLOADING' || JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>` : nothing}
-        ${stateBadge(t, draft.state)} ${action(draft, title)}`,
-      });
-    }),
+    input.drafts.map((draft) => draftRow(locale, draft, input.issuer, action)),
   );
+}
+
+/** A registration's row: its Publisher and when it last changed, then its state and `action`. */
+export function draftRow(
+  locale: Locale,
+  draft: DraftSummary,
+  issuer: string | undefined,
+  action?: (draft: DraftSummary, title: string) => TemplateResult,
+): TemplateResult {
+  const t = pageText(locale);
+  const title = draft.title ?? t.untitled;
+  return compactRow({
+    title: entityLabel('track', title),
+    href: `/drafts/${draft.id}`,
+    titleHint: title,
+    details: [
+      publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, issuer),
+      formatDate(draft.updatedAt, locale),
+    ],
+    end: html`${draft.state === 'UPLOADING' || JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>` : nothing}
+    ${stateBadge(t, draft.state)} ${action === undefined ? nothing : action(draft, title)}`,
+  });
 }
 
 /** The archived registrations, each with the button that restores it (section 3.1). */

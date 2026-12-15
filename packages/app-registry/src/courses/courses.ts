@@ -1,10 +1,11 @@
 import * as v from 'valibot';
+import { searchTextCondition } from '../browse/search-text.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
-import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   courseDraftSchema,
   courseFingerprints,
@@ -221,8 +222,9 @@ export async function searchCourses(c: AppContext, query: SearchQuery & { finger
   const params: string[] = [];
   const normalized = query.q === undefined ? '' : courseSearchText('', query.q).trim();
   if (normalized !== '') {
-    conditions.push(`c.search_text like ? escape '\\'`);
-    params.push(containsPattern(normalized));
+    const search = searchTextCondition('c', 'courses_search', normalized);
+    conditions.push(search.sql);
+    params.push(search.param);
   }
   if (query.fingerprint !== undefined) {
     conditions.push('r.course_fingerprint = ?');

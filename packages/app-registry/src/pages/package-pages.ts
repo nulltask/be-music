@@ -88,15 +88,7 @@ export function packagesBody(
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.packages,
-            input.packages.map((pkg) =>
-              compactRow({
-                title: entityLabel('package', pkg.title),
-                href: `/packages/${pkg.id}/edit`,
-                titleHint: pkg.title,
-                details: [publisherLabel(pkg.owner, input.issuer), t.visibilities[pkg.visibility]],
-                end: html`<span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>`,
-              }),
-            ),
+            input.packages.map((pkg) => myPackageRow(locale, pkg, input.issuer)),
           )
     }`;
 }
@@ -466,4 +458,16 @@ export function grantControl(locale: Locale, input: { draftId: string; releaseId
       </button>
     </p>
   </form>`;
+}
+
+/** A Package's row in the author's own list: its owner and visibility, then its state; it opens the edit page. */
+export function myPackageRow(locale: Locale, pkg: PackageView, issuer: string | undefined): TemplateResult {
+  const t = packageText(locale);
+  return compactRow({
+    title: entityLabel('package', pkg.title),
+    href: `/packages/${pkg.id}/edit`,
+    titleHint: pkg.title,
+    details: [publisherLabel(pkg.owner, issuer), t.visibilities[pkg.visibility]],
+    end: html`<span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>`,
+  });
 }
