@@ -20,7 +20,7 @@ import {
 import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { STUDIO_PATH } from './layout.ts';
 import { pageText } from './text.ts';
 
 /** Where the search on the front page goes: every public list at once. */
@@ -203,10 +203,7 @@ function publishLink(locale: Locale, t: Text, viewer: LandingInput['viewer']): T
   if (viewer === 'guest') return html`<p class="text-muted-foreground text-sm">${p.guestLead}</p>`;
   return html`<p class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
     <span class="text-muted-foreground">${t.publishLead}</span>
-    <a
-      class="btn"
-      data-variant="outline"
-      href=${viewer === 'author' ? REGISTRATIONS_PATH : accountSignInPath(REGISTRATIONS_PATH)}
+    <a class="btn" data-variant="outline" href=${viewer === 'author' ? STUDIO_PATH : accountSignInPath(STUDIO_PATH)}
       >${viewer === 'author' ? t.openStudio : p.signIn}</a
     >
   </p>`;
