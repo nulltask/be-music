@@ -514,6 +514,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveFluidStage(skinSdkAPI.wideStage, { width: 1024, height: 768 });
     },
   });
+  define('player-skin-sdk.canStartCourse', {
+    run: () => {
+      skinSdkAPI.canStartCourse(BENCH_COURSE_ENTRY.course);
+    },
+  });
   define('player-skin-sdk.selectListRows', {
     run: () => {
       skinSdkAPI.selectListRows(

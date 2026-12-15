@@ -76,6 +76,11 @@ export interface LibraryCourse {
   stages: readonly LibraryCourseStage[];
   /** Every stage was found locally (for a random course: every stage filter can be evaluated). */
   playable: boolean;
+  /**
+   * Set on a course that is not `playable` when the Be-Music Registry delivers every stage missing from the
+   * collection: the manifest URLs of the releases to load before it starts. See {@link canStartCourse}.
+   */
+  registryReleases?: readonly string[];
   /** Set on a random course: the definition its stages are drawn from. */
   random?: RandomCourseDefinition;
   /**
@@ -91,6 +96,14 @@ export interface LibraryCourse {
   randomMix?: true;
   /** A course the player made: it can be renamed and deleted, and a NONSTOP one's connections edited. */
   editable?: true;
+}
+
+/**
+ * Whether deciding `course` starts it: every stage is in the collection, or the Be-Music Registry delivers the missing
+ * ones (`registryReleases`), which the host loads first. A select screen greys out a course for which this is `false`.
+ */
+export function canStartCourse(course: LibraryCourse): boolean {
+  return course.playable || (course.registryReleases !== undefined && course.registryReleases.length > 0);
 }
 
 /**

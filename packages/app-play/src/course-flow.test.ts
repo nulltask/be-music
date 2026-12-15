@@ -94,6 +94,11 @@ describe('planCourseStart', () => {
     expect(planCourseStart(course({ playable: false }))).toEqual({ action: 'unplayable' });
   });
 
+  test('a course whose missing stages the Registry delivers loads them first', () => {
+    const onRegistry = course({ playable: false, registryReleases: ['https://registry.test/m.json'] });
+    expect(planCourseStart(onRegistry)).toEqual({ action: 'fetch' });
+  });
+
   test('a random course is drawn first; NONSTOP is stitched; others play stage by stage', () => {
     const random = course({ random: {} as LibraryCourse['random'] });
     expect(planCourseStart(random)).toEqual({ action: 'draw' });

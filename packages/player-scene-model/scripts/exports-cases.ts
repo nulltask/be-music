@@ -64,6 +64,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.libraryEntryKey(BENCH_CHART_ENTRY);
     },
   });
+  define('player-scene-model.canStartCourse', {
+    run: () => {
+      sceneModelAPI.canStartCourse(BENCH_COURSE);
+    },
+  });
   define('player-scene-model.groupChartsByFolder', {
     run: () => {
       sceneModelAPI.groupChartsByFolder(BENCH_CHARTS);

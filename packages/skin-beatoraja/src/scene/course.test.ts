@@ -47,6 +47,9 @@ describe('resolveBeatorajaCourseBarOps', () => {
     expect(resolveBeatorajaCourseBarOps(bar(false), 106)).toEqual([3, 5, 1003, 106]);
     // A course never played reads NO PLAY; one with a missing stage is not playable.
     expect(resolveBeatorajaCourseBarOps(bar(false, false))).toEqual([3, 1003, 100]);
+    // One whose missing stages the Be-Music Registry delivers can start, so it is playable.
+    const onRegistry = { ...bar(false, false), registryReleases: ['https://registry.test/m.json'] };
+    expect(resolveBeatorajaCourseBarOps(onRegistry)).toEqual([3, 5, 1003, 100]);
   });
 
   it('lights the random-course bar op but not GRADEBAR, and never a lamp, on a random course', () => {

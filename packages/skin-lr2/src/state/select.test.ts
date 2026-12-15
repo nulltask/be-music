@@ -100,6 +100,13 @@ describe('resolveLR2SelectState ops', () => {
         options: DEFAULT_PLAY_OPTIONS,
       }).ops.has(LR2_OP.PLAYABLE_BAR),
     ).toBe(false);
+    // A course whose missing stages the Be-Music Registry delivers can start.
+    expect(
+      resolveLR2SelectState({
+        focused: { kind: 'course', course: { ...course, playable: false, registryReleases: ['https://r.test/m'] } },
+        options: DEFAULT_PLAY_OPTIONS,
+      }).ops.has(LR2_OP.PLAYABLE_BAR),
+    ).toBe(true);
   });
 
   it('lights the play options’ ops and the skin’s custom options', () => {
