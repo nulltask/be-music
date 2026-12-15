@@ -259,37 +259,45 @@ export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Iden
     return null;
   }
 }
+/**
+ * Start a silent sign-in for a page navigation that has no session but could pick one up, or decline a speculative
+ * load of such a page. Anything else returns null and is served as it is.
+ */
+async function navigationSignIn(request: Request, env: OIDCEnv, url: URL): Promise<Response | null> {
+  const shared = sharedSignIn(request, env);
+  // Only top-level browser documents can start SSO; never redirect APIs, embeds, assets or prefetches.
+  if (
+    url.origin !== env.PUBLIC_ORIGIN ||
+    request.method !== 'GET' ||
+    url.pathname.startsWith('/api/') ||
+    request.headers.get('sec-fetch-mode') !== 'navigate' ||
+    request.headers.get('sec-fetch-dest') !== 'document' ||
+    !request.headers.get('accept')?.includes('text/html') ||
+    // Signed out on some host: nothing to pick up until someone signs in again.
+    shared?.state === 'signed-out' ||
+    silentSignInPaused(request, shared) ||
+    (await readSession(request, env))
+  )
+    return null;
+  // A speculative load (the address bar's prerender, a hovered link) must not start a sign-in, yet the page it
+  // fetched would be shown signed out once the user goes there. Decline it: the browser drops a speculation that is
+  // not a success and navigates for real, which starts the silent sign-in.
+  if (request.headers.has('purpose') || request.headers.has('sec-purpose'))
+    return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+  const start = new URL('/api/auth/sign-in', env.PUBLIC_ORIGIN);
+  start.searchParams.set('automatic', '1');
+  start.searchParams.set('returnTo', url.pathname + url.search);
+  try {
+    return await handleAuth(new Request(start), env);
+  } catch {
+    // An unavailable identity provider must not prevent browsing public pages.
+    return null;
+  }
+}
 /** Handle local sign-in/callback/session/sign-out routes. No token is returned to browser JavaScript. */
 export async function handleAuth(request: Request, env: OIDCEnv): Promise<Response | null> {
   const url = new URL(request.url);
-  if (!url.pathname.startsWith('/api/auth/')) {
-    const shared = sharedSignIn(request, env);
-    // Only top-level browser documents can start SSO; never redirect APIs, embeds, assets or prefetches.
-    if (
-      url.origin !== env.PUBLIC_ORIGIN ||
-      request.method !== 'GET' ||
-      url.pathname.startsWith('/api/') ||
-      request.headers.get('sec-fetch-mode') !== 'navigate' ||
-      request.headers.get('sec-fetch-dest') !== 'document' ||
-      !request.headers.get('accept')?.includes('text/html') ||
-      request.headers.has('purpose') ||
-      request.headers.has('sec-purpose') ||
-      // Signed out on some host: nothing to pick up until someone signs in again.
-      shared?.state === 'signed-out' ||
-      silentSignInPaused(request, shared) ||
-      (await readSession(request, env))
-    )
-      return null;
-    const start = new URL('/api/auth/sign-in', env.PUBLIC_ORIGIN);
-    start.searchParams.set('automatic', '1');
-    start.searchParams.set('returnTo', url.pathname + url.search);
-    try {
-      return await handleAuth(new Request(start), env);
-    } catch {
-      // An unavailable identity provider must not prevent browsing public pages.
-      return null;
-    }
-  }
+  if (!url.pathname.startsWith('/api/auth/')) return navigationSignIn(request, env, url);
   validateEnv(env);
   if (url.origin !== env.PUBLIC_ORIGIN) return new Response('Unknown origin', { status: 400 });
   const headers = new Headers({ 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer' });
