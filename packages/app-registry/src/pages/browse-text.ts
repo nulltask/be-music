@@ -61,6 +61,8 @@ const TEXT = {
     tryLead:
       'Play opens the release in Be-Music Play. Signed in, you choose first whether to add the track to your library; you can also add it later.',
     following: 'In your library',
+    proxyUpload: 'Proxy upload',
+    proxyUploadHint: 'A distributor uploaded this release with the rights holder’s permission.',
     mine: {
       tracks: 'Manage tracks',
       packages: 'Manage Packages',
@@ -159,6 +161,8 @@ const TEXT = {
     tryLead:
       'プレイすると、Be-Music Play でリリースを開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
     following: 'ライブラリーに追加済み',
+    proxyUpload: '代理アップロード',
+    proxyUploadHint: '権利者の許諾を得た配布者が、このリリースをアップロードしました。',
     mine: { tracks: '楽曲の管理', packages: 'パッケージの管理', courses: 'コースの管理', tables: '難易度表の管理' },
     track: '楽曲',
     chart: '譜面',
