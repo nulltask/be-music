@@ -24,7 +24,7 @@ import { Problem } from '../http/problem.ts';
 import { packageListBody } from './browse-pages.ts';
 import { listState, packageRowItems, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { STUDIO_PATH } from './layout.ts';
 import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
 import { packageText } from './package-text.ts';
 import { pageText } from './text.ts';
@@ -119,7 +119,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
   });
 
   // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
-  pages.get(`${REGISTRATIONS_PATH}/packages`, async (c) => {
+  pages.get(`${STUDIO_PATH}/packages`, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);

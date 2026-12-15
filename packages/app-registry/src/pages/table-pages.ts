@@ -13,7 +13,7 @@ import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
+import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { tableText } from './table-text.ts';
@@ -100,8 +100,8 @@ export function tableEditBody(locale: Locale, input: TableEditInput): PageConten
   const revision = table.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   const crumbs: PageContent['crumbs'] = [
-    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
-    { label: browseText(locale).mine.tables, href: `${REGISTRATIONS_PATH}/tables`, kind: 'table' },
+    { label: pageText(locale).drafts, href: STUDIO_TRACKS_PATH },
+    { label: browseText(locale).mine.tables, href: `${STUDIO_PATH}/tables`, kind: 'table' },
     { label: `${draft.symbol} ${draft.name}`, kind: 'table' },
   ];
   const body = html`<div class="grid gap-2">

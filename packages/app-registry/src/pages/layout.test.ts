@@ -3,10 +3,10 @@ import { html } from '@be-music/service-web-theme/server';
 import { renderPage } from './layout.ts';
 
 test.each([
-  ['/tracks', '/registrations', '/teams/band/tracks/x', '/drafts/x'],
-  ['/packages', '/registrations/packages', '/packages/x', '/packages/x/edit'],
-  ['/courses', '/registrations/courses', '/courses/x', '/courses/x/edit'],
-  ['/difficulty-tables', '/registrations/tables', '/tables/x/', '/tables/x/edit'],
+  ['/tracks', '/studio/tracks', '/teams/band/tracks/x', '/drafts/x'],
+  ['/packages', '/studio/packages', '/packages/x', '/packages/x/edit'],
+  ['/courses', '/studio/courses', '/courses/x', '/courses/x/edit'],
+  ['/difficulty-tables', '/studio/tables', '/tables/x/', '/tables/x/edit'],
 ])('switches between %s and %s from lists and detail pages', (published, registrations, detail, edit) => {
   for (const path of [published, registrations, detail, edit]) {
     const mine = path === registrations || path === edit;

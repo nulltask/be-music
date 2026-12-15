@@ -6,7 +6,7 @@ describe('renamedPackagePath', () => {
     const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
     expect(renamedPackagePath('/compilations')).toBe('/packages');
     expect(renamedPackagePath(`/compilations/${id}/edit`)).toBe(`/packages/${id}/edit`);
-    expect(renamedPackagePath('/registrations/compilations')).toBe('/registrations/packages');
+    expect(renamedPackagePath('/studio/compilations')).toBe('/studio/packages');
     expect(renamedPackagePath(`/v0/compilations/${id}/publish`)).toBe(`/v0/packages/${id}/publish`);
     expect(renamedPackagePath(`/v0/catalogs/compilation/${id}`)).toBe(`/v0/catalogs/package/${id}`);
     expect(renamedPackagePath(`/bemuse/compilations/${id}/index.json`)).toBe(`/bemuse/packages/${id}/index.json`);

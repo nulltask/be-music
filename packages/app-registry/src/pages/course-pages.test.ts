@@ -50,7 +50,7 @@ describe('Course pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    expect(await (await registry.request('/registrations/courses', { as: 'course-page' })).text()).toContain(
+    expect(await (await registry.request('/studio/courses', { as: 'course-page' })).text()).toContain(
       `href="/courses/${id}/edit"`,
     );
     // The public list holds neither the author's draft Course nor the form that makes one.

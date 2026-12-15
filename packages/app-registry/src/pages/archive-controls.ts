@@ -1,10 +1,10 @@
 import { html, type TemplateResult } from '@be-music/service-web-theme/server';
 import { actionIcon } from './action-icon.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { STUDIO_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import type { PageText } from './text.ts';
 
 /** The archived registrations of the Publisher the Account acts as. */
-export const ARCHIVED_REGISTRATIONS_PATH = `${REGISTRATIONS_PATH}/archived`;
+export const ARCHIVED_REGISTRATIONS_PATH = `${STUDIO_PATH}/archived`;
 
 /** The pages an archive or restore form is sent from, which decide where a restore returns. */
 export type ArchiveOrigin = 'list' | 'archived' | 'draft';
@@ -12,7 +12,7 @@ export type ArchiveOrigin = 'list' | 'archived' | 'draft';
 /** The page shown after a registration is restored: the one the form was on, and the list for anything else. */
 export function restoredPath(from: string | undefined, draftId: string): string {
   if (from === 'draft') return `/drafts/${draftId}?notice=restored`;
-  return `${from === 'archived' ? ARCHIVED_REGISTRATIONS_PATH : REGISTRATIONS_PATH}?notice=restored`;
+  return `${from === 'archived' ? ARCHIVED_REGISTRATIONS_PATH : STUDIO_TRACKS_PATH}?notice=restored`;
 }
 
 /** The button that archives a registration; `title` names the registration where a page holds several. */
