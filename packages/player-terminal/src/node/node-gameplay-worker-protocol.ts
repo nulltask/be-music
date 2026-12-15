@@ -52,6 +52,7 @@ export interface NodeGameplayWorkerPlayOptions {
   bgmVolume?: number;
   playVolume?: number;
   audioBaseDir?: string;
+  soundFontPath?: string;
   audioTailSeconds?: number;
   audioHeadPaddingMs?: number;
   audioLeadMs?: number;
