@@ -36,12 +36,22 @@ export function drawSelectEntryIcon(
   } else if (entry.folder.kind === 'artist') {
     // One person, as the Registry draws an Artist (Lucide's user-round).
     row.circle(x, y - 2.5, 2.8).stroke(style);
-    row.arc(x, y + 6, 5, Math.PI, Math.PI * 2).stroke(style);
+    // An arc goes on from the path's last point: move to its start first, or a line joins it to that point.
+    row
+      .moveTo(x - 5, y + 6)
+      .arc(x, y + 6, 5, Math.PI, Math.PI * 2)
+      .stroke(style);
   } else if (entry.folder.kind === 'team') {
     // Two people, as the Registry draws a Team (Lucide's users-round): one in front, one behind on the right.
     row.circle(x - 2, y - 2.5, 2.6).stroke(style);
-    row.arc(x - 2, y + 6, 4.6, Math.PI, Math.PI * 2).stroke(style);
-    row.arc(x + 3, y - 3.5, 2.6, -Math.PI / 2, Math.PI / 2).stroke(style);
+    row
+      .moveTo(x - 6.6, y + 6)
+      .arc(x - 2, y + 6, 4.6, Math.PI, Math.PI * 2)
+      .stroke(style);
+    row
+      .moveTo(x + 3, y - 6.1)
+      .arc(x + 3, y - 3.5, 2.6, -Math.PI / 2, Math.PI / 2)
+      .stroke(style);
     row
       .moveTo(x + 4.5, y + 1)
       .quadraticCurveTo(x + 7, y + 2.5, x + 7, y + 6)
