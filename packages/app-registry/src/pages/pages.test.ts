@@ -165,7 +165,7 @@ describe('author pages', () => {
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
-    for (const path of ['/registrations', '/registrations/packages', '/registrations/courses']) {
+    for (const path of ['/studio/tracks', '/studio/packages', '/studio/courses']) {
       const asked = await (await registry.request(path)).text();
       expect(asked).toContain(encodeURIComponent(path));
       expect(asked).not.toContain('action="/drafts"');
@@ -183,7 +183,7 @@ describe('author pages', () => {
     // Each kind's tile counts what the Publisher has and starts a new one.
     for (const kind of ['tracks', 'packages', 'courses', 'tables'])
       expect(studio).toContain(`data-studio-count="${kind}"`);
-    expect(studio).toContain('href="/registrations#new-track-dialog"');
+    expect(studio).toContain('href="/studio/tracks#new-track-dialog"');
     expect(studio).toContain(`href="/drafts/${id}"`);
     expect(studio).not.toContain('data-studio-attention');
     // The Studio scope link leads here from a page outside the categories.
@@ -201,11 +201,11 @@ describe('author pages', () => {
     expect(front).not.toContain('action="/drafts"');
     // The author pages carry their own navigation; the public pages do not.
     expect(front).not.toContain('data-author-nav');
-    const mine = await (await registry.request('/registrations', { as: 'page-front' })).text();
+    const mine = await (await registry.request('/studio/tracks', { as: 'page-front' })).text();
     expect(mine).toContain('data-author-nav');
     expect(mine).toContain('data-compact-list');
     expect(mine).not.toContain('<table');
-    expect(mine).toContain('href="/registrations/packages"');
+    expect(mine).toContain('href="/studio/packages"');
     // Studio puts the profile and Teams alongside the four categories.
     expect(mine).toMatch(
       /data-registry-sections[\s\S]*href="\/settings"[\s\S]*href="\/teams"[\s\S]*data-author-nav[\s\S]*href="\/artists\/page-front"\s+data-public-page/,
@@ -279,7 +279,7 @@ describe('author pages', () => {
       pageCSP('https://play.be-music.app', 'https://be-music.app', "'self'"),
     );
     expect(await renewed.text()).toContain('ログインし直しました');
-    const list = await registry.request('/registrations', { as: 'page-frame' });
+    const list = await registry.request('/studio/tracks', { as: 'page-frame' });
     expect(list.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(list.headers.get('content-security-policy')).toContain(
       "frame-src 'self' https://be-music.app https://play.be-music.app;",
@@ -302,7 +302,7 @@ describe('author pages', () => {
     expect(explore).not.toContain('publisher-context');
     expect(explore).toContain('Explore');
     expect(explore).toContain('Studio');
-    const page = await (await registry.request('/registrations', { as, headers: { 'accept-language': 'ja' } })).text();
+    const page = await (await registry.request('/studio/tracks', { as, headers: { 'accept-language': 'ja' } })).text();
     const menu = /<nav[^>]*data-create-menu[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
     expect(page).toContain('新規作成');
     for (const [, path, dialog] of CREATE_ITEMS) {
@@ -310,15 +310,15 @@ describe('author pages', () => {
       expect(menu).toContain(`data-dialog-open="${dialog}"`);
       expect(await (await registry.request(path, { as })).text()).toMatch(new RegExp(`<dialog[^>]*id="${dialog}"`));
     }
-    expect(menu).not.toContain('href="/registrations"');
+    expect(menu).not.toContain('href="/studio/tracks"');
     const scope = /<nav[^>]*data-registry-scope[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
-    expect(scope).toContain('href="/registrations"');
+    expect(scope).toContain('href="/studio/tracks"');
   });
 
   test('starts BMS registration with a BMS upload in the New dialog', async () => {
     const as = 'page-bms-upload-dialog';
     const publisherId = await registry.artistOf(as);
-    const list = await (await registry.request('/registrations', { as })).text();
+    const list = await (await registry.request('/studio/tracks', { as })).text();
     expect(list).toContain('commandfor="new-track-dialog"');
     const dialog = /<dialog[^>]*id="new-track-dialog"[\s\S]*?<\/dialog>/.exec(list)?.[0] ?? '';
     expect(dialog).toContain(`data-publisher-id="${publisherId}"`);
@@ -338,21 +338,21 @@ describe('author pages', () => {
 
   test.each([
     [
-      '/registrations/packages',
+      '/studio/packages',
       'new-package-dialog',
       '/packages',
       { title: 'My Package', slug: 'my-dialog-package' },
       /^\/packages\/[^/]+\/edit$/,
     ],
     [
-      '/registrations/courses',
+      '/studio/courses',
       'new-course-dialog',
       '/courses',
       { name: 'My Course', kind: 'grade', slug: 'my-dialog-course' },
       /^\/courses\/[^/]+\/edit$/,
     ],
     [
-      '/registrations/tables',
+      '/studio/tables',
       'new-table-dialog',
       '/tables',
       { name: 'My Table', symbol: 'T', slug: 'my-dialog-table' },
@@ -419,11 +419,11 @@ describe('author pages', () => {
 
   test('list the drafts the Account may author', async () => {
     const id = await draftThroughPage('page-ann', 'First song');
-    const list = await (await registry.request('/registrations', { as: 'page-ann' })).text();
+    const list = await (await registry.request('/studio/tracks', { as: 'page-ann' })).text();
     expect(list).toContain(`href="/drafts/${id}"`);
     expect(list).toContain('First song');
     expect(list).toContain('PAGE-ANN');
-    expect(await (await registry.request('/registrations', { as: 'page-other' })).text()).not.toContain(id);
+    expect(await (await registry.request('/studio/tracks', { as: 'page-other' })).text()).not.toContain(id);
     const api = (await (await registry.request('/v0/drafts', { as: 'page-ann' })).json()) as {
       items: { id: string }[];
     };
@@ -618,7 +618,7 @@ describe('author pages', () => {
     }
     const finished = await submit();
     expect(finished.status).toBe(303);
-    const registrations = async () => (await registry.request('/registrations', { as })).text();
+    const registrations = async () => (await registry.request('/studio/tracks', { as })).text();
     expect(await registrations()).toContain('hx-target="#registration-list"');
     expect(await registrations()).toContain('registry-waiting-ring');
     const scanning = await page();
@@ -1124,7 +1124,7 @@ describe('managing a draft from its page', () => {
       });
       expect(saved.status).toBe(204);
     }
-    const list = async () => (await registry.request('/registrations', { as })).text();
+    const list = async () => (await registry.request('/studio/tracks', { as })).text();
     expect((await list()).match(/registry-waiting-ring/g)).toHaveLength(3);
     // Every folder is scanned before any is prepared, as when scans run side by side: they wait for the slot.
     const intake = env.DB.prepare(
@@ -1286,9 +1286,9 @@ describe('managing a draft from its page', () => {
     expect((await post(`/drafts/${id}/delete`, 'page-hal', { confirm: 'yes' })).status).toBe(404);
     const deleted = await post(`/drafts/${id}/delete`, 'page-gus', { confirm: 'yes' });
     expect(deleted.status).toBe(303);
-    expect(deleted.headers.get('location')).toBe('/registrations?notice=deleted');
+    expect(deleted.headers.get('location')).toBe('/studio/tracks?notice=deleted');
     expect((await registry.request(`/drafts/${id}`, { as: 'page-gus' })).status).toBe(404);
-    expect(await (await registry.request('/registrations?notice=deleted', { as: 'page-gus' })).text()).toContain(
+    expect(await (await registry.request('/studio/tracks?notice=deleted', { as: 'page-gus' })).text()).toContain(
       'The registration was deleted.',
     );
   });
@@ -1297,29 +1297,29 @@ describe('managing a draft from its page', () => {
     const id = await draftThroughPage('page-ivy', 'Typo');
     const read = async (path: string) => (await registry.request(path, { as: 'page-ivy' })).text();
     const row = `data-row-link href="/drafts/${id}"`;
-    expect(await read('/registrations')).toContain(`action="/drafts/${id}/archive"`);
+    expect(await read('/studio/tracks')).toContain(`action="/drafts/${id}/archive"`);
     expect((await post(`/drafts/${id}/archive`, 'page-hal', {})).status).toBe(404);
 
     const archived = await post(`/drafts/${id}/archive`, 'page-ivy', {});
     expect(archived.status).toBe(303);
-    expect(archived.headers.get('location')).toBe(`/registrations?archived=${id}`);
-    const list = await read(`/registrations?archived=${id}`);
+    expect(archived.headers.get('location')).toBe(`/studio/tracks?archived=${id}`);
+    const list = await read(`/studio/tracks?archived=${id}`);
     expect(list).not.toContain(row);
     expect(list).toContain(`action="/drafts/${id}/restore"`);
-    expect(await read('/registrations?archived=%22%3E')).not.toContain('data-archived-notice');
-    expect(await read('/registrations/archived')).toContain(row);
+    expect(await read('/studio/tracks?archived=%22%3E')).not.toContain('data-archived-notice');
+    expect(await read('/studio/archived')).toContain(row);
     expect(await read(`/drafts/${id}`)).toContain('data-archived');
 
     for (const [from, location] of [
-      ['archived', '/registrations/archived?notice=restored'],
-      ['list', '/registrations?notice=restored'],
+      ['archived', '/studio/archived?notice=restored'],
+      ['list', '/studio/tracks?notice=restored'],
       ['draft', `/drafts/${id}?notice=restored`],
     ] as const) {
       const restored = await post(`/drafts/${id}/restore`, 'page-ivy', { from });
       expect(restored.headers.get('location')).toBe(location);
       expect(await read(location)).toContain('The registration was restored.');
     }
-    expect(await read('/registrations')).toContain(row);
-    expect(await read('/registrations/archived')).not.toContain(row);
+    expect(await read('/studio/tracks')).toContain(row);
+    expect(await read('/studio/archived')).not.toContain(row);
   });
 });

@@ -311,7 +311,7 @@ test('opens a menu for a signed-in account: service links, Account settings, the
     account,
     accountMenu: {
       links: [
-        { kind: 'registrations', label: 'Your registrations', href: '/registrations' },
+        { kind: 'registrations', label: 'Your registrations', href: '/studio/tracks' },
         { kind: 'settings', label: 'Profile and Teams', href: '/settings' },
       ],
       signOut: { formAction: '/api/auth/sign-out?returnTo=%2F' },
@@ -321,7 +321,7 @@ test('opens a menu for a signed-in account: service links, Account settings, the
   const menu = html.slice(html.indexOf('id="account-menu"'));
   expect(menu).toContain('data-account-identity');
   const order = [
-    'href="/registrations"',
+    'href="/studio/tracks"',
     'href="/settings"',
     'href="/api/auth/manage"',
     'data-service-header="sign-out"',

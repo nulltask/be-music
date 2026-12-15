@@ -77,13 +77,13 @@ describe('Package pages', () => {
     expect(created.status).toBe(303);
     const edit = created.headers.get('location')!;
     const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    const list = await (await registry.request('/registrations/packages', { as: 'cpage-ann' })).text();
+    const list = await (await registry.request('/studio/packages', { as: 'cpage-ann' })).text();
     expect(list).toContain(`href="/packages/${id}/edit"`);
     // The public list holds neither the author's unpublished Package nor the form that makes one.
     const publicList = await (await registry.request('/packages', { as: 'cpage-ann' })).text();
     expect(publicList).not.toContain(`/packages/${id}/edit`);
     expect(publicList).not.toContain('method="post" action="/packages"');
-    expect(publicList).toContain('href="/registrations/packages"');
+    expect(publicList).toContain('href="/studio/packages"');
     let page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     // The Account's own releases are offered.
     expect(page).toContain(`value="${first.release.id}"`);

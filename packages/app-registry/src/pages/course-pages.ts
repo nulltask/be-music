@@ -15,7 +15,7 @@ import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel } from './entity-icon.ts';
-import { contextPublisherField, REGISTRATIONS_PATH, type PageContent } from './layout.ts';
+import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
 import { courseText } from './course-text.ts';
@@ -112,8 +112,8 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
   const revision = course.currentRevision?.revision;
   const generation = html`<input type="hidden" name="generation" value=${String(draft.generation)} />`;
   const crumbs: PageContent['crumbs'] = [
-    { label: pageText(locale).drafts, href: REGISTRATIONS_PATH },
-    { label: browseText(locale).mine.courses, href: `${REGISTRATIONS_PATH}/courses`, kind: 'course' },
+    { label: pageText(locale).drafts, href: STUDIO_TRACKS_PATH },
+    { label: browseText(locale).mine.courses, href: `${STUDIO_PATH}/courses`, kind: 'course' },
     { label: definition.name, kind: 'course' },
   ];
   const body = html`<div class="grid gap-2">

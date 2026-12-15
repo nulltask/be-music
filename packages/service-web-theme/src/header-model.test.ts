@@ -55,14 +55,14 @@ test('puts the service links before Account settings, then Sign out', () => {
     account: { handle: 'alice', displayName: 'Alice', anonymous: false },
     accountMenu: {
       links: [
-        { kind: 'registrations', label: 'Your registrations', href: '/registrations' },
+        { kind: 'registrations', label: 'Your registrations', href: '/studio/tracks' },
         { kind: 'player', label: 'Your page', href: 'https://scoreboard.example/players/alice', newTab: true },
       ],
       signOut: { formAction: '/sign-out' },
     },
   });
   expect(view.account.menu.links.map((link) => [link.key, link.href, link.newTab])).toEqual([
-    ['registrations', '/registrations', false],
+    ['registrations', '/studio/tracks', false],
     ['player', 'https://scoreboard.example/players/alice', true],
     ['account-settings', '/account', false],
   ]);

@@ -169,7 +169,7 @@ async function publicPage(c: AppContext, actor: Actor | null, input: Omit<Public
  * The public pages (docs/registry-spec.md section 3.5): the lists of Artists and tracks, and the pages of an Artist,
  * a Team, a Package and a track. Anyone reads them; a signed-in Account also sees what it follows
  * already. The lists of Packages, Courses and difficulty tables are mounted with their own routes; none of them
- * shows what the visitor registered, which the author pages under `/registrations` list.
+ * shows what the visitor registered, which the author pages under `/studio` list.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
   // The play dialog (src/pages/play-dialog.ts): follows the release's track when asked, then opens Be-Music Play on it.

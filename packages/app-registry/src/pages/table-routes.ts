@@ -25,7 +25,7 @@ import {
 import { tableListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
-import { REGISTRATIONS_PATH } from './layout.ts';
+import { STUDIO_PATH } from './layout.ts';
 import { tableEditBody, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
 import {
@@ -91,7 +91,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
 
   // A table itself is served at `/tables/{slug}/`, the URL players and beatoraja add, so the list has a path of its
   // own; the author pages' earlier list leads there.
-  pages.get('/tables', (c) => seeOther(c, `${REGISTRATIONS_PATH}/tables`));
+  pages.get('/tables', (c) => seeOther(c, `${STUDIO_PATH}/tables`));
   // A table's page for readers: its charts by level, with the tracks the Registry hosts linked and ready to try.
   // `/tables/{slug}/` stays the URL players add, the same for everyone.
   pages.get('/difficulty-tables/:slug{[a-z0-9-]+}', async (c) => {
@@ -129,7 +129,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
   });
 
   // The author's own list, apart from the public one: what the Publisher they act as registered, and the form to add.
-  pages.get(`${REGISTRATIONS_PATH}/tables`, async (c) => {
+  pages.get(`${STUDIO_PATH}/tables`, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);

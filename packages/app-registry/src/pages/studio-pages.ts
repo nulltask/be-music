@@ -13,7 +13,7 @@ import { compactList } from './compact-list.ts';
 import { myCourseRow } from './course-pages.ts';
 import { draftRow } from './draft-pages.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
-import { CREATE_ITEMS, PROFILE_PATH, REGISTRATIONS_PATH, TEAMS_PATH, teamManagePath } from './layout.ts';
+import { CREATE_ITEMS, PROFILE_PATH, STUDIO_TRACKS_PATH, TEAMS_PATH, teamManagePath } from './layout.ts';
 import { myPackageRow } from './package-pages.ts';
 import { artistAvatar, teamAvatar } from './publisher-label.ts';
 import { myTableRow } from './table-pages.ts';
@@ -258,7 +258,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
         id: 'studio-tracks',
         kind: 'track',
         heading: t.recentTracks,
-        href: REGISTRATIONS_PATH,
+        href: STUDIO_TRACKS_PATH,
         seeAll: t.seeAll,
         rows: recentTracks.map((draft) => draftRow(locale, draft, input.issuer)),
         empty: t.noTracks,

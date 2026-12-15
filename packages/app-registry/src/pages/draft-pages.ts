@@ -26,7 +26,7 @@ import { browseText } from './browse-text.ts';
 import { formatBytes } from './format.ts';
 import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
-import { REGISTRATIONS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
+import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { playEmbedFrame } from './play-embed.ts';
@@ -128,7 +128,7 @@ export function draftsBody(
     }
     <div data-bulk-progress hidden></div>
     <div id="registration-list">
-      ${input.drafts.some((draft) => JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing) ? html`<div hidden data-poll hx-get=${REGISTRATIONS_PATH} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
+      ${input.drafts.some((draft) => JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing) ? html`<div hidden data-poll hx-get=${STUDIO_TRACKS_PATH} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
       ${
         input.drafts.length === 0
           ? html`<p class="text-muted-foreground" data-empty-registrations>${t.noDrafts}</p>`
@@ -193,7 +193,7 @@ export function archivedDraftsBody(
         ? html`<p class="text-muted-foreground">${t.archive.none}</p>`
         : draftList(locale, t.archive.list, input, (draft, title) => restoreButton(t, draft.id, 'archived', title))
     }`;
-  return { crumbs: [{ label: t.drafts, href: REGISTRATIONS_PATH }, { label: t.archive.list }], body };
+  return { crumbs: [{ label: t.drafts, href: STUDIO_TRACKS_PATH }, { label: t.archive.list }], body };
 }
 
 export interface DraftShareLinks {
@@ -1287,7 +1287,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const { draft } = input;
   const report = input.report;
   const crumbs: PageContent['crumbs'] = [
-    { label: t.drafts, href: REGISTRATIONS_PATH },
+    { label: t.drafts, href: STUDIO_TRACKS_PATH },
     ...(draft.package === null
       ? []
       : [
