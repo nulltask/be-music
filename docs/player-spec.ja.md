@@ -314,6 +314,8 @@ beatoraja はどちらも 7 鍵・14 鍵の譜面で `17` / `27` チャンネル
 ありません（FREE ZONE は beatmania 1st / 2ndMIX の仕組みです）。
 これが適用されるのは 名前を言ってはいけないあのゲーム 系のみです。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では、これらのチャンネルは通常のキーレーンなので、譜面が書いた長さのまま（単押しは単押しのまま）扱います。
 
+KaleidBeat の `SF`〜`SI` のオブジェクトが置く FREE ZONE は扱いが違い、列の隣のスクラッチレーンの、1 つの判定されるノートになります。中の単ノートをすべて叩けば PGREAT、一度でも押せば GREAT、押さなければ見逃し POOR で、中の単ノートは数えません。`17` / `27` は上のルールのままです。詳しくは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) を参照してください。
+
 ## レーンモードと入力
 
 レーンモードは、すべての host が共有するひとつのルール `@be-music/chart-model` の `resolveChartPlayVariant` で決めます。
