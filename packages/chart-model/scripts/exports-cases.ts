@@ -18,6 +18,17 @@ const BENCH_COLOR_KEY_PIXELS = Uint8Array.from({ length: 256 * 256 * 4 }, (_, in
 );
 const BENCH_COLOR_KEY_CHART = createEmptyJSON('bms');
 const BENCH_EXWAV_CHART = createEmptyJSON('bms');
+const BENCH_BMD_CHART = createEmptyJSON('bms');
+BENCH_BMD_CHART.metadata.bpm = 120;
+BENCH_BMD_CHART.bms.bmd = true;
+BENCH_BMD_CHART.resources.wav = { '01': 'P0 N60 V100 G48', '02': 'D N38 V100' };
+BENCH_BMD_CHART.events = Array.from({ length: 64 }, (_, index) => ({
+  measure: index >> 2,
+  channel: index % 2 === 0 ? '11' : '01',
+  position: [index & 3, 4] as const,
+  value: index % 2 === 0 ? '01' : '02',
+}));
+let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
 BENCH_TEXT_CHART.events = [
@@ -877,6 +888,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.parseBMDSoundDefinition', {
     run: () => {
       chartAPI.parseBMDSoundDefinition('P0 N60 V100 G48');
+    },
+  });
+  define('chart-model.isBMDSoundTempoDependent', {
+    run: () => {
+      chartAPI.isBMDSoundTempoDependent({ drum: false, bank: 0, program: 0, note: 60, gate: 48 });
+    },
+  });
+  define('chart-model.planBMDSynthesis', {
+    run: () => {
+      chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
     },
   });
   define('chart-model.isLongNoteMode', {

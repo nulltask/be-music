@@ -184,6 +184,12 @@ export {
 
 export { classifyExtensionChannel, isExtensionChannel, type ExtensionChannel } from './extension-channels.ts';
 export { parseBMDSoundDefinition, type BMDCurvePoint, type BMDSoundDefinition } from './bmd-sound.ts';
+export {
+  isBMDSoundTempoDependent,
+  planBMDSynthesis,
+  type BMDSoundRender,
+  type BMDSynthesisPlan,
+} from './bmd-synthesis.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
 export {
   OPTION_WORDS,
