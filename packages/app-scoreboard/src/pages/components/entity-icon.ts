@@ -9,16 +9,18 @@ import {
   Info,
   ListMusic,
   Settings,
-  Table,
+  Table2,
   Trophy,
-  User,
-  Users,
+  UserRound,
+  UsersRound,
 } from 'lucide-static';
 
 /**
  * Icons that tell the Scoreboard's kinds of page apart: a chart, a chartset (the charts of one work), a course (charts
  * played in a row), a player, a score (a play or a course run), and the site's own pages. Each kind keeps one Lucide icon and one colour wherever it appears (page headings,
- * breadcrumbs, the header). The SVGs are inlined: no font to load, crisp at any size, coloured by the text colour.
+ * breadcrumbs, the header). A kind the Registry also shows (a course, a difficulty table) and its people (an Artist, a
+ * Team) take the Registry's icon and colour (`entityIcon` in app-registry). The SVGs are inlined: no font to load,
+ * crisp at any size, coloured by the text colour.
  */
 export type EntityKind =
   | 'chart'
@@ -39,12 +41,12 @@ const ENTITIES: Readonly<Record<EntityKind, { svg: string; color: string; label:
   chart: { svg: FileMusic, color: 'text-sky-600 dark:text-sky-400', label: 'Chart' },
   chartset: { svg: Folder, color: 'text-amber-600 dark:text-amber-400', label: 'Chartset' },
   course: { svg: ListMusic, color: 'text-rose-600 dark:text-rose-400', label: 'Course' },
-  player: { svg: User, color: 'text-violet-600 dark:text-violet-400', label: 'Player' },
+  player: { svg: UserRound, color: 'text-violet-600 dark:text-violet-400', label: 'Player' },
   score: { svg: Trophy, color: 'text-emerald-600 dark:text-emerald-400', label: 'Score' },
   latest: { svg: History, color: 'text-muted-foreground', label: 'Latest' },
   event: { svg: CalendarRange, color: 'text-rose-600 dark:text-rose-400', label: 'Event' },
-  table: { svg: Table, color: 'text-amber-600 dark:text-amber-400', label: 'Difficulty table' },
-  rivals: { svg: Users, color: 'text-violet-600 dark:text-violet-400', label: 'Rivals' },
+  table: { svg: Table2, color: 'text-emerald-600 dark:text-emerald-400', label: 'Difficulty table' },
+  rivals: { svg: UsersRound, color: 'text-violet-600 dark:text-violet-400', label: 'Rivals' },
   settings: { svg: Settings, color: 'text-muted-foreground', label: 'Settings' },
   api: { svg: Code, color: 'text-muted-foreground', label: 'API' },
   about: { svg: Info, color: 'text-muted-foreground', label: 'About' },
