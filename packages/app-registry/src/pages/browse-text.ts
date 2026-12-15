@@ -61,6 +61,13 @@ const TEXT = {
     tryLead:
       'Play opens the release in Be-Music Play. Signed in, you choose first whether to add the track to your library; you can also add it later.',
     following: 'In your library',
+    follow: 'Follow',
+    followingPublisher: 'Following',
+    followHint: 'Get their new releases in Be-Music Play.',
+    download: 'Download',
+    downloadFormat: 'Download: choose a format',
+    copyTableURL: 'Copy the table URL',
+    copied: 'Copied',
     proxyUpload: 'Proxy upload',
     proxyUploadHint: 'A distributor uploaded this release with the rights holder’s permission.',
     mine: {
@@ -161,6 +168,13 @@ const TEXT = {
     tryLead:
       'プレイすると、Be-Music Play でリリースを開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
     following: 'ライブラリーに追加済み',
+    follow: 'フォローする',
+    followingPublisher: 'フォロー中',
+    followHint: '新しいリリースを Be-Music Play で受け取ります。',
+    download: 'ダウンロード',
+    downloadFormat: 'ダウンロード：形式を選ぶ',
+    copyTableURL: '難易度表の URL をコピー',
+    copied: 'コピーしました',
     proxyUpload: '代理アップロード',
     proxyUploadHint: '権利者の許諾を得た配布者が、このリリースをアップロードしました。',
     mine: { tracks: '楽曲の管理', packages: 'パッケージの管理', courses: 'コースの管理', tables: '難易度表の管理' },

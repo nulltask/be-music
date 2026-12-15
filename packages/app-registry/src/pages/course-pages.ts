@@ -1,4 +1,5 @@
 import { scoreboardChartURL, scoreboardCourseURL } from '../http/scoreboard-origin.ts';
+import { courseExports } from './course-exports.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -278,8 +279,7 @@ export function coursePublicBody(
   const shared = packageText(locale);
   const { course } = input;
   const revision = course.currentRevision!;
-  const exportURL = (format: string) => `/v0/courses/${course.id}/export?format=${format}`;
-  const lr2 = revision.definition.stages.every((stage) => stage.md5 !== undefined);
+  const exports = courseExports(course);
   const crumbs: PageContent['crumbs'] = [
     { label: browse.nav.courses, href: '/courses', kind: 'course' },
     {
@@ -306,9 +306,12 @@ export function coursePublicBody(
                 >${t.rankingLR2Placement}</a
               >`
         }
-        <span class="text-sm">${t.exports}:</span>
-        ${lr2 ? html`<a class="text-sm" href=${exportURL('lr2crs')}>LR2 (.lr2crs)</a>` : nothing}
-        ${course.kind === 'nonstop' ? nothing : html`<a class="text-sm" href=${exportURL('beatoraja')}>beatoraja</a>`}
+        ${
+          exports.length === 0
+            ? nothing
+            : html`<span class="text-sm">${t.exports}:</span>
+                ${exports.map((file) => html`<a class="text-sm" href=${file.href} download>${file.label}</a>`)}`
+        }
       </p>
       <p class="text-sm">${t.courseFingerprint}: <code class="break-all">${revision.courseFingerprint}</code></p>
       <p class="text-sm">${t.courseId}: <code data-course-id>${course.id}</code></p>
