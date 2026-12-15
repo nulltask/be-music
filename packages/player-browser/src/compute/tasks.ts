@@ -45,7 +45,7 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
       ? parseN2SBytes(input.bytes)
       : path.endsWith('.lrs')
         ? parseLRXBytes({ lrs: input.bytes, ...input.siblings })
-        : parseBMSBytes(input.bytes);
+        : parseBMSBytes(input.bytes, { bmd: path.endsWith('.bmd') });
   const scored = countScoredNotes(chart, { chartPath: input.path, inferBmsLNTypeWhenMissing: false });
   compactChartPreservation(chart);
   const strings = new PackedEventStrings();

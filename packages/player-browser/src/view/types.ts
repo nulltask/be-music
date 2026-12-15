@@ -317,7 +317,7 @@ export interface PlayfieldNote {
   readonly mine?: boolean;
   readonly invisible?: boolean;
   /** A long note's mode: 1 LN, 2 CN, 3 HCN. */
-  readonly longNoteMode?: 1 | 2 | 3;
+  readonly longNoteMode?: 1 | 2 | 3 | 4;
 }
 
 /**

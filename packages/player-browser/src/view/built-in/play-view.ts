@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
@@ -312,7 +313,7 @@ export class BuiltInPlayView
     );
     this.root.position.set(quake.x, quake.y);
     this.bpmChangeWarning.show({
-      enabled: frame.playOptions.bpmChangeWarning,
+      enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(this.play.resolvedChart).forecast,
       judgePosition: frame.playOptions.judgePosition,
       timing: this.play.timingResolver,
       seconds: frame.seconds,

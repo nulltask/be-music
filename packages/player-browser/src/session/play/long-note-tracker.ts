@@ -13,16 +13,17 @@ import type { BeMusicLongNoteMode, BeMusicLongNoteState } from '@be-music/player
  */
 export function resolveBeMusicLongNoteMode(
   style: LongNoteStyle,
-  chartMode: 1 | 2 | 3 | undefined,
+  chartMode: 1 | 2 | 3 | 4 | undefined,
 ): BeMusicLongNoteMode {
   const mode = chartMode ?? 2;
   switch (style) {
     case 'ln':
       return 'ln';
     case 'charge':
-      return mode === 3 ? 'hcn' : 'cn';
+      return mode === 3 || mode === 4 ? 'hcn' : 'cn';
     default:
-      return mode === 3 ? 'hcn' : mode === 2 ? 'cn' : 'ln';
+      // A KaleidBeat HLN (4) is drawn as the HCN it ticks like.
+      return mode === 3 || mode === 4 ? 'hcn' : mode === 2 ? 'cn' : 'ln';
   }
 }
 

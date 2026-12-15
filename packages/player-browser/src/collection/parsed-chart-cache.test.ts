@@ -37,6 +37,8 @@ describe('parsedChartPathKind', () => {
     expect(parsedChartPathKind('songs/a.bms')).toBe('bms');
     expect(parsedChartPathKind('songs/a.bme')).toBe('bms');
     expect(parsedChartPathKind('songs/a.bml')).toBe('bms');
+    expect(parsedChartPathKind('songs/a.bmc')).toBe('bms');
+    expect(parsedChartPathKind('songs/a.BMD')).toBe('bmd');
   });
 
   test('reads only the extension of the file name', () => {

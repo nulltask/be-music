@@ -85,6 +85,30 @@ describe('replay-arrangement', () => {
     expect(target.invisibleNotes[0]!.channel).toBe('13');
   });
 
+  test('a KaleidBeat potion takes its recorded lane apart from a mine at the same time, and a dummy keeps its own', () => {
+    const target = {
+      notes: [note('11', 1)],
+      landmineNotes: [
+        note('13', 2),
+        { ...note('13', 2), potion: true as const },
+        { ...note('14', 2), dummy: true as const },
+        { ...note('15', 2), potion: true as const, dummy: true as const },
+      ],
+      invisibleNotes: [],
+      activeFreeZoneChannels: new Set<string>(),
+    };
+    const result = applyReplayArrangement(
+      [
+        replayNote({ channel: '19', timeUs: 1_000_000 }),
+        replayNote({ channel: '18', type: 'potion', timeUs: 2_000_000, recovery: 10 }),
+        replayNote({ channel: '12', type: 'mine', timeUs: 2_000_000, damage: 4 }),
+      ],
+      target,
+    );
+    expect(result).toEqual({ ok: true });
+    expect(target.landmineNotes.map((entry) => entry.channel)).toEqual(['12', '18', '14', '15']);
+  });
+
   test('fails without mutating when the prepared chart has a note the log does not', () => {
     const target = {
       notes: [note('11', 1), note('12', 1.5)],
