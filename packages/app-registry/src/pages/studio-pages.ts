@@ -146,8 +146,11 @@ function tallyTiles(locale: Locale, t: Text, input: StudioInput): TemplateResult
   return html`<ul class="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label=${t.counts} data-studio-counts>
     ${tallies(t, input).map((tally) => {
       const [, href, dialog] = CREATE_ITEMS.find(([name]) => name === tally.key)!;
-      return html`<li class="card flex-row items-start gap-3 px-3 py-3" data-studio-count=${tally.key}>
-        <span class="mt-0.5 text-xl">${entityIcon(tally.kind)}</span>
+      return html`<li
+        class="card flex-row items-center gap-3 overflow-visible px-3 py-2.5"
+        data-studio-count=${tally.key}
+      >
+        <span class="text-xl">${entityIcon(tally.kind)}</span>
         <a class="grid min-w-0 flex-1 no-underline" href=${href}>
           <span class="text-muted-foreground text-xs">${nav[tally.key]}</span>
           <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value>${tally.total}</span>
