@@ -33,6 +33,35 @@ export function drawSelectEntryIcon(
       .bezierCurveTo(x + 11, y - 3, x + 10, y + 4, x + 5, y + 4)
       .closePath()
       .stroke(style);
+  } else if (entry.folder.kind === 'artist') {
+    // One person, as the Registry draws an Artist (Lucide's user-round).
+    row.circle(x, y - 2.5, 2.8).stroke(style);
+    row.arc(x, y + 6, 5, Math.PI, Math.PI * 2).stroke(style);
+  } else if (entry.folder.kind === 'team') {
+    // Two people, as the Registry draws a Team (Lucide's users-round): one in front, one behind on the right.
+    row.circle(x - 2, y - 2.5, 2.6).stroke(style);
+    row.arc(x - 2, y + 6, 4.6, Math.PI, Math.PI * 2).stroke(style);
+    row.arc(x + 3, y - 3.5, 2.6, -Math.PI / 2, Math.PI / 2).stroke(style);
+    row
+      .moveTo(x + 4.5, y + 1)
+      .quadraticCurveTo(x + 7, y + 2.5, x + 7, y + 6)
+      .stroke(style);
+  } else if (entry.folder.kind === 'package') {
+    // A box, as the Registry draws a Package (Lucide's package): its outline, the seams of its lid, and a strap.
+    row.poly([x, y - 6.5, x + 6, y - 3.5, x + 6, y + 3.5, x, y + 6.5, x - 6, y + 3.5, x - 6, y - 3.5]).stroke(style);
+    row
+      .moveTo(x - 6, y - 3.5)
+      .lineTo(x, y - 0.5)
+      .lineTo(x + 6, y - 3.5)
+      .stroke(style);
+    row
+      .moveTo(x, y - 0.5)
+      .lineTo(x, y + 6.5)
+      .stroke(style);
+    row
+      .moveTo(x - 3, y - 5)
+      .lineTo(x + 3, y - 2)
+      .stroke(style);
   } else if (entry.folder.kind === 'difficulty-table') {
     row.roundRect(x - 6, y - 5, 12, 10, 1).stroke(style);
     row
