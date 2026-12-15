@@ -283,6 +283,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
                   data-size="icon-lg"
                   part="resume"
                   aria-label="Play"
+                  data-tooltip="Play"
                   @click=${() => this.emit('pause-request', undefined)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>

@@ -3071,7 +3071,7 @@ html.touch-first .search-input.search-inline:focus {
 }
 
 /*
- * The header's icon buttons name themselves in a black tooltip that opens just below the button and points at it. The
+ * Icon-only buttons name themselves in a black tooltip; the header's opens just below the button and points at it. The
  * Options dialog's help (`.options-help-tip`) draws the same bubble from these colours.
  */
 :root {
@@ -3079,11 +3079,13 @@ html.touch-first .search-input.search-inline:focus {
   --player-tooltip-foreground: #fff;
   --player-tooltip-border: rgb(255 255 255 / 0.16);
 }
-#player-service-header [data-tooltip]::before {
-  margin-top: 10px;
+[data-tooltip]::before {
   border: 1px solid var(--player-tooltip-border);
   background: var(--player-tooltip-background);
   color: var(--player-tooltip-foreground);
+}
+#player-service-header [data-tooltip]::before {
+  margin-top: 10px;
 }
 /* The point on top of the bubble, aimed at the button. */
 #player-service-header [data-tooltip]::after {

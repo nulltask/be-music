@@ -335,6 +335,9 @@ describe('publish', () => {
     expect(list).toMatch(
       new RegExp(`href="[^"]*${manifest.distributions.originalArchive.url}"[^>]*download[^>]*data-row-archive`),
     );
+    // The row's buttons are only icons: each label shows as a tooltip too.
+    expect(list).toMatch(/data-row-archive[^>]*aria-label="([^"]+)"[^>]*data-tooltip="\1"/);
+    expect(list).toMatch(/data-play="[^"]*"[^>]*aria-label="([^"]+)"[^>]*data-tooltip="\1"/);
     expect(list).not.toMatch(new RegExp(`href="[^"]*${compact.url}"`));
   });
 

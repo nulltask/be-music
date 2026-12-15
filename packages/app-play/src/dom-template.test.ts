@@ -142,3 +142,23 @@ test('builds Help as a Basecoat dialog with Basecoat tabs', TEMPLATE_IMPORT_TIME
   expect(help).toContain('<button type="button" id="help-modal-close" aria-label="Close"');
   expect(help).not.toContain('help-modal-backdrop');
 });
+
+test('names each icon-only button in a tooltip, except the touch controls', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const pageHTML = await plainShell();
+  const tag = (selector: RegExp) => pageHTML.match(new RegExp(`<button[^>]*${selector.source}[^>]*>`))![0];
+  const attribute = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(html)?.[1];
+  for (const selector of [
+    /class="btn drop-card-close"/,
+    /id="options-modal-close"/,
+    /id="help-modal-close"/,
+    /id="help-open"/,
+    /id="options-open"/,
+    /id="fullscreen-exit"/,
+  ]) {
+    const button = tag(selector);
+    expect(attribute(button, 'data-tooltip'), selector.source).toBeTruthy();
+    expect(attribute(button, 'data-tooltip')).toBe(attribute(button, 'aria-label'));
+  }
+  // A touch screen has no hover, and a tapped tooltip would stay over the stage.
+  expect(tag(/id="touch-pause"/)).not.toContain('data-tooltip');
+});

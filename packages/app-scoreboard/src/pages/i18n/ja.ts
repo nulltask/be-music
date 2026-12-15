@@ -73,9 +73,7 @@ export const ja: Messages = {
     latest: '最新',
     latestTitle: '最新のプレイ',
     help: 'ヘルプ',
-    helpTitle: 'ヘルプ: 数値や記号の意味',
     play: 'プレイ',
-    playTitle: 'ブラウザでプレイ',
     breadcrumb: 'パンくずリスト',
   },
   language: {
