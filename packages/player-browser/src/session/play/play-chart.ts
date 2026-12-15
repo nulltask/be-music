@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import type { PlayJudgeSideState } from './play-presentation.ts';
 import {
@@ -694,7 +695,11 @@ function resolveScrollMapper(
   resolvedPlay: ResolvedChart,
 ): ScrollDistanceMapperLike | undefined {
   // CONSTANT ignores `#SPEED`, unless a NO_SPEED course turns it off.
-  const constant = resolveConstantVisibility({ enabled: options.visualConstant, noSpeed: options.hiSpeedLocked });
+  // A chart that declares KaleidBeat's CONSTANT is drawn with it whatever the player's option says.
+  const constant = resolveConstantVisibility({
+    enabled: options.visualConstant === true || chartDeclaredOptions(resolvedPlay.source).constant,
+    noSpeed: options.hiSpeedLocked,
+  });
   const speedTimeline = constant.enabled ? [] : resolvedPlay.speed;
   const lr2Constant =
     options.hsFix === 'CONSTANT' &&
@@ -900,7 +905,7 @@ const LONG_NOTE_MODE_VALUES = { LN: 1, CN: 2, HCN: 3 } as const;
 function resolvePlayerLongNoteChart(
   ctx: Pick<PlayChartContext, 'options'>,
   chart: BeMusicJSON,
-  recordedMode: 1 | 2 | 3 | undefined,
+  recordedMode: 1 | 2 | 3 | 4 | undefined,
 ): BeMusicJSON {
   if (recordedMode !== undefined && resolveChartLongNoteMode(chart) === recordedMode) return chart;
   if (recordedMode !== undefined)

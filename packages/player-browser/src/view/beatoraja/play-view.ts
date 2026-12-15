@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import type { BGAFeed } from '../../media/bga-camera.ts';
 import type { BGAOpacityTimelines } from '@be-music/chart-model';
@@ -350,7 +351,7 @@ export class BeatorajaPlayView implements PlayView {
     const skin = this.kit.kit.skin;
     // Visual CONSTANT ignores `#SPEED` (`LaneRenderer`'s `speed` is 1), unless a NO_SPEED course turns it off.
     const constant = resolveConstantVisibility({
-      enabled: play.options?.visualConstant,
+      enabled: play.options?.visualConstant === true || chartDeclaredOptions(play.resolvedChart).constant,
       noSpeed: play.options?.hiSpeedLocked,
     });
     const scrollMapper = createBeatorajaScrollMapper(chart, { ignoreSpeed: constant.enabled });
@@ -560,7 +561,7 @@ export class BeatorajaPlayView implements PlayView {
     this.wasPaused = paused;
     const context = bridge.update({
       judgeTimingMs: frame.playOptions.judgeTimingMs,
-      visualConstant: frame.playOptions.visualConstant,
+      visualConstant: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
       judgeTimingAutoAdjust: frame.playOptions.judgeTimingAutoAdjust,
       hideJudgeDisplay: frame.playOptions.judgeDisplay === 'OFF',
       chartPlayfield: resolveChartPlayfieldVisual(
@@ -593,7 +594,7 @@ export class BeatorajaPlayView implements PlayView {
       tempo: engineFrame?.clock?.tempo ?? 1,
       paused,
       started: !play.isIntroPlaying(),
-      showInvisibleNotes: this.showInvisibleNotes,
+      showInvisibleNotes: this.showInvisibleNotes || chartDeclaredOptions(play.resolvedChart).displayInvisible,
       ...((play.bgaCamera ?? play.lrxBGA) !== undefined ? { camera: (play.bgaCamera ?? play.lrxBGA)! } : {}),
       bpmGuide: frame.playOptions.bpmGuide,
       ...(this.bpmGuideKinds !== undefined ? { bpmGuideKinds: this.bpmGuideKinds } : {}),
@@ -603,7 +604,7 @@ export class BeatorajaPlayView implements PlayView {
       markProcessedNotes: frame.playOptions.markProcessedNotes,
       laneDim: resolveLaneDim(frame.playOptions.laneBrightness),
       constant: resolveConstantVisibility({
-        enabled: frame.playOptions.visualConstant,
+        enabled: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
         durationMs: frame.playOptions.noteDurationMs,
         fadeMs: frame.playOptions.constantFadeMs,
         noSpeed: frame.state.view.hiSpeed.locked,
@@ -653,7 +654,7 @@ export class BeatorajaPlayView implements PlayView {
     this.root.position.set(quake.x, quake.y);
     this.bpmChangeWarning.attachCanvas(stage.canvas);
     this.bpmChangeWarning.show({
-      enabled: frame.playOptions.bpmChangeWarning,
+      enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(play.resolvedChart).forecast,
       timing: play.resolvedPlayChart?.timing,
       seconds: frame.seconds,
       lanes: overlayLanes,

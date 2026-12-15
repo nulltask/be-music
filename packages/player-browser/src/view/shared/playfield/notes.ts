@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { resolveNoteDisplaySeconds } from '@be-music/player-scene-model';
 import { resolveShownGuideKinds, showsAnyGuide } from '../../../chart/bpm-guide.ts';
@@ -70,7 +71,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const displaySeconds = resolveNoteDisplaySeconds(seconds, ctx.options.judgeTimingMs ?? 0);
   const currentBeat = ctx.play.currentBeat(displaySeconds);
   const constant = resolveConstantVisibility({
-    enabled: ctx.options.visualConstant,
+    enabled: ctx.options.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
     durationMs: ctx.options.noteDurationMs,
     fadeMs: ctx.options.constantFadeMs,
     noSpeed: ctx.play.playState.view.hiSpeed.locked,
@@ -161,7 +162,9 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   }
   // Debug visualization — paint invisible / keysound notes FIRST so playable notes + mines paint over them. Skipped
   // entirely when the option is off; keeping the array lets the option toggle during play.
-  if (ctx.options.showInvisibleNotes && ctx.play.invisibleNotes.length > 0) {
+  const showInvisibleNotes =
+    ctx.options.showInvisibleNotes === true || chartDeclaredOptions(ctx.play.resolvedChart).displayInvisible;
+  if (showInvisibleNotes && ctx.play.invisibleNotes.length > 0) {
     // Themes can supply a sprite for the overlay (the LR2 family uses the Pop'n green wide note of its 9-keys play
     // skin). When unavailable we fall through to a flat green rectangle so the overlay still reads.
     const firstInvisibleIndex = findFirstIndexAtOrAfter(ctx.play.invisibleNotes, currentBeat, (note) => note.beat);
