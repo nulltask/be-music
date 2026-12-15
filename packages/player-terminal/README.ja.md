@@ -43,6 +43,7 @@
 - `#LNTYPE` 未指定時の自動推測 (`--ln-type-auto` / `--no-ln-type-auto`)
 - 再生前 audio render (`--render-audio`) と bus ごとの音量調整 (`--volume`, `--bgm-volume`, `--key-volume`)
 - compressor / limiter の有効化切り替えと threshold / リリース系の出力ダイナミクス調整
+- KaleidBeat の `.bmd` 譜面の合成音 (`--soundfont`。[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音) を参照)
 - 構造化ログ出力 (`~/.be-music/logs/player.ndjson`, `--log-file` で上書き)
 - gameplay、TUI 描画、video BGA decode を分離する Node worker 構成
 - 記録したリプレイから LR2 / beatoraja / 名前を言ってはいけないあのゲームの結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
@@ -78,6 +79,9 @@ pnpm run player chart.bms --show-invisible-notes
 
 # Kitty graphics protocol を使って BGA / STAGEFILE / BANNER を画像表示
 pnpm run player chart.bms --kitty-graphics
+
+# SoundFont を指定しない KaleidBeat の .bmd 譜面で使う SoundFont（既定は GeneralUser GS。初回にダウンロード）
+pnpm run player chart.bmd --soundfont ./font.sf2
 
 # 構造化ログ出力先を上書き
 pnpm run player chart.bms --log-file /tmp/be-music.ndjson

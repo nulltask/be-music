@@ -59,6 +59,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/chart-parser`](./packages/chart-parser/README.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON parser
 - [`@be-music/chart-writer`](./packages/chart-writer/README.md): Stringization from JSON to `.bms` / `.bmson`
 - [`@be-music/audio-sample`](./packages/audio-sample/README.md) resolves individual chart samples and decodes them to stereo PCM.
+- [`@be-music/audio-synth`](./packages/audio-synth/README.md) renders the synthesizer sounds of KaleidBeat `.bmd` charts to PCM with a SoundFont.
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.md): Render the music score and output `.wav` / `.aiff`
 - [`@be-music/player-engine`](./packages/player-engine/README.md): Shared rules and playback engine: one play loop (manual, auto, replay), judgment, scoring, gauges and clear lamps, best records, course runs and NONSTOP, the replay format, and the runtime contracts hosts plug into
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.md): Host adapter for Node audio sessions, sample decoding, and PCM output
@@ -116,6 +117,8 @@ flowchart TD
   chart-writer --> editor
   parser --> player
   chart --> sample["audio-sample"] --> renderer
+  chart --> synth["audio-synth"] --> sample
+  synth --> web
   sample --> nodeaudio
   renderer --> tui
   player --> scene

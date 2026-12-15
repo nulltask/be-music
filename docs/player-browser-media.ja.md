@@ -34,6 +34,17 @@
 - **Options → Audio → Output buffer (next play)**（`PlaySessionOptions.audioOutputBuffer`）で、プレイ専用の context が音を作るバッファを選びます。**Standard**（既定）は `latencyHint: 'interactive'` を求めます。**Small** は `latencyHint: 0`、つまりブラウザーが出せるいちばん小さいバッファを求めます。macOS の Chromium ではバッファが 256 フレームから 128 フレームに半減し、`baseLatency` は 5.8 ms から 2.9 ms に、`outputLatency` は 24 ms から 16 ms に、実測の出力遅延は約 24 ms から約 18.5 ms に縮みます。3 ms 以上の hint では 256 フレームのままです。余裕が減るので、処理が重い瞬間にアンダーランすることがあります。約 1 分の負荷テスト用の譜面（2 秒のサンプルが常に 100 前後重なり、低遅延コンプレッサーはオン）では、譜面が鳴っている間はどちらのバッファもアンダーランしませんでした。Small では、プレイの読み込み中とリザルトへの切り替え時に、3〜11 ms のアンダーランが 1〜2 回起きました。オーディオサービスの system context は `interactive` のままなので、選曲画面やリザルト画面はこの影響を受けません。確かめたのは macOS の Chromium だけです。小さいバッファがないブラウザーでは、どちらの設定も同じ動きになります。
 - beatoraja theme audio は Lua `main_state.audio_play` / `audio_loop` call、select BGM、navigation system sound、decide BGM、result jingle に同じ browser bundle lookup を使います。
 
+### `.bmd` 譜面の合成音
+
+KaleidBeat の `.bmd` 譜面は、音声ファイルの代わりにシンセサイザーの音として音を定義できます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmd-の合成)）。プレイは、サンプルをデコードしたあとでこれをレンダリングし（`chart/bmd-synthesis.ts`）、それぞれを `AudioBuffer` として、サンプルと同じバスで鳴らします。
+
+- **SoundFont。** 譜面の `#SOUNDFONT` が指すファイルを、譜面のフォルダかアーカイブから読みます。なければ既定の SoundFont を、プレイヤー自身のオリジンの `/soundfont/` から取得します。取得したファイルは Service Worker が保存します（[プレイヤーのインストール](./player-browser.ja.md#プレイヤーのインストール)）。どちらも読み込めないときは、その音を鳴らさずにプレイを続け、警告をログに出します。
+- **コード。** `@be-music/audio-synth` とシンセサイザーは、必要なプレイが初めて始まるときに読み込みます。ほかのプレイがダウンロードすることはありません。
+- **レンダリング。** ロード画面を表示しているあいだに、メインスレッドで 12 ms ずつ区切って実行します。直前にプレイした譜面のレンダリング結果は保持するので、リトライでは再レンダリングしません。
+- **テンポ。** **Keep pitch** では、ゲートかカーブを持つ音を、引き伸ばす代わりにプレイのテンポでレンダリングします。**Pitch follows tempo (LR2)** では、譜面の BPM でレンダリングした音を、サンプルと同じくプレイの速度で再生します。
+- **音量の正規化**は、サンプルと合わせて測定します。
+- プレビュー用のファイルがない譜面の選曲画面でのプレビューは、合成音をレンダリングしません。
+
 ### 音量の正規化
 
 **Options → Audio → Loudness normalization (next play)**（`PlaySessionOptions.loudnessNormalization`、既定はオフ）は、譜面ごとに 1 つの固定ゲインで鳴らします。AUTO プレイのミックスを −18 LUFS（ReplayGain 2.0）にするゲインで、ミックスのトゥルーピークは −3 dBTP 以下に保ち、上げ幅は最大 +12 dB です。プレイの読み込み中に、プレイと同じ音声経路でミックスをオフラインでレンダリングし、Be-Music 自身の BS.1770 の測定器で測ります。測定値は譜面ごとに保存し、譜面はゲインが決まってから始まります。**Loudness offset (dB)** で目標を −12〜+12 dB 動かせます。
