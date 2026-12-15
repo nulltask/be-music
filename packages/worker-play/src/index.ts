@@ -7,9 +7,10 @@
 // host-only OIDC session stays on its own origin; the upstream receives only a resource-bound access token.
 //
 // Almost everything is served straight from Workers Static Assets (`env.ASSETS`; vite.config.ts copies the
-// player's `dist`). The exceptions are the ffmpeg.wasm core under `/ffmpeg-core/` and URL auto-load archives under
-// `/__url-load-proxy`. The core lives in R2 because `ffmpeg-core.wasm` is ~31 MB, which blows past the 25 MiB per-file
-// limit for Static Assets. The URL proxy lets shared player links load cross-origin archive URLs even when the host does
+// player's `dist`). The exceptions are the ffmpeg.wasm core under `/ffmpeg-core/`, the default SoundFont under
+// `/soundfont/` and URL auto-load archives under `/__url-load-proxy`. The core lives in R2 because `ffmpeg-core.wasm`
+// is ~31 MB, which blows past the 25 MiB per-file limit for Static Assets; the SoundFont (`bucket-files.ts`) is kept
+// out of the repository and the build, and the deploy workflow puts it there. The URL proxy lets shared player links load cross-origin archive URLs even when the host does
 // not send browser CORS headers. `assets.runWorkerFirst` (cloudflare.config.ts) routes both paths here before asset
 // matching.
 //
@@ -20,6 +21,7 @@ import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-p
 import { playEnvironment } from './app-environment.ts';
 import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
 import { serveAvatar } from './avatars.ts';
+import { serveBucketFile, soundFontBucketKey, SOUND_FONT_PREFIX } from './bucket-files.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath } from './scoreboard-paths.ts';
@@ -51,10 +53,6 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 async function serveFFmpegCore(request: Request, env: Env, pathname: string): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
-  }
-
   // Only the flat core files live in the bucket — reject empty keys and any nested path so a stray request can't probe
   // the bucket beyond what we put there.
   const key = pathname.slice(FFMPEG_PREFIX.length);
@@ -62,25 +60,8 @@ async function serveFFmpegCore(request: Request, env: Env, pathname: string): Pr
     return new Response('Not Found', { status: 404 });
   }
 
-  const object = await env.FFMPEG_CORE.get(key);
-  if (object === null) {
-    return new Response('Not Found', { status: 404 });
-  }
-
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set('etag', object.httpEtag);
-  const ext = key.slice(key.lastIndexOf('.') + 1);
-  const contentType = CONTENT_TYPES[ext];
-  if (contentType) {
-    headers.set('content-type', contentType);
-  }
   // The bytes are pinned to the deployed `@ffmpeg/core` version, so they're safe to cache indefinitely.
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
-  // The page lives on the same origin as this Worker, but state the policy explicitly.
-  headers.set('cross-origin-resource-policy', 'same-origin');
-
-  return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+  return serveBucketFile(request, env.FFMPEG_CORE, key, CONTENT_TYPES[key.slice(key.lastIndexOf('.') + 1)]);
 }
 
 /**
@@ -137,6 +118,12 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (PLAY_AVATAR_PATH.test(pathname) && playEnvironment(env) === 'preview') return serveAvatar(request, env);
   if (pathname.startsWith(FFMPEG_PREFIX)) {
     return serveFFmpegCore(request, env, pathname);
+  }
+  if (pathname.startsWith(SOUND_FONT_PREFIX)) {
+    const key = soundFontBucketKey(pathname);
+    if (key === undefined) return new Response('Not Found', { status: 404 });
+    // The file's name carries what it was built from, so its bytes never change.
+    return serveBucketFile(request, env.FFMPEG_CORE, key, 'application/octet-stream');
   }
   if (pathname === URL_LOAD_PROXY_PATH) {
     return serveURLLoadProxy(request);

@@ -93,5 +93,24 @@ jobs:
       - name: Deploy the Scoreboard
         run: pnpm --filter @be-music/app-scoreboard run "deploy$SUFFIX"
 
+      # The default SoundFont of KaleidBeat `.bmd` charts is not in the repository: it is built from the pinned
+      # GeneralUser GS release with FFmpeg's libvorbis and kept in the Player's R2 bucket (docs/adr/0057-bmd-synthesis.md).
+      # The check reads one small object, so a deploy that leaves the font alone installs and builds nothing.
+      - name: Check the default SoundFont
+        id: soundfont
+        run: pnpm --filter @be-music/app-play run "soundfont:check$SUFFIX"
+
+      - name: Install FFmpeg
+        if: steps.soundfont.outputs.needed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # Before the Player deploys, so the font is there when the new code asks for it. A failure does not hold the
+      # deploy back: without the font only the synthesizer sounds of `.bmd` charts are silent, and the next deploy
+      # tries again.
+      - name: Build and upload the default SoundFont
+        if: steps.soundfont.outputs.needed == 'true'
+        continue-on-error: true
+        run: pnpm --filter @be-music/app-play run "soundfont:sync$SUFFIX"
+
       - name: Deploy the Player
         run: pnpm --filter @be-music/worker-play run "deploy$SUFFIX"

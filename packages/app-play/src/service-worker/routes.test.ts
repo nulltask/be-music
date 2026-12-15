@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   FFMPEG_CORE_URLS,
+  SOUND_FONT_CACHE_NAME,
+  staleSoundFontURLs,
   FONT_CACHE_NAME,
   currentCacheNames,
   extractFontFileURLs,
@@ -102,6 +104,12 @@ describe('routeRequest', () => {
     expect(route(get('/ffmpeg-core/ffmpeg-core.wasm'))).toBe('ffmpeg-core');
   });
 
+  test('caches the default SoundFont when a chart asks for it', () => {
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe'))).toBe('soundfont');
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe?v=2'))).toBe('network');
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe', { hasRange: true }))).toBe('network');
+  });
+
   test('serves the exact versioned icon and manifest URLs offline', () => {
     expect(route(get('/favicon.svg?v=abcd'))).toBe('precached');
     expect(route(get('/manifest.webmanifest?v=abcd', { destination: 'manifest' }))).toBe('precached');
@@ -165,6 +173,7 @@ describe('cache names', () => {
       shellCacheName('v2'),
       ffmpegCoreCacheName('0.12.10'),
       FONT_CACHE_NAME,
+      SOUND_FONT_CACHE_NAME,
     ]);
     expect(shellCacheName('v2')).not.toBe(shellCacheName('v1'));
   });
@@ -176,6 +185,7 @@ describe('cache names', () => {
       ffmpegCoreCacheName('0.12.9'),
       ffmpegCoreCacheName('0.12.10'),
       FONT_CACHE_NAME,
+      SOUND_FONT_CACHE_NAME,
       'some-other-cache',
     ];
     expect(staleCacheNames(existing, manifest)).toEqual([shellCacheName('v1'), ffmpegCoreCacheName('0.12.9')]);
@@ -185,6 +195,14 @@ describe('cache names', () => {
     expect(FONT_CACHE_NAME).not.toBe('be-music-play-fonts');
     expect(staleCacheNames(['be-music-play-fonts', FONT_CACHE_NAME], manifest)).toEqual(['be-music-play-fonts']);
   });
+});
+
+test('keeps the SoundFont cache to the font asked for', () => {
+  const origin = 'https://play.be-music.app/soundfont/';
+  expect(staleSoundFontURLs([`${origin}old.sfe`, `${origin}new.sfe`], `${origin}new.sfe`)).toEqual([
+    `${origin}old.sfe`,
+  ]);
+  expect(staleSoundFontURLs([], `${origin}new.sfe`)).toEqual([]);
 });
 
 test('lists the font files a Google Fonts stylesheet names, each once', () => {
