@@ -132,9 +132,7 @@ export function draftsBody(
       ${
         input.drafts.length === 0
           ? html`<p class="text-muted-foreground" data-empty-registrations>${t.noDrafts}</p>`
-          : draftList(locale, browseText(locale).mine.tracks, input, (draft, title) =>
-              archiveButton(t, draft.id, title),
-            )
+          : draftList(locale, browseText(locale).mine.tracks, input)
       }
     </div>
     <p class="text-sm">
@@ -142,12 +140,12 @@ export function draftsBody(
     </p>`;
 }
 
-/** The rows of a list of registrations, each with its state and `action`. */
+/** The rows of a list of registrations, each with its state and `action`, if any. */
 function draftList(
   locale: Locale,
   label: string,
   input: { issuer?: string | undefined; drafts: readonly DraftSummary[] },
-  action: (draft: DraftSummary, title: string) => TemplateResult,
+  action?: (draft: DraftSummary, title: string) => TemplateResult,
 ): TemplateResult {
   return compactList(
     label,
