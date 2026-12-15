@@ -3,6 +3,8 @@ import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { acknowledgementsPlugins } from './scripts/acknowledgements.ts';
 import { buildBasecoat } from './scripts/build-basecoat.ts';
 import { serviceWorkerPlugin } from './scripts/service-worker-plugin.ts';
+import { resolveBeMusicCacheDir } from '../audio-sample/src/cache-dir.ts';
+import { DEFAULT_SOUND_FONT } from '../audio-synth/src/default-sound-font.ts';
 import { retitleHTML, retitleManifest } from './src/app-title.ts';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -56,6 +58,18 @@ const acknowledgements = acknowledgementsPlugins({
     { name: '@ffmpeg/core', from: playerBrowserPackageJSON },
   ],
   overridesDir: resolve(import.meta.dirname, 'licenses'),
+  // The default SoundFont of KaleidBeat `.bmd` charts, which the player downloads when a chart needs it.
+  assets: [
+    {
+      name: 'GeneralUser GS',
+      version: '2.0.3',
+      license: 'GeneralUser GS License v2.0',
+      author: 'S. Christian Collins',
+      homepage: 'https://www.schristiancollins.com/generaluser',
+      repository: 'https://github.com/mrbumpy409/GeneralUser-GS',
+      licenseFile: resolve(repositoryDir, DEFAULT_SOUND_FONT.license),
+    },
+  ],
 });
 
 /**
@@ -116,6 +130,39 @@ function ffmpegCorePlugin(sourceDir: string): Plugin {
           source: data,
         });
       }
+    },
+  };
+}
+
+/**
+ * Serves the default SoundFont of KaleidBeat `.bmd` charts at `DEFAULT_SOUND_FONT.servedPath` on the dev server. A
+ * deployment reads it from R2 (`packages/worker-play/src/bucket-files.ts`), and it is neither in the repository nor in
+ * the build, so the dev server looks where the terminal player keeps it: the file `BE_MUSIC_SOUNDFONT` names, or
+ * the copy in Be-Music's cache folder, which the terminal player or the offline renderer downloads on first use.
+ * Without either the request is a 404 and the synthesizer sounds stay silent.
+ */
+function soundFontDevPlugin(): Plugin {
+  return {
+    name: 'be-music:soundfont',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(DEFAULT_SOUND_FONT.servedPath, (_req, res) => {
+        const file =
+          process.env.BE_MUSIC_SOUNDFONT || resolve(resolveBeMusicCacheDir(), 'soundfont', DEFAULT_SOUND_FONT.fileName);
+        readFile(file).then(
+          (data) => {
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+            res.end(data);
+          },
+          () => {
+            // eslint-disable-next-line no-console
+            console.warn(`[soundfont] ${file} is missing: set BE_MUSIC_SOUNDFONT to a SoundFont file.`);
+            res.statusCode = 404;
+            res.end('the default SoundFont is not on this machine');
+          },
+        );
+      });
     },
   };
 }
@@ -228,6 +275,7 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     ffmpegCorePlugin(ffmpegCoreESMDir),
+    soundFontDevPlugin(),
     urlLoadProxyPlugin(),
     developmentTitlePlugin(),
     // The Help's Acknowledgements list, from what the build bundles (`scripts/acknowledgements.ts`).

@@ -16,6 +16,7 @@ import {
   FONT_CACHE_NAME,
   NAVIGATION_TIMEOUT_MS,
   SHELL_URL,
+  SOUND_FONT_CACHE_NAME,
   extractFontFileURLs,
   ffmpegCoreCacheName,
   fontFetchInit,
@@ -23,6 +24,7 @@ import {
   routeRequest,
   shellCacheName,
   staleCacheNames,
+  staleSoundFontURLs,
   type PrecacheManifest,
   type RequestRoute,
 } from './routes.ts';
@@ -131,12 +133,23 @@ scope.addEventListener('fetch', (event) => {
     case 'ffmpeg-core':
       event.respondWith(cacheFirst(request, ffmpegCoreCacheName(manifest.ffmpegCoreVersion), route));
       return;
+    case 'soundfont':
+      event.respondWith(cacheFirst(request, SOUND_FONT_CACHE_NAME, route));
+      event.waitUntil(dropStaleSoundFonts(request.url).catch(() => undefined));
+      return;
     case 'precached':
     case 'hashed-asset':
       event.respondWith(cacheFirst(request, shellCache, route));
       return;
   }
 });
+
+/** Keeps the SoundFont cache to the font asked for: an earlier build's font goes once a newer one is used. */
+async function dropStaleSoundFonts(current: string): Promise<void> {
+  const cache = await caches.open(SOUND_FONT_CACHE_NAME);
+  const cached = (await cache.keys()).map((request) => request.url);
+  await Promise.all(staleSoundFontURLs(cached, current).map((url) => cache.delete(url)));
+}
 
 /** Network first; the cached shell when the network fails, or when it has not answered in time and a shell is cached. */
 async function loadPage(request: Request): Promise<Response> {

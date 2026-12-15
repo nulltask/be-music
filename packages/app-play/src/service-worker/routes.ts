@@ -28,6 +28,8 @@ export type RequestRoute =
   | 'hashed-asset'
   /** The ffmpeg.wasm core: cached on install (or on first use if that failed), by the core's version. */
   | 'ffmpeg-core'
+  /** The default SoundFont of KaleidBeat `.bmd` charts: cached when a chart first needs it, by its file name. */
+  | 'soundfont'
   /** The Google Fonts stylesheet: the cache at once, refreshed from the network behind it. */
   | 'font-stylesheet'
   /** A Google Fonts file (its URL is versioned): the cache, else the network, kept for later. */
@@ -59,6 +61,12 @@ export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v2`;
 export const SHELL_URL = '/';
 /** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
 export const FFMPEG_CORE_URLS: readonly string[] = ['/ffmpeg-core/ffmpeg-core.js', '/ffmpeg-core/ffmpeg-core.wasm'];
+/**
+ * The cache of the default SoundFont (`DEFAULT_SOUND_FONT.servedPath` in `@be-music/audio-synth`). The file's name
+ * carries what it was built from, so the cache outlives deploys and holds the one font fetched last
+ * ({@link staleSoundFontURLs}).
+ */
+export const SOUND_FONT_CACHE_NAME = `${CACHE_PREFIX}soundfont-v1`;
 /** How long a page load waits for the network before it serves the cached shell. */
 export const NAVIGATION_TIMEOUT_MS = 5000;
 
@@ -80,7 +88,12 @@ export function ffmpegCoreCacheName(ffmpegCoreVersion: string): string {
 
 /** The caches a worker built from `manifest` keeps; activation deletes every other cache of this worker. */
 export function currentCacheNames(manifest: PrecacheManifest): string[] {
-  return [shellCacheName(manifest.version), ffmpegCoreCacheName(manifest.ffmpegCoreVersion), FONT_CACHE_NAME];
+  return [
+    shellCacheName(manifest.version),
+    ffmpegCoreCacheName(manifest.ffmpegCoreVersion),
+    FONT_CACHE_NAME,
+    SOUND_FONT_CACHE_NAME,
+  ];
 }
 
 /** The caches to delete on activation: this worker's caches from earlier deploys. Other caches on the origin stay. */
@@ -126,8 +139,14 @@ export function routeRequest(request: RequestFacts, origin: string, precached: R
   }
   if (pathname.startsWith('/assets/')) return 'hashed-asset';
   if (pathname.startsWith('/ffmpeg-core/')) return url.search === '' ? 'ffmpeg-core' : 'network';
+  if (pathname.startsWith('/soundfont/')) return url.search === '' ? 'soundfont' : 'network';
   if (precached.has(pathname + url.search)) return 'precached';
   return 'network';
+}
+
+/** The SoundFonts to drop from the cache once `current` is asked for: every other one, as a newer build names its own. */
+export function staleSoundFontURLs(cached: readonly string[], current: string): string[] {
+  return cached.filter((url) => url !== current);
 }
 
 /**
