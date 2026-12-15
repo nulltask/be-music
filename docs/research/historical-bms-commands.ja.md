@@ -35,6 +35,8 @@
 
 ## 後続対応
 
+KaleidBeat 独自の命令（`#CNOBJ`、`#CONDITIONAL`、ポーションやダミーのチャンネルなど）は過去の命令ではなく、現行の拡張です。[KaleidBeat の拡張](./kaleidbeat-extensions.ja.md)を参照してください。
+
 - `#EXBPMxx`（対応済み）：制御構文の別表記と同じく、parser が入力時に `#BPMxx` へ書き換える。そのためファイル順の規則・分岐・fingerprint・書き出しは両者を一つの定義として扱い、同じ番号では後の行が勝つ。`metadata.extras` に保持していた旧 Be-Music JSON は、`#BPMxx` がその番号を定義していなければ `resources.bpm` へ移行する。[フォーマット互換性](../format-compat.ja.md)を参照。
 - `#CHARFILE`（対応済み、#848）：値を `bms.charFile` に保持し、`pmchara[]` の destination を持つ beatoraja のプレイスキンがそのキャラクターを描きます。これを定めるリファレンスはありません。LR2 にはこのコマンドがなく [R]、beatoraja と jbms-parser は読まずにスキン側のキャラクターを使い [V]、Sonorous は解析するだけです [V]。そのため、以下は Be-Music の方針です。
   - 意味：pomu2 では、このコマンドでそのキャラクターが曲の担当、つまりプレイヤー自身のキャラクターの相手になります [C] [I]。Be-Music はスキンの 2P 側のキャラクターと、それと同じ source を使う `pmchara[]` をすべて差し替えます。2P 側のキャラクターがないスキンでは、すべての `pmchara[]` に表示します。もう一方の側はスキンのパックのままです。

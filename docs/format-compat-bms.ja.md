@@ -28,6 +28,7 @@
   - [2.18 ノートの描画](#218-ノートの描画)
   - [2.19 アセットファイルの探し方](#219-アセットファイルの探し方)
   - [2.20 ナナシグルーヴ2 の `.n2s` コンテナ](#220-ナナシグルーヴ2-の-n2s-コンテナ)
+  - [2.21 KaleidBeat の拡張（`.bmc` / `.bmd`）](#221-kaleidbeat-の拡張bmc--bmd)
 
 </details>
 
@@ -294,6 +295,7 @@ Bemuse が扱うのは `#RANDOM` / `#IF` / `#ENDIF` だけです（ドキュメ�
 `#OPTION` と `#CHANGEOPTIONxx`（チャンネル `A6`）は、ベンダー接頭辞付きの値をとる nanasi のコマンドです（[`#OPTION`][cmds-option]）。
 beatoraja は読みません [V]。Be-Music は IR に保持しますが適用しません。レーンオプションを強制する譜面は、遊ぶ内容そのものを変えてしまうためです。
 `#PREVIEW` には de jure の資料がありません。beatoraja [V] も Be-Music も選曲画面のプレビューに使います。
+KaleidBeat は `#OPTION` の後ろの接頭辞なしの語（`CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`）を読みます [C]。Be-Music は、接頭辞付きの宣言には触れずにこれらを適用します（[§2.21](#221-kaleidbeat-の拡張bmc--bmd)）。
 
 ### 2.17 BGA
 
@@ -391,6 +393,14 @@ Toy Musical 3 は、同梱のプレイヤーであるナナシグルーヴ2 向�
 | 中身         | 譜面のコンテナは Shift_JIS の PMS ファイル（`#PLAYER 3`）を 1 つ、`<名前>.pms` として持つ。`.n2x` は UTF-8 の XML のリストと設定（`bmslist`、`bms_information`、コース、スキン）。スキンの `.n2s` が 1 つだけ `.n2x` を入れ子にしている                                                                                                            | 最初の `.pms` / `.bms` / `.bme` / `.bml` のエントリを BMS のバイト列として読む。入れ子のコンテナも探す。`bmslist` の `.n2x` は解禁条件を除いてコースとして読む（[course.ja.md](course.ja.md#ナナシグルーヴ2-の-n2x-譜面リスト)）。他の `.n2x` は読まない |
 | レーンモード | 9 ボタン譜面は `11`〜`15` と `22`〜`25` を使う。5 ボタン譜面は `13`〜`15` と `22`〜`23` だけを使い、9 ボタンの配置で遊ぶ。モードは譜面には書かれていない（ファイル名とリストで決まる）                                                                                                                                                             | `.n2s` は `.pms` として扱う（`isPMSChartPath`）ので、どちらも 9 KEY になり、fingerprint は中の `.pms` ファイルと一致する                                                                                                                                 |
 | 拡張         | 標準外のヘッダ `#BMSFMT_774HASH`、`#BMSFMT_774PERMITEXRANKZERO`、`#HEXMODE`。40 台までのプレイレベル。チャンネル `A0` の `#EXRANKxx`                                                                                                                                                                                                               | ほかの BMS と同じに読む。知らないヘッダは残し、`#EXRANKxx` は [§2.12](#212-判定ランク) に従う                                                                                                                                                            |
+
+### 2.21 KaleidBeat の拡張（`.bmc` / `.bmd`）
+
+KaleidBeat は独自のヘッダーとチャンネルを定め、それを使う譜面には拡張子 `.bmc` を勧めています。`.bmd` は音を合成する譜面のための方言です。de jure の資料はなく、LR2 と beatoraja は読みません [I]。資料は KaleidBeat のマニュアルだけです [C]。
+
+Be-Music はすべての命令を保持し、次のものをプレイに反映します。`#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`、`#LNMODE 4`（HLN）、ポーションノート、ダミーのオブジェクト、`ST` の小節線、`SF`〜`SI` の FREE ZONE オブジェクト、`#OPTION` の 4 語です。どれも LR2 と beatoraja のルールの隣に加えたもので、置き換えはしません。譜面が `STRICTMINE` を宣言しないかぎり、地雷は選択中の ruleset のとおりに起爆し、これらのチャンネルを使わない譜面のレーンモードは変わりません。`#CONDITIONAL`、譜面が用意するシステム音と画像、`#BGAOVERFLOW`、`.bmd` の合成は、保持するだけで実行しません。
+
+命令ごとの表、Be-Music が選んだ挙動、未解決の点は [KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)にあります。
 
 [bm-parser]: ../packages/chart-parser/src/core/parser.ts
 [bm-n2s]: ../packages/chart-parser/src/core/n2s.ts

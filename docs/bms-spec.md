@@ -327,6 +327,15 @@ Be-Music uses nanasigroove 1.552 as its compatibility reference for legacy `774:
 | `774:GLV-ABYSS`    | Same gauge as `GLV-VERYHARD`             | `unsupported-option`                                   |
 | `774:CRA-2JUDGE`   | Equivalent to `CRAZY_HELLJUDGE`          | Halves judgment windows                                |
 
+## KaleidBeat extensions
+
+KaleidBeat adds its own commands to BMS, in `.bmc` files, and a dialect for synthesized charts, `.bmd`. Be-Music reads both, keeps every command in `bms`, and writes it back.
+
+- Played: `#CNOBJ`, `#HCNOBJ`, `#HLNOBJ` and `#LNMODE 4` (HLN); potion notes (`Fx` / `Gx`); dummy objects (`Hx`–`Ox`); `ST` bar lines; the FREE ZONE objects `SF`–`SI`; the `#OPTION` words `CONSTANT`, `FORECAST`, `DISPLAYINVISIBLE` and `STRICTMINE`.
+- Kept and not executed: `#CONDITIONAL` blocks (only the first `#DEFAULT` block plays), the chart's own loading images and system sounds, `#SONGSOUNDMODE`, `#BGAOVERFLOW`, `#TARGETHASH`, `#SOUNDFONT` and the `.bmd` sound definitions.
+
+[KaleidBeat extensions](./research/kaleidbeat-extensions.md) lists each command with its source, the choices Be-Music made and the open questions.
+
 ## Runtime support boundary
 
 Preserving syntax does not imply player execution. `#MIDIFILE` is retained in `bms.midiFile` but not played. `#WAVCMD` applies pitch, percentage volume and playback-duration limits. `#EXWAVxx` applies volume, stereo balance and native-rate frequency; [ADR 0024](./adr/0024-extended-bms-audio.md) defines their composition. The [original MacBeat specification](http://harinezumi.s14.xrea.com/download/mbm.txt) defines pitch 60 as unity, volume 100 as unity and command `02` as duration in 0.5 ms units (zero plays to the original end), not looping. Be-Music multiplies WAVCMD percentage gain, EXWAV attenuation, VOLWAV and dynamic bus gain. For duplicate WAVCMD parameters, the last value for each slot/parameter wins; this is Be-Music policy because MacBeat leaves duplication undefined. EXWAV playback clamps volume to -10000..0, with -10000 silent. `BMSExWAV.volumeMillibels` and `exWAVVolumeMillibelsToLinearGain` use millibels (hundredths of a decibel). `#TEXTxx` drives chart text as described above; pomu's obsolete `#SONGxx` (`bms.songText`) fills an index `#TEXTxx` leaves undefined, whichever line comes first, and is written back as `#SONGxx`. `#CHANGEOPTIONxx` executes supported HI-SPEED, HIDDEN and CHANGE-HS operations and the visual CRAZY options; other families currently produce diagnostics rather than effects.

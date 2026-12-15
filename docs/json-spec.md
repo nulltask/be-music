@@ -311,8 +311,9 @@ A full example:
 
 - `preview`: value of `#PREVIEW`
 - `lnType`: value of `#LNTYPE`
-- `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN); only positive values are kept
+- `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN, `4` = KaleidBeat's HLN); only positive values are kept
 - `lnObjs`: Array of `#LNOBJ` declarations in declaration order. Playback uses only the final ID after resolving the selected branches.
+- `bmd`, `cnObjs`, `hcnObjs`, `hlnObjs` and the fields below: the commands only KaleidBeat defines, each omitted when the chart does not use it. `bmd` is `true` for a chart read from the `.bmd` dialect. `cnObjs`, `hcnObjs` and `hlnObjs` are the IDs of `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` in declaration order; the last of each is the one in effect. `loadingFile`, `readyFile`, `decideFile`, `playStopFile`, `resultFile`, `resultClearFile`, `resultFailFile`, `resultFirstFile`, `songSoundMode`, `bgaOverflow`, `targetHash` and `soundFont` hold the value of the header of the same name. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
 - `volWAV`: value of `#VOLWAV`
 - `defExRank`: value of `#DEFEXRANK`
 - `exRank`: Map of `#EXRANKxx`
