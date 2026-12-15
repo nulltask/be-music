@@ -11,7 +11,7 @@ import { sortAndNormalizeEvents, upsertMeasureLength } from './event-utils.ts';
 
 type ControlFlowCommand = BMSControlFlowCommand;
 
-export type ControlFlowCaptureFrameType = 'random' | 'if' | 'switch';
+export type ControlFlowCaptureFrameType = 'random' | 'if' | 'switch' | 'conditional';
 
 type MeasureLengthEntry = BeMusicJSON['measures'][number];
 
@@ -59,6 +59,22 @@ export function resolveControlFlow(
     applyActiveControlFlowEntry(json, entry, options.applyHeader, measureByIndex);
   }
 
+  const skippedBranches = json.bms.controlFlow.filter(
+    (entry) => entry.kind === 'directive' && (entry.command === 'WHEN' || entry.command === 'ELSEWHEN'),
+  ).length;
+  if (skippedBranches > 0) {
+    // KaleidBeat picks a `#CONDITIONAL` branch from the play so far; here only `#DEFAULT` is ever played.
+    json.diagnostics = [
+      ...(json.diagnostics ?? []),
+      {
+        code: 'unsupported-conditional',
+        message: `Played the #DEFAULT content of #CONDITIONAL; ${skippedBranches} #WHEN / #ELSEWHEN branch(es) are not evaluated.`,
+        subject: '#CONDITIONAL',
+        position: { kind: 'field', path: '#CONDITIONAL' },
+      },
+    ];
+  }
+
   // The branches are applied: the result is a resolved chart. Dropping the control flow makes that visible to every
   // consumer and makes resolving twice a no-op instead of stacking a second branch on top.
   json.bms.controlFlow = [];
@@ -93,6 +109,14 @@ export function updateControlFlowCaptureStack(stack: ControlFlowCaptureFrameType
   }
   if (command === 'ENDSW') {
     removeCurrentCaptureFrame(stack, 'switch');
+    return;
+  }
+  if (command === 'CONDITIONAL') {
+    stack.push('conditional');
+    return;
+  }
+  if (command === 'ENDCONDITIONAL') {
+    removeCurrentCaptureFrame(stack, 'conditional');
   }
 }
 
@@ -142,7 +166,12 @@ export function normalizeControlFlowCommand(input: unknown): ControlFlowCommand 
     normalized === 'CASE' ||
     normalized === 'SKIP' ||
     normalized === 'DEF' ||
-    normalized === 'ENDSW'
+    normalized === 'ENDSW' ||
+    normalized === 'CONDITIONAL' ||
+    normalized === 'WHEN' ||
+    normalized === 'ELSEWHEN' ||
+    normalized === 'DEFAULT' ||
+    normalized === 'ENDCONDITIONAL'
   ) {
     return normalized;
   }

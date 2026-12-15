@@ -39,5 +39,6 @@ export async function parseChartFile(filePath: string, options: ParseChartFileOp
   if (extension === '.n2s') {
     return parseN2SBytes(buffer);
   }
-  return parseBMSBytes(buffer);
+  // KaleidBeat's `.bmd` is BMS text read under its own rules; `.bmc` is plain BMS.
+  return parseBMSBytes(buffer, { bmd: extension === '.bmd' });
 }
