@@ -1,3 +1,4 @@
+import { soundChannels } from './source-probe.ts';
 import { CONVERSION_RECIPES, conversionBatchArgs, type ConversionJob, type ConversionRecipe } from './recipes.ts';
 
 /** One file to convert, by each of the recipes named. */
@@ -92,6 +93,8 @@ export function readTarArchive(archive: Uint8Array): Map<string, Uint8Array> {
 
 interface BatchOutput {
   source: number;
+  /** The source's channels, from its header. */
+  channels: number | undefined;
   slot: number;
   recipe: ConversionRecipe;
   input: string;
@@ -116,11 +119,13 @@ export async function runConversionBatch(
   const outputs: BatchOutput[] = [];
   const inputs = sources.map((source, index) => ({ name: `in${index}.${source.inputExtension}`, bytes: source.bytes }));
   for (const [index, source] of sources.entries()) {
+    const channels = soundChannels(source.bytes);
     for (const [slot, recipeId] of source.recipeIds.entries()) {
       const recipe = CONVERSION_RECIPES[recipeId];
       if (recipe === undefined) throw new Error(`No such recipe: ${recipeId}`);
       outputs.push({
         source: index,
+        channels,
         slot,
         recipe,
         input: `${directory}/${inputs[index]!.name}`,
@@ -138,7 +143,7 @@ export async function runConversionBatch(
       // One job an input, in the inputs' order, so each is opened and decoded once.
       const jobs = new Map<string, ConversionJob & { outputs: { recipe: ConversionRecipe; output: string }[] }>();
       for (const output of group) {
-        const job = jobs.get(output.input) ?? { input: output.input, outputs: [] };
+        const job = jobs.get(output.input) ?? { input: output.input, channels: output.channels, outputs: [] };
         job.outputs.push({ recipe: output.recipe, output: `${directory}/${output.name}` });
         jobs.set(output.input, job);
       }

@@ -7,6 +7,7 @@ import {
   type ContainerExec,
   CONVERSION_TIMEOUT_MS,
 } from './batch.ts';
+import { wavText } from '../test-support/support.ts';
 import { BEMUSE_OGG_RECIPE, WEB_OPUS_RECIPE } from './recipes.ts';
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
@@ -98,6 +99,20 @@ describe('runConversionBatch', () => {
     expect(ffmpeg).toContain('/tmp/c/in0.wav');
     expect(ffmpeg).toContain('/tmp/c/in1.flac');
     expect(container.files.size).toBe(0);
+  });
+
+  test("sets each Opus output's bitrate by its source's channels", async () => {
+    const container = fakeContainer();
+    const mono = bytesOf(wavText(100));
+    const stereo = mono.slice();
+    stereo[22] = 2;
+    await runConversionBatch(container.exec, '/tmp/c', [
+      { inputExtension: 'wav', bytes: mono, recipeIds: [WEB_OPUS_RECIPE.recipeId] },
+      { inputExtension: 'wav', bytes: stereo, recipeIds: [WEB_OPUS_RECIPE.recipeId] },
+    ]);
+    const ffmpeg = container.commands.find((command) => command[0] === 'ffmpeg')!;
+    const bitrates = ffmpeg.flatMap((arg, index) => (ffmpeg[index - 1] === '-b:a' ? [arg] : []));
+    expect(bitrates).toEqual(['48000', '96000']);
   });
 
   test('gives one FFmpeg run the time its files would have had one by one', async () => {
