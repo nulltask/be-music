@@ -13,6 +13,7 @@ import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
 import type { Texture } from 'pixi.js';
+import { loadBMDSynthSamples } from '../../chart/bmd-synthesis.ts';
 import { loadPlaySamples, playSampleRemoteBytes, type PlaySampleWindow } from '../../chart/play-audio.ts';
 import type { PreparedPlaybackChartData } from '@be-music/player-engine';
 import { loadPlayBGA, playBGARemoteBytes, releaseVideo } from '../../chart/play-bga.ts';
@@ -35,7 +36,7 @@ import type { SystemSound } from '@be-music/player-scene-model';
 import { createNonstopStageMixer, type NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import { createPlayAudioGraph } from '../../runtime/play-audio-graph.ts';
 import { chartToElapsedSeconds, resolveSamplePlaybackRate, stretchSlicePlayback } from '../../runtime/play-tempo.ts';
-import { createWebAudioSession, type WebAudioSession } from '../../runtime/web-audio-session.ts';
+import { createWebAudioSession, decodedSampleKey, type WebAudioSession } from '../../runtime/web-audio-session.ts';
 import { clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
 import type { PlayDisposeOptions, PlaySessionOptions } from './play-options.ts';
 import { resolveGameplayAudioTailCleanupDelayMs } from './result-delay.ts';
@@ -90,6 +91,7 @@ export interface PlayMediaContext {
   readonly decodedSamples: Map<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
+  synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
   readonly hasBGA: boolean;
   /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
   bgaMissing: boolean;
@@ -210,6 +212,26 @@ export async function decodePlayAudio(
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
+  // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
+  // tempo's BPM instead of stretching them, so a gate still ends on its tick.
+  ctx.synthesizedSamples = undefined;
+  if (!silent && ctx.preparedChart !== undefined) {
+    const synthesized = await loadBMDSynthSamples({
+      audioContext: ctx.audioContext,
+      resolved: ctx.preparedChart.resolvedChart,
+      source: ctx.source,
+      chartPath: ctx.chart.chartPath,
+      bpmScale: pitchMode === 'keep-pitch' ? (ctx.playbackTempo ?? ctx.tempo) : 1,
+      isCancelled: () => ctx.disposed,
+    });
+    if (synthesized !== undefined && !ctx.disposed) {
+      ctx.synthesizedSamples = synthesized.byEvent;
+      // The slot's first sound stands in where a sample is looked up by slot (lengths, the loudness cache's key).
+      for (const [definition, buffer] of synthesized.byDefinition) {
+        ctx.decodedSamples.set(decodedSampleKey(definition), buffer);
+      }
+    }
+  }
   // The compressors' engine is in place before the chart starts, so the delay of the sound never changes mid-play. The
   // worklet module loads while the samples decode; this only waits when it is slower.
   await ctx.audioBus?.ready;
@@ -240,6 +262,7 @@ export async function decodePlayAudio(
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       ...(guideSounds.size > 0 ? { guideSounds } : {}),
       playbackRate: samplePlaybackRate(ctx),
@@ -430,6 +453,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
             autoSampleTriggers: ctx.autoSampleTriggers,
             decodedSamples: ctx.decodedSamples,
             bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+            ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
             currentSeconds: ctx.currentSeconds(),
           }),
           ctx.playbackTempo ?? ctx.tempo,
