@@ -140,6 +140,7 @@ flowchart LR
 
 - ヘッダーの「探す」では公開作品やクリエイターを検索できる。「管理する」では、選択中のアーティストまたはチームの作品を下書きも含めて管理し、プロフィールやチームの設定を変更できる。「公開ページを見る」で、選択中のクリエイターのページが開く。
 - トップページ（`/`）は、訪れた人が作品と出会う場所で、誰が見ても同じ内容になる。最初に、公開されているすべての一覧をまとめて検索するボックスと、楽曲・パッケージ・コース・難易度表・アーティストの登録数を置く。登録数はそれぞれの一覧へのリンクを兼ねる。その下に新着の楽曲とパッケージを、隣に新しいアーティストと新着の難易度表・コースを、各一覧と同じ行の形で並べる。最後に Registry の簡単な説明と、公開の操作を行う Studio へのリンクを置く。検索（`/search?q=`）では、一覧ごとに一致したものの先頭を表示し、各一覧のすべての検索結果へリンクする。
+- 「管理する」（Studio）は概要ページ（`/studio`）から始まる。ここで扱うのは公開作品全体ではなく、選択中の公開元の作品である。最初に公開元を示し、楽曲・パッケージ・コース・難易度表ごとに、件数、公開済みと作業中の内訳、一覧へのリンク、新規作成のボタンを置く。続けて要修正や失敗で止まった登録を、その下に最近の登録と、最近のパッケージ・コース・難易度表を並べる。最後に、プロフィールまたはチームのメンバー、所属チーム、公開ページへのリンクを置く。チームの作品は、メンバーが役割に応じて共同で管理する。
 - 楽曲・パッケージ・コース・難易度表の一覧や詳細、編集画面で「探す」と「管理する」を切り替えると、同じ種類の一覧が開く。一覧と検索結果は作成日の新しい順に並ぶ。
 - 「管理する」の「新規作成」で、楽曲・パッケージ・コース・難易度表のいずれかを選ぶ。そのページに作成ダイアログがあればその場で開き、なければ対応する管理画面に移って開く。
 - 「楽曲」を選び、BMS ファイルをアップロードする。アップロードダイアログにはドロップゾーンを広く取る。解析が譜面からタイトル・アーティスト・ジャンルを読み取ると、下書きのページはそれらを入れた登録内容をダイアログで開く。ダイアログ右下のボタンで送信する。Package の編集画面や楽曲の差分受付からアップロードする場合も、`POST /v0/registrations` で登録を開始する。アップロードは利用規約（`/terms`）への同意を伴い、用途の許諾は登録フォームの送信時に記録する。Package・コース・難易度表は、作成ダイアログを送信すると編集画面に進む。
@@ -1156,7 +1157,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
 
-インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。タイトル検索は初期は正規化検索列＋ページング。日本語部分一致の品質とD1走査量を計測してFTS等を追加する。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
+インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。各公開一覧は正規化した検索列（`search_text`）を持ち、trigram トークナイザの FTS5 テーブル（`tracks_search`、`packages_search`、`courses_search`、`difficulty_tables_search`）で索引する。索引はトリガーで同期する。3 文字以上の検索は索引を引き、それより短い検索は列に LIKE をかける。どちらも文中のどこにでも一致する（[ADR 0056](./adr/0056-registry-fts5-trigram-search.ja.md)）。これらのテーブルを作り直すマイグレーションはトリガーも作り直す。D1 の `export` は仮想テーブルに対応しない（バックアップは Time Travel を使う）。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 
 公開処理は、全成果物がR2に存在し、対象draft generationと許諾が一致することを確認してから、D1の原子的batchまたは同等のCASでリリース状態・current_release_id・outboxを更新する。D1の条件付き更新が0件でも後続SQLが実行されることを考慮し、全更新に同じ条件を適用するか失敗時ロールバックする実装にする。R2とD1の分散トランザクションは仮定しない。公開前のR2オブジェクトは外部から取得不可とし、孤立物はGC対象とする。認可と停止判定には古いread replicaを使わない。
 

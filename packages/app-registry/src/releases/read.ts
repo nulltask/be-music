@@ -1,4 +1,5 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
+import { searchTextCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
@@ -7,7 +8,7 @@ import { currentActor, type AppContext } from '../context.ts';
 import { distributions, releases, tracks } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { containsPattern, DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/publishers.ts';
+import { DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import { ARCHIVE_ALLOWED } from './archive-rights.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
 import { releaseManifestKey } from './manifest-path.ts';
@@ -299,8 +300,9 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
   const params: (string | number)[] = [];
   const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
   if (normalized !== '') {
-    conditions.push(`t.search_text like ? escape '\\'`);
-    params.push(containsPattern(normalized));
+    const search = searchTextCondition('t', 'tracks_search', normalized);
+    conditions.push(search.sql);
+    params.push(search.param);
   }
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];

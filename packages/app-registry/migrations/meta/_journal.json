@@ -120,6 +120,13 @@
       "when": 1797239873092,
       "tag": "0016_archive_and_upload_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797322167342,
+      "tag": "0017_search_fts",
+      "breakpoints": true
     }
   ]
 }

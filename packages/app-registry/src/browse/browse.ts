@@ -1,4 +1,5 @@
 import { serviceOrigins } from '@be-music/service-web-theme';
+import { searchTextCondition } from './search-text.ts';
 import * as v from 'valibot';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { Actor, AppContext } from '../context.ts';
@@ -285,8 +286,9 @@ export async function browseTracks(
   const params: (string | number)[] = [];
   const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
   if (normalized !== '') {
-    conditions.push(`t.search_text like ? escape '\\'`);
-    params.push(containsPattern(normalized));
+    const search = searchTextCondition('t', 'tracks_search', normalized);
+    conditions.push(search.sql);
+    params.push(search.param);
   }
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];

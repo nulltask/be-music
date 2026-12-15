@@ -89,15 +89,7 @@ export function coursesBody(
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.courses,
-            input.courses.map((course) =>
-              compactRow({
-                title: entityLabel('course', course.name),
-                href: `/courses/${course.id}/edit`,
-                titleHint: course.name,
-                details: [t.kinds[course.kind], publisherLabel(course.owner, input.issuer)],
-                end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
-              }),
-            ),
+            input.courses.map((course) => myCourseRow(locale, course, input.issuer)),
           )
     }`;
 }
@@ -366,4 +358,17 @@ export function coursePublicBody(
       }),
     )}`;
   return { crumbs, body };
+}
+
+/** A Course's row in the author's own list: its kind and owner, then its state; it opens the edit page. */
+export function myCourseRow(locale: Locale, course: CourseView, issuer: string | undefined): TemplateResult {
+  const t = courseText(locale);
+  const shared = packageText(locale);
+  return compactRow({
+    title: entityLabel('course', course.name),
+    href: `/courses/${course.id}/edit`,
+    titleHint: course.name,
+    details: [t.kinds[course.kind], publisherLabel(course.owner, issuer)],
+    end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
+  });
 }
