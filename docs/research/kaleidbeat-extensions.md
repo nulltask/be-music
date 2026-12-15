@@ -6,16 +6,16 @@ Investigated on 2026-12-15. This note records what KaleidBeat adds to BMS, what 
 
 ## Sources
 
-- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels) and `documents/format-bmd.html` (the `.bmd` dialect).
+- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels), `documents/format-bmd.html` (the `.bmd` dialect) and `documents/launcher.html` (the SoundFont setting).
 - What the manual states is **[C]** in terms of the [compatibility evidence labels](../format-compat.md#13-evidence-labels): documented by the author. Details the manual leaves out (the order of precedence, the reach of a window, what a press does) are described as KaleidBeat plays them. A choice that is Be-Music's own is marked **[I]**.
 - LR2 and beatoraja define none of these commands. Where a KaleidBeat feature touches a rule they do define (mines, long notes, key-mode detection), Be-Music keeps the LR2 or beatoraja rule and adds the KaleidBeat behaviour next to it.
 
 ## File types
 
-| File   | What it is                                                                                                                               | Be-Music                                                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `.bmc` | A BMS file that uses KaleidBeat's own commands. The extension keeps other players from loading it and playing every branch at once.      | Read as BMS. The browser and terminal players accept the extension.                                                                       |
-| `.bmd` | A BMS dialect for charts whose sounds are synthesized: object IDs are always base 62, `;` starts a comment, object data may hold spaces. | Read with those rules (`parseBMS(text, { bmd: true })`, kept as `bms.bmd`) and written back in the same dialect. No sound is synthesized. |
+| File   | What it is                                                                                                                               | Be-Music                                                                                                                                                                                        |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.bmc` | A BMS file that uses KaleidBeat's own commands. The extension keeps other players from loading it and playing every branch at once.      | Read as BMS. The browser and terminal players accept the extension.                                                                                                                             |
+| `.bmd` | A BMS dialect for charts whose sounds are synthesized: object IDs are always base 62, `;` starts a comment, object data may hold spaces. | Read with those rules (`parseBMS(text, { bmd: true })`, kept as `bms.bmd`) and written back in the same dialect. Its sound definitions are synthesized; see [`.bmd` synthesis](#bmd-synthesis). |
 
 The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 
@@ -32,7 +32,7 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` or `MIX`: whether those sounds replace the player's or play with them. | Kept (`songSoundMode`); not used.                                                                                                                                                                                                                                                                                                  |
 | `#BGAOVERFLOW`                                                                                           | Draws the BGA past its frame.                                                      | Kept (`bgaOverflow`); the BGA stays in its frame.                                                                                                                                                                                                                                                                                  |
 | `#TARGETHASH`                                                                                            | The SHA-256 of the chart a difficulty patch belongs to.                            | Kept (`targetHash`); not used.                                                                                                                                                                                                                                                                                                     |
-| `#SOUNDFONT`, `#WAVxx` with a synth definition (`.bmd`)                                                  | The SoundFont and the notes to synthesize.                                         | Kept (`soundFont`, and the `#WAVxx` text as a sample path). Nothing is synthesized; a definition gets the `unsupported-sound-definition` diagnostic and plays no sound.                                                                                                                                                            |
+| `#SOUNDFONT`, `#WAVxx` with a synth definition (`.bmd`)                                                  | The SoundFont and the notes to synthesize.                                         | Supported; see [`.bmd` synthesis](#bmd-synthesis). `soundFont` keeps the header, and the `#WAVxx` text is kept as a sample path.                                                                                                                                                                                                   |
 | `#MAKER`                                                                                                 | The chart's author.                                                                | Kept in `metadata.extras`, like any header Be-Music does not interpret.                                                                                                                                                                                                                                                            |
 
 `#SPEEDxx` and channel `SP` are the Bemuse extension Be-Music already supports.
@@ -123,12 +123,65 @@ flowchart TD
 - Holding through a mine or a potion works as without the word. Whether a mine counts a POOR stays with the ruleset.
 - It is a gameplay option of the chart: `chartPlayOptions.options.strictMine` in a replay and `playOptions.strictMine` in the fingerprint.
 
+## `.bmd` synthesis
+
+In a `.bmd` chart a `#WAVxx` value is either a file name or a sound definition: one synthesizer note, written as letters with values. Be-Music renders each definition to PCM when the chart loads and plays it as it plays a sample, in the browser player, the terminal player and the offline audio renderer. [ADR 0057](../adr/0057-bmd-synthesis.md) has the design.
+
+The manual does not say how KaleidBeat tells a definition from a file name. Be-Music reads a value as a definition when every token is a well-formed parameter in range, no letter repeats, `N` is given, and exactly one of `P` and `D` is. **[I]**
+
+| Letter          | KaleidBeat                                                                                                     | Be-Music                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `Pn`            | The program.                                                                                                   | Supported.                                                                                               |
+| `D`             | A drum sound; `N` picks the instrument.                                                                        | Supported, on MIDI channel 10.                                                                           |
+| `Bn`            | The bank. A bank the font lacks plays bank 0.                                                                  | Supported. A bank above 127 plays bank 0 too. **[I]**                                                    |
+| `Nn`            | The note number.                                                                                               | Supported.                                                                                               |
+| `Vn`            | The velocity.                                                                                                  | Supported. 100 when not written. **[I]**                                                                 |
+| `Gn`            | The gate, in 1/192 of a whole note, timed by the BPM where the object is placed. Without it: a one-shot sound. | Supported; see [Length and tempo](#length-and-tempo).                                                    |
+| `An`, `A t=v,…` | A fixed pan, or a pan curve.                                                                                   | Supported.                                                                                               |
+| `W t=v,…`       | The pitch-bend curve in cents, for a sound with a gate.                                                        | Supported, with a gate only. The bend range widens to fit the curve.                                     |
+| `E t=v,…`       | The volume curve (CC 11).                                                                                      | Supported.                                                                                               |
+| `M t=v,…`       | The vibrato curve, with the Windows synthesizer (`gm.dls`) only.                                               | Not rendered.                                                                                            |
+| `C n=v,…`       | Controller values at the start of the sound.                                                                   | Supported. Reverb and chorus are heard only when the definition sets their sends (`C91`, `C93`). **[I]** |
+
+A curve joins its points with straight lines; it holds the first value before the first point and the last value after the last. **[I]**
+
+### Length and tempo
+
+- A sound with a gate holds its key for the gate, at the BPM where its object is placed. A later BPM change does not reach a sound that has started.
+- A negative BPM counts by its size, and a BPM of zero gives the gate no length. **[I]**
+- A sound without a gate holds its key until the instrument ends by itself, for at most four seconds. **[I]**
+- A gate longer than 60 seconds is cut, and the release after the key is let go is rendered for at most 10 seconds. **[I]**
+- One `#WAVxx` slot with a gate or a curve is a different sound at each BPM it is played at, so Be-Music renders it once for each.
+- The browser's Tempo option: **Pitch follows tempo (LR2)** plays a rendered sound faster or slower, as it plays a sample. **Keep pitch** renders it at the changed tempo instead of stretching it. **[I]**
+- A NONSTOP FIT stage keeps the chart's own BPM for the render. **[I]**
+
+### SoundFont
+
+KaleidBeat picks the font in this order: the launcher's override, the chart's `#SOUNDFONT` (looked up in the chart folder, then in KaleidBeat's system folder), the font selected in the launcher. Its own font is GeneralUser GS 2.0.3.
+
+Be-Music has no launcher and no system folder, and picks the first of these that loads: **[I]**
+
+| Order | Font                                              | Where                                                                                        |
+| ----- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1     | The file `#SOUNDFONT` names, in the chart folder. | Every player.                                                                                |
+| 2     | The file given with `--soundfont`.                | The terminal player and the offline audio renderer.                                          |
+| 3     | GeneralUser GS 2.0.3, as Be-Music serves it.      | Every player. Fetched on first use and cached; see [ADR 0057](../adr/0057-bmd-synthesis.md). |
+
+When no font loads, the synthesized sounds stay silent and the player logs a warning. The Node players also take the default font from the file `BE_MUSIC_SOUNDFONT` names, or from the address in `BE_MUSIC_SOUNDFONT_URL`.
+
+### Other choices
+
+- `#VOLWAV` applies to a synthesized sound. `#WAVCMD` and `#EXWAV` do not: they name operations on a sample file. **[I]**
+- The manual says KaleidBeat lowers synthesized sounds by 6 dB of headroom against clipping. Be-Music adds no gain of its own to a rendered sound, so its level against a chart's audio files is not KaleidBeat's. **[I]**
+- The select screen's preview of a chart without a preview file plays its audio files only.
+
 ## Replays and fingerprints
 
 - **Replay.** New values: `lnMode: 4`; the note type `potion` with `recovery`; `chartPlayOptions.options.strictMine`. Dummies are not recorded. The replay version stays `0`, and the play-option program keeps its version: a build that did not know `STRICTMINE` never recorded it.
 - **Fingerprint.** A potion is listed among `mines` with a negative `damage` (its recovery). `STRICTMINE` adds `playOptions.strictMine`. Long-note modes 2, 3 and 4 that come from `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` are the notes' `ln`. Dummies, `ST` bar lines and the FREE ZONE notes of `SF`–`SI` are left out. A chart that uses none of these keeps its fingerprint.
 - **Verification.** A replay's FREE ZONE notes that the fingerprint document has nothing for are not compared.
 - A replay viewed on a re-arranged chart does not move the dummies with it.
+- Synthesis changes neither: a replay and a fingerprint hold the `#WAVxx` text as they hold a file name, and no rendered audio.
 
 ## Open questions
 
@@ -136,6 +189,8 @@ flowchart TD
 - KaleidBeat merges FREE ZONE objects that overlap on a lane into one zone, and ends a zone on the `#LNOBJ` object that follows it. Be-Music gives each `SF` / `SH` object its own beat.
 - KaleidBeat also reads the older headers `#ENABLECONSTANT`, `#ENABLEFORECAST`, `#DISPLAYINVISIBLE` and `#STRICTMINE` as the `#OPTION` words, and `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
-- The chart's own system sounds and loading images, `#BGAOVERFLOW` and `.bmd` synthesis are not implemented.
+- The chart's own system sounds and loading images and `#BGAOVERFLOW` are not implemented.
+- A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
+- The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
 - A potion has no image of its own.
 - `CONSTANT` does not fix the visible time at the start of the chart.

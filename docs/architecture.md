@@ -174,7 +174,7 @@ What the replay (`ReplayPlay` in [`replay/format.ts`](../packages/player-engine/
 
 Replay fields with no matching option: `play.mode` (the judge strategy), `play.randomLane` and `play.dpFlip` (host lane options, applied through `preparedChart` and declared through `recordReplay`), `play.native`, and `play.aborted` / `play.abortedAtUs` (an outcome).
 
-Audio implementations are host-provided. `@be-music/player-node-audio` owns the Node session, sample decoding through `audio-sample`, and PCM output through `node-web-audio-api`. The engine owns the `AudioSession` contract and passes its resolved chart to the factory; an absent adapter means silent playback. The terminal installs the Node adapter, and the browser installs its Web Audio adapter. Optional diagnostic duration loading is injected too ([ADR 0011](./adr/0011-host-provided-audio.md)).
+Audio implementations are host-provided. `@be-music/player-node-audio` owns the Node session, sample decoding through `audio-sample`, and PCM output through `node-web-audio-api`. The synthesizer sounds of a KaleidBeat `.bmd` chart are rendered to PCM before play by the runtime-neutral `audio-synth`, which `audio-sample` calls in Node and the browser player calls itself ([ADR 0057](./adr/0057-bmd-synthesis.md)). The engine owns the `AudioSession` contract and passes its resolved chart to the factory; an absent adapter means silent playback. The terminal installs the Node adapter, and the browser installs its Web Audio adapter. Optional diagnostic duration loading is injected too ([ADR 0011](./adr/0011-host-provided-audio.md)).
 
 ## Target architecture
 
@@ -223,6 +223,8 @@ flowchart TD
   hostApi --> player
   engine --> nodeaudio --> tui
   d --> sample["audio-sample"] --> nodeaudio
+  d --> synth["audio-synth"] --> sample
+  synth --> sessions
   sample --> renderer["chart-audio-renderer"] --> tui
   rules --> lb
   avatar["service-avatar"] --> lb

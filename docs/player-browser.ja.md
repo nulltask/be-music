@@ -266,12 +266,14 @@ flowchart TD
   page -- いいえ --> kind{何か}
   kind -- "/assets/*、precache 済みのファイル" --> cacheFirst[キャッシュ優先]
   kind -- "/ffmpeg-core/*" --> ffmpeg["キャッシュ優先。<br/>インストール時に保存"]
+  kind -- "/soundfont/*" --> soundfont["キャッシュ優先。<br/>初回の利用時に保存"]
   kind -- "Google Fonts" --> fonts[フォントのキャッシュ]
   kind -- "それ以外" --> network
 ```
 
 - **インストール時に precache するもの:** プレイヤーのページ（`/` として保存）、そこから読み込むすべてのチャンク・スタイルシート・Worker、ヘルプの `acknowledgements.json`、public のファイル（アイコンとマニフェスト）。合わせて約 5 MB です。埋め込みページだけが読み込むファイルは含めません。
 - **インストール時にあわせて保存するもの（できる範囲で）:** `/ffmpeg-core/` の ffmpeg.wasm core（約 31 MB。ブラウザが再生できない BGA 動画にだけ使います。[BGA 動画の transcode](./player-browser-media.ja.md#bga-動画の-transcode)）と、シェルが読み込む Google Fonts のスタイルシートおよびそこに書かれたすべてのフォントファイル（マニフェストの `fontStylesheets`。ビルドしたページから読み取ります。M PLUS 1p だけで数百の `unicode-range` ファイルに分かれています）。これでインストールしたプレイヤーは、最初の起動からオフラインで transcode とフォント表示ができます。ダウンロードに失敗してもインストールは失敗させず、足りないものは使ったときに保存します。core のキャッシュ名には `@ffmpeg/core` のバージョンが入るので、バージョンが上がれば新しい core を取得し、今の core がすでに保存されていればインストールでは取り直しません。フォントはキャッシュから返し（裏で更新）、`Vary` を無視して照合します。Google はリクエストのヘッダーで応答を変えますが、インストール時の取得とページ自身のリクエストではそのヘッダーが揃わないからです。ページが求めたモードにかかわらず（`<link rel="stylesheet">` は `no-cors` で求めます）、Service Worker はフォントを CORS で取得し、opaque な応答は保存しません。ページは cross-origin isolated で動くので、ページも Service Worker もキャッシュの opaque な応答を読み戻せないからです。フォントのキャッシュ名は `be-music-play-fonts-v2` で、activate 時にそうした応答を含みうる最初のキャッシュを削除します。
+- **初回の利用時に保存するもの:** `/soundfont/` の既定の SoundFont（約 8.5 MB）。合成音を持つ KaleidBeat の `.bmd` 譜面だけが使います（[`.bmd` 譜面の合成音](./player-browser-media.ja.md#bmd-譜面の合成音)）。専用のキャッシュに保存するのでデプロイをまたいで残り、別のファイル名の SoundFont が来たら置き換えます。
 - **永続ストレージ。** インストールしたプレイヤー（専用のウィンドウで動いているとき、またはインストールした直後）は `navigator.storage.persist()` を呼びます（`storage-persistence.ts`）。これで、空き容量が足りなくなってもブラウザがベスト記録・設定・リプレイ・保存したコース・これらのキャッシュを消しにくくなります。Chromium はインストールしたアプリには確認なしで許可し、Firefox と Safari はそれぞれの基準で決めます。
 - **保存しないもの:** Worker のルート（サインイン・アカウント・プレイヤー設定・Scoreboard API を含む `/api/*` と `/__url-load-proxy`）、埋め込みページ、`POST` などの書き込み、Range リクエスト、その他すべてのクロスオリジンのリクエスト（`?music=` / `?skin=` のリンクが読み込むアーカイブ、コースのテーブル、BMS Search）。
 

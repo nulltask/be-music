@@ -87,3 +87,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0054: Record matching replay inputs without changing rankings](./0054-replay-reuse.md)
 - [0055: Connect the Registry and the Scoreboard through one typed binding each way](./0055-registry-scoreboard-bindings.md)
 - [0056: Search the Registry's lists through FTS5 trigram indexes](./0056-registry-fts5-trigram-search.md)
+- [0057: Render `.bmd` sounds to PCM before play, with a default SoundFont served from R2](./0057-bmd-synthesis.md)

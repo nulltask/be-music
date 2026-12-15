@@ -398,7 +398,7 @@ Toy Musical 3 ships its charts only as `.n2s` files for its bundled player, Nana
 
 KaleidBeat defines its own headers and channels and recommends the `.bmc` extension for charts that use them; `.bmd` is its dialect for synthesized charts. No de jure source covers them, and LR2 and beatoraja do not read them [I]. The only source is KaleidBeat's manual [C].
 
-Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, `#LNMODE 4` (HLN), potion notes, dummy objects, `ST` bar lines, `SF`–`SI` FREE ZONE objects and the four `#OPTION` words. Each is added next to the LR2 and beatoraja rules and replaces none of them: a mine still fires as the selected ruleset says unless the chart declares `STRICTMINE`, and a chart that uses none of these channels gets the lane mode it had. `#CONDITIONAL`, the chart's own system sounds and images, `#BGAOVERFLOW` and `.bmd` synthesis are kept and not executed.
+Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, `#LNMODE 4` (HLN), potion notes, dummy objects, `ST` bar lines, `SF`–`SI` FREE ZONE objects, the four `#OPTION` words and the `.bmd` sound definitions, which it synthesizes with a SoundFont ([ADR 0057](./adr/0057-bmd-synthesis.md)). Each is added next to the LR2 and beatoraja rules and replaces none of them: a mine still fires as the selected ruleset says unless the chart declares `STRICTMINE`, and a chart that uses none of these channels gets the lane mode it had. `#CONDITIONAL`, the chart's own system sounds and images and `#BGAOVERFLOW` are kept and not executed.
 
 [KaleidBeat extensions](./research/kaleidbeat-extensions.md) has the per-command table, the Be-Music choices and the open questions.
 
