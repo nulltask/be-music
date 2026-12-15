@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { searchTextCondition } from '../browse/search-text.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { chartHashKey, resolveChartHashes } from '../courses/resolve.ts';
@@ -7,7 +8,7 @@ import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
-import { containsPattern, DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
 import {
   MAX_TABLE_ENTRIES,
   storedEntry,
@@ -223,8 +224,9 @@ export async function searchTables(c: AppContext, query: SearchQuery) {
   const params: string[] = [];
   const normalized = query.q === undefined ? '' : tableSearchText('', query.q);
   if (normalized !== '') {
-    conditions.push(`t.search_text like ? escape '\\'`);
-    params.push(containsPattern(normalized));
+    const search = searchTextCondition('t', 'difficulty_tables_search', normalized);
+    conditions.push(search.sql);
+    params.push(search.param);
   }
   if (query.cursor !== undefined) {
     conditions.push('t.id < ?');

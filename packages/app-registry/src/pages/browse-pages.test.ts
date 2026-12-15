@@ -523,6 +523,15 @@ describe('the front page', () => {
 });
 
 describe('the search page', () => {
+  test('finds any part of a title through the index, and a two-character search without it', async () => {
+    const shown = await published('fts-fay', '白い夜の歌');
+    const link = `href="${trackPath({ kind: 'artist', slug: 'fts-fay' }, shown.trackId)}"`;
+    expect(await text('/search?q=' + encodeURIComponent('夜の歌'))).toContain(link);
+    expect(await text('/tracks?q=' + encodeURIComponent('い夜の'))).toContain(link);
+    expect(await text('/search?q=' + encodeURIComponent('白い'))).toContain(link);
+    expect(await text('/search?q=' + encodeURIComponent('夜の詩'))).not.toContain(link);
+  });
+
   test('finds tracks and artists across the lists, each linking the whole list', async () => {
     const shown = await published('search-sam', 'Searchable Sigma');
     const page = await text('/search?q=Searchable');
