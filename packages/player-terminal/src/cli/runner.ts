@@ -731,6 +731,10 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
       const outputPath = resolveCLIPath(args.renderAudioPath);
       const audioRendered = await renderJSON(playChart.chart, {
         baseDir: dirname(chartPath),
+        soundFontPath: args.soundFontPath,
+        onWarning: (message) => {
+          process.stderr.write(`${message}\n`);
+        },
         inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
         signal: chartLoadingAbortCapture?.signal,
       });
@@ -873,6 +877,7 @@ function createPlayOptionsFromCLIArgs(args: CLIArgs, chartPath: string) {
     bgmVolume: args.bgmVolume,
     playVolume: args.playVolume,
     audioBaseDir: dirname(chartPath),
+    soundFontPath: args.soundFontPath,
     audioTailSeconds: args.audioTailSeconds,
     audioHeadPaddingMs: args.audioHeadPaddingMs,
     audioLeadMs: args.audioLeadMs,
