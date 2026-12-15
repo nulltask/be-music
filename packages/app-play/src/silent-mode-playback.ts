@@ -250,6 +250,8 @@ export function mountSilentModeHint(options: SilentModeHintOptions): void {
         data-variant="ghost"
         data-size="icon-sm"
         aria-label=${strings.hintDismiss}
+        data-tooltip=${strings.hintDismiss}
+        data-align="end"
         @click=${close}
       >
         ×

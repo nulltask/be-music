@@ -70,6 +70,9 @@ export const PLAYER_APP_TEMPLATE = html`
               class="btn drop-card-close"
               data-variant="ghost"
               aria-label=${localized('closeDropCard')}
+              data-tooltip=${localized('closeDropCard')}
+              data-side="bottom"
+              data-align="end"
               @click=${(event: Event) => {
                 (event.currentTarget as HTMLButtonElement).closest('.shell')?.classList.remove('drop-prompt-open');
               }}
@@ -614,7 +617,14 @@ export const PLAYER_APP_TEMPLATE = html`
           <div id="options-search-results" class="options-search-results" hidden></div>
           <div data-remembered-folder-actions></div>
           <section id="options-modal-body" class="options-body"></section>
-          <button type="button" id="options-modal-close" aria-label=${localized('close')}>
+          <button
+            type="button"
+            id="options-modal-close"
+            aria-label=${localized('close')}
+            data-tooltip=${localized('close')}
+            data-side="bottom"
+            data-align="end"
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -641,6 +651,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('helpAbout')}
+          data-tooltip=${localized('helpAbout')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             width="24"
@@ -663,6 +676,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('options')}
+          data-tooltip=${localized('options')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -689,6 +705,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('fullscreenExit')}
+          data-tooltip=${localized('fullscreenExit')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             width="24"
