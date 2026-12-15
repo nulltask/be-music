@@ -40,12 +40,22 @@ export interface TrackRowArchives {
 }
 
 /**
+ * The badge of a Release a distributor the rights holder licensed uploaded on the holder's behalf, so a reader knows
+ * the publisher is not the work's author.
+ */
+export function proxyUploadBadge(t: BrowseText): TemplateResult {
+  return html`<span class="badge" data-variant="outline" data-proxy-upload data-tooltip=${t.proxyUploadHint}
+    >${t.proxyUpload}</span
+  >`;
+}
+
+/**
  * The icon-only buttons at the end of a track's row: play it in Be-Music Play and, when the rights allow, download
  * its ZIP (the original files where offered, otherwise the compact version). The label names each action.
  */
 function trackRowActions(
   t: BrowseText,
-  track: { title: string; tryURL: string; archives?: TrackRowArchives | undefined },
+  track: { title: string; tryURL: string; archives?: TrackRowArchives | undefined; proxyUpload?: boolean | undefined },
 ): TemplateResult {
   const archive = track.archives?.originalArchive ?? track.archives?.compactArchive;
   const downloadLabel =
@@ -54,7 +64,7 @@ function trackRowActions(
       : track.archives?.originalArchive === archive
         ? t.downloadOriginals(formatBytes(archive.size))
         : t.downloadCompact(formatBytes(archive.size));
-  return html`<a
+  return html`${track.proxyUpload === true ? proxyUploadBadge(t) : nothing}<a
       class="btn"
       data-size="icon"
       href=${track.tryURL}
@@ -209,7 +219,9 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
 /** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
 export function tracksBody(
   locale: Locale,
-  input: ListState & { items: (TrackListing & { tryURL: string; archives?: TrackRowArchives })[] },
+  input: ListState & {
+    items: (TrackListing & { tryURL: string; archives?: TrackRowArchives; proxyUpload?: boolean })[];
+  },
 ): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
@@ -350,6 +362,8 @@ export interface PublicEntry {
   href: string;
   tryURL: string;
   archives?: TrackRowArchives;
+  /** Whether a licensed distributor uploaded the Release on the rights holder's behalf. */
+  proxyUpload?: boolean;
 }
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
@@ -571,6 +585,8 @@ export interface TrackPageInput {
   };
   /** Whether the signed-in Account has the track in its library already. */
   following: boolean;
+  /** The Releases a licensed distributor uploaded on the rights holder's behalf. */
+  proxyUploads?: ReadonlySet<string>;
   catalogURL: string;
   /** The link that plays each Release in Be-Music Play, which asks whether to add the track to the library. */
   tryURLs: ReadonlyMap<string, string>;
@@ -767,6 +783,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
           <h2 class="flex flex-wrap items-center gap-3 text-lg font-semibold" id=${`release-${index}-heading`}>
             ${t.charts}
             <span class="text-muted-foreground text-sm font-normal">${t.revision(release.revision)}</span>
+            ${input.proxyUploads?.has(release.id) === true ? proxyUploadBadge(t) : nothing}
             ${
               index === 0
                 ? nothing

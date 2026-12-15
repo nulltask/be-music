@@ -15,7 +15,7 @@ import {
   trackPath,
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
-import { releaseArchives } from '../releases/read.ts';
+import { proxyUploadedReleases, releaseArchives } from '../releases/read.ts';
 import { loadPackageBySlug, loadPublisherBySlug } from '../packages/listing.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
@@ -146,14 +146,16 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/tracks', async (c) => {
     const result = await browseTracks(c, listQuery(c));
     const frame = await frameFor(c, await visitor(c));
-    const archives = await releaseArchives(
-      c,
-      result.items.map((track) => track.releaseId),
-    );
+    const releaseIds = result.items.map((track) => track.releaseId);
+    const [archives, proxies] = await Promise.all([
+      releaseArchives(c, releaseIds),
+      proxyUploadedReleases(c, releaseIds),
+    ]);
     const items = result.items.map((track) => ({
       ...track,
       tryURL: playReleaseURL(c, track.manifestURL),
       archives: archives.get(track.releaseId),
+      proxyUpload: proxies.has(track.releaseId),
     }));
     return page(
       c,
@@ -212,10 +214,11 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       return seeOther(c, `/packages/${pkg.id}/edit`);
     }
     const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
-    const archives = await releaseArchives(
-      c,
-      entries.map((entry) => entry.releaseId),
-    );
+    const releaseIds = entries.map((entry) => entry.releaseId);
+    const [archives, proxies] = await Promise.all([
+      releaseArchives(c, releaseIds),
+      proxyUploadedReleases(c, releaseIds),
+    ]);
     const owners = new Map(
       (
         await c.env.DB.prepare(
@@ -249,6 +252,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         href: `/tracks/${entry.trackId}`,
         tryURL: playReleaseURL(c, entry.manifestURL),
         archives: archives.get(entry.releaseId),
+        proxyUpload: proxies.has(entry.releaseId),
       })),
     });
   });
@@ -283,10 +287,11 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           .bind(publisher.id)
           .all<{ kind: 'package' | 'course' | 'table'; slug: string; name: string }>(),
       ]);
-      const archives = await releaseArchives(
-        c,
-        entries.map((entry) => entry.releaseId),
-      );
+      const releaseIds = entries.map((entry) => entry.releaseId);
+      const [archives, proxies] = await Promise.all([
+        releaseArchives(c, releaseIds),
+        proxyUploadedReleases(c, releaseIds),
+      ]);
       return publicPage(c, actor, {
         kind,
         id: publisher.id,
@@ -308,6 +313,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           href: trackPath({ kind, slug }, entry.trackId),
           tryURL: playReleaseURL(c, entry.manifestURL),
           archives: archives.get(entry.releaseId),
+          proxyUpload: proxies.has(entry.releaseId),
         })),
       });
     };
@@ -329,11 +335,15 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       const fingerprints = [
         ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
       ];
-      const [baseRelease, canManage, chartSummaries, chartsets] = await Promise.all([
+      const [baseRelease, canManage, chartSummaries, chartsets, proxies] = await Promise.all([
         addOnBaseForTrack(c.env.DB, track.id),
         actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
         scoreboardChartSummaries(c.env, fingerprints),
         scoreboardChartsets(c.env, fingerprints),
+        proxyUploadedReleases(
+          c,
+          track.releases.map((release) => release.id),
+        ),
       ]);
       const chartset = agreedChartset(chartsets, fingerprints);
       const manage = canManage !== undefined;
@@ -350,6 +360,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           chartSummaries,
           ...(chartset === undefined ? {} : { chartset }),
           following: await isSubscribed(c, actor, 'track', track.id),
+          proxyUploads: proxies,
           catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
           ...(baseRelease === null
             ? {}

@@ -24,9 +24,16 @@ afterAll(async () => {
 });
 
 /** A published Release of `as` with the given title; returns its IDs and its track's. */
-async function published(as: string, title: string, visibility = 'public', publisherId?: string) {
+async function published(
+  as: string,
+  title: string,
+  visibility = 'public',
+  publisherId?: string,
+  role?: 'author' | 'licensed-distributor',
+) {
   const draft = await steps.readyDraft(as, {
     ...(publisherId === undefined ? {} : { publisherId }),
+    ...(role === undefined ? {} : { role }),
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
   });
@@ -347,6 +354,17 @@ describe('public pages', () => {
     expect(await text('/artists/browse-cat')).not.toContain('Shown Epsilon');
     // With nothing left to find, the Artist leaves the list; its page stays.
     expect(await text('/artists?q=browse-cat')).not.toContain('href="/artists/browse-cat"');
+  });
+
+  test('badge the releases a licensed distributor uploaded on the rights holder’s behalf', async () => {
+    const proxy = await published('browse-dist', 'Proxy Zeta', 'public', undefined, 'licensed-distributor');
+    await published('browse-dist', 'Own Eta');
+    const badges = (page: string) => page.match(/data-proxy-upload/g)?.length ?? 0;
+    expect(badges(await text('/tracks?q=proxy%20zeta'))).toBe(1);
+    expect(badges(await text('/tracks?q=own%20eta'))).toBe(0);
+    expect(badges(await text('/artists/browse-dist'))).toBe(1);
+    expect(await text(`/artists/browse-dist/tracks/${proxy.trackId}`)).toContain('data-proxy-upload');
+    expect(await text(`/artists/browse-dist/tracks/${proxy.trackId}`, undefined)).toContain('Proxy upload');
   });
 });
 
