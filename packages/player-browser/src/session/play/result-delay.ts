@@ -44,6 +44,8 @@ export interface PlaySounds {
   autoSampleTriggers: ReadonlyArray<Pick<TimedSampleTrigger, 'event' | 'seconds'>>;
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /** The synthesized sounds of a `.bmd` chart's objects, which come before the slots' decoded samples. */
+  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
 }
 
 /**
@@ -68,7 +70,7 @@ export function resolveGameplayAudioTailCleanupDelayMs(options: PlaySounds & { c
 
 function resolveLatestSampleEndSeconds(
   timedEvents: ReadonlyArray<{ event: BeMusicEvent; seconds: number }>,
-  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback'>,
+  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback' | 'synthesizedSamples'>,
   wavResources: Readonly<Record<string, string>>,
   chartSecondsPerSampleSecond: number,
 ): number {
@@ -83,7 +85,7 @@ function resolveLatestSampleEndSeconds(
 
 function resolveSamplePlaybackDurationSeconds(
   event: BeMusicEvent,
-  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback'>,
+  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback' | 'synthesizedSamples'>,
   wavResources: Readonly<Record<string, string>>,
 ): number | undefined {
   const sampleKey = normalizeObjectKey(
@@ -94,6 +96,7 @@ function resolveSamplePlaybackDurationSeconds(
   const path = wavResources[sampleKey];
   if (typeof path !== 'string') return undefined;
   const buffer =
+    context.synthesizedSamples?.get(event) ??
     context.decodedSamples.get(decodedSampleKey(path, sampleKey)) ??
     context.decodedSamples.get(normalizeSamplePath(path));
   if (buffer === undefined) return undefined;

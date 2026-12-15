@@ -97,6 +97,8 @@ export interface LoudnessMixInput {
   readonly decodedSamples: ReadonlyMap<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
   readonly bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
+  readonly synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
   /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
   readonly playbackRate: number;
   /** The play tempo: chart seconds per second of output. */
@@ -154,7 +156,9 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
     const outputSeconds = outputAt(trigger.seconds);
     sounds.push({ event: trigger.event, outputSeconds, sampleKey, order: 1 });
     const buffer =
-      input.decodedSamples.get(decodedSampleKey(path, sampleKey)) ?? input.decodedSamples.get(decodedSampleKey(path));
+      input.synthesizedSamples?.get(trigger.event) ??
+      input.decodedSamples.get(decodedSampleKey(path, sampleKey)) ??
+      input.decodedSamples.get(decodedSampleKey(path));
     if (buffer === undefined) {
       missing.add(sampleKey);
       continue;
@@ -469,6 +473,7 @@ async function renderLoudnessSegment(
     decodedSamples: input.decodedSamples,
     wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
     ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
+    ...(input.synthesizedSamples !== undefined ? { synthesizedSamples: input.synthesizedSamples } : {}),
     playbackRate: input.playbackRate,
     tempo: input.tempo,
     getChartStartContextTime: () => -startSeconds,

@@ -101,6 +101,12 @@ export interface WebAudioSessionContext {
   /** Optional per-event slice overrides for bmson sound-channel splitting — see
    *  {@link WebAudioSessionSlicePlayback}. */
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /**
+   * The buffer of each object that plays a synthesizer definition of a KaleidBeat `.bmd` chart
+   * (`chart/bmd-synthesis.ts`). It is looked up before the slot's decoded sample: one slot is a different sound at
+   * each BPM it is played at, and `#WAVCMD` / `#EXWAV` do not reach it.
+   */
+  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
   /** Lead-in (ms) the engine should wait between {@link AudioSession.start} and chart's note-zero timing. The web
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
@@ -367,7 +373,8 @@ function createSampleBufferCache(context: WebAudioSessionContext): {
  * of the most recent `BufferSourceNode` triggered for that channel and calls `node.stop()` when asked.
  */
 export function createWebAudioSession(context: WebAudioSessionContext): WebAudioSession {
-  const { audioContext, audioBus, chart, wavCmdVolumeMultipliers, bmsonSlicePlayback, stageMixer } = context;
+  const { audioContext, audioBus, chart, wavCmdVolumeMultipliers, bmsonSlicePlayback, synthesizedSamples, stageMixer } =
+    context;
   const resolveChartStartContextTime = context.getChartStartContextTime ?? (() => 0);
   let basePlaybackRate = context.playbackRate !== undefined && context.playbackRate > 0 ? context.playbackRate : 1;
   /** The play tempo in force: chart seconds per second of the audio clock. */
@@ -468,8 +475,9 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     withGainNode: boolean,
     partway = false,
     voice?: WebAudioSessionSlicePlayback,
+    synthesized?: AudioBuffer,
   ): WebAudioSourceHandle | undefined => {
-    const buffer = sampleBuffers.get(path, sampleKey);
+    const buffer = synthesized ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return undefined;
     const node = audioContext.createBufferSource();
     node.buffer = buffer;
@@ -597,7 +605,8 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     if (previousSlice?.startContextSeconds === startAt) return;
     dynamicGains.settle(audioContext.currentTime);
 
-    const buffer = sampleBuffers.get(path, sampleKey);
+    const synthesized = synthesizedSamples?.get(event);
+    const buffer = synthesized ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return;
     const elapsed = elapsedSeconds > 0 ? elapsedInBuffer(sampleKey, elapsedSeconds) * voiceRateOf(slice) : 0;
     const sliceRate = sliceRateOf(sampleKey);
@@ -629,6 +638,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       hasEnvelope,
       elapsedSeconds > 0,
       slice,
+      synthesized,
     );
     if (!built) return;
     const { node } = built;
@@ -674,7 +684,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
 
   /** Whether `event`'s sound, started `elapsedSeconds` ago, still has something left to play. */
   const isStillRinging = (event: BeMusicEvent, sampleKey: string, path: string, elapsedSeconds: number): boolean => {
-    const buffer = sampleBuffers.get(path, sampleKey);
+    const buffer = synthesizedSamples?.get(event) ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return false;
     const slice = bmsonSlicePlayback?.get(event);
     const sliceRate = sliceRateOf(sampleKey);
