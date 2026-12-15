@@ -232,6 +232,24 @@ function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateR
   </span>`;
 }
 
+/** An Artist's or Team's row in a list: its handle, a Team's members and how many tracks it lists. */
+export function artistRow(locale: Locale, artist: PublisherListing, issuer?: string): TemplateResult {
+  const t = browseText(locale);
+  return compactRow({
+    title: publisherLabel(artist, issuer),
+    href: publisherPath(artist),
+    titleHint: artist.name,
+    details: [
+      artist.kind === 'artist'
+        ? html`<a href=${'/users/' + encodeURIComponent(artist.slug)}>@${artist.slug}</a>`
+        : `@${artist.slug}`,
+    ],
+    end: html`${
+        artist.members === undefined || artist.members.length === 0 ? nothing : memberAvatars(t, artist.members)
+      }<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
+  });
+}
+
 export function artistsBody(locale: Locale, input: ListState & { items: PublisherListing[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
@@ -246,34 +264,26 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
         ? undefined
         : compactList(
             t.artists,
-            input.items.map((artist) =>
-              compactRow({
-                title: publisherLabel(artist, input.issuer),
-                href: publisherPath(artist),
-                titleHint: artist.name,
-                details: [
-                  artist.kind === 'artist'
-                    ? html`<a href=${'/users/' + encodeURIComponent(artist.slug)}>@${artist.slug}</a>`
-                    : `@${artist.slug}`,
-                ],
-                end: html`${
-                    artist.members === undefined || artist.members.length === 0
-                      ? nothing
-                      : memberAvatars(t, artist.members)
-                  }<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
-              }),
-            ),
+            input.items.map((artist) => artistRow(locale, artist, input.issuer)),
           ),
   });
 }
 
+/** A track's row in a list: its artist, genre and Publisher, then its download and Play buttons. */
+export type TrackRowItem = TrackListing & { tryURL: string; archives?: TrackRowArchives; proxyUpload?: boolean };
+
+export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): TemplateResult {
+  return compactRow({
+    title: entityLabel('track', track.title),
+    href: trackPath(track.publisher, track.id),
+    titleHint: track.title,
+    details: [track.artist, track.genre, publisherAnchor(track.publisher, issuer)],
+    end: trackRowActions(browseText(locale), track),
+  });
+}
+
 /** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
-export function tracksBody(
-  locale: Locale,
-  input: ListState & {
-    items: (TrackListing & { tryURL: string; archives?: TrackRowArchives; proxyUpload?: boolean })[];
-  },
-): TemplateResult {
+export function tracksBody(locale: Locale, input: ListState & { items: TrackRowItem[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
     ...input,
@@ -287,15 +297,7 @@ export function tracksBody(
         ? undefined
         : compactList(
             t.tracks,
-            input.items.map((track) =>
-              compactRow({
-                title: entityLabel('track', track.title),
-                href: trackPath(track.publisher, track.id),
-                titleHint: track.title,
-                details: [track.artist, track.genre, publisherAnchor(track.publisher, input.issuer)],
-                end: trackRowActions(t, track),
-              }),
-            ),
+            input.items.map((track) => trackRow(locale, track, input.issuer)),
           ),
   });
 }
@@ -306,6 +308,24 @@ export interface PackageRowActions {
   downloads: DownloadChoice[];
   /** Be-Music Play's confirmation that adds the Package to the library. */
   playURL: string;
+}
+
+/** A Package's row in a list: its owner and Edition, then its downloads and Play button. */
+export function packageRow(locale: Locale, pkg: PackageView & PackageRowActions, issuer?: string): TemplateResult {
+  const t = browseText(locale);
+  const shared = packageText(locale);
+  return compactRow({
+    title: entityLabel('package', pkg.title),
+    href: `/packages/${pkg.slug}`,
+    titleHint: pkg.title,
+    details: [
+      publisherAnchor(pkg.owner, issuer),
+      pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
+    ],
+    end: html`${
+      pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
+    }${playButton(t, pkg.playURL)}`,
+  });
 }
 
 /** `/packages`: the public Packages, with a search; an author's own follow below. */
@@ -327,20 +347,7 @@ export function packageListBody(
         ? undefined
         : compactList(
             shared.packages,
-            input.items.map((pkg) =>
-              compactRow({
-                title: entityLabel('package', pkg.title),
-                href: `/packages/${pkg.slug}`,
-                titleHint: pkg.title,
-                details: [
-                  publisherAnchor(pkg.owner, input.issuer),
-                  pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
-                ],
-                end: html`${
-                  pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
-                }${playButton(t, pkg.playURL)}`,
-              }),
-            ),
+            input.items.map((pkg) => packageRow(locale, pkg, input.issuer)),
           ),
   });
 }
@@ -354,6 +361,18 @@ function courseRowEnd(t: BrowseText, course: CourseView & { playURL: string }): 
       t,
       course.playURL,
     )}`;
+}
+
+/** A Course's row in a list: its kind and owner, then its stages, exports and Play button. */
+export function courseRow(locale: Locale, course: CourseView & { playURL: string }, issuer?: string): TemplateResult {
+  const text = courseText(locale);
+  return compactRow({
+    title: entityLabel('course', course.name),
+    href: `/courses/${course.slug}`,
+    titleHint: course.name,
+    details: [text.kinds[course.kind], publisherAnchor(course.owner, issuer)],
+    end: course.currentRevision === null ? nothing : courseRowEnd(browseText(locale), course),
+  });
 }
 
 /** `/courses`: the public Courses and dan certifications, with a search; an author's own follow below. */
@@ -375,15 +394,7 @@ export function courseListBody(
         ? undefined
         : compactList(
             text.courses,
-            input.items.map((course) =>
-              compactRow({
-                title: entityLabel('course', course.name),
-                href: `/courses/${course.slug}`,
-                titleHint: course.name,
-                details: [text.kinds[course.kind], publisherAnchor(course.owner, input.issuer)],
-                end: course.currentRevision === null ? nothing : courseRowEnd(t, course),
-              }),
-            ),
+            input.items.map((course) => courseRow(locale, course, input.issuer)),
           ),
   });
 }
@@ -409,6 +420,22 @@ export function copyButton(t: BrowseText, value: string): TemplateResult {
     <span class="sr-only" role="status" data-copy-status></span>`;
 }
 
+/** A difficulty table's row in a list: its owner, how many charts it holds and the button that copies its URL. */
+export function tableRow(locale: Locale, table: TableView, issuer?: string): TemplateResult {
+  const text = tableText(locale);
+  return compactRow({
+    title: entityLabel('table', `${table.symbol} ${table.name}`),
+    href: `/difficulty-tables/${table.slug}`,
+    titleHint: `${table.symbol} ${table.name}`,
+    details: [publisherAnchor(table.owner, issuer)],
+    end: html`${
+      table.currentRevision === null
+        ? nothing
+        : html`<span class="text-muted-foreground">${text.charts(table.currentRevision.entries)}</span>`
+    }${table.tableURL === null ? nothing : copyButton(browseText(locale), table.tableURL)}`,
+  });
+}
+
 /** `/difficulty-tables`: the public difficulty tables, each linking the URL players add (`/tables/{slug}/`). */
 export function tableListBody(locale: Locale, input: ListState & { items: TableView[] }): TemplateResult {
   const t = browseText(locale);
@@ -425,19 +452,7 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
         ? undefined
         : compactList(
             text.tables,
-            input.items.map((table) =>
-              compactRow({
-                title: entityLabel('table', `${table.symbol} ${table.name}`),
-                href: `/difficulty-tables/${table.slug}`,
-                titleHint: `${table.symbol} ${table.name}`,
-                details: [publisherAnchor(table.owner, input.issuer)],
-                end: html`${
-                  table.currentRevision === null
-                    ? nothing
-                    : html`<span class="text-muted-foreground">${text.charts(table.currentRevision.entries)}</span>`
-                }${table.tableURL === null ? nothing : copyButton(t, table.tableURL)}`,
-              }),
-            ),
+            input.items.map((table) => tableRow(locale, table, input.issuer)),
           ),
   });
 }
