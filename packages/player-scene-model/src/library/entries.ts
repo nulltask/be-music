@@ -44,7 +44,8 @@ export interface LibraryChart {
  */
 export interface LibraryFolder {
   label: string;
-  kind?: 'bemuse-server' | 'difficulty-table';
+  /** What the folder lists, when it is more than a folder of charts: the select screen marks these kinds. */
+  kind?: 'bemuse-server' | 'difficulty-table' | 'artist' | 'team' | 'package';
   disabled?: true;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */

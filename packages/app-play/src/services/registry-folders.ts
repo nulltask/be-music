@@ -20,9 +20,14 @@ export const REGISTRY_FOLDER_LABELS = {
   nonstop: 'Non Stop',
 } as const;
 
-/** Where a release is listed: in the Artist folder or the Package folder, under `name`. */
+/** The kind of Registry entity a route names, which the select screen draws as its folder's icon. */
+export type RegistryRouteKind = 'artist' | 'team' | 'package';
+
+/**
+ * Where a release is listed: under `name`, an Artist or Team in the Artist folder, a Package in the Package folder.
+ */
 export interface RegistryRoute {
-  group: 'artist' | 'package';
+  kind: RegistryRouteKind;
   name: string;
   scope?: string;
   paths?: readonly string[];
@@ -36,18 +41,18 @@ export interface RouteSource {
 }
 
 /**
- * The route a catalog entry is listed by: an Artist or Team under its name, a Package under its name, and a
- * followed Track under the publisher that distributes it (so it sits with that publisher's other releases).
+ * The route a catalog entry is listed by: an Artist, Team or Package under its name, and a followed Track under the
+ * Artist or Team that publishes it (so it sits with that publisher's other releases).
  */
 export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publisher'>): RegistryRoute {
-  switch (source.type) {
-    case 'package':
-      return { group: 'package', name: source.name };
-    case 'track':
-      return { group: 'artist', name: entry.publisher.name };
-    default:
-      return { group: 'artist', name: source.name };
-  }
+  return source.type === 'track'
+    ? { kind: entry.publisher.kind, name: entry.publisher.name }
+    : { kind: source.type, name: source.name };
+}
+
+/** The folder of the Registry folder a route's releases are listed in. */
+function groupOf(kind: RegistryRouteKind): 'artist' | 'package' {
+  return kind === 'package' ? 'package' : 'artist';
 }
 
 const JAPANESE_COLLATOR = new Intl.Collator('ja');
@@ -58,30 +63,39 @@ export function releaseFolderOf(chart: Pick<LibraryChart, 'directoryLabel'>): st
   return top === REGISTRY_RELEASES_FOLDER && release !== undefined && release !== '' ? release : undefined;
 }
 
-/** One folder per route name of `group`, by name, each listing the charts of its releases in library order. */
+/**
+ * One folder per route name of `group`, by name, each listing the charts of its releases in library order. A folder takes
+ * the kind of the first route that names it, so an Artist and a Team of the same name share one folder.
+ */
 function routeFolders(
   charts: readonly LibraryChart[],
   routes: ReadonlyMap<string, readonly RegistryRoute[]>,
-  group: RegistryRoute['group'],
+  group: 'artist' | 'package',
 ): LibraryFolder[] {
   const byName = new Map<string, Map<LibraryChart, number>>();
+  const kinds = new Map<string, RegistryRouteKind>();
   for (const chart of charts) {
     const release = releaseFolderOf(chart);
     if (release === undefined) continue;
     for (const route of routes.get(release) ?? []) {
-      if (route.group !== group || (route.scope !== undefined && !chart.id.startsWith(`registry:${route.scope}:`))) {
+      if (
+        groupOf(route.kind) !== group ||
+        (route.scope !== undefined && !chart.id.startsWith(`registry:${route.scope}:`))
+      ) {
         continue;
       }
       if (route.paths !== undefined && !route.paths.some((path) => chart.chartPath.endsWith(`/${path}`))) continue;
       const listed = byName.get(route.name) ?? new Map();
       if (!listed.has(chart)) listed.set(chart, route.position ?? 0);
       byName.set(route.name, listed);
+      if (!kinds.has(route.name)) kinds.set(route.name, route.kind);
     }
   }
   return [...byName.entries()]
     .sort(([left], [right]) => JAPANESE_COLLATOR.compare(left, right))
     .map(([label, entries]) => ({
       label,
+      kind: kinds.get(label)!,
       charts: [...entries].sort(([, a], [, b]) => a - b).map(([chart]) => chart),
     }));
 }
