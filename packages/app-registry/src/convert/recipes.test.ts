@@ -95,7 +95,7 @@ describe('conversionArgs', () => {
       '-c:a',
       'libopus',
       '-b:a',
-      '128000',
+      '96000',
       '-f',
       'ogg',
       '-y',
@@ -103,8 +103,21 @@ describe('conversionArgs', () => {
     ]);
     expect(args.slice(0, 8)).toEqual(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b').slice(0, 8));
     expect(args.some((arg) => /^-(af|ar|ac|filter)/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-opus-1']).toBe(WEB_OPUS_RECIPE);
+    expect(CONVERSION_RECIPES['web-opus-2']).toBe(WEB_OPUS_RECIPE);
     expect(WEB_OPUS_RECIPE).toMatchObject({ outputExtension: 'opus', mediaType: 'audio/ogg' });
+  });
+
+  test('gives a mono keysound half the bitrate of a stereo one, and an unknown layout the stereo one', () => {
+    const bitrateOf = (channels?: number) => {
+      const args = conversionArgs(WEB_OPUS_RECIPE, 'in.wav', 'out.opus', channels);
+      return args[args.indexOf('-b:a') + 1];
+    };
+    expect(bitrateOf(1)).toBe('48000');
+    expect(bitrateOf(2)).toBe('96000');
+    expect(bitrateOf(6)).toBe('96000');
+    expect(bitrateOf()).toBe('96000');
+    // A recipe without a bitrate is the same whatever the layout.
+    expect(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b', 1)).toEqual(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b', 2));
   });
 
   test('converts the first image of a web image to one lossless WebP, without scaling it', () => {

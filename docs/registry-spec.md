@@ -670,7 +670,7 @@ flowchart TD
 
 | Target           | Initial policy (adjust after measuring)                                                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native keysounds | The originals when allowed. Ogg Opus (`web-opus-1`) for the browser profile, Ogg Vorbis (`bemuse-ogg-1`) for the download profile (§5.3.1)                     |
+| Native keysounds | The originals when allowed. Ogg Opus (`web-opus-2`) for the browser profile, Ogg Vorbis (`bemuse-ogg-1`) for the download profile (§5.3.1)                     |
 | Bemuse keysounds | Ogg Vorbis, the download profile's conversion. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                  |
 | Images           | From a BMP without alpha, lossless WebP (`web-webp-3`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are   |
 | Video            | VP9 in WebM (`web-vp9-1`) for the browser, from the largest of a video's uploaded formats or from one no browser plays; the download keeps the upload (§5.3.2) |
@@ -683,15 +683,16 @@ Never normalize audio files individually. Keep the keysounds' balance, leading s
 
 With the `derivatives` right, the prepare job converts the assets its charts use in the Container. A recipe's ID names its FFmpeg arguments and toolchain (`src/convert/recipes.ts`).
 
-| Recipe         | Input                                  | Output     | Parameters                                                                    |
-| -------------- | -------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
-| `web-opus-1`   | WAV or FLAC, 50 ms or longer, ≤ 32 MiB | Ogg Opus   | libopus, 128 kbit/s VBR, no filter; FFmpeg resamples to the nearest Opus rate |
-| `web-webp-3`   | BMP of 1, 4, 8 or 24 bits per pixel    | WebP       | lossless, `-compression_level 4 -quality 75`, no scaling                      |
-| `bemuse-ogg-1` | WAV or FLAC, ≤ 32 MiB                  | Ogg Vorbis | libvorbis, quality 3, no filter; the sample rate stays                        |
-| `web-png-1`    | BMP of 1, 4, 8 or 24 bits per pixel    | PNG        | lossless, `-pred mixed`, no scaling                                           |
+| Recipe         | Input                                  | Output     | Parameters                                                                                    |
+| -------------- | -------------------------------------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `web-opus-2`   | WAV or FLAC, 50 ms or longer, ≤ 32 MiB | Ogg Opus   | libopus, 96 kbit/s VBR (48 kbit/s mono), no filter; FFmpeg resamples to the nearest Opus rate |
+| `web-webp-3`   | BMP of 1, 4, 8 or 24 bits per pixel    | WebP       | lossless, `-compression_level 4 -quality 75`, no scaling                                      |
+| `bemuse-ogg-1` | WAV or FLAC, ≤ 32 MiB                  | Ogg Vorbis | libvorbis, quality 3, no filter; the sample rate stays                                        |
+| `web-png-1`    | BMP of 1, 4, 8 or 24 bits per pixel    | PNG        | lossless, `-pred mixed`, no scaling                                                           |
 
 The browser profile takes the first two, the download profile the last two. The pixels are the same under every setting; the settings trade the time to encode for the size of the file. `web-webp-1` (`-compression_level 6 -quality 100`) tried every way to encode: on four images of 640x480 it took 6 to 18 times as long as `web-webp-2` (`-quality 90`) for files at most 1.5% smaller. `web-webp-3` lowers the method too: on eight generated images (FFmpeg on one thread, arm64) it took 63% to 64% of the time of `web-webp-2`, for files 1.0% to 1.7% larger.
 
+- Opus takes 96 kbit/s for a stereo sound, the lower end of Xiph's recommended 96 to 128 kbit/s for stored music. In the public multiformat listening test of July 2014 (listening-test.coresv.net), Opus 1.1 at 96 kbit/s scored 4.65 of 5, ahead of AAC (4.40), Ogg Vorbis (4.24) and MP3 at 128 kbit/s (4.24). A mono sound takes half, 48 kbit/s, by the channels in its WAV or FLAC header; a sound whose header gives none takes the stereo rate. `web-opus-1` took 128 kbit/s for every sound.
 - A sound that is already lossy (Ogg, MP3, AAC, …) stays as it is: converting it again only loses more.
 - A file stays as it is when its header does not fit the recipe, when FFmpeg cannot read it, or when the result is no smaller. So a profile maps each path to its converted file or to the original.
 - No sound of a draft is converted to Opus when one of its charts plays a sound at an `#EXWAV` frequency (`f`): the player pitches such a sound against its file's sample rate, which Opus does not keep. Vorbis keeps it, so the download profile still converts them.
@@ -710,9 +711,10 @@ The browser profile takes the first two, the download profile the last two. The 
 
 - Opus keeps the length despite its pre-skip and its 48 kHz rate, because the decoder drops the pre-skip and trims the end to the granule position. The clicks of the 30-second sound stay on the same frame at 0, 9, 19 and 29 seconds.
 - The level stays within 0.1 dB and the two channels keep their balance, for both codecs. A full-scale square wave decodes to peaks of 1.3 in floating point, unclipped.
-- Firefox pads an Opus stream of a single packet by the pre-skip. That is why `web-opus-1` leaves a sound under 50 ms alone; such a sound saves little anyway.
+- Firefox pads an Opus stream of a single packet by the pre-skip. That is why `web-opus-2` leaves a sound under 50 ms alone; such a sound saves little anyway.
 - Safari drops the start of an Ogg Vorbis sound: the click on the first sample came back 7 dB quieter. Chrome drops the end. This also holds for Ogg Vorbis sounds an author uploads, which the Registry does not change.
-- Size: a 0.5-second 44.1 kHz stereo WAV of 88,244 bytes becomes 8,716 bytes of Opus; the 30-second one goes from 5,292,044 to 406,129 bytes.
+- The fixtures were encoded at 128 kbit/s (`web-opus-1`). The pre-skip and the granule position that keep the length do not depend on the bitrate, so the lengths should hold at 96 and 48 kbit/s (inferred, not measured again).
+- Size: a 0.5-second 44.1 kHz stereo WAV of 88,244 bytes becomes 8,716 bytes of Opus at 128 kbit/s; the 30-second one goes from 5,292,044 to 406,129 bytes.
 - Images: the PNG has the same pixels as the BMP in every fixture (24-bit, and 32-bit with and without an alpha mask). A 256×256 24-bit BGA frame goes from 196,662 to 2,005 bytes.
 - **Measured on 2026-12-10**, the 60 8-bit BGA BMPs of one package: 3,468,238 bytes as BMP, 1,067,803 as PNG and 749,632 as lossless WebP from the pinned FFmpeg, every pixel equal to the BMP's. Lossy WebP at quality 80 was 383,524 bytes but turned 4.4% of the pure-black pixels, which a layer BGA keys out, into other colours, so it is not used. libwebp may change the colour under a transparent pixel, which is why only BMPs without alpha are converted; it writes an opaque image without alpha, so Be-Music Play keys `#EXBMP` on it as it would on the BMP. LR2 and beatoraja do not read WebP, so the download profile takes PNG.
 
