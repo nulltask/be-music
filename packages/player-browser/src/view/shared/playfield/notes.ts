@@ -383,10 +383,11 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     const mineAlpha = alpha * (mineVisual?.alpha ?? 1);
     if (mineAlpha <= 0) continue;
     const mineLane = applyManiaLane(applyChartLaneVisual(lane, mineVisual), minePlacement);
-    if (mineAlpha === 1) renderMineNote(ctx, laneIndex, mine.channel, mineLane, y);
+    const potion = mine.potion === true;
+    if (mineAlpha === 1) renderMineNote(ctx, laneIndex, mine.channel, mineLane, y, 1, potion);
     else
       ctx.noteLayerPool.withAlpha(mineAlpha, () =>
-        renderMineNote(ctx, laneIndex, mine.channel, mineLane, y, mineAlpha),
+        renderMineNote(ctx, laneIndex, mine.channel, mineLane, y, mineAlpha, potion),
       );
   }
   ctx.noteLayerPool.end();
