@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BEMUSE_OGG_RECIPE,
+  SOUND_FONT_SFE_RECIPE,
   WEB_OPUS_RECIPE,
   WEB_PNG_RECIPE,
   WEB_VP9_RECIPE,
@@ -127,5 +128,24 @@ describe('planWebProfiles', () => {
     // Where the originals may be downloaded, they are what a download of the uploaded files is.
     const downloadable = planWebProfiles({ originalDownload: true }, undefined, videos);
     expect(downloadable.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-original']);
+  });
+
+  test('delivers the compressed SoundFonts in the browser profile only', () => {
+    const soundFonts = new Map([[sha(4), file(14, 'application/octet-stream')]]);
+    const alone = planWebProfiles({ originalDownload: false }, undefined, undefined, soundFonts);
+    expect(alone.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
+    expect(alone[0]).toMatchObject({
+      conversion: { recipeId: 'soundfont-sfe-vorbis-1', toolchain: SOUND_FONT_SFE_RECIPE.toolchain },
+      converted: soundFonts,
+    });
+    expect(alone[0]!.capabilities).toBeUndefined();
+    expect(alone[1]).toMatchObject({ conversion: PASSTHROUGH_RECIPE, converted: new Map() });
+    const mixed = planWebProfiles({ originalDownload: true }, all, videos, soundFonts);
+    expect(mixed[0]!.conversion?.parameters).toMatchObject({
+      videoRecipe: 'web-vp9-1',
+      soundFontRecipe: 'soundfont-sfe-vorbis-1',
+    });
+    expect(mixed[0]!.converted?.get(sha(4))).toEqual(file(14, 'application/octet-stream'));
+    expect(mixed[1]!.converted?.has(sha(4))).toBe(false);
   });
 });

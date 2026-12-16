@@ -4,3 +4,5 @@
 .dev.vars
 # Local state Wrangler left before the move to the Cloudflare Vite plugin
 .wrangler/
+# Bundled by scripts/build-container.ts
+container/compress-soundfont.mjs

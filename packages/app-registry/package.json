@@ -6,16 +6,17 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "pnpm run build:client && cf dev --port 8788",
-    "deploy": "pnpm run build:client && cf deploy",
-    "deploy:preview": "pnpm run build:client && cf deploy --mode preview",
+    "dev": "pnpm run build:client && pnpm run build:container && cf dev --port 8788",
+    "deploy": "pnpm run build:client && pnpm run build:container && cf deploy",
+    "deploy:preview": "pnpm run build:client && pnpm run build:container && cf deploy --mode preview",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID --local --persist-to .cloudflare/state",
     "db:migrate:preview": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PREVIEW_ID",
     "db:migrate:production": "node ../../scripts/cloudflare/d1-migrate.ts REGISTRY_D1_PRODUCTION_ID",
     "clean": "rimraf .cloudflare",
-    "prepare": "node scripts/build-client.ts",
-    "build:client": "node scripts/build-client.ts"
+    "prepare": "node scripts/build-client.ts && node scripts/build-container.ts",
+    "build:client": "node scripts/build-client.ts",
+    "build:container": "node scripts/build-container.ts"
   },
   "dependencies": {
     "@be-music/chart-model": "workspace:*",
@@ -36,6 +37,7 @@
     "valibot": "^1.5.0"
   },
   "devDependencies": {
+    "@be-music/audio-synth": "workspace:*",
     "@cloudflare/vite-plugin": "^2.0.1",
     "@cloudflare/workers-types": "^5.20261022.1",
     "cf": "^1.0.0",
