@@ -98,6 +98,11 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
    * have a fraction the object value cannot hold. Only set on potion events; it wins over the object value.
    */
   recovery?: number;
+  /**
+   * Set on the BGM object a KaleidBeat bmson `free_zone_channels[].name` plays at the start of each of its zones, so the
+   * bmson writer leaves it to the document's `free_zone_channels` rather than writing it as a sound channel's note.
+   */
+  freeZoneSound?: true;
 }
 
 export interface BeMusicEvent {

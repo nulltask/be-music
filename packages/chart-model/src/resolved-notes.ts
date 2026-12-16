@@ -217,8 +217,12 @@ function resolveMutableJudgedNotes(
   for (const event of context.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     if (channel.charCodeAt(0) === 0x53) {
-      // Only where `17` / `27` are FREE ZONE columns, as for the objects written there.
-      const zone = freeZoneActive && json.sourceFormat === 'bms' ? classifyExtensionChannel(channel) : undefined;
+      // Only where `17` / `27` are FREE ZONE columns, as for the objects written there. A bmson chart has them from
+      // KaleidBeat's `free_zone_channels`.
+      const zone =
+        freeZoneActive && (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson')
+          ? classifyExtensionChannel(channel)
+          : undefined;
       if (zone?.kind !== 'free-zone' && zone?.kind !== 'free-zone-long') continue;
       const value = event.value.toUpperCase();
       if (value === '' || value === '00') continue;

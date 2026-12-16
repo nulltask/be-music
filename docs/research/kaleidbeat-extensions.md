@@ -76,7 +76,7 @@ KaleidBeat writes its BMS features in bmson with fields of its own. A player tha
 | `speed_events`                                                                                                                                  | `SP`, `#SPEEDxx`                   | Supported: `#SPEEDxx` keyframes, `0` and negative rates included.                                                                                                                                                            |
 | `potion_notes`                                                                                                                                  | `Fx` / `Gx`                        | Supported: [potion notes](#potion-notes) on lane `x`, through the same lane map as the notes. The `recovery` is used as written, fraction included; an entry without a positive `recovery` is ignored.                       |
 | `dummy_notes`, `dummy_mine_notes`, `dummy_potion_notes`                                                                                         | `Hx`–`Ox`                          | Supported: [dummy notes](#dummy-notes). A `dummy_notes` entry with `l` above 0 is a dummy long note of that length, drawn with its own `t` (1–4), else with `info.ln_type`.                                                  |
-| `free_zone_channels`                                                                                                                            | `SF`–`SI`                          | Kept in the document only. A bmson lane map has no FREE ZONE lane.                                                                                                                                                           |
+| `free_zone_channels`                                                                                                                            | `SF`–`SI`                          | Supported: a zone on the scratch lane `x` (8, or 16 for the 2P side) is an `SG` / `SI` zone from `y` to `y + l` (one beat without `l`), and `name` sounds at the zone's start. See [FREE ZONE](#free-zone).                  |
 
 Of several `text_events`, `judge_rank_events` or `speed_events` on one pulse, the last one in the list counts, as for `scroll_events`. `conditional_blocks` and the filter names of `sound_channels` are kept in the document and not played yet.
 
@@ -204,6 +204,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - A silent press plays the lane's keysound, as an empty press does elsewhere. **[I]**
 - In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
 - NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
+- bmson `free_zone_channels`: zones on one side that overlap or touch are merged into one, since a zone is a start and an end object in a row. An entry whose `x` is not a scratch lane places nothing. The `name` sound is played as a BGM object at each zone's start, whether or not the zone is played. **[I]**
 
 `17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
 
