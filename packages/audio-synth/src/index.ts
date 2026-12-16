@@ -8,3 +8,9 @@ export {
   type SynthesizedSound,
 } from './render.ts';
 export { DEFAULT_SOUND_FONT, type DefaultSoundFont } from './default-sound-font.ts';
+export {
+  compressSoundBank,
+  soundFontVorbisFFmpegArgs,
+  type CompressedSoundBank,
+  type SoundBankSampleEncoder,
+} from './compress.ts';

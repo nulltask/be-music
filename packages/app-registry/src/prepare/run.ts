@@ -49,6 +49,7 @@ import { OPEN_BUNDLES, runOpenGroups } from './open-groups.ts';
 import { releaseStaging } from './release-staging.ts';
 import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
+import { convertWebSoundFonts, soundFontSources, type WebSoundFontConversions } from './web-sound-fonts.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { storedBlobReader } from './stored-blobs.ts';
 import { blobKey } from '../storage/blob-key.ts';
@@ -73,6 +74,8 @@ export interface PrepareSummary {
     images: number;
     /** Absent from a preparation made before videos were converted. */
     videos?: number;
+    /** Absent from a preparation made before SoundFonts were compressed. */
+    soundFonts?: number;
     kept: number;
     sourceBytes: number;
     convertedBytes: number;
@@ -164,6 +167,8 @@ async function storeAndConvert(
     cache: Map<string, Uint8Array>;
     progress: ProgressReporter;
     groups: readonly (readonly { sha256: string; size: number }[])[];
+    /** Files the video Container reads from storage beside the videos: the SoundFonts it compresses. */
+    containerSources?: ReadonlySet<string>;
     onVideosStored: () => void;
     /** Filled with each file's CRC-32 by SHA-256 as it is stored, when the originals' ZIP is made. */
     crc32s?: Map<string, number>;
@@ -319,8 +324,10 @@ async function storeAndConvert(
     // Every file starts within a moment, so the count is also reported as each one ends.
     await progress(stage, stored, unique.length);
   };
-  // Every video first, so the video Container can measure and convert them while the rest is stored.
-  const videos = unique.filter((file) => isBGAVideoSource(file.path));
+  // Every video and SoundFont first, so the video Container can convert them while the rest is stored.
+  const videos = unique.filter(
+    (file) => isBGAVideoSource(file.path) || (input.containerSources?.has(file.sha256) ?? false),
+  );
   await runWithConcurrency(videos, R2_CONCURRENCY, storeOne);
   input.onVideosStored();
   const storedFirst = new Set(videos.map((file) => file.sha256));
@@ -558,11 +565,23 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       ...(runner.relay === undefined ? {} : { relay: runner.relay }),
     });
     // What runs at once after the files are stored shows as one stage after another, in this order.
-    const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video']);
+    const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video', 'soundfont']);
+    const soundFonts = soundFontSources(uploaded, assetPaths);
     // The videos convert while the other files are stored and converted, and show their progress once those are.
     let storing = true;
     let videoRun: Promise<WebVideoConversions | undefined> = Promise.resolve(undefined);
+    let soundFontRun: Promise<WebSoundFontConversions | undefined> = Promise.resolve(undefined);
     const onVideosStored = () => {
+      soundFontRun =
+        soundFonts.length === 0
+          ? Promise.resolve(undefined)
+          : convertWebSoundFonts(runner, job, {
+              sources: soundFonts,
+              rights,
+              blobKey: members.key,
+              progress: (stage, done, total) => (storing ? Promise.resolve() : stages.report(stage, done, total)),
+            });
+      soundFontRun.catch(() => undefined);
       videoRun = convertWebVideos(runner, job, {
         report: uploaded,
         assetPaths,
@@ -591,6 +610,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       cache,
       progress,
       groups,
+      containerSources: new Set(soundFonts.map((source) => source.sha256)),
       onVideosStored,
     });
     storing = false;
@@ -680,9 +700,14 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
           })
         : Promise.resolve(undefined)
     ).finally(() => stages.finish('bemuse'));
-    const [[originalArchive, compactArchive], bemuse, webVideos] = await Promise.all([archives, bemuseRun, videoRun]);
+    const [[originalArchive, compactArchive], bemuse, webVideos, webSoundFonts] = await Promise.all([
+      archives,
+      bemuseRun,
+      videoRun.finally(() => stages.finish('video')),
+      soundFontRun,
+    ]);
     blobs.clear();
-    const plans = planWebProfiles(rights, web, webVideos?.videos);
+    const plans = planWebProfiles(rights, web, webVideos?.videos, webSoundFonts?.soundFonts);
     // The bundles made above are taken as they are; only the browser profile's are new, from the files in memory.
     const bundledPlans = await bundlesOf(plans, async () => undefined);
     await members.finish(stored.values(), cache, leaseKeeper(runner, job), runner.relay);
@@ -709,16 +734,18 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       blobs: report.files.length,
       bytes: report.summary.bytes,
       bundles,
-      ...(web === undefined && webVideos === undefined
+      ...(web === undefined && webVideos === undefined && webSoundFonts === undefined
         ? {}
         : {
             converted: {
               sounds: new Set([...(web?.sounds.keys() ?? []), ...(web?.vorbisSounds.keys() ?? [])]).size,
               images: new Set([...(web?.images.keys() ?? []), ...(web?.pngImages.keys() ?? [])]).size,
               videos: webVideos?.videos.size ?? 0,
-              kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0),
-              sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0),
-              convertedBytes: (web?.convertedBytes ?? 0) + (webVideos?.convertedBytes ?? 0),
+              soundFonts: webSoundFonts?.soundFonts.size ?? 0,
+              kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0) + (webSoundFonts?.kept ?? 0),
+              sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0) + (webSoundFonts?.sourceBytes ?? 0),
+              convertedBytes:
+                (web?.convertedBytes ?? 0) + (webVideos?.convertedBytes ?? 0) + (webSoundFonts?.convertedBytes ?? 0),
             },
           }),
       excludedCharts: prepared.excludedCharts,

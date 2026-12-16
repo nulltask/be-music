@@ -222,7 +222,14 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
           action=${`/courses/${course.id}/stage-files`}
         >
           ${generation}
-          <input class="input" type="file" name="files" multiple required accept=".bms,.bme,.bml,.pms,.bmson" />
+          <input
+            class="input"
+            type="file"
+            name="files"
+            multiple
+            required
+            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+          />
           <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>`,
     )}
