@@ -792,7 +792,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.replay.ReplayParseError', {
     run: () => {
-      void new replayAPI.ReplayParseError('bench');
+      new replayAPI.ReplayParseError('bench');
     },
   });
   define('player-engine.replay.resolveReplayFilename', {
@@ -1635,6 +1635,18 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.parseReplayAnalogScratch', {
     run: () => {
       replayAPI.parseReplayAnalogScratch({ algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 });
+    },
+  });
+  const benchConditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
+  const benchConditionalNote = { timeUs: 2_500_000, conditional: { block: 0, branch: 0 } };
+  define('player-engine.replay.isReplayNotePlayed', {
+    run: () => {
+      replayAPI.isReplayNotePlayed(benchConditionalNote, benchConditionalBlocks);
+    },
+  });
+  define('player-engine.replay.isReplayDefaultNote', {
+    run: () => {
+      replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);
     },
   });
   define('player-engine.replay.parseReplayViewState', {

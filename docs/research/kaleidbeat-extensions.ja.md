@@ -215,7 +215,11 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 条件は、変数、演算子（`>`、`>=`、`<`、`<=`、`==`、`!=`）、数値でできています。変数は `SCORE`（EX スコア）、`RATE`（スコアレートの %）、`COMBO`、`MAXCOMBO`、判定数、`MISS`（BP）、`GAUGE`（%）、`LAMP`（自己ベストのクリアランプ）、`AUTO`（オートなら 1）です。**[C]** Be-Music は判定数を `PGREAT`、`GREAT`、`GOOD`、`BAD`、`POOR` として読み、変数の大文字と小文字は区別しません。**[I]**
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
-- 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。プレイヤーはまだ分岐を選びません。
+- 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
+- `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
+- Be-Music はブロックを、その時刻の 0.5 秒前に、その時点の値で評価します。採った分岐のノーツとキー音を、判定や発音が始まる前に用意するためです。ブロックの時刻以降は、採った分岐のノーツが `#DEFAULT` のノーツに置き換わります。それより前は `#DEFAULT` をプレイし、ほかの分岐はプレイしません。**[I]**
+- `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
+- リプレイには各ブロックが採った分岐を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
 
 ## BGA のはみ出し
 

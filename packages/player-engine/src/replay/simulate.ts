@@ -4,7 +4,13 @@ import { buildSimZones, isSimZoneInner, pressSimZones, resolveSimZoneJudge, type
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
-import type { BeMusicReplay, ReplayInputEvent, ReplayRulesetResult } from './format.ts';
+import {
+  isReplayDefaultNote,
+  isReplayNotePlayed,
+  type BeMusicReplay,
+  type ReplayInputEvent,
+  type ReplayRulesetResult,
+} from './format.ts';
 import type { ReplayGaugeHistory } from './gauge-histories.ts';
 import {
   createInputSourceLookup,
@@ -154,8 +160,11 @@ function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMu
         ...replay.chart,
         notes,
         // A judged FREE ZONE counts as one note, and its inner notes as none.
+        // A `#CONDITIONAL` chart is counted with its `#DEFAULT` branches.
         noteCount: notes.filter(
-          (note) => (note.type === 'normal' && note.zoneInner !== true) || note.type === 'long' || note.zone === true,
+          (note) =>
+            ((note.type === 'normal' && note.zoneInner !== true) || note.type === 'long' || note.zone === true) &&
+            isReplayDefaultNote(note, replay.chart.conditionalBlocks),
         ).length,
       },
       play: { ...replay.play, ...(player === 2 ? { gauge: replay.play.gauge2P ?? replay.play.gauge } : {}) },
@@ -504,8 +513,14 @@ class ReplaySimulation {
     const autoPlay = this.replay.play.mode === 'auto';
     const autoScratch = resolveAutoScratchSides(this.replay.play);
     // The judged FREE ZONEs first: a zone is a note of its scratch lane, and its inner notes are not lane notes.
+    // Only the notes the play played: a `#CONDITIONAL` block's notes follow the branch it took.
+    const { conditionalBlocks } = this.replay.chart;
+    const played =
+      conditionalBlocks === undefined
+        ? this.replay.chart.notes
+        : this.replay.chart.notes.filter((note) => isReplayNotePlayed(note, conditionalBlocks));
     buildSimZones<SimNote, SimLane>(
-      this.replay.chart.notes,
+      played,
       (channel) => {
         const lane = this.laneFor(channel, autoPlay, autoScratch);
         return this.config.autoScratchUnjudged === true && lane.auto && !autoPlay ? undefined : lane;
@@ -516,7 +531,7 @@ class ReplaySimulation {
         return { timeUs, scratch: lane.scratch, isLong: false, judged: false, holding: false, missDeadlineUs };
       },
     );
-    for (const note of this.replay.chart.notes) {
+    for (const note of played) {
       if (note.type === 'invisible' || note.type === 'freezone') {
         continue;
       }

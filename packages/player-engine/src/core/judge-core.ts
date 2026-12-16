@@ -1,4 +1,5 @@
 import { createJudgedZoneStates } from './judge-core-zone.ts';
+import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
 import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
@@ -71,6 +72,8 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     }
   }
   const judgedZones = createJudgedZoneStates(config);
+  // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge.
+  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
   const state: JudgeCoreState = {
     config,
     summary: score.summary,
@@ -107,6 +110,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
       ? { judgedZones, judgedZoneByNote: new Map(judgedZones.map((zone) => [zone.note, zone])) }
       : {}),
     judgedZoneCursor: 0,
+    conditionalCursor,
   };
   const from = config.practiceFromSeconds;
   if (from !== undefined && Number.isFinite(from) && from > 0) {
