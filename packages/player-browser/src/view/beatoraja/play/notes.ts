@@ -31,6 +31,7 @@ import type {
   BeatorajaNoteSection,
 } from '@be-music/skin-beatoraja';
 import { createCroppedBeatorajaTexture, flipRectToPixi } from '../../../skin/beatoraja/render.ts';
+import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 import { resolveGenericBmsonKeyCount, type TempoReversalPoint, type ChartPlayVariant } from '@be-music/chart-model';
 import {
@@ -723,17 +724,20 @@ export class BeatorajaNoteLayer {
    * texture + cell dimensions, lazily caching the cropped result. Returns `undefined` when the skin
    * doesn't declare a sprite for the slot or the image's source texture isn't bindable.
    */
-  private resolveLaneSprite(imageId: BeatorajaImageId | undefined): CroppedSprite | undefined {
+  private resolveLaneSprite(imageId: BeatorajaImageId | undefined, inverted = false): CroppedSprite | undefined {
     if (this.variant.startsWith('generic-') || imageId === undefined || imageId === '') return undefined;
-    if (this.croppedTextureCache.has(imageId)) return this.croppedTextureCache.get(imageId);
+    const cacheKey = inverted ? `\u0000inverted:${imageId}` : imageId;
+    if (this.croppedTextureCache.has(cacheKey)) return this.croppedTextureCache.get(cacheKey);
     const image = this.images.get(imageId);
     if (image === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
-    const baseTexture = this.textures.get(image.src);
+    const loadedTexture = this.textures.get(image.src);
+    // An inverted image that cannot be made yet is not cached, so a later frame tries again.
+    const baseTexture = inverted ? resolveInvertedTexture(loadedTexture) : loadedTexture;
     if (baseTexture === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      if (!inverted) this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
     const cropped = createCroppedBeatorajaTexture(baseTexture, {
@@ -743,7 +747,7 @@ export class BeatorajaNoteLayer {
       h: image.h,
     });
     if (cropped === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
     // Wrap in a singleton sprite to act as a "factory" — we re-use the texture across many sprite
@@ -751,7 +755,7 @@ export class BeatorajaNoteLayer {
     // still allocate a placeholder Sprite for `cellW` / `cellH` bookkeeping.
     const placeholder = new Sprite(cropped);
     const result: CroppedSprite = { sprite: placeholder, cellW: image.w, cellH: image.h };
-    this.croppedTextureCache.set(imageId, result);
+    this.croppedTextureCache.set(cacheKey, result);
     return result;
   }
 
@@ -773,8 +777,15 @@ export class BeatorajaNoteLayer {
     const processedId = processed ? this.noteSection.processed[lane] : undefined;
     const processedSprite = processedId !== undefined ? this.resolveLaneSprite(processedId) : undefined;
     if (processed && processedSprite === undefined) alpha *= PROCESSED_NOTE_ALPHA;
+    const potion = note.mine === true && note.potion === true;
+    const potionId = potion ? this.noteSection.potion[lane] : undefined;
     const imageId = note.mine ? this.noteSection.mine[lane] : this.noteSection.note[lane];
-    const cropped = processedSprite ?? this.resolveLaneSprite(imageId);
+    // A KaleidBeat potion takes the note set's `potion` image, else the mine image inverted.
+    const cropped =
+      processedSprite ??
+      (potion
+        ? (this.resolveLaneSprite(potionId) ?? this.resolveLaneSprite(imageId, true))
+        : this.resolveLaneSprite(imageId));
     if (cropped !== undefined) {
       const sprite = this.acquireSprite(usedS);
       sprite.texture = cropped.sprite.texture;
@@ -798,7 +809,7 @@ export class BeatorajaNoteLayer {
       sprite.y = y - drawHExpanded;
       sprite.width = drawW;
       sprite.height = drawHExpanded;
-      sprite.tint = note.mine ? FALLBACK_COLOR_BY_KEY.red! : (style?.tint ?? 0xffffff);
+      sprite.tint = potion ? 0xffffff : note.mine ? FALLBACK_COLOR_BY_KEY.red! : (style?.tint ?? 0xffffff);
       sprite.alpha = alpha;
       // SPIN turns a note about its centre; `acquireSprite` stands a reused sprite straight again.
       const rotation = note.mine ? 0 : (style?.rotation ?? 0);

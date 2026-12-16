@@ -202,6 +202,7 @@ LR2 のプレイビュー（`@be-music/player-browser` の `view/lr2/play-view.t
 - number、text、slider、bargraph、button、mouse cursor element
 - play scene の BGA、groove gauge、judge line、measure line、judge/combo effect、key-on effect、LN hold effect、bomb
 - play scene のノート画像: `#SRC_NOTE`、`#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`、`#SRC_MINE` と、そのオートプレイ用 `#SRC_AUTO_*`
+- KaleidBeat のノート画像: CN / HCN / HLN の各部、ロングノートの BODY の状態別の画像、`#SRC_POTION` / `#DST_POTION`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#スキンのノート画像)）
 - `#SRC_README` / `#DST_README` と `#SRC_ONMOUSE` / `#DST_ONMOUSE` element
 - select scene の bar body、title、level、lamp、my lamp、rival / rival lamp、rank、flash、cursor、click target
 - result scene の gauge chart と score chart

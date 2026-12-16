@@ -49,6 +49,29 @@ const NOTE_COMMANDS: Record<string, keyof LR2Skin['notes']> = {
   '#SRC_AUTO_LN_END': 'autolnend',
   '#SRC_AUTO_LN_BODY': 'autolnbody',
   '#SRC_AUTO_MINE': 'automine',
+  // KaleidBeat's extension. Their DST is the lane's, from `#DST_NOTE`.
+  '#SRC_CN_START': 'cnstart',
+  '#SRC_CN_BODY': 'cnbody',
+  '#SRC_CN_END': 'cnend',
+  '#SRC_HCN_START': 'hcnstart',
+  '#SRC_HCN_BODY': 'hcnbody',
+  '#SRC_HCN_END': 'hcnend',
+  '#SRC_HLN_START': 'hlnstart',
+  '#SRC_HLN_BODY': 'hlnbody',
+  '#SRC_HLN_END': 'hlnend',
+  '#SRC_LN_BODY_ACTIVE': 'lnbodyactive',
+  '#SRC_LN_BODY_INACTIVE': 'lnbodyinactive',
+  '#SRC_CN_BODY_ACTIVE': 'cnbodyactive',
+  '#SRC_CN_BODY_INACTIVE': 'cnbodyinactive',
+  '#SRC_HCN_BODY_ACTIVE': 'hcnbodyactive',
+  '#SRC_HCN_BODY_INACTIVE': 'hcnbodyinactive',
+  '#SRC_HCN_REACTIVE': 'hcnreactive',
+  '#SRC_HCN_DAMAGE': 'hcndamage',
+  '#SRC_HLN_BODY_ACTIVE': 'hlnbodyactive',
+  '#SRC_HLN_BODY_INACTIVE': 'hlnbodyinactive',
+  '#SRC_HLN_REACTIVE': 'hlnreactive',
+  '#SRC_HLN_DAMAGE': 'hlndamage',
+  '#SRC_POTION': 'potion',
 };
 
 export function readLR2Path(
@@ -561,6 +584,8 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
   } else if (command === '#DST_NOTE') {
     const lane = toNumber(row[1], 0);
     context.laneRects[lane] = parseDestination(row);
+  } else if (command === '#DST_POTION') {
+    // KaleidBeat's potion: drawn in the lane `#DST_NOTE` places, as every note part is.
   } else {
     return false;
   }

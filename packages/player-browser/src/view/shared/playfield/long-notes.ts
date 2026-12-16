@@ -39,7 +39,8 @@ export function renderLongNote(
   // where the head has already passed but the tail is still above.
   const top = Math.max(lane.top - ctx.noteOverscan, Math.min(yStart, yEnd));
   const bottom = Math.min(drawBottom, Math.max(yStart, yEnd));
-  const bodyCell = ctx.playfieldSkin.noteCell('lnbody', channel);
+  const look = ctx.play.resolveLongNoteLook(note);
+  const bodyCell = ctx.playfieldSkin.noteCell('lnbody', channel, look);
   if (bodyCell) {
     if (bodyCell.texture) {
       const sprite = ctx.noteLayerPool.acquireSprite();
@@ -89,7 +90,7 @@ export function renderLongNote(
     }
   }
   // LN_END at the top (yEnd), LN_START at the bottom (yStart).
-  const endCell = ctx.playfieldSkin.noteCell('lnend', channel);
+  const endCell = ctx.playfieldSkin.noteCell('lnend', channel, look);
   if (endCell?.texture) {
     const sprite = ctx.noteLayerPool.acquireSprite();
     sprite.texture = endCell.texture;
@@ -103,7 +104,7 @@ export function renderLongNote(
   // The head draws wherever it is above the draw bottom: on the judgement line once passed (both rule sets hold it
   // there), and under beatoraja's rules skipped while a negative `#SCROLL` has it below the stage.
   if (yStart <= drawBottom) {
-    const startCell = ctx.playfieldSkin.noteCell('lnstart', channel);
+    const startCell = ctx.playfieldSkin.noteCell('lnstart', channel, look);
     if (startCell?.texture) {
       const sprite = ctx.noteLayerPool.acquireSprite();
       sprite.texture = startCell.texture;

@@ -11,6 +11,8 @@ import { drawLabel } from '../../stage/draw-label.ts';
 
 import {
   isLR2SpecialGraphic,
+  listLR2LongNoteSourceKinds,
+  type LR2NoteSourceKind,
   type LR2BarGraphElement,
   type LR2DestinationRect,
   type LR2ImageElement,
@@ -29,6 +31,7 @@ import { BLUE } from '../shared/play-constants.ts';
 import { LR2_JUDGE_FALLBACK_FONT, LR2_TEXT_FALLBACK_FONT } from '../shared/fonts.ts';
 import type { ChildPool } from '../../stage/pixi-utils.ts';
 import { makeLR2BitmapTextSprite, type LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import { resolveInvertedTexture } from '../../stage/inverted-texture.ts';
 import {
   applyDestinationToSprite,
   createCroppedTexture,
@@ -44,6 +47,7 @@ import type {
   PlayfieldCell,
   PlayfieldLaneRect,
   PlayfieldMeasureLine,
+  PlayfieldLongNoteLook,
   PlayfieldNoteKind,
   PlayfieldStage,
 } from '../types.ts';
@@ -151,6 +155,7 @@ export function resolveLR2NoteCell(
   ctx: LR2PlayElementsContext,
   kind: PlayfieldNoteKind,
   laneIndex: number,
+  look?: PlayfieldLongNoteLook,
 ): PlayfieldCell | undefined {
   if (kind === 'invisible') {
     const greenNoteSrc = ctx.invisibleNoteSkin?.notes.note?.[3];
@@ -159,16 +164,30 @@ export function resolveLR2NoteCell(
     const cell = pickAnimatedCell(greenNoteSrc, ctx.timers.elapsed(greenNoteSrc.timer));
     return { texture: createCroppedTexture(greenBaseTexture, cell), width: cell.w, height: cell.h };
   }
-  const src = resolveNoteSource(ctx, kind, laneIndex);
-  if (!src) return undefined;
-  if (kind === 'lnstart' || kind === 'lnend') {
-    const cell = pickAnimatedCell(src, ctx.timers.elapsed(src.timer));
-    return { texture: createCroppedTexture(ctx.textures.get(src.imagePath), cell), width: cell.w, height: cell.h };
+  if (kind === 'potion') {
+    // KaleidBeat draws a potion with `#SRC_POTION`, else with the mine image inverted.
+    const potionSrc = resolveNoteSource(ctx, 'potion', laneIndex);
+    if (potionSrc) return cellOf(ctx, potionSrc, ctx.textures.get(potionSrc.imagePath));
+    const mineSrc = resolveNoteSource(ctx, 'mine', laneIndex);
+    if (!mineSrc) return undefined;
+    const mineTexture = ctx.textures.get(mineSrc.imagePath);
+    if (!mineTexture) return undefined;
+    return cellOf(ctx, mineSrc, resolveInvertedTexture(mineTexture) ?? mineTexture);
   }
+  const src =
+    look !== undefined && (kind === 'lnstart' || kind === 'lnend' || kind === 'lnbody')
+      ? resolveLongNoteSource(ctx, kind, laneIndex, look)
+      : resolveNoteSource(ctx, kind, laneIndex);
+  if (!src) return undefined;
+  if (kind === 'lnstart' || kind === 'lnend') return cellOf(ctx, src, ctx.textures.get(src.imagePath));
   const baseTexture = ctx.textures.get(src.imagePath);
   if (!baseTexture) return undefined;
+  return cellOf(ctx, src, baseTexture);
+}
+
+function cellOf(ctx: LR2PlayElementsContext, src: LR2ImageRect, texture: Texture | undefined): PlayfieldCell {
   const cell = pickAnimatedCell(src, ctx.timers.elapsed(src.timer));
-  return { texture: createCroppedTexture(baseTexture, cell), width: cell.w, height: cell.h };
+  return { texture: createCroppedTexture(texture, cell), width: cell.w, height: cell.h };
 }
 
 /**
@@ -178,17 +197,43 @@ export function resolveLR2NoteCell(
  */
 function resolveNoteSource(
   ctx: LR2PlayElementsContext,
+  kind: 'note' | 'lnstart' | 'lnend' | 'lnbody' | 'mine' | 'potion',
+  laneIndex: number,
+): LR2ImageRect | undefined {
+  const autoSrc = kind === 'potion' ? undefined : resolveAutoNoteSource(ctx, kind, laneIndex);
+  return autoSrc ?? ctx.skin.notes[kind]?.[laneIndex];
+}
+
+function resolveAutoNoteSource(
+  ctx: LR2PlayElementsContext,
   kind: 'note' | 'lnstart' | 'lnend' | 'lnbody' | 'mine',
   laneIndex: number,
 ): LR2ImageRect | undefined {
-  const skin = ctx.skin;
   const ops = ctx.lr2State?.ops ?? NO_OPS;
-  if (isLR2AutoLane(laneIndex, ops) && ops.has(915)) {
-    const auto = skin.notes[('auto' + kind) as keyof LR2Skin['notes']];
-    const autoSrc = auto?.[laneIndex] ?? auto?.find((entry): entry is LR2ImageRect => Boolean(entry));
-    if (autoSrc) return autoSrc;
+  if (!isLR2AutoLane(laneIndex, ops) || !ops.has(915)) return undefined;
+  const auto = ctx.skin.notes[('auto' + kind) as keyof LR2Skin['notes']];
+  return auto?.[laneIndex] ?? auto?.find((entry): entry is LR2ImageRect => Boolean(entry));
+}
+
+/**
+ * A long-note part's SRC by the note's mode and body state (KaleidBeat's extension, {@link listLR2LongNoteSourceKinds}).
+ * The auto scratch's `#SRC_AUTO_LN_*` come first, as they do over the LN images.
+ */
+function resolveLongNoteSource(
+  ctx: LR2PlayElementsContext,
+  kind: 'lnstart' | 'lnend' | 'lnbody',
+  laneIndex: number,
+  look: PlayfieldLongNoteLook,
+): LR2ImageRect | undefined {
+  const autoSrc = resolveAutoNoteSource(ctx, kind, laneIndex);
+  if (autoSrc) return autoSrc;
+  const part = kind === 'lnstart' ? 'start' : kind === 'lnend' ? 'end' : 'body';
+  const kinds: readonly LR2NoteSourceKind[] = listLR2LongNoteSourceKinds(part, look.family, look.body);
+  for (const sourceKind of kinds) {
+    const src = ctx.skin.notes[sourceKind]?.[laneIndex];
+    if (src) return src;
   }
-  return skin.notes[kind]?.[laneIndex];
+  return undefined;
 }
 
 const NO_OPS: ReadonlySet<number> = new Set<number>();

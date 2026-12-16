@@ -586,8 +586,22 @@ export interface PlayfieldLaneRect {
   readonly bottom: number;
 }
 
-/** The note parts a skin can draw. `invisible` is the overlay that shows invisible notes. */
-export type PlayfieldNoteKind = 'note' | 'lnstart' | 'lnend' | 'lnbody' | 'mine' | 'invisible';
+/**
+ * The note parts a skin can draw. `invisible` is the overlay that shows invisible notes; `potion` is a KaleidBeat
+ * potion, drawn as a mine when the skin has no image for it.
+ */
+export type PlayfieldNoteKind = 'note' | 'lnstart' | 'lnend' | 'lnbody' | 'mine' | 'potion' | 'invisible';
+
+/**
+ * Which images a long note's parts take, for a skin with images by long-note mode (KaleidBeat's LR2 extension):
+ * `family` is the mode the note plays in, with an HLN apart from an HCN; `body` is the state its body is in.
+ * `active`: held; `inactive`: not held; `reactive`: a hell charge note pressed again while it passes the judgement
+ * line; `damage`: a hell charge note let go while it passes.
+ */
+export interface PlayfieldLongNoteLook {
+  readonly family: 'ln' | 'cn' | 'hcn' | 'hln';
+  readonly body: 'active' | 'inactive' | 'reactive' | 'damage';
+}
 
 /**
  * One sprite cell a skin draws a part with, in design pixels. `texture` is `undefined` when the skin authors the part
@@ -647,8 +661,11 @@ export interface PlayfieldSkin {
   readonly ownsLanes: boolean;
   /** `channel`'s lane on `stage`, or `undefined` for the playfield's own layout of that lane. */
   laneRect(channel: string, stage: PlayfieldStage): PlayfieldLaneRect | undefined;
-  /** The cell for one part of a note on `channel` this frame, or `undefined` for the playfield's own shape. */
-  noteCell(kind: PlayfieldNoteKind, channel: string): PlayfieldCell | undefined;
+  /**
+   * The cell for one part of a note on `channel` this frame, or `undefined` for the playfield's own shape. A long
+   * note's parts pass its `look`.
+   */
+  noteCell(kind: PlayfieldNoteKind, channel: string, look?: PlayfieldLongNoteLook): PlayfieldCell | undefined;
   /** The measure lines this frame, or `undefined` for the playfield's own line. */
   measureLines(): readonly PlayfieldMeasureLine[] | undefined;
   /** Pushes this frame's BGA rects; pushing none hides the BGA. */
