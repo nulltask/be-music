@@ -1,4 +1,5 @@
 import { BmsonBGAController } from './bmson-bga.ts';
+import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { ChartTextController } from './chart-text.ts';
 import type { SecondPlayer } from './two-player.ts';
@@ -81,6 +82,8 @@ export interface PlaySession {
   readonly resolvedJSON: BeMusicJSON;
   readonly resolvedChart: ResolvedChart;
   readonly reversalAnchor?: TempoReversalPoint;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks in play, when the host plays them. */
+  readonly conditional?: ConditionalPlay;
   /** LR2 checks this deadline once, immediately after dispatching the reversing event. */
   readonly reversalEndSeconds?: number;
   readonly playbackChart: PreparedPlaybackChartData;
@@ -290,6 +293,7 @@ export async function createPlaySession(
     tempoClock,
     volumeEvents: chart.volumeEvents,
     backgroundTriggers: chart.backgroundTriggers,
+    conditional: chart.conditional,
   });
   const applyJudgeEffect = createJudgeEffectHandler({
     ...presentationInputHandlers(presentation, replay),
@@ -362,6 +366,7 @@ export async function createPlaySession(
     autoTakeovers: 0,
     resetScore,
     reversalAnchor,
+    ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
     ...(secondPlayer !== undefined ? { secondPlayer } : {}),
   };
   return session;
@@ -562,6 +567,7 @@ interface SessionRealtimeAudioInput {
   readonly tempoClock: TempoClock;
   readonly volumeEvents: SessionChart['volumeEvents'];
   readonly backgroundTriggers: SessionChart['backgroundTriggers'];
+  readonly conditional: SessionChart['conditional'];
 }
 
 /** The chart's realtime audio: volume changes, background sounds and LRX chain notes, queued to the audio session. */
@@ -593,6 +599,9 @@ function createSessionRealtimeAudio(
     queueAudioEvent(change.event, change.seconds);
   });
   const backgroundAudio = createRealtimeAudioCursor(queuesAudio ? input.backgroundTriggers : [], (trigger) => {
+    // A `#CONDITIONAL` branch sounds only where it is played. The judge has taken a block's branch by the time the
+    // write head reaches it (`CONDITIONAL_LOOKAHEAD_SECONDS`).
+    if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
     if (!uiEnabled) {
       writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
     }

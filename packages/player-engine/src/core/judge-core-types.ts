@@ -1,4 +1,5 @@
 import type { ResolvedChainSound } from '@be-music/chart-model';
+import type { ConditionalPlay } from './conditional-play.ts';
 import type { BeMusicEvent, BeMusicSourceFormat } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
@@ -82,6 +83,8 @@ export interface JudgeCoreConfig {
   endOnFailure: boolean;
   /** Practice starts here: earlier note heads (including their tails) are consumed without scoring. */
   practiceFromSeconds?: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
+  conditional?: ConditionalPlay;
 }
 
 /** The play's running result — the same shape as the engine's public `PlayerSummary`. */
@@ -198,6 +201,8 @@ export interface JudgeCoreState {
   readonly judgedZoneByNote?: ReadonlyMap<TimedPlayableNote, JudgedZoneState>;
   /** Zones before this index are judged and their inner notes are off the lane. */
   judgedZoneCursor: number;
+  /** `#CONDITIONAL` blocks before this index are evaluated (`judge-core-conditional.ts`). */
+  conditionalCursor: number;
 }
 
 /** A judged FREE ZONE during a play: what the player did in it so far. */

@@ -1,0 +1,151 @@
+import { describe, expect, test } from 'vite-plus/test';
+import type { BeMusicEvent } from '@be-music/chart-source';
+import {
+  advanceConditionalPlay,
+  conditionalPlayValues,
+  isConditionalSoundPlayed,
+  isDormantConditionalTag,
+  resetConditionalPlay,
+  startConditionalPlay,
+  type ConditionalPlay,
+  type ConditionalPlayNotes,
+} from './conditional-play.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
+import type { JudgeCoreSummary } from './judge-core-types.ts';
+
+function note(seconds: number, conditional?: { block: number; branch: number }): TimedPlayableNote {
+  const event: BeMusicEvent = { measure: 0, channel: '11', position: [0, 1], value: '01' };
+  if (conditional !== undefined) event.conditional = conditional;
+  return { event, channel: '11', beat: seconds * 2, seconds, judged: false };
+}
+
+function play(overrides: Partial<ConditionalPlay> = {}): ConditionalPlay {
+  return {
+    blocks: [{ seconds: 2, branches: [{ when: 'MISS>=1' }, { default: true }], defaultBranch: 1 }],
+    lamp: 0,
+    auto: false,
+    noteCount: 3,
+    selections: [undefined],
+    ...overrides,
+  };
+}
+
+function values(miss: number): ReturnType<typeof conditionalPlayValues> {
+  return { ...conditionalPlayValues({ lamp: 0, auto: false, noteCount: 3 }, summary(), 0, 0), MISS: miss };
+}
+
+function summary(overrides: Partial<JudgeCoreSummary> = {}): JudgeCoreSummary {
+  return {
+    total: 3,
+    perfect: 0,
+    great: 0,
+    good: 0,
+    bad: 0,
+    poor: 0,
+    emptyPoor: 0,
+    exScore: 0,
+    score: 0,
+    fast: 0,
+    slow: 0,
+    ...overrides,
+  };
+}
+
+describe('conditional play', () => {
+  test('a note is dormant in a branch other than its block default', () => {
+    const blocks = play().blocks;
+    expect(isDormantConditionalTag(undefined, blocks)).toBe(false);
+    expect(isDormantConditionalTag({ block: 0, branch: 1 }, blocks)).toBe(false);
+    expect(isDormantConditionalTag({ block: 0, branch: 0 }, blocks)).toBe(true);
+    expect(isDormantConditionalTag({ block: 3, branch: 0 }, blocks)).toBe(true);
+  });
+
+  test('the values read the summary, the combo and the play', () => {
+    const values = conditionalPlayValues(
+      { lamp: 4, auto: true, noteCount: 10 },
+      summary({ perfect: 3, great: 2, bad: 1, poor: 2, emptyPoor: 1, exScore: 8, gauge: { current: 42 } as never }),
+      5,
+      7,
+    );
+    expect(values).toEqual({
+      SCORE: 8,
+      RATE: 40,
+      COMBO: 5,
+      MAXCOMBO: 7,
+      PGREAT: 3,
+      GREAT: 2,
+      GOOD: 0,
+      BAD: 1,
+      POOR: 3,
+      MISS: 4,
+      GAUGE: 42,
+      LAMP: 4,
+      AUTO: 1,
+    });
+  });
+
+  test('the start hides the other branches and the evaluation switches the notes from the block on', () => {
+    const conditional = play();
+    const early = note(1.5, { block: 0, branch: 0 });
+    const defaultEarly = note(1.5, { block: 0, branch: 1 });
+    const alternative = note(2.5, { block: 0, branch: 0 });
+    const defaultNote = note(2.5, { block: 0, branch: 1 });
+    const plain = note(2.5);
+    const notes: ConditionalPlayNotes = {
+      scorableNotes: [early, defaultEarly, alternative, defaultNote, plain],
+      landmineNotes: [],
+      invisibleNotes: [],
+    };
+    expect(startConditionalPlay(conditional, notes)).toBe(0);
+    expect(alternative.judged).toBe(true);
+    expect(alternative.conditionalHidden).toBe(true);
+    expect(defaultNote.conditionalHidden).toBeUndefined();
+
+    const woken: TimedPlayableNote[] = [];
+    const retired: TimedPlayableNote[] = [];
+    const hooks = {
+      wake: (target: TimedPlayableNote) => woken.push(target),
+      retire: (target: TimedPlayableNote) => retired.push(target),
+    };
+    // Not yet: the block is evaluated half a second before its time.
+    expect(advanceConditionalPlay(conditional, notes, 0, 1.4, () => values(1), hooks as never)).toBe(0);
+    expect(advanceConditionalPlay(conditional, notes, 0, 1.5, () => values(1), hooks as never)).toBe(1);
+    expect(conditional.selections).toEqual([0]);
+    expect(woken).toEqual([alternative]);
+    expect(retired).toEqual([defaultNote]);
+    expect(alternative.conditionalHidden).toBeUndefined();
+    expect(defaultNote.conditionalHidden).toBe(true);
+    // Before the block's time, the default note stays and the other branch's never plays.
+    expect(early.conditionalHidden).toBe(true);
+    expect(defaultEarly.conditionalHidden).toBeUndefined();
+
+    // A judge built partway carries on after the blocks taken.
+    expect(startConditionalPlay(conditional, notes)).toBe(1);
+    resetConditionalPlay(conditional, notes);
+    expect(conditional.selections).toEqual([undefined]);
+    expect(defaultNote.conditionalHidden).toBeUndefined();
+  });
+
+  test('a replay takes its recorded branch, and a condition that holds nowhere leaves the default', () => {
+    const notes: ConditionalPlayNotes = { scorableNotes: [], landmineNotes: [], invisibleNotes: [] };
+    const hooks = { wake: () => {}, retire: () => {} };
+    const forced = play({ forcedSelections: [0] });
+    advanceConditionalPlay(forced, notes, 0, 2, () => values(0), hooks);
+    expect(forced.selections).toEqual([0]);
+    const evaluated = play();
+    advanceConditionalPlay(evaluated, notes, 0, 2, () => values(0), hooks);
+    expect(evaluated.selections).toEqual([1]);
+  });
+
+  test('a branch sounds before the block only as the default, and from it on only once taken', () => {
+    const conditional = play();
+    expect(isConditionalSoundPlayed(conditional, undefined, 3)).toBe(true);
+    expect(isConditionalSoundPlayed(undefined, { block: 0, branch: 0 }, 3)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 1 }, 1)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 1)).toBe(false);
+    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 3)).toBe(false);
+    conditional.selections[0] = 0;
+    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 3)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 1 }, 3)).toBe(false);
+  });
+});

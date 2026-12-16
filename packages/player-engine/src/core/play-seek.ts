@@ -1,4 +1,5 @@
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
+import { resetConditionalPlay } from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
@@ -125,6 +126,8 @@ export function applySeek(
   session.tempoClock.rebase(nowMs, target);
   session.resetScore();
   resetPlayNotes(session.playbackChart);
+  // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
+  if (session.conditional !== undefined) resetConditionalPlay(session.conditional, session.playbackChart);
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
