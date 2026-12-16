@@ -89,7 +89,8 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     }
 
     const second = line.charCodeAt(1);
-    const startsWithMeasure = second >= 0x30 && second <= 0x39;
+    // `#4K` / `#6K` are the only headers that start with a digit.
+    const startsWithMeasure = second >= 0x30 && second <= 0x39 && !isKeyModeHeaderLine(line);
     if (startsWithMeasure) {
       const bmsLineOrder = json.preservation.bms.sourceLines.length;
       const parsedLine = parseObjectDataLine(line);
@@ -417,12 +418,19 @@ interface ParsedHeaderDirectiveLine {
   value: string;
 }
 
+/** Whether `line` is a `#4K` / `#6K` header (Qwilight), the only headers whose name starts with a digit. */
+function isKeyModeHeaderLine(line: string): boolean {
+  return KEY_MODE_HEADER_LINE.test(line);
+}
+
+const KEY_MODE_HEADER_LINE = /^#[46]K(?:\s|$)/iu;
+
 function parseHeaderDirectiveLine(line: string): ParsedHeaderDirectiveLine | undefined {
   if (line.length < 2 || line.charCodeAt(0) !== 0x23) {
     return undefined;
   }
   const commandStart = line.charCodeAt(1);
-  if (!isASCIILetter(commandStart)) {
+  if (!isASCIILetter(commandStart) && !isKeyModeHeaderLine(line)) {
     return undefined;
   }
 

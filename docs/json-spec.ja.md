@@ -313,7 +313,7 @@ classDiagram
 - `lnType`: `#LNTYPE` の値
 - `lnMode`: `#LNMODE` の値（`1` = LN、`2` = CN、`3` = HCN、`4` = KaleidBeat の HLN）。正の値だけを保持
 - `lnObjs`: `#LNOBJ` 宣言を宣言順で保持した配列。再生では選択された分岐を解決した後、最後の ID だけを終端として使う。
-- `bmd`、`cnObjs`、`hcnObjs`、`hlnObjs` と以下のフィールド: KaleidBeat だけが定義する命令。譜面が使っていないものは省略。`bmd` は、`.bmd` の方言で読んだ譜面で `true`。`cnObjs`、`hcnObjs`、`hlnObjs` は `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` の ID を宣言順に保持する。有効なのはそれぞれの最後の ID。`loadingFile`、`readyFile`、`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`、`songSoundMode`、`bgaOverflow`、`targetHash`、`soundFont` は、同名のヘッダーの値を保持する。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照。
+- `bmd`、`cnObjs`、`hcnObjs`、`hlnObjs` と以下のフィールド: KaleidBeat だけが定義する命令。譜面が使っていないものは省略。`bmd` は、`.bmd` の方言で読んだ譜面で `true`。`cnObjs`、`hcnObjs`、`hlnObjs` は `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` の ID を宣言順に保持する。有効なのはそれぞれの最後の ID。`loadingFile`、`readyFile`、`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`、`songSoundMode`、`bgaOverflow`、`targetHash`、`soundFont` は、同名のヘッダーの値を保持する。`keyMode` は Qwilight の `#4K` / `#6K` で、`4` か `6`。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照。
 - `volWAV`: `#VOLWAV` の値
 - `defExRank`: `#DEFEXRANK` の値
 - `exRank`: `#EXRANKxx` のマップ
@@ -409,6 +409,7 @@ interface BeMusicEvent {
 `bmson.damage` は beatoraja の bmson 拡張 `mine_channels` の地雷に使います。
 譜面で authoring された gauge damage を非負数で保持し、それ以外の event（`key_channels`（beatoraja の隠しノート）から読んだ不可視オブジェクトを含む）では省略します。
 `bmson.t` は beatoraja のノート単位のロングノート種別（`notes[].t`: `1` = LN、`2` = CN、`3` = HCN）です。ロングノート（`l > 0`）のときだけ保持し、`bmson.info.lnType` より優先されます。
+`bmson.freeZoneSound: true` は、KaleidBeat の `free_zone_channels` のエントリの `name` が各ゾーンの開始で鳴らす BGM オブジェクトに付けます。文書が `free_zone_channels` を保持している間は、bmson の書き出しで省きます。
 
 結合済みの bmson NONSTOP 譜面は、2文字を超えるリソースキーを使えます。`normalizeObjectKey(value, base, true)` はそのキーを保持し、BMS のトークンの正規化は従来どおりです。`bmson.sampleOffsetSeconds` と `bmson.sampleDurationSeconds` は、配置後の譜面時刻とは独立に元の音声座標を保持します。オフセットが明示され長さがない場合はサンプルの末尾まで再生します。`bmson.info.totalUnit` は最後のステージの TOTAL の単位（`absolute` または `percent`）を保持します。これらは Be-Music の IR のフィールドで、外部の bmson のキーではありません。
 

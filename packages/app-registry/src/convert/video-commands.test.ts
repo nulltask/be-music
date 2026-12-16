@@ -9,6 +9,7 @@ import {
   detachedStartCommand,
   parseVideoSize,
   SOUND_FONT_COMMAND_PATH,
+  soundFontKeepCommand,
   soundFontStartCommand,
   parseVideoStatus,
   videoCleanCommand,
@@ -35,6 +36,7 @@ describe('videoWorkPaths', () => {
       log: `/tmp/video-web-vp9-1-${sha}/log`,
       progress: `/tmp/video-web-vp9-1-${sha}/progress`,
       duration: `/tmp/video-web-vp9-1-${sha}/duration`,
+      keep: `/tmp/video-web-vp9-1-${sha}/keep.txt`,
     });
     expect(videoWorkPaths(WEB_VP9_RECIPE, sha, 'wmv')).toMatchObject({ directory: paths.directory });
   });
@@ -125,8 +127,19 @@ describe('the SoundFont command', () => {
     expect(paths.output.endsWith('/out.sfe')).toBe(true);
   });
 
+  test('passes the keep file to trim the font', () => {
+    expect(soundFontStartCommand(paths, 2700, true).slice(-2)).toEqual([
+      String(DEFAULT_SOUND_FONT.vorbisQuality),
+      paths.keep,
+    ]);
+    expect(soundFontKeepCommand(paths)).toEqual(['sh', '-c', 'cat > "$1"', 'sh', paths.keep]);
+  });
+
   test('is the command the SoundFont recipe starts with, and FFmpeg the video one', () => {
     expect(detachedStartCommand(SOUND_FONT_SFE_RECIPE, paths, 60)).toEqual(soundFontStartCommand(paths, 60));
+    expect(detachedStartCommand(SOUND_FONT_SFE_RECIPE, paths, 60, true)).toEqual(
+      soundFontStartCommand(paths, 60, true),
+    );
     const video = videoWorkPaths(WEB_VP9_RECIPE, sha, 'mpg');
     expect(detachedStartCommand(WEB_VP9_RECIPE, video, 60)).toEqual(videoStartCommand(WEB_VP9_RECIPE, video, 60));
   });

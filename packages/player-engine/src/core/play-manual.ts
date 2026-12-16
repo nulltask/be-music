@@ -1,3 +1,4 @@
+import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolveRulesetLongNoteMode } from './judge-rules.ts';
@@ -69,6 +70,7 @@ export function createPlayJudgeCore(
         : {}),
       idBase: session.idBase,
       sourceFormat: resolvedJSON.sourceFormat,
+      mineDamageBase: resolveLandmineDamageBase(resolvedJSON),
       // LR2 negative-BPM reversal (#134): timing stays monotonic (the resolver integrates |BPM|), but from this chart
       // time on LR2's event pump freezes and presses are judged on the mirrored clock. The realtime audio streams are
       // already cut there (`collectRealtimeAudioTriggers` / `collectRealtimeAudioVolumeEvents`).

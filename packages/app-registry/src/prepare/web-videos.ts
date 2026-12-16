@@ -196,7 +196,8 @@ export async function convertWebVideos(
 }
 
 /**
- * Runs one conversion in the video Container to its end and records it by recipe and source (`derived_files`): the
+ * Runs one conversion in the video Container to its end and records it by recipe and source, or by `conversionKey`
+ * where one is given (`derived_files`): the
  * first call sends the source and starts the recipe, the later ones look whether it ended, `onRunning` hearing how far
  * it is between them. A result recorded before is taken as it is, unless its blob is gone. A conversion that failed
  * is recorded as kept. Shared by the videos and the SoundFonts (`web-sound-fonts.ts`).
@@ -208,15 +209,23 @@ export async function runDetachedConversion(
     recipe: ConversionRecipe;
     path: string;
     sha256: string;
+    /**
+     * What the conversion is recorded and run under, where it is not the source's SHA-256: a SoundFont trimmed to
+     * `soundFontNotes` (`soundFontConversionKey`).
+     */
+    conversionKey?: string;
+    /** What a trimmed SoundFont keeps playing (`VideoConversionRequest.soundFontNotes`). */
+    soundFontNotes?: readonly string[];
     blobKey: (sha256: string) => string;
     keepLease: () => Promise<void>;
     onRunning?: (fraction: number | undefined) => Promise<void>;
   },
 ): Promise<DerivedPointer> {
   const { recipe, sha256 } = input;
+  const key = input.conversionKey ?? sha256;
   const artifacts = runner.env.ARTIFACTS;
   if (artifacts === undefined) throw new Error('Storage is not configured.');
-  const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [sha256])).get(sha256);
+  const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [key])).get(key);
   // A converted blob no release holds may have been collected since: convert it again.
   if (
     stored !== undefined &&
@@ -234,6 +243,8 @@ export async function runDetachedConversion(
       sourceSha256: sha256,
       sourceKey: input.blobKey(sha256),
       outputKeyPrefix: input.blobKey(''),
+      ...(input.conversionKey === undefined ? {} : { conversionKey: input.conversionKey }),
+      ...(input.soundFontNotes === undefined ? {} : { soundFontNotes: [...input.soundFontNotes] }),
     });
     if (conversion.state === 'done') {
       pointer = { sha256: conversion.sha256, size: conversion.size };
@@ -247,7 +258,7 @@ export async function runDetachedConversion(
     await new Promise((resolve) => setTimeout(resolve, videoPollDelayMs(look, pollMs)));
   }
   const writer = derivedPointerWriter(runner.env.DB, runner.now);
-  writer.add(recipe, sha256, pointer);
+  writer.add(recipe, key, pointer);
   await writer.flush();
   return pointer;
 }

@@ -60,7 +60,7 @@ export async function loadPlayRanking(
   const rows = await db.all<PlayRow>(sql`
     with plays as (
       select s.id as score_id, s.created_at, s.played_ruleset, s.user_id,
-        s.gauge, s.assist_flags, s.lane_option, s.duration_ms, s.verification, s.recorded_by, s.submitted_by,
+        s.gauge, s.assist_flags, s.lane_option, s.bmd, s.duration_ms, s.verification, s.recorded_by, s.submitted_by,
         s.server_engine,
         r.ex_score, r.clear_lamp, r.miss_count,
         p.handle, p.display_name, p.avatar_key, u.is_anonymous,
