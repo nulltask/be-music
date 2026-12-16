@@ -125,7 +125,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
 - NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
 
-`17` / `27` keep Be-Music's own rule, a one-beat note with no judging effect ([Player specification, FREE ZONE](../player-spec.md#free-zone)): LR2 and beatoraja drop those channels, existing charts use them, and changing their rule would change those charts' note counts, replays and fingerprints.
+`17` / `27` are judged zones too, merged and judged by BM98's rule instead ([Player specification, FREE ZONE](../player-spec.md#free-zone)); they share the press, open-window and due-time rules above.
 
 ## `#OPTION` words
 
