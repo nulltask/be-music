@@ -59,6 +59,11 @@ describe('normalizeBeatorajaNote', () => {
     expect(section.dst[1]!.rects[0]!.w).toBe(32);
   });
 
+  it("reads KaleidBeat's per-lane potion images", () => {
+    expect(normalizeBeatorajaNote({ potion: ['p-1', 'p-2'] }).potion).toEqual(['p-1', 'p-2']);
+    expect(normalizeBeatorajaNote({}).potion).toEqual([]);
+  });
+
   it('keeps lnstart / lnbody / lnend / mine arrays at their declared length', () => {
     const section = normalizeBeatorajaNote({
       lnstart: ['lns-1', 'lns-2'],
