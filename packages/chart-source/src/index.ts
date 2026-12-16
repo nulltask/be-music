@@ -99,6 +99,11 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
    */
   recovery?: number;
   /**
+   * The KaleidBeat `conditional_blocks` branch the object comes from, set on the objects of each block's `default`
+   * branch, which play like the chart's own until a resolution keeps every branch (`BmsonExtensions.conditional`).
+   */
+  conditional?: BeMusicConditionalTag;
+  /**
    * Set on the BGM object a KaleidBeat bmson `free_zone_channels[].name` plays at the start of each of its zones, so the
    * bmson writer leaves it to the document's `free_zone_channels` rather than writing it as a sound channel's note.
    */
@@ -125,6 +130,17 @@ export interface BeMusicEvent {
 export interface BeMusicConditionalTag {
   block: number;
   branch: number;
+}
+
+/**
+ * A bmson chart's KaleidBeat `conditional_blocks`: the objects of the branches other than each block's `default`,
+ * which a resolution that keeps every branch adds (`event.conditional`), and the WAV keys only they use. The field
+ * itself stays in the document's unknown fields, which is how the bmson writer puts it back.
+ */
+export interface BmsonConditionalBranches {
+  blocks: BMSConditionalBlock[];
+  events: BeMusicEvent[];
+  wavKeys: string[];
 }
 
 /** A KaleidBeat `#CONDITIONAL` block of a resolved chart, in file order. */
@@ -294,6 +310,8 @@ export interface BmsonExtensions extends BmsonExtraFields {
    * derive-from-events default.
    */
   barlinesSuppressed?: boolean;
+  /** KaleidBeat `conditional_blocks`, see {@link BmsonConditionalBranches}. */
+  conditional?: BmsonConditionalBranches;
 }
 
 export type BMSControlFlowCommand =
@@ -664,10 +682,7 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       controlFlow,
       ...(json.bms.conditionalBlocks !== undefined
         ? {
-            conditionalBlocks: json.bms.conditionalBlocks.map((block) => ({
-              measure: block.measure,
-              branches: block.branches.map((branch) => ({ ...branch })),
-            })),
+            conditionalBlocks: cloneConditionalBlocks(json.bms.conditionalBlocks),
           }
         : {}),
       ...(json.bms.cnObjs !== undefined ? { cnObjs: [...json.bms.cnObjs] } : {}),
@@ -696,6 +711,15 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       ...json.bmson,
       ...copyExtras(json.bmson),
       ...(json.bmson.channelKinds ? { channelKinds: { ...json.bmson.channelKinds } } : {}),
+      ...(json.bmson.conditional
+        ? {
+            conditional: {
+              blocks: cloneConditionalBlocks(json.bmson.conditional.blocks),
+              events: json.bmson.conditional.events.map(cloneEvent),
+              wavKeys: [...json.bmson.conditional.wavKeys],
+            },
+          }
+        : {}),
       ...(json.bmson.channelExtraFields
         ? {
             channelExtraFields: Object.fromEntries(
@@ -968,10 +992,17 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
     value: event.value,
   };
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
-  if (event.bmson) cloned.bmson = { ...event.bmson, ...copyExtras(event.bmson) };
+  if (event.bmson) {
+    cloned.bmson = { ...event.bmson, ...copyExtras(event.bmson) };
+    if (event.bmson.conditional !== undefined) cloned.bmson.conditional = { ...event.bmson.conditional };
+  }
   if (event.lrx !== undefined) cloned.lrx = { ...event.lrx };
   if (event.conditional !== undefined) cloned.conditional = { ...event.conditional };
   return cloned;
+}
+
+function cloneConditionalBlocks(blocks: readonly BMSConditionalBlock[]): BMSConditionalBlock[] {
+  return blocks.map((block) => ({ measure: block.measure, branches: block.branches.map((branch) => ({ ...branch })) }));
 }
 
 function cloneControlFlowEntry(entry: BMSControlFlowEntry): BMSControlFlowEntry {

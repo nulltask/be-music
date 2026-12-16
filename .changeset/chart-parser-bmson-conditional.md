@@ -1,0 +1,5 @@
+---
+'@be-music/chart-parser': minor
+---
+
+Read a bmson chart's KaleidBeat `conditional_blocks`. Each branch's sound, key and mine channels and KaleidBeat fields are read as the document's are, and every branch's sounds get WAV slots. The `default` branches play like the chart's own objects. `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` adds the other branches, tagged, and lists the blocks in `bms.conditionalBlocks`, as for BMS `#CONDITIONAL`.
