@@ -108,6 +108,7 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `retrigger-different-key-overlap.bms`   | A different lane does not cut, even when both slots point at the same file.                    |
 | `ogg-test.bms`                          | A chart whose `#WAV` names a non-wav codec, so the loader has to reach the Vorbis decoder.     |
 | `kaleidbeat-frog-song.bmd`              | A KaleidBeat `.bmd` chart with no audio file: every `#WAVxx` is a synthesizer definition (piano with gates and a volume curve, a drum kit as BGM), with base-62 ids, `;` comments and spaced object data. The offline renderer plays it with a SoundFont. |
+| `bolero.bmd` | Ravel's Bolero as a `.bmd` chart: all 340 bars of the 1929 Durand full score in 3/4 at quarter = 72 (about 14 minutes), every part of the orchestra a synthesizer definition. The melody plays on the seven keys, the rest as BGM. The definitions use what the score asks for: `A` fixed pans for the seats, `C` vibrato (CC 1), reverb and chorus sends, `E` the crescendo before the return to C, and `W` the trombone slides of the coda. |
 
 ## Audio assets
 
