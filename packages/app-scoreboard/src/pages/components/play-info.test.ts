@@ -10,6 +10,7 @@ const info: PlayInfo = {
   gauge: 'GROOVE',
   assistFlags: [],
   laneOption: 'RANDOM',
+  bmd: false,
   durationMs: 125_000,
   verification: 'verified',
   recordedBy: { name: 'be-music', version: '1.0.0' },
@@ -35,6 +36,14 @@ describe('playInfoRows', () => {
       p.app,
       p.scoredBy,
     ]);
+  });
+
+  test('names the chart format of a play on a .bmd chart, after the lanes', () => {
+    const p = t.playInfo;
+    const rows = playInfoRows({ ...info, bmd: true }, t);
+    const labelsOf = labels(rows);
+    expect(labelsOf.slice(3, 5)).toEqual([p.lanes, p.format]);
+    expect(rows[4]![1]).toBe(p.bmdChart);
   });
 
   test('leaves out the rows it is told to', () => {

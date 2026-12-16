@@ -1,6 +1,7 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import {
   hasChartPlayOptions,
+  resolveLandmineDamageBase,
   type ChartOptionProgram,
   type ChartPlayOptionProgram,
   type PlayerChartPlayOptions,
@@ -559,7 +560,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       ...(resolveReplaySourceChannel(mine) !== mine.channel ? { sourceChannel: resolveReplaySourceChannel(mine) } : {}),
       type: 'mine',
       timeUs: secondsToMicroseconds(mine.seconds),
-      damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat).damage,
+      damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json)).damage,
       ...(mine.silent ? { silent: true } : {}),
     });
   }
@@ -603,6 +604,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
     noteCount: chart.scorableNotes.length,
     notes,
   };
+  if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;
   let maxBPM = -Infinity;

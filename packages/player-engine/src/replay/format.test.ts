@@ -107,6 +107,17 @@ function corrupt(mutate: (value: any) => void): unknown {
 }
 
 describe('replay format', () => {
+  test('keeps the .bmd mark, drops a false one and rejects one that is not a boolean', () => {
+    const replay = makeReplay();
+    replay.chart.bmd = true;
+    expect(parseReplay(serializeReplay(replay))).toEqual(replay);
+    const unmarked = JSON.parse(serializeReplay(makeReplay()));
+    unmarked.chart.bmd = false;
+    expect(parseReplay(JSON.stringify(unmarked)).chart).not.toHaveProperty('bmd');
+    unmarked.chart.bmd = 'yes';
+    expect(() => parseReplay(JSON.stringify(unmarked))).toThrow(/chart\.bmd/);
+  });
+
   test('preserves mine POOR counts and rejects negative or fractional counts', () => {
     const replay = makeReplay();
     replay.results!.native!.minePoor = 1;

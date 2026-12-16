@@ -12,6 +12,7 @@ import {
   isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type LongNoteMode,
 } from './note-rules.ts';
 import type { TimingResolver } from './timing.ts';
@@ -490,7 +491,12 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
       beat,
       seconds: context.timing.beatToSeconds(beat),
       sampleKey: normalizeObjectKey(event.value, context.idBase, context.json.sourceFormat === 'bmson'),
-      damage: resolveLandmineDamage(event, context.idBase, context.json.sourceFormat),
+      damage: resolveLandmineDamage(
+        event,
+        context.idBase,
+        context.json.sourceFormat,
+        resolveLandmineDamageBase(context.json),
+      ),
       event,
     });
   }
