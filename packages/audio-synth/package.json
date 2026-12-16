@@ -14,6 +14,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./ffmpeg": {
+      "source": "./src/ffmpeg.ts",
+      "types": "./dist/ffmpeg.d.ts",
+      "default": "./dist/ffmpeg.js"
     }
   },
   "scripts": {
