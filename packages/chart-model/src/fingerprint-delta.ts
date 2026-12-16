@@ -86,7 +86,7 @@ export function timeKey(time: FpTime): string {
 }
 
 function noteKey(note: NoteItem): string {
-  return `${timeKey(note.t)}|${note.lane}|${note.end ? timeKey(note.end) : ''}|${note.ln ?? ''}|${note.fz ?? ''}`;
+  return `${timeKey(note.t)}|${note.lane}|${note.end ? timeKey(note.end) : ''}|${note.ln ?? ''}|${note.fz ?? ''}${note.zoneEnd === true ? '|e' : ''}`;
 }
 
 function mineKey(mine: MineItem): string {
@@ -109,7 +109,8 @@ function sameNote(a: NoteItem, b: NoteItem): boolean {
     sameTime(a.t, b.t) &&
     (a.end === undefined ? b.end === undefined : b.end !== undefined && sameTime(a.end, b.end)) &&
     a.ln === b.ln &&
-    a.fz === b.fz
+    a.fz === b.fz &&
+    a.zoneEnd === b.zoneEnd
   );
 }
 
@@ -500,6 +501,16 @@ function applyFingerprintHeader(
     case 'LNOBJ':
       if (value.length > 0) {
         json.bms.lnObjs = [...(json.bms.lnObjs ?? []), normalizeObjectKey(value, base)];
+        touched.add(ALL_LANES);
+      }
+      return;
+    case 'CNOBJ':
+    case 'HCNOBJ':
+    case 'HLNOBJ':
+      if (value.length > 0) {
+        // KaleidBeat's `#LNOBJ` variants add up over their lines too.
+        const field = command === 'CNOBJ' ? 'cnObjs' : command === 'HCNOBJ' ? 'hcnObjs' : 'hlnObjs';
+        json.bms[field] = [...(json.bms[field] ?? []), normalizeObjectKey(value, base)];
         touched.add(ALL_LANES);
       }
       return;

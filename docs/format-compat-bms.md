@@ -28,6 +28,7 @@
   - [2.18 Note drawing](#218-note-drawing)
   - [2.19 Asset file lookup](#219-asset-file-lookup)
   - [2.20 Nanasi Groove 2 `.n2s` containers](#220-nanasi-groove-2-n2s-containers)
+  - [2.21 KaleidBeat extensions (`.bmc` / `.bmd`)](#221-kaleidbeat-extensions-bmc--bmd)
 
 </details>
 
@@ -294,6 +295,7 @@ Bemuse handles only `#RANDOM` / `#IF` / `#ENDIF` (it never pops on `#ENDRANDOM`,
 `#OPTION` and `#CHANGEOPTIONxx` (channel `A6`) are nanasi commands with vendor-prefixed values ([`#OPTION`][cmds-option]).
 beatoraja does not read them [V]; Be-Music keeps them in the IR and does not apply them, since a chart that forces lane options changes what is played.
 `#PREVIEW` has no de jure source; beatoraja [V] and Be-Music both use it for the song-select preview.
+KaleidBeat reads bare words after `#OPTION` (`CONSTANT`, `FORECAST`, `DISPLAYINVISIBLE`, `STRICTMINE`) [C]; Be-Music applies them without touching the prefixed declarations ([§2.21](#221-kaleidbeat-extensions-bmc--bmd)).
 
 ### 2.17 BGA
 
@@ -391,6 +393,14 @@ Toy Musical 3 ships its charts only as `.n2s` files for its bundled player, Nana
 | Contents   | A chart container holds one Shift_JIS PMS file (`#PLAYER 3`) named `<stem>.pms`; `.n2x` files hold UTF-8 XML lists and settings (`bmslist`, `bms_information`, courses, skins). One skin `.n2s` wraps a nested `.n2x`                                                                                                                                                          | The first `.pms` / `.bms` / `.bme` / `.bml` entry is parsed as BMS bytes, looking into nested containers. A `bmslist` `.n2x` is read as a course, without its unlock conditions ([course.md](course.md#nanasi-groove-2-n2x-chart-lists)); the other `.n2x` files are not read |
 | Lane mode  | Nine-button charts use `11`–`15` and `22`–`25`. Five-button charts use only `13`–`15` and `22`–`23` and are played on the nine-button layout; nothing in the chart names the mode (the file name and list do)                                                                                                                                                                  | `.n2s` counts as `.pms` (`isPMSChartPath`), so both are 9 KEY and the fingerprint matches the `.pms` file inside                                                                                                                                                              |
 | Extensions | Nonstandard headers: `#BMSFMT_774HASH`, `#BMSFMT_774PERMITEXRANKZERO`, `#HEXMODE`; play levels up to the 40s; `#EXRANKxx` on channel `A0`                                                                                                                                                                                                                                      | Read as any other BMS: unknown headers are kept, `#EXRANKxx` follows [§2.12](#212-judgment-rank)                                                                                                                                                                              |
+
+### 2.21 KaleidBeat extensions (`.bmc` / `.bmd`)
+
+KaleidBeat defines its own headers and channels and recommends the `.bmc` extension for charts that use them; `.bmd` is its dialect for synthesized charts. No de jure source covers them, and LR2 and beatoraja do not read them [I]. The only source is KaleidBeat's manual [C].
+
+Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, `#LNMODE 4` (HLN), potion notes, dummy objects, `ST` bar lines, `SF`–`SI` FREE ZONE objects and the four `#OPTION` words. Each is added next to the LR2 and beatoraja rules and replaces none of them: a mine still fires as the selected ruleset says unless the chart declares `STRICTMINE`, and a chart that uses none of these channels gets the lane mode it had. `#CONDITIONAL`, the chart's own system sounds and images, `#BGAOVERFLOW` and `.bmd` synthesis are kept and not executed.
+
+[KaleidBeat extensions](./research/kaleidbeat-extensions.md) has the per-command table, the Be-Music choices and the open questions.
 
 [bm-parser]: ../packages/chart-parser/src/core/parser.ts
 [bm-n2s]: ../packages/chart-parser/src/core/n2s.ts

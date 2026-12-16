@@ -167,6 +167,22 @@ describe('timeline', () => {
     ]);
   });
 
+  test('createMeasureBoundariesBeats adds a bar line at each KaleidBeat ST object', () => {
+    const json = createEmptyJSON('bms');
+    json.events = [
+      { measure: 1, channel: '11', position: [0, 1], value: '01' },
+      { measure: 0, channel: 'ST', position: [1, 2], value: '01' },
+      { measure: 1, channel: 'st', position: [0, 4], value: 'ZZ' },
+      { measure: 1, channel: 'ST', position: [3, 4], value: '01' },
+      { measure: 1, channel: 'ST', position: [3, 4], value: '02' },
+      { measure: 1, channel: 'ST', position: [1, 4], value: '00' },
+    ];
+    // Measure starts 0 and 4, and the objects at beats 2 and 7; the one on the measure start adds nothing.
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 2, 4, 7]);
+    json.sourceFormat = 'bmson';
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 4]);
+  });
+
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {
     const json = createEmptyJSON('bmson');
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];

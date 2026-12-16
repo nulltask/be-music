@@ -2,7 +2,7 @@ import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } fro
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { BeatorajaGaugeCategory } from '../ruleset/definitions.ts';
 import type { PracticeGaugePick } from '../ruleset/practice-gauge.ts';
-import type { RulesetNoteCounts } from '../ruleset/facts.ts';
+import { countedLongNoteMode, type RulesetNoteCounts } from '../ruleset/facts.ts';
 import { moveNotesToBackground } from './background-notes.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
@@ -214,7 +214,8 @@ export function applyPracticeRange(
   const long = { 1: 0, 2: 0, 3: 0 };
   let normal = 0;
   for (const note of notes) {
-    if (note.endSeconds !== undefined && note.endSeconds > note.seconds) long[note.longNoteMode ?? source.lnMode] += 1;
+    if (note.endSeconds !== undefined && note.endSeconds > note.seconds)
+      long[countedLongNoteMode(note.longNoteMode ?? source.lnMode)] += 1;
     else normal += 1;
   }
   const sourceNotes: RulesetNoteCounts = { normal, long };

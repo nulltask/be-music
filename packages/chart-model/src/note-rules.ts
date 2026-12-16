@@ -6,8 +6,16 @@ import {
   type BeMusicSourceFormat,
 } from '@be-music/chart-source';
 
-/** Long-note mode: 1 = LN (no tail judgment), 2 = CN (tail judged), 3 = HCN (held, gauge drains while released). */
-export type LongNoteMode = 1 | 2 | 3;
+/**
+ * Long-note mode: 1 = LN (no tail judgment), 2 = CN (tail judged), 3 = HCN (tail judged; the gauge ticks while the note
+ * passes, up while held and down while released), 4 = HLN (KaleidBeat: the HCN gauge ticks without a tail judgment).
+ */
+export type LongNoteMode = 1 | 2 | 3 | 4;
+
+/** Whether `value` is a long-note mode a chart can name (`#LNMODE`, bmson `ln_type` and `t`). */
+export function isLongNoteMode(value: unknown): value is LongNoteMode {
+  return value === 1 || value === 2 || value === 3 || value === 4;
+}
 
 /**
  * Long-note mode when the chart names none: LN, the LR2-aligned default for a missing BMS `#LNMODE`. beatoraja's bmson
@@ -19,11 +27,11 @@ export const DEFAULT_LONG_NOTE_MODE: LongNoteMode = 1;
 export function resolveChartLongNoteMode(json: BeMusicJSON): LongNoteMode {
   if (json.sourceFormat === 'bms') {
     const mode = json.bms.lnMode;
-    if (mode === 1 || mode === 2 || mode === 3) return mode;
+    if (isLongNoteMode(mode)) return mode;
     return resolveHDXLongNoteMode(json) ?? DEFAULT_LONG_NOTE_MODE;
   }
   const lnType = json.bmson.info.lnType;
-  return lnType === 2 || lnType === 3 ? lnType : DEFAULT_LONG_NOTE_MODE;
+  return isLongNoteMode(lnType) ? lnType : DEFAULT_LONG_NOTE_MODE;
 }
 
 /** Gauge damage (a percentage) of a mine whose value carries no usable damage. */

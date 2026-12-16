@@ -281,7 +281,15 @@ export type BMSControlFlowCommand =
   | 'CASE'
   | 'SKIP'
   | 'DEF'
-  | 'ENDSW';
+  | 'ENDSW'
+  | BMSConditionalCommand;
+
+/**
+ * KaleidBeat's `#CONDITIONAL` block: `#CONDITIONAL <measure>`, then `#WHEN <condition>` / `#ELSEWHEN <condition>`
+ * branches and a `#DEFAULT` branch, closed by `#ENDCONDITIONAL`. KaleidBeat picks the branch during play from live
+ * values; Be-Music keeps the block as control flow and always takes `#DEFAULT`.
+ */
+export type BMSConditionalCommand = 'CONDITIONAL' | 'WHEN' | 'ELSEWHEN' | 'DEFAULT' | 'ENDCONDITIONAL';
 
 export interface BMSControlFlowDirectiveEntry {
   kind: 'directive';
@@ -389,6 +397,43 @@ export interface BMSExtensions {
    * are recognized; the field is omitted for the default base-36 case.
    */
   base?: 62;
+  // The headers only KaleidBeat defines. Paths are relative to the chart, as written. See
+  // `docs/research/kaleidbeat-extensions.md`.
+  /**
+   * `true` for a chart read as `.bmd`: object ids are base 62 without `#BASE 62`, and a `#WAVxx` value may be a
+   * synthesizer sound definition instead of a file name (`parseBMDSoundDefinition` in `@be-music/chart-model`).
+   */
+  bmd?: true;
+  /** `#CNOBJ`: like `#LNOBJ`, but the long note it ends is a CN. Normalized object ids, in source order. */
+  cnObjs?: string[];
+  /** `#HCNOBJ`: like `#LNOBJ`, but the long note it ends is an HCN. */
+  hcnObjs?: string[];
+  /** `#HLNOBJ`: like `#LNOBJ`, but the long note it ends is an HLN. */
+  hlnObjs?: string[];
+  /** `#LOADINGFILE`: image shown while the chart loads, in place of `#STAGEFILE`. */
+  loadingFile?: string;
+  /** `#READYFILE`: image shown from READY on, in place of `#STAGEFILE`. */
+  readyFile?: string;
+  /** `#DECIDEFILE`: sound of the decide screen. */
+  decideFile?: string;
+  /** `#PLAYSTOPFILE`: sound of a survival gauge failing. */
+  playStopFile?: string;
+  /** `#RESULTFILE`: sound of the result screen, whatever the outcome. */
+  resultFile?: string;
+  /** `#RESULTCLEARFILE`: result sound on a clear. */
+  resultClearFile?: string;
+  /** `#RESULTFAILFILE`: result sound on a fail. */
+  resultFailFile?: string;
+  /** `#RESULTFIRSTFILE`: result sound on the first play of the chart. */
+  resultFirstFile?: string;
+  /** `#SONGSOUNDMODE` as written: `EXCLUSIVE` (the default) or `MIX`. */
+  songSoundMode?: string;
+  /** `#BGAOVERFLOW` as written: `0`, `1` or `Y`. */
+  bgaOverflow?: string;
+  /** `#TARGETHASH`: SHA-256 of the chart this one is a difference of. */
+  targetHash?: string;
+  /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */
+  soundFont?: string;
 }
 
 export interface BMSPreservation {
@@ -420,7 +465,9 @@ export interface ChartDiagnostic {
     | 'unsupported-option'
     | 'invalid-option'
     | 'unsupported-lane-type'
-    | 'unsupported-channel';
+    | 'unsupported-channel'
+    | 'unsupported-sound-definition'
+    | 'unsupported-conditional';
   readonly message: string;
   readonly subject?: string;
   readonly position:
@@ -581,6 +628,9 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
     bms: {
       ...json.bms,
       controlFlow,
+      ...(json.bms.cnObjs !== undefined ? { cnObjs: [...json.bms.cnObjs] } : {}),
+      ...(json.bms.hcnObjs !== undefined ? { hcnObjs: [...json.bms.hcnObjs] } : {}),
+      ...(json.bms.hlnObjs !== undefined ? { hlnObjs: [...json.bms.hlnObjs] } : {}),
       lnObjs: json.bms.lnObjs ? [...json.bms.lnObjs] : undefined,
       exRank: { ...json.bms.exRank },
       argb: { ...json.bms.argb },

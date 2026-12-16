@@ -1,3 +1,4 @@
+import { collectZoneInnerNotes } from './judged-zones.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -8,6 +9,7 @@ import {
   type AutoJudgeInput,
 } from './auto-judge-core.ts';
 import { clampToReversal } from './judge-core.ts';
+import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import {
   insertPendingAutoLongNote,
   resolveLongNoteEndSeconds,
@@ -75,6 +77,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     scorableNotes,
     landmineNotes: playbackChart.landmineNotes,
     invisibleNotes: playbackChart.invisibleNotes,
+    dummyNotes: playbackChart.dummyNotes,
     keyLabels: new Map(playbackChart.laneBindings.map((binding) => [binding.channel, binding.keyLabel])),
     // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
     omitTraceEffects: uiEnabled,
@@ -91,7 +94,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       if (
         seconds >= note.seconds &&
         seconds < endSeconds &&
-        resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) === 3
+        hasHellChargeTicks(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note))
       ) {
         lanes.push({ channel: note.channel, gaining: true });
       }
@@ -105,7 +108,8 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   // The tail sounds of long notes: copies of their notes, which do not follow the notes' `judged` mark.
   const tailSounds = new Set<object>();
   const noteKeysounds = createRealtimeAudioCursor(
-    scorableNotes
+    // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
+    [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
         const tail = { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined };

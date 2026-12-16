@@ -82,6 +82,7 @@ export {
 export {
   DEFAULT_LANDMINE_DAMAGE,
   DEFAULT_LONG_NOTE_MODE,
+  isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
   type LongNoteMode,
@@ -100,6 +101,7 @@ export {
 
 export {
   isFreeZoneChannel,
+  isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
   type ResolvedChainSound,
@@ -180,6 +182,18 @@ export {
   parseBMSDynamicVolumeGain,
   parseBPMFrom03Token,
 } from './channels.ts';
+
+export { classifyExtensionChannel, isExtensionChannel, type ExtensionChannel } from './extension-channels.ts';
+export { parseBMDSoundDefinition, type BMDCurvePoint, type BMDSoundDefinition } from './bmd-sound.ts';
+export { resolvePotionRecovery } from './potion-dummy-notes.ts';
+export {
+  OPTION_WORDS,
+  parseOptionWordDeclaration,
+  resolveOptionWordFlags,
+  type OptionWordFlags,
+  type OptionWordDeclaration,
+  type OptionWord,
+} from './option-words.ts';
 
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';

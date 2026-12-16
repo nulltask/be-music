@@ -390,7 +390,7 @@ describe('course replays', () => {
     expect(() => parseCourseReplay(corrupt((value) => (value.stages = [])))).toThrow(
       'stages: expected a non-empty array',
     );
-    expect(() => parseCourseReplay(corrupt((value) => (value.stages[0].facts.lnMode = 4)))).toThrow(
+    expect(() => parseCourseReplay(corrupt((value) => (value.stages[0].facts.lnMode = 5)))).toThrow(
       'stages[0].facts.lnMode',
     );
     expect(() =>

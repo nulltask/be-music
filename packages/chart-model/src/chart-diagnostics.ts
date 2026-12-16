@@ -2,6 +2,7 @@ import { normalizeChannel, normalizeObjectKey, type BeMusicEvent, type ChartDiag
 import { compileChartOptions } from './chart-option-program.ts';
 import { buildChartOptionTimeline } from './chart-options.ts';
 import { isLandmineChannel, isSampleTriggerChannel } from './channels.ts';
+import { parseBMDSoundDefinition } from './bmd-sound.ts';
 import type { ResolvedChart } from './resolved-chart.ts';
 import { resolveBmsWAVResources } from './wav-directives.ts';
 
@@ -22,6 +23,19 @@ export function collectChartDiagnostics(
   if (resolved.hasUnresolvedControlFlow) return diagnostics;
 
   const { resources, bms } = source;
+  if (bms.bmd === true) {
+    const synthesized = Object.keys(resources.wav).filter(
+      (key) => parseBMDSoundDefinition(resources.wav[key]!) !== undefined,
+    );
+    if (synthesized.length > 0) {
+      diagnostics.push({
+        code: 'unsupported-sound-definition',
+        message: `${synthesized.length} #WAV slot(s) define synthesizer sounds, which stay silent.`,
+        subject: `#WAV${synthesized[0]}`,
+        position: { kind: 'field', path: '#WAV' },
+      });
+    }
+  }
   const references: Readonly<Record<string, readonly [string, ...Readonly<Record<string, unknown>>[]]>> = {
     '08': ['#BPM', resources.bpm],
     '09': ['#STOP', resources.stop],

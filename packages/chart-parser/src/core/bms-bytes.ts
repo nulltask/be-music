@@ -1,11 +1,11 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { decodeBMSText } from './bms-text-decode.ts';
-import { parseBMS } from './parser.ts';
+import { parseBMS, type ParseBMSOptions } from './parser.ts';
 
 /** Parse BMS bytes and retain filename byte prefixes needed by LR2's EXTRA sound families. */
-export function parseBMSBytes(bytes: Uint8Array): BeMusicJSON {
+export function parseBMSBytes(bytes: Uint8Array, options: ParseBMSOptions = {}): BeMusicJSON {
   const decoded = decodeBMSText(bytes);
-  const chart = parseBMS(decoded.text);
+  const chart = parseBMS(decoded.text, options);
   // LR2's byte-oriented loader does not read UTF-16 BMS. Never manufacture its
   // two-byte filename identity from a decoded Unicode spelling.
   if (decoded.encoding === 'utf-16le' || decoded.encoding === 'utf-16be') return chart;

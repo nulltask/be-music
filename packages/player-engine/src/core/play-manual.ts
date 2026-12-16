@@ -1,6 +1,7 @@
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolveRulesetLongNoteMode } from './judge-rules.ts';
+import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import { formatSeconds, resolveAltModifierLabel } from '../utils.ts';
 import {
   createJudgeCoreState,
@@ -48,6 +49,7 @@ export function createPlayJudgeCore(
       scorableNotes: playbackChart.scorableNotes,
       landmineNotes: playbackChart.landmineNotes,
       invisibleNotes: playbackChart.invisibleNotes,
+      dummyNotes: playbackChart.dummyNotes,
       laneSoundNotes: playbackChart.laneSoundNotes,
       scratchChannels: new Set(
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
@@ -102,7 +104,7 @@ export function judgeCoreJudge(
       if (
         seconds >= note.seconds &&
         seconds < endSeconds &&
-        resolveRulesetLongNoteMode(session.ruleset.longNoteStyle, note) === 3
+        hasHellChargeTicks(resolveRulesetLongNoteMode(session.ruleset.longNoteStyle, note))
       ) {
         lanes.push({ channel: note.channel, gaining: true });
       }

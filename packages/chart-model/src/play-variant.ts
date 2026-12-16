@@ -3,6 +3,7 @@ import { KEYBOARD_MODE_HINT_VARIANTS, resolveKeyboardModeHint } from './keyboard
 import { normalizeChannel } from '@be-music/chart-source';
 import { PLAY_MODE_LAYOUTS } from './play-modes.ts';
 import { EXTENDED_LANE_CODE_MIN, isPlayableChannel, mapBMSLongNoteChannelToPlayable } from './channels.ts';
+import { classifyExtensionChannel } from './extension-channels.ts';
 
 /**
  * LR2 / beatoraja play-skin lane family. `'24'` / `'48'` are the Keyboardmania-style keyboard modes whose lanes run
@@ -115,6 +116,19 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
     const longNoteLane = mapBMSLongNoteChannelToPlayable(channel);
     if (longNoteLane !== undefined) {
       channels.add(longNoteLane);
+      continue;
+    }
+    // A KaleidBeat potion or dummy object uses its lane as a note there does, so a lane that only they sit on still
+    // counts. Their `x7` is not a lane of the classic layouts and decides nothing.
+    const extension = classifyExtensionChannel(channel);
+    if (
+      extension !== undefined &&
+      extension.kind !== 'barline' &&
+      extension.kind !== 'free-zone' &&
+      extension.kind !== 'free-zone-long' &&
+      !extension.lane.endsWith('7')
+    ) {
+      channels.add(extension.lane);
     }
   }
   const usesPlayer2 = [...channels].some((channel) => channel.startsWith('2'));

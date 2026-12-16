@@ -13,7 +13,7 @@ import {
   resolveBMSControlFlow,
   resolveLRXHeaderPath,
 } from '@be-music/chart-parser';
-import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { isCountedNote, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import {
   estimateDifficultyFromNames,
   estimateDifficultyFromNoteCount,
@@ -124,7 +124,7 @@ export interface ListChartFilesOptions {
   signal?: AbortSignal;
 }
 
-const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmson', '.n2s', '.lrs']);
+const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
 const CHART_SELECTION_CACHE_FORMAT = 'be-music-player-chart-selection-cache/7';
 const CHART_SELECTION_BUILD_CONCURRENCY = Math.max(1, Math.min(8, availableParallelism()));
 let buildChartSelectionEntriesWorker: WorkerizedChartSelectionEntriesBuilder | undefined;
@@ -499,8 +499,9 @@ async function buildChartSummary(
     genre = sanitizeChartSelectionMetadataText(chart.metadata.genre);
     comment = sanitizeChartSelectionMetadataText(chart.metadata.comment);
     bannerPath = resolveChartSelectionBannerPath(chart);
-    // The notes a play scores: FREE ZONE tails are judged by nobody (mines and invisible objects are not notes).
-    totalNotes = resolved.notes.filter((note) => note.freeZone !== true).length;
+    // The notes a play scores: FREE ZONE tails are judged by nobody, and a judged zone is one note whatever is inside
+    // it (mines and invisible objects are not notes).
+    totalNotes = resolved.notes.filter(isCountedNote).length;
     player = chart.bms.player;
     difficulty = resolveDisplayedDifficultyValue(chart);
     rank = resolveDisplayedJudgeRankValue(resolved);
@@ -557,7 +558,8 @@ function parseChartSelectionSourceBuffer(filePath: string, sourceBuffer: Buffer)
   if (extension === '.n2s') {
     return parseN2SBytes(sourceBuffer);
   }
-  return parseChart(decodeBMSText(sourceBuffer).text);
+  // KaleidBeat's `.bmd` is BMS read with its own rules (base-62 ids, `;` comments).
+  return parseChart(decodeBMSText(sourceBuffer).text, extension === '.bmd' ? 'bmd' : undefined);
 }
 
 function decodeUTF8Buffer(buffer: Buffer): string {

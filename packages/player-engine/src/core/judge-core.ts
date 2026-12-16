@@ -1,3 +1,4 @@
+import { createJudgedZoneStates } from './judge-core-zone.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
 import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
@@ -60,6 +61,8 @@ function countUnjudged(notes: readonly { judged?: boolean }[]): number {
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
   const scorableNoteSecondsByChannel = new Map<string, number[]>();
   for (const note of config.scorableNotes) {
+    // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it.
+    if (note.zone !== undefined) continue;
     const noteTimes = scorableNoteSecondsByChannel.get(note.channel);
     if (noteTimes) {
       noteTimes.push(note.seconds);
@@ -67,6 +70,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
       scorableNoteSecondsByChannel.set(note.channel, [note.seconds]);
     }
   }
+  const judgedZones = createJudgedZoneStates(config);
   const state: JudgeCoreState = {
     config,
     summary: score.summary,
@@ -99,6 +103,10 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     remainingLandmineNotes: countUnjudged(config.landmineNotes),
     remainingInvisibleNotes: countUnjudged(config.invisibleNotes),
     ...(config.ruleset.laneSound === 'plugout' ? { plugoutLaneSounds: createPlugoutLaneSoundState() } : {}),
+    ...(judgedZones !== undefined
+      ? { judgedZones, judgedZoneByNote: new Map(judgedZones.map((zone) => [zone.note, zone])) }
+      : {}),
+    judgedZoneCursor: 0,
   };
   const from = config.practiceFromSeconds;
   if (from !== undefined && Number.isFinite(from) && from > 0) {

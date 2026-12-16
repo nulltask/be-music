@@ -1,3 +1,4 @@
+import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
@@ -22,6 +23,7 @@ import {
 import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
 import {
+  isCountedNote,
   resolveInvisibleNotes,
   resolveJudgedNoteEntries,
   resolveJudgedNotes,
@@ -136,6 +138,10 @@ export interface ResolvedChart {
   /** Duplicate notes that lost their lane and position to a judged note but carry another keysound. */
   readonly shadowedNotes: ReadonlyArray<ResolvedNote>;
   readonly mines: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat potion notes (`Fx` / `Gx`): held through, they refill the gauge. Never scored. */
+  readonly potions: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat dummy notes (`Hx`-`Ox`): drawn like the tap, long note, mine or potion they copy, never judged. */
+  readonly dummyNotes: ReadonlyArray<ResolvedNote>;
   readonly invisibleNotes: ReadonlyArray<ResolvedNote>;
   /**
    * Every sound the chart triggers by itself or from a lane: BGM (`01`), lane keysounds and invisible objects, with
@@ -170,7 +176,10 @@ export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = 
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
 export interface ScoredNoteCount {
-  /** The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). */
+  /**
+   * The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). A judged FREE ZONE
+   * counts once and the taps inside it do not.
+   */
   readonly notes: number;
   readonly playVariant: ChartPlayVariant;
 }
@@ -208,7 +217,7 @@ export function countScoredNotes(
   });
   let count = 0;
   for (const note of notes) {
-    if (note.freeZone !== true) {
+    if (isCountedNote(note)) {
       count += 1;
     }
   }
@@ -233,6 +242,8 @@ class LazyResolvedChart implements ResolvedChart {
   private diagnosticsCache: ChartDiagnostic[] | undefined;
   private readonly droppedStackedNotes: BeMusicEvent[] = [];
   private minesCache: ResolvedNote[] | undefined;
+  private potionsCache: ResolvedNote[] | undefined;
+  private dummyCache: ResolvedNote[] | undefined;
   private invisibleCache: ResolvedNote[] | undefined;
   private triggersCache: TimedSampleTrigger[] | undefined;
   private bgaCache: BGATimelines | undefined;
@@ -298,6 +309,16 @@ class LazyResolvedChart implements ResolvedChart {
   get mines(): ReadonlyArray<ResolvedNote> {
     this.minesCache ??= resolveMineNotes(this.noteContext());
     return this.minesCache;
+  }
+
+  get potions(): ReadonlyArray<ResolvedNote> {
+    this.potionsCache ??= resolvePotionNotes(this.noteContext());
+    return this.potionsCache;
+  }
+
+  get dummyNotes(): ReadonlyArray<ResolvedNote> {
+    this.dummyCache ??= resolveDummyNotes(this.noteContext());
+    return this.dummyCache;
   }
 
   get invisibleNotes(): ReadonlyArray<ResolvedNote> {

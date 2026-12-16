@@ -1,0 +1,5 @@
+---
+'@be-music/player-browser': minor
+---
+
+Accept `.bmc` and `.bmd` chart files, draw KaleidBeat's potion and dummy objects and HLN long notes, and turn on CONSTANT, the BPM-change warning and the invisible-note overlay for a chart that declares `#OPTION CONSTANT`, `FORECAST` or `DISPLAYINVISIBLE`.

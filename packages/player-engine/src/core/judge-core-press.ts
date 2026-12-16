@@ -1,10 +1,17 @@
 import { breakTrackedCombo } from './scoring.ts';
+import { findOpenJudgedZone, forEachReachableZoneInnerNote, hitZoneInnerNote } from './judge-core-zone.ts';
+import { resolveZonePress } from '../ruleset/judged-zone.ts';
 import { notePlugoutLaneJudged, notePlugoutLaneReleased, resolvePlugoutLaneSound } from './plugout-lane-sound.ts';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import { findLaneSoundCandidate, lowerBoundBySeconds } from '../judging.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
-import { ignoresLateLongNoteHeadBad, isBackSpinScratch, isChargeLongNoteMode } from '../ruleset/long-note.ts';
+import {
+  ignoresLateLongNoteHeadBad,
+  isBackSpinScratch,
+  isChargeLongNoteMode,
+  isSingleJudgmentLongNoteMode,
+} from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
 import { selectAnyKeyLane, type AnyKeyCandidate } from './any-key.ts';
 import {
@@ -51,6 +58,7 @@ import {
   type JudgeCoreEffectSink,
   type JudgeCoreInput,
   type JudgeCoreState,
+  type JudgedZoneState,
 } from './judge-core-types.ts';
 
 /**
@@ -94,7 +102,8 @@ function forEachReachableNote(
     if (isBeyondScanReach(note, inputTimeUs, reachSeconds)) {
       break;
     }
-    if (note.judged || !accepts(note.channel)) {
+    // A judged FREE ZONE's note is judged when the zone ends, never by a press.
+    if (note.judged || note.zone !== undefined || !accepts(note.channel)) {
       continue;
     }
     // The windows in force at the press, as LR2 reads its judge widths (`#EXRANK` can change them mid-chart).
@@ -130,9 +139,33 @@ function selectPressCandidate(
   state: JudgeCoreState,
   nowSec: number,
   candidateChannels: ReadonlySet<string>,
-): { note: TimedPlayableNote; judge: RulesetJudgeIndex } | undefined {
+): { note: TimedPlayableNote; judge: RulesetJudgeIndex; zone?: JudgedZoneState } | undefined {
   const { ruleset } = state.config;
   const inputTimeUs = Math.round(nowSec * 1e6);
+  if (state.judgedZones !== undefined) {
+    // The inner notes of a judged FREE ZONE are picked among the lane's notes, by the ruleset's own selection.
+    const candidates: Array<{ note: TimedPlayableNote; selection: JudgeSelectionCandidate; zone?: JudgedZoneState }> =
+      [];
+    const accepts = (channel: string): boolean => candidateChannels.has(channel);
+    forEachReachableNote(state, nowSec, accepts, (note, selection) => candidates.push({ note, selection }));
+    forEachReachableZoneInnerNote(state, nowSec, accepts, (note, zone, selection) =>
+      candidates.push({ note, selection, zone }),
+    );
+    // Stable, so the ascending order the selection algorithms assume holds across the two scans.
+    candidates.sort((left, right) => left.selection.noteTimeUs - right.selection.noteTimeUs);
+    let best: (typeof candidates)[number] | undefined;
+    for (const candidate of candidates) {
+      if (
+        best === undefined ||
+        preferJudgeCandidate(ruleset.selection, best.selection, candidate.selection, inputTimeUs)
+      ) {
+        best = candidate;
+      }
+    }
+    return best === undefined
+      ? undefined
+      : { note: best.note, judge: best.selection.judge, ...(best.zone !== undefined ? { zone: best.zone } : {}) };
+  }
   let bestNote: TimedPlayableNote | undefined;
   let bestSelection: JudgeSelectionCandidate | undefined;
   // `scorableNotes` is sorted by time, so the scan visits candidates in the ascending order the selection algorithms
@@ -205,7 +238,7 @@ function applyLR2RejudgeChain(
       passedConsumed = note === consumed;
       continue;
     }
-    if (note.judged || note.channel !== consumed.channel) continue;
+    if (note.judged || note.zone !== undefined || note.channel !== consumed.channel) continue;
     if (isLongPlayableNote(note)) break;
     const windows = judgeWindowsFor(config, note.channel, nowSec);
     const deltaUs = judgeDeltaUs(note.seconds, nowSec);
@@ -316,12 +349,13 @@ export function handleLanePress(
 
   // Record the press before settling any crossings. LR2 also accepts an early GREAT press, the Be-Music AC
   // extension accepts a press on either side within PGREAT, and beatoraja only checks the held key at crossing.
-  // Detonation never consumes the press, so regular note judgment still runs.
+  // A ruleset's own detonation never consumes the press, so regular note judgment still runs.
   for (const channel of candidateChannels) {
     recordLaneDown(laneHoldHistory(state, channel), tokens, nowMs);
   }
   processLandminePassage(state, nowSec, nowMs, emit);
-  detonateLandminesOnPress(state, candidateChannels, nowSec, emit);
+  // Under KaleidBeat's STRICTMINE a mine or potion ahead takes the press of its lane.
+  const absorbedChannels = detonateLandminesOnPress(state, candidateChannels, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
   for (const channel of candidateChannels) {
     setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
@@ -347,19 +381,44 @@ export function handleLanePress(
     }
   }
   const judgedChannels =
-    resumedChannels === undefined && heldLongNoteChannels.length === 0
+    resumedChannels === undefined && heldLongNoteChannels.length === 0 && absorbedChannels === undefined
       ? candidateChannels
       : new Set(
           [...candidateChannels].filter(
-            (channel) => resumedChannels?.has(channel) !== true && !heldLongNoteChannels.includes(channel),
+            (channel) =>
+              resumedChannels?.has(channel) !== true &&
+              !heldLongNoteChannels.includes(channel) &&
+              absorbedChannels?.has(channel) !== true,
           ),
         );
   if (judgedChannels.size === 0) {
     return;
   }
   const selected = selectPressCandidate(state, judgeSec, judgedChannels);
+  // A judged FREE ZONE: a press inside it marks it pressed, an inner note it hits goes to the zone, and it charges no
+  // empty POOR and no BAD on a tap outside the zone's inner notes (`resolveZonePress`).
+  let zonePress: 'inner' | 'silent' | 'judge' = 'judge';
+  if (state.judgedZones !== undefined) {
+    const open = findOpenJudgedZone(state, judgedChannels, judgeSec);
+    if (open !== undefined) open.pressed = true;
+    zonePress = resolveZonePress(
+      open !== undefined,
+      selected === undefined
+        ? 'none'
+        : selected.zone !== undefined
+          ? 'inner'
+          : isLongPlayableNote(selected.note)
+            ? 'long'
+            : 'tap',
+      selected?.judge,
+    );
+    if (zonePress === 'inner') {
+      hitZoneInnerNote(selected!.zone!, selected!.note, selected!.judge, nowSec, emit);
+      return;
+    }
+  }
 
-  if (!selected) {
+  if (!selected || zonePress === 'silent') {
     if (pressesLongNote) {
       // The press is part of a long note's sustain, not a phantom press.
       return;
@@ -380,8 +439,9 @@ export function handleLanePress(
       if (fallback.chainSounds)
         emit({ kind: 'chain-sounds', sounds: fallback.chainSounds, seconds: nowSec, channel: fallback.channel });
     }
-    if (!hasEmptyPoorReferenceNote(state, judgedChannels, judgeSec)) {
-      // No note in the ruleset's miss window — the press is harmless: only the lane keysound plays.
+    if (zonePress === 'silent' || !hasEmptyPoorReferenceNote(state, judgedChannels, judgeSec)) {
+      // No note in the ruleset's miss window, or a press inside a judged FREE ZONE — the press is harmless: only the
+      // lane keysound plays.
       return;
     }
     chargeEmptyPoor(state, nowSec, emit);
@@ -440,7 +500,7 @@ export function handleLanePress(
       state.activeLongNotes.set(channel, {
         endSeconds,
         note: candidate,
-        mode: longNoteMode,
+        mode: longNoteMode === 3 ? 3 : 2,
         headJudge,
         headScored: true,
         audioStopped: false,
@@ -453,11 +513,14 @@ export function handleLanePress(
       if (ruleset.multiBad) applyLR2RejudgeChain(state, judgeSec, candidate, selected.judge, nowSec, emit);
       return;
     }
-    if (longNoteMode === 1) {
+    if (isSingleJudgmentLongNoteMode(longNoteMode)) {
+      // An HLN is held and judged as an LN, and its gauge ticks from the head on as an HCN's do.
+      startHCNPassing(state, candidate, toJudgeUs(nowSec), emit);
       state.activeLongNotes.set(channel, {
         endSeconds,
         note: candidate,
         mode: 1,
+        ...(longNoteMode === 4 ? { freeRelease: true as const } : {}),
         headJudge,
         headScored: false,
         audioStopped: false,
@@ -678,7 +741,7 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const margins = config.ruleset.longNoteReleaseMarginUs;
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
-  if (marginUs === 0 || judgeSec >= hold.endSeconds) {
+  if (marginUs === 0 || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
     return 0;
   }
   const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;
