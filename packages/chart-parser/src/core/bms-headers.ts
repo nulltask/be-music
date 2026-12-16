@@ -166,6 +166,11 @@ export function pushHeaderLine(
         json.bms.defExRank = numericValue;
       }
       return;
+    case '4K':
+    case '6K':
+      // Qwilight's key-mode headers take no value.
+      json.bms.keyMode = command === '4K' ? 4 : 6;
+      return;
     case 'PLAYER':
       if (Number.isFinite(numericValue) && numericValue > 0) {
         json.bms.player = Math.floor(numericValue);

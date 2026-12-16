@@ -1,6 +1,7 @@
 import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts';
 export { chartFormatOf, type ChartFormat } from './chart-format.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
+import { soundFontNoteOf } from './sound-font-notes.ts';
 import {
   collectBmsWAVPlaybackModifiers,
   computeChartFingerprint,
@@ -94,6 +95,12 @@ export interface ScanChart {
    * `assetRefs` too. Absent when the chart defines no synthesizer sound, names no font, or names one the draft lacks.
    */
   soundFontPath?: string;
+  /**
+   * What the chart's synthesizer sounds play on `soundFontPath`, each written once (`soundFontNoteOf`), sorted: the
+   * prepare job keeps only these parts of the font. Absent with `soundFontPath`, and in a report made before the scan
+   * listed them, whose font is then delivered whole.
+   */
+  soundFontNotes?: string[];
   /** Sound references that resolved to no file. */
   missingAudio: string[];
   /** Image and BGA references that resolved to no file; a chart without any is fine. */
@@ -218,6 +225,7 @@ interface ChartAssets {
   previewPath?: string;
   bannerPath?: string;
   soundFontPath?: string;
+  soundFontNotes?: string[];
   missingAudio: string[];
   missingImages: string[];
   /** The `#SOUNDFONT` a `.bmd` chart names when no file of the draft is it. */
@@ -236,11 +244,12 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const missingImages = new Set<string>();
   const pathPrefix = chart.bms.pathWAV;
   const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
-  let synthesized = false;
+  const soundFontNotes = new Set<string>();
   for (const sample of Object.values(resolveBmsWAVResources(chart))) {
     // A `.bmd` `#WAVxx` that defines a synthesizer sound names no file: the player renders it (`planBMDSynthesis`).
-    if (chart.bms.bmd === true && parseBMDSoundDefinition(sample) !== undefined) {
-      synthesized = true;
+    const definition = chart.bms.bmd === true ? parseBMDSoundDefinition(sample) : undefined;
+    if (definition !== undefined) {
+      soundFontNotes.add(soundFontNoteOf(definition));
       continue;
     }
     const key = resolveChartAudioKey(path, sample, lookup, audioOptions);
@@ -268,13 +277,13 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   }
   // The player looks for the font in the chart's folder and falls back to its default one, so a missing font leaves
   // the chart playable.
-  const soundFont = synthesized ? chart.bms.soundFont?.trim() : undefined;
+  const soundFont = soundFontNotes.size > 0 ? chart.bms.soundFont?.trim() : undefined;
   const soundFontPath = soundFont ? resolveChartAssetKey(path, soundFont, lookup) : undefined;
   if (soundFontPath !== undefined) assetRefs.add(soundFontPath);
   return {
     ...(previewPath === undefined ? {} : { previewPath }),
     ...(bannerPath === undefined ? {} : { bannerPath }),
-    ...(soundFontPath === undefined ? {} : { soundFontPath }),
+    ...(soundFontPath === undefined ? {} : { soundFontPath, soundFontNotes: [...soundFontNotes].sort() }),
     assetRefs: [...assetRefs],
     missingAudio: [...missingAudio],
     missingImages: [...missingImages],

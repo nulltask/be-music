@@ -236,7 +236,7 @@ describe('SOUND_FONT_SFE_RECIPE', () => {
   test('compresses at the quality the default SoundFont is built with, in the video Container', () => {
     expect(SOUND_FONT_SFE_RECIPE.parameters['quality']).toBe(DEFAULT_SOUND_FONT.vorbisQuality);
     expect(SOUND_FONT_SFE_RECIPE.outputExtension).toBe('sfe');
-    expect(CONVERSION_RECIPES['soundfont-sfe-vorbis-1']).toBe(SOUND_FONT_SFE_RECIPE);
-    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-1', 'soundfont-sfe-vorbis-1']));
+    expect(CONVERSION_RECIPES['soundfont-sfe-vorbis-2']).toBe(SOUND_FONT_SFE_RECIPE);
+    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-1', 'soundfont-sfe-vorbis-2']));
   });
 });
