@@ -45,6 +45,7 @@ export function resolvePlayfieldParts(
     | 'longNotes'
     | 'mines'
     | 'invisibleNotes'
+    | 'freeZones'
     | 'measureLines'
     | 'bombs'
     | 'bga'
@@ -132,6 +133,7 @@ export function resolvePlayfieldParts(
       data: {
         notes: frame.notes,
         longNotes: frame.longNotes,
+        ...(frame.freeZones !== undefined ? { freeZones: frame.freeZones } : {}),
         mines: frame.mines,
         ...(frame.invisibleNotes !== undefined ? { invisibleNotes: frame.invisibleNotes } : {}),
         measureLines: frame.measureLines,
