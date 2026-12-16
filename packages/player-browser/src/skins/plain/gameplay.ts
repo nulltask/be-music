@@ -184,12 +184,8 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
   for (const zone of frame.freeZones ?? []) {
     const height = zone.bottom - zone.top;
     if (height <= 0) continue;
-    const edge = Math.min(FREE_ZONE_LOOK.edgeWidth, height);
     ctx.globalAlpha = FREE_ZONE_LOOK.fillAlpha * (zone.alpha ?? 1);
     ctx.fillRect(zone.x, zone.top, zone.w, height);
-    ctx.globalAlpha = FREE_ZONE_LOOK.edgeAlpha * (zone.alpha ?? 1);
-    ctx.fillRect(zone.x, zone.top, zone.w, edge);
-    ctx.fillRect(zone.x, zone.bottom - edge, zone.w, edge);
   }
   ctx.globalAlpha = 1;
   for (const note of frame.longNotes) {
