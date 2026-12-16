@@ -1,4 +1,5 @@
 import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
+import { resolvePlayfieldConstantDurationMs } from './constant-duration.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { drawLabel } from '../../../stage/draw-label.ts';
 /**
@@ -87,7 +88,7 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
   const lineY = (beat: number): number => resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat, bottom);
   const constant = resolveConstantVisibility({
     enabled: ctx.options?.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
-    durationMs: ctx.options?.noteDurationMs,
+    durationMs: resolvePlayfieldConstantDurationMs(ctx, drawWindow.nowSeconds),
     fadeMs: ctx.options?.constantFadeMs,
     noSpeed: ctx.play.playState.view.hiSpeed.locked,
   });

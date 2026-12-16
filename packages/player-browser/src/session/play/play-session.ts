@@ -786,6 +786,7 @@ export class PlaySession extends PlaySessionState {
     this.touchTokenByChannel = undefined;
     this.resolvedChart = undefined;
     this.resolvedPlayChart = undefined;
+    this.chartConstant.reset();
     this.randomDraws = undefined;
     this.randomSeeds = {};
     this.beatAtSeconds = undefined;

@@ -1,3 +1,4 @@
+import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import type { BGAFeed } from '../../media/bga-camera.ts';
@@ -157,6 +158,8 @@ export interface BeatorajaPlayRuntime {
       }
     | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
+  readonly chartConstant: ChartConstantLatch;
   /** The camera the BGA frame shows in place of the chart's BGA (`PlayScene.setBGACamera`). */
   readonly bgaCamera?: BGAFeed | undefined;
   /** An LRX chart's composited BGA, shown when no camera is. */
@@ -605,7 +608,16 @@ export class BeatorajaPlayView implements PlayView {
       laneDim: resolveLaneDim(frame.playOptions.laneBrightness),
       constant: resolveConstantVisibility({
         enabled: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
-        durationMs: frame.playOptions.noteDurationMs,
+        durationMs: resolveConstantDurationMs({
+          playerConstant: frame.playOptions.visualConstant,
+          playerDurationMs: frame.playOptions.noteDurationMs,
+          latchedMs: chartDeclaredOptions(play.resolvedChart).constant
+            ? play.chartConstant.latch(engineFrame !== undefined && !play.isIntroPlaying(), () => {
+                const cover = (this.bridge?.laneCovers ?? frame.state.view.covers).map(resolveLaneCover)[0];
+                return cover !== undefined ? visibleMsBelow(frame, cover) : undefined;
+              })
+            : undefined,
+        }),
         fadeMs: frame.playOptions.constantFadeMs,
         noSpeed: frame.state.view.hiSpeed.locked,
       }),
@@ -622,20 +634,7 @@ export class BeatorajaPlayView implements PlayView {
         lanes: overlayLanes,
         covers: (this.bridge?.laneCovers ?? frame.state.view.covers).map(resolveLaneCover),
         settled: (this.bridge?.settledLaneCovers ?? frame.state.view.covers).map(resolveLaneCover),
-        visibleMs: (cover) =>
-          resolveWhiteNumber({
-            laneBeats: 4,
-            hiSpeed: frame.state.view.hiSpeed.drawn,
-            // The time from the SUDDEN+ edge to the judgement line: AC's geometry scrolls the whole lane, so the LIFT
-            // shortens it; otherwise the part above the LIFT is the lane, and SUDDEN+ covers its share of it.
-            sudden: frame.state.view.covers[0]?.absolute
-              ? cover.sudden + cover.lift
-              : cover.lift < 1
-                ? Math.min(1, cover.sudden / (1 - cover.lift))
-                : 1,
-            bpm: frame.bpm ?? 0,
-            scrollRate: frame.playfield.scrollMapper?.rateAt?.(frame.playfield.currentBeat(frame.seconds)) ?? 1,
-          }),
+        visibleMs: (cover) => visibleMsBelow(frame, cover),
       }),
       { width: stage.width, height: stage.height },
       host.app.screen,
@@ -873,4 +872,23 @@ export function applyCustomOffsets(
     if (slot.a && axes.a !== undefined) next.a = axes.a;
     bridge.setOffset(slot.id, next);
   }
+}
+
+/**
+ * How long a note takes from the SUDDEN+ edge of `cover` to the judgement line on the beatoraja lane of four beats:
+ * AC's geometry scrolls the whole lane, so the LIFT shortens it; otherwise the part above the LIFT is the lane, and
+ * SUDDEN+ covers its share of it.
+ */
+function visibleMsBelow(frame: PlayFrame, cover: { readonly sudden: number; readonly lift: number }): number {
+  return resolveWhiteNumber({
+    laneBeats: 4,
+    hiSpeed: frame.state.view.hiSpeed.drawn,
+    sudden: frame.state.view.covers[0]?.absolute
+      ? cover.sudden + cover.lift
+      : cover.lift < 1
+        ? Math.min(1, cover.sudden / (1 - cover.lift))
+        : 1,
+    bpm: frame.bpm ?? 0,
+    scrollRate: frame.playfield.scrollMapper?.rateAt?.(frame.playfield.currentBeat(frame.seconds)) ?? 1,
+  });
 }
