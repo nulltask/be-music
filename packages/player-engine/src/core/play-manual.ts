@@ -76,6 +76,7 @@ export function createPlayJudgeCore(
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
+      ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
     },
     session.score,
   );

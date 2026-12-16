@@ -1,4 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
+import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -377,6 +378,8 @@ export interface SessionChart {
   readonly practiceLoopStartSeconds: number;
   readonly reversalAnchor?: TempoReversalPoint;
   readonly reversalEndSeconds?: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`). */
+  readonly conditional?: ConditionalPlay;
 }
 
 /**
@@ -442,7 +445,18 @@ export async function prepareSessionChart(
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
     appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
+  const conditional = createConditionalPlay(
+    options.conditionalChart?.bms.conditionalBlocks,
+    resolvedChart,
+    playbackChart.scorableNotes,
+    {
+      auto: mode === 'auto',
+      ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
+      ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
+    },
+  );
   return {
+    ...(conditional !== undefined ? { conditional } : {}),
     resolvedJSON,
     randomPatternSummary,
     playbackChart,

@@ -2,7 +2,7 @@ import { getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
-import type { BeMusicReplay, ReplayChart, ReplayNote } from './format.ts';
+import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
@@ -89,12 +89,20 @@ export function verifyReplayChart(
     return mismatch('lane-mode', `replay ${chart.laneMode}, document ${document.laneMode}`);
 
   const timing = createDocumentTiming(document);
+  // The play document holds a `#CONDITIONAL` chart with its `#DEFAULT` branches: the other branches' notes are not in it.
+  const defaultReplay =
+    chart.conditionalBlocks === undefined
+      ? replay
+      : {
+          ...replay,
+          chart: { ...chart, notes: chart.notes.filter((note) => isReplayDefaultNote(note, chart.conditionalBlocks)) },
+        };
   return (
     checkJudgeRank(chart, document, timing) ??
     checkTotal(chart, document) ??
     checkReversal(replay) ??
-    checkNotes(replay, document, timing) ??
-    checkMines(replay, document, timing) ?? { status: 'verified' }
+    checkNotes(defaultReplay, document, timing) ??
+    checkMines(defaultReplay, document, timing) ?? { status: 'verified' }
   );
 }
 
