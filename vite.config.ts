@@ -85,7 +85,11 @@ const runtimeNeutralSources = [
   'packages/registry-schema/src/**/*.ts',
 ];
 /** Node / CLI entry points inside those trees: the runtime adapters the rule above points to. */
-const runtimeAdapterSources = ['packages/chart-parser/src/cli.ts', 'packages/chart-parser/src/node-file.ts'];
+const runtimeAdapterSources = [
+  'packages/chart-parser/src/cli.ts',
+  'packages/chart-parser/src/node-file.ts',
+  'packages/audio-synth/src/ffmpeg.ts',
+];
 /**
  * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and the replay simulator): the
  * same inputs must give the same judgments, so these files read no clock, set no timer and draw no random number. The

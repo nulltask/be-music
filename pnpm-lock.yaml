@@ -485,6 +485,9 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(typescript@7.0.2)
     devDependencies:
+      '@be-music/audio-synth':
+        specifier: workspace:*
+        version: link:../audio-synth
       '@cloudflare/vite-plugin':
         specifier: ^2.0.1
         version: 2.0.1(@types/node@26.6.5)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))(workerd@1.20261207.1)

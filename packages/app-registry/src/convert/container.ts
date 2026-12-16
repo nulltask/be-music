@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
 import { runConversionBatch, type ContainerExec, type ConversionOutcome, type ConversionSource } from './batch.ts';
-import { CONVERSION_RECIPES, MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
+import { CONVERSION_RECIPES, DETACHED_RECIPE_IDS, MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
 /** How long a container may sit idle before it stops. */
 const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
@@ -35,6 +35,7 @@ export class ConverterContainer extends DurableObject<Env> {
     for (const source of sources) {
       for (const recipeId of source.recipeIds) {
         if (CONVERSION_RECIPES[recipeId] === undefined) throw new Error(`No such recipe: ${recipeId}`);
+        if (DETACHED_RECIPE_IDS.has(recipeId)) throw new Error(`The recipe ${recipeId} runs in the video Container.`);
       }
       if (!SAFE_EXTENSION.test(source.inputExtension)) throw new Error('The input extension is not valid.');
       total += source.bytes.length;

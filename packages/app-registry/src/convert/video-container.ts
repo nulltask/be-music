@@ -2,7 +2,12 @@ import { readBlob } from '../storage/blob-read.ts';
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
 import type { VideoConversion, VideoConversionRequest, VideoProbeRequest, VideoSize } from './converter.ts';
-import { CONVERSION_RECIPES, MAX_VIDEO_INPUT_BYTES } from './recipes.ts';
+import {
+  CONVERSION_RECIPES,
+  MAX_SOUND_FONT_INPUT_BYTES,
+  MAX_VIDEO_INPUT_BYTES,
+  SOUND_FONT_SFE_RECIPE,
+} from './recipes.ts';
 import {
   parseVideoSize,
   parseVideoStatus,
@@ -11,7 +16,7 @@ import {
   videoProbeCommand,
   videoProbePaths,
   videoReceiveCommand,
-  videoStartCommand,
+  detachedStartCommand,
   videoStatusCommand,
   videoWorkPaths,
 } from './video-commands.ts';
@@ -109,10 +114,14 @@ export class VideoConverterContainer extends DurableObject<Env> {
     if (status.state === 'absent') {
       const source = await readBlob(artifacts, request.sourceKey);
       if (source === null) throw new Error(`The blob ${request.sourceSha256} is missing from the artifacts.`);
-      if (source.size > MAX_VIDEO_INPUT_BYTES) return { state: 'failed', reason: 'The video is too large to convert.' };
+      const limit = recipe === SOUND_FONT_SFE_RECIPE ? MAX_SOUND_FONT_INPUT_BYTES : MAX_VIDEO_INPUT_BYTES;
+      if (source.size > limit) {
+        await source.body.cancel();
+        return { state: 'failed', reason: 'The file is too large to convert.' };
+      }
       await this.run(videoCleanCommand(paths));
       await this.run(videoReceiveCommand(paths), { stdin: source.body });
-      await this.run(videoStartCommand(recipe, paths, VIDEO_CONVERSION_TIMEOUT_SECONDS));
+      await this.run(detachedStartCommand(recipe, paths, VIDEO_CONVERSION_TIMEOUT_SECONDS));
       return { state: 'running' };
     }
     try {

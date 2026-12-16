@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { compressSoundBankWithFFmpeg } from '@be-music/audio-synth/ffmpeg';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
@@ -110,6 +112,26 @@ describe('loadBMDSynthSamples', () => {
     expect(samples?.byEvent.size).toBe(3);
     expect(fetchDefaultSoundFont).not.toHaveBeenCalled();
   });
+
+  // The Registry delivers a chart's font compressed the way the default one is: an SFe bank of Ogg Vorbis samples.
+  test.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)(
+    'plays the chart’s font as the Registry delivers it, compressed',
+    async () => {
+      const compressed = await compressSoundBankWithFFmpeg(buildTestSoundFont());
+      const fetchDefaultSoundFont = vi.fn(async () => buildTestSoundFont());
+      const samples = await loadBMDSynthSamples({
+        audioContext: fakeAudioContext(),
+        resolved: resolveChart(chart('own.sf2')),
+        source: source({ 'track/own.sf2': compressed.bytes }),
+        chartPath: 'track/chart.bmd',
+        fetchDefaultSoundFont,
+      });
+      expect(fetchDefaultSoundFont).not.toHaveBeenCalled();
+      const [buffer] = [...samples!.byDefinition.values()];
+      const peak = Math.max(...(buffer as unknown as FakeBuffer).channels[0]!.map(Math.abs));
+      expect(peak).toBeGreaterThan(0.01);
+    },
+  );
 
   test('falls back to the default when the chart’s font is missing or unreadable', async () => {
     const fetchDefaultSoundFont = vi.fn(async () => buildTestSoundFont());

@@ -1,8 +1,14 @@
 import { blobSize } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
-import { VIDEO_CONVERTER_INSTANCES, VIDEO_POLL_MS, videoPollDelayMs, type VideoSize } from '../convert/converter.ts';
+import {
+  VIDEO_CONVERTER_INSTANCES,
+  VIDEO_POLL_MS,
+  videoPollDelayMs,
+  type VideoConverter,
+  type VideoSize,
+} from '../convert/converter.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE } from '../convert/recipes.ts';
+import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE, type ConversionRecipe } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
@@ -99,9 +105,7 @@ export async function convertWebVideos(
 ): Promise<WebVideoConversions | undefined> {
   const converter = runner.videoConverter;
   if (!input.rights.derivatives || converter === undefined) return undefined;
-  const artifacts = runner.env.ARTIFACTS;
-  if (artifacts === undefined) throw new Error('Storage is not configured.');
-  const pollMs = converter.pollMs ?? VIDEO_POLL_MS;
+  if (runner.env.ARTIFACTS === undefined) throw new Error('Storage is not configured.');
   const files = new Map(input.report.files.map((file) => [file.path, file]));
   const result: WebVideoConversions = { videos: new Map(), kept: 0, sourceBytes: 0, convertedBytes: 0 };
   // The videos the charts name, grouped by the files that may stand in for each other.
@@ -153,40 +157,18 @@ export async function convertWebVideos(
   };
   const keepLease = leaseKeeper(runner, job);
   const convertOne = async (item: (typeof queue)[number]): Promise<DerivedPointer> => {
-    const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [item.sha256])).get(item.sha256);
-    // A converted blob no release holds may have been collected since: convert it again.
-    if (
-      stored !== undefined &&
-      ('kept' in stored || (await blobSize(artifacts, input.blobKey(stored.sha256))) === stored.size)
-    ) {
-      return stored;
-    }
-    let pointer: DerivedPointer;
-    for (let look = 1; ; look += 1) {
-      await keepLease();
-      const conversion = await converter.advance({
-        recipeId: recipe.recipeId,
-        inputExtension: inputExtensionOf(item.path),
-        sourceSha256: item.sha256,
-        sourceKey: input.blobKey(item.sha256),
-        outputKeyPrefix: input.blobKey(''),
-      });
-      if (conversion.state === 'done') {
-        pointer = { sha256: conversion.sha256, size: conversion.size };
-        break;
-      }
-      if (conversion.state === 'failed') {
-        pointer = { kept: 'conversion-failed' };
-        break;
-      }
-      running.set(item.sha256, conversion.fraction ?? 0);
-      await report();
-      await new Promise((resolve) => setTimeout(resolve, videoPollDelayMs(look, pollMs)));
-    }
+    const pointer = await runDetachedConversion(runner, converter, {
+      recipe,
+      path: item.path,
+      sha256: item.sha256,
+      blobKey: input.blobKey,
+      keepLease,
+      onRunning: (fraction) => {
+        running.set(item.sha256, fraction ?? 0);
+        return report();
+      },
+    });
     running.delete(item.sha256);
-    const writer = derivedPointerWriter(runner.env.DB, runner.now);
-    writer.add(recipe, item.sha256, pointer);
-    await writer.flush();
     return pointer;
   };
   // One worker per Container instance; a video always goes to the instance its hash picks.
@@ -211,4 +193,61 @@ export async function convertWebVideos(
   };
   await Promise.all(Array.from({ length: VIDEO_CONVERTER_INSTANCES }, worker));
   return result;
+}
+
+/**
+ * Runs one conversion in the video Container to its end and records it by recipe and source (`derived_files`): the
+ * first call sends the source and starts the recipe, the later ones look whether it ended, `onRunning` hearing how far
+ * it is between them. A result recorded before is taken as it is, unless its blob is gone. A conversion that failed
+ * is recorded as kept. Shared by the videos and the SoundFonts (`web-sound-fonts.ts`).
+ */
+export async function runDetachedConversion(
+  runner: JobRunner,
+  converter: VideoConverter,
+  input: {
+    recipe: ConversionRecipe;
+    path: string;
+    sha256: string;
+    blobKey: (sha256: string) => string;
+    keepLease: () => Promise<void>;
+    onRunning?: (fraction: number | undefined) => Promise<void>;
+  },
+): Promise<DerivedPointer> {
+  const { recipe, sha256 } = input;
+  const artifacts = runner.env.ARTIFACTS;
+  if (artifacts === undefined) throw new Error('Storage is not configured.');
+  const stored = (await loadDerivedPointers(runner.env.DB, recipe.recipeId, [sha256])).get(sha256);
+  // A converted blob no release holds may have been collected since: convert it again.
+  if (
+    stored !== undefined &&
+    ('kept' in stored || (await blobSize(artifacts, input.blobKey(stored.sha256))) === stored.size)
+  ) {
+    return stored;
+  }
+  const pollMs = converter.pollMs ?? VIDEO_POLL_MS;
+  let pointer: DerivedPointer;
+  for (let look = 1; ; look += 1) {
+    await input.keepLease();
+    const conversion = await converter.advance({
+      recipeId: recipe.recipeId,
+      inputExtension: inputExtensionOf(input.path),
+      sourceSha256: sha256,
+      sourceKey: input.blobKey(sha256),
+      outputKeyPrefix: input.blobKey(''),
+    });
+    if (conversion.state === 'done') {
+      pointer = { sha256: conversion.sha256, size: conversion.size };
+      break;
+    }
+    if (conversion.state === 'failed') {
+      pointer = { kept: 'conversion-failed' };
+      break;
+    }
+    await input.onRunning?.(conversion.fraction);
+    await new Promise((resolve) => setTimeout(resolve, videoPollDelayMs(look, pollMs)));
+  }
+  const writer = derivedPointerWriter(runner.env.DB, runner.now);
+  writer.add(recipe, sha256, pointer);
+  await writer.flush();
+  return pointer;
 }

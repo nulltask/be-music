@@ -26,4 +26,15 @@ describe('identifyChartFile', () => {
     expect(identifyChartFile('dir/untitled.bme', untitled)).toMatchObject({ identity: { title: 'untitled.bme' } });
     expect(identifyChartFile('kick.wav', bytes)).toEqual({ problem: expect.stringContaining('Not a chart file') });
   });
+
+  test('reads KaleidBeat charts, a .bmd with its object IDs in base 62', () => {
+    expect(identifyChartFile('song.bmc', bytes)).toMatchObject({ identity: { format: 'bmc', title: 'Song' } });
+    const bmd = new TextEncoder().encode('#TITLE Synth\n#WAV0a P0 N60\n#00111:0a');
+    expect(identifyChartFile('song.BMD', bmd)).toMatchObject({
+      identity: {
+        format: 'bmd',
+        chartFingerprint: computeChartFingerprint(parseBMSBytes(bmd, { bmd: true }), { chartPath: 'song.BMD' }),
+      },
+    });
+  });
 });
