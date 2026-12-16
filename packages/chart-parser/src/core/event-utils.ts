@@ -160,6 +160,17 @@ function normalizeRawEvent(
   }
   if (bmson) normalized.bmson = bmson;
   if (lrx) normalized.lrx = lrx;
+  const conditional = raw.conditional as Record<string, unknown> | undefined;
+  if (
+    typeof conditional === 'object' &&
+    conditional !== null &&
+    Number.isSafeInteger(conditional.block) &&
+    Number.isSafeInteger(conditional.branch) &&
+    (conditional.block as number) >= 0 &&
+    (conditional.branch as number) >= 0
+  ) {
+    normalized.conditional = { block: conditional.block as number, branch: conditional.branch as number };
+  }
   return normalized;
 }
 

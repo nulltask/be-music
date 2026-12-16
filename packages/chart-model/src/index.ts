@@ -20,15 +20,29 @@ export {
 } from './play-modes.ts';
 
 export {
+  collectConditionalBranches,
   drawRandomOutcomes,
   evaluateControlFlow,
   hasControlFlow,
   type ActiveControlFlowEntry,
+  type ConditionalBranchLines,
   type ControlFlowSource,
   type RandomDraw,
   type RandomDrawCommand,
   type RandomDraws,
 } from './control-flow.ts';
+export {
+  evaluateConditionalCondition,
+  findConditionalDefaultBranch,
+  parseConditionalCondition,
+  selectConditionalBranch,
+  type ConditionalBlock,
+  type ConditionalBranch,
+  type ConditionalCondition,
+  type ConditionalOperator,
+  type ConditionalPlayState,
+  type ConditionalVariable,
+} from './conditional.ts';
 
 export {
   createTimingBuildContext,

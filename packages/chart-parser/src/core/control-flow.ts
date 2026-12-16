@@ -1,4 +1,9 @@
-import { evaluateControlFlow, type ActiveControlFlowEntry, type RandomDraws } from '@be-music/chart-model';
+import {
+  collectConditionalBranches,
+  evaluateControlFlow,
+  type ActiveControlFlowEntry,
+  type RandomDraws,
+} from '@be-music/chart-model';
 import {
   cloneJSON,
   type BMSControlFlowCommand,
@@ -25,6 +30,12 @@ export interface ResolveControlFlowOptions {
    * case-insensitive path.
    */
   applyHeader: (json: BeMusicJSON, command: string, commandRaw: string | undefined, value: string) => void;
+  /**
+   * Keeps the object lines of every KaleidBeat `#CONDITIONAL` branch, each event tagged with its branch
+   * (`event.conditional`), and lists the blocks in `bms.conditionalBlocks`, for a player that picks the branch during
+   * play. Header lines are applied from the `#DEFAULT` branch only, either way. Without it only `#DEFAULT` is kept.
+   */
+  conditionalBranches?: boolean;
 }
 
 /**
@@ -55,14 +66,27 @@ export function resolveControlFlow(
   for (const measure of json.measures) {
     measureByIndex.set(measure.index, measure);
   }
+  const conditional = options.conditionalBranches === true ? collectConditionalBranches(json, draws) : undefined;
+  // Every branch's lines are applied below with their branch, the `#DEFAULT` ones included.
+  const branchLines = new Set<ActiveControlFlowEntry>(conditional?.lines.map((line) => line.entry));
   for (const entry of activeEntries) {
+    if (branchLines.has(entry)) continue;
     applyActiveControlFlowEntry(json, entry, options.applyHeader, measureByIndex);
+  }
+  if (conditional !== undefined && conditional.blocks.length > 0) {
+    json.bms.conditionalBlocks = conditional.blocks;
+    for (const line of conditional.lines) {
+      applyActiveControlFlowEntry(json, line.entry, options.applyHeader, measureByIndex, {
+        block: line.block,
+        branch: line.branch,
+      });
+    }
   }
 
   const skippedBranches = json.bms.controlFlow.filter(
     (entry) => entry.kind === 'directive' && (entry.command === 'WHEN' || entry.command === 'ELSEWHEN'),
   ).length;
-  if (skippedBranches > 0) {
+  if (skippedBranches > 0 && conditional === undefined) {
     // KaleidBeat picks a `#CONDITIONAL` branch from the play so far; here only `#DEFAULT` is ever played.
     json.diagnostics = [
       ...(json.diagnostics ?? []),
@@ -192,6 +216,7 @@ function applyActiveControlFlowEntry(
   entry: ActiveControlFlowEntry,
   applyHeader: (json: BeMusicJSON, command: string, commandRaw: string | undefined, value: string) => void,
   measureByIndex?: Map<number, MeasureLengthEntry>,
+  conditional?: BeMusicEvent['conditional'],
 ): void {
   if (entry.kind === 'header') {
     // A later top-level line defines the same header and already won, as file order decides in LR2 and beatoraja.
@@ -215,6 +240,7 @@ function applyActiveControlFlowEntry(
       };
       if (event.bmsLineOrder !== undefined) resolved.bmsLineOrder = event.bmsLineOrder;
       if (event.bmson) resolved.bmson = event.bmson;
+      if (conditional !== undefined) resolved.conditional = { ...conditional };
       json.events.push(resolved);
     }
   }

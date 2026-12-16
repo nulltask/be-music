@@ -1,0 +1,5 @@
+---
+'@be-music/chart-model': minor
+---
+
+Add KaleidBeat `#CONDITIONAL` helpers: `collectConditionalBranches`, which lists the blocks a control flow reaches and the object lines of every branch, and `parseConditionalCondition`, `evaluateConditionalCondition`, `selectConditionalBranch` and `findConditionalDefaultBranch`, which read conditions such as `MISS>=100` and pick a block's branch from the play's values.

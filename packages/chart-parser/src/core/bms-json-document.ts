@@ -453,6 +453,8 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     else delete normalized.option;
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
+  const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
+  if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
   const wavCmd = raw.wavCmd ?? raw.wavcmd ?? raw.wav_cmd;
   if (typeof wavCmd === 'string' && wavCmd.length > 0) {
@@ -762,4 +764,25 @@ function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undef
     events: normalizedEvents,
     measureLength,
   };
+}
+
+/** `bms.conditionalBlocks` as written; a block or branch of another shape is left out. */
+function normalizeConditionalBlocks(raw: unknown): BeMusicJSON['bms']['conditionalBlocks'] {
+  if (!Array.isArray(raw)) return undefined;
+  const blocks: NonNullable<BeMusicJSON['bms']['conditionalBlocks']> = [];
+  for (const block of raw) {
+    if (typeof block !== 'object' || block === null) continue;
+    const { measure, branches } = block as Record<string, unknown>;
+    if (typeof measure !== 'number' || !Number.isFinite(measure) || measure < 0 || !Array.isArray(branches)) continue;
+    blocks.push({
+      measure,
+      branches: branches.flatMap((branch): Array<{ when?: string; default?: true }> => {
+        if (typeof branch !== 'object' || branch === null) return [];
+        const { when, default: isDefault } = branch as Record<string, unknown>;
+        if (isDefault === true) return [{ default: true as const }];
+        return typeof when === 'string' ? [{ when }] : [];
+      }),
+    });
+  }
+  return blocks.length > 0 ? blocks : undefined;
 }

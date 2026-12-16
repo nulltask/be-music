@@ -26,7 +26,7 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ`                                                                           | CN、HCN、HLN 用の `#LNOBJ`。                                                 | 対応。このオブジェクトで終わるロングノートは、`#LNMODE` の値にかかわらずモード 2、3、4 になる。各ヘッダーが指す ID は 1 つで、後の行が前の行を置き換える。複数のヘッダーが同じ ID を指すときは、`#HLNOBJ`、`#HCNOBJ`、`#CNOBJ`、`#LNOBJ` の順に優先する。すべての行を `bms.cnObjs` / `hcnObjs` / `hlnObjs` に保持する。 |
 | `#LNMODE 4`                                                                                              | HLN。終点を判定しない HCN。                                                  | 対応。[HLN](#hln) を参照。                                                                                                                                                                                                                                                                                              |
 | `#OPTION <語> ...`                                                                                       | `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。                   | 対応。[`#OPTION` の語](#option-の語)を参照。                                                                                                                                                                                                                                                                            |
-| `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。再生するのは最初の `#DEFAULT` ブロックだけで、譜面には `unsupported-conditional` の診断が付く。                                                                                                                                                                                   |
+| `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。再生するのは最初の `#DEFAULT` ブロックだけで、譜面には `unsupported-conditional` の診断が付く。パーサは全分岐を印付きで残せる（[`#CONDITIONAL`](#conditional)）。                                                                                                                 |
 | `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | プレイスキンの STAGEFILE の位置に表示する。[ロード画像](#ロード画像)を参照。                                                                                                                                                                                                                                            |
 | `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
@@ -207,6 +207,15 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - bmson の `free_zone_channels`: ゾーンは開始と終了のオブジェクトが続いたものなので、同じ側で重なるゾーンや接するゾーンは 1 つにまとめます。`x` が皿レーンでないエントリは何も置きません。`name` の音は、ゾーンを演奏するかどうかにかかわらず、各ゾーンの開始で BGM オブジェクトとして鳴らします。**[I]**
 
 `17` / `27` も判定されるゾーンです。ゾーンのまとめ方は BM98 のルールに従い、判定は上と同じです（[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）。
+
+## `#CONDITIONAL`
+
+ブロックはプレイがその小節に達した時点で評価され（`#CONDITIONAL 65.5`。小数部は小節内の位置）、それ以降のオブジェクトは、条件が成り立つ最初の分岐に差し替わります。`#DEFAULT` は常に成り立ち、必須です。**[C]**
+
+- 条件は、変数、演算子（`>`、`>=`、`<`、`<=`、`==`、`!=`）、数値でできています。変数は `SCORE`（EX スコア）、`RATE`（スコアレートの %）、`COMBO`、`MAXCOMBO`、判定数、`MISS`（BP）、`GAUGE`（%）、`LAMP`（自己ベストのクリアランプ）、`AUTO`（オートなら 1）です。**[C]** Be-Music は判定数を `PGREAT`、`GREAT`、`GOOD`、`BAD`、`POOR` として読み、変数の大文字と小文字は区別しません。**[I]**
+- TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
+- `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
+- 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。プレイヤーはまだ分岐を選びません。
 
 ## BGA のはみ出し
 
