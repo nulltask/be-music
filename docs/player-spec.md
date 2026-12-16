@@ -309,31 +309,18 @@ bmson `key_channels` (beatoraja's hidden notes) are read as invisible notes, and
 
 FREE ZONE (`17` / `27`) applies only to the That-Which-Must-Not-Be-Named families. Under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
 
-In those families Be-Music follows BM98 in every judge ruleset: a FREE ZONE is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX), so BM98 is the reference.
+In those families Be-Music places the zones as BM98 does and judges them as it judges KaleidBeat's `SF`–`SI` zones, in every judge ruleset. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX), so BM98 is the reference for where the zones are.
 
 - Each object is one beat long. An object that starts before the running zone's end plus 6/40 of a beat extends the zone to one beat after itself, so objects close together make one zone. A `#LNOBJ` end or a bmson `l` on the object is ignored, and the object value only sounds as a keysound fallback.
-- The zone counts as one note. The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
-- BM98 judges a zone best, intermediate or miss. Be-Music names these GREAT, GOOD and POOR, as LR2 does, and treats a hit at PGREAT or GREAT as BM98's best hit and a GOOD or BAD as its intermediate one:
+- The zone is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
+- The zone is judged as KaleidBeat's are ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)): a PGREAT when every inner note was hit, a GREAT when it was pressed at all, and a missed POOR otherwise. Full AUTO plays it PGREAT. A press inside it that reaches no note charges no empty POOR.
+- Every view draws the zone on the scratch lane with the skin's long-note images, under its inner notes, and drops it once its end has passed. BM98's zones and KaleidBeat's look the same.
 
-```mermaid
-flowchart TD
-  A[Zone ends] --> B{Pressed?}
-  B -- no --> C[POOR]
-  B -- yes --> D{A hit below GREAT?}
-  D -- yes --> E[GOOD]
-  D -- no --> F{An inner note hit?}
-  F -- yes --> G[GREAT]
-  F -- no --> E
-```
+Be-Music's choices where it departs from BM98:
 
-- An untouched zone is a POOR. A scratch press in the zone makes it at least a GOOD; it is a GREAT when an inner note was hit and every hit was PGREAT or GREAT. The judgment goes through the selected ruleset's score, combo and gauge like any other.
-- Full AUTO and AUTO SCRATCH play the zone GREAT, the best judgment it has.
-
-Be-Music's choices where BM98 does not carry over:
-
-- When a press counts towards the zone, the presses that reach no note inside it, and when the zone is judged follow KaleidBeat's judged zones ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)). A press inside the zone that reaches no note charges no empty POOR.
+- BM98 judges a zone best, intermediate or miss by how its scratches landed. Be-Music uses KaleidBeat's judgment for both kinds of zone instead, so a FREE ZONE scores alike wherever it comes from.
 - The inner notes end at the zone's end: a tap in the 6/40-beat slack after it is judged and counted on its own.
-- A replay records the merged zones and their rule, and re-judging under another ruleset uses the same rule. The fingerprint lists the `17` / `27` objects as written.
+- A replay records the merged zones with `zoneRule: 'bm98'`. The fingerprint lists the `17` / `27` objects as written.
 
 ## Lane mode and input
 
