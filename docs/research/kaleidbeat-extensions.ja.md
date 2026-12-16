@@ -75,7 +75,7 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `speed_events`                                                                                                                                  | `SP`、`#SPEEDxx`                    | 対応。`#SPEEDxx` のキーフレームとして読む。`0` と負の倍率も使える。                                                                                                                    |
 | `potion_notes`                                                                                                                                  | `Fx` / `Gx`                         | 対応。ノーツと同じレーン対応で、レーン `x` の[ポーションノート](#ポーションノート)になる。`recovery` は小数も含めて書かれたとおりに使う。正の `recovery` がない項目は無視する。        |
 | `dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`                                                                                         | `Hx`〜`Ox`                          | 対応。[ダミーノート](#ダミーノート)になる。`dummy_notes` で `l` が 0 より大きい項目はその長さのダミー LN で、見た目はその項目の `t`（1〜4）、なければ `info.ln_type` に従う。          |
-| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 文書に保持するだけ。bmson のレーン対応には FREE ZONE のレーンがない。                                                                                                                  |
+| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 対応。皿レーン `x`（8、2P 側は 16）のゾーンは `y` から `y + l`（`l` がなければ 1 拍）までの `SG` / `SI` のゾーンで、`name` の音はゾーンの開始で鳴る。[FREE ZONE](#free-zone) を参照。  |
 
 同じパルスに `text_events`、`judge_rank_events`、`speed_events` が複数あるときは、`scroll_events` と同じく、リストの最後のものが有効です。`conditional_blocks` と `sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
 
@@ -203,6 +203,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 判定しない押下でも、ほかの場所の空押しと同じく、レーンのキー音は鳴らします。**[I]**
 - FREE ZONE の列がないレーンモード（9 KEY、24 / 48 KEY）では、これらのオブジェクトは何も置きません。**[I]**
 - NONSTOP は、ゾーンを除いてコースを結合します。内側のノートはふつうのノートになります。**[I]**
+- bmson の `free_zone_channels`: ゾーンは開始と終了のオブジェクトが続いたものなので、同じ側で重なるゾーンや接するゾーンは 1 つにまとめます。`x` が皿レーンでないエントリは何も置きません。`name` の音は、ゾーンを演奏するかどうかにかかわらず、各ゾーンの開始で BGM オブジェクトとして鳴らします。**[I]**
 
 `17` / `27` も判定されるゾーンです。ゾーンのまとめ方は BM98 のルールに従い、判定は上と同じです（[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）。
 
