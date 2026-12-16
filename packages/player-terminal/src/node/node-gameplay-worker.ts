@@ -302,6 +302,7 @@ async function bootstrap(): Promise<void> {
     const playOptions = {
       ...initData.playOptions,
       ...(initData.randomDraws !== undefined ? { randomDraws: initData.randomDraws } : {}),
+      ...(initData.conditionalChart !== undefined ? { conditionalChart: initData.conditionalChart } : {}),
       signal: abortController.signal,
       createInputRuntime,
       createUIRuntime: initData.playOptions.tui ? createUIRuntime : undefined,
