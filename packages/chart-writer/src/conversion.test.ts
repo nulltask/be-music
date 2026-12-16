@@ -124,6 +124,7 @@ describe('BMS → bmson conversion', () => {
     [1, 1],
     [2, 2],
     [3, 3],
+    [4, 4],
   ])('#LNMODE %i becomes `info.ln_type` %i', (lnMode, lnType) => {
     const output = toBmson(bms('#BPM 120', '#WAV01 key.wav', `#LNMODE ${lnMode}`, '#LNOBJ ZZ', '#00111:01ZZ'));
     expect(output.info.ln_type).toBe(lnType);
@@ -131,7 +132,7 @@ describe('BMS → bmson conversion', () => {
 
   test('a chart without #LNMODE (or with one bmson cannot express) leaves `ln_type` out', () => {
     expect(toBmson(bms('#BPM 120', '#WAV01 key.wav', '#00111:01')).info).not.toHaveProperty('ln_type');
-    expect(toBmson(bms('#BPM 120', '#WAV01 key.wav', '#LNMODE 4', '#00111:01')).info).not.toHaveProperty('ln_type');
+    expect(toBmson(bms('#BPM 120', '#WAV01 key.wav', '#LNMODE 5', '#00111:01')).info).not.toHaveProperty('ln_type');
   });
 
   test('a mine keeps its base-36 value as `damage`, and the #WAV00 explosion as its sample', () => {
@@ -204,6 +205,7 @@ describe('bmson → BMS conversion', () => {
   test.each([
     ['a uniform `ln_type`', { ln_type: 2 }, [undefined, undefined], ['#LNMODE 2']],
     ['a uniform per-note `t`', {}, [3, 3], ['#LNMODE 3']],
+    ['a uniform KaleidBeat HLN `t`', {}, [4, 4], ['#LNMODE 4']],
     ['per-note `t` agreeing with `ln_type`', { ln_type: 1 }, [1, undefined], ['#LNMODE 1']],
     ['mixed `t` falling back to `ln_type`', { ln_type: 2 }, [3, undefined], ['#LNMODE 2']],
     ['mixed `t` without `ln_type`', {}, [1, 3], []],
