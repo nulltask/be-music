@@ -3,6 +3,7 @@ import type {
   BMSControlFlowEntry,
   BMSControlFlowHeaderEntry,
   BMSControlFlowObjectEntry,
+  BMSConditionalBlock,
 } from '@be-music/chart-source';
 
 /** The control-flow lines that set a `#RANDOM` / `#SWITCH` value: two that draw it and two that fix it. */
@@ -111,6 +112,86 @@ export function evaluateControlFlow(source: ControlFlowSource, draws: RandomDraw
     );
   }
   return active;
+}
+
+/** The `#CONDITIONAL` blocks a control flow reaches under some draws, and the object lines of each of their branches. */
+export interface ConditionalBranchLines {
+  readonly blocks: BMSConditionalBlock[];
+  /** In file order, with the index of the block in `blocks` and of the branch in its `branches`. */
+  readonly lines: Array<{ entry: BMSControlFlowObjectEntry; block: number; branch: number }>;
+}
+
+/**
+ * Lists the `#CONDITIONAL` blocks `source` reaches when its control flow takes `draws`, with the object lines of every
+ * branch, `#WHEN` / `#ELSEWHEN` ones included. {@link evaluateControlFlow} lists only the `#DEFAULT` lines among its
+ * active lines; this lists them again here, with their branch.
+ *
+ * A block is reached where every `#IF` / `#SWITCH` frame around it is active. A block inside another block's branch is
+ * reached only in that block's `#DEFAULT` branch, and an object line belongs to the innermost block around it. Lines
+ * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0.
+ *
+ * @throws RangeError when `draws` was not drawn for this control flow, as {@link evaluateControlFlow} does.
+ */
+export function collectConditionalBranches(source: ControlFlowSource, draws: RandomDraws): ConditionalBranchLines {
+  const blocks: BMSConditionalBlock[] = [];
+  const lines: Array<{ entry: BMSControlFlowObjectEntry; block: number; branch: number }> = [];
+  const stack: ControlFlowFrame[] = [];
+  // The block each reached `#CONDITIONAL` frame opened; a frame missing here was not reached.
+  const blockOfFrame = new Map<ControlFlowFrame, number>();
+  let drawIndex = 0;
+  const entries = source.bms.controlFlow;
+  const innermostConditional = (): ConditionalControlFrame | undefined => getCurrentFrame(stack, 'conditional');
+  // Active apart from the innermost `#CONDITIONAL` frame, which picks the branch instead.
+  const reachable = (): boolean => {
+    const innermost = innermostConditional();
+    return stack.every((frame) => frame.type === 'random' || frame === innermost || frame.active);
+  };
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!;
+    if (entry.kind === 'directive') {
+      if (isRandomDrawCommand(entry.command)) {
+        const draw = draws[drawIndex];
+        assertDrawMatches(draw, drawIndex, entry.command, entry.value);
+        drawIndex += 1;
+        pushValueFrame(stack, entry.command, draw.value, index);
+        continue;
+      }
+      if (entry.command === 'CONDITIONAL') {
+        // Reached when every frame around it is active, the enclosing block's in its default branch.
+        const reached = stack.every((frame) => frame.type === 'random' || frame.active);
+        applyBranchCommand(stack, entry.command, entry.value, index);
+        if (reached) {
+          const measure = Number(entry.value?.trim());
+          blockOfFrame.set(stack[stack.length - 1]!, blocks.length);
+          blocks.push({ measure: Number.isFinite(measure) && measure >= 0 ? measure : 0, branches: [] });
+        }
+        continue;
+      }
+      if (entry.command === 'WHEN' || entry.command === 'ELSEWHEN' || entry.command === 'DEFAULT') {
+        const frame = innermostConditional();
+        const block = frame === undefined ? undefined : blockOfFrame.get(frame);
+        if (block !== undefined) {
+          blocks[block]!.branches.push(
+            entry.command === 'DEFAULT' ? { default: true } : { when: (entry.value ?? '').trim() },
+          );
+        }
+      }
+      applyBranchCommand(stack, entry.command, entry.value, index);
+      continue;
+    }
+    if (entry.kind !== 'object' || !reachable()) continue;
+    const frame = innermostConditional();
+    const block = frame === undefined ? undefined : blockOfFrame.get(frame);
+    if (block === undefined) continue;
+    const branch = blocks[block]!.branches.length - 1;
+    if (branch >= 0) lines.push({ entry, block, branch });
+  }
+  if (drawIndex !== draws.length) {
+    throw new RangeError(
+      `RandomDraws do not match the control flow: the chart has ${drawIndex} #RANDOM / #SWITCH lines, the draws ${draws.length}.`,
+    );
+  }
+  return { blocks, lines };
 }
 
 /** Whether `source` still carries control flow, i.e. has not been resolved yet. */
