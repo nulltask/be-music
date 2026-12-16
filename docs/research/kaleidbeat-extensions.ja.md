@@ -70,8 +70,14 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                               |
 | `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 文書に保持するだけ。Be-Music は `#DISPLAYBPM` も読まない。                                                                                                                             |
 | `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 文書に保持するだけ。                                                                                                                                                                   |
+| `text_events`                                                                                                                                   | `99`、`#TEXTxx`                     | 対応。`y` から[譜面のテキスト](../bms-spec.ja.md#譜面テキストのモデル)を出す。`text` が空なら消す。                                                                                    |
+| `judge_rank_events`                                                                                                                             | `A0`、`#EXRANKxx`                   | 対応。`y` で判定ランクを変える。値は `info.judge_rank` と同じ尺度（NORMAL = 100）。正でない `judge_rank` は無視する。                                                                  |
+| `speed_events`                                                                                                                                  | `SP`、`#SPEEDxx`                    | 対応。`#SPEEDxx` のキーフレームとして読む。`0` と負の倍率も使える。                                                                                                                    |
+| `potion_notes`                                                                                                                                  | `Fx` / `Gx`                         | 対応。ノーツと同じレーン対応で、レーン `x` の[ポーションノート](#ポーションノート)になる。`recovery` は小数も含めて書かれたとおりに使う。正の `recovery` がない項目は無視する。        |
+| `dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`                                                                                         | `Hx`〜`Ox`                          | 対応。[ダミーノート](#ダミーノート)になる。`dummy_notes` で `l` が 0 より大きい項目はその長さのダミー LN で、見た目はその項目の `t`（1〜4）、なければ `info.ln_type` に従う。          |
+| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 文書に保持するだけ。bmson のレーン対応には FREE ZONE のレーンがない。                                                                                                                  |
 
-チャンネル用のフィールド（`text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`、`free_zone_channels`）、`conditional_blocks`、`sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
+同じパルスに `text_events`、`judge_rank_events`、`speed_events` が複数あるときは、`scroll_events` と同じく、リストの最後のものが有効です。`conditional_blocks` と `sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
 
 ## HLN
 
@@ -241,7 +247,7 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 ## リプレイと Fingerprint
 
 - **リプレイ。** 増えた値は、`lnMode: 4`、`recovery` を持つノート種別 `potion`、`chartPlayOptions.options.strictMine`、判定される FREE ZONE の `freezone` ノートに付く `zone`、その内側のノートに付く `zoneInner` です。ダミーは記録しません。リプレイのバージョンは `0` のままで、プレイオプションのプログラムのバージョンも変えません。`STRICTMINE` を知らないビルドは、この値を記録していないためです。
-- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` と、bmson の `ln_type` / `t` の 4 によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。これらを使わない譜面の Fingerprint は変わりません。
+- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` と、bmson の `ln_type` / `t` の 4 によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。bmson の `potion_notes`、`judge_rank_events`、`speed_events` は、対応する BMS のオブジェクトとして並びます。これらを使わない譜面の Fingerprint は変わりません。
 - **照合。** リプレイの判定されるゾーンは、ドキュメントの `SF`〜`SI` のオブジェクトと比べます。どのゾーンも同じ列のオブジェクトの位置から始まり、どのオブジェクトも記録されたゾーンの中にあることを確かめます。
 - レーンを再配置した譜面でリプレイを見るとき、ダミーは一緒には動きません。
 - 合成はどちらも変えません。リプレイとフィンガープリントは、`#WAVxx` の文字列をファイル名と同じように保持し、レンダリングした音声は持ちません。
