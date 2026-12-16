@@ -477,6 +477,8 @@ export class BeatorajaNoteLayer {
       const note = notes[noteIndex]!;
       if (scrolling && isPastDrawWindow(drawWindow, note.beat)) break;
       if (note.beat > lr2LastBeat) break;
+      // A note of a `#CONDITIONAL` branch the play is not taking.
+      if (note.conditionalHidden === true) continue;
       const isLongNote = note.endBeat !== undefined && Number.isFinite(note.endBeat);
       // A judged note is not dropped on the spot: beatoraja's `LaneRenderer` draws a note while its time is ahead, judged
       // or not (and keeps a long note while its end is), and LR2 keeps one until it is judged and its beat has passed, so

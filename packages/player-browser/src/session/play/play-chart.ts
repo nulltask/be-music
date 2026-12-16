@@ -120,6 +120,7 @@ export interface PlayChartContext {
       | 'fixedDisplayArea'
       | 'normalHiSpeedLevel'
       | 'preResolved'
+      | 'conditionalLamp'
       | 'hiSpeedLocked'
       | 'hiSpeedMax'
       | 'hiddenSudden1P'
@@ -182,6 +183,8 @@ export interface PlayChartContext {
   resolvedChart: BeMusicJSON | undefined;
   resolvedPlayChart: ResolvedChart | undefined;
   randomDraws: RandomDraws | undefined;
+  /** The chart with every KaleidBeat `#CONDITIONAL` branch, when it has blocks the play takes (`resolvePlayChart`). */
+  conditionalChart?: BeMusicJSON | undefined;
   randomSeeds?: { p1?: string; p2?: string };
   /**
    * The chart's own gameplay options (#844, #932): the program the play runs and records (a replay's recorded one, else
@@ -271,16 +274,24 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // engine see the same chosen branches. The draws are fresh each play (LR2 re-rolls each play); a replay resolves
   // with the draws its log recorded, so it plays the recorded branches.
   const preResolved = arrangement === undefined ? ctx.options.preResolved : undefined;
-  const { chart: branchResolved, randomDraws } =
-    preResolved ??
-    resolvePlayChart(
-      chartEntry.chart,
-      arrangement?.play.randomDraws !== undefined ? { randomDraws: arrangement.play.randomDraws } : {},
-    );
+  // Every `#CONDITIONAL` branch is kept for the play to choose from. A replay recorded without its blocks played
+  // `#DEFAULT` only, and plays it again.
+  const conditionalBranches =
+    ctx.options.replay === undefined || ctx.options.replay.chart.conditionalBlocks !== undefined;
+  const {
+    chart: branchResolved,
+    randomDraws,
+    conditionalChart,
+  } = preResolved ??
+  resolvePlayChart(chartEntry.chart, {
+    ...(arrangement?.play.randomDraws !== undefined ? { randomDraws: arrangement.play.randomDraws } : {}),
+    conditionalBranches,
+  });
   // A chart's conditional LONGMODE must be known before filling the user's default.
   const resolved = resolvePlayerLongNoteChart(ctx, branchResolved, arrangement?.chart.lnMode);
   ctx.resolvedChart = resolved;
   ctx.randomDraws = randomDraws;
+  ctx.conditionalChart = conditionalChart;
   ctx.randomSeeds = {};
   // BMS spec — `#WAVCMD 01 xx vv` and `#EXWAVxx` per-slot volumes, collected once so every sample trigger is a single
   // Map lookup; slots without an entry take the unity-gain fast path.
@@ -322,7 +333,10 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
   const prepared = preparePlaybackChart(
     resolveChart(resolved, { randomDraws, playVariant: sourceVariant, inferBmsLNTypeWhenMissing: false }),
-    resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
+    {
+      ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
+      ...(conditionalChart !== undefined ? { conditionalChart } : {}),
+    },
     0,
     Math.random,
   );
