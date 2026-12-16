@@ -1,6 +1,7 @@
 import {
   resolveChart,
   type ChartPlayVariant,
+  type JudgedZoneRule,
   type LongNoteMode,
   type ResolvedChainSound,
   type ResolvedNote,
@@ -34,6 +35,8 @@ export interface TimedPlayableNote {
   dummy?: true;
   /** The note is a judged FREE ZONE drawn on its column (`ResolvedNote.judgedZone`); {@link zone} is what is judged. */
   judgedZone?: true;
+  /** The rule of a judged FREE ZONE drawn on its column (`ResolvedNote.zoneRule`). */
+  zoneRule?: JudgedZoneRule;
   /** The note was resolved inside a judged FREE ZONE (`ResolvedNote.zoneInner`). */
   zoneInner?: true;
   /**
@@ -49,6 +52,8 @@ export interface JudgedZoneLink {
   column: TimedPlayableNote;
   /** The taps inside the zone, by time: a press that hits one counts towards the zone and is not judged itself. */
   inner: TimedPlayableNote[];
+  /** The rule the zone is judged by: `'bm98'` for BM98's `17` / `27` objects, absent for KaleidBeat's. */
+  rule?: JudgedZoneRule;
 }
 
 export interface TimedLandmineNote {
@@ -180,6 +185,7 @@ export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
   );
   // Only the notes of a chart with judged FREE ZONEs carry these keys.
   if (note.judgedZone === true) timed.judgedZone = true;
+  if (note.zoneRule !== undefined) timed.zoneRule = note.zoneRule;
   if (note.zoneInner === true) timed.zoneInner = true;
   return timed;
 }

@@ -61,15 +61,15 @@ describe('player', () => {
     });
 
     expect(summary.total).toBeGreaterThan(0);
-    expect(summary.perfect).toBe(summary.total);
+    // AUTO plays every note PGREAT, and each FREE ZONE (the chart has some) GREAT, the best a zone gets.
+    expect(summary.great).toBeGreaterThan(0);
+    expect(summary.perfect + summary.great).toBe(summary.total);
     expect(summary.fast).toBe(0);
     expect(summary.slow).toBe(0);
-    expect(summary.great).toBe(0);
     expect(summary.good).toBe(0);
     expect(summary.bad).toBe(0);
     expect(summary.poor).toBe(0);
-    expect(summary.exScore).toBe(summary.total * 2);
-    expect(summary.score).toBe(200000);
+    expect(summary.exScore).toBe(summary.perfect * 2 + summary.great);
   });
 
   test('player: auto play waits for UI BGA playback tail', async () => {
@@ -680,10 +680,16 @@ describe('player', () => {
     expect(perfect?.seconds).toBeGreaterThan(1.2);
   });
 
-  test('player: ignores free-zone channel for score and judgment totals', async () => {
+  test('player: counts a FREE ZONE as one note, without the scratch notes inside it, and AUTO plays it GREAT', async () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
-    json.events = [{ measure: 0, channel: '17', position: [0, 1], value: '01' }];
+    json.events = [
+      { measure: 0, channel: '17', position: [0, 1], value: '01' },
+      // Two scratch notes inside the zone's beat, and one after it.
+      { measure: 0, channel: '16', position: [0, 8], value: '01' },
+      { measure: 0, channel: '16', position: [1, 8], value: '01' },
+      { measure: 0, channel: '16', position: [4, 8], value: '01' },
+    ];
 
     const summary = await autoPlay(json, {
       auto: true,
@@ -693,14 +699,13 @@ describe('player', () => {
       tui: false,
     });
 
-    expect(summary.total).toBe(0);
-    expect(summary.perfect).toBe(0);
-    expect(summary.great).toBe(0);
+    expect(summary.total).toBe(2);
+    expect(summary.perfect).toBe(1);
+    expect(summary.great).toBe(1);
     expect(summary.good).toBe(0);
     expect(summary.bad).toBe(0);
     expect(summary.poor).toBe(0);
-    expect(summary.exScore).toBe(0);
-    expect(summary.score).toBe(0);
+    expect(summary.exScore).toBe(3);
   });
 
   test('player: treats channel 17 as regular lane note in 9-key mode', async () => {

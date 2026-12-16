@@ -1,5 +1,6 @@
 import { retireDummyNotes } from './dummy-notes.ts';
 import { collectZoneInnerNotes } from './judged-zones.ts';
+import { judgedZoneAutoJudge } from '../ruleset/judged-zone.ts';
 import { normalizeChannel } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { RulesetConfig } from '../ruleset/definitions.ts';
@@ -183,26 +184,29 @@ function autoBadWindowSeconds(config: AutoJudgeConfig): number {
   return judgeWindowLateReachUs(config.ruleset.windows.note) / 1e6;
 }
 
-/** Scores a PGREAT for `note` at `seconds`; `publishFrame` false leaves the frame to the caller. */
+/**
+ * Scores a PGREAT (or `kind`) for `note` at `seconds`; `publishFrame` false leaves the frame to the caller.
+ */
 function applyAutoPerfect(
   state: AutoJudgeState,
   note: TimedPlayableNote,
   seconds: number,
   emit: JudgeCoreEffectSink,
   publishFrame = true,
+  kind: 'PERFECT' | 'GREAT' = 'PERFECT',
 ): void {
-  applyJudgeToSummary(state.summary, 'PERFECT', state.scoreTracker);
+  applyJudgeToSummary(state.summary, kind, state.scoreTracker);
   const previousGauge = state.summary.gauge?.current;
-  state.applyGaugeJudge('PERFECT');
+  state.applyGaugeJudge(kind);
   const nextGauge = state.summary.gauge?.current;
   emit({
     kind: 'gauge',
     seconds,
     reason: 'judge',
-    judge: 'PERFECT',
+    judge: kind,
     delta: previousGauge !== undefined && nextGauge !== undefined ? nextGauge - previousGauge : undefined,
   });
-  emit({ kind: 'combo', seconds, value: state.combo + 1, reason: 'judge', judge: 'PERFECT', channel: note.channel });
+  emit({ kind: 'combo', seconds, value: state.combo + 1, reason: 'judge', judge: kind, channel: note.channel });
   state.combo += 1;
   if (!state.config.omitTraceEffects) {
     emit({
@@ -210,13 +214,13 @@ function applyAutoPerfect(
       name: 'auto-judge',
       seconds,
       fields: [
-        ['result', 'PERFECT'],
+        ['result', kind],
         ['channel', note.channel],
         ['key', resolveNoteKeyLabel(note.channel, state.config.keyLabels)],
       ],
     });
   }
-  emit({ kind: 'judge-combo', judge: 'PERFECT', combo: state.combo, channel: note.channel });
+  emit({ kind: 'judge-combo', judge: kind, combo: state.combo, channel: note.channel });
   if (publishFrame) emit({ kind: 'frame', seconds });
 }
 
@@ -266,7 +270,9 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
       });
       emit({ kind: 'frame', seconds: note.seconds, beat: note.beat });
     } else {
-      applyAutoPerfect(state, note, note.seconds, emit);
+      // A judged FREE ZONE takes the best judgment its rule gives.
+      const zoneJudge = note.zone === undefined ? undefined : judgedZoneAutoJudge(note.zone.rule);
+      applyAutoPerfect(state, note, note.seconds, emit, true, zoneJudge === 1 ? 'GREAT' : 'PERFECT');
     }
 
     markExpiredLandmines(state, note.seconds);

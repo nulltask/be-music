@@ -44,10 +44,12 @@ const byTime = (inputs: ReplayInputEvent[]): ReplayInputEvent[] =>
   [...inputs].sort((left, right) => left.timeUs - right.timeUs).map((input, index) => ({ ...input, seq: index }));
 
 const RULESETS = ['lr2', 'beatoraja'] as const;
+/** BM98's FREE ZONE is judged under every ruleset. */
+const BM98_RULESETS = ['lr2', 'beatoraja', '____'] as const;
 
 async function play(
   inputs: ReplayInputEvent[],
-  ruleset: (typeof RULESETS)[number],
+  ruleset: (typeof BM98_RULESETS)[number],
   json = chart(),
   extra: Parameters<typeof runRecordedPlay>[3] = {},
 ) {
@@ -59,7 +61,7 @@ async function play(
   expect(simulated.maxCombo).toBe(replay.results!.native!.maxCombo);
   expect(simulated.exScore).toBe(replay.results!.native!.exScore);
   // Re-judging under the other ruleset runs the same zone rule on the recorded notes.
-  for (const other of RULESETS) {
+  for (const other of BM98_RULESETS) {
     const judge = simulateReplay(replay, { ruleset: other }).judge;
     expect(judge.pgreat + judge.great + judge.good + judge.bad + judge.poor).toBe(simulated.noteCount);
   }
@@ -187,15 +189,95 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
     const judge = simulateReplay(replay, { ruleset: 'lr2' }).judge;
     expect(judge).toMatchObject({ pgreat: 2, poor: 3 });
   });
+});
 
-  test.each(RULESETS)('a chart with 17 alone keeps its unjudged FREE ZONE under %s rules', async (ruleset) => {
-    const json = createEmptyJSON('bms');
-    json.metadata.bpm = 240;
-    json.metadata.total = 100;
-    json.events = [event(1, '11'), event(2, '17'), event(3, '16'), event(6, '11')];
-    const { replay, simulated } = await play([...KEYS, ...tap(3_000_000, '16')], ruleset, json);
-    expect(zoneNotes(replay)).toEqual([]);
+/**
+ * BPM 240: measure `n` starts at `n` s and a beat lasts 250 ms. BM98 FREE ZONE objects on 17 at 2 s, 2.25 s and
+ * 2.5 s make one zone from 2 s to 2.75 s, with scratch notes at 2.125 s and 2.5 s inside it; taps on 11 at 1 s and 6 s.
+ */
+function bm98Chart(scratch = true): BeMusicJSON {
+  const json = createEmptyJSON('bms');
+  json.metadata.bpm = 240;
+  json.metadata.rank = 2;
+  json.metadata.total = 100;
+  json.events = [
+    event(1, '11'),
+    event(2, '17'),
+    event(2, '17', [1, 4]),
+    event(2, '17', [2, 4]),
+    ...(scratch ? [event(2, '16', [1, 8]), event(2, '16', [1, 2])] : []),
+    event(6, '11'),
+  ];
+  return json;
+}
+
+describe('judged FREE ZONE (BM98 17 / 27)', () => {
+  test.each(BM98_RULESETS)('the merged zone is recorded as one note of BM98’s rule under %s rules', async (ruleset) => {
+    const { replay, summary } = await play(KEYS, ruleset, bm98Chart());
+    expect(zoneNotes(replay)).toEqual([
+      expect.objectContaining({ channel: '17', type: 'freezone', zone: true, zoneRule: 'bm98', endTimeUs: 2_750_000 }),
+      expect.objectContaining({ channel: '16', zoneInner: true, timeUs: 2_125_000 }),
+      expect.objectContaining({ channel: '16', zoneInner: true, timeUs: 2_500_000 }),
+    ]);
     expect(replay.chart.noteCount).toBe(3);
-    expect(simulated.judge).toMatchObject({ pgreat: 3, poor: 0 });
+    expect(summary.total).toBe(3);
+  });
+
+  test.each(BM98_RULESETS)('an untouched zone is a POOR under %s rules', async (ruleset) => {
+    const { simulated } = await play(KEYS, ruleset, bm98Chart());
+    expect(simulated.judge).toMatchObject({ pgreat: 2, great: 0, good: 0, poor: 1 });
+  });
+
+  test.each(BM98_RULESETS)('a zone whose hits all land at the top is a GREAT under %s rules', async (ruleset) => {
+    // Hitting only one of the two inner notes is enough.
+    for (const inputs of [[...tap(2_125_000, '16'), ...tap(2_500_000, '16')], tap(2_125_000, '16')]) {
+      const { simulated } = await play([...KEYS, ...inputs], ruleset, bm98Chart());
+      expect(simulated.judge).toMatchObject({ pgreat: 2, great: 1, good: 0, poor: 0 });
+    }
+  });
+
+  test('a hit below GREAT makes the zone a GOOD under lr2 rules', async () => {
+    // 80 ms late is a GOOD in LR2's NORMAL windows.
+    const { simulated } = await play([...KEYS, ...tap(2_125_000, '16'), ...tap(2_580_000, '16')], 'lr2', bm98Chart());
+    expect(simulated.judge).toMatchObject({ pgreat: 2, great: 0, good: 1, poor: 0 });
+  });
+
+  test.each(BM98_RULESETS)(
+    'a scratch with no note in the zone is a GOOD and no empty POOR under %s rules',
+    async (ruleset) => {
+      const { simulated } = await play([...KEYS, ...tap(2_300_000, '16')], ruleset, bm98Chart(false));
+      expect(simulated.judge).toMatchObject({ pgreat: 2, great: 0, good: 1, poor: 0 });
+      expect(simulated.judge.emptyPoor ?? 0).toBe(0);
+    },
+  );
+
+  test.each(BM98_RULESETS)('AUTO SCRATCH plays the zone GREAT under %s rules', async (ruleset) => {
+    const { simulated } = await play(KEYS, ruleset, bm98Chart(), { autoScratch: true });
+    expect(simulated.judge).toMatchObject({ great: 1, good: 0, bad: 0, poor: 0 });
+  });
+
+  test.each(BM98_RULESETS)('full AUTO plays the zone GREAT under %s rules', async (ruleset) => {
+    let replay: BeMusicReplay | undefined;
+    const summary = await autoPlay(bm98Chart(), {
+      speed: 16,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      judgeRuleset: ruleset,
+      recordReplay: {},
+      onReplayRecorded: (recorded) => {
+        replay = recorded;
+      },
+    });
+    expect(summary).toMatchObject({ total: 3, perfect: 2, great: 1 });
+    const simulated = simulateReplay(parseReplay(serializeReplay(replay!)), { ruleset });
+    expect(simulated.judge).toMatchObject({ pgreat: 2, great: 1, good: 0, bad: 0, poor: 0 });
+  });
+
+  test('zoneRule is accepted only on a judged zone', async () => {
+    const { replay } = await play(KEYS, 'lr2', bm98Chart());
+    const copy = parseReplay(serializeReplay(replay));
+    copy.chart.notes.find((note) => note.channel === '11')!.zoneRule = 'bm98';
+    expect(() => parseReplay(serializeReplay(copy))).toThrow(/zoneRule/);
   });
 });

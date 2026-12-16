@@ -11,7 +11,7 @@ export interface JudgedZoneChart {
 }
 
 /**
- * Builds the judged FREE ZONEs (KaleidBeat's `SF`-`SI` objects) of a prepared chart from its notes as they are now, so
+ * Builds the judged FREE ZONEs (BM98's `17` / `27` objects and KaleidBeat's `SF`-`SI` objects) of a prepared chart from its notes as they are now, so
  * it runs again after anything that moves notes between lanes (a lane option, DP FLIP).
  *
  * Each zone drawn on a FREE ZONE column becomes one note of `scorableNotes`: a silent note of the scratch lane beside
@@ -41,7 +41,7 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
 
   columns.sort((left, right) => left.seconds - right.seconds);
   const zones = columns.map((column) => {
-    const link: JudgedZoneLink = { column, inner: [] };
+    const link: JudgedZoneLink = { column, inner: [], ...(column.zoneRule ? { rule: column.zoneRule } : {}) };
     // The same note object across runs: a host may already hold it.
     const note = previous.get(column) ?? createZoneNote(column, link);
     note.zone = link;
