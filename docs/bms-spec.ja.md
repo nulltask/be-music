@@ -352,7 +352,7 @@ KaleidBeat は BMS に独自の命令を加え（`.bmc` ファイル）、音を
 - `.pms` 譜面の 9KEY は標準配列 (`PMS-STD`) / 互換配列 (`PMS-COMPAT`) をチャンネル分布から推定し、`LANE` 表示に反映
 - FREE ZONE (`17` / `27`) は独立レーンを作らずスクラッチレーン (`16` / `26`) 上に描画。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では通常レーンとして扱う
 - FREE ZONE のオブジェクトは 1 拍の長さ。ゾーンの終わりから 6/40 拍以内のオブジェクトはゾーンを延ばす
-- FREE ZONE は BM98 のルールで 1 つのスクラッチのノートとして判定し、中のスクラッチのノートは数えない（[プレイヤー仕様の FREE ZONE](./player-spec.ja.md#free-zone) を参照）
+- FREE ZONE は KaleidBeat のゾーンと同じく 1 つのスクラッチのノートとして判定し、中のスクラッチのノートは数えない（[プレイヤー仕様の FREE ZONE](./player-spec.ja.md#free-zone) を参照）
 - BGA ビューポート背景は黒を使用（透明領域・BGA 未表示中も黒）
 - 制御構文を含む譜面では、選択された `#RANDOM` パターンを `RANDOM 現在/総数` 形式で表示
 - プレイ中に `Shift+R` で演奏を最初から再開し、`#RANDOM` は再抽選する

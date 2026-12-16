@@ -74,7 +74,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **channel**: Source-level score lane or event identifier. BMS uses values such as `11`, `16`, and `54`; bmson derives channel identity from fields such as `notes.x`.
 - **lane**: Runtime input, drawing, and judgment unit. The player maps source channels to lanes according to the chart mode.
 - **scratch**: Scratch lane. SP uses `16`; DP uses `16` and `26`.
-- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane. A **judged zone** is a FREE ZONE judged as one note of the scratch lane, whose **inner notes** (the scratch taps inside it) are not counted: BM98's `17` / `27` objects and KaleidBeat's `SF`–`SI` objects place them, each with its own rule.
+- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane. A **judged zone** is a FREE ZONE judged as one note of the scratch lane, whose **inner notes** (the scratch taps inside it) are not counted: BM98's `17` / `27` objects and KaleidBeat's `SF`–`SI` objects place them, and both are judged alike.
 - **measure**: Score division. BMS uses the `mmm` part of `#mmmcc`; IR uses `measure`.
 - **beat**: Musical position measured in quarter-note units; an ordinary 4/4 measure spans four beats, while a measure-length multiplier changes its span. Beats are distinct from seconds and from the fractional `position` inside a measure.
 - **BPM**: Beats per minute. It controls score-time progression.
