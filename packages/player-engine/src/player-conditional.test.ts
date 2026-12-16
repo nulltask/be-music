@@ -6,7 +6,7 @@ vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
   (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
 );
 
-import { parseChart } from '../../chart-parser/src/index.ts';
+import { parseBmson, parseChart } from '../../chart-parser/src/index.ts';
 import { resolvePlayChart, resolveChartRulesetFacts } from './index.ts';
 import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from './replay/index.ts';
 import { resetAudioSinkState } from './test-support/player-fixtures.ts';
@@ -52,6 +52,37 @@ describe('#CONDITIONAL in play', () => {
     const summary = await autoPlay(chart, { ...base, auto: true, randomDraws, conditionalChart: all });
     expect(summary.perfect).toBe(7);
     expect(summary.poor).toBe(0);
+  });
+
+  test('a bmson chart plays its conditional_blocks branches', async () => {
+    // At 240 BPM and resolution 240, a measure is 960 pulses: four taps in measure 1, the block at measure 3.
+    const tap = (x: number, y: number) => ({ x, y, l: 0, c: false });
+    const source = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { title: 'T', init_bpm: 240, resolution: 240, mode_hint: 'beat-7k' },
+        sound_channels: [{ name: 'a.wav', notes: [tap(1, 960), tap(1, 1200), tap(1, 1440), tap(1, 1680)] }],
+        conditional_blocks: [
+          {
+            y: 2880,
+            branches: [
+              {
+                when: 'AUTO==1',
+                sound_channels: [{ name: 'a.wav', notes: [tap(1, 2880), tap(1, 3360), tap(2, 2880)] }],
+              },
+              { default: true, sound_channels: [{ name: 'a.wav', notes: [tap(1, 2880)] }] },
+            ],
+          },
+        ],
+      }),
+    );
+    const { chart, randomDraws, conditionalChart: all } = resolvePlayChart(source, { conditionalBranches: true });
+    expect(resolveChartRulesetFacts(chart).notes.normal).toBe(5);
+    const summary = await autoPlay(chart, { ...base, auto: true, randomDraws, conditionalChart: all });
+    expect(summary.perfect).toBe(7);
+    // Without the branches it plays the default.
+    const plain = resolvePlayChart(source);
+    expect((await autoPlay(plain.chart, { ...base, auto: true, randomDraws: plain.randomDraws })).perfect).toBe(5);
   });
 
   test('without the branches a play keeps to #DEFAULT', async () => {

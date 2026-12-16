@@ -29,7 +29,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 - [x] ルート: `bpm_events`
 - [x] ルート: `stop_events`
 - [x] ルート: `scroll_events`（beatoraja 拡張）を BMS の `#SCROLL`（チャンネル `SC`）として読む
-- [x] ルート: KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes` を、対応する BMS のチャンネルとして読む
+- [x] ルート: KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes` を、対応する BMS のチャンネルとして読み、`conditional_blocks` を `#CONDITIONAL` のブロックとして読む
 - [x] ルート: `bga`
 - [x] beatoraja の `bga_sequence` とイベントの `id_set` / `condition` / `interval` をパース・複製・Be-Music JSON・bmson 出力で保持
 - [x] シーケンス／条件付きイベントの選択を engine の判定につなぎ、AUTO／リプレイの seek で復元する
@@ -145,7 +145,7 @@ beatoraja の `up` 拡張は LN 終端キー音を表します。演奏レーン
 
 ## 実装が読み込むフィールド (parser)
 
-- ルート: `version`, `lines`, `resolution`(互換), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja 拡張), `bpm_events`, `stop_events`, `bga`、KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
+- ルート: `version`, `lines`, `resolution`(互換), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja 拡張), `bpm_events`, `stop_events`, `bga`、KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`、`conditional_blocks`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
 - `scroll_events[]`: `y`, `rate`
 - `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)、KaleidBeat の `difficulty`, `comment`, `midi_file`, `chara_file`, `loading_image`, `ready_image`, `decide_music`, `playstop_music`, `result_music`, `result_clear_music`, `result_fail_music`, `result_first_music`, `song_sound_mode`, `options`, `enable_constant`, `enable_forecast`, `display_invisible`, `target_hash`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
 - `sound_channels[].notes[]`: `x`, `y`, `l`, `c`, `t`, `up` (beatoraja extensions)
@@ -220,7 +220,7 @@ flowchart TD
 - `bpm_events` の元配列は `preservation.bmson.bpmEvents` に保持
 - `stop_events` の元配列は `preservation.bmson.stopEvents` に保持
 - beatoraja 拡張の `scroll_events` は `bms.scroll`（`#SCROLLxx` の表。異なる `rate` ごとに 1 キー）+ チャンネル `SC` へ変換し、BMS の SCROLL の仕組み（スクロールのタイムライン、レーン上の距離、緑数字）でそのまま再生する。速度は `#SCROLL` と同じく次のスクロールイベントまで続く。同じ `y` に複数あれば、beatoraja と同じくリストの最後のものが勝つ。有限の `rate` は 0 や負の値も含めて保持し、`y` か `rate` が有限数でない要素は読み飛ばす。元配列は `preservation.bmson.scrollEvents` に保持する（ない場合は省く）
-- KaleidBeat の BMS チャンネル用フィールドは、そのチャンネルのオブジェクトにする。`text_events` は `99` と `resources.text`、`judge_rank_events` は `A0` と `bms.exRank`、`speed_events` は `SP` と `bms.speed`（同じ `y` に複数あればリストの最後のものが勝つ）、`potion_notes` は `Fx` / `Gx`（正確な `recovery` を `event.bmson.recovery` に持つ）、`dummy_notes` は `Hx` / `Ix`、`l > 0` なら `Jx` / `Kx` の始点と終点（`t` は始点に持つ）、`dummy_mine_notes` は `Lx` / `Mx`、`dummy_potion_notes` は `Nx` / `Ox`。レーンはノーツと同じレーン対応で決める。元配列はルートの未知フィールドに残り、bmson の書き出しで戻る。書き出しはこれらのチャンネルを読まず、欠落も報告しない
+- KaleidBeat の BMS チャンネル用フィールドは、そのチャンネルのオブジェクトにする。`text_events` は `99` と `resources.text`、`judge_rank_events` は `A0` と `bms.exRank`、`speed_events` は `SP` と `bms.speed`（同じ `y` に複数あればリストの最後のものが勝つ）、`potion_notes` は `Fx` / `Gx`（正確な `recovery` を `event.bmson.recovery` に持つ）、`dummy_notes` は `Hx` / `Ix`、`l > 0` なら `Jx` / `Kx` の始点と終点（`t` は始点に持つ）、`dummy_mine_notes` は `Lx` / `Mx`、`dummy_potion_notes` は `Nx` / `Ox`。レーンはノーツと同じレーン対応で決める。元配列はルートの未知フィールドに残り、bmson の書き出しで戻る。書き出しはこれらのチャンネルを読まず、欠落も報告しない。`conditional_blocks` は `bmson.conditional` になる。`default` の分岐のオブジェクトは `event.bmson.conditional` の印を付けて譜面のオブジェクトに加え、ほかの分岐のオブジェクトは全分岐を残す解決まで `bmson.conditional.events` に置く。元のブロックは未知フィールドとともに戻るので、書き出しはこれらのオブジェクトと分岐の音をルートのフィールドに書かない
 - beatoraja の bmson デコーダーは、後のオブジェクトのために作るタイムラインのスクロールを現在の速度ではなく 1.0 にする（`BMSONDecoder.getTimeLine`、L588-606）。そのため beatoraja では、次のスクロールイベントより前の次のノートで速度が 1.0 に戻ることがある。Be-Music は BMS 譜面と拡張の意図に合わせ、次のスクロールイベントまで速度を保つ。確認したギミック譜面（safe_state）では、2 つの解釈で描画に違いはなかった
 - `sound_channels` の元配列は `preservation.bmson.soundChannels` に保持
 - beatoraja 拡張は jbms-parser（beatoraja）と同じく読む。どちらも `sound_channels` と同じ `mode_hint` lane map を通り、`x` に対応するレーンがないノートは捨てる。WAV は `sound_channels` の後に `key_channels`、`mine_channels` の順で登録する

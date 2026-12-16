@@ -50,7 +50,13 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   if (preservedDocument) {
     return `${JSON.stringify(preservedDocument, null, indent)}\n`;
   }
-  const sortedEvents = sortEvents(json.events);
+  // A KaleidBeat `conditional_blocks` branch goes back out with the document's unknown fields, so its objects (the
+  // `default` branches' among the chart's) and its sounds stay out of the fields written here.
+  const conditional = json.sourceFormat === 'bmson' ? json.bmson.conditional : undefined;
+  const sortedEvents = sortEvents(
+    conditional === undefined ? json.events : json.events.filter((event) => event.bmson?.conditional === undefined),
+  );
+  const conditionalWAVKeys = new Set(conditional?.wavKeys);
   const beatResolver = createBeatResolver(json);
   const bmsLongNotes = resolveBMSLongNotesForBmsonOutput(json);
 
@@ -247,7 +253,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   }
 
   for (const [key, fields] of Object.entries(json.bmson.channelExtraFields ?? {})) {
-    if (!Object.hasOwn(json.resources.wav, key)) continue;
+    if (!Object.hasOwn(json.resources.wav, key) || conditionalWAVKeys.has(key)) continue;
     const kind = json.bmson.channelKinds?.[key] ?? 'sound';
     const channels = kind === 'mine' ? mineChannels : kind === 'key' ? keyChannels : soundChannels;
     if (!soundChannels.has(key) && !keyChannels.has(key) && !mineChannels.has(key))

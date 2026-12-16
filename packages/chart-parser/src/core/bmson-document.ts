@@ -7,8 +7,10 @@ import {
   pushBmsonExtensionEvents,
 } from './bmson-extension-events.ts';
 import { applyBmsonHeaderFields } from './bmson-header-fields.ts';
+import { collectBmsonConditionalBranch, readBmsonConditionalBlocks, toConditionalBlocks } from './bmson-conditional.ts';
 import {
   createEmptyJSON,
+  type BmsonConditionalBranches,
   type BmsonMineChannelEntry,
   type BeMusicEvent,
   type BeMusicJSON,
@@ -148,8 +150,30 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // too: a mine on a lane no playable note uses still gets that lane instead of being dropped.
   const keyChannels = normalizeBmsonKeyChannels(document.key_channels);
   const mineChannels = normalizeBmsonMineChannels(document.mine_channels);
+  // KaleidBeat's `conditional_blocks`: each branch's fields, read as the document's own are below.
+  const conditionalBlocks = readBmsonConditionalBlocks(document);
+  const conditionalBranches = conditionalBlocks.map((block) =>
+    block.branches.map((branch) => ({
+      ...branch,
+      sound: normalizeBmsonSoundChannels(branch.fields.sound_channels),
+      key: normalizeBmsonKeyChannels(branch.fields.key_channels),
+      mine: normalizeBmsonMineChannels(branch.fields.mine_channels),
+    })),
+  );
+  const branchList = conditionalBranches.flat();
   const laneMap = buildBmsonLaneMap(
-    [...soundChannels, ...keyChannels, ...mineChannels, ...listBmsonExtensionLaneNotes(document)],
+    [
+      ...soundChannels,
+      ...keyChannels,
+      ...mineChannels,
+      ...listBmsonExtensionLaneNotes(document),
+      ...branchList.flatMap((branch) => [
+        ...branch.sound,
+        ...branch.key,
+        ...branch.mine,
+        ...listBmsonExtensionLaneNotes(branch.fields),
+      ]),
+    ],
     json.bmson.info.modeHint,
   );
   const bpmEvents = normalizeBmsonBPMEvents(document.bpm_events);
@@ -191,21 +215,33 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // BPM / STOP get one key per distinct value (a gimmick chart with thousands of changes usually repeats a handful of
   // values) and every sound / key / mine channel its own WAV slot. A resource that still needs more than the 1,295
   // base-36 keys moves the chart to base-62 keys rather than letting a key wrap round onto an earlier value.
-  const wavSlotCount =
-    soundChannels.length + keyChannels.length + mineChannels.length + countBmsonFreeZoneSounds(document);
+  // The document's channels and FREE ZONE sounds, then every `conditional_blocks` branch's.
+  const wavSlotCount = [
+    { sound: soundChannels, key: keyChannels, mine: mineChannels, fields: document as unknown },
+    ...branchList,
+  ].reduce(
+    (count, channels) =>
+      count +
+      channels.sound.length +
+      channels.key.length +
+      channels.mine.length +
+      countBmsonFreeZoneSounds(channels.fields),
+    0,
+  );
+  const extensionValueCounts = [document, ...branchList.map((branch) => branch.fields)]
+    .map(countBmsonExtensionValues)
+    .reduce((sum, counts) => sum.map((value, index) => value + counts[index]!));
   const keyBase = resolveBmsonKeyBase([
     wavSlotCount,
     countDistinctValues(bpmValues),
     countDistinctValues(stopUnits),
     countDistinctValues(scrollRates),
-    ...countBmsonExtensionValues(document),
+    ...extensionValueCounts,
   ]);
   if (keyBase === 62) {
     json.bms.base = 62;
   }
-  for (let index = 0; index < soundChannels.length; index += 1) {
-    const soundChannel = soundChannels[index]!;
-    const key = encodeBmsonKey(index + 1, keyBase)!;
+  const pushSoundChannel = (soundChannel: (typeof soundChannels)[number], key: string): void => {
     json.resources.wav[key] = soundChannel.name;
     const channelFields = readBmsonExtraFields(soundChannel, 'channel', true).extraFields;
     if (channelFields) {
@@ -278,7 +314,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
       }
       json.events.push(candidate.event);
     }
-  }
+  };
+  soundChannels.forEach((soundChannel, index) => pushSoundChannel(soundChannel, encodeBmsonKey(index + 1, keyBase)!));
 
   // beatoraja's two lane extensions, read as jbms-parser's BMSONDecoder does: `key_channels` are hidden notes (keysounds
   // that are never judged → BMS invisible `3x` / `4x`) and `mine_channels` are mines (→ BMS landmine `Dx` / `Ex`, each
@@ -372,8 +409,46 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     laneMap,
     positionResolver,
     resolution,
-    firstWAVIndex: soundChannels.length + keyChannels.length + mineChannels.length + 1,
+    firstWAVIndex: nextWAVIndex,
   });
+  nextWAVIndex += countBmsonFreeZoneSounds(document);
+
+  if (conditionalBlocks.length > 0) {
+    const conditional: BmsonConditionalBranches = {
+      blocks: toConditionalBlocks(conditionalBlocks, positionResolver),
+      events: [],
+      wavKeys: [],
+    };
+    json.bmson.conditional = conditional;
+    // Every branch's sounds get WAV slots after the document's own, so all of them load with the chart.
+    const takeWAVKeys = (from: number): void => {
+      for (let index = from; index < nextWAVIndex; index += 1)
+        conditional.wavKeys.push(encodeBmsonKey(index, keyBase)!);
+    };
+    conditionalBranches.forEach((branches, block) =>
+      branches.forEach((branch, index) =>
+        collectBmsonConditionalBranch(json, { block, branch: index }, branch.default === true, () => {
+          const firstWAVIndex = nextWAVIndex;
+          for (const soundChannel of branch.sound) {
+            pushSoundChannel(soundChannel, encodeBmsonKey(nextWAVIndex, keyBase)!);
+            nextWAVIndex += 1;
+          }
+          pushBmsonExtensionNotes(branch.key, bmsPlayableChannelToInvisibleChannel, false);
+          pushBmsonExtensionNotes(branch.mine, bmsPlayableChannelToLandmineChannel, true);
+          pushBmsonExtensionEvents(json, branch.fields, {
+            keyBase,
+            laneMap,
+            positionResolver,
+            resolution,
+            firstWAVIndex: nextWAVIndex,
+          });
+          nextWAVIndex += countBmsonFreeZoneSounds(branch.fields);
+          takeWAVKeys(firstWAVIndex);
+        }),
+      ),
+    );
+    conditional.events = sortAndNormalizeEvents(conditional.events, keyBase, true);
+  }
 
   json.events = sortAndNormalizeEvents(json.events, keyBase, true);
   return json;
