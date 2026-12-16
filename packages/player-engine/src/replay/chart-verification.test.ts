@@ -152,9 +152,31 @@ describe('verifyReplayChart', () => {
 
     test('a zone on a chart without zone objects is a mismatch', async () => {
       const { replay, playDocument } = await record(bms(['#00111:01010101', '#00117:01000000']), undefined);
-      const column = replay.chart.notes.find((note) => note.type === 'freezone')!;
-      column.zone = true;
+      // The BM98 zone of 17 passed off as one of KaleidBeat's.
+      delete replay.chart.notes.find((note) => note.zone === true)!.zoneRule;
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+
+    test('BM98 zones verify against the 17 / 27 objects they merge', async () => {
+      // BPM 150: 17 objects on beats 0, 1 and 3 of measure 1 (1.6 s, 2 s and 2.8 s): the first two make one zone,
+      // the third its own.
+      const { replay, playDocument } = await record(bms(['#00111:01010101', '#00117:01010001']), undefined);
+      expect(zonesOf(replay).map((note) => [note.zoneRule, note.timeUs, note.endTimeUs])).toEqual([
+        ['bm98', 1_600_000, 2_400_000],
+        ['bm98', 2_800_000, 3_200_000],
+      ]);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      zonesOf(replay)[0]!.endTimeUs! -= 600_000;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+
+    test('an older replay that records each 17 object as a FREE ZONE note still verifies', async () => {
+      const { replay, playDocument } = await record(bms(['#00111:01010101', '#00117:01000000']), undefined);
+      const zone = replay.chart.notes.find((note) => note.zone === true)!;
+      delete zone.zone;
+      delete zone.zoneRule;
+      for (const note of replay.chart.notes) delete note.zoneInner;
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
     });
   });
 

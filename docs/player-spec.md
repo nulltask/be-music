@@ -307,18 +307,20 @@ bmson `key_channels` (beatoraja's hidden notes) are read as invisible notes, and
 
 ### FREE ZONE
 
-FREE ZONE (`17` / `27`) is treated as a note with a 1 beat ending.
-It is excluded from the normal score/gauge target and treated as a keysound fallback and a drawing aid target.
-It has no judging effect: a scratch press during it is judged as any other press and can charge an empty `POOR`, as in
-LR2 and beatoraja (both drop channel `17` / `27` from 7-key and 14-key charts) and That-Which-Must-Not-Be-Named (which never had FREE ZONE; it
-belongs to beatmania 1st / 2ndMIX).
-This only applies to the That-Which-Must-Not-Be-Named families — under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are
-ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
+FREE ZONE (`17` / `27`) applies only to the That-Which-Must-Not-Be-Named families. Under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
 
-A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it is one judged note of the scratch lane beside its
-column, a PGREAT when every tap inside it was hit, a GREAT when it was pressed at all and a missed POOR otherwise, and
-the taps inside it are not counted. `17` / `27` keep the rule above. See
-[KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone).
+In those families Be-Music places the zones as BM98 does and judges them as it judges KaleidBeat's `SF`–`SI` zones, in every judge ruleset. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX), so BM98 is the reference for where the zones are.
+
+- Each object is one beat long. An object that starts before the running zone's end plus 6/40 of a beat extends the zone to one beat after itself, so objects close together make one zone. A `#LNOBJ` end or a bmson `l` on the object is ignored, and the object value only sounds as a keysound fallback.
+- The zone is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
+- The zone is judged as KaleidBeat's are ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)): a PGREAT when every inner note was hit, a GREAT when it was pressed at all, and a missed POOR otherwise. Full AUTO plays it PGREAT. A press inside it that reaches no note charges no empty POOR.
+- Every view draws the zone on the scratch lane as a pale filled band with no line at either end, not as a long note, under its inner notes, and drops it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`. BM98's zones and KaleidBeat's look the same.
+
+Be-Music's choices where it departs from BM98:
+
+- BM98 judges a zone best, intermediate or miss by how its scratches landed. Be-Music uses KaleidBeat's judgment for both kinds of zone instead, so a FREE ZONE scores alike wherever it comes from.
+- The inner notes end at the zone's end: a tap in the 6/40-beat slack after it is judged and counted on its own.
+- A replay records the merged zones with `zoneRule: 'bm98'`. The fingerprint lists the `17` / `27` objects as written.
 
 ## Lane mode and input
 

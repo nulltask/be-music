@@ -274,7 +274,7 @@ screen. Charge-note styles count a long note's head and tail separately, so one 
 
 It does not contain the following elements:
 
-- FREE ZONE
+- the inner notes of a FREE ZONE (the zone counts once)
 - Landmine
 - invisible note
 - Terminal object of `#LNOBJ`
@@ -365,7 +365,7 @@ split.
 ### Increase/Decrease
 
 `noteCount` is the number of notes played for TOTAL / EX-SCORE / SCORE.
-FREE ZONE, mines, and invisible objects are not included in `noteCount`.
+The inner notes of a FREE ZONE, mines, and invisible objects are not included in `noteCount`; the zone itself counts once.
 
 The following deltas describe the `lr2` ruleset's `GROOVE` gauge. `HARD`, `DEATH`, `EASY`, and the other rulesets' values live in [`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts).
 

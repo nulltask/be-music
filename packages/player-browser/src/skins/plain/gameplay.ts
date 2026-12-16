@@ -13,6 +13,7 @@ import {
   type BeMusicGameplayRuntime,
   type BeMusicSurface,
   backSpinChevron,
+  FREE_ZONE_LOOK,
   hellChargeZigzag,
   findWhiteLaneWidth,
   longNoteCentreLineAlpha,
@@ -178,6 +179,15 @@ function beamGradient(ctx: CanvasRenderingContext2D, top: number, bottom: number
  */
 function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): void {
   const whiteLaneWidth = findWhiteLaneWidth(frame.lanes);
+  // FREE ZONEs under the notes: a band (`FREE_ZONE_LOOK`), not a long note.
+  ctx.fillStyle = css(FREE_ZONE_LOOK.color);
+  for (const zone of frame.freeZones ?? []) {
+    const height = zone.bottom - zone.top;
+    if (height <= 0) continue;
+    ctx.globalAlpha = FREE_ZONE_LOOK.fillAlpha * (zone.alpha ?? 1);
+    ctx.fillRect(zone.x, zone.top, zone.w, height);
+  }
+  ctx.globalAlpha = 1;
   for (const note of frame.longNotes) {
     const alpha = (note.state === 'dropped' ? DROPPED_LONG_NOTE_ALPHA : 1) * (note.alpha ?? 1);
     // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
