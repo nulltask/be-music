@@ -107,6 +107,12 @@ export interface WebAudioSessionContext {
    * each BPM it is played at, and `#WAVCMD` / `#EXWAV` do not reach it.
    */
   synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
+  /**
+   * The voice each of those objects plays in (`BMDSynthesisPlan.voiceByEvent`): the slot and the length of the gate. A
+   * retrigger cuts the sound before it in the same voice rather than in the whole slot, so objects of one slot whose
+   * gates last different times sound together.
+   */
+  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
   /** Lead-in (ms) the engine should wait between {@link AudioSession.start} and chart's note-zero timing. The web
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
@@ -373,8 +379,16 @@ function createSampleBufferCache(context: WebAudioSessionContext): {
  * of the most recent `BufferSourceNode` triggered for that channel and calls `node.stop()` when asked.
  */
 export function createWebAudioSession(context: WebAudioSessionContext): WebAudioSession {
-  const { audioContext, audioBus, chart, wavCmdVolumeMultipliers, bmsonSlicePlayback, synthesizedSamples, stageMixer } =
-    context;
+  const {
+    audioContext,
+    audioBus,
+    chart,
+    wavCmdVolumeMultipliers,
+    bmsonSlicePlayback,
+    synthesizedSamples,
+    synthesizedVoices,
+    stageMixer,
+  } = context;
   const resolveChartStartContextTime = context.getChartStartContextTime ?? (() => 0);
   let basePlaybackRate = context.playbackRate !== undefined && context.playbackRate > 0 ? context.playbackRate : 1;
   /** The play tempo in force: chart seconds per second of the audio clock. */
@@ -402,7 +416,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
   const sampleIdBase = resolveBMSBase(chart);
   const wavResources = resolveBmsWAVResources(chart);
   const sampleBuffers = createSampleBufferCache(context);
-  /** The most recent source per WAV slot, for BMS monophonic retriggers. */
+  /** The most recent source per WAV slot (a synthesized sound's voice), for BMS monophonic retriggers. */
   const activeBySlot = new Map<string, WebAudioSourceHandle>();
   const activeBySlice = new Map<string, WebAudioSourceHandle>();
   /** Active BufferSource per BMS channel (lane). Populated for player-input lanes so `stopChannel` can silence the
@@ -583,6 +597,8 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     const resolved = resolveSamplePath(event);
     if (!resolved) return;
     const { sampleKey, path } = resolved;
+    // The key a retrigger cuts by: the slot, or for a synthesized sound its voice (the slot and the gate's length).
+    const slotKey = synthesizedVoices?.get(event) ?? sampleKey;
     const slice = bmsonSlicePlayback?.get(event);
     const sliceId =
       chart.sourceFormat === 'bmson'
@@ -592,7 +608,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       // It has rung out, but it cut the voice of its slot or slice that started before it: that one is silent too.
       const cut = [
         sliceId === undefined ? undefined : activeBySlice.get(sliceId),
-        usesMonophonicWAVPlayback(chart, sampleKey) ? activeBySlot.get(sampleKey) : undefined,
+        usesMonophonicWAVPlayback(chart, sampleKey) ? activeBySlot.get(slotKey) : undefined,
       ];
       for (const previous of cut) if (previous !== undefined) stopSource(previous);
       return;
@@ -662,7 +678,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
       return true;
     };
     const latestOfSlice = retrigger(previousSlice);
-    const latestOfSlot = !usesMonophonicWAVPlayback(chart, sampleKey) || retrigger(activeBySlot.get(sampleKey));
+    const latestOfSlot = !usesMonophonicWAVPlayback(chart, sampleKey) || retrigger(activeBySlot.get(slotKey));
     if (hasEnvelope && built.gain) {
       scheduleSliceEnvelope(built.gain.gain, startAt, durationSeconds, envelope, basePlaybackRate * built.stageRate);
     }
@@ -677,7 +693,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     activeSources.add(built);
     built.startContextSeconds = startAt;
     if (cutAt !== undefined) stopSource(built, cutAt);
-    if (latestOfSlot) activeBySlot.set(sampleKey, built);
+    if (latestOfSlot) activeBySlot.set(slotKey, built);
     if (sliceId !== undefined && latestOfSlice) activeBySlice.set(sliceId, built);
     if (isPlayerLane) activeByChannel.set(channel, built);
   };

@@ -2,6 +2,7 @@ import {
   collectBmsWAVVolumeMultipliers,
   collectBmsWAVPlaybackModifiers,
   firesBeforeTempoReversal,
+  planBMDSynthesis,
   playsAtKeysoundVolume,
   resolveChart,
   usesMonophonicWAVPlayback,
@@ -158,6 +159,7 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
     json,
     triggers,
     synthesized,
+    ...(synthesized === undefined ? {} : { synthesizedVoices: planBMDSynthesis(resolved)?.voiceByEvent }),
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -205,6 +207,8 @@ async function scheduleSampleRenders(params: {
   triggers: ReadonlyArray<TimedSampleTrigger>;
   /** The sound of each object of a `.bmd` chart that plays a synthesizer definition. */
   synthesized?: ReadonlyMap<BeMusicEvent, StereoSample>;
+  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot (`bmdVoiceKey`). */
+  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
   sampleRate: number;
   tailSeconds: number;
   startSeconds: number;
@@ -219,6 +223,7 @@ async function scheduleSampleRenders(params: {
     json,
     triggers,
     synthesized,
+    synthesizedVoices,
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -274,7 +279,9 @@ async function scheduleSampleRenders(params: {
     if (!shouldScheduleTrigger(json, trigger, start, bmsonScheduledSlices)) {
       continue;
     }
-    trimPreviousBMSRetrigger(json, trigger, start, scheduled, latestBMSScheduleBySampleKey);
+    // A synthesized sound cuts the sound before it in its voice, not in its whole slot.
+    const retriggerKey = synthesizedVoices?.get(trigger.event) ?? trigger.sampleKey;
+    trimPreviousBMSRetrigger(json, trigger, retriggerKey, start, scheduled, latestBMSScheduleBySampleKey);
 
     const voice = resolveScheduledSampleVoice(trigger);
     const scheduleIndex =
@@ -288,7 +295,7 @@ async function scheduleSampleRenders(params: {
         ...(voice ? { voice } : {}),
       }) - 1;
     if (usesMonophonicWAVPlayback(json, trigger.sampleKey)) {
-      latestBMSScheduleBySampleKey.set(trigger.sampleKey, scheduleIndex);
+      latestBMSScheduleBySampleKey.set(retriggerKey, scheduleIndex);
     }
     if (triggerGain > 0) {
       const soundingFrames = Math.ceil(frameWindow.sampleMaxFrames / (voice?.rate ?? 1));
@@ -392,6 +399,7 @@ function shouldScheduleTrigger(
 function trimPreviousBMSRetrigger(
   json: BeMusicJSON,
   trigger: TimedSampleTrigger,
+  retriggerKey: string,
   start: number,
   scheduled: ScheduledSampleRender[],
   latestBMSScheduleBySampleKey: Map<string, number>,
@@ -399,7 +407,7 @@ function trimPreviousBMSRetrigger(
   if (!usesMonophonicWAVPlayback(json, trigger.sampleKey)) {
     return;
   }
-  const previousIndex = latestBMSScheduleBySampleKey.get(trigger.sampleKey);
+  const previousIndex = latestBMSScheduleBySampleKey.get(retriggerKey);
   if (previousIndex === undefined) {
     return;
   }
