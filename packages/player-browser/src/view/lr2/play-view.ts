@@ -183,7 +183,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       pixelsPerBeat: PIXELS_PER_BEAT * (skin.height / DESIGN_HEIGHT),
       ownsLanes: true,
       laneRect: (channel, stage) => resolveLR2LaneRect(skin, this.laneIndex(channel), stage),
-      noteCell: (kind, channel) => resolveLR2NoteCell(this, kind, this.laneIndex(channel)),
+      noteCell: (kind, channel, look) => resolveLR2NoteCell(this, kind, this.laneIndex(channel), look),
       measureLines: () => resolveLR2MeasureLines(this),
       bgaTargets: (out) => collectLR2BGATargets(this, out),
       bombCell: () => undefined,

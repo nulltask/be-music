@@ -49,7 +49,7 @@ import {
   resolvePlayOutputLatency,
 } from '../../runtime/output-latency.ts';
 import { NO_SKIN_ADJUST, type PlayDisposeOptions, type PlaySessionOptions, type SkinAdjust } from './play-options.ts';
-import { resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
+import { resolveBeMusicLongNoteMode, resolveLongNoteImageFamily } from './long-note-tracker.ts';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import { playIntroMs } from './play-intro.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
@@ -58,7 +58,7 @@ import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { QuitHoldController } from './quit-hold.ts';
 import type { BeMusicLaneCover } from '../../skin/be-music/types.ts';
 import type { RuntimeNote } from '../../view/shared/playfield/context.ts';
-import type { PlayViewTiming } from '../../view/types.ts';
+import type { PlayfieldLongNoteLook, PlayViewTiming } from '../../view/types.ts';
 import { prepareChart } from './play-chart.ts';
 import { prepareGhost } from './ghost/prepare-ghost.ts';
 import { toPlayOptionMismatch } from './play-option-mismatch.ts';
@@ -1165,6 +1165,13 @@ export class PlaySession extends PlaySessionState {
    * The mode a long note plays in: the one the engine announced while it is held, otherwise worked out from the
    * ruleset's long-note style (unknown until the engine reports its ruleset).
    */
+  resolveLongNoteLook(note: RuntimeNote): PlayfieldLongNoteLook {
+    return {
+      family: resolveLongNoteImageFamily(this.resolveLongNoteMode(note), note.longNoteMode),
+      body: this.longNotes.bodyStateOf(note.channel, note.beat),
+    };
+  }
+
   resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'] {
     const held = this.longNotes.heldMode(note.channel, note.beat);
     if (held !== undefined) return held;
