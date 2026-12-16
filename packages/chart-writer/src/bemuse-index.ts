@@ -1,4 +1,4 @@
-import { createTimingBuildContext, createTimingResolver } from '@be-music/chart-model';
+import { createTimingBuildContext, createTimingResolver, resolveBMSSubartist } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 
 /**
@@ -164,7 +164,7 @@ export function bemuseChartInfo(chart: BeMusicJSON): BemuseChartInfo {
     }
   }
   const level = Number(metadata.playLevel);
-  const subartist = metadata.extras['SUBARTIST'];
+  const subartist = resolveBMSSubartist(chart);
   return {
     title,
     artist: metadata.artist ?? '',
