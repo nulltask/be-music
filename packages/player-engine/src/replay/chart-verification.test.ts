@@ -450,3 +450,32 @@ describe('verifyReplayChart', () => {
     ).toEqual({ status: 'unchecked', reason: 'nonstop' });
   });
 });
+
+describe('verifyReplayChart with #CONDITIONAL', () => {
+  test('a play of every branch matches the play document of its #DEFAULT branches', async () => {
+    const source = bms([
+      '#WAV01 a.wav',
+      '#00111:01010101',
+      '#CONDITIONAL 3',
+      '#WHEN MISS>=4',
+      '#00311:0101',
+      '#00312:01',
+      '#DEFAULT',
+      '#00311:01',
+      '#ENDCONDITIONAL',
+    ]);
+    const { chart, randomDraws, conditionalChart } = resolvePlayChart(source, {
+      random: () => 0,
+      conditionalBranches: true,
+    });
+    const { replay } = await runRecordedPlay(chart, [], 'lr2', {
+      randomDraws,
+      conditionalChart,
+      recordReplay: { sourceChart: source },
+    });
+    const parsed = parseReplay(serializeReplay(replay));
+    expect(parsed.chart.conditionalBlocks?.[0]?.branch).toBe(0);
+    const playDocument = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
+    expect(verifyReplayChart(parsed, playDocument)).toEqual({ status: 'verified' });
+  });
+});

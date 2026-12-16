@@ -1,4 +1,6 @@
 import { retireDummyNotes } from './dummy-notes.ts';
+import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
+import { CONDITIONAL_LOOKAHEAD_SECONDS } from './conditional-play.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
@@ -865,6 +867,7 @@ export function advanceJudgeState(
 ): void {
   const { config } = state;
   state.advancedThroughSeconds = Math.max(state.advancedThroughSeconds, nowSec);
+  advanceJudgeConditionalBlocks(state, nowSec);
   advancePlugoutHiddenSounds(state, nowSec);
 
   // Holds are judged on the judge clock: past an LR2 reversal it is the mirrored `t' = 2R - now`, which never reaches
@@ -1067,6 +1070,9 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
   for (const passing of state.hcnPassing.values()) {
     consider(Math.min(passing.counter.nextTickUs(), passing.endUs));
   }
+  // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
+  const nextBlock = config.conditional?.blocks[state.conditionalCursor];
+  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds - CONDITIONAL_LOOKAHEAD_SECONDS));
   for (const pending of state.pendingAutoScratchLongNotes) {
     if (toJudgeUs(pending.endSeconds) < reversalUs) consider(toJudgeUs(pending.endSeconds));
   }

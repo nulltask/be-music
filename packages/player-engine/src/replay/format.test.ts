@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  isReplayDefaultNote,
+  isReplayNotePlayed,
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
   parseReplay,
@@ -1079,4 +1081,26 @@ test('an LRX chart is recorded as LRX and read back', () => {
   replay.chart.sourceFormat = 'lrx';
   expect(parseReplay(serializeReplay(replay)).chart.sourceFormat).toBe('lrx');
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, sourceFormat: 'lrs' } })).toThrow(/sourceFormat/);
+});
+
+test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide which notes were played', () => {
+  const replay = makeReplay();
+  const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
+  replay.chart.conditionalBlocks = blocks;
+  replay.chart.notes = [
+    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+    { id: 1, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
+    { id: 2, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } },
+    { id: 3, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 1 } },
+  ];
+  const parsed = parseReplay(serializeReplay(replay));
+  expect(parsed.chart.conditionalBlocks).toEqual(blocks);
+  expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, blocks))).toEqual([true, false, true, false]);
+  expect(parsed.chart.notes.map((note) => isReplayDefaultNote(note, blocks))).toEqual([true, false, false, true]);
+  // A block the play never evaluated keeps its default.
+  const unreached = [{ timeUs: 2_000_000, defaultBranch: 1 }];
+  expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, unreached))).toEqual([true, false, false, true]);
+  expect(() =>
+    parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
+  ).toThrow(/defaultBranch/);
 });

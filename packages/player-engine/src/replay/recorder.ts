@@ -1,4 +1,5 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import type { ConditionalPlay } from '../core/conditional-play.ts';
 import {
   hasChartPlayOptions,
   type ChartOptionProgram,
@@ -32,7 +33,7 @@ import {
   type RandomDraws,
 } from '@be-music/chart-model';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts } from '../ruleset/index.ts';
@@ -208,6 +209,8 @@ export interface ReplayRecorderOptions {
   }>;
   /** LR2 negative-BPM reversal (chart seconds, #134) — recorded so re-simulations freeze judging at the same point. */
   reversalSeconds?: number;
+  /** The play's KaleidBeat `#CONDITIONAL` blocks: recorded with the branch each took by the end of the play. */
+  conditional?: ConditionalPlay;
   /** Clock source for `createdAt` — injectable for tests. Defaults to `Date`. */
   now?: () => Date;
 }
@@ -389,6 +392,11 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       ) {
         chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
       }
+      // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
+      chart.conditionalBlocks?.forEach((block, index) => {
+        const branch = options.conditional?.selections[index];
+        if (branch !== undefined) block.branch = branch;
+      });
       if (completedAtReversal) play.completedAtReversal = true;
       if (aborted === true) {
         play.aborted = true;
@@ -496,6 +504,13 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
   };
 }
 
+/** `entry` with the `#CONDITIONAL` branch `note` belongs to, if any. */
+function withConditionalTag(entry: ReplayNote, note: { event: BeMusicEvent }): ReplayNote {
+  const tag = note.event.conditional;
+  if (tag !== undefined) entry.conditional = { block: tag.block, branch: tag.branch };
+  return entry;
+}
+
 function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
   const { json, chart } = options;
   const idBase = resolveBMSBase(json);
@@ -535,44 +550,61 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       if (note.zoneRule !== undefined) entry.zoneRule = note.zoneRule;
     }
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
-    notes.push(entry);
+    notes.push(withConditionalTag(entry, note));
   }
   for (const mine of chart.landmineNotes) {
     // A dummy mine or dummy potion is only drawn: the replay does not need it.
     if (mine.dummy === true) continue;
     if (mine.potion === true) {
-      notes.push({
-        id: 0,
-        channel: mine.channel,
-        ...(resolveReplaySourceChannel(mine) !== mine.channel
-          ? { sourceChannel: resolveReplaySourceChannel(mine) }
-          : {}),
-        type: 'potion',
-        timeUs: secondsToMicroseconds(mine.seconds),
-        recovery: mine.recovery ?? 0,
-      });
+      notes.push(
+        withConditionalTag(
+          {
+            id: 0,
+            channel: mine.channel,
+            ...(resolveReplaySourceChannel(mine) !== mine.channel
+              ? { sourceChannel: resolveReplaySourceChannel(mine) }
+              : {}),
+            type: 'potion',
+            timeUs: secondsToMicroseconds(mine.seconds),
+            recovery: mine.recovery ?? 0,
+          },
+          mine,
+        ),
+      );
       continue;
     }
-    notes.push({
-      id: 0,
-      channel: mine.channel,
-      ...(resolveReplaySourceChannel(mine) !== mine.channel ? { sourceChannel: resolveReplaySourceChannel(mine) } : {}),
-      type: 'mine',
-      timeUs: secondsToMicroseconds(mine.seconds),
-      damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat).damage,
-      ...(mine.silent ? { silent: true } : {}),
-    });
+    notes.push(
+      withConditionalTag(
+        {
+          id: 0,
+          channel: mine.channel,
+          ...(resolveReplaySourceChannel(mine) !== mine.channel
+            ? { sourceChannel: resolveReplaySourceChannel(mine) }
+            : {}),
+          type: 'mine',
+          timeUs: secondsToMicroseconds(mine.seconds),
+          damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat).damage,
+          ...(mine.silent ? { silent: true } : {}),
+        },
+        mine,
+      ),
+    );
   }
   for (const invisible of chart.invisibleNotes) {
-    notes.push({
-      id: 0,
-      channel: invisible.channel,
-      ...(resolveReplaySourceChannel(invisible) !== invisible.channel
-        ? { sourceChannel: resolveReplaySourceChannel(invisible) }
-        : {}),
-      type: 'invisible',
-      timeUs: secondsToMicroseconds(invisible.seconds),
-    });
+    notes.push(
+      withConditionalTag(
+        {
+          id: 0,
+          channel: invisible.channel,
+          ...(resolveReplaySourceChannel(invisible) !== invisible.channel
+            ? { sourceChannel: resolveReplaySourceChannel(invisible) }
+            : {}),
+          type: 'invisible',
+          timeUs: secondsToMicroseconds(invisible.seconds),
+        },
+        invisible,
+      ),
+    );
   }
   notes.sort(compareReplayNotes);
   for (let index = 0; index < notes.length; index += 1) {
@@ -600,7 +632,16 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
-    noteCount: chart.scorableNotes.length,
+    // A chart with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches.
+    noteCount: options.conditional?.noteCount ?? chart.scorableNotes.length,
+    ...(options.conditional !== undefined
+      ? {
+          conditionalBlocks: options.conditional.blocks.map((block) => ({
+            timeUs: secondsToMicroseconds(block.seconds),
+            defaultBranch: block.defaultBranch,
+          })),
+        }
+      : {}),
     notes,
   };
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;

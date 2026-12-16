@@ -44,6 +44,11 @@ export interface TimedPlayableNote {
    * in `scorableNotes` only. It makes no sound.
    */
   zone?: JudgedZoneLink;
+  /**
+   * A note of a KaleidBeat `#CONDITIONAL` branch that is not in play: a branch its block has not taken (yet), or a
+   * `#DEFAULT` note another branch replaced. It is drawn nowhere (`conditional-play.ts`).
+   */
+  conditionalHidden?: true;
 }
 
 /** What the note of a judged FREE ZONE stands for. */
@@ -72,6 +77,8 @@ export interface TimedLandmineNote {
   recovery?: number;
   /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
   dummy?: true;
+  /** See {@link TimedPlayableNote.conditionalHidden}. */
+  conditionalHidden?: true;
 }
 
 export interface ExtractTimedNotesOptions {

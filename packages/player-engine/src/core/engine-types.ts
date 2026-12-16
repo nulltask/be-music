@@ -184,6 +184,19 @@ export interface PlayerPlaySettings {
    * flow and no draws is rejected with a `TypeError`.
    */
   randomDraws?: RandomDraws;
+  /**
+   * The chart with every KaleidBeat `#CONDITIONAL` branch (`ResolvedPlayChart.conditionalChart`). The play runs on the
+   * chart it is given, the `#DEFAULT` content, and adds the other branches as alternatives each block picks from during
+   * play. Without it only `#DEFAULT` is played.
+   */
+  conditionalChart?: BeMusicJSON;
+  /**
+   * The `LAMP` a `#CONDITIONAL` condition reads: the clear lamp of the player's best on this chart when play started,
+   * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
+   */
+  conditionalLamp?: number;
+  /** The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. */
+  conditionalSelections?: ReadonlyArray<number | undefined>;
   /** Player tempo multiplier relative to the chart's standard playback rate. */
   speed?: number;
   inferBmsLNTypeWhenMissing?: boolean;
@@ -673,6 +686,11 @@ export interface ResolvedPlayChart {
   chart: BeMusicJSON;
   /** The draws `chart` was resolved with: hand them to the engine (`PlayerOptions.randomDraws`) and the replay. */
   randomDraws: RandomDraws;
+  /**
+   * With `conditionalBranches`, for a chart with KaleidBeat `#CONDITIONAL` blocks: the chart with every branch, tagged.
+   * `chart` is its `#DEFAULT` content. Hand it to the engine (`PlayerOptions.conditionalChart`).
+   */
+  conditionalChart?: BeMusicJSON;
 }
 
 export interface ResolvePlayChartOptions {
@@ -680,4 +698,6 @@ export interface ResolvePlayChartOptions {
   random?: () => number;
   /** Draws to resolve with instead of drawing, e.g. the ones a replay recorded. */
   randomDraws?: RandomDraws;
+  /** Keep every KaleidBeat `#CONDITIONAL` branch, for a host that plays them (`ResolvedPlayChart.conditionalChart`). */
+  conditionalBranches?: boolean;
 }

@@ -1,5 +1,6 @@
 import { resolveChart, resolveChartLongNoteMode, type LongNoteMode, type ResolvedChart } from '@be-music/chart-model';
 import { type BeMusicJSON } from '@be-music/chart-source';
+import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import {
@@ -66,6 +67,8 @@ export function rulesetChartFactsFromChart(
   const long: Record<CountedLongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
   let normal = 0;
   for (const note of chart.scorableNotes) {
+    // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
+    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     if (hasTail) {

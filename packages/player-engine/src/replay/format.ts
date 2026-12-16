@@ -125,6 +125,46 @@ export interface ReplayNote {
    * press that hits it counts towards the zone; it is not judged or counted itself.
    */
   zoneInner?: true;
+  /**
+   * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
+   * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}).
+   */
+  conditional?: { block: number; branch: number };
+}
+
+/** A KaleidBeat `#CONDITIONAL` block of a replay's chart. */
+export interface ReplayConditionalBlock {
+  /** Chart µs from which the branch taken replaces the default; before it the default branch's notes are played. */
+  timeUs: number;
+  /** The index of the block's `#DEFAULT` branch. */
+  defaultBranch: number;
+  /** The branch the play took; absent when the play ended before the block was evaluated. */
+  branch?: number;
+}
+
+/** Whether `note` is part of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of. */
+export function isReplayDefaultNote(
+  note: Pick<ReplayNote, 'conditional'>,
+  blocks: readonly ReplayConditionalBlock[] | undefined,
+): boolean {
+  const tag = note.conditional;
+  return tag === undefined || blocks?.[tag.block]?.defaultBranch === tag.branch;
+}
+
+/**
+ * Whether the play played `note`: every note outside a `#CONDITIONAL` branch, a `#DEFAULT` note before its block's time,
+ * and from its time on a note of the branch the block took (the default when the play never evaluated it).
+ */
+export function isReplayNotePlayed(
+  note: Pick<ReplayNote, 'conditional' | 'timeUs'>,
+  blocks: readonly ReplayConditionalBlock[] | undefined,
+): boolean {
+  const tag = note.conditional;
+  if (tag === undefined) return true;
+  const block = blocks?.[tag.block];
+  if (block === undefined) return false;
+  if (note.timeUs < block.timeUs) return tag.branch === block.defaultBranch;
+  return tag.branch === (block.branch ?? block.defaultBranch);
 }
 
 export type ReplayInputAction = 'down' | 'up';
@@ -265,6 +305,8 @@ export interface ReplayChart {
   reversalTimeUs?: number;
   /** Observed play tick at which the negative BPM fired. Older recordings mirror at reversalTimeUs. */
   reversalActivationUs?: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
+  conditionalBlocks?: ReplayConditionalBlock[];
   notes: ReplayNote[];
 }
 
@@ -685,10 +727,31 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
   }
+  if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
   return parsed;
+}
+
+function expectIndex(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+    throw new ReplayParseError(`${path}: expected a non-negative integer`);
+  return value;
+}
+
+function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
+  if (!Array.isArray(value)) throw new ReplayParseError('chart.conditionalBlocks: expected an array');
+  return value.map((entry, index) => {
+    const path = `chart.conditionalBlocks[${index}]`;
+    const record = expectRecord(entry, path);
+    const block: ReplayConditionalBlock = {
+      timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
+      defaultBranch: expectIndex(record.defaultBranch, `${path}.defaultBranch`),
+    };
+    if (record.branch !== undefined) block.branch = expectIndex(record.branch, `${path}.branch`);
+    return block;
+  });
 }
 
 function parseJudgeRankTimeline(value: unknown): ReplayJudgeRank['timeline'] {
@@ -808,6 +871,13 @@ function parseNote(value: unknown, index: number): ReplayNote {
     if (record.zoneInner !== true || type !== 'normal')
       throw new ReplayParseError(`chart.notes[${index}].zoneInner: expected true on a normal note`);
     note.zoneInner = true;
+  }
+  if (record.conditional !== undefined) {
+    const tag = expectRecord(record.conditional, `chart.notes[${index}].conditional`);
+    note.conditional = {
+      block: expectIndex(tag.block, `chart.notes[${index}].conditional.block`),
+      branch: expectIndex(tag.branch, `chart.notes[${index}].conditional.branch`),
+    };
   }
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
