@@ -257,5 +257,6 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (typeof raw.recovery === 'number' && Number.isFinite(raw.recovery) && raw.recovery > 0) {
     extension.recovery = raw.recovery;
   }
+  if (raw.freeZoneSound === true) extension.freeZoneSound = true;
   return Object.keys(extension).length > 0 ? extension : undefined;
 }
