@@ -98,6 +98,7 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   readonly hasBGA: boolean;
   /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
   bgaMissing: boolean;
@@ -223,6 +224,7 @@ export async function decodePlayAudio(
   // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
   // tempo's BPM instead of stretching them, so a gate still ends on its tick.
   ctx.synthesizedSamples = undefined;
+  ctx.synthesizedVoices = undefined;
   if (!silent && ctx.preparedChart !== undefined) {
     const synthesized = await loadBMDSynthSamples({
       audioContext: ctx.audioContext,
@@ -234,6 +236,7 @@ export async function decodePlayAudio(
     });
     if (synthesized !== undefined && !ctx.disposed) {
       ctx.synthesizedSamples = synthesized.byEvent;
+      ctx.synthesizedVoices = synthesized.voiceByEvent;
       // The slot's first sound stands in where a sample is looked up by slot (lengths, the loudness cache's key).
       for (const [definition, buffer] of synthesized.byDefinition) {
         ctx.decodedSamples.set(decodedSampleKey(definition), buffer);
@@ -271,6 +274,7 @@ export async function decodePlayAudio(
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       ...(guideSounds.size > 0 ? { guideSounds } : {}),
       playbackRate: samplePlaybackRate(ctx),

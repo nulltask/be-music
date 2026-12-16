@@ -61,6 +61,8 @@ export interface BMDSynthSamples {
   byEvent: Map<BeMusicEvent, AudioBuffer>;
   /** The first buffer rendered of each definition, by the `#WAVxx` text as the chart has it. */
   byDefinition: Map<string, AudioBuffer>;
+  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot (`bmdVoiceKey`). */
+  voiceByEvent: ReadonlyMap<BeMusicEvent, string>;
 }
 
 /**
@@ -118,7 +120,7 @@ export async function loadBMDSynthSamples(options: LoadBMDSynthSamplesOptions): 
     }
   }
   log.debug('synthesized', { sounds: buffers.size, reused: reusable !== undefined });
-  return { byEvent, byDefinition };
+  return { byEvent, byDefinition, voiceByEvent: plan.voiceByEvent };
 }
 
 /** The chart's `#SOUNDFONT` from its folder when it loads, or else the default font. */

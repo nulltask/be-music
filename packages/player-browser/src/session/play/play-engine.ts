@@ -180,6 +180,7 @@ export interface PlayEngineContext
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  readonly synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
   readonly outputDelaySeconds: number;
@@ -676,6 +677,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       synthesizedSamples: ctx.synthesizedSamples,
+      synthesizedVoices: ctx.synthesizedVoices,
       // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       playbackRate: samplePlaybackRate(ctx),

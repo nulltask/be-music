@@ -763,6 +763,7 @@ export class PlaySession extends PlaySessionState {
     this.decodedSamples.clear();
     this.bmsonSlicePlayback = undefined;
     this.synthesizedSamples = undefined;
+    this.synthesizedVoices = undefined;
     this.autoSampleTriggers = [];
     this.pressedChannels.clear();
     this.lanePressedAt.clear();
