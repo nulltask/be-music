@@ -1,11 +1,10 @@
 import {
+  countsAsZoneHit,
   isJudgedZoneOpen,
   judgedZoneDueUs,
+  judgedZoneJudge,
   judgedZoneLane,
-  recordJudgedZoneHit,
-  resolveJudgedZoneJudge,
   resolveZonePress,
-  type JudgedZoneRule,
 } from '../ruleset/judged-zone.ts';
 import type { RulesetJudgeIndex } from '../ruleset/judge.ts';
 import type { ReplayNote } from './format.ts';
@@ -39,10 +38,6 @@ export interface SimZone<N> {
   pending: number[];
   pressed: boolean;
   hits: number;
-  topHits: number;
-  broken: boolean;
-  /** The rule the zone is judged by (`ReplayNote.zoneRule`). */
-  rule?: JudgedZoneRule;
 }
 
 interface SimZoneLane<N> {
@@ -75,19 +70,7 @@ export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>
     // A tap's miss deadline at the zone's end is the last microsecond it could be pressed.
     const closeUs = note.missDeadlineUs;
     note.missDeadlineUs = endUs;
-    note.zone = {
-      note,
-      startUs: zoneNote.timeUs,
-      endUs,
-      closeUs,
-      inner: [],
-      pending: [],
-      pressed: false,
-      hits: 0,
-      topHits: 0,
-      broken: false,
-      ...(zoneNote.zoneRule !== undefined ? { rule: zoneNote.zoneRule } : {}),
-    };
+    note.zone = { note, startUs: zoneNote.timeUs, endUs, closeUs, inner: [], pending: [], pressed: false, hits: 0 };
     (lane.zones ??= []).push(note.zone);
     lane.notes.push(note);
   }
@@ -141,15 +124,16 @@ export function pressSimZones<N extends SimZoneNote<N>>(
   );
   if (action === 'judge') return false;
   if (action === 'inner' && scored !== undefined && zone !== undefined) {
-    recordJudgedZoneHit(zone, scored.judge);
+    zone.pressed = true;
     scored.note.judged = true;
     zone.pending[zone.inner.indexOf(scored.note)] = Number.NEGATIVE_INFINITY;
+    if (countsAsZoneHit(scored.judge)) zone.hits += 1;
     zone.note.missDeadlineUs = judgedZoneDueUs(zone.endUs, zone.closeUs, zone.pending);
   }
   return true;
 }
 
-/** The judgment of a zone's note as it falls due, by its rule: 0 PGREAT, 1 GREAT, 2 GOOD, or 4 (a missed POOR). */
-export function resolveSimZoneJudge<N>(zone: SimZone<N>): 0 | 1 | 2 | 4 {
-  return resolveJudgedZoneJudge(zone.rule, zone, zone.inner.length);
+/** The judgment of a zone's note as it falls due: 0 PGREAT or 1 GREAT when pressed, 4 (a missed POOR) otherwise. */
+export function resolveSimZoneJudge<N>(zone: SimZone<N>): 0 | 1 | 4 {
+  return judgedZoneJudge(zone.pressed, zone.hits, zone.inner.length);
 }

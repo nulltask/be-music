@@ -1,7 +1,6 @@
 import { AnyKeyRoutes, anyKeyRouteKeys, selectAnyKeyLane, type AnyKeyCandidate } from '../core/any-key.ts';
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import { buildSimZones, isSimZoneInner, pressSimZones, resolveSimZoneJudge, type SimZone } from './simulate-zone.ts';
-import { judgedZoneAutoJudge } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
@@ -698,15 +697,14 @@ class ReplaySimulation {
           continue;
         }
         note.judged = true;
-        // A judged FREE ZONE takes the best judgment its rule gives.
-        this.applyJudge(note.zone ? judgedZoneAutoJudge(note.zone.rule) : JUDGE_PGREAT, undefined);
+        this.applyJudge(JUDGE_PGREAT, undefined);
       } else if (event.kind === 'miss') {
         const note = event.note!;
         if (note.judged || note.holding) continue;
         note.judged = true;
         // A judged FREE ZONE somebody pressed is judged here; one nobody pressed is missed like any note.
         const zoneJudge = note.zone && resolveSimZoneJudge(note.zone);
-        if (zoneJudge === JUDGE_PGREAT || zoneJudge === JUDGE_GREAT || zoneJudge === JUDGE_GOOD) {
+        if (zoneJudge === JUDGE_PGREAT || zoneJudge === JUDGE_GREAT) {
           this.applyJudge(zoneJudge, 0);
           continue;
         }
