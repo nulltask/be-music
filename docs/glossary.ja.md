@@ -74,7 +74,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **チャネル (channel)**: 譜面上の source-level lane または event 識別子です。BMS の `11`、`16`、`54` のような値や、bmson の `notes.x` などが元になります。
 - **レーン (lane)**: runtime が実際に入力・描画・判定を行う単位です。source-level channel を chart mode に応じて lane へ割り当てます。
 - **scratch**: スクラッチ用レーンです。SP では `16`、DP では `16` と `26` が対応します。
-- **FREE ZONE**: `17` / `27` を使う特殊ノートです。9KEY 以外では scratch レーンに重ねて描画し、通常の score/gauge 対象からは外します。
+- **FREE ZONE**: `17` / `27` を使う特殊ノートです。9KEY 以外では scratch レーンに重ねて描画し、通常の score/gauge 対象からは外します。KaleidBeat の `SF`〜`SI` のオブジェクトが置く FREE ZONE は**判定されるゾーン**で、1 つのノートとして判定し、**内側のノート**（ゾーンの中の scratch の単ノート）は数えません。
 - **小節 (measure)**: 譜面上の区切りです。BMS の `#mmmcc` の `mmm` や、IR の `measure` が対応します。
 - **拍（beat）**: 四分音符を単位とする譜面上の位置です。通常の 4/4 小節は 4 拍で、小節長の倍率によって拍数が変わります。秒や、小節内の相対位置 `position` とは区別します。
 - **BPM**: 1 分あたりの拍数です。譜面の時間進行を決めます。

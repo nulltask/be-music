@@ -1,23 +1,30 @@
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { createChartFingerprintDocument } from './fingerprint.ts';
-import { resolveChart } from './resolved-chart.ts';
+import { countScoredNotes, resolveChart } from './resolved-chart.ts';
+import { isCountedNote, isHeldLongNote } from './resolved-notes.ts';
 
-function event(measure: number, channel: string, value = '01'): BeMusicEvent {
-  return { measure, channel, position: [0, 1], value };
+function event(measure: number, channel: string, value = '01', position: [number, number] = [0, 1]): BeMusicEvent {
+  return { measure, channel, position, value };
 }
 
-function chart(events: BeMusicEvent[]): BeMusicJSON {
+function chart(events: BeMusicEvent[], lnObj?: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
   json.events = events;
+  if (lnObj !== undefined) json.bms.lnObjs = [lnObj];
   return json;
 }
 
 const zones = (json: BeMusicJSON) =>
   resolveChart(json)
-    .notes.filter((note) => note.freeZone === true)
+    .notes.filter((note) => note.judgedZone === true)
     .map((note) => [note.channel, note.beat, note.endBeat]);
+
+const innerBeats = (json: BeMusicJSON) =>
+  resolveChart(json)
+    .notes.filter((note) => note.zoneInner === true)
+    .map((note) => [note.channel, note.beat]);
 
 describe('KaleidBeat FREE ZONE channels', () => {
   test('SF and SH place a one-beat zone on the 1P and 2P scratch columns', () => {
@@ -25,6 +32,54 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(zones(json)).toEqual([
       ['17', 4, 5],
       ['27', 8, 9],
+    ]);
+    // A judged zone is neither a FREE ZONE note of `17` / `27` nor a long note a player holds.
+    const zone = resolveChart(json).notes.find((note) => note.judgedZone === true)!;
+    expect(zone.kind).toBe('ln');
+    expect(zone.freeZone).toBeUndefined();
+    expect(isHeldLongNote(zone)).toBe(false);
+  });
+
+  test('an SF object that starts no later than the zone before it ends extends that zone', () => {
+    const json = chart([
+      event(0, '11'),
+      // Beats 4, 5 (exactly where the first zone ends) and 5.5 merge; beat 7 starts a zone of its own.
+      event(1, 'SF', '01', [0, 4]),
+      event(1, 'SF', '01', [1, 4]),
+      event(1, 'SF', '01', [3, 8]),
+      event(1, 'SF', '01', [3, 4]),
+      // The 2P objects do not merge with the 1P ones.
+      event(1, 'SH', '01', [1, 8]),
+    ]);
+    expect(zones(json)).toEqual([
+      ['17', 4, 6.5],
+      ['27', 4.5, 5.5],
+      ['17', 7, 8],
+    ]);
+  });
+
+  test('the #LNOBJ object right after the first object of a zone ends the zone there', () => {
+    const json = chart(
+      [
+        event(0, '11'),
+        event(1, 'SF', '01', [0, 4]),
+        event(2, 'SF', 'ZZ', [2, 4]),
+        // An end object is looked for after the first object only: this one extends the merged zone.
+        event(4, 'SF', '01', [0, 4]),
+        event(4, 'SF', '01', [1, 4]),
+        event(4, 'SF', 'ZZ', [2, 4]),
+      ],
+      'ZZ',
+    );
+    expect(zones(json)).toEqual([
+      ['17', 4, 10],
+      ['17', 16, 19],
+    ]);
+    // Without `#LNOBJ` the same objects are zones of one beat.
+    expect(zones(chart(json.events))).toEqual([
+      ['17', 4, 5],
+      ['17', 10, 11],
+      ['17', 16, 19],
     ]);
   });
 
@@ -46,10 +101,68 @@ describe('KaleidBeat FREE ZONE channels', () => {
     ]);
   });
 
-  test('they are not scored', () => {
-    const resolved = resolveChart(chart([event(0, '11'), event(1, 'SF'), event(2, 'SG'), event(3, 'SG')]));
-    expect(resolved.notes).toHaveLength(3);
-    expect(resolved.notes.filter((note) => note.freeZone !== true)).toHaveLength(1);
+  test('the taps of the scratch lane inside a zone are its inner notes, both ends included', () => {
+    const json = chart([
+      event(0, '11'),
+      event(1, 'SG'),
+      event(2, 'SG'),
+      event(0, '16', '02', [3, 4]),
+      event(1, '16', '02'),
+      event(1, '16', '02', [1, 2]),
+      event(2, '16', '02'),
+      event(2, '16', '02', [1, 4]),
+      // Another lane and the other side are not inside the zone.
+      event(1, '11', '02', [1, 2]),
+      event(1, '26', '02', [1, 2]),
+    ]);
+    expect(innerBeats(json)).toEqual([
+      ['16', 4],
+      ['16', 6],
+      ['16', 8],
+    ]);
+  });
+
+  test('a long note of the scratch lane inside a zone keeps its own judgment', () => {
+    const json = chart(
+      [
+        event(1, 'SG'),
+        event(3, 'SG'),
+        event(1, '16', '02', [1, 2]),
+        event(2, '16', 'ZZ'),
+        event(2, '16', '03', [1, 2]),
+      ],
+      'ZZ',
+    );
+    expect(innerBeats(json)).toEqual([['16', 10]]);
+  });
+
+  test('a zone counts as one note and its inner notes as none', () => {
+    const json = chart([
+      event(0, '11'),
+      event(1, 'SF'),
+      event(1, '16', '02'),
+      event(1, '16', '02', [1, 8]),
+      event(2, 'SG'),
+      event(3, 'SG'),
+      event(4, '16', '02'),
+    ]);
+    const resolved = resolveChart(json);
+    // 11, the two zones and the scratch note outside them.
+    expect(resolved.notes.filter(isCountedNote)).toHaveLength(4);
+    expect(countScoredNotes(json).notes).toBe(4);
+    expect(isCountedNote({ zoneInner: true })).toBe(false);
+    expect(isCountedNote({ freeZone: true })).toBe(false);
+    expect(isCountedNote({})).toBe(true);
+  });
+
+  test('objects on 17 and 27 keep the FREE ZONE nobody judges', () => {
+    const json = chart([event(0, '11'), event(1, '17'), event(1, '16', '02'), event(2, 'SF')]);
+    const resolved = resolveChart(json);
+    const legacy = resolved.notes.find((note) => note.freeZone === true)!;
+    expect([legacy.channel, legacy.beat, legacy.endBeat, legacy.judgedZone]).toEqual(['17', 4, 5, undefined]);
+    expect(resolved.notes.some((note) => note.zoneInner === true)).toBe(false);
+    // 11, the scratch note and the SF zone.
+    expect(countScoredNotes(json).notes).toBe(3);
   });
 
   test('a chart whose 17 is a key column has no FREE ZONE', () => {
@@ -62,10 +175,42 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(resolveChart(json).notes).toHaveLength(9);
   });
 
-  test('they leave the fingerprint alone', () => {
-    const plain = chart([event(0, '11')]);
-    const withZones = chart([event(0, '11'), event(1, 'SF'), event(2, 'SG'), event(3, 'SG')]);
+  test('the fingerprint lists the objects as written, on a lane named after their channel', () => {
+    const plain = chart([event(0, '11'), event(1, '16', '02')], 'ZZ');
+    const withZones = chart(
+      [
+        event(0, '11'),
+        event(1, '16', '02'),
+        event(1, 'SF'),
+        event(1, 'SF'),
+        event(1, 'SF', 'ZZ', [1, 2]),
+        event(2, 'SG', 'ZZ'),
+        event(3, 'SI'),
+      ],
+      'ZZ',
+    );
     const options = { chartPath: undefined };
-    expect(createChartFingerprintDocument(withZones, options)).toEqual(createChartFingerprintDocument(plain, options));
+    const document = createChartFingerprintDocument(withZones, options);
+    const base = createChartFingerprintDocument(plain, options);
+    expect(document.notes).toEqual([
+      ...base.notes,
+      // The two objects at one position are one item; only an `SF` / `SH` object can be an `#LNOBJ` end.
+      { m: '1', p: '0', lane: 'SF' },
+      { m: '1', p: '1/2', lane: 'SF', zoneEnd: true },
+      { m: '2', p: '0', lane: 'SG' },
+      { m: '3', p: '0', lane: 'SI' },
+    ]);
+    expect(document).toMatchObject({ laneMode: '5' });
+    expect(base).toMatchObject({ laneMode: '5' });
+    expect(document.measures).toEqual({ count: '4', lengths: [] });
+  });
+
+  test('a chart without them keeps its fingerprint document', () => {
+    const json = chart([event(0, '11'), event(1, '17'), event(1, '16', '02')]);
+    expect(createChartFingerprintDocument(json, { chartPath: undefined }).notes).toEqual([
+      { m: '0', p: '0', lane: '11' },
+      { m: '1', p: '0', lane: '16' },
+      { m: '1', p: '0', lane: '17', ln: '1', fz: true },
+    ]);
   });
 });

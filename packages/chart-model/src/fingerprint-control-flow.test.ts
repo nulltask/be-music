@@ -50,6 +50,8 @@ const CONTENT_LINES: ReadonlyArray<(pick: (n: number) => number) => string> = [
   (pick) => `#${['CNOBJ', 'HCNOBJ', 'HLNOBJ'][pick(3)]} ${['ZZ', 'ZY'][pick(2)]}`,
   (pick) => `#00${pick(3) + 1}11:${['0100ZY00', '00ZY'][pick(2)]}`,
   (pick) => `#00${pick(3) + 1}F1:${['0A', '01'][pick(2)]}`,
+  // KaleidBeat: FREE ZONE objects, one of which `#LNOBJ ZZ` can turn into the end of a zone.
+  (pick) => `#00${pick(3) + 1}${['SF', 'SG', 'SH', 'SI'][pick(4)]}:${['01', '0001', '01ZZ', '01000100'][pick(4)]}`,
   (pick) => `#LNTYPE ${[1, 2][pick(2)]}`,
   (pick) => `#STP 00${pick(3) + 1}.500 ${[100, 250][pick(2)]}`,
   (pick) => `#OPTION 774:${['RANDOM_MIRROR', 'NOTES_COPY', 'NOTES_OFF', 'CRAZY_ADDMINE', 'CRAZY_OFF'][pick(5)]}`,

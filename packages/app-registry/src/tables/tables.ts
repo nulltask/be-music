@@ -88,7 +88,10 @@ async function loadTableRow(c: AppContext, where: 'id' | 'slug', value: string):
 }
 
 const isPubliclyReadable = (row: TableRow) =>
-  row.state === 'published' && row.owner_status === 'active' && row.current_revision_id !== null;
+  row.state === 'published' &&
+  row.visibility !== 'private' &&
+  row.owner_status === 'active' &&
+  row.current_revision_id !== null;
 
 function tableView(c: AppContext, row: TableRow): TableView {
   return {
@@ -327,14 +330,15 @@ async function listedReleaseCharts(c: AppContext, releaseIds: readonly string[])
   return found;
 }
 
-/** The published Courses a header lists, in order; each must be published and fit a table header. */
+/** The published Courses a header lists, in order; each must be published, not private, and fit a table header. */
 async function headerCourses(c: AppContext, courseIds: readonly string[]) {
   const issues: ProblemIssue[] = [];
   if (courseIds.length === 0) return { courses: [], issues };
   const rows = await c.env.DB.prepare(
     `select co.id, r.definition_json from courses co join course_revisions r on r.id = co.current_revision_id
        join publishers p on p.id = co.owner_publisher_id
-     where co.id in (select value from json_each(?)) and co.state = 'published' and p.status = 'active'`,
+     where co.id in (select value from json_each(?)) and co.state = 'published' and co.visibility <> 'private'
+       and p.status = 'active'`,
   )
     .bind(JSON.stringify(courseIds))
     .all<{ id: string; definition_json: string }>();
@@ -568,6 +572,42 @@ export async function yankTable(c: AppContext, actor: Actor, tableId: string): P
       `update difficulty_tables set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`,
     ).bind(tableId, c.get('deps').now()),
     auditStatement(c, actor, row.owner_publisher_id, 'table.yank', tableId, {}, 'changes() > 0'),
+  ]);
+  return tableView(c, (await loadTableRow(c, 'id', tableId))!);
+}
+
+/**
+ * Changes who reaches a table (section 3.3), published or not, and the visibility its next revision takes: public,
+ * unlisted, or private to its owner's members, when its URL stops answering. Choosing the visibility it has changes
+ * nothing.
+ */
+export async function changeTableVisibility(
+  c: AppContext,
+  actor: Actor,
+  tableId: string,
+  visibility: TableVisibility,
+): Promise<TableView> {
+  const row = await tableFor(c, actor, tableId, 'publish');
+  if (row.visibility === visibility) return tableView(c, row);
+  const DB = c.env.DB;
+  await DB.batch([
+    DB.prepare(`update difficulty_tables set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
+      tableId,
+      visibility,
+      c.get('deps').now(),
+    ),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'table.visibility',
+      tableId,
+      { from: row.visibility, to: visibility },
+      'changes() > 0',
+    ),
+    DB.prepare(
+      `update difficulty_table_drafts set metadata_json = json_set(metadata_json, '$.visibility', ?2) where table_id = ?1`,
+    ).bind(tableId, visibility),
   ]);
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);
 }

@@ -83,7 +83,8 @@ async function loadCourseRow(c: AppContext, courseId: string): Promise<CourseRow
 }
 
 /** Whether anyone may read the Course: published, by an active Publisher. */
-const isPubliclyReadable = (row: CourseRow) => row.state === 'published' && row.owner_status === 'active';
+const isPubliclyReadable = (row: CourseRow) =>
+  row.state === 'published' && row.visibility !== 'private' && row.owner_status === 'active';
 
 function courseView(row: CourseRow): CourseView {
   let currentRevision: CourseRevisionView | null = null;
@@ -402,6 +403,42 @@ export async function yankCourse(c: AppContext, actor: Actor, courseId: string):
       c.get('deps').now(),
     ),
     auditStatement(c, actor, row.owner_publisher_id, 'course.yank', courseId, {}, 'changes() > 0'),
+  ]);
+  return courseView((await loadCourseRow(c, courseId))!);
+}
+
+/**
+ * Changes who reaches a Course (section 3.3), published or not, and the visibility its next revision takes: public,
+ * unlisted, or private to its owner's members. A difficulty table already published keeps the copy of the Course its
+ * header holds; a table published later cannot list a private Course. Choosing the visibility it has changes nothing.
+ */
+export async function changeCourseVisibility(
+  c: AppContext,
+  actor: Actor,
+  courseId: string,
+  visibility: CourseDraftDefinition['visibility'],
+): Promise<CourseView> {
+  const row = await courseFor(c, actor, courseId, 'publish');
+  if (row.visibility === visibility) return courseView(row);
+  const DB = c.env.DB;
+  await DB.batch([
+    DB.prepare(`update courses set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
+      courseId,
+      visibility,
+      c.get('deps').now(),
+    ),
+    auditStatement(
+      c,
+      actor,
+      row.owner_publisher_id,
+      'course.visibility',
+      courseId,
+      { from: row.visibility, to: visibility },
+      'changes() > 0',
+    ),
+    DB.prepare(
+      `update course_drafts set definition_json = json_set(definition_json, '$.visibility', ?2) where course_id = ?1`,
+    ).bind(courseId, visibility),
   ]);
   return courseView((await loadCourseRow(c, courseId))!);
 }

@@ -365,6 +365,44 @@ describe('publish', () => {
   });
 });
 
+describe('changing visibility', () => {
+  test('makes a published Release private to its authors and public again', async () => {
+    const { release } = await published('vis-ann');
+    const change = (visibility: string, as = 'vis-ann') =>
+      registry.request(`/v0/releases/${release.id}/visibility`, { method: 'PUT', as, json: { visibility } });
+    expect((await registry.request(`/v0/releases/${release.id}`)).status).toBe(200);
+    // Only who may publish for its Publisher changes it; anyone else finds no such Release.
+    expect((await change('private', 'vis-other')).status).toBe(404);
+
+    const hidden = await change('private');
+    expect(hidden.status).toBe(200);
+    expect(await json(hidden)).toMatchObject({ id: release.id, visibility: 'private' });
+    expect((await registry.request(`/v0/releases/${release.id}`)).status).toBe(404);
+    expect((await registry.request(pathOf(release.manifestURL))).status).toBe(404);
+    expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
+    expect((await registry.request(pathOf(release.manifestURL), { as: 'vis-ann' })).status).toBe(200);
+    // Choosing the visibility it has changes nothing.
+    expect((await change('private')).status).toBe(200);
+
+    const shown = await change('public');
+    expect(await json(shown)).toMatchObject({ visibility: 'public' });
+    expect((await registry.request(`/v0/releases/${release.id}`)).status).toBe(200);
+    expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(200);
+    expect((await change('secret')).status).toBe(422);
+  });
+
+  test('leaves a Release taken down as it is', async () => {
+    const { release } = await published('vis-yank');
+    await registry.request(`/v0/releases/${release.id}/yank`, { method: 'POST', as: 'vis-yank', json: {} });
+    const refused = await registry.request(`/v0/releases/${release.id}/visibility`, {
+      method: 'PUT',
+      as: 'vis-yank',
+      json: { visibility: 'public' },
+    });
+    expect(refused.status).toBe(409);
+  });
+});
+
 describe('updates and takedowns', () => {
   test('publishes revision 2 of a Distribution, keeping the chart ID', async () => {
     const first = await published('upd-ann');

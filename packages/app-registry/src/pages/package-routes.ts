@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { PACKAGE_VISIBILITIES } from '../db/schema.ts';
 import * as v from 'valibot';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import {
@@ -11,6 +12,7 @@ import {
   searchPackages,
   updatePackageDraft,
   yankPackage,
+  changePackageVisibility,
 } from '../packages/packages.ts';
 import { listMyPackages, ownReleaseCandidates, releaseSummaries, suggestReleases } from '../packages/listing.ts';
 import { grantPackage, revokePackageGrant } from '../packages/grants.ts';
@@ -31,6 +33,7 @@ import { pageText } from './text.ts';
 import {
   authorOrSignIn,
   confirmTakeDown,
+  visibilityOf,
   frameFor,
   generationOf,
   idParam,
@@ -245,6 +248,17 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     return packageForm(c, id, async () => {
       await publishPackage(c, author.actor, id, generationOf(form));
+      deliverOutbox(c);
+    });
+  });
+
+  pages.post('/packages/:id/visibility', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const visibility = visibilityOf(await c.req.formData(), PACKAGE_VISIBILITIES);
+    return packageForm(c, id, async () => {
+      await changePackageVisibility(c, author.actor, id, visibility);
       deliverOutbox(c);
     });
   });

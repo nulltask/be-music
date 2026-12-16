@@ -89,6 +89,13 @@ describe('Course pages', () => {
     expect(done.headers.get('location')).toBe(`/courses/${id}/edit?notice=saved`);
 
     expect(await (await registry.request('/users/course-page')).text()).toContain('href="/courses/page-dan"');
+    // Its edit page changes its visibility at once, to private and back.
+    expect(await (await registry.request(`/courses/${id}/edit`, { as: 'course-page' })).text()).toContain(
+      `action="/courses/${id}/visibility"`,
+    );
+    expect((await post(`/courses/${id}/visibility`, 'course-page', { visibility: 'private' })).status).toBe(303);
+    expect((await registry.request('/courses/page-dan')).status).toBe(404);
+    expect((await post(`/courses/${id}/visibility`, 'course-page', { visibility: 'public' })).status).toBe(303);
     const table = await post('/tables', 'course-page', {
       ownerPublisherId: draft.publisherId,
       slug: 'dan-table',

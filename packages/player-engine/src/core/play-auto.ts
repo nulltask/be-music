@@ -1,3 +1,4 @@
+import { collectZoneInnerNotes } from './judged-zones.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -107,7 +108,8 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   // The tail sounds of long notes: copies of their notes, which do not follow the notes' `judged` mark.
   const tailSounds = new Set<object>();
   const noteKeysounds = createRealtimeAudioCursor(
-    scorableNotes
+    // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
+    [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
         const tail = { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined };

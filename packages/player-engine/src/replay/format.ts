@@ -112,6 +112,16 @@ export interface ReplayNote {
    * `plugout` ruleset reads it.
    */
   uncounted?: true;
+  /**
+   * On a `freezone` note: a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects), from `timeUs` to `endTimeUs`. It is one
+   * judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`) and counts as one note.
+   */
+  zone?: true;
+  /**
+   * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
+   * press that hits it counts towards the zone; it is not judged or counted itself.
+   */
+  zoneInner?: true;
 }
 
 export type ReplayInputAction = 'down' | 'up';
@@ -773,6 +783,23 @@ function parseNote(value: unknown, index: number): ReplayNote {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))
       throw new ReplayParseError(`chart.notes[${index}].uncounted: expected true on a judged note`);
     note.uncounted = true;
+  }
+  if (record.zone !== undefined) {
+    if (
+      record.zone !== true ||
+      type !== 'freezone' ||
+      (note.channel !== '17' && note.channel !== '27') ||
+      !Number.isSafeInteger(note.timeUs) ||
+      !Number.isSafeInteger(note.endTimeUs) ||
+      !(note.endTimeUs! > note.timeUs)
+    )
+      throw new ReplayParseError(`chart.notes[${index}].zone: expected true on a timed FREE ZONE note of 17 or 27`);
+    note.zone = true;
+  }
+  if (record.zoneInner !== undefined) {
+    if (record.zoneInner !== true || type !== 'normal')
+      throw new ReplayParseError(`chart.notes[${index}].zoneInner: expected true on a normal note`);
+    note.zoneInner = true;
   }
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')

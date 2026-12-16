@@ -1,3 +1,4 @@
+import { linkJudgedZones } from './judged-zones.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -555,6 +556,8 @@ export function preparePlaybackChart(
   const laneDisplayMode = resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
+  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
 
   return {
     ...(chartNotes !== undefined ? { chartNotes, chartNotesChangedObjectCount } : {}),

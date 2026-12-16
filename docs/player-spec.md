@@ -315,6 +315,11 @@ belongs to beatmania 1st / 2ndMIX).
 This only applies to the That-Which-Must-Not-Be-Named families — under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are
 ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
 
+A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it is one judged note of the scratch lane beside its
+column, a PGREAT when every tap inside it was hit, a GREAT when it was pressed at all and a missed POOR otherwise, and
+the taps inside it are not counted. `17` / `27` keep the rule above. See
+[KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone).
+
 ## Lane mode and input
 
 The lane mode comes from one rule shared by every host: `resolveChartPlayVariant` in `@be-music/chart-model`, run over the

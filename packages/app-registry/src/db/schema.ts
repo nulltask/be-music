@@ -614,7 +614,7 @@ export const catalogGenerations = sqliteTable(
 );
 
 /** Who may see a Package: listed and searchable, or reachable only by its URL (section 3.4). */
-export const PACKAGE_VISIBILITIES = ['public', 'unlisted'] as const;
+export const PACKAGE_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
 export type PackageVisibility = (typeof PACKAGE_VISIBILITIES)[number];
 
 /** A Package is a draft until its first Edition, and taken down by its Publisher. */
@@ -768,7 +768,7 @@ export const COURSE_KINDS = ['grade', 'expert', 'nonstop'] as const;
 export type CourseKindName = (typeof COURSE_KINDS)[number];
 
 /** Courses are listed and searched (`public`) or reached by link only (`unlisted`); a draft is private. */
-export const COURSE_VISIBILITIES = ['public', 'unlisted'] as const;
+export const COURSE_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
 export type CourseVisibility = (typeof COURSE_VISIBILITIES)[number];
 
 export const COURSE_STATES = ['draft', 'published', 'yanked'] as const;
@@ -836,7 +836,7 @@ export const courseDrafts = sqliteTable('course_drafts', {
 });
 
 /** Difficulty tables are listed and searched (`public`) or reached by URL only (`unlisted`); a draft is private. */
-export const TABLE_VISIBILITIES = ['public', 'unlisted'] as const;
+export const TABLE_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
 export type TableVisibility = (typeof TABLE_VISIBILITIES)[number];
 
 export const TABLE_STATES = ['draft', 'published', 'yanked'] as const;

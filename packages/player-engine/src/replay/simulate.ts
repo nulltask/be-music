@@ -1,5 +1,6 @@
 import { AnyKeyRoutes, anyKeyRouteKeys, selectAnyKeyLane, type AnyKeyCandidate } from '../core/any-key.ts';
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
+import { buildSimZones, isSimZoneInner, pressSimZones, resolveSimZoneJudge, type SimZone } from './simulate-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
@@ -152,7 +153,10 @@ function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMu
       chart: {
         ...replay.chart,
         notes,
-        noteCount: notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
+        // A judged FREE ZONE counts as one note, and its inner notes as none.
+        noteCount: notes.filter(
+          (note) => (note.type === 'normal' && note.zoneInner !== true) || note.type === 'long' || note.zone === true,
+        ).length,
       },
       play: { ...replay.play, ...(player === 2 ? { gauge: replay.play.gauge2P ?? replay.play.gauge } : {}) },
       inputs: replay.inputs
@@ -271,8 +275,15 @@ interface SimNote {
   holding: boolean;
   /** AUTO: a charge note's head was cleared; its tail clears at the tail. */
   autoHeadDone?: boolean;
-  /** Miss-sweep deadline (input time past which the head can no longer be judged). */
+  /**
+   * Miss-sweep deadline (input time past which the head can no longer be judged). For a judged FREE ZONE's note, the
+   * time the zone is judged past (`judgedZoneDueUs`), which moves as its inner notes are hit.
+   */
   missDeadlineUs: number;
+  /** The note a judged FREE ZONE is judged as: at the zone's end on its scratch lane, never a press candidate. */
+  zone?: SimZone<SimNote>;
+  /** An inner note of a judged FREE ZONE: a press candidate that is not in its lane's `notes`. */
+  innerOf?: SimZone<SimNote>;
 }
 
 interface SimMine {
@@ -322,6 +333,8 @@ interface SimLane {
   /** Auto-played lane (AUTO mode or AUTO SCRATCH): every note resolves PGREAT on schedule. */
   auto: boolean;
   autoCursor: number;
+  /** The judged FREE ZONEs played on the lane, by start. */
+  zones?: SimZone<SimNote>[];
 }
 
 interface SelectionCandidate {
@@ -490,10 +503,24 @@ class ReplaySimulation {
   private buildLanes(): void {
     const autoPlay = this.replay.play.mode === 'auto';
     const autoScratch = resolveAutoScratchSides(this.replay.play);
+    // The judged FREE ZONEs first: a zone is a note of its scratch lane, and its inner notes are not lane notes.
+    buildSimZones<SimNote, SimLane>(
+      this.replay.chart.notes,
+      (channel) => {
+        const lane = this.laneFor(channel, autoPlay, autoScratch);
+        return this.config.autoScratchUnjudged === true && lane.auto && !autoPlay ? undefined : lane;
+      },
+      (lane, timeUs) => {
+        const set = selectJudgeWindowSet(this.config.windowsAt(timeUs), { scratch: lane.scratch });
+        const missDeadlineUs = timeUs + noteLateReachUs(this.config, set, undefined);
+        return { timeUs, scratch: lane.scratch, isLong: false, judged: false, holding: false, missDeadlineUs };
+      },
+    );
     for (const note of this.replay.chart.notes) {
       if (note.type === 'invisible' || note.type === 'freezone') {
         continue;
       }
+      if (isSimZoneInner(this.lanes.get(note.channel), note)) continue;
       const lane = this.laneFor(note.channel, autoPlay, autoScratch);
       // plugout's AUTO SCRATCH only sounds its notes: they are neither judged nor counted.
       const passed = note.type === 'mine' || note.type === 'potion';
@@ -675,6 +702,12 @@ class ReplaySimulation {
         const note = event.note!;
         if (note.judged || note.holding) continue;
         note.judged = true;
+        // A judged FREE ZONE somebody pressed is judged here; one nobody pressed is missed like any note.
+        const zoneJudge = note.zone && resolveSimZoneJudge(note.zone);
+        if (zoneJudge === JUDGE_PGREAT || zoneJudge === JUDGE_GREAT) {
+          this.applyJudge(zoneJudge, 0);
+          continue;
+        }
         this.applyJudge(JUDGE_MISS_POOR, undefined);
         if (longNoteOwesTailMiss(this.config, note.isLong ? note.longStyle : undefined)) {
           // beatoraja: a missed CN/HCN head also POORs the tail. That-Which-Must-Not-Be-Named (headBadSkipsTail) skips it.
@@ -797,7 +830,7 @@ class ReplaySimulation {
     for (let index = lane.sweepCursor; index < lane.notes.length; index += 1) {
       const note = lane.notes[index]!;
       if (note.timeUs > timeUs) return false;
-      if (!note.judged) return true;
+      if (!note.judged && note.zone === undefined) return true;
     }
     return false;
   }
@@ -874,6 +907,14 @@ class ReplaySimulation {
     }
 
     const selected = this.selectCandidate(lanes, timeUs, windows);
+    // A press in a judged FREE ZONE hits an inner note or is silent; otherwise it is judged as any press.
+    const scored =
+      selected !== undefined && selected.judge < JUDGE_MISS_POOR
+        ? { note: selected.note, judge: selected.judge as RulesetJudgeIndex }
+        : undefined;
+    if (pressSimZones(lanes, timeUs, scored)) {
+      return;
+    }
     if (!selected) {
       return;
     }
@@ -1056,7 +1097,7 @@ class ReplaySimulation {
         const note = lane.notes[index]!;
         const dmUs = note.timeUs - timeUs;
         if (dmUs > scanEarly) break;
-        if (note.judged || note.holding) continue;
+        if (note.judged || note.holding || note.zone !== undefined) continue;
         const judge = classifyJudge(dmUs, set);
         if (judge === JUDGE_NONE) continue;
         if (ignoresLateLongNoteHeadBad(this.config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined))
@@ -1149,7 +1190,7 @@ class ReplaySimulation {
         const note = lane.notes[index]!;
         const dmUs = note.timeUs - timeUs;
         if (dmUs > scanEarly) break;
-        if (note.holding) continue;
+        if (note.holding || note.zone !== undefined) continue;
         let judge: JudgeClassification;
         if (note.judged) {
           judge = set.ms && dmUs >= set.ms[0] && dmUs <= set.ms[1] ? JUDGE_EMPTY_POOR : JUDGE_NONE;
@@ -1167,6 +1208,14 @@ class ReplaySimulation {
         }
         if (judge === JUDGE_NONE) continue;
         candidates.push({ lane, note, dmUs, judge });
+      }
+      // The inner notes of the lane's judged FREE ZONEs, scoreable only: no empty POOR is measured against them.
+      for (const zone of lane.zones ?? []) {
+        if (zone.note.judged) continue;
+        for (const note of zone.inner) {
+          const judge = note.judged ? JUDGE_NONE : classifyJudge(note.timeUs - timeUs, set);
+          if (judge !== JUDGE_NONE) candidates.push({ lane, note, dmUs: note.timeUs - timeUs, judge });
+        }
       }
     }
     if (candidates.length === 0) {
@@ -1229,7 +1278,7 @@ class ReplaySimulation {
     const bad = set.judges[JUDGE_BAD]!;
     for (let index = lane.notes.indexOf(consumed) + 1; index < lane.notes.length; index += 1) {
       const note = lane.notes[index]!;
-      if (note.judged || note.holding) continue;
+      if (note.judged || note.holding || note.zone !== undefined) continue;
       if (note.isLong) break;
       const deltaUs = note.timeUs - timeUs;
       if (deltaUs < bad[0] || deltaUs > bad[1]) break;

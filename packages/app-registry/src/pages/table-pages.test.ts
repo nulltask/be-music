@@ -96,6 +96,12 @@ describe('Difficulty table pages', () => {
     const published = await post(`/tables/${id}/publish`, as, { generation: generationOn(page) });
     expect(published.headers.get('location')).toBe(`/tables/${id}/edit?notice=saved`);
 
+    // Its edit page changes its visibility at once, to private and back.
+    expect(await (await registry.request(edit, { as })).text()).toContain(`action="/tables/${id}/visibility"`);
+    expect((await post(`/tables/${id}/visibility`, as, { visibility: 'private' })).status).toBe(303);
+    expect((await registry.request('/tables/page-table/')).status).toBe(404);
+    expect((await post(`/tables/${id}/visibility`, as, { visibility: 'public' })).status).toBe(303);
+
     const profile = await (await registry.request('/users/table-page')).text();
     expect(profile).toContain('href="/difficulty-tables/page-table"');
     expect(profile).toContain('Page Song');
