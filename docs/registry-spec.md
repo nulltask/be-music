@@ -363,8 +363,9 @@ type URI = string;
 
 // The same values as PlayModeLayoutId in @be-music/chart-model
 type Mode = '5' | '7' | '9-pms' | '9-bme' | '10' | '14' | '24' | '48' | `generic-${number}`;
-// Format of the original file. .n2s is a container around .pms (ADR 0042); .lrx is its own format (ADR 0043)
-type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'lrx' | 'n2s';
+// Format of the original file. .n2s is a container around .pms (ADR 0042); .lrx is its own format (ADR 0043).
+// .bmc and .bmd are KaleidBeat's: BMS with its extension commands, and BMS with synthesizer sounds (ADR 0057)
+type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmc' | 'bmd' | 'bmson' | 'lrx' | 'n2s';
 type FileRole = 'chart' | 'audio' | 'image' | 'video' | 'readme' | 'other';
 interface BlobDescriptor {
   sha256: SHA256;
@@ -663,10 +664,10 @@ flowchart TD
 ```
 
 - Extract archives safely. Check paths, links, sizes, compression ratios and nesting. Verify file types by magic bytes and an actual decoder, not just the extension.
-- Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / bmson / LRX (including `.n2s`). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
+- Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / BMC / BMD / bmson / LRX (including `.n2s`). Read `.bmc` as BMS and `.bmd` as the player does, with its object IDs in base 62 ([ADR 0057](./adr/0057-bmd-synthesis.md)). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
 - Suggest candidates for the same track, but never merge into another author's track by title or hash alone. Candidates come from the Registry's Tracks and the Scoreboard's `chartset` (BMS Search's works). Record the chartset match as a reference only; never use it for Track ownership or permissions. An hourly sweep records each listed Track's chartset (`tracks.chartset_id`), and a draft's page shows the work its charts are filed under and the Registry's other Tracks of it ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). When stripping a common folder prefix, check the path references.
 - Extract BPM, STOP, SCROLL, RANDOM, LN, BGA, mode and so on with the existing parser (`@be-music/chart-parser`, with the `node-file` adapter in the Container) and `@be-music/chart-model`. State the noteCount algorithm and version. For RANDOM, check the assets each branch depends on; exceeding the search limit blocks publishing that chart rather than warning.
-- Resolve a BMS's asset references (case, relative paths, alternative extensions) exactly as the existing player does. The rules live in `@be-music/chart-model` (`resolveChartAssetKey`, `resolveChartAudioKey`, `resolveChartBGAKey` and the candidate lists they walk), which is runtime-neutral: the player and the Container pass their own case-insensitive file index as the lookup. Classify missing audio, conflicts and broken files. Having no BGA is not an error. A release delivers the files its charts refer to: the sounds the player loads (a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`), the `#PREVIEW` file (bmson `preview_music`) when it resolves to one, the BGA and the header images.
+- Resolve a BMS's asset references (case, relative paths, alternative extensions) exactly as the existing player does. The rules live in `@be-music/chart-model` (`resolveChartAssetKey`, `resolveChartAudioKey`, `resolveChartBGAKey` and the candidate lists they walk), which is runtime-neutral: the player and the Container pass their own case-insensitive file index as the lookup. Classify missing audio, conflicts and broken files. Having no BGA is not an error. A release delivers the files its charts refer to: the sounds the player loads (a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`), the `#PREVIEW` file (bmson `preview_music`) when it resolves to one, the BGA and the header images. A `.bmd` `#WAV` that defines a synthesizer sound names no file and is never missing; such a chart's `#SOUNDFONT` file is one of its assets, and a font the draft lacks is a warning, as the player then plays the chart with its default font.
 
 ### 5.3 Media conversion
 
@@ -676,6 +677,7 @@ flowchart TD
 | Bemuse keysounds | Ogg Vorbis, the download profile's conversion. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                  |
 | Images           | From a BMP without alpha, lossless WebP (`web-webp-3`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are   |
 | Video            | VP9 in WebM (`web-vp9-1`) for the browser, from the largest of a video's uploaded formats or from one no browser plays; the download keeps the upload (§5.3.2) |
+| SoundFont        | The font a `.bmd` chart names, as an SFe bank of Ogg Vorbis samples (`soundfont-sfe-vorbis-1`) for the browser; the download keeps the upload (§5.3.3)         |
 | Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                                |
 | Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                                      |
 
@@ -795,6 +797,16 @@ So the v0 Registry works as follows:
 - Bemuse reads the `replaygain` of an export with its playback formula (volume `10^((gain + 4) / 20)`, [Bemuse implementation specifications](./bemuse-spec.md)). Decide how to compute it after checking what basis Bemuse's official tools use (an open question in §13); until then, omit it.
 - When analysis fails, omit the value and say why. Successful audio conversion alone never claims BGA compatibility.
 
+#### 5.3.3 SoundFonts
+
+A `.bmd` chart's synthesizer sounds are rendered from the SoundFont its `#SOUNDFONT` names; the player looks for that file in the chart's folder and falls back to its default font ([ADR 0057](./adr/0057-bmd-synthesis.md)). With the `derivatives` right, the prepare job compresses each font a delivered chart names the way Be-Music's default font is built: `soundfont-sfe-vorbis-1` rewrites it as an SFe bank whose samples are Ogg Vorbis from libvorbis at quality 5. Both run `compressSoundBankWithFFmpeg` of `@be-music/audio-synth/ffmpeg` with the FFmpeg arguments of `soundFontVorbisFFmpegArgs`.
+
+- A sample that is already compressed (an SF3 or SFe font's Vorbis stream) is not encoded again; neither is a sample without a rate or of fewer than two frames, nor one libvorbis refuses. The bank's other chunks, the INFO chunk with its copyright and comments included, stay as they were read.
+- The video Container runs it: Node runs the bundle of `container/compress-soundfont.ts` (`pnpm run build:container`), which starts FFmpeg once for each sample. The Durable Object streams the font from R2 into the Container and the bank back, as it does a video, so a font never sits in a Worker's memory.
+- The browser profile delivers the bank under the path the chart names, so the player reads it as the chart's own font; the synthesizer reads an SFe bank by its contents, whatever its extension. The download profile keeps the upload: whether KaleidBeat reads an SFe bank is not known.
+- A font is delivered as it is when it is over 512 MiB (the Container holds the font, its samples and the bank it writes in the instance's 6 GiB), when the conversion fails, or when the bank comes back no smaller, as an SF3 font does. A result is recorded in `derived_files` by recipe and the source's SHA-256, as any conversion is, and stored as a blob under its own SHA-256.
+- A SoundFont is an asset like any other: its rights are part of the author's declaration, and the Registry shows nothing of its own about it.
+
 ### 5.4 Running and retrying jobs
 
 A preparation runs these steps; the rules below say how they run.
@@ -852,7 +864,7 @@ Importer: the player (`@be-music/app-play`) already reads `songs[]` of `index.js
 
 The official catalog holds a `songs` array with each song's metadata and charts expanded. Treat `path` as the song's base URL. A single-song manifest resolves relative URLs against its actual URL. Confirm the precedence of `path` and the manifest URL, and the legacy default paths, against the Bemuse commit targeted, and pin them in fixtures.
 
-Bemuse's documentation limits regular BGA, #RANK, #TOTAL and more. Publish only confirmed modes such as 5K and 7K; do not treat DP, PMS, special LN, bmson, LRX and the like as compatible until tested on the real Bemuse. From a mixed distribution, export only the supported charts, and show the author why the others are left out.
+Bemuse's documentation limits regular BGA, #RANK, #TOTAL and more. Publish only confirmed modes such as 5K and 7K; do not treat DP, PMS, special LN, bmson, LRX and the like as compatible until tested on the real Bemuse. KaleidBeat's `.bmc` and `.bmd` are left out: Bemuse does not index either extension, and has no synthesizer for a `.bmd`. From a mixed distribution, export only the supported charts, and show the author why the others are left out.
 
 ### 6.2 Delivery layout
 
