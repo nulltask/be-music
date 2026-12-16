@@ -276,6 +276,7 @@ const TEXT = {
       'missing-title': 'The chart has no title.',
       'missing-audio': 'Sounds the chart uses are missing.',
       'missing-image': 'Images the chart uses are missing.',
+      'missing-soundfont': 'The SoundFont the chart names is missing; the player plays it with its default one.',
     } satisfies Record<ScanIssue['code'], string>,
   },
   ja: {
@@ -545,6 +546,7 @@ const TEXT = {
       'missing-title': '譜面にタイトルがありません。',
       'missing-audio': '譜面が使う音声ファイルが見つかりません。',
       'missing-image': '譜面が使う画像ファイルが見つかりません。',
+      'missing-soundfont': '譜面が指定する SoundFont が見つかりません。プレイヤーは既定の音源で鳴らします。',
     } satisfies Record<ScanIssue['code'], string>,
   },
 } as const;

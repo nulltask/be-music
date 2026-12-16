@@ -24,6 +24,8 @@ const MEDIA_TYPES: Record<string, string> = {
   bme: 'text/plain',
   bml: 'text/plain',
   pms: 'text/plain',
+  bmc: 'text/plain',
+  bmd: 'text/plain',
   lrx: 'application/octet-stream',
   n2s: 'application/octet-stream',
   bmson: 'application/json',

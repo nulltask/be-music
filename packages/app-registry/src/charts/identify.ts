@@ -26,7 +26,7 @@ export interface ChartIdentity {
 /** Reads one chart file, or says why it is not a chart the Registry reads. */
 export function identifyChartFile(name: string, bytes: Uint8Array): { identity: ChartIdentity } | { problem: string } {
   const format = chartFormatOf(name);
-  if (format === undefined) return { problem: 'Not a chart file (.bms, .bme, .bml, .pms, .bmson).' };
+  if (format === undefined) return { problem: 'Not a chart file (.bms, .bme, .bml, .pms, .bmc, .bmd, .bmson).' };
   if (bytes.length > MAX_CHART_BYTES) return { problem: 'The chart file is too large to read.' };
   let chart;
   try {

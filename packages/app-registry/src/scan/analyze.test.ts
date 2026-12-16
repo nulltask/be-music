@@ -135,6 +135,68 @@ describe('analyzeDraftFiles', () => {
     expect(report.charts[0]!.missingAudio).toEqual(['gone.wav']);
   });
 
+  test('reads a .bmc as BMS and a .bmd in base 62, delivering the SoundFont instead of its synthesizer sounds', () => {
+    const bmc = chartFile('song/a.bmc', ['#TITLE Extended', '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n'));
+    const bmd = chartFile(
+      'song/b.bmd',
+      [
+        '#TITLE Synth',
+        '#BPM 150',
+        '#SOUNDFONT Fonts/Piano.sf2',
+        '#WAV01 P0 N60 V100 G48',
+        // Base 62 without #BASE 62: `0a` and `0A` are two slots.
+        '#WAV0a kick.wav',
+        '#WAV0A snare.wav',
+        '#00111:010a0A00',
+      ].join('\n'),
+    );
+    const files = [bmc.file, bmd.file, asset('song/kick.wav'), asset('song/snare.wav'), asset('song/fonts/piano.SF2')];
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files,
+      chartBytes: new Map([
+        [bmc.file.path, bmc.bytes],
+        [bmd.file.path, bmd.bytes],
+      ]),
+    });
+    const [first, second] = report.charts;
+    expect(first).toMatchObject({ format: 'bmc', title: 'Extended', assetRefs: ['song/kick.wav'] });
+    expect(first!.soundFontPath).toBeUndefined();
+    expect(second).toMatchObject({
+      format: 'bmd',
+      soundFontPath: 'song/fonts/piano.SF2',
+      missingAudio: [],
+      resolutionComplete: true,
+    });
+    expect(second!.assetRefs).toEqual(['song/kick.wav', 'song/snare.wav', 'song/fonts/piano.SF2']);
+    expect(report.issues).toEqual([]);
+  });
+
+  test('warns of a .bmd SoundFont that resolves to no file, and ignores one a chart without definitions names', () => {
+    const named = chartFile(
+      'song/a.bmd',
+      ['#TITLE Synth', '#BPM 150', '#SOUNDFONT gone.sf2', '#WAV01 P0 N60', '#00111:01'].join('\n'),
+    );
+    const unused = chartFile(
+      'song/b.bmd',
+      ['#TITLE Files', '#BPM 150', '#SOUNDFONT font.sf2', '#WAV01 kick.wav', '#00111:01'].join('\n'),
+    );
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [named.file, unused.file, asset('song/kick.wav'), asset('song/font.sf2')],
+      chartBytes: new Map([
+        [named.file.path, named.bytes],
+        [unused.file.path, unused.bytes],
+      ]),
+    });
+    expect(report.charts[0]).toMatchObject({ assetRefs: [], resolutionComplete: true });
+    expect(report.charts[0]!.soundFontPath).toBeUndefined();
+    expect(report.charts[1]!.assetRefs).toEqual(['song/kick.wav']);
+    expect(report.issues).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'missing-soundfont', path: 'song/a.bmd' }),
+    ]);
+  });
+
   test('delivers the preview a bmson names, and leaves out a preview that resolves to no file', () => {
     const bmson = chartFile(
       'song/a.bmson',
@@ -241,6 +303,9 @@ describe('analyzeDraftFiles', () => {
 describe('file helpers', () => {
   test('classify paths by extension, case-insensitively', () => {
     expect(chartFormatOf('A/B.BMSON')).toBe('bmson');
+    expect(chartFormatOf('a.BMC')).toBe('bmc');
+    expect(chartFormatOf('a.bmd')).toBe('bmd');
+    expect(fileRoleOf('a.bmd')).toBe('chart');
     expect(chartFormatOf('x.lrs')).toBeUndefined();
     expect(fileRoleOf('x.lrs')).toBe('chart');
     expect(fileRoleOf('movie.WMV')).toBe('video');

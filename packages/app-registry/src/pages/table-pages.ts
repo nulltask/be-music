@@ -209,7 +209,14 @@ ${tableTSV(draft.entries)}</textarea>
           action=${`/tables/${table.id}/chart-files`}
         >
           ${generation}
-          <input class="input" type="file" name="files" multiple required accept=".bms,.bme,.bml,.pms,.bmson" />
+          <input
+            class="input"
+            type="file"
+            name="files"
+            multiple
+            required
+            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+          />
           <label class="grid gap-1 text-sm"
             >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
           /></label>
