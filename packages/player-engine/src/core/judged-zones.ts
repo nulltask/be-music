@@ -41,7 +41,7 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
 
   columns.sort((left, right) => left.seconds - right.seconds);
   const zones = columns.map((column) => {
-    const link: JudgedZoneLink = { column, inner: [], ...(column.zoneRule ? { rule: column.zoneRule } : {}) };
+    const link: JudgedZoneLink = { column, inner: [] };
     // The same note object across runs: a host may already hold it.
     const note = previous.get(column) ?? createZoneNote(column, link);
     note.zone = link;

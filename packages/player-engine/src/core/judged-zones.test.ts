@@ -50,13 +50,11 @@ describe('linkJudgedZones', () => {
     expect(collectZoneInnerNotes(chart.scorableNotes)).toEqual([]);
   });
 
-  test('a BM98 zone of 17 is linked with its rule and takes the scratch notes inside it', () => {
+  test('a BM98 zone of 17 is linked and takes the scratch notes inside it', () => {
     const chart = prepare([event(1, '11'), event(2, '17'), event(2, '16'), event(2, '16', [1, 2])]);
     expect(chart.scorableNotes.map(describeNote)).toEqual(['11@1', '16@2.25 zone', '16@2.5']);
-    expect(chart.scorableNotes[1]!.zone).toMatchObject({
-      rule: 'bm98',
-      inner: [expect.objectContaining({ seconds: 2 })],
-    });
+    expect(chart.scorableNotes[1]!.zone!.column.zoneRule).toBe('bm98');
+    expect(chart.scorableNotes[1]!.zone!.inner.map((note) => note.seconds)).toEqual([2]);
   });
 
   test('a tap inside two zones belongs to the one that starts first', () => {
