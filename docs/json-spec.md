@@ -345,6 +345,7 @@ A full example:
 - `charset`: value of `#CHARSET`
 - `controlFlow`: Control syntax (`#RANDOM`/`#IF`/`#SWITCH` series) and the header/object lines inside it (plus unconditional OPTION declarations when marked above)
 - `controlFlow.kind = "object"` is kept in the same `events` format as normal events (with `measureLength` if necessary)
+- `conditionalBlocks`: optional. A chart resolved with every KaleidBeat `#CONDITIONAL` branch kept (`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`) lists its blocks here in file order: `measure` (where the block is evaluated; the fraction is the position in the measure) and `branches` (`{ "when": "MISS>=100" }` or `{ "default": true }`). Each object of a branch carries `conditional: { block, branch }`, indexing this list.
 - `controlFlow.kind = "header"` has `overriddenByLaterHeader: true` when a top-level line later in the file defines the same nonrepeatable header; replacing headers apply in file order, so resolving the control flow skips it
 - Parser keeps control syntax in this array and branches are executed at playback/render time
 - `scroll` values ​​allow finite numbers, `0` and negative values ​​are also retained
