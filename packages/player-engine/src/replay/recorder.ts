@@ -642,6 +642,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
             timeUs: secondsToMicroseconds(block.seconds),
             defaultBranch: block.defaultBranch,
           })),
+          conditionalLamp: options.conditional.lamp,
         }
       : {}),
     notes,

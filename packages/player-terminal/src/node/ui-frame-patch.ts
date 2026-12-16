@@ -4,6 +4,8 @@ export interface PlayerUIFrameNoteStateUpdate {
   index: number;
   judged: boolean;
   visibleUntilBeat?: number;
+  /** Whether the note belongs to a `#CONDITIONAL` branch the play is not taking. */
+  conditionalHidden?: true;
 }
 
 export interface PlayerUIFramePatch extends Omit<PlayerUIFramePayload, 'notes' | 'landmineNotes' | 'invisibleNotes'> {
@@ -16,6 +18,7 @@ export interface PlayerUIFramePatch extends Omit<PlayerUIFramePayload, 'notes' |
 interface NoteStateSnapshot {
   judged: boolean;
   visibleUntilBeat?: number;
+  conditionalHidden?: true;
 }
 
 export function createUIFramePatchBuilder(): (frame: Readonly<PlayerUIFramePayload>) => PlayerUIFramePatch {
@@ -31,6 +34,7 @@ export function createUIFramePatchBuilder(): (frame: Readonly<PlayerUIFramePaylo
       noteStateSnapshots = frame.notes.map((note) => ({
         judged: note.judged,
         visibleUntilBeat: note.visibleUntilBeat,
+        ...(note.conditionalHidden === true ? { conditionalHidden: true } : {}),
       }));
       return frame;
     }
@@ -40,15 +44,23 @@ export function createUIFramePatchBuilder(): (frame: Readonly<PlayerUIFramePaylo
       const note = frame.notes[index]!;
       const previous = noteStateSnapshots[index];
       const nextVisibleUntilBeat = note.visibleUntilBeat;
-      if (!previous || previous.judged !== note.judged || previous.visibleUntilBeat !== nextVisibleUntilBeat) {
+      const hidden = note.conditionalHidden === true ? ({ conditionalHidden: true } as const) : {};
+      if (
+        !previous ||
+        previous.judged !== note.judged ||
+        previous.visibleUntilBeat !== nextVisibleUntilBeat ||
+        previous.conditionalHidden !== note.conditionalHidden
+      ) {
         noteStateSnapshots[index] = {
           judged: note.judged,
           visibleUntilBeat: nextVisibleUntilBeat,
+          ...hidden,
         };
         noteStateUpdates.push({
           index,
           judged: note.judged,
           visibleUntilBeat: nextVisibleUntilBeat,
+          ...hidden,
         });
       }
     }

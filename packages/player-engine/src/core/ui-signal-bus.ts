@@ -90,6 +90,8 @@ export interface PlayerUIFrameNote {
   /** A KaleidBeat potion, drawn with the mines (`mine` is set too). */
   potion?: boolean;
   invisible?: boolean;
+  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking: never drawn. */
+  conditionalHidden?: true;
   /**
    * Long-note mode for the note's pair: `1` = LN (legacy long note), `2` = CN (charge note),
    * `3` = HCN (hell charge note). Only meaningful when `endBeat` is set. Undefined for tap

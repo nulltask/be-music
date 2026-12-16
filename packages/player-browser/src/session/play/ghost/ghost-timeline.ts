@@ -7,6 +7,7 @@
 
 import type { LongNoteMode } from '@be-music/chart-model';
 import {
+  isReplayNotePlayed,
   resolveReplayJudgmentTimeline,
   type BeMusicReplay,
   type ReplayJudgmentKind,
@@ -131,6 +132,8 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
   const notes: GhostNoteTiming[] = [];
   const mines: { channel: string; seconds: number }[] = [];
   for (const note of replay.chart.notes) {
+    // The objects of `#CONDITIONAL` branches the recorded play did not take.
+    if (!isReplayNotePlayed(note, replay.chart.conditionalBlocks)) continue;
     if (note.type === 'mine') {
       mines.push({ channel: note.channel, seconds: note.timeUs / 1_000_000 });
       continue;

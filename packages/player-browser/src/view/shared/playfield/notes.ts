@@ -258,6 +258,8 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     if (isPastDrawWindow(drawWindow, note.beat)) {
       break;
     }
+    // A note of a `#CONDITIONAL` branch the play is not taking.
+    if (note.conditionalHidden === true) continue;
     const alpha = opacity(note.seconds);
     if (alpha <= 0) continue;
     // LR2's rules: a note stays until it is judged and its beat (a long note's end) has passed — on the judgement line
@@ -374,6 +376,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     if (isPastDrawWindow(drawWindow, mine.beat)) {
       break;
     }
+    if (mine.conditionalHidden === true) continue;
     const alpha = opacity(mine.seconds);
     if (alpha <= 0) continue;
     if (drawWindow.rules === 'lr2') {

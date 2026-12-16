@@ -131,6 +131,7 @@ export interface PlayEngineContext
       | 'onExit'
       | 'onRestart'
       | 'replayRecorder'
+      | 'conditionalLamp'
       | 'replayDeviceNames'
       | 'randomSeed1P'
       | 'randomSeed2P'
@@ -164,6 +165,7 @@ export interface PlayEngineContext
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly randomDraws: RandomDraws | undefined;
+  readonly conditionalChart?: BeMusicJSON | undefined;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
@@ -709,6 +711,13 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     engineOptions: {
       // The draws `resolvedChart` was resolved with; the engine plays that chart as is and names them in its summary.
       ...(ctx.randomDraws !== undefined ? { randomDraws: ctx.randomDraws } : {}),
+      // KaleidBeat `#CONDITIONAL` blocks: the branches to choose from, the LAMP they read, and a replay's recorded picks.
+      ...(ctx.conditionalChart !== undefined
+        ? {
+            conditionalChart: ctx.conditionalChart,
+            ...resolveConditionalPlayback(ctx.options),
+          }
+        : {}),
       // Prepare during the skin intro; chart time and audio wait for its PLAY START command.
       leadInMs: 0,
       waitForStart: true,
@@ -1435,4 +1444,23 @@ export function stopSharedEngine(ctx: PlayEngineContext): void {
   ctx.liveTempo.attach(undefined);
   ctx.sharedEnginePromise = undefined;
   settleSeekWaiters(ctx);
+}
+
+/**
+ * The `LAMP` of a play's `#CONDITIONAL` conditions and, for a replay, the branches it took: a replay plays its recorded
+ * branches with its recorded LAMP, a new play reads the host's.
+ */
+function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 'conditionalLamp' | 'replay'>): {
+  conditionalLamp?: number;
+  conditionalSelections?: Array<number | undefined>;
+} {
+  const chart = options.replay?.chart;
+  if (chart === undefined)
+    return options.conditionalLamp !== undefined ? { conditionalLamp: options.conditionalLamp } : {};
+  return {
+    ...(chart.conditionalLamp !== undefined ? { conditionalLamp: chart.conditionalLamp } : {}),
+    ...(chart.conditionalBlocks !== undefined
+      ? { conditionalSelections: chart.conditionalBlocks.map((block) => block.branch) }
+      : {}),
+  };
 }

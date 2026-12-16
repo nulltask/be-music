@@ -130,6 +130,8 @@ interface TUINote {
   judged: boolean;
   mine?: boolean;
   invisible?: boolean;
+  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking. */
+  conditionalHidden?: true;
 }
 
 interface TUIFrame {
@@ -555,6 +557,8 @@ export class PlayerTUI {
 
       for (let noteIndex = noteStartIndex; noteIndex < noteEndIndex; noteIndex += 1) {
         const note = notes[noteIndex]!;
+        // A note of a `#CONDITIONAL` branch the play is not taking.
+        if (note.conditionalHidden === true) continue;
         const noteKey = `${keyPrefix}:${noteIndex}`;
         const previousRow = this.visibleNoteRows.get(noteKey);
         const keepVisible =
