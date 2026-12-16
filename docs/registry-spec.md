@@ -671,15 +671,15 @@ flowchart TD
 
 ### 5.3 Media conversion
 
-| Target           | Initial policy (adjust after measuring)                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native keysounds | The originals when allowed. Ogg Opus (`web-opus-2`) for the browser profile, Ogg Vorbis (`bemuse-ogg-1`) for the download profile (§5.3.1)                     |
-| Bemuse keysounds | Ogg Vorbis, the download profile's conversion. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                  |
-| Images           | From a BMP without alpha, lossless WebP (`web-webp-3`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are   |
-| Video            | VP9 in WebM (`web-vp9-1`) for the browser, from the largest of a video's uploaded formats or from one no browser plays; the download keeps the upload (§5.3.2) |
-| SoundFont        | The font a `.bmd` chart names, as an SFe bank of Ogg Vorbis samples (`soundfont-sfe-vorbis-1`) for the browser; the download keeps the upload (§5.3.3)         |
-| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                                |
-| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                                      |
+| Target           | Initial policy (adjust after measuring)                                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native keysounds | The originals when allowed. Ogg Opus (`web-opus-2`) for the browser profile, Ogg Vorbis (`bemuse-ogg-1`) for the download profile (§5.3.1)                                              |
+| Bemuse keysounds | Ogg Vorbis, the download profile's conversion. Check in Bemuse how it resolves the original names and the `.ogg` alternatives                                                           |
+| Images           | From a BMP without alpha, lossless WebP (`web-webp-3`) for the browser and PNG (`web-png-1`) for the download, keeping every pixel; other images as they are                            |
+| Video            | VP9 in WebM (`web-vp9-1`) for the browser, from the largest of a video's uploaded formats or from one no browser plays; the download keeps the upload (§5.3.2)                          |
+| SoundFont        | The font a `.bmd` chart names, trimmed to what its charts play, as an SFe bank of Ogg Vorbis samples (`soundfont-sfe-vorbis-2`) for the browser; the download keeps the upload (§5.3.3) |
+| Preview          | 30 seconds by default, with an adjustable start and listening. Prefer an existing preview; otherwise generate one where allowed                                                         |
+| Loudness         | Optional. Put into `presentation.loudness` only when measured with the player's own meter and mix (below)                                                                               |
 
 Never normalize audio files individually. Keep the keysounds' balance, leading silence, length, sample positions, bmson audio slicing, loops and so on. Measure with fixtures the drift codec delay / padding and resampling cause. When optimizing assets would lose fidelity, provide the original profile or a lossless fallback rather than forcing a conversion.
 
@@ -799,12 +799,15 @@ So the v0 Registry works as follows:
 
 #### 5.3.3 SoundFonts
 
-A `.bmd` chart's synthesizer sounds are rendered from the SoundFont its `#SOUNDFONT` names; the player looks for that file in the chart's folder and falls back to its default font ([ADR 0057](./adr/0057-bmd-synthesis.md)). With the `derivatives` right, the prepare job compresses each font a delivered chart names the way Be-Music's default font is built: `soundfont-sfe-vorbis-1` rewrites it as an SFe bank whose samples are Ogg Vorbis from libvorbis at quality 5. Both run `compressSoundBankWithFFmpeg` of `@be-music/audio-synth/ffmpeg` with the FFmpeg arguments of `soundFontVorbisFFmpegArgs`.
+A `.bmd` chart's synthesizer sounds are rendered from the SoundFont its `#SOUNDFONT` names; the player looks for that file in the chart's folder and falls back to its default font ([ADR 0057](./adr/0057-bmd-synthesis.md)). With the `derivatives` right, the prepare job compresses each font a delivered chart names the way Be-Music's default font is built, keeping only what the charts play on it: `soundfont-sfe-vorbis-2` rewrites it as an SFe bank whose samples are Ogg Vorbis from libvorbis at quality 5. Both run `compressSoundBankWithFFmpeg` of `@be-music/audio-synth/ffmpeg` with the FFmpeg arguments of `soundFontVorbisFFmpegArgs`.
 
+- The scan lists what each `.bmd` chart's sound definitions play on its font (`ScanChart.soundFontNotes`): the instrument, the note and the velocity, written as a definition (`P48 B16 N65 V70`). The rest of a definition (gate, pan, curves, controllers) changes how the samples sound, not which ones play. The conversion keeps what every chart that names the font plays, the charts of another path with the same bytes included.
+- Before encoding, the conversion removes the presets, instrument zones and samples none of those sounds plays. A sound's preset is the one the synthesizer selects for it, its fallback for a bank or program the font lacks included; a preset keeps the zones whose key and velocity ranges hold one of its notes. When trimming would change the preset a sound selects, the font is kept whole. Trimming GeneralUser GS (32 MB) to nine sounds leaves 0.75 MB of PCM, and each of them renders the same samples from both banks.
+- A font a chart's report does not list notes for, as in a report made before the scan listed them, is kept whole.
 - A sample that is already compressed (an SF3 or SFe font's Vorbis stream) is not encoded again; neither is a sample without a rate or of fewer than two frames, nor one libvorbis refuses. The bank's other chunks, the INFO chunk with its copyright and comments included, stay as they were read.
 - The video Container runs it: Node runs the bundle of `container/compress-soundfont.ts` (`pnpm run build:container`), which starts FFmpeg once for each sample. The Durable Object streams the font from R2 into the Container and the bank back, as it does a video, so a font never sits in a Worker's memory.
 - The browser profile delivers the bank under the path the chart names, so the player reads it as the chart's own font; the synthesizer reads an SFe bank by its contents, whatever its extension. The download profile keeps the upload: whether KaleidBeat reads an SFe bank is not known.
-- A font is delivered as it is when it is over 512 MiB (the Container holds the font, its samples and the bank it writes in the instance's 6 GiB), when the conversion fails, or when the bank comes back no smaller, as an SF3 font does. A result is recorded in `derived_files` by recipe and the source's SHA-256, as any conversion is, and stored as a blob under its own SHA-256.
+- A font is delivered as it is when it is over 512 MiB (the Container holds the font, its samples and the bank it writes in the instance's 6 GiB), when the conversion fails, or when the bank comes back no smaller, as an SF3 font does. A result is recorded in `derived_files` by recipe and the source's SHA-256, as any conversion is, or, for a trimmed font, by the SHA-256 of the source's SHA-256 and the notes it keeps (`soundFontConversionKey`), so another draft that plays other notes on the same font converts it again. It is stored as a blob under its own SHA-256.
 - A SoundFont is an asset like any other: its rights are part of the author's declaration, and the Registry shows nothing of its own about it.
 
 ### 5.4 Running and retrying jobs
