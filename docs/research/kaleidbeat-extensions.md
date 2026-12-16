@@ -261,7 +261,7 @@ The manual does not say how KaleidBeat tells a definition from a file name. Be-M
 | `An`, `A t=v,…` | A fixed pan, or a pan curve.                                                                                   | Supported.                                                                                               |
 | `W t=v,…`       | The pitch-bend curve in cents, for a sound with a gate.                                                        | Supported, with a gate only. The bend range widens to fit the curve.                                     |
 | `E t=v,…`       | The volume curve (CC 11).                                                                                      | Supported.                                                                                               |
-| `M t=v,…`       | The vibrato curve, with the Windows synthesizer (`gm.dls`) only.                                               | Not rendered.                                                                                            |
+| `M t=v,…`       | The vibrato curve, with the Windows synthesizer (`gm.dls`) only.                                               | Not rendered: Be-Music plays a SoundFont, with which KaleidBeat does not apply it either.                |
 | `C n=v,…`       | Controller values at the start of the sound.                                                                   | Supported. Reverb and chorus are heard only when the definition sets their sends (`C91`, `C93`). **[I]** |
 
 A curve joins its points with straight lines; it holds the first value before the first point and the last value after the last. **[I]**
@@ -293,8 +293,8 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 ### Other choices
 
 - `#VOLWAV` applies to a synthesized sound. `#WAVCMD` and `#EXWAV` do not: they name operations on a sample file. **[I]**
-- The manual says KaleidBeat lowers synthesized sounds by 6 dB of headroom against clipping. Be-Music adds no gain of its own to a rendered sound, so its level against a chart's audio files is not KaleidBeat's. **[I]**
-- The select screen's preview of a chart without a preview file plays its audio files only.
+- A rendered sound is 6 dB below the synthesizer's output, the headroom the manual gives synthesized sounds against clipping.
+- The select screen's preview of a chart without a preview file plays the synthesized sounds too, rendered as a play renders them. The practice bar previews play the audio files only.
 
 ## Replays and fingerprints
 
@@ -310,4 +310,4 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
 - `#BGAOVERFLOW` is not implemented.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
-- The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
+- The practice bar previews do not play synthesized sounds.

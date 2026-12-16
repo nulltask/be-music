@@ -21,6 +21,13 @@ export interface RenderBMDSoundOptions {
   readonly bpm: number;
 }
 
+/**
+ * The headroom KaleidBeat's manual gives synthesized sounds against clipping when many of them mix, in dB. A rendered
+ * sound is this much quieter than the synthesizer's output.
+ */
+export const BMD_HEADROOM_DB = -6;
+const HEADROOM_GAIN = 10 ** (BMD_HEADROOM_DB / 20);
+
 /** Ticks in a whole note, the unit of a definition's gate and curve positions. */
 export const BMD_TICKS_PER_WHOLE_NOTE = 192;
 
@@ -67,6 +74,8 @@ export function bmdTickSeconds(bpm: number): number {
  * - Reverb and chorus are heard only when the definition sets their sends (`C91`, `C93`).
  * - The vibrato curve (`M`) is not rendered: the manual says it works with the Windows synthesizer only.
  * - The pitch-bend curve (`W`) is used only with a gate, as the manual says; the pan and volume curves always are.
+ *
+ * The result is {@link BMD_HEADROOM_DB} below the synthesizer's output, as the manual says KaleidBeat's is.
  *
  * The result depends only on the arguments: the same definition, font, rate and BPM give the same samples.
  */
@@ -210,7 +219,10 @@ function peakOf(block: Float32Array): number {
   return peak;
 }
 
-/** Joins the blocks and drops the silence at the end. A sound that is silent throughout keeps one frame. */
+/**
+ * Joins the blocks, drops the silence at the end and applies the headroom. A sound that is silent throughout keeps one
+ * frame.
+ */
 function joinBlocks(blocks: readonly Float32Array[], sampleRate: number): SynthesizedSound {
   let frames = blocks.length * BLOCK_FRAMES;
   trim: for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
@@ -227,8 +239,10 @@ function joinBlocks(blocks: readonly Float32Array[], sampleRate: number): Synthe
     const block = blocks[blockIndex]!;
     const offset = blockIndex * BLOCK_FRAMES;
     const count = Math.min(BLOCK_FRAMES, frames - offset);
-    left.set(block.subarray(0, count), offset);
-    right.set(block.subarray(BLOCK_FRAMES, BLOCK_FRAMES + count), offset);
+    for (let frame = 0; frame < count; frame += 1) {
+      left[offset + frame] = block[frame]! * HEADROOM_GAIN;
+      right[offset + frame] = block[BLOCK_FRAMES + frame]! * HEADROOM_GAIN;
+    }
   }
   return { sampleRate, left, right };
 }

@@ -1,5 +1,6 @@
 export { loadSoundBank, type SoundBank } from './sound-bank.ts';
 export {
+  BMD_HEADROOM_DB,
   BMD_TICKS_PER_WHOLE_NOTE,
   bmdTickSeconds,
   curveValueAt,
