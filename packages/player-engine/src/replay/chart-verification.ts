@@ -508,7 +508,7 @@ const ZONE_OBJECT_COLUMNS: Record<string, string | undefined> = { SF: '17', SG: 
 
 /**
  * The column and the rule of a document note that places a judged FREE ZONE: KaleidBeat's `SF`-`SI` objects, and
- * BM98's FREE ZONE notes of `17` / `27` (`fz`) when the replay records zones of BM98's rule.
+ * BM98's FREE ZONE notes of `17` / `27` (`fz`) when the replay records zones they placed.
  */
 function zoneObjectOf(
   note: PlayDocument['notes'][number],

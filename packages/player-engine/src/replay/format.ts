@@ -118,7 +118,7 @@ export interface ReplayNote {
    * counts as one note.
    */
   zone?: true;
-  /** On a {@link zone}: `'bm98'` when BM98's rule judges it; absent for KaleidBeat's rule. */
+  /** On a {@link zone}: `'bm98'` when BM98's `17` / `27` objects placed it; absent for KaleidBeat's `SF`-`SI`. */
   zoneRule?: 'bm98';
   /**
    * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
