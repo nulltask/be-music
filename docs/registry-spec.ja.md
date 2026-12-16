@@ -363,8 +363,9 @@ type URI = string;
 
 // @be-music/chart-model の PlayModeLayoutId と同じ値
 type Mode = '5' | '7' | '9-pms' | '9-bme' | '10' | '14' | '24' | '48' | `generic-${number}`;
-// 原本ファイルの形式。.n2s は .pms を包むコンテナ（ADR 0042）、.lrx は独自形式（ADR 0043）
-type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'lrx' | 'n2s';
+// 原本ファイルの形式。.n2s は .pms を包むコンテナ（ADR 0042）、.lrx は独自形式（ADR 0043）。
+// .bmc と .bmd は KaleidBeat の形式で、それぞれ拡張命令入りの BMS、シンセ音入りの BMS（ADR 0057）
+type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmc' | 'bmd' | 'bmson' | 'lrx' | 'n2s';
 type FileRole = 'chart' | 'audio' | 'image' | 'video' | 'readme' | 'other';
 interface BlobDescriptor {
   sha256: SHA256;
@@ -663,10 +664,10 @@ flowchart TD
 ```
 
 - アーカイブを安全に展開する。パス・リンク・容量・圧縮率・ネストをチェック。ファイル型は拡張子だけでなくmagic bytesと実際のdecoderで検証する。
-- BMS/BME/BML/PMS/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
+- BMS/BME/BML/PMS/BMC/BMD/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。`.bmc` は BMS として、`.bmd` は Player と同じくオブジェクト ID を 62 進で読む（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
 - 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。1 時間ごとの処理で公開中の Track の chartset を記録し（`tracks.chartset_id`）、ドラフトのページには、譜面が分類されている作品と、Registry にある同じ作品のほかの Track を表示する（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。共通フォルダprefixを除く場合はパス参照を検証する。
 - BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`、Container では `node-file` アダプタ）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
-- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。
+- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。
 
 ### 5.3 メディア変換
 
@@ -676,6 +677,7 @@ flowchart TD
 | Bemuseキー音 | Ogg Vorbis。ダウンロード向けprofileの変換を使う。オリジナル参照名と`.ogg`代替解決の挙動をBemuseで確認                                                    |
 | 画像         | アルファのないBMPを、ブラウザ向けは可逆WebP（`web-webp-3`）に、ダウンロード向けはPNG（`web-png-1`）にする。画素は変えない。ほかの画像はそのまま          |
 | 動画         | ブラウザ向けは、動画の複数の形式のうち最大のもの、またはブラウザが再生できない形式をWebMのVP9にする（`web-vp9-1`）。ダウンロード向けは元のまま（§5.3.2） |
+| SoundFont    | `.bmd` 譜面が指定する音源を、ブラウザ向けは Ogg Vorbis サンプルの SFe バンクにする（`soundfont-sfe-vorbis-1`）。ダウンロード向けは元のまま（§5.3.3）     |
 | Preview      | 30秒を初期値とし、開始位置調整・試聴可能。既存プレビューを優先し、なければ許諾のもと生成                                                                 |
 | ラウドネス   | 任意。Player と同じ測定器・ミックスで測れる場合だけ `presentation.loudness` に載せる（下記）                                                             |
 
@@ -795,6 +797,16 @@ sequenceDiagram
 - Bemuse 書き出しの `replaygain` は Bemuse の再生式（音量 `10^((gain + 4) / 20)`、[Bemuse 実装仕様](./bemuse-spec.ja.md)）で解釈される。Bemuse の公式ツールがどの基準でこの値を出すかを確認してから算出方法を決める（§13 の未確定事項）。決まるまでは省略する。
 - 解析不能は省略と理由表示。音声変換の成功だけでBGA互換を主張しない。
 
+#### 5.3.3 SoundFont
+
+`.bmd` 譜面のシンセ音は、`#SOUNDFONT` が指定する SoundFont で合成する。Player はそのファイルを譜面のフォルダーで探し、なければ既定の音源を使う（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。`derivatives` の許諾があれば、prepare ジョブは配信する譜面が指定する音源を、Be-Music の既定の音源と同じ方法で圧縮する。`soundfont-sfe-vorbis-1` は、サンプルを libvorbis の quality 5 で Ogg Vorbis にした SFe バンクに書き換える。どちらも `@be-music/audio-synth/ffmpeg` の `compressSoundBankWithFFmpeg` を、`soundFontVorbisFFmpegArgs` の FFmpeg 引数で実行する。
+
+- すでに圧縮されたサンプル（SF3 や SFe の Vorbis ストリーム）は再圧縮しない。サンプルレートのないサンプル、2 フレーム未満のサンプル、libvorbis が受け付けないサンプルもそのまま残す。INFO チャンク（著作権表示やコメントを含む）など、バンクのほかのチャンクは読んだとおりに書き出す。
+- 変換は動画用の Container で動かす。Node が `container/compress-soundfont.ts` の bundle（`pnpm run build:container`）を実行し、サンプルごとに FFmpeg を起動する。Durable Object は動画と同じく音源を R2 から Container へ、できたバンクを R2 へストリームで送るので、音源が Worker のメモリに載ることはない。
+- ブラウザ向け profile は、できたバンクを譜面が指定するパスで配信する。Player はそれを譜面自身の音源として読む。シンセは拡張子ではなく中身で SFe と判断する。ダウンロード向け profile はアップロードされたファイルのままにする。KaleidBeat が SFe を読めるかはわかっていないからである。
+- 512 MiB を超える音源（Container は音源、サンプル、書き出すバンクをインスタンスの 6 GiB に載せる）、変換に失敗した音源、変換しても小さくならない音源（SF3 など）は、そのまま配信する。結果はほかの変換と同じく、レシピと元ファイルの SHA-256 で `derived_files` に記録し、自身の SHA-256 の blob として保存する。
+- SoundFont もほかのアセットと同じく、権利は作者の宣言に含まれる。Registry が音源について独自の表示を加えることはない。
+
 ### 5.4 ジョブ実行と再試行
 
 prepare は次の手順で進む。各手順の進め方は下の規則のとおり。
@@ -852,7 +864,7 @@ Importer: Player（`@be-music/app-play`）はすでに `index.json` の `songs[]
 
 公式カタログは楽曲メタデータと譜面一覧を展開した `songs` 配列を持つ。`path` は楽曲のベースURLとして取り扱う。単曲manifestは実際のmanifest URLを基準に相対URLを解決する。`path` とmanifest URLの優先順位やlegacy既定パスはBemuse本体の対象commitで確認し、fixtureに固定する。
 
-Bemuse公式文書では通常BGA、#RANK、#TOTAL等に制限がある。5K/7K等の確認済みモードだけを公開対象とし、DP/PMS/特殊LN/bmson/LRX等は実機テストで対応を確認するまで自動的に互換扱いしない。混在distributionでは対応譜面だけをBemuseへ出す。非対応理由を作者に表示する。
+Bemuse公式文書では通常BGA、#RANK、#TOTAL等に制限がある。5K/7K等の確認済みモードだけを公開対象とし、DP/PMS/特殊LN/bmson/LRX等は実機テストで対応を確認するまで自動的に互換扱いしない。KaleidBeat の `.bmc` と `.bmd` は出さない。Bemuse はどちらの拡張子も読まず、`.bmd` のためのシンセも持たない。混在distributionでは対応譜面だけをBemuseへ出す。非対応理由を作者に表示する。
 
 ### 6.2 配信構造
 
