@@ -290,7 +290,7 @@ export class BeatorajaPlayView implements PlayView {
       options.nonstop !== undefined
         ? { stages: options.nonstop.stages, currentSeconds: () => play.currentSeconds() }
         : undefined,
-      { pomyuChara: true },
+      { pomyuChara: true, loadScreenPhase: () => (play.assetsLoading ? 'loading' : 'ready') },
     );
     const skin = kit.kit.skin;
     this.playfieldSkin = {

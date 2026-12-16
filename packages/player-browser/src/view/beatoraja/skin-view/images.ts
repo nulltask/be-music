@@ -51,6 +51,8 @@ export interface SpriteEntry {
   lastDisapearRatio: number;
   /** Reused for runtime-dependent crop rects so lift / hidden-cover animation does not grow the global crop cache. */
   dynamicCropTexture: Texture | undefined;
+  /** A chart image slot whose texture the host may change between frames (the stage file's, during a play). */
+  chartImageId?: number;
 }
 
 export interface ImagesetEntry {

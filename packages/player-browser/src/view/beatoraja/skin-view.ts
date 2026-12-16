@@ -605,20 +605,25 @@ export class BeatorajaPlaySkinView {
         group.id === SYNTHETIC_IMAGE_BANNER_ID
       ) {
         const provided = this.chartImageProvider?.(group.id);
-        if (provided !== undefined && provided !== Texture.EMPTY) {
-          const sprite = new Sprite({ texture: provided, alpha: 0 });
+        const present = provided !== undefined && provided !== Texture.EMPTY;
+        // The stage file's slot is asked again every frame: a play shows KaleidBeat's `#LOADINGFILE` / `#READYFILE` in
+        // it by phase, so it keeps an entry, hidden while it has no image.
+        const varies = group.id === SYNTHETIC_IMAGE_STAGEFILE_ID && this.chartImageProvider !== undefined;
+        if (present || varies) {
+          const sprite = new Sprite({ texture: present ? provided : Texture.EMPTY, alpha: 0 });
           this.container.addChild(sprite);
           this.entries.push({
             kind: 'image',
             group,
             // Synthesised image: source rect spans the texture's natural pixel bounds so the
             // dst-rect scaling math works the same as for any normal image source.
-            image: makeSyntheticChartImage(group.id, provided.width, provided.height),
-            baseTexture: provided,
+            image: makeSyntheticChartImage(group.id, present ? provided.width : 1, present ? provided.height : 1),
+            baseTexture: present ? provided : undefined,
             sprite,
             currentFrame: 0,
             lastDisapearRatio: 1,
             dynamicCropTexture: undefined,
+            ...(varies ? { chartImageId: group.id } : {}),
           });
         }
         continue;
@@ -869,6 +874,19 @@ export class BeatorajaPlaySkinView {
   /**
    * Re-sample every destination at `context.nowMs` and update the matching `Sprite` / `Text`. Call once per frame.
    */
+  /**
+   * Takes the chart image slot's texture as the host gives it this frame: a new one replaces the entry's base texture,
+   * with a source rect of its own size, and none hides the entry.
+   */
+  private refreshChartImage(entry: SpriteEntry, syntheticId: number): void {
+    const provided = this.chartImageProvider?.(syntheticId);
+    const texture = provided === Texture.EMPTY ? undefined : provided;
+    if (texture === entry.baseTexture) return;
+    entry.baseTexture = texture;
+    entry.currentFrame = -1;
+    if (texture !== undefined) entry.image = makeSyntheticChartImage(syntheticId, texture.width, texture.height);
+  }
+
   update(context: BeatorajaRenderContext): void {
     if (this.disposed) return;
     const luaContext = this.lua.buildLuaRuntimeContext(context);
@@ -901,6 +919,7 @@ export class BeatorajaPlaySkinView {
       if (props.visible) scratch = props;
       switch (entry.kind) {
         case 'image':
+          if (entry.chartImageId !== undefined) this.refreshChartImage(entry, entry.chartImageId);
           this.images.updateImageEntry(entry, renderContext, props);
           break;
         case 'value':
