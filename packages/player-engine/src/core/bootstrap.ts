@@ -1,4 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
+import { addConditionalAlternatives } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -319,6 +320,7 @@ export function preparePlaybackChart(
     | 'scrollSection'
     | 'scrollRate'
     | 'scrollModifierTimeline'
+    | 'conditionalChart'
   > & {
     /**
      * The chart's NOTES conversion (#932), from its gameplay program (a replay's recorded one). It replaces the player's
@@ -341,6 +343,16 @@ export function preparePlaybackChart(
   auxiliaryPlaybackEndSeconds = 0,
   random?: () => number,
 ): PreparedPlaybackChartData {
+  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
+  // dormant until their block takes them (`conditional-play.ts`).
+  if (options.conditionalChart !== undefined) {
+    resolved = addConditionalAlternatives(resolved, options.conditionalChart, {
+      randomDraws: resolved.randomDraws,
+      chartPath: options.laneModeExtension,
+      playVariant: resolved.playVariant,
+      inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+    });
+  }
   const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
   const lr2Extra = lr2ExtraMode
     ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })

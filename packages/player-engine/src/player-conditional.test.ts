@@ -71,6 +71,7 @@ describe('#CONDITIONAL in play', () => {
       ...base,
       randomDraws,
       conditionalChart: all,
+      conditionalLamp: 4,
       onReplayRecorded: (recorded) => {
         replay = recorded;
       },
@@ -80,6 +81,7 @@ describe('#CONDITIONAL in play', () => {
     const parsed = parseReplay(serializeReplay(replay!));
     expect(parsed.chart.noteCount).toBe(5);
     expect(parsed.chart.conditionalBlocks).toEqual([{ timeUs: 3_000_000, defaultBranch: 1, branch: 0 }]);
+    expect(parsed.chart.conditionalLamp).toBe(4);
     expect(parsed.chart.notes.filter((note) => note.conditional !== undefined)).toHaveLength(4);
     const lr2 = simulateReplay(parsed, { ruleset: 'lr2' });
     expect(lr2.judge.poor).toBe(7);

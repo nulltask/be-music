@@ -70,8 +70,12 @@ export function createChartDiagnosticsPanel(fallback?: HTMLElement) {
         diagnostics = [];
         expanded = false;
       } else {
+        // The play takes every `#CONDITIONAL` branch, so the parser's note that only `#DEFAULT` is played does not apply.
         diagnostics =
-          cache.get(chart) ?? resolveChart(chart, { chartPath, inferBmsLNTypeWhenMissing: false }).diagnostics;
+          cache.get(chart) ??
+          resolveChart(chart, { chartPath, inferBmsLNTypeWhenMissing: false }).diagnostics.filter(
+            (diagnostic) => diagnostic.code !== 'unsupported-conditional',
+          );
         cache.set(chart, diagnostics);
       }
       update();

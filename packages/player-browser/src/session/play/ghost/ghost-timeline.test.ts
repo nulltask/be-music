@@ -114,3 +114,21 @@ describe('isSinglePlayReplay', () => {
     expect(isSinglePlayReplay(makeGhostReplay([tap(1), tap(2, '21')], []))).toBe(false);
   });
 });
+
+describe('buildGhostTimeline with #CONDITIONAL branches', () => {
+  test('keeps only the notes of the branches the recorded play took', () => {
+    const replay = makeGhostReplay(
+      [
+        tap(1_000_000),
+        { ...tap(3_000_000), conditional: { block: 0, branch: 0 } },
+        { ...tap(3_000_000, '12'), conditional: { block: 0, branch: 1 } },
+      ],
+      press(1_000_000),
+    );
+    replay.chart.noteCount = 2;
+    replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
+    const timeline = buildGhostTimeline(replay);
+    expect(timeline.notes.map((note) => note.channel)).toEqual(['11', '11']);
+    expect(timeline.noteCount).toBe(2);
+  });
+});
