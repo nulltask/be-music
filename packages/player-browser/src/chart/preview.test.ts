@@ -42,6 +42,10 @@ const stretchMocks = vi.hoisted(() => ({
 
 vi.mock('../runtime/time-stretch.ts', () => stretchMocks);
 
+const synthMocks = vi.hoisted(() => ({ loadBMDSynthSamples: vi.fn() }));
+
+vi.mock('./bmd-synthesis.ts', () => synthMocks);
+
 /**
  * Pure helpers plus a tiny fake-AudioContext harness for the chart-preview engine. The real asset lookup wiring is
  * already covered in collection-level tests; here we only need to observe preview scheduling behavior.
@@ -140,6 +144,8 @@ beforeEach(() => {
   collectionMocks.resolveChartAudioAsset.mockReset();
   collectionMocks.loadAssetBytes.mockResolvedValue(new Uint8Array([1, 2, 3]));
   collectionMocks.resolveChartAudioAsset.mockImplementation((_source, _chartPath, path) => ({ path }));
+  synthMocks.loadBMDSynthSamples.mockReset();
+  synthMocks.loadBMDSynthSamples.mockResolvedValue(undefined);
 });
 
 describe('resolveChartPreviewPath', () => {
@@ -296,6 +302,35 @@ describe('ChartPreviewEngine', () => {
     await vi.waitFor(() => expect(sources).toHaveLength(2));
     expect(sources.map((source) => source.start.mock.calls[0]?.[0])).toEqual([0, 0.5]);
     expect(collectionMocks.resolveChartAudioAsset.mock.calls.map((call) => call[2])).not.toContain('invisible.wav');
+  });
+
+  test('plays a .bmd chart’s synthesized sound for each object, as a play renders it', async () => {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 120;
+    chart.measures = [{ index: 0, length: 1 }];
+    chart.events = [
+      { measure: 0, channel: '01', position: [0, 1], value: 'AA' },
+      { measure: 0, channel: '01', position: [1, 2], value: 'BB' },
+    ];
+    chart.resources.wav = { AA: 'P0 N60 V100 G48', BB: 'bgm.wav' };
+    const synthesized = makeMockAudioBuffer(2);
+    synthMocks.loadBMDSynthSamples.mockImplementation(async ({ resolved }) => ({
+      byEvent: new Map(
+        resolved.sampleTriggers
+          .filter((trigger: TimedSampleTrigger) => trigger.event.value === 'AA')
+          .map((trigger: TimedSampleTrigger) => [trigger.event, synthesized]),
+      ),
+      byDefinition: new Map(),
+    }));
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(makePreviewTarget(chart));
+
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    expect(sources[0]!.buffer).toBe(synthesized);
+    expect(sources[1]!.buffer).not.toBe(synthesized);
+    expect(synthMocks.loadBMDSynthSamples.mock.calls[0]![0]).toMatchObject({ chartPath: 'song/test.bms' });
   });
 
   test('plays a slot that only #EXWAV declares', async () => {
