@@ -140,7 +140,7 @@ function expectPinnedEquivalence(resolved: ResolvedChart, expected: ExpectedVari
   // The engine's prepared note list, as the replay records it.
   const lines = [
     ...resolved.notes.map((note) => {
-      if (note.freeZone) {
+      if (note.judgedZone) {
         return `${roundUs(note.seconds)} ${note.channel} freezone ->${roundUs(note.endSeconds!)}`;
       }
       return note.kind === 'ln'

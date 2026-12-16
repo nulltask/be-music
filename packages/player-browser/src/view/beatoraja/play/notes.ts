@@ -14,8 +14,10 @@
 //      the per-lane sprite, image[] entry missing, or texture decode failed). Keeps something visible
 //      so a partial-asset theme still plays — better than silent blanks.
 
+import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
+import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { Container, Graphics, Sprite, type Texture, TilingSprite } from 'pixi.js';
 import { resolveConstantAlpha, type ConstantVisibility } from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
@@ -29,6 +31,7 @@ import type {
   BeatorajaNoteSection,
 } from '@be-music/skin-beatoraja';
 import { createCroppedBeatorajaTexture, flipRectToPixi } from '../../../skin/beatoraja/render.ts';
+import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 import { resolveGenericBmsonKeyCount, type TempoReversalPoint, type ChartPlayVariant } from '@be-music/chart-model';
 import {
@@ -237,6 +240,8 @@ export class BeatorajaNoteLayer {
   readonly container: Container = new Container();
   /** Inspection markers stay behind the skin's regular notes and long-note bodies. */
   private readonly invisibleLayer = new Graphics({ label: 'invisible-notes', visible: false });
+  /** FREE ZONEs, as bands under every note: a zone is not a long note. */
+  private readonly zoneLayer = new Graphics({ label: 'free-zones' });
   /**
    * Two-tier layering so LN bodies always sit BEHIND head/tail caps and tap notes,
    * regardless of pool-reuse order across frames.
@@ -329,6 +334,7 @@ export class BeatorajaNoteLayer {
     this.reversal = options.reversal;
     // Inspection markers behind bodies, then caps / taps in front. See field doc for rationale.
     this.container.addChild(this.invisibleLayer);
+    this.container.addChild(this.zoneLayer);
     this.container.addChild(this.bodyLayer);
     this.container.addChild(this.noteLayer);
   }
@@ -364,6 +370,7 @@ export class BeatorajaNoteLayer {
     this.markProcessedNotes = markProcessedNotes;
     this.invisibleLayer.clear();
     this.invisibleLayer.visible = false;
+    this.zoneLayer.clear();
     const rects = this.resolveLaneRects(activeOps);
     if (rects.length === 0) {
       this.releaseAll();
@@ -478,13 +485,15 @@ export class BeatorajaNoteLayer {
       // `lnactive` frame while holding the key.
       if (
         this.reversal === undefined
-          ? !isDrawnUntilJudged(drawWindow, note, this.autoplay)
-          : this.goneDrawObjects.isGone(drawWindow, note, this.autoplay)
+          ? !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note))
+          : this.goneDrawObjects.isGone(drawWindow, note, this.autoplay || isZoneColumn(note))
       ) {
         continue;
       }
-      const lane = resolveBeatorajaNoteLane(note.channel, this.variant);
-      if (lane === undefined || hiddenChannels?.has(note.channel)) continue;
+      // A FREE ZONE column draws on its side's scratch lane.
+      const drawChannel = resolveNoteDrawChannel(note.channel, this.variant);
+      const lane = resolveBeatorajaNoteLane(drawChannel, this.variant);
+      if (lane === undefined || hiddenChannels?.has(drawChannel)) continue;
       const rect = rects[lane];
       if (rect === undefined) continue;
       const constantAlpha =
@@ -516,6 +525,11 @@ export class BeatorajaNoteLayer {
         const headY = scrolling && note.seconds < drawWindow.nowSeconds ? judgementY : y;
         if (scrolling && yEnd >= headY) continue;
         const yStartClipped = Math.min(headY, drawBottom);
+        if (isZoneColumn(note)) {
+          // A FREE ZONE is a band on its side's scratch lane, not a long note.
+          drawFreeZoneBand(this.zoneLayer, rect.x, rect.w, yEnd, yStartClipped, alpha);
+          continue;
+        }
         // "Held" = THIS specific LN is the one currently being judged on its lane.
         // `isLaneLNHeld(channel)` is a channel-level flag (true while ANY LN on the lane is in
         // its active judgement window), so a future, not-yet-judged LN on the same lane
@@ -609,7 +623,7 @@ export class BeatorajaNoteLayer {
     cursor.index = advanceDrawCursor(
       notes,
       cursor.index,
-      (note) => !isDrawnUntilJudged(drawWindow, note, this.autoplay),
+      (note) => !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note)),
     );
     cursor.seconds = frame.currentSeconds;
     this.drawCursor = cursor;
@@ -710,17 +724,20 @@ export class BeatorajaNoteLayer {
    * texture + cell dimensions, lazily caching the cropped result. Returns `undefined` when the skin
    * doesn't declare a sprite for the slot or the image's source texture isn't bindable.
    */
-  private resolveLaneSprite(imageId: BeatorajaImageId | undefined): CroppedSprite | undefined {
+  private resolveLaneSprite(imageId: BeatorajaImageId | undefined, inverted = false): CroppedSprite | undefined {
     if (this.variant.startsWith('generic-') || imageId === undefined || imageId === '') return undefined;
-    if (this.croppedTextureCache.has(imageId)) return this.croppedTextureCache.get(imageId);
+    const cacheKey = inverted ? `\u0000inverted:${imageId}` : imageId;
+    if (this.croppedTextureCache.has(cacheKey)) return this.croppedTextureCache.get(cacheKey);
     const image = this.images.get(imageId);
     if (image === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
-    const baseTexture = this.textures.get(image.src);
+    const loadedTexture = this.textures.get(image.src);
+    // An inverted image that cannot be made yet is not cached, so a later frame tries again.
+    const baseTexture = inverted ? resolveInvertedTexture(loadedTexture) : loadedTexture;
     if (baseTexture === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      if (!inverted) this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
     const cropped = createCroppedBeatorajaTexture(baseTexture, {
@@ -730,7 +747,7 @@ export class BeatorajaNoteLayer {
       h: image.h,
     });
     if (cropped === undefined) {
-      this.croppedTextureCache.set(imageId, undefined);
+      this.croppedTextureCache.set(cacheKey, undefined);
       return undefined;
     }
     // Wrap in a singleton sprite to act as a "factory" — we re-use the texture across many sprite
@@ -738,7 +755,7 @@ export class BeatorajaNoteLayer {
     // still allocate a placeholder Sprite for `cellW` / `cellH` bookkeeping.
     const placeholder = new Sprite(cropped);
     const result: CroppedSprite = { sprite: placeholder, cellW: image.w, cellH: image.h };
-    this.croppedTextureCache.set(imageId, result);
+    this.croppedTextureCache.set(cacheKey, result);
     return result;
   }
 
@@ -760,8 +777,15 @@ export class BeatorajaNoteLayer {
     const processedId = processed ? this.noteSection.processed[lane] : undefined;
     const processedSprite = processedId !== undefined ? this.resolveLaneSprite(processedId) : undefined;
     if (processed && processedSprite === undefined) alpha *= PROCESSED_NOTE_ALPHA;
+    const potion = note.mine === true && note.potion === true;
+    const potionId = potion ? this.noteSection.potion[lane] : undefined;
     const imageId = note.mine ? this.noteSection.mine[lane] : this.noteSection.note[lane];
-    const cropped = processedSprite ?? this.resolveLaneSprite(imageId);
+    // A KaleidBeat potion takes the note set's `potion` image, else the mine image inverted.
+    const cropped =
+      processedSprite ??
+      (potion
+        ? (this.resolveLaneSprite(potionId) ?? this.resolveLaneSprite(imageId, true))
+        : this.resolveLaneSprite(imageId));
     if (cropped !== undefined) {
       const sprite = this.acquireSprite(usedS);
       sprite.texture = cropped.sprite.texture;
@@ -785,7 +809,7 @@ export class BeatorajaNoteLayer {
       sprite.y = y - drawHExpanded;
       sprite.width = drawW;
       sprite.height = drawHExpanded;
-      sprite.tint = note.mine ? FALLBACK_COLOR_BY_KEY.red! : (style?.tint ?? 0xffffff);
+      sprite.tint = potion ? 0xffffff : note.mine ? FALLBACK_COLOR_BY_KEY.red! : (style?.tint ?? 0xffffff);
       sprite.alpha = alpha;
       // SPIN turns a note about its centre; `acquireSprite` stands a reused sprite straight again.
       const rotation = note.mine ? 0 : (style?.rotation ?? 0);
@@ -1072,4 +1096,12 @@ export class BeatorajaNoteLayer {
     for (const s of this.spritePool) s.visible = false;
     for (const t of this.tilingPool) t.visible = false;
   }
+}
+
+/**
+ * Whether a note is a FREE ZONE column. It is never judged itself (the zone's note on the scratch lane is), so it goes
+ * once its end has passed, as a note of an auto lane does.
+ */
+function isZoneColumn(note: PlayerUIFrameNote): boolean {
+  return (note as { judgedZone?: true }).judgedZone === true;
 }

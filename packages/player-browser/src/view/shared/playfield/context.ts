@@ -26,7 +26,7 @@ import type { ChildPool } from '../../../stage/pixi-utils.ts';
 import type { BeMusicGameplayBinding } from '../../../skin/be-music/binding.ts';
 import type { BeMusicJudgmentKind, BeMusicLaneCover } from '../../../skin/be-music/types.ts';
 import type { LaneGeometryContext } from '../../built-in/play-chrome.ts';
-import type { PlayfieldLaneRect, PlayfieldSkin } from '../../types.ts';
+import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin } from '../../types.ts';
 import type { SideLaneRun } from './measure-line-runs.ts';
 import type { GhostLaneOverlay } from './ghost-lanes.ts';
 
@@ -220,6 +220,8 @@ export interface PlayfieldRuntime {
   resolveLaneCovers(): readonly BeMusicLaneCover[];
   resolveSettledLaneCovers(): readonly BeMusicLaneCover[];
   resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'];
+  /** Which images the long note's parts take this frame, for a skin with images by mode and state. */
+  resolveLongNoteLook(note: RuntimeNote): PlayfieldLongNoteLook;
   resolveChartDurationSeconds(): number;
   resolveVisibleMs(
     cover: BeMusicLaneCover | undefined,

@@ -1,9 +1,15 @@
-export type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmson' | 'n2s';
+/**
+ * The chart formats the Registry reads. `bmc` and `bmd` are KaleidBeat's: BMS with its extension commands, and BMS
+ * whose `#WAVxx` may define a synthesizer sound instead of naming a file, read with its object IDs in base 62.
+ */
+export type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmc' | 'bmd' | 'bmson' | 'n2s';
 const CHART_FORMATS: Record<string, ChartFormat> = {
   bms: 'bms',
   bme: 'bme',
   bml: 'bml',
   pms: 'pms',
+  bmc: 'bmc',
+  bmd: 'bmd',
   bmson: 'bmson',
   n2s: 'n2s',
 };

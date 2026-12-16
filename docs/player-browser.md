@@ -2,7 +2,7 @@
 
 # Browser player implementation notes
 
-Be-Music Play runs BMS, BME, BML, PMS, bmson, LRX and n2s charts in the browser. The app handles the library and settings. `@be-music/player-browser` provides the runtime and draws each screen with the active skin family. See the [shared player specification](./player-spec.md) for chart timing and note rules.
+Be-Music Play runs BMS, BME, BML, PMS, BMC, BMD, bmson, LRX and n2s charts in the browser. The app handles the library and settings. `@be-music/player-browser` provides the runtime and draws each screen with the active skin family. See the [shared player specification](./player-spec.md) for chart timing and note rules.
 
 <details>
 <summary>Table of contents</summary>
@@ -284,7 +284,7 @@ flowchart TD
 ## Browser loading model
 
 - Dropped paths are normalized with the shared `@be-music/shared-utils/core` path helpers.
-- Chart discovery accepts `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, Nanasi Groove 2's `.n2s`, and LRX `.lrs` (read with the `.lrh` and `.lrm` beside it).
+- Chart discovery accepts `.bms`, `.bme`, `.bml`, `.pms`, KaleidBeat's `.bmc` and `.bmd`, `.bmson`, Nanasi Groove 2's `.n2s`, and LRX `.lrs` (read with the `.lrh` and `.lrm` beside it).
 - File lookup is case-insensitive so browser drops work with LR2 and beatoraja asset references that differ only by letter case. The folders and names an asset is tried under live in `@be-music/chart-model` (`asset-resolution.ts`), runtime-neutral, so the Registry's scan resolves a chart's assets the same way; the collection passes its file index as the lookup.
 - Large audio and video files stay as lazy `File` references by default. Image, skin, chart, and smaller metadata files are read into bytes during collection loading.
 - Folder walking and file reads use bounded concurrency and progress callbacks so large folders can load without flooding the browser's FileSystem APIs or UI update loop. Chart files are read while others are parsed: more charts are in flight than there are parse workers, and the worker pool queues the rest.

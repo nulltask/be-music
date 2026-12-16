@@ -6,6 +6,8 @@ export default defineConfig({
     packageDir: import.meta.dirname,
     entries: {
       index: 'src/index.ts',
+      // Node only: compresses a SoundFont's samples with FFmpeg processes.
+      ffmpeg: 'src/ffmpeg.ts',
     },
   }),
 });

@@ -233,14 +233,18 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (typeof raw.c === 'boolean') {
     extension.c = raw.c;
   }
-  // beatoraja bmson extension — per-note long-note type (1: LN, 2: CN, 3: HCN).
-  if (raw.t === 1 || raw.t === 2 || raw.t === 3) {
+  // beatoraja bmson extension — per-note long-note type (1: LN, 2: CN, 3: HCN; KaleidBeat adds 4: HLN).
+  if (raw.t === 1 || raw.t === 2 || raw.t === 3 || raw.t === 4) {
     extension.t = raw.t;
   }
   // Per-mine gauge damage — sourced from bmson `mine_channels[].notes[].damage`. 0 is a valid value (the chart authored
   // a no-damage decoration mine), so the guard checks `Number.isFinite` rather than truthiness.
   if (typeof raw.damage === 'number' && Number.isFinite(raw.damage) && raw.damage >= 0) {
     extension.damage = raw.damage;
+  }
+  // KaleidBeat's potion recovery, from bmson `potion_notes[].recovery`.
+  if (typeof raw.recovery === 'number' && Number.isFinite(raw.recovery) && raw.recovery > 0) {
+    extension.recovery = raw.recovery;
   }
   return Object.keys(extension).length > 0 ? extension : undefined;
 }

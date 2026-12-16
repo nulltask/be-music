@@ -6,7 +6,7 @@ Investigated on 2026-12-15. This note records what KaleidBeat adds to BMS, what 
 
 ## Sources
 
-- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels), `documents/format-bmd.html` (the `.bmd` dialect) and `documents/launcher.html` (the SoundFont setting).
+- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels), `documents/format-bmd.html` (the `.bmd` dialect), `documents/skin-definition.html` (skin definitions) and `documents/launcher.html` (the SoundFont setting).
 - What the manual states is **[C]** in terms of the [compatibility evidence labels](../format-compat.md#13-evidence-labels): documented by the author. Details the manual leaves out (the order of precedence, the reach of a window, what a press does) are described as KaleidBeat plays them. A choice that is Be-Music's own is marked **[I]**.
 - LR2 and beatoraja define none of these commands. Where a KaleidBeat feature touches a rule they do define (mines, long notes, key-mode detection), Be-Music keeps the LR2 or beatoraja rule and adds the KaleidBeat behaviour next to it.
 
@@ -52,6 +52,33 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 | `SF` / `SH` | A FREE ZONE note (1P / 2P).              | Supported when the lane mode has a FREE ZONE; see [FREE ZONE](#free-zone).      |
 | `SG` / `SI` | A FREE ZONE long note, as pairs.         | Supported under the same condition.                                             |
 
+## bmson
+
+KaleidBeat writes its BMS features in bmson with fields of its own. A player that does not know them ignores them. Be-Music keeps every one of them in the document, so a bmson chart is written back with them, and reads these as the BMS feature they stand for:
+
+| Field                                                                                                                                           | BMS counterpart                    | Be-Music                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `info.ln_type` and a note's `t`: `4`                                                                                                            | `#LNMODE 4`                        | Supported: an [HLN](#hln). Written to BMS as `#LNMODE 4`, and a BMS `#LNMODE 4` is written to bmson as `ln_type` 4.                                                                                                          |
+| `info.difficulty`                                                                                                                               | `#DIFFICULTY`                      | `1`–`5`, or `BEGINNER`, `NORMAL`, `HYPER`, `ANOTHER` or `INSANE` in any case. Anything else is ignored, and the difficulty is estimated from `chart_name` as before.                                                         |
+| `info.comment`                                                                                                                                  | `#COMMENT`                         | Read as `#COMMENT`.                                                                                                                                                                                                          |
+| `info.midi_file`, `info.chara_file`                                                                                                             | `#MIDIFILE`, `#CHARFILE`           | Read as the headers.                                                                                                                                                                                                         |
+| `info.loading_image`, `info.ready_image`                                                                                                        | `#LOADINGFILE`, `#READYFILE`       | Kept like the headers; not shown.                                                                                                                                                                                            |
+| `info.decide_music`, `info.playstop_music`, `info.result_music`, `info.result_clear_music`, `info.result_fail_music`, `info.result_first_music` | `#DECIDEFILE` … `#RESULTFIRSTFILE` | Kept like the headers; not played.                                                                                                                                                                                           |
+| `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                   | `exclusive` or `mix`, in any case. Kept like the header; not used.                                                                                                                                                           |
+| `info.options`, `info.enable_constant`, `info.enable_forecast`, `info.display_invisible`                                                        | `#OPTION`                          | Supported. The strings of `options` that are one [`#OPTION` word](#option-words) each, then the boolean fields that are `true`, make one declaration. A string with anything else in it, such as `774:`, is ignored. **[I]** |
+| `info.target_hash`                                                                                                                              | `#TARGETHASH`                      | Kept like the header; not used.                                                                                                                                                                                              |
+| `bga.poor_mode`                                                                                                                                 | `#POORBGA`                         | `0`, `1` or `2`, read as `#POORBGA`.                                                                                                                                                                                         |
+| `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                      | Kept in the document only. Be-Music does not read `#DISPLAYBPM` either.                                                                                                                                                      |
+| `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                     | Kept in the document only.                                                                                                                                                                                                   |
+| `text_events`                                                                                                                                   | `99`, `#TEXTxx`                    | Supported: the [chart text](../bms-spec.md#chart-text-model) at `y`. An empty `text` clears it.                                                                                                                              |
+| `judge_rank_events`                                                                                                                             | `A0`, `#EXRANKxx`                  | Supported: the judgment rank changes at `y`, on the scale of `info.judge_rank` (NORMAL = 100). A `judge_rank` that is not positive is ignored.                                                                               |
+| `speed_events`                                                                                                                                  | `SP`, `#SPEEDxx`                   | Supported: `#SPEEDxx` keyframes, `0` and negative rates included.                                                                                                                                                            |
+| `potion_notes`                                                                                                                                  | `Fx` / `Gx`                        | Supported: [potion notes](#potion-notes) on lane `x`, through the same lane map as the notes. The `recovery` is used as written, fraction included; an entry without a positive `recovery` is ignored.                       |
+| `dummy_notes`, `dummy_mine_notes`, `dummy_potion_notes`                                                                                         | `Hx`–`Ox`                          | Supported: [dummy notes](#dummy-notes). A `dummy_notes` entry with `l` above 0 is a dummy long note of that length, drawn with its own `t` (1–4), else with `info.ln_type`.                                                  |
+| `free_zone_channels`                                                                                                                            | `SF`–`SI`                          | Kept in the document only. A bmson lane map has no FREE ZONE lane.                                                                                                                                                           |
+
+Of several `text_events`, `judge_rank_events` or `speed_events` on one pulse, the last one in the list counts, as for `scroll_events`. `conditional_blocks` and the filter names of `sound_channels` are kept in the document and not played yet.
+
 ## HLN
 
 An HLN is a long note with one judgment and no tail: letting go before the end costs nothing, and the note keeps the judgment of its head. Like an HCN, it moves the gauge while it passes the judgment line, up while its lane is held and down while it is not, and after it has been let go only a key that is down makes it gain. `#LNMODE 4` makes every long note of the chart one; `#HLNOBJ` makes one of the long note it ends.
@@ -73,7 +100,7 @@ A potion is the opposite of a mine: it restores the gauge.
 - The gauge rises by the raw value, up to its maximum, whatever the gauge type. In Be-Music a gauge that takes no recovery (a bmson chart whose TOTAL is 0 under the specification reading) does not rise. **[I]**
 - It stays under the mine modifier REMOVE. LR2's EXTRA mode removes it, as it removes mines.
 - AUTO play does not take potions.
-- KaleidBeat draws a potion with the skin's potion image (`#SRC_POTION` / `#DST_POTION`), or with the mine image in inverted colours when the skin has none. Be-Music draws the mine image as it is.
+- A potion is drawn with the skin's potion image, or with the mine image in inverted colours when the skin has none; see [Skin note images](#skin-note-images).
 
 ## Dummy notes
 
@@ -85,9 +112,32 @@ A dummy object is drawn and never judged.
 - The mine modifier REMOVE removes dummy mines. LR2's EXTRA mode removes every dummy, as it removes mines.
 - A dummy or a potion counts as a use of its lane when the lane mode is decided, as a note there does: a 5-key chart with a dummy on `H8` is a 7-key chart. Their `x7` is not a lane of these layouts and decides nothing.
 
+## Skin note images
+
+KaleidBeat's skins can give each long-note mode its own images and draw a potion apart from a mine. Be-Music reads the LR2 CSV commands and the beatoraja JSON and Lua `potion` set, and draws with them in the LR2 and beatoraja families.
+
+| Command                                                     | Image                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------ |
+| `#SRC_CN_START` / `#SRC_CN_BODY` / `#SRC_CN_END`            | A CN's parts                                                 |
+| `#SRC_HCN_START` / `#SRC_HCN_BODY` / `#SRC_HCN_END`         | An HCN's parts                                               |
+| `#SRC_HLN_START` / `#SRC_HLN_BODY` / `#SRC_HLN_END`         | An HLN's parts                                               |
+| `#SRC_LN_BODY_ACTIVE` / `#SRC_LN_BODY_INACTIVE`             | An LN's body while held and while not (`#SRC_CN_BODY_*` too) |
+| `#SRC_HCN_BODY_ACTIVE` / `#SRC_HCN_BODY_INACTIVE`           | An HCN's body on its first hold and before it is reached     |
+| `#SRC_HCN_REACTIVE`                                         | An HCN's body pressed again while it passes, gaining         |
+| `#SRC_HCN_DAMAGE`                                           | An HCN's body let go while it passes, draining               |
+| `#SRC_HLN_BODY_*` / `#SRC_HLN_REACTIVE` / `#SRC_HLN_DAMAGE` | The same for an HLN                                          |
+| `#SRC_POTION` / `#DST_POTION`                               | A potion                                                     |
+
+- These commands have no DST of their own: they are drawn in the lane `#DST_NOTE` places, as the LN images are. Be-Music reads `#DST_POTION` and draws a potion in that lane too. **[I]**
+- Each part falls back on its own: CN and HCN to LN, HLN to HCN and then LN. A skin that defines only `#SRC_CN_BODY` draws a CN's start and end with the LN images. A skin with none of them draws every long note with the LN images, as before.
+- Under auto scratch the `#SRC_AUTO_LN_*` images come first.
+- The family is the mode the note plays in under the selected ruleset: an LR2 play draws every long note with the LN images, and an HLN played as a hell charge note takes the HLN images.
+- Where the state image of a body is missing, Be-Music draws that family's plain body before falling back to the next family: a re-pressed body falls back to the held image and a draining one to the image of a body not held. **[I]**
+- A potion takes `#SRC_POTION`, or in a beatoraja skin the note set's `potion` image. Without one it is drawn with the mine image in inverted colours, which keep their alpha.
+
 ## FREE ZONE
 
-A FREE ZONE placed by `SF`–`SI` is **one judged note**. It is drawn on the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
+A FREE ZONE placed by `SF`–`SI` is **one judged note**. It belongs to the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and is drawn, as a band rather than a long note, and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
 
 Where the zones are:
 
@@ -125,7 +175,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
 - NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
 
-`17` / `27` keep Be-Music's own rule, a one-beat note with no judging effect ([Player specification, FREE ZONE](../player-spec.md#free-zone)): LR2 and beatoraja drop those channels, existing charts use them, and changing their rule would change those charts' note counts, replays and fingerprints.
+`17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
 
 ## `#OPTION` words
 
@@ -220,7 +270,7 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 ## Replays and fingerprints
 
 - **Replay.** New values: `lnMode: 4`; the note type `potion` with `recovery`; `chartPlayOptions.options.strictMine`; `zone` on the `freezone` note of a judged FREE ZONE and `zoneInner` on its inner notes. Dummies are not recorded. The replay version stays `0`, and the play-option program keeps its version: a build that did not know `STRICTMINE` never recorded it.
-- **Fingerprint.** A potion is listed among `mines` with a negative `damage` (its recovery). `STRICTMINE` adds `playOptions.strictMine`. Long-note modes 2, 3 and 4 that come from `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` are the notes' `ln`. Each `SF`–`SI` object is listed among `notes` with its channel as the `lane`, and with `zoneEnd` when it is the `#LNOBJ` object that ends a zone. Dummies and `ST` bar lines are left out. A chart that uses none of these keeps its fingerprint.
+- **Fingerprint.** A potion is listed among `mines` with a negative `damage` (its recovery). `STRICTMINE` adds `playOptions.strictMine`. Long-note modes 2, 3 and 4 that come from `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ`, and bmson's `ln_type` and `t` 4, are the notes' `ln`. Each `SF`–`SI` object is listed among `notes` with its channel as the `lane`, and with `zoneEnd` when it is the `#LNOBJ` object that ends a zone. Dummies and `ST` bar lines are left out. A bmson chart's `potion_notes`, `judge_rank_events` and `speed_events` are listed as the BMS objects they stand for. A chart that uses none of these keeps its fingerprint.
 - **Verification.** A replay's judged zones are compared with the document's `SF`–`SI` objects: each zone starts on an object of its column, and each object lies inside a recorded zone.
 - A replay viewed on a re-arranged chart does not move the dummies with it.
 - Synthesis changes neither: a replay and a fingerprint hold the `#WAVxx` text as they hold a file name, and no rendered audio.
@@ -232,4 +282,3 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 - The chart's own system sounds and loading images and `#BGAOVERFLOW` are not implemented.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
 - The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
-- A potion has no image of its own.

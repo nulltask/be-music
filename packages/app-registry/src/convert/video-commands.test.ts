@@ -1,7 +1,15 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_SOUND_FONT } from '@be-music/audio-synth';
 import { describe, expect, test } from 'vite-plus/test';
-import { conversionArgs, WEB_VP9_RECIPE } from './recipes.ts';
+import { conversionArgs, SOUND_FONT_SFE_RECIPE, WEB_VP9_RECIPE } from './recipes.ts';
 import {
+  detachedStartCommand,
   parseVideoSize,
+  SOUND_FONT_COMMAND_PATH,
+  soundFontStartCommand,
   parseVideoStatus,
   videoCleanCommand,
   videoLogCommand,
@@ -90,6 +98,58 @@ describe('the video commands', () => {
   test('read the log and remove the directory without a shell', () => {
     expect(videoLogCommand(paths)).toEqual(['tail', '-c', '500', paths.log]);
     expect(videoCleanCommand(paths)).toEqual(['rm', '-rf', paths.directory]);
+  });
+});
+
+describe('the SoundFont command', () => {
+  const paths = videoWorkPaths(SOUND_FONT_SFE_RECIPE, sha, 'sf2');
+
+  test("runs the bundled command in Node at the default font's quality, under a time limit, in the background", () => {
+    const command = soundFontStartCommand(paths, 2700);
+    expect(command.slice(0, 2)).toEqual(['sh', '-c']);
+    expect(command[2]).not.toContain('/tmp/');
+    expect(command[2]).toMatch(/&$/);
+    expect(command.slice(3)).toEqual([
+      'sh',
+      paths.exit,
+      paths.log,
+      paths.started,
+      'timeout',
+      '2700',
+      'node',
+      SOUND_FONT_COMMAND_PATH,
+      paths.input,
+      paths.output,
+      String(DEFAULT_SOUND_FONT.vorbisQuality),
+    ]);
+    expect(paths.output.endsWith('/out.sfe')).toBe(true);
+  });
+
+  test('is the command the SoundFont recipe starts with, and FFmpeg the video one', () => {
+    expect(detachedStartCommand(SOUND_FONT_SFE_RECIPE, paths, 60)).toEqual(soundFontStartCommand(paths, 60));
+    const video = videoWorkPaths(WEB_VP9_RECIPE, sha, 'mpg');
+    expect(detachedStartCommand(WEB_VP9_RECIPE, video, 60)).toEqual(videoStartCommand(WEB_VP9_RECIPE, video, 60));
+  });
+
+  test.skipIf(process.platform === 'win32')('leaves an exit code the status command reads as done', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'soundfont-command-'));
+    try {
+      const local = {
+        ...paths,
+        exit: join(directory, 'exit'),
+        log: join(directory, 'log'),
+        started: join(directory, 'started'),
+      };
+      // `echo` stands in for `timeout`, so the script's own bookkeeping runs without Node or FFmpeg.
+      const command = soundFontStartCommand(local, 1).map((part) => (part === 'timeout' ? 'echo' : part));
+      expect(spawnSync(command[0]!, command.slice(1)).status).toBe(0);
+      for (let wait = 0; wait < 200 && spawnSync('test', ['-f', local.exit]).status !== 0; wait += 1) {
+        spawnSync('sleep', ['0.01']);
+      }
+      expect(readFileSync(local.exit, 'utf8').trim()).toBe('0');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

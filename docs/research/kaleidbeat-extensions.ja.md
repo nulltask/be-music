@@ -6,7 +6,7 @@
 
 ## 資料
 
-- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/launcher.html`（SoundFont の設定）を読みました。
+- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
 - マニュアルに書いてあることは、[互換性の根拠ラベル](../format-compat.ja.md#13-根拠のラベル)でいえば **[C]**（作者による文書）です。マニュアルが省いている細部（優先順位、範囲の広さ、押下の扱い）は、KaleidBeat の実際の挙動を書いています。Be-Music が独自に選んだ挙動には **[I]** を付けます。
 - LR2 と beatoraja は、これらの命令を定義していません。KaleidBeat の機能が両者の定義するルール（地雷、ロングノート、レーンモードの判定）に触れるところでは、LR2 や beatoraja のルールをそのまま残し、KaleidBeat の挙動を別に加えています。
 
@@ -52,6 +52,33 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `SF` / `SH` | FREE ZONE のノート（1P / 2P）。        | レーンモードに FREE ZONE があるときに対応。[FREE ZONE](#free-zone) を参照。 |
 | `SG` / `SI` | FREE ZONE のロングノート。対で書く。   | 同じ条件で対応。                                                            |
 
+## bmson
+
+KaleidBeat は、BMS の機能を bmson では独自のフィールドで書きます。対応していないプレイヤーは無視します。Be-Music はどのフィールドも文書に保持して書き戻し、次のフィールドは対応する BMS の機能として読みます。
+
+| フィールド                                                                                                                                      | 対応する BMS                        | Be-Music                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `info.ln_type` とノートの `t` の `4`                                                                                                            | `#LNMODE 4`                         | 対応。[HLN](#hln) になる。BMS には `#LNMODE 4` として書き、BMS の `#LNMODE 4` は bmson に `ln_type` 4 として書く。                                                                     |
+| `info.difficulty`                                                                                                                               | `#DIFFICULTY`                       | `1`〜`5`、または大文字小文字を問わない `BEGINNER`、`NORMAL`、`HYPER`、`ANOTHER`、`INSANE`。それ以外は無視して、これまでどおり `chart_name` から難易度を推定する。                      |
+| `info.comment`                                                                                                                                  | `#COMMENT`                          | `#COMMENT` として読む。                                                                                                                                                                |
+| `info.midi_file`、`info.chara_file`                                                                                                             | `#MIDIFILE`、`#CHARFILE`            | ヘッダーとして読む。                                                                                                                                                                   |
+| `info.loading_image`、`info.ready_image`                                                                                                        | `#LOADINGFILE`、`#READYFILE`        | ヘッダーと同じく保持する。表示はしない。                                                                                                                                               |
+| `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく保持する。再生はしない。                                                                                                                                               |
+| `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく保持する。使わない。                                                                                                      |
+| `info.options`、`info.enable_constant`、`info.enable_forecast`、`info.display_invisible`                                                        | `#OPTION`                           | 対応。`options` のうち 1 つの [`#OPTION` の語](#option-の語)だけを書いた文字列と、`true` の真偽値フィールドで 1 つの宣言にする。`774:` など、ほかのものを含む文字列は無視する。**[I]** |
+| `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ヘッダーと同じく保持する。使わない。                                                                                                                                                   |
+| `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                               |
+| `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 文書に保持するだけ。Be-Music は `#DISPLAYBPM` も読まない。                                                                                                                             |
+| `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 文書に保持するだけ。                                                                                                                                                                   |
+| `text_events`                                                                                                                                   | `99`、`#TEXTxx`                     | 対応。`y` から[譜面のテキスト](../bms-spec.ja.md#譜面テキストのモデル)を出す。`text` が空なら消す。                                                                                    |
+| `judge_rank_events`                                                                                                                             | `A0`、`#EXRANKxx`                   | 対応。`y` で判定ランクを変える。値は `info.judge_rank` と同じ尺度（NORMAL = 100）。正でない `judge_rank` は無視する。                                                                  |
+| `speed_events`                                                                                                                                  | `SP`、`#SPEEDxx`                    | 対応。`#SPEEDxx` のキーフレームとして読む。`0` と負の倍率も使える。                                                                                                                    |
+| `potion_notes`                                                                                                                                  | `Fx` / `Gx`                         | 対応。ノーツと同じレーン対応で、レーン `x` の[ポーションノート](#ポーションノート)になる。`recovery` は小数も含めて書かれたとおりに使う。正の `recovery` がない項目は無視する。        |
+| `dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`                                                                                         | `Hx`〜`Ox`                          | 対応。[ダミーノート](#ダミーノート)になる。`dummy_notes` で `l` が 0 より大きい項目はその長さのダミー LN で、見た目はその項目の `t`（1〜4）、なければ `info.ln_type` に従う。          |
+| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 文書に保持するだけ。bmson のレーン対応には FREE ZONE のレーンがない。                                                                                                                  |
+
+同じパルスに `text_events`、`judge_rank_events`、`speed_events` が複数あるときは、`scroll_events` と同じく、リストの最後のものが有効です。`conditional_blocks` と `sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
+
 ## HLN
 
 HLN は、判定が 1 回だけで終点の判定がないロングノートです。終点より前に離しても何も失わず、始点の判定がそのまま残ります。HCN と同じく、判定線を通過している間はゲージが動きます。レーンを押している間は増え、押していない間は減ります。一度離したあとは、キーを押している間だけ増えます。`#LNMODE 4` は譜面のすべてのロングノートを HLN にし、`#HLNOBJ` はそのオブジェクトで終わるロングノートを HLN にします。
@@ -73,7 +100,7 @@ KaleidBeat は、どの判定モードでも HLN を同じように扱います�
 - ゲージは、種類にかかわらず値の分だけそのまま増え、上限で止まります。Be-Music では、回復を受け付けないゲージ（仕様どおりの読み方で TOTAL が 0 の bmson）は増えません。**[I]**
 - 地雷オプションが REMOVE でも残ります。LR2 の EXTRA モードは、地雷と同じくポーションも取り除きます。
 - AUTO プレイはポーションを取りません。
-- KaleidBeat は、スキンのポーション画像（`#SRC_POTION` / `#DST_POTION`）で描き、スキンにそれがなければ地雷の画像を色反転して描きます。Be-Music は地雷の画像をそのまま使います。
+- ポーションはスキンのポーション画像で描き、スキンにそれがなければ地雷の画像を色反転して描きます。[スキンのノート画像](#スキンのノート画像)を参照してください。
 
 ## ダミーノート
 
@@ -85,9 +112,32 @@ KaleidBeat は、どの判定モードでも HLN を同じように扱います�
 - 地雷オプションの REMOVE はダミーの地雷を取り除きます。LR2 の EXTRA モードは、地雷と同じくダミーをすべて取り除きます。
 - レーンモードを決めるとき、ダミーとポーションは、そのレーンにノートがあるのと同じに数えます。5 鍵の譜面でも、`H8` にダミーがあれば 7 鍵になります。`x7` はこれらのレーン配置にないレーンなので、判定には使いません。
 
+## スキンのノート画像
+
+KaleidBeat のスキンは、ロングノートのモードごとに画像を分け、ポーションを地雷と別の画像で描けます。Be-Music は LR2 の CSV の命令と、beatoraja の JSON と Lua の `potion` を読み、LR2 系と beatoraja 系のスキンで描きます。
+
+| 命令                                                        | 画像                                                     |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| `#SRC_CN_START` / `#SRC_CN_BODY` / `#SRC_CN_END`            | CN の各部                                                |
+| `#SRC_HCN_START` / `#SRC_HCN_BODY` / `#SRC_HCN_END`         | HCN の各部                                               |
+| `#SRC_HLN_START` / `#SRC_HLN_BODY` / `#SRC_HLN_END`         | HLN の各部                                               |
+| `#SRC_LN_BODY_ACTIVE` / `#SRC_LN_BODY_INACTIVE`             | LN の BODY の押下中と非押下時（`#SRC_CN_BODY_*` も同じ） |
+| `#SRC_HCN_BODY_ACTIVE` / `#SRC_HCN_BODY_INACTIVE`           | HCN の BODY の最初の押下中と未到達                       |
+| `#SRC_HCN_REACTIVE`                                         | HCN の通過中に押し直して回復している間の BODY            |
+| `#SRC_HCN_DAMAGE`                                           | HCN の通過中に離してダメージを受けている間の BODY        |
+| `#SRC_HLN_BODY_*` / `#SRC_HLN_REACTIVE` / `#SRC_HLN_DAMAGE` | HLN の同じ画像                                           |
+| `#SRC_POTION` / `#DST_POTION`                               | ポーション                                               |
+
+- これらの命令には専用の DST がなく、LN の画像と同じく `#DST_NOTE` が置くレーンに描きます。Be-Music は `#DST_POTION` を読みますが、ポーションも同じレーンに描きます。**[I]**
+- 各部は個別にフォールバックします。CN と HCN は LN へ、HLN は HCN、LN の順です。`#SRC_CN_BODY` だけを定義したスキンでは、CN の始点と終点を LN の画像で描きます。どれも定義していないスキンでは、これまでどおりすべてのロングノートを LN の画像で描きます。
+- オートスクラッチでは `#SRC_AUTO_LN_*` を優先します。
+- どの画像を使うかは、選んだ ruleset でそのノートが実際に動くモードで決めます。LR2 のプレイではすべてのロングノートが LN の画像になり、ヘルチャージノートとして動く HLN は HLN の画像になります。
+- BODY の状態別の画像がないとき、Be-Music は次のモードへフォールバックする前に、同じモードの通常の BODY で描きます。押し直した BODY は押下中の画像へ、ダメージ中の BODY は非押下時の画像へフォールバックします。**[I]**
+- ポーションは `#SRC_POTION`、beatoraja のスキンでは note セットの `potion` の画像で描きます。なければ地雷の画像を色反転して描きます。アルファはそのまま残します。
+
 ## FREE ZONE
 
-`SF`〜`SI` が置く FREE ZONE は、**1 つの判定されるノート**です。FREE ZONE の列（`SF` / `SG` は `17`、`SH` / `SI` は `27`）に描き、その隣のスクラッチレーン（`16` / `26`）で演奏します。オブジェクトの値はキー音ではありません。
+`SF`〜`SI` が置く FREE ZONE は、**1 つの判定されるノート**です。FREE ZONE の列（`SF` / `SG` は `17`、`SH` / `SI` は `27`）に属し、その隣のスクラッチレーン（`16` / `26`）に、ロングノートではなく帯として描いて演奏します。オブジェクトの値はキー音ではありません。
 
 ゾーンの位置は次のように決まります。
 
@@ -125,7 +175,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - FREE ZONE の列がないレーンモード（9 KEY、24 / 48 KEY）では、これらのオブジェクトは何も置きません。**[I]**
 - NONSTOP は、ゾーンを除いてコースを結合します。内側のノートはふつうのノートになります。**[I]**
 
-`17` / `27` は、Be-Music の従来のルール（判定に影響しない 1 拍のノート。[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）のままです。LR2 と beatoraja はこのチャンネルを捨てますが、すでにこのチャンネルを使う譜面があり、ルールを変えると、それらの譜面のノート数、リプレイ、Fingerprint が変わるためです。
+`17` / `27` も判定されるゾーンです。ゾーンのまとめ方は BM98 のルールに従い、判定は上と同じです（[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）。
 
 ## `#OPTION` の語
 
@@ -220,7 +270,7 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 ## リプレイと Fingerprint
 
 - **リプレイ。** 増えた値は、`lnMode: 4`、`recovery` を持つノート種別 `potion`、`chartPlayOptions.options.strictMine`、判定される FREE ZONE の `freezone` ノートに付く `zone`、その内側のノートに付く `zoneInner` です。ダミーは記録しません。リプレイのバージョンは `0` のままで、プレイオプションのプログラムのバージョンも変えません。`STRICTMINE` を知らないビルドは、この値を記録していないためです。
-- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。これらを使わない譜面の Fingerprint は変わりません。
+- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` と、bmson の `ln_type` / `t` の 4 によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。bmson の `potion_notes`、`judge_rank_events`、`speed_events` は、対応する BMS のオブジェクトとして並びます。これらを使わない譜面の Fingerprint は変わりません。
 - **照合。** リプレイの判定されるゾーンは、ドキュメントの `SF`〜`SI` のオブジェクトと比べます。どのゾーンも同じ列のオブジェクトの位置から始まり、どのオブジェクトも記録されたゾーンの中にあることを確かめます。
 - レーンを再配置した譜面でリプレイを見るとき、ダミーは一緒には動きません。
 - 合成はどちらも変えません。リプレイとフィンガープリントは、`#WAVxx` の文字列をファイル名と同じように保持し、レンダリングした音声は持ちません。
@@ -232,4 +282,3 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 - 譜面が用意するシステム音とロード画像、`#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - ビブラートのカーブ（`M`）はレンダリングしません。選曲画面のプレビューは合成の音を鳴らしません。
-- ポーション専用の画像がありません。

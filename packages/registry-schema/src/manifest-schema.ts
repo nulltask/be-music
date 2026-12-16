@@ -81,7 +81,7 @@ export const sourceFileSchema = v.object({
 
 export const chartSchema = v.object({
   chartId: uuidSchema,
-  format: v.picklist(['bms', 'bme', 'bml', 'pms', 'bmson', 'lrx', 'n2s']),
+  format: v.picklist(['bms', 'bme', 'bml', 'pms', 'bmc', 'bmd', 'bmson', 'lrx', 'n2s']),
   sourcePath: pathSchema,
   sha256: sha256Schema,
   md5: md5Schema,
