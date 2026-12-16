@@ -314,7 +314,7 @@ In those families Be-Music places the zones as BM98 does and judges them as it j
 - Each object is one beat long. An object that starts before the running zone's end plus 6/40 of a beat extends the zone to one beat after itself, so objects close together make one zone. A `#LNOBJ` end or a bmson `l` on the object is ignored, and the object value only sounds as a keysound fallback.
 - The zone is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
 - The zone is judged as KaleidBeat's are ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)): a PGREAT when every inner note was hit, a GREAT when it was pressed at all, and a missed POOR otherwise. Full AUTO plays it PGREAT. A press inside it that reaches no note charges no empty POOR.
-- Every view draws the zone on the scratch lane with the skin's long-note images, under its inner notes, and drops it once its end has passed. BM98's zones and KaleidBeat's look the same.
+- Every view draws the zone on the scratch lane as a pale band with a line at each end, not as a long note, under its inner notes, and drops it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`. BM98's zones and KaleidBeat's look the same.
 
 Be-Music's choices where it departs from BM98:
 

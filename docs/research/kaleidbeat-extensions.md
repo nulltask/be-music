@@ -87,7 +87,7 @@ A dummy object is drawn and never judged.
 
 ## FREE ZONE
 
-A FREE ZONE placed by `SF`–`SI` is **one judged note**. It belongs to the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and is drawn and played on the scratch lane beside it (`16` / `26`), with the skin's long-note images. The object values are not keysounds.
+A FREE ZONE placed by `SF`–`SI` is **one judged note**. It belongs to the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and is drawn, as a band rather than a long note, and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
 
 Where the zones are:
 
