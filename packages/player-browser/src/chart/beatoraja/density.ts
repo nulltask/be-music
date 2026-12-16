@@ -86,8 +86,9 @@ export function computeBeatorajaChartDensityValues(chart: BeMusicJSON | Resolved
   const objects: CountedObject[] = [];
   let totalNotes = 0;
   for (const note of resolved.notes) {
-    // beatoraja drops FREE ZONE (`17` / `27`), so its notes are in no density.
-    if (note.freeZone === true) continue;
+    // beatoraja drops FREE ZONE (`17` / `27`), so its notes are in no density; it reads no KaleidBeat zone object
+    // either, so the taps inside a judged zone are plain notes to it.
+    if (note.freeZone === true || note.judgedZone === true) continue;
     const ms = toTimelineMs(note.seconds);
     if (note.kind === 'ln' && note.endSeconds !== undefined) {
       const endMs = toTimelineMs(note.endSeconds);

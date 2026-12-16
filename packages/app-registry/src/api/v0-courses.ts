@@ -12,11 +12,14 @@ import {
   searchCourses,
   updateCourseDraft,
   yankCourse,
+  changeCourseVisibility,
 } from '../courses/courses.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { COURSE_EXPORT_FORMATS, CourseExportError, exportCourse } from '../courses/definition.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
+import { visibilitySchema } from '../http/visibility.ts';
+import { COURSE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
@@ -89,6 +92,12 @@ export function mountCourseRoutes(v0: Hono<AppEnv>): void {
       status: 201,
       body: await publishCourse(c, actor, courseId, generation),
     }));
+  });
+
+  v0.put('/courses/:id/visibility', async (c) => {
+    const actor = await requireAccount(c);
+    const { visibility } = await readJSONBody(c.req.raw, visibilitySchema(COURSE_VISIBILITIES));
+    return privateJSON(c, await changeCourseVisibility(c, actor, uuidParam(c, 'id'), visibility));
   });
 
   v0.post('/courses/:id/yank', async (c) => {

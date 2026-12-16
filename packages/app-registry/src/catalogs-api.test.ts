@@ -300,6 +300,23 @@ describe('Bemuse catalogs', () => {
   });
 });
 
+describe('visibility after publication', () => {
+  test("a Release made private leaves its Publisher's catalog, and returns when made public", async () => {
+    const { release } = await published('vis-cat');
+    const publisherId = (await json(await registry.request('/v0/me/artist', { as: 'vis-cat' }))).id;
+    const entries = async () => (await json(await registry.request(`/v0/catalogs/artist/${publisherId}`))).entries;
+    const change = (visibility: string) =>
+      registry.request(`/v0/releases/${release.id}/visibility`, { method: 'PUT', as: 'vis-cat', json: { visibility } });
+    expect(await entries()).toHaveLength(1);
+    await change('private');
+    await registry.runBackground();
+    expect(await entries()).toEqual([]);
+    await change('public');
+    await registry.runBackground();
+    expect(await entries()).toHaveLength(1);
+  });
+});
+
 describe('moderation', () => {
   test('a rights report holds the Release until a moderator dismisses it', async () => {
     const { release } = await published('mod-ann');
@@ -441,6 +458,20 @@ describe('author pages', () => {
     const text = await published.text();
     expect(text).toContain('Published as revision 1 (Unlisted (link only)).');
     const releaseId = /name="releaseId" value="([0-9a-f-]{36})"/.exec(text)?.[1];
+    // Its visibility can change after publication, to private and back.
+    expect(text).toContain(`action="/drafts/${draft.id}/visibility"`);
+    const visibility = new FormData();
+    visibility.set('releaseId', releaseId ?? '');
+    visibility.set('visibility', 'private');
+    const changed = await registry.request(`/drafts/${draft.id}/visibility`, {
+      method: 'POST',
+      as: 'page-ann',
+      body: visibility,
+    });
+    expect(changed.status).toBe(303);
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain(
+      'Published as revision 1 (Private).',
+    );
     const takeDown = new FormData();
     takeDown.set('releaseId', releaseId ?? '');
     const unconfirmed = await registry.request(`/drafts/${draft.id}/take-down`, {

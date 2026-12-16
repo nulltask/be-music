@@ -143,6 +143,17 @@ export function confirmTakeDown(form: FormData): void {
   }
 }
 
+/** The visibility a form chose, one of `choices`; 422 for anything else. */
+export function visibilityOf<V extends string>(form: FormData, choices: readonly V[]): V {
+  const visibility = text(form, 'visibility');
+  if (visibility === undefined || !(choices as readonly string[]).includes(visibility)) {
+    throw new Problem(422, 'invalid-body', 'Choose a visibility.', [
+      { path: 'visibility', message: 'Choose a visibility.' },
+    ]);
+  }
+  return visibility as V;
+}
+
 export const generationOf = (form: FormData) => {
   const generation = Number(form.get('generation'));
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Problem(400, 'invalid-body', 'No generation.');

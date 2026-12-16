@@ -503,6 +503,58 @@ const GENERATED_LONG_NOTE_MODES: Readonly<Record<string, 1 | 2 | 3 | undefined>>
   ADD_ALL: undefined,
 };
 
+/** The FREE ZONE column each channel of KaleidBeat's zone objects draws on. */
+const ZONE_OBJECT_COLUMNS: Record<string, string | undefined> = { SF: '17', SG: '17', SH: '27', SI: '27' };
+
+/**
+ * Compares the recorded judged FREE ZONEs with the document's zone objects, column by column: each recorded zone
+ * starts on an object, no two start together, and each object lies inside a recorded zone. A replay that records no
+ * zone at all is not compared: a lane mode without a FREE ZONE column resolves none.
+ */
+function checkJudgedZones(
+  chart: BeMusicReplay['chart'],
+  document: PlayDocument,
+  timing: DocumentTiming,
+): ReplayChartVerification | undefined {
+  const recorded = chart.notes.filter((note) => note.zone === true);
+  if (recorded.length === 0) return undefined;
+  const objects = document.notes
+    .map((note) => ({ note, column: ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()], timeUs: timing.timeUs(note) }))
+    .filter((object) => object.column !== undefined)
+    .sort((left, right) => left.timeUs - right.timeUs);
+  const starts = new Set<string>();
+  for (const zone of recorded) {
+    const column = sourceLane(zone);
+    const start = `${column}:${zone.timeUs}`;
+    if (starts.has(start)) return mismatch('notes', `lane ${column}: two zones at ${zone.timeUs} us`);
+    starts.add(start);
+    if (
+      !objects.some(
+        (object) =>
+          object.column === column &&
+          Math.abs(zone.timeUs - object.timeUs) <= timing.toleranceUs(object.note, object.timeUs),
+      )
+    )
+      return mismatch('notes', `lane ${column}: a zone at ${zone.timeUs} us, document none`);
+  }
+  for (const object of objects) {
+    const toleranceUs = timing.toleranceUs(object.note, object.timeUs);
+    if (
+      !recorded.some(
+        (zone) =>
+          sourceLane(zone) === object.column &&
+          object.timeUs >= zone.timeUs - toleranceUs &&
+          object.timeUs <= (zone.endTimeUs ?? zone.timeUs) + toleranceUs,
+      )
+    )
+      return mismatch(
+        'notes',
+        `lane ${object.note.lane}: an object at ${Math.round(object.timeUs)} us is in no recorded zone`,
+      );
+  }
+  return undefined;
+}
+
 function checkNotes(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   document: PlayDocument,
@@ -511,28 +563,26 @@ function checkNotes(
   const { chart, play } = replay;
   const modifier = play.longNoteModifier ?? 'OFF';
   const generates = modifier in GENERATED_LONG_NOTE_MODES;
+  // A judged FREE ZONE is not a note of a lane: its objects are compared on their own.
+  const zones = checkJudgedZones(chart, document, timing);
+  if (zones !== undefined) return zones;
   const recorded = byLane(
-    chart.notes.filter((note) => note.type === 'normal' || note.type === 'long' || note.type === 'freezone'),
+    chart.notes.filter(
+      (note) => note.type === 'normal' || note.type === 'long' || (note.type === 'freezone' && note.zone !== true),
+    ),
     sourceLane,
   );
-  const expected = byLane(document.notes, (note) => note.lane);
+  const expected = byLane(
+    document.notes.filter((note) => ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined),
+    (note) => note.lane,
+  );
   // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
   let changed = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
       .sort((left, right) => left.timeUs - right.timeUs);
-    // KaleidBeat's `SF`-`SI` objects place FREE ZONE notes the fingerprint leaves out: a recorded FREE ZONE note the
-    // document has nothing for is one of those. It is not scored, so it is not compared.
-    const notes = (recorded.get(lane) ?? [])
-      .sort((left, right) => left.timeUs - right.timeUs)
-      .filter(
-        (note) =>
-          note.type !== 'freezone' ||
-          charted.some(
-            ({ note: source, timeUs }) => Math.abs(note.timeUs - timeUs) <= timing.toleranceUs(source, timeUs),
-          ),
-      );
+    const notes = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
     if (notes.length !== charted.length)
       return mismatch('notes', `lane ${lane}: ${notes.length} notes, document ${charted.length}`);
     for (const [index, { note: source, timeUs }] of charted.entries()) {

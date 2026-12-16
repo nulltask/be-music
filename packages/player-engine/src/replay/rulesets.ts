@@ -5,6 +5,7 @@
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */
+import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchChannels } from '../core/auto-scratch.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
@@ -83,10 +84,13 @@ function tallyReplayNotes(replay: BeMusicReplay): {
   const autoScratch = createTally();
   const uncounted = createTally();
   for (const note of chart.notes) {
+    // A judged FREE ZONE is one note of its scratch lane, and its inner notes are not counted.
+    if (note.zoneInner === true) continue;
+    const lane = note.zone === true ? (judgedZoneLane(note.channel) ?? note.channel) : note.channel;
     let tally: ReplayNoteTally | undefined;
-    if (auto.size > 0 && auto.has(note.channel)) tally = autoScratch;
+    if (auto.size > 0 && auto.has(lane)) tally = autoScratch;
     else if (note.uncounted === true) tally = uncounted;
-    if (note.type === 'normal') {
+    if (note.type === 'normal' || note.zone === true) {
       all.normal += 1;
       if (tally !== undefined) tally.normal += 1;
     } else if (note.type === 'long') {

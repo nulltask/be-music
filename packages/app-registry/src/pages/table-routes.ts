@@ -2,6 +2,7 @@ import { searchCourses } from '../courses/courses.ts';
 import { suggestReleases } from '../packages/listing.ts';
 import { releaseSuggestion } from './package-pages.ts';
 import type { Hono } from 'hono';
+import { TABLE_VISIBILITIES } from '../db/schema.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -21,6 +22,7 @@ import {
   tableDraftPatchSchema,
   updateTableDraft,
   yankTable,
+  changeTableVisibility,
 } from '../tables/tables.ts';
 import { tableListBody } from './browse-pages.ts';
 import { followURL, listState, parseList, visitor } from './browse-routes.ts';
@@ -31,6 +33,7 @@ import { tableText } from './table-text.ts';
 import {
   authorOrSignIn,
   confirmTakeDown,
+  visibilityOf,
   frameFor,
   generationOf,
   idParam,
@@ -246,6 +249,14 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const form = await c.req.formData();
     return tableForm(c, author.actor, id, () => publishTable(c, author.actor, id, generationOf(form)));
+  });
+
+  pages.post('/tables/:id/visibility', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const visibility = visibilityOf(await c.req.formData(), TABLE_VISIBILITIES);
+    return tableForm(c, author.actor, id, () => changeTableVisibility(c, author.actor, id, visibility));
   });
 
   pages.post('/tables/:id/take-down', async (c) => {

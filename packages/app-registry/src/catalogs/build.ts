@@ -163,7 +163,7 @@ export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarg
   if (isPackage(target)) {
     const pkg = await ctx.env.DB.prepare(
       `select c.title as name from packages c join publishers p on p.id = c.owner_publisher_id
-       where c.id = ? and c.state = 'published' and p.status = 'active'`,
+       where c.id = ? and c.state = 'published' and c.visibility <> 'private' and p.status = 'active'`,
     )
       .bind(target.id)
       .first<{ name: string }>();

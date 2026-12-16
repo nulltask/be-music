@@ -135,6 +135,17 @@ describe('chart selection', () => {
     expect(totalNotes(pmsPath)).toBe(3);
   });
 
+  test('buildChartSelectionEntries: counts a judged FREE ZONE once and leaves the scratch notes inside it out', async () => {
+    const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-zone-'));
+    tempDirectories.push(chartDir);
+    const zonePath = join(chartDir, 'zone.bms');
+    // A tap, a one-beat zone at the start of measure 1 with two scratch notes in it, and a scratch note after it.
+    await writeFile(zonePath, ['#BPM 120', '#00011:01', '#001SF:01000000', '#00116:0101000000000100'].join('\n'));
+    const entries = await buildChartSelectionEntries(chartDir, [zonePath]);
+    const entry = entries.find((candidate) => candidate.kind === 'chart');
+    expect(entry?.kind === 'chart' ? entry.totalNotes : undefined).toBe(3);
+  });
+
   test('buildChartSelectionEntries: carries BMS #BANNER into music-select metadata', async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'be-music-chart-banner-'));
     tempDirectories.push(tempRoot);

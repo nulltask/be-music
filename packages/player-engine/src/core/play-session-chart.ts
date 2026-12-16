@@ -1,3 +1,4 @@
+import { linkJudgedZones } from './judged-zones.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -137,6 +138,8 @@ export function resolveSessionPlaybackChart(
       playbackChart.resolvedChart.playVariant,
       Math.random,
     );
+  // The lanes are final here, whoever arranged them.
+  linkJudgedZones(playbackChart);
   return playbackChart;
 }
 

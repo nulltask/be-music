@@ -14,6 +14,7 @@ import {
   DEFAULT_BPM,
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
+  normalizeObjectKey,
   resolveBMSBase,
   type BeMusicEvent,
   type BeMusicJSON,
@@ -38,6 +39,7 @@ import { collectExRankChanges, resolveJudgeRankFacts, resolveTotalFacts } from '
 import {
   resolveBmsonLongNoteMode,
   resolveJudgedNoteEntries,
+  resolveZoneEndObject,
   resolveMineNotes,
   type JudgedNoteEntry,
   type ResolvedNoteContext,
@@ -92,6 +94,11 @@ export interface NoteItem {
    * when the lane mode turns that lane into a FREE ZONE (every mode but 9 / 24 / 48 KEY).
    */
   fz?: number;
+  /**
+   * Set on an object of KaleidBeat's FREE ZONE channels, whose `lane` is that channel (`SF`-`SI`), when its value is
+   * the `#LNOBJ` object: it ends the zone the object before it starts.
+   */
+  zoneEnd?: true;
 }
 
 export interface MineItem {
@@ -264,6 +271,11 @@ export function bucketOfChannel(channel: string): string | undefined {
   // A KaleidBeat potion is the opposite of a mine and is listed with them (see `computeMines`).
   if (isLandmineChannel(channel) || classifyExtensionChannel(channel)?.kind === 'potion') {
     return MINES_BUCKET;
+  }
+  // KaleidBeat's FREE ZONE objects are listed as written, each channel a lane of its own (see `computeLaneNotes`).
+  const extension = classifyExtensionChannel(channel)?.kind;
+  if (extension === 'free-zone' || extension === 'free-zone-long') {
+    return `lane:${channel}`;
   }
   if (isTempoChannel(channel)) {
     return 'tl:bpm';
@@ -584,6 +596,39 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
   const json = withEvents(context, events);
   const lnType = json.bmson.info.lnType;
   const chartLongNoteType = lnType === 1 || lnType === 2 || lnType === 3 ? lnType : undefined;
+  if (json.sourceFormat === 'bms') {
+    // KaleidBeat's FREE ZONE objects (`SF`-`SI`): one item per object, on the lane named after its channel. The zones
+    // they build and the notes inside them follow from these, the notes and the measure lengths.
+    let endObject: string | undefined | null = null;
+    const seen = new Set<string>();
+    for (const event of events) {
+      const channel = normalizeChannel(event.channel);
+      if (channel !== 'SF' && channel !== 'SG' && channel !== 'SH' && channel !== 'SI') continue;
+      const value = event.value.toUpperCase();
+      if (value === '' || value === '00') continue;
+      if (endObject === null) endObject = resolveZoneEndObject(json, context.base);
+      const time = eventTime(event);
+      const note: NoteItem = { t: time, lane: channel };
+      // Only an `SF` / `SH` object can be the `#LNOBJ` end of a zone; `SG` / `SI` objects pair up by order.
+      if (
+        endObject !== undefined &&
+        (channel === 'SF' || channel === 'SH') &&
+        normalizeObjectKey(event.value, context.base) === endObject
+      ) {
+        note.zoneEnd = true;
+      }
+      const key = `${channel}|${time.m}|${time.n}/${time.d}|${note.zoneEnd === true ? 1 : 0}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const bucket = `lane:${channel}`;
+      const list = lanes.get(bucket);
+      if (list) {
+        list.push(note);
+      } else {
+        lanes.set(bucket, [note]);
+      }
+    }
+  }
   for (const entry of resolveJudgedNoteEntries(noteContext(json, false)).notes) {
     const time = eventTime(entry.event);
     const note: NoteItem = { t: time, lane: entry.channel };
@@ -944,6 +989,11 @@ export interface FingerprintNote {
    * mode of the outcome uses FREE ZONE.
    */
   fz?: true | string;
+  /**
+   * On an object of KaleidBeat's FREE ZONE channels (`lane` is `SF`-`SI`): its value is the `#LNOBJ` object, which
+   * ends the zone the object before it starts.
+   */
+  zoneEnd?: true;
 }
 
 export interface FingerprintMine {
@@ -979,6 +1029,9 @@ export function formatNote(note: NoteItem, freeZone: 'raw' | 'apply' | 'drop'): 
   }
   if (note.fz !== undefined && freeZone === 'raw') {
     formatted.fz = String(note.fz);
+  }
+  if (note.zoneEnd === true) {
+    formatted.zoneEnd = true;
   }
   return formatted;
 }
@@ -1018,6 +1071,9 @@ export function parseNote(note: FingerprintNote): NoteItem {
   }
   if (typeof note.fz === 'string') {
     item.fz = Number.parseInt(note.fz, 10);
+  }
+  if (note.zoneEnd === true) {
+    item.zoneEnd = true;
   }
   return item;
 }
@@ -1077,7 +1133,11 @@ export function compareNoteItems(left: NoteItem, right: NoteItem): number {
       return byEnd;
     }
   }
-  return (left.ln ?? 0) - (right.ln ?? 0) || (left.fz ?? 0) - (right.fz ?? 0);
+  return (
+    (left.ln ?? 0) - (right.ln ?? 0) ||
+    (left.fz ?? 0) - (right.fz ?? 0) ||
+    (left.zoneEnd === true ? 1 : 0) - (right.zoneEnd === true ? 1 : 0)
+  );
 }
 
 export function compareMineItems(left: MineItem, right: MineItem): number {

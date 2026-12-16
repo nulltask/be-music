@@ -202,6 +202,17 @@ describe('Difficulty tables', () => {
       table.id,
     ]);
 
+    // Made private, its URL stops answering until it is made public again.
+    const visibility = (value: string) =>
+      registry.request(`/v0/tables/${table.id}/visibility`, { method: 'PUT', as, json: { visibility: value } });
+    expect(await json(await visibility('private'))).toMatchObject({ visibility: 'private', tableURL: null });
+    expect((await registry.request('/tables/insane/data.json')).status).toBe(404);
+    expect((await registry.request(`/v0/tables/${table.id}`)).status).toBe(404);
+    expect((await registry.request(`/v0/tables/${table.id}`, { as })).status).toBe(200);
+    expect((await json(await registry.request('/v0/tables?q=insane'))).items).toEqual([]);
+    await visibility('public');
+    expect((await registry.request('/tables/insane/data.json')).status).toBe(200);
+
     expect((await registry.request(`/v0/tables/${table.id}/yank`, { method: 'POST', as })).status).toBe(200);
     expect((await registry.request('/tables/insane/data.json')).status).toBe(404);
   });
