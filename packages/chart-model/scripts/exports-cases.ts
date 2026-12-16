@@ -913,6 +913,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveBGAOverflow({ bms: {}, bmson: undefined } as never, overflowEvidence);
     },
   });
+  define('chart-model.resolveLandmineDamageBase', {
+    run: () => {
+      chartAPI.resolveLandmineDamageBase({ bms: { bmd: true } });
+    },
+  });
   define('chart-model.parseBMDSoundDefinition', {
     run: () => {
       chartAPI.parseBMDSoundDefinition('P0 N60 V100 G48');

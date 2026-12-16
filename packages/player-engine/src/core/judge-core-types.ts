@@ -67,6 +67,8 @@ export interface JudgeCoreConfig {
   /** Object-id radix, for reading mine damage values. */
   idBase: 36 | 62;
   sourceFormat: BeMusicSourceFormat;
+  /** The base mine damage values are read in (`resolveLandmineDamageBase`): 62 for a `.bmd` chart; 36 when left out. */
+  mineDamageBase?: 36 | 62;
   /**
    * Authored time of the negative BPM that freezes chart events, autoplay, mines and miss sweeps.
    */

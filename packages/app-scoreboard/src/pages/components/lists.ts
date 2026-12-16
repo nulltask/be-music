@@ -435,6 +435,7 @@ export function RecentScoresList(
             entry.laneOption !== null && entry.laneOption !== 'OFF' && entry.laneOption !== '-'
               ? wideOnly(html`${entry.laneOption}`)
               : null,
+            entry.bmd ? html`<span title=${t.lists.bmdTitle}>${Tag({ children: html`${t.lists.bmd}` })}</span>` : null,
             entry.hidden
               ? null
               : html`<span title=${t.lists.rankAmong(entry.players) ?? nothing}
