@@ -151,7 +151,7 @@ const FREE_ZONE_BEAT_LENGTH = 1;
  * How far past the end of a lane's last BM98 FREE ZONE object a new object may start and still extend its zone: 6/40 of
  * a beat, as BM98 merges them.
  */
-export const FREE_ZONE_MERGE_SLACK_BEATS = 6 / 40;
+export const FREE_ZONE_MERGE_SLACK_BEATS: number = 6 / 40;
 
 interface MutableNote {
   event: BeMusicEvent;
