@@ -186,6 +186,48 @@ describe('readRegistryReleaseFiles', () => {
     expect(registry.requested.slice(2)).toEqual(['https://registry.example/v0/releases/r/bundles/audio']);
   });
 
+  test('lists a .bmd chart’s SoundFont at the path the chart names, with the bytes the profile delivers', async () => {
+    const chartBytes = encode('#TITLE Synth\n#SOUNDFONT Font.sf2\n#WAV01 P0 N60\n#00111:01\n');
+    // The browser profile delivers the font compressed (an SFe bank) under the path the chart names.
+    const sfe = encode('RIFF-sfe');
+    const sample = manifest();
+    const chart = sample.charts[0]!;
+    Object.assign(chart, {
+      format: 'bmd',
+      sourcePath: 'song/synth.bmd',
+      sha256: sha256HexOfBytes(chartBytes),
+      md5: md5HexOfBytes(chartBytes),
+      assetRefs: ['song/font.sf2'],
+    });
+    sample.sourceFiles[0] = {
+      path: 'song/synth.bmd',
+      role: 'chart',
+      ...descriptor(chartBytes, 'files/chart', 'text/plain'),
+    };
+    sample.sourceFiles.push({ path: 'song/font.sf2', role: 'other', ...descriptor(encode('RIFF-sf2'), 'files/sf2') });
+    sample.profiles = [
+      {
+        id: 'native-web-opus',
+        kind: 'optimized',
+        chartIds: [chart.chartId],
+        requiredCapabilities: ['bms'],
+        assets: [{ sourcePath: 'song/font.sf2', blob: descriptor(sfe, 'files/sfe', 'application/octet-stream') }],
+      },
+    ];
+    const registry = fakeRegistry(sample, {
+      overrides: {
+        'https://registry.example/v0/releases/r/files/chart': chartBytes,
+        'https://registry.example/v0/releases/r/files/sfe': sfe,
+      },
+    });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
+    expect(release.files.map((file) => file.webkitRelativePath)).toEqual([
+      `${release.folder}/song/synth.bmd`,
+      `${release.folder}/song/font.sf2`,
+    ]);
+    expect(await bytesOf(release.files[1]!)).toEqual(sfe);
+  });
+
   test('checks the manifest promised by a catalog before reading any chart', async () => {
     const sample = manifest();
     const registry = fakeRegistry(sample);
