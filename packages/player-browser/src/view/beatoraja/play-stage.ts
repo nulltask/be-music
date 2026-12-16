@@ -2,7 +2,7 @@ import { isScratch } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../shared/judge-area.ts';
 import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/display';
 import type { BGAFeed } from '../../media/bga-camera.ts';
-import type { BGAOpacityTimelines, ChartOptionProgram } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow, ChartOptionProgram } from '@be-music/chart-model';
 import {
   resolveConstantAlpha,
   resolveNoteDisplaySeconds,
@@ -84,6 +84,8 @@ export interface BeatorajaPlayBGA {
   readonly layerTextures: ReadonlyMap<string, Texture>;
   readonly videos: ReadonlyMap<string, HTMLVideoElement>;
   readonly poorBGAMode?: 0 | 1 | 2;
+  /** KaleidBeat's BGA overflow: the BGA draws over the skin, under the notes, and spills out of its frame. */
+  readonly overflow?: BGAOverflow;
   readonly chartOptionProgram?: ChartOptionProgram;
   readonly cues: {
     base: readonly BGACue[];
@@ -206,7 +208,13 @@ export class BeatorajaPlayStage {
       chartOptionProgram: bga.chartOptionProgram,
       skinConfigOps: this.skinConfigOps,
     });
-    view.container.addChildAt(this.bgaLayer.container, view.bgaLayerInsertIndex);
+    // An overflowing BGA covers the skin's decorations; the notes and what the skin draws after them stay on top.
+    view.container.addChildAt(
+      this.bgaLayer.container,
+      bga.overflow !== undefined
+        ? Math.max(view.bgaLayerInsertIndex, view.noteLayerInsertIndex)
+        : view.bgaLayerInsertIndex,
+    );
   }
 
   /** Plays the BGA's current video again after a pause (the play paused every video). */

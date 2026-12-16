@@ -633,3 +633,27 @@ it('draws HDX source dimensions against the beatoraja destination and clips over
   layer.dispose();
   texture.destroy(true);
 });
+
+it('lets a large still image spill out of the destination unclipped when the BGA overflows', () => {
+  const texture = fakeTexture(512, 512);
+  const context = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+  const draw = (up: boolean) => {
+    const layer = new BeatorajaBGALayer({
+      skin: skin(),
+      textures: new Map([['big', texture]]),
+      cues: { base: [{ seconds: 0, bmpKey: 'big' }], layer: [], poor: [] },
+      overflow: { up, baseWidth: 256, baseHeight: 256 },
+    });
+    layer.update(0, context, false);
+    const sprite = layer.container.children.find((child) => child.label === 'bga/base') as Sprite;
+    const rect = [sprite.x, sprite.y, sprite.width, sprite.height];
+    expect(sprite.mask ?? null).toBeNull();
+    expect(layer.container.children.some((child) => child.label === 'bga/clip')).toBe(false);
+    layer.dispose();
+    return rect;
+  };
+  // The 320x240 destination at y 360 stands for 256x256: the image keeps scale 1.25 x 0.9375, centred horizontally.
+  expect(draw(false)).toEqual([-60, 360, 640, 480]);
+  expect(draw(true)).toEqual([-60, 240, 640, 480]);
+  texture.destroy(true);
+});

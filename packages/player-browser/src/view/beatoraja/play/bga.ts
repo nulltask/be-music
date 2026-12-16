@@ -1,6 +1,11 @@
 import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/display';
 import { keyBoundBGAResourceKey } from '../../../chart/key-bound-bga.ts';
-import { resolveChartOptionsAt, type ChartOptionProgram, type BGAOpacityTimelines } from '@be-music/chart-model';
+import {
+  resolveChartOptionsAt,
+  type BGAOverflow,
+  type ChartOptionProgram,
+  type BGAOpacityTimelines,
+} from '@be-music/chart-model';
 // BGA (background animation) rendering layer for a beatoraja play skin.
 //
 // The skin's `bga` block holds an `id` referencing one of the destination[] groups; that group's
@@ -33,6 +38,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   resolveBGAImageRect,
+  resolveOverflowBGAImageRect,
   resolveBGAStacks,
   type BGACue,
   type NonstopBGAStage,
@@ -44,6 +50,8 @@ export interface BeatorajaBGALayerOptions {
   chartOptionProgram?: ChartOptionProgram;
   subRegionOrigins?: ReadonlyMap<string, { x: number; y: number }>;
   poorBGAMode?: 0 | 1 | 2;
+  /** The chart's BGA overflow (KaleidBeat's `#BGAOVERFLOW`): a large still image spills out of the destination. */
+  overflow?: BGAOverflow;
   /**
    * Decoded BGA textures keyed by `#BMPxx` slot label (`'00'`..`'ZZ'`). Same map the LR2 path's BGA
    * loader produces; the player can build it once and share it across the gameplay views.
@@ -132,10 +140,12 @@ export class BeatorajaBGALayer {
   private currentKeys = new Map<string, number>();
   private disposed = false;
   private readonly poorBGAMode: 0 | 1 | 2;
+  private readonly overflow: BGAOverflow | undefined;
 
   constructor(options: BeatorajaBGALayerOptions) {
     this.chartOptionProgram = options.chartOptionProgram;
     this.poorBGAMode = options.poorBGAMode ?? 0;
+    this.overflow = options.overflow;
     this.textures = options.textures;
     this.subRegionOrigins = options.subRegionOrigins ?? new Map();
     this.layerTextures = options.layerTextures ?? new Map();
@@ -473,7 +483,10 @@ export class BeatorajaBGALayer {
         ? resolveBGAImageRect(texture.frame.width, texture.frame.height, rect, undefined, bgaMode)
         : this.videoElements.has(key) && !this.subRegionOrigins.has(key)
           ? rect
-          : resolveBGAImageRect(texture.frame.width, texture.frame.height, rect, this.subRegionOrigins.get(key));
+          : ((this.overflow !== undefined && !this.subRegionOrigins.has(key)
+              ? resolveOverflowBGAImageRect(texture.frame.width, texture.frame.height, rect, this.overflow)
+              : undefined) ??
+            resolveBGAImageRect(texture.frame.width, texture.frame.height, rect, this.subRegionOrigins.get(key)));
     if (canvas !== undefined && (placed.w < rect.w || placed.h < rect.h)) {
       canvas.visible = true;
       canvas.x = rect.x;

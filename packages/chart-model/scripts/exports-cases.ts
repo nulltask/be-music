@@ -890,6 +890,29 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isExtensionChannel('ST');
     },
   });
+  const overflowEvidence = {
+    imagePaths: ['a.bmp', 'b.bmp'],
+    imageSizes: [
+      { width: 256, height: 256 },
+      { width: 512, height: 384 },
+    ],
+    oldestFileTime: Date.UTC(2008, 5, 1),
+  };
+  define('chart-model.readBGAOverflowDeclaration', {
+    run: () => {
+      chartAPI.readBGAOverflowDeclaration({ bms: { bgaOverflow: 'Y' }, bmson: undefined } as never);
+    },
+  });
+  define('chart-model.detectBGAOverflow', {
+    run: () => {
+      chartAPI.detectBGAOverflow(overflowEvidence);
+    },
+  });
+  define('chart-model.resolveBGAOverflow', {
+    run: () => {
+      chartAPI.resolveBGAOverflow({ bms: {}, bmson: undefined } as never, overflowEvidence);
+    },
+  });
   define('chart-model.resolveLandmineDamageBase', {
     run: () => {
       chartAPI.resolveLandmineDamageBase({ bms: { bmd: true } });
