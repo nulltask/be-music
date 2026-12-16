@@ -6,6 +6,7 @@
  * Every draw comes from a side's seed through Java's `Random`, or from the `random` the caller passes, so the
  * arrangement is reproducible from the seeds it returns.
  */
+import { linkJudgedZones } from './core/judged-zones.ts';
 import { PLAY_MODE_LAYOUTS, type ChartPlayVariant } from '@be-music/chart-model';
 import { isOnePlayerBattleMode } from './core/battle-mode.ts';
 import type { PreparedPlaybackChartData } from './core/bootstrap.ts';
@@ -73,7 +74,12 @@ export function arrangeChartLanes(
   const { selection: lanes } = options;
   const ruleset = options.ruleset ?? 'lr2';
   const playVariant = prepared.resolvedChart.playVariant;
-  const arrays = [prepared.notes, prepared.landmineNotes, prepared.invisibleNotes] as Array<Array<{ channel: string }>>;
+  // KaleidBeat dummy taps and long notes take the lane options with the notes, placed as invisible objects are.
+  const invisibleObjects =
+    prepared.dummyNotes === undefined
+      ? prepared.invisibleNotes
+      : [...prepared.invisibleNotes, ...prepared.dummyNotes].sort((left, right) => left.seconds - right.seconds);
+  const arrays = [prepared.notes, prepared.landmineNotes, invisibleObjects] as Array<Array<{ channel: string }>>;
   const [notes, mines, invisibles] = arrays as [
     Array<{ channel: string }>,
     Array<{ channel: string }>,
@@ -152,6 +158,8 @@ export function arrangeChartLanes(
         applyRandomMode(notes, laneChannels(side), 'MIRROR', options.random, {}, mines, invisibles);
     }
   }
+  // The lanes moved: a judged FREE ZONE is played on the scratch lane beside its column as it is now.
+  linkJudgedZones(prepared);
   return { seeds };
 }
 

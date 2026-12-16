@@ -31,6 +31,8 @@ export interface JudgeCoreConfig {
   scorableNotes: TimedPlayableNote[];
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
+  /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
+  dummyNotes?: readonly TimedPlayableNote[];
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: readonly TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
@@ -118,6 +120,8 @@ export interface ActiveLongNoteState {
   endSeconds: number;
   note: TimedPlayableNote;
   mode: 1 | 2 | 3;
+  /** KaleidBeat's HLN: letting go before the tail costs nothing, the note keeps its head judgment. */
+  freeRelease?: true;
   headJudge: TimedManualJudge;
   audioStopped: boolean;
   /**
@@ -186,6 +190,33 @@ export interface JudgeCoreState {
   remainingInvisibleNotes: number;
   /** Each lane's sound cursor under a ruleset that picks lane sounds as plugout does (`RulesetConfig.laneSound`). */
   readonly plugoutLaneSounds?: PlugoutLaneSoundState;
+  /** The judged FREE ZONEs of the play, by start; absent for a chart without any (`judge-core-zone.ts`). */
+  readonly judgedZones?: readonly JudgedZoneState[];
+  /** {@link judgedZones} by the note each is judged as. */
+  readonly judgedZoneByNote?: ReadonlyMap<TimedPlayableNote, JudgedZoneState>;
+  /** Zones before this index are judged and their inner notes are off the lane. */
+  judgedZoneCursor: number;
+}
+
+/** A judged FREE ZONE during a play: what the player did in it so far. */
+export interface JudgedZoneState {
+  /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
+  readonly note: TimedPlayableNote;
+  readonly inner: readonly TimedPlayableNote[];
+  readonly startUs: number;
+  readonly endUs: number;
+  /** The last microsecond a press still falls in the zone. */
+  readonly closeUs: number;
+  /** The miss deadline of each inner note. */
+  readonly innerDeadlinesUs: readonly number[];
+  /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
+  readonly pendingInnerDeadlinesUs: number[];
+  /** A press fell in the zone or hit one of its inner notes. */
+  pressed: boolean;
+  /** Inner notes hit GOOD or better. */
+  hits: number;
+  /** Inner notes before this index are off the lane. */
+  retireCursor: number;
 }
 
 /** One thing that happens to the judge state, stamped with chart seconds (and the millisecond domain). */

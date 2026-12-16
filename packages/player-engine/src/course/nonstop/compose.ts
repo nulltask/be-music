@@ -19,6 +19,7 @@ import {
   type BGAOpacityTimelines,
   type KeyBoundBGACue,
   type BmsonBGAEventCue,
+  isLongNoteMode,
 } from '@be-music/chart-model';
 import {
   createEmptyJSON,
@@ -285,7 +286,7 @@ function stitchNonstopCourseAs(
     // Historical stitching predates HDX LONGMODE, including BMS stages in mixed bmson courses.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.sourceFormat === 'bms') {
       const mode = source.bms.lnMode;
-      if (mode !== 1 && mode !== 2 && mode !== 3) source = { ...source, bms: { ...source.bms, lnMode: 1 } };
+      if (!isLongNoteMode(mode)) source = { ...source, bms: { ...source.bms, lnMode: 1 } };
     }
     // It also predates bmson `up`, which then left the slice an ordinary judged note.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.events.some((event) => event.bmson?.up === true)) {
@@ -756,7 +757,8 @@ function addStageObjects(
     if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
   };
   for (const note of chart.notes) {
-    if (note.freeZone === true) continue;
+    // A stitched chart has no FREE ZONE: a judged zone is left out too, and the taps inside it play as plain notes.
+    if (note.freeZone === true || note.judgedZone === true) continue;
     const key = wav(note.sampleKey);
     if (asBmson) {
       for (const event of note.soundEvents ?? [note.event])

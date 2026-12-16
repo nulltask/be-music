@@ -41,12 +41,28 @@ const CONTROL_FLOW_COMMANDS: ReadonlySet<BMSControlFlowCommand> = new Set([
   'SKIP',
   'DEF',
   'ENDSW',
+  'CONDITIONAL',
+  'WHEN',
+  'ELSEWHEN',
+  'DEFAULT',
+  'ENDCONDITIONAL',
 ]);
 
 type MeasureLengthEntry = BeMusicJSON['measures'][number];
 
-export function parseBMS(input: string): BeMusicJSON {
+export interface ParseBMSOptions {
+  /**
+   * Reads the text as KaleidBeat's `.bmd` dialect: object ids are base 62 whether or not `#BASE 62` is written, object
+   * data lines skip whitespace and everything from a `;`, and a `#WAVxx` value ends at a `;` comment. The chart is
+   * marked `bms.bmd`.
+   */
+  bmd?: boolean;
+}
+
+export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
+  const bmd = options.bmd === true;
+  if (bmd) json.bms.bmd = true;
   const controlFlowCaptureStack: ControlFlowCaptureFrameType[] = [];
   // Branch header lines by the header they define, until a later top-level line of the same header overrides them.
   const capturedHeadersByKey = new Map<string, BMSControlFlowHeaderEntry[]>();
@@ -55,7 +71,7 @@ export function parseBMS(input: string): BeMusicJSON {
   // Resolve the chart's object-ID radix BEFORE main parsing so that every `#WAVxx` / `#BMPxx` key + every
   // channel-stream token gets normalized under the right rule. Default is base 36 (case-fold lowercase to uppercase).
   // `#BASE 62` opts into the beatoraja extension where lowercase `a-z` is a separate ID space.
-  const base = detectBMSBase(input);
+  const base = bmd ? 62 : detectBMSBase(input);
   if (base === 62) {
     json.bms.base = 62;
   }
@@ -80,7 +96,8 @@ export function parseBMS(input: string): BeMusicJSON {
       if (!parsedLine) {
         return;
       }
-      const { measure, channel, data } = parsedLine;
+      const { measure, channel } = parsedLine;
+      const data = bmd ? stripBMDObjectData(parsedLine.data) : parsedLine.data;
       const objectLine = buildBMSObjectLineEntry(measure, channel, data, base);
       if (!objectLine) return;
       const entry = { kind: 'object' as const, ...objectLine };
@@ -128,7 +145,8 @@ export function parseBMS(input: string): BeMusicJSON {
     if (!headerLine) {
       return;
     }
-    const { value } = headerLine;
+    const value =
+      bmd && /^WAV[0-9A-Za-z]{2}$/u.test(headerLine.command) ? stripBMDComment(headerLine.value) : headerLine.value;
     // `#EXBPMxx` is stored as `#BPMxx`, so round-tripped output is normalized like the control-flow spellings below.
     const { command, commandRaw } = resolveHeaderCommandAlias(headerLine.command, headerLine.commandRaw);
 
@@ -257,6 +275,9 @@ export function parseChart(input: string, formatHint?: string): BeMusicJSON {
   }
 
   const hint = formatHint?.toLowerCase();
+  if (hint === 'bmd') {
+    return parseBMS(input, { bmd: true });
+  }
   if (hint === 'bmson') {
     return parseBmson(input);
   }
@@ -315,6 +336,18 @@ export function resolveBMSControlFlowWithDraws(input: BeMusicJSON, draws: Random
 
 export { decodeBMSText, decodeUTF8Text, type DecodedBMSText } from './bms-text-decode.ts';
 export { canonicalizeBMSCharset, extractDeclaredBMSCharset } from './bms-charset.ts';
+
+/** `.bmd` object data: everything from a `;` is a comment, and whitespace between objects takes no space. */
+function stripBMDObjectData(data: string): string {
+  const comment = data.indexOf(';');
+  return (comment < 0 ? data : data.slice(0, comment)).replace(/\s+/gu, '');
+}
+
+/** A `.bmd` `#WAVxx` value ends at a `;` comment: at the start of the value, or after whitespace. */
+function stripBMDComment(value: string): string {
+  const comment = value.search(/(?:^|\s);/u);
+  return comment < 0 ? value : value.slice(0, comment).trimEnd();
+}
 
 interface ParsedObjectDataLine {
   measure: number;

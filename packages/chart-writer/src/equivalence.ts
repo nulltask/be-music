@@ -1,4 +1,5 @@
 import { compareEvents, sortEvents } from '@be-music/chart-model';
+import { END_OBJECT_HEADER_COMMANDS, EXTENSION_HEADER_COMMANDS } from '@be-music/chart-parser/core';
 import {
   normalizeChannel,
   resolveBMSBase,
@@ -108,6 +109,17 @@ function areEventsEqual(left: BeMusicEvent[], right: BeMusicEvent[]): boolean {
   return true;
 }
 
+/** KaleidBeat's headers hold strings and lists of object ids only, so their JSON text compares them. */
+function areExtensionHeadersEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms']): boolean {
+  const fields = [
+    ...END_OBJECT_HEADER_COMMANDS.map(([, field]) => field),
+    ...EXTENSION_HEADER_COMMANDS.map(([, field]) => field),
+  ];
+  return (
+    left.bmd === right.bmd && fields.every((field) => JSON.stringify(left[field]) === JSON.stringify(right[field]))
+  );
+}
+
 function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms']): boolean {
   return (
     areControlFlowEntriesEqual(left.controlFlow, right.controlFlow) &&
@@ -115,6 +127,7 @@ function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms
     left.lnType === right.lnType &&
     left.lnMode === right.lnMode &&
     areStringArraysEqual(left.lnObjs, right.lnObjs) &&
+    areExtensionHeadersEqual(left, right) &&
     left.volWAV === right.volWAV &&
     left.defExRank === right.defExRank &&
     areStringMapsEqual(left.exRank, right.exRank) &&

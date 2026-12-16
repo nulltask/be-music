@@ -190,6 +190,11 @@ export interface RulesetConfig {
   comboBreaksOnEmptyPoor: boolean;
   /** When a mine detonates (see {@link MineTrigger}). */
   mineTrigger: MineTrigger;
+  /**
+   * KaleidBeat's `#OPTION STRICTMINE`: the press-ahead leg of `press-ahead-or-hold` runs under every ruleset, for
+   * potions too. Whether a detonation counts a POOR stays with {@link mineTrigger}.
+   */
+  strictMine?: true;
   /** HCN tick deltas as `[heldJudgeIndex, heldRate, releasedJudgeIndex, releasedRate]` (beatoraja model). */
   hcnTick: { heldJudge: number; heldRate: number; releasedJudge: number; releasedRate: number };
   /**
@@ -275,6 +280,8 @@ export interface ResolveRulesetOptions {
   course?: RulesetCourseOptions;
   /** The chart's judgment CRAZY options (`GOOD2BAD`, `GREAT2BAD`, `HELLJUDGE`, #844), applied before a course constraint. */
   chartJudge?: ChartJudgeModifiers;
+  /** The chart declares KaleidBeat's `#OPTION STRICTMINE` (`RulesetConfig.strictMine`). */
+  strictMine?: true;
 }
 
 const scale = (windows: { pgreat: number; great: number; good: number; bad: number }): JudgeWindowSetUs => ({
@@ -677,7 +684,8 @@ export function resolveRuleset(
     (chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent'
   )
     throw new RangeError('bmson spec TOTAL must be normalized to a non-negative percentage.');
-  const config = withChartGaugeModifiers(resolveRulesetTables(chart, rulesetId, options), options.chartJudge);
+  const tables = withChartGaugeModifiers(resolveRulesetTables(chart, rulesetId, options), options.chartJudge);
+  const config: RulesetConfig = options.strictMine === true ? { ...tables, strictMine: true } : tables;
   const practiceTotal = practiceReadsJudgeRankAndTotal(rulesetId) ? options.practice?.total : undefined;
   const disabled = isBmsonRecoveryDisabled(chart, options.bmsonTotalMode) && practiceTotal === undefined;
   if (!disabled) return config;

@@ -115,9 +115,11 @@ fingerprint は **Be-Music による譜面の解釈** の上で定義します�
   - `#LNOBJ`: 終点は終端オブジェクト自身の時刻です。Be-Music と同じく、その `1x` / `2x` チャンネルの直前のオブジェクトと対になります（`5x` / `6x` のオブジェクトがあるティックのオブジェクトで対応づけはリセットされます）。
   - `5x` / `6x`: `#LNTYPE 1` はチャンネル内の連続する 2 つのオブジェクトを対にし、終点は 2 つ目の時刻です。`#LNTYPE 2` の連続は、最後のオブジェクトの直後のセルで終わります。`#LNTYPE` を省略すると Type 1 を使います。
   - bmson: 終点はパルス `y + l` で、他の位置と同じように対応づけます。
-  - モード: bmson のノーツごとの `t`、なければ `info.ln_type`、なければ 1（LN）。BMS は有効な明示的 `#LNMODE`、なければ初期 HDX LONGMODE（0 = CN、1 = HCN）、なければ 1。終点が始点より後でなければ通常ノーツです。
+  - モード: bmson のノーツごとの `t`、なければ `info.ln_type`、なければ 1（LN）。BMS は有効な明示的 `#LNMODE`、なければ初期 HDX LONGMODE（0 = CN、1 = HCN）、なければ 1。`#LNMODE 4` は KaleidBeat の HLN です。KaleidBeat の `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` のオブジェクトで終わるロングノートは、譜面のモードにかかわらずモード 2、3、4 です。終点が始点より後でなければ通常ノーツです。
 - **FREE ZONE**: 9 / 24 / 48 KEY 以外のすべてのレーン構成で、Be-Music はレーン `17` / `27` のオブジェクト（`1x` / `2x` または bmson のもの。`57` / `67` のものは除く）を 1 拍の FREE ZONE ノーツとして扱い、`#LNOBJ` の終点や bmson の `l` は無視します。このノーツは `end` を持たない `{"m", "p", "lane", "fz": true, "ln": モード}` で、モードは bmson の `t`、なければ `info.ln_type`、なければ 1 です。
+- **判定されるゾーン**（KaleidBeat の `SF`〜`SI`。BMS のみ）: オブジェクトごとに、チャンネル（`"SF"`、`"SG"`、`"SH"`、`"SI"`）を `lane` とするノーツ `{"m", "p", "lane"}` を並べます。値が譜面の `#LNOBJ` のオブジェクトである `SF` / `SH` のオブジェクトには `"zoneEnd": true` を付けます。同じチャンネルの同じ位置のオブジェクトは、`zoneEnd` の値ごとに 1 つにまとめます。どのレーン構成でも並べ、レーン構成の決定には使いません。ゾーンと内側のノーツは、これらのオブジェクトとレーン `16` / `26` のノーツから決まるので（[KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone)）、それ自体は並べません。オブジェクトは書かれたとおりに並べるので、オブジェクトが違っても同じゾーンになる 2 つの譜面の Fingerprint は別になります。
 - **地雷**（`Dx` / `Ex`、bmson の `mine_channels`）: レーン、位置、ダメージ。ダメージは bmson の `damage` があればその値、bmson でなければ `4`。BMS ではオブジェクトの値を 36 進数として読んだ値、それが 0 でない有効な 36 進 2 桁でなければ `4` です。
+- **ポーション**（KaleidBeat の `Fx` / `Gx`）: 地雷と同じ並びに、回復量を負のダメージとして入れます。回復量は、オブジェクトの値を譜面のオブジェクト ID の基数（36。`#BASE 62` と `.bmd` の譜面では 62）で読んだ数値です。0 でない有効な 2 桁でなければ、ポーションはありません。ダミーのオブジェクト（`Hx`〜`Ox`）と `ST` の小節線は含めません（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)）。
 - **BPM**: 初期 BPM はヘッダの値です。チャンネル `03`、`#BPMxx` を使うチャンネル `08`、bmson の `bpm_events` はどれも `bpm` イベントになります。Be-Music と同じく、0 の BPM と定義されていない `#BPMxx` は無視します。負の `#BPMxx` は符号付きのまま含めます。Be-Music はこれを LR2 の逆スクロールとして演奏するからです。逆スクロールの起点になるのは最初の負の変化だけですが、すべての負の変化の符号を残すので、後の負の変化の符号だけが違う 2 つの譜面は、同じように演奏されても別の fingerprint になります。fingerprint は譜面をまとめるより区別する側に倒しています。
 - **STOP**: 拍単位です。BMS の `#STOPxx` は 4/4 小節の 1/192 単位（拍 = 値 / 48）、bmson の `duration` はパルス単位（拍 = duration / resolution）です。`#STOPxx` が 0・負・未定義の BMS の STOP は `-1/48` 拍です。LR2 とエンジンがこの STOP で巻き戻す時間です。同じ時刻に BMS の `#STOPxx` が複数あれば、LR2、beatoraja、エンジンと同じくイベント順で最後のものだけが効きます。bmson の同じ時刻の stop は **足し合わせて** 1 つの `stop` イベントにします。
 - **`#STP`**: ミリ秒単位の `stp` イベントです。同じ時刻の `#STP` は足し合わせます。
@@ -264,7 +266,7 @@ fingerprint は **Be-Music による譜面の解釈** の上で定義します�
 - 個数や番号も含め、数値はすべて文字列です。整数は `"n"`、それ以外の有理数は分母が正の既約分数 `"p/q"` で、符号は分子に付けます（`"-3/4"`）。浮動小数点、指数表記、`+` 記号は使いません。フラグ（プレイドキュメントの `fz`、`player3`、`barLines`）は JSON の真偽値です。
 - `notes` は `(m, p, lane)`、次に `end`（ないものが先）、`ln`、`fz` の順、`mines` は `(m, p, lane, damage)` の順、`timeline` は `(m, p, type, v)` の順、`lengths` は小節の順に並べます。`lane` と `type` は文字列として比較し、数値のフィールドはテキストではなく値で並べます。差分のリストも同じように並べます。
 - 値のないフィールドは省略します（通常ノーツの `end` / `ln`、空の差分リスト）。ただし `baseBPM` と `total` は常に存在し、`null` になることがあります。
-- `playOptions` は譜面のゲームプレイオプションをコンパイルしたもの（初期宣言の `compileChartPlayOptions`。`random`・`judge`・`hellJudge`・`addMine`・`notes`）で、文字列と `true` のフラグです。宣言がなければ省略するため、その譜面の fingerprint は変わりません。chart document ではヘッダの値で、最上位は制御構文の外のオプションを、分岐の `header.playOptions` はその結果のオプション全体（なければ `{}`）を持ちます。Scoreboard はこれでリプレイの `chart.chartPlayOptions` を確認します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
+- `playOptions` は譜面のゲームプレイオプションをコンパイルしたもの（初期宣言の `compileChartPlayOptions`。`random`・`judge`・`hellJudge`・`addMine`・`notes`、KaleidBeat の `strictMine`）で、文字列と `true` のフラグです。宣言がなければ省略するため、その譜面の fingerprint は変わりません。chart document ではヘッダの値で、最上位は制御構文の外のオプションを、分岐の `header.playOptions` はその結果のオプション全体（なければ `{}`）を持ちます。Scoreboard はこれでリプレイの `chart.chartPlayOptions` を確認します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
 - ドキュメントは JSON Canonicalization Scheme（[RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)）でシリアライズします。オブジェクトのキーはソートし、空白は入れず、UTF-8 です。
 
 ## 5. 出力とバージョン

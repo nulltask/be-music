@@ -332,8 +332,9 @@ function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): Cou
   let s = 0;
   let ls = 0;
   for (const note of resolved.notes) {
-    // beatoraja drops FREE ZONE (`17` / `27`): judged by nobody, it is no note at all.
-    if (note.freeZone === true) continue;
+    // beatoraja drops FREE ZONE (`17` / `27`): judged by nobody, it is no note at all. It reads no KaleidBeat zone
+    // object either, so the taps inside a judged zone are plain notes to it.
+    if (note.freeZone === true || note.judgedZone === true) continue;
     const scratch = isScratchLaneForVariant(note.channel, variant);
     if (note.kind === 'ln') {
       const count = (note.lnMode ?? resolved.lnMode) === 1 ? 1 : 2;

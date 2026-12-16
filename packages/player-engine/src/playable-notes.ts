@@ -30,6 +30,25 @@ export interface TimedPlayableNote {
   seconds: number;
   judged: boolean;
   invisible?: true;
+  /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
+  dummy?: true;
+  /** The note is a judged FREE ZONE drawn on its column (`ResolvedNote.judgedZone`); {@link zone} is what is judged. */
+  judgedZone?: true;
+  /** The note was resolved inside a judged FREE ZONE (`ResolvedNote.zoneInner`). */
+  zoneInner?: true;
+  /**
+   * Set on the note a judged FREE ZONE is judged as (`linkJudgedZones`): a note of the scratch lane at the zone's end,
+   * in `scorableNotes` only. It makes no sound.
+   */
+  zone?: JudgedZoneLink;
+}
+
+/** What the note of a judged FREE ZONE stands for. */
+export interface JudgedZoneLink {
+  /** The note the zone is drawn as, on the FREE ZONE column, from the zone's start to its end. */
+  column: TimedPlayableNote;
+  /** The taps inside the zone, by time: a press that hits one counts towards the zone and is not judged itself. */
+  inner: TimedPlayableNote[];
 }
 
 export interface TimedLandmineNote {
@@ -41,6 +60,15 @@ export interface TimedLandmineNote {
   mine: true;
   /** Generated beatoraja mines have no explosion sample (source WAV index -1). */
   silent?: true;
+  /**
+   * A KaleidBeat potion: the opposite of a mine. Held through, it refills the gauge by its recovery
+   * (`resolvePotionRecovery`) and changes nothing else; a press ahead of it does nothing.
+   */
+  potion?: true;
+  /** `potion` only: the gauge recovery in percent, as the chart resolved it. */
+  recovery?: number;
+  /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
+  dummy?: true;
 }
 
 export interface ExtractTimedNotesOptions {
@@ -141,7 +169,7 @@ function createTimedPlayableNote(
 
 /** A fresh play note for a resolved judged (`tap` / `ln`) note. */
 export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
-  return createTimedPlayableNote(
+  const timed = createTimedPlayableNote(
     note,
     undefined,
     note.soundEvents,
@@ -150,6 +178,10 @@ export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
     note.endSeconds,
     note.lnMode,
   );
+  // Only the notes of a chart with judged FREE ZONEs carry these keys.
+  if (note.judgedZone === true) timed.judgedZone = true;
+  if (note.zoneInner === true) timed.zoneInner = true;
+  return timed;
 }
 
 /** A fresh play note for a resolved invisible object. */
@@ -171,4 +203,33 @@ export function createTimedLandmineNote(
 /** A fresh play note for a resolved mine. */
 export function toTimedLandmineNote(note: ResolvedNote): TimedLandmineNote {
   return createTimedLandmineNote(note.event, note.channel, note.beat, note.seconds, undefined);
+}
+
+/**
+ * A fresh play note for a resolved KaleidBeat potion, or for a dummy mine or dummy potion: they travel with the mines
+ * (lane options, drawing) and make no sound.
+ */
+export function toTimedPotionNote(note: ResolvedNote): TimedLandmineNote {
+  const timed = createTimedLandmineNote(note.event, note.channel, note.beat, note.seconds, true);
+  if (note.kind === 'potion') {
+    timed.potion = true;
+    if (note.recovery !== undefined) timed.recovery = note.recovery;
+  }
+  if (note.dummy === true) timed.dummy = true;
+  return timed;
+}
+
+/** A fresh play note for a resolved KaleidBeat dummy tap or dummy long note: drawn, never judged. */
+export function toTimedDummyNote(note: ResolvedNote): TimedPlayableNote {
+  const timed = createTimedPlayableNote(
+    note,
+    undefined,
+    undefined,
+    undefined,
+    note.endBeat,
+    note.endSeconds,
+    note.endBeat === undefined ? undefined : note.lnMode,
+  );
+  timed.dummy = true;
+  return timed;
 }

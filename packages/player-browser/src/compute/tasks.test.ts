@@ -30,6 +30,19 @@ test('parse/count/pack survives a structured-clone boundary and restores lazy ev
 test('an .n2s path is read as a Nanasi Groove 2 container', () => {
   expect(() => parseChartTask({ path: 'music/song/01_song_n.N2S', bytes: strToU8(TEXT) })).toThrow('missing ZEXA tag');
 });
+test('a .bmd path is read with the KaleidBeat .bmd rules and a .bmc path as plain BMS', () => {
+  const bytes = strToU8('#WAV0a P0 N60 ; piano\n#WAV0A hand.ogg\n#00111:0a 0A ; spaced');
+  const read = (path: string) => {
+    const result = parseChartTask({ path, bytes });
+    restorePackedCollectionChart(result.chart, result.packed, result.strings);
+    restoreDeferredChartFields(result.chart, result.deferred);
+    return result.chart;
+  };
+  const bmd = read('song/a.BMD');
+  expect(bmd.resources.wav).toEqual({ '0a': 'P0 N60', '0A': 'hand.ogg' });
+  expect(bmd.events.map((event) => event.value)).toEqual(['0a', '0A']);
+  expect(read('song/a.bmc').resources.wav).toEqual({ '0A': 'hand.ogg' });
+});
 test('an .lrs path is read as LRX with the files beside it', () => {
   const lrs = strToU8('<LRS><n c="301" s="0" p="150" /><n c="1" s="0" p="0" /></LRS>');
   const lrh = strToU8('<LRH><information title="Side" lanetype="1" /></LRH>');

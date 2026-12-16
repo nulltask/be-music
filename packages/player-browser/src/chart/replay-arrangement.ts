@@ -19,7 +19,13 @@ export function applyReplayArrangement(
   target: {
     /** Playable notes (freezone included) — `PreparedPlaybackChartData.notes`. */
     notes: Array<{ channel: string; seconds: number; event?: { channel: string }; endSeconds?: number }>;
-    landmineNotes: Array<{ channel: string; seconds: number; event?: { channel: string } }>;
+    landmineNotes: Array<{
+      channel: string;
+      seconds: number;
+      event?: { channel: string };
+      potion?: true;
+      dummy?: true;
+    }>;
     invisibleNotes: Array<{ channel: string; seconds: number; event?: { channel: string } }>;
     activeFreeZoneChannels: ReadonlySet<string>;
   },
@@ -66,9 +72,12 @@ export function applyReplayArrangement(
     assignments.push({ note, channel });
   }
   for (const mine of target.landmineNotes) {
-    const channel = takeChannel(`mine:${secondsToMicroseconds(mine.seconds)}:`, mine);
+    // A KaleidBeat dummy is not recorded and keeps its lane; a potion is recorded as one.
+    if (mine.dummy === true) continue;
+    const kind = mine.potion === true ? 'potion' : 'mine';
+    const channel = takeChannel(`${kind}:${secondsToMicroseconds(mine.seconds)}:`, mine);
     if (channel === undefined) {
-      return { ok: false, reason: `no recorded mine at ${secondsToMicroseconds(mine.seconds)}µs` };
+      return { ok: false, reason: `no recorded ${kind} at ${secondsToMicroseconds(mine.seconds)}µs` };
     }
     assignments.push({ note: mine, channel });
   }

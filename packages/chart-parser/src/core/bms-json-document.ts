@@ -19,6 +19,12 @@ import {
   normalizeBmsonStopEvents,
 } from './bmson.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
+import {
+  applyExtensionHeaderLine,
+  hasExtensionHeaderValue,
+  isExtensionHeaderCommand,
+  normalizeExtensionHeaders,
+} from './extension-headers.ts';
 import { normalizeLRXExtensions } from './lrx-extensions.ts';
 
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
@@ -332,6 +338,13 @@ function migrateBMSExtensionHeadersFromExtras(json: BeMusicJSON): void {
       continue;
     }
 
+    // Be-Music JSON written before these headers had fields of their own kept them here.
+    if (isExtensionHeaderCommand(upper)) {
+      // A field the document already has wins over the leftover header.
+      if (!hasExtensionHeaderValue(json, upper)) applyExtensionHeaderLine(json, upper, value, idBase);
+      continue;
+    }
+
     migratedExtras[command] = value;
   }
 
@@ -376,6 +389,8 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     }
     normalized.controlFlow = entries;
   }
+
+  Object.assign(normalized, normalizeExtensionHeaders(raw, idBase));
 
   if (typeof raw.preview === 'string' && raw.preview.length > 0) {
     normalized.preview = raw.preview;

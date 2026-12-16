@@ -7,15 +7,20 @@ import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE, type 
  * cannot drift on them.
  */
 
-/** A long note's mode: 1 LN (one deferred judgment), 2 CN, 3 HCN (charge modes judge head and tail separately). */
-export type RulesetLongNoteMode = 1 | 2 | 3;
+/**
+ * A long note's mode: 1 LN (one deferred judgment), 2 CN, 3 HCN (charge modes judge head and tail separately), 4 HLN
+ * (KaleidBeat: judged as an LN, with the gauge ticks of an HCN while it passes).
+ */
+export type RulesetLongNoteMode = 1 | 2 | 3 | 4;
 
 /**
  * How the active ruleset plays a long note, which is not always what the chart's `#LNMODE` asks for:
  *
  * - LR2 (`'ln'`) plays every long note as an LN — one deferred judgment (an early release follows `lnEarlyRelease`).
- * - beatoraja (`'per-note'`) honours the chart: 1 = LN, 2 = CN, 3 = HCN.
- * - That-Which-Must-Not-Be-Named (`'charge'`) has no LN at all — every long note is a charge note, HCN where the chart says 3.
+ * - beatoraja (`'per-note'`) honours the chart: 1 = LN, 2 = CN, 3 = HCN, and KaleidBeat's 4 = HLN, which beatoraja
+ *   itself does not have.
+ * - That-Which-Must-Not-Be-Named (`'charge'`) has no LN at all — every long note is a charge note, HCN where the chart says 3 or 4 (an
+ *   HLN keeps its gauge ticks; Be-Music's choice, as no reference defines HLN under these rules).
  */
 export function resolveEffectiveLongNoteMode(
   style: LongNoteStyle,
@@ -25,10 +30,20 @@ export function resolveEffectiveLongNoteMode(
     case 'ln':
       return 1;
     case 'charge':
-      return chartMode === 3 ? 3 : 2;
+      return chartMode === 3 || chartMode === 4 ? 3 : 2;
     default:
       return chartMode;
   }
+}
+
+/** True for the modes with one deferred judgment and no tail judgment: LN and HLN. */
+export function isSingleJudgmentLongNoteMode(mode: RulesetLongNoteMode | undefined): boolean {
+  return mode === 1 || mode === 4;
+}
+
+/** True for the modes whose gauge ticks while the note passes the judge line: HCN and HLN. */
+export function hasHellChargeTicks(mode: RulesetLongNoteMode | undefined): boolean {
+  return mode === 3 || mode === 4;
 }
 
 /** True for the modes that score the head on the press and the tail on the release (two judgments per note). */
@@ -70,7 +85,7 @@ export function ignoresLateLongNoteHeadBad(
   late: boolean,
   playedMode: RulesetLongNoteMode | undefined,
 ): boolean {
-  return ruleset.ignoreLateBadOnLNHead && judge === 3 && late && playedMode === 1;
+  return ruleset.ignoreLateBadOnLNHead && judge === 3 && late && isSingleJudgmentLongNoteMode(playedMode);
 }
 
 /**
@@ -83,7 +98,7 @@ export function noteLateReachUs(
   set: JudgeWindowSetUs,
   playedMode: RulesetLongNoteMode | undefined,
 ): number {
-  if (!ruleset.ignoreLateBadOnLNHead || playedMode !== 1) {
+  if (!ruleset.ignoreLateBadOnLNHead || !isSingleJudgmentLongNoteMode(playedMode)) {
     return judgeWindowLateReachUs(set);
   }
   let reach = 0;

@@ -294,6 +294,9 @@ bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` �
 - ダメージは HARD の 30% 緩和・`#TOTAL` 補正の対象外です（beatoraja の `gauge.addValue()` 直接加算と同じ）。
 - `ZZ`（= 1295%）は survival 系（HARD / DEATH）では即 FAILED、GROOVE / EASY では下限 `2%` で止まります。
 - kitty keyboard protocol 入力では押下/解放の実状態を使います。解放イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
+- KaleidBeat の `#OPTION STRICTMINE` は、その譜面に限り、どの ruleset でもキー押下時の扱いを置き換えます。レーンの 1 秒先までにある先頭の地雷かポーションが押下を受け止めます。ただし、それ以前に未判定のノートがあるレーンでは受け止めません。ruleset の early 側の GREAT 窓の内側にあれば発動します。どちらの場合も、その押下はノートを判定せず、空 `POOR` も出しません。地雷で POOR を数えるかどうかは ruleset のままです。
+- KaleidBeat のポーションノート（`Fx` / `Gx`）は地雷と同じ配列で扱い、レーンを押したまま判定線を通過すると、値の分だけ gauge を回復します。値は譜面のオブジェクト ID の基数で読みます。POOR は出ず、地雷オプションが REMOVE でも残り、LR2 の EXTRA モードでは取り除かれ、AUTO プレイは取りません。
+- KaleidBeat のダミーのオブジェクト（`Hx`〜`Ox`）は描くだけで判定しません。ダミーのノートとロングノートは判定線で消え、ダミーの地雷とポーションは発動しません。レーンモードを決めるときは、ダミーとポーションもそのレーンを使っているものとして数えます。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照してください。
 
 ### 不可視ノート
 
@@ -310,6 +313,8 @@ FREE ZONE (`17` / `27`) は 1 beat の終端を持つノートとして扱いま
 beatoraja はどちらも 7 鍵・14 鍵の譜面で `17` / `27` チャンネルを読み込み時に捨て、名前を言ってはいけないあのゲームにはもともと FREE ZONE が
 ありません（FREE ZONE は beatmania 1st / 2ndMIX の仕組みです）。
 これが適用されるのは 名前を言ってはいけないあのゲーム 系のみです。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では、これらのチャンネルは通常のキーレーンなので、譜面が書いた長さのまま（単押しは単押しのまま）扱います。
+
+KaleidBeat の `SF`〜`SI` のオブジェクトが置く FREE ZONE は扱いが違い、列の隣のスクラッチレーンの、1 つの判定されるノートになります。中の単ノートをすべて叩けば PGREAT、一度でも押せば GREAT、押さなければ見逃し POOR で、中の単ノートは数えません。`17` / `27` は上のルールのままです。詳しくは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) を参照してください。
 
 ## レーンモードと入力
 

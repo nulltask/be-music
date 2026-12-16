@@ -1,5 +1,6 @@
 import type { ChartOptionTimeline } from './chart-options.ts';
 import { resolveChartLegacyOptionAlias } from './chart-option-legacy.ts';
+import { parseOptionWordDeclaration } from './option-words.ts';
 
 /**
  * Chart-authored gameplay options (#844): nanasigroove's `774:RANDOM_*` arrangement and the judgment-related
@@ -11,6 +12,10 @@ import { resolveChartLegacyOptionAlias } from './chart-option-legacy.ts';
  * COPY copies a single-play chart onto the 2P side as its mirror image (a double-play chart), DBLCOPY does both
  * (docs/adr/0035-chart-authored-notes-options.md). Where they take effect is the engine's to decide
  * (`resolveEffectiveChartPlayOptions` in `@be-music/player-engine`).
+ *
+ * KaleidBeat's `STRICTMINE` word is compiled here as well: it is a judgment rule the chart declares, so it belongs to
+ * the play's recorded gameplay options and to the fingerprint. It is a field of its own and changes no nanasigroove
+ * option.
  */
 
 export const CHART_RANDOM_OPTIONS = ['MIRROR', 'RANDOM', 'RANDOM+', 'ALL', 'ALL+'] as const;
@@ -36,6 +41,8 @@ export interface ChartPlayOptions {
   notes?: ChartNotesOption;
   /** Legacy CRA-RHS sets the chart’s standard playback rate. */
   baseSpeed?: 1.2 | 1.5 | 2;
+  /** KaleidBeat's `STRICTMINE`: mines and potions also fire on a key press ahead of them, as LR2's mines do. */
+  strictMine?: true;
 }
 
 /**
@@ -44,7 +51,8 @@ export interface ChartPlayOptions {
  * CRAZY gameplay options as nanasigroove 1.552 plays them: GOOD2BAD / GREAT2BAD change the gauge instead of the judge
  * windows, HELLJUDGE narrows each judgment by its own ratio, ADDMINE places nanasigroove's mines, and NOTES DOUBLE /
  * COPY / DBLCOPY convert the chart as nanasigroove does. Versions 1 and 2
- * keep their earlier readings (`isLegacyChartPlayOptionProgram`).
+ * keep their earlier readings (`isLegacyChartPlayOptionProgram`). `strictMine` joined without a bump: a build that
+ * did not know the word never recorded it, so no older replay gains it.
  */
 export interface ChartPlayOptionProgram {
   version: 1 | 2 | 3;
@@ -72,7 +80,9 @@ function without<K extends keyof ChartPlayOptions>(options: ChartPlayOptions, ..
  * note conversion (`CRAZY_OFF` does not, as in nanasigroove).
  */
 export function parseChartPlayOption(declaration: string): Patch | undefined {
-  // Every declaration here is a `774:` one; the check keeps the others off the patterns below.
+  if (parseOptionWordDeclaration(declaration)?.words.includes('STRICTMINE'))
+    return (options) => ({ ...options, strictMine: true });
+  // Every other declaration here is a `774:` one; the check keeps the others off the patterns below.
   if (!declaration.startsWith('774:')) return undefined;
   const baseSpeed = declaration.startsWith('CRA-RHS', 4) ? /^774:CRA-RHS([123])$/.exec(declaration) : null;
   if (baseSpeed !== null) {

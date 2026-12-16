@@ -74,7 +74,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **channel**: Source-level score lane or event identifier. BMS uses values such as `11`, `16`, and `54`; bmson derives channel identity from fields such as `notes.x`.
 - **lane**: Runtime input, drawing, and judgment unit. The player maps source channels to lanes according to the chart mode.
 - **scratch**: Scratch lane. SP uses `16`; DP uses `16` and `26`.
-- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane and excluded from normal score and gauge targets.
+- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane and excluded from normal score and gauge targets. A **judged zone** is a FREE ZONE placed by KaleidBeat's `SF`–`SI` objects: one judged note, whose **inner notes** (the scratch taps inside it) are not counted.
 - **measure**: Score division. BMS uses the `mmm` part of `#mmmcc`; IR uses `measure`.
 - **beat**: Musical position measured in quarter-note units; an ordinary 4/4 measure spans four beats, while a measure-length multiplier changes its span. Beats are distinct from seconds and from the fractional `position` inside a measure.
 - **BPM**: Beats per minute. It controls score-time progression.
@@ -89,6 +89,9 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **scratch spin**: The way a scratch press turned the turntable, `'cw'` or `'ccw'` (`ScratchSpin`, the replay's `spin`), for display only. A controller that reports rotation sends the direction it turned; a keyboard uses **odd-even**: a scratch lane's keys alternate as the two directions.
 - **input source**: The physical input a lane press or release came from: one keyboard key, one controller button, a touch zone, or one rotation direction of a turntable. A replay lists them in `play.inputSources` and every input names one by `source`; a source has a coarse `device` class and a normalised `label`, and a controller's own name (`deviceName`) only when the player opts in to recording it. Code: `InputSource`, `inputSourceKey`.
 - **mine**: Damage note. Following LR2, a mine explodes when its lane is held as it crosses the judge line or pressed within the `PGREAT` window; the explosion only drains the gauge by the chart-defined damage and is not a judgment.
+- **potion note**: KaleidBeat's recovery note (`Fx` / `Gx`), the opposite of a mine: held through, it restores the gauge by the chart-defined value and is not a judgment.
+- **dummy note**: A KaleidBeat object (`Hx`–`Ox`) that is drawn and never judged; there are dummy notes, long notes, mines and potions.
+- **HLN**: KaleidBeat's long-note mode 4 (`#LNMODE 4`, `#HLNOBJ`): one judgment and no tail, so an early release costs nothing, with an HCN's gauge ticks while it passes.
 - **judgment**: A note evaluation such as `PERFECT`, `GREAT`, `GOOD`, `BAD`, or `POOR`. Use judgment for the result and judge for the verb; use `JudgmentKind` for a kind and `JudgmentTiming` for a timed result. Verb-led engine names and format fields such as `judge` and `judgeRuleset` retain their roles.
 - **FAST/SLOW**: Timing-direction display for early or late hits. The current implementation aggregates only `GREAT` and `GOOD`.
 - **EX-SCORE**: That-Which-Must-Not-Be-Named-compatible score where `PERFECT=2`, `GREAT=1`, and other judgments add `0`.

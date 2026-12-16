@@ -844,7 +844,7 @@ export class BeatorajaNoteLayer {
      *   - `undefined`: defensive default — treat like mode 2/3 so any host that hasn't
      *     wired `longNoteMode` through the frame keeps the both-caps layout.
      */
-    longNoteMode: 1 | 2 | 3 | undefined,
+    longNoteMode: 1 | 2 | 3 | 4 | undefined,
     /** Visual CONSTANT's opacity of the long note's head timeline (1 without CONSTANT). */
     alpha: number,
   ): { g: number; s: number; t: number } {
@@ -891,10 +891,15 @@ export class BeatorajaNoteLayer {
     // `hcnBody*` slots. ModernChic / GdbG / play9.json all author distinct `hcn*`
     // sprites for HCN charts, so HCN LNs rendered with the wrong art. Routing mode 3
     // to the `hcn*` field set restores the upstream-faithful visual.
-    const isHCN = longNoteMode === 3;
+    // A KaleidBeat HLN (4) ticks like an HCN and has no judged end: the HCN body, the LN's missing top cap.
+    const isHCN = longNoteMode === 3 || longNoteMode === 4;
     const bottomCapId = isHCN ? this.noteSection.hcnstart[lane] : this.noteSection.lnstart[lane];
     const topCapId =
-      longNoteMode === 1 ? undefined : isHCN ? this.noteSection.hcnend[lane] : this.noteSection.lnend[lane];
+      longNoteMode === 1 || longNoteMode === 4
+        ? undefined
+        : isHCN
+          ? this.noteSection.hcnend[lane]
+          : this.noteSection.lnend[lane];
     const bottomCrop = this.resolveLaneSprite(bottomCapId);
     const topCrop = topCapId !== undefined ? this.resolveLaneSprite(topCapId) : undefined;
     // Pick the held / unheld body slot based on the live press state. HCN uses its

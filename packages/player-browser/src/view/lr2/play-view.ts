@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { isFreeZoneChannel } from '@be-music/chart-model';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
@@ -348,7 +349,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     );
     this.root.position.set(quake.x, quake.y);
     this.bpmChangeWarning.show({
-      enabled: frame.playOptions.bpmChangeWarning,
+      enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(this.play.resolvedChart).forecast,
       timing: this.play.timingResolver,
       seconds: frame.seconds,
       lanes: overlayLanes,

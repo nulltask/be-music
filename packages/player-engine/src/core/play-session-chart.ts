@@ -1,3 +1,4 @@
+import { linkJudgedZones } from './judged-zones.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -137,6 +138,8 @@ export function resolveSessionPlaybackChart(
       playbackChart.resolvedChart.playVariant,
       Math.random,
     );
+  // The lanes are final here, whoever arranged them.
+  linkJudgedZones(playbackChart);
   return playbackChart;
 }
 
@@ -253,10 +256,13 @@ export function removeSessionMines(
   options: Pick<PlayerOptions, 'mineModifier'>,
 ): void {
   if (options.mineModifier !== 'REMOVE') return;
-  const removed = playbackChart.landmineNotes.length;
+  // KaleidBeat potions stay, with the dummy potions; a dummy mine leaves with the mines without counting as one.
+  const kept = playbackChart.landmineNotes.filter((mine) => mine.potion === true);
+  const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true).length;
   playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
   // Keep the shared array identity when the host prepared the chart before choosing REMOVE.
   playbackChart.landmineNotes.length = 0;
+  playbackChart.landmineNotes.push(...kept);
 }
 
 /** LR2 dispatches generated measure lines through bar 999, even beyond the last authored note. */

@@ -144,7 +144,8 @@ export function analyzeControlFlow(
         } else if (command === 'CASE') {
           recordTest(getCurrentFrame(stack, 'switch')?.origin, parseControlFlowInteger(entry.value), index);
         }
-        info.mergePoint = command === 'ENDIF' || command === 'ENDRANDOM' || command === 'ENDSW';
+        info.mergePoint =
+          command === 'ENDIF' || command === 'ENDRANDOM' || command === 'ENDSW' || command === 'ENDCONDITIONAL';
         applyBranchCommand(stack, command, entry.value, index);
       }
     }
@@ -365,6 +366,10 @@ class SegmentEvaluator {
     for (const frame of frames) {
       if (frame.type === 'if') {
         key += `|i${frame.active ? 1 : 0}${frame.matched ? 1 : 0}${frame.hasElse ? 1 : 0}`;
+        continue;
+      }
+      if (frame.type === 'conditional') {
+        key += `|c${frame.active ? 1 : 0}${frame.matched ? 1 : 0}`;
         continue;
       }
       const last = this.#lastTests.get(frame.origin)?.get(frame.value);

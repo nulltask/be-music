@@ -1,3 +1,4 @@
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import {
   hasChartPlayOptions,
   type ChartOptionProgram,
@@ -501,6 +502,14 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
+  // The judged FREE ZONEs as the play links them: the notes they are drawn as, and their inner notes.
+  const zoneColumns = new Set<TimedPlayableNote>();
+  const zoneInnerNotes = new Set<TimedPlayableNote>();
+  for (const note of chart.scorableNotes) {
+    if (note.zone === undefined) continue;
+    zoneColumns.add(note.zone.column);
+    for (const inner of note.zone.inner) zoneInnerNotes.add(inner);
+  }
 
   for (const note of chart.notes) {
     const isFreeZone = chart.activeFreeZoneChannels.has(note.channel);
@@ -521,9 +530,26 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       }
     }
     if (note.event.lrx?.chain === true && !isFreeZone) entry.uncounted = true;
+    if (zoneColumns.has(note)) entry.zone = true;
+    if (zoneInnerNotes.has(note)) entry.zoneInner = true;
     notes.push(entry);
   }
   for (const mine of chart.landmineNotes) {
+    // A dummy mine or dummy potion is only drawn: the replay does not need it.
+    if (mine.dummy === true) continue;
+    if (mine.potion === true) {
+      notes.push({
+        id: 0,
+        channel: mine.channel,
+        ...(resolveReplaySourceChannel(mine) !== mine.channel
+          ? { sourceChannel: resolveReplaySourceChannel(mine) }
+          : {}),
+        type: 'potion',
+        timeUs: secondsToMicroseconds(mine.seconds),
+        recovery: mine.recovery ?? 0,
+      });
+      continue;
+    }
     notes.push({
       id: 0,
       channel: mine.channel,
