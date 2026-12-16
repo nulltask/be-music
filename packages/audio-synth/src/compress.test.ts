@@ -52,6 +52,61 @@ describe('compressSoundBank', () => {
     expect(result).toMatchObject({ encoded: 1, kept: 1 });
   });
 
+  test('removes what the sounds to keep do not play before encoding', async () => {
+    let calls = 0;
+    const result = await compressSoundBank(
+      buildTestSoundFont(),
+      () => {
+        calls += 1;
+        return fakeVorbis();
+      },
+      { keep: [parseBMDSoundDefinition('P0 N69 V100 G48')!] },
+    );
+    expect(result.trimmed).toEqual({ presets: 1, samples: 1 });
+    expect(calls).toBe(1);
+    expect(result).toMatchObject({ encoded: 1, kept: 0 });
+  });
+
+  test('keeps the drum kit for a drum sound', async () => {
+    const result = await compressSoundBank(buildTestSoundFont(), () => undefined, {
+      keep: [parseBMDSoundDefinition('D N38 V127')!],
+    });
+    expect(result.trimmed).toEqual({ presets: 1, samples: 1 });
+    const soundBank = await loadSoundBank(result.bytes);
+    expect(soundBank.presetCount).toBe(1);
+    const sound = renderBMDSound(parseBMDSoundDefinition('D N38 V127')!, {
+      soundBank,
+      sampleRate: TEST_FONT_SAMPLE_RATE,
+      bpm: 120,
+    });
+    expect(Math.max(...sound.left.map(Math.abs))).toBeGreaterThan(0.01);
+  });
+
+  test('keeps the preset the synthesizer falls back to for a bank the font lacks', async () => {
+    const definition = parseBMDSoundDefinition('P0 B8 N69 V100 G48')!;
+    const result = await compressSoundBank(buildTestSoundFont(), () => undefined, { keep: [definition] });
+    expect(result.trimmed).toEqual({ presets: 1, samples: 1 });
+    const options = { sampleRate: TEST_FONT_SAMPLE_RATE, bpm: 120 };
+    const whole = renderBMDSound(definition, { ...options, soundBank: await loadSoundBank(buildTestSoundFont()) });
+    const trimmed = renderBMDSound(definition, { ...options, soundBank: await loadSoundBank(result.bytes) });
+    expect(trimmed.left).toEqual(whole.left);
+    expect(trimmed.right).toEqual(whole.right);
+  });
+
+  test('keeps every preset a sound to keep plays', async () => {
+    const result = await compressSoundBank(buildTestSoundFont(), () => fakeVorbis(), {
+      keep: [parseBMDSoundDefinition('P0 N69')!, parseBMDSoundDefinition('D N38')!],
+    });
+    expect(result.trimmed).toEqual({ presets: 0, samples: 0 });
+    expect(result.encoded).toBe(2);
+  });
+
+  test('leaves the bank whole when no sound to keep plays a preset', async () => {
+    const result = await compressSoundBank(buildTestSoundFont(), () => fakeVorbis(), { keep: [] });
+    expect(result.trimmed).toBeUndefined();
+    expect(result.encoded).toBe(2);
+  });
+
   test('rejects bytes that are not a sound bank', async () => {
     await expect(compressSoundBank(new Uint8Array(64), () => fakeVorbis())).rejects.toThrow();
   });

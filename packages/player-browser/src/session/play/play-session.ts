@@ -776,6 +776,7 @@ export class PlaySession extends PlaySessionState {
     this.keyBeamFadeStartedAt.clear();
     this.wavCmdVolumeMultipliers.clear();
     this.bgaSubRegionOrigins.clear();
+    this.bgaOverflow = undefined;
     this.playState = createPlayState();
     this.notes = [];
     this.drawNotes = [];

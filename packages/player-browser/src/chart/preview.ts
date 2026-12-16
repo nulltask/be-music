@@ -6,6 +6,7 @@ import {
   resolveReferencedBmsWAVResources,
   usesMonophonicWAVPlayback,
   volWAVToLinearGain,
+  type ResolvedChart,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
@@ -20,6 +21,7 @@ import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample
 import type { TimeStretchAlgorithm } from '../runtime/time-stretch.ts';
 import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
 import { orderPreviewDecodePaths, PREVIEW_DECODE_AHEAD_CONCURRENCY } from './preview-decode.ts';
+import { loadBMDSynthSamples } from './bmd-synthesis.ts';
 import { PreviewStretchStore } from './preview-stretch.ts';
 
 /**
@@ -910,8 +912,17 @@ export class ChartPreviewEngine {
 
   private async playInPlace(target: ChartPreviewTarget, sequence: number): Promise<void> {
     const chart = target.chart.chart;
-    const triggers = collectChartPreviewTriggers(chart, this.fallbackDurationSeconds);
+    const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
+    const triggers = collectResolvedPreviewTriggers(resolved, this.fallbackDurationSeconds);
     if (triggers.length === 0) return;
+    // A `.bmd` chart's synthesizer sounds, rendered as a play renders them (one per object, at its BPM).
+    const synthesized = loadBMDSynthSamples({
+      audioContext: this.audioContext,
+      resolved,
+      source: target.source,
+      chartPath: target.chart.chartPath,
+      isCancelled: () => this.isStale(sequence),
+    }).catch(() => undefined);
     // Unique #WAVxx slots referenced inside the preview window — the only WAVs we need to bother decoding for this
     // preview.
     // EXWAV can declare a slot's file without #WAVxx.
@@ -932,7 +943,10 @@ export class ChartPreviewEngine {
         if (buffer) buffers.set(key, buffer);
       }),
     );
+    const synthByEvent = (await synthesized)?.byEvent;
     if (this.isStale(sequence)) return;
+    const bufferOf = (trigger: TimedSampleTrigger): AudioBuffer | undefined =>
+      synthByEvent?.get(trigger.event) ?? buffers.get(trigger.sampleKey);
     // Charts often have a few seconds of silent intro (no events until measure 1+). Pinning the first DECODABLE trigger
     // to `t=0` removes that lead-in so the user hears the first hit as soon as the focus delay elapses, matching how
     // `packages/player-engine`'s CLI preview trims its rendered waveform. We pick the earliest trigger whose WAV actually
@@ -940,7 +954,7 @@ export class ChartPreviewEngine {
     // re-introduce the silence we're trying to remove.
     let leadOffsetSeconds = 0;
     for (const trigger of triggers) {
-      if (buffers.has(trigger.sampleKey)) {
+      if (bufferOf(trigger) !== undefined) {
         leadOffsetSeconds = trigger.seconds;
         break;
       }
@@ -962,7 +976,7 @@ export class ChartPreviewEngine {
       if (chart.sourceFormat === 'bmson' && trigger.event.bmson?.c === true && activeSameSlot) {
         continue;
       }
-      const buffer = buffers.get(trigger.sampleKey);
+      const buffer = bufferOf(trigger);
       if (!buffer) continue;
       let source: AudioBufferSourceNode;
       try {
@@ -1019,7 +1033,12 @@ export class ChartPreviewEngine {
  */
 export function collectChartPreviewTriggers(chart: BeMusicJSON, cutoffSeconds: number): TimedSampleTrigger[] {
   if (!Number.isFinite(cutoffSeconds) || cutoffSeconds <= 0) return [];
-  const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
+  return collectResolvedPreviewTriggers(resolveChart(chart, { inferBmsLNTypeWhenMissing: false }), cutoffSeconds);
+}
+
+/** {@link collectChartPreviewTriggers} of a chart already resolved: its triggers keep the resolved chart's events. */
+function collectResolvedPreviewTriggers(resolved: ResolvedChart, cutoffSeconds: number): TimedSampleTrigger[] {
+  if (!Number.isFinite(cutoffSeconds) || cutoffSeconds <= 0) return [];
   // LR2 negative-BPM reversal: the gameplay engine's event pump freezes at the reversal — nothing past it ever
   // sounds, and on the reversal tick only the BGM LR2 orders before the negative BPM does — so the select-scene
   // preview drops the same triggers.

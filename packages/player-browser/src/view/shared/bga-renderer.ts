@@ -19,6 +19,7 @@ import {
   pickActiveBGACue,
   isMissLayerShown,
   resolveBGAImageRect,
+  resolveOverflowBGAImageRect,
   resolveBGAStacks as resolveBGAStacksOf,
   type BGACue,
   type BGAStack,
@@ -288,12 +289,20 @@ export function renderBGA(ctx: BGARendererContext, seconds: number, cueSeconds: 
                   return { x: bga.x + (bga.w - w) / 2, y: bga.y + (bga.h - h) / 2, w, h };
                 })()
               : bga
-            : resolveBGAImageRect(
+            : ((ctx.play.bgaOverflow !== undefined && !ctx.play.bgaSubRegionOrigins.has(resolvedKey)
+                ? resolveOverflowBGAImageRect(
+                    texture.frame.width,
+                    texture.frame.height,
+                    imageCanvas,
+                    ctx.play.bgaOverflow,
+                  )
+                : undefined) ??
+              resolveBGAImageRect(
                 texture.frame.width,
                 texture.frame.height,
                 imageCanvas,
                 ctx.play.bgaSubRegionOrigins.get(resolvedKey),
-              );
+              ));
       if (layerName !== 'layer' && layerName !== 'layer2' && !overlay && (placed.w < bga.w || placed.h < bga.h)) {
         // The base canvas around a small image is black (a 1x1 black BMP blanks the BGA in LR2 and beatoraja), so
         // fill the rect before drawing the image; the layer track's canvas stays transparent.

@@ -71,6 +71,40 @@ describe('bmson conditional_blocks', () => {
     expect(json.bmson.conditional?.events).toHaveLength(2);
   });
 
+  test('FREE ZONE sounds of the document and of a branch take WAV slots of their own', () => {
+    const json = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { title: 'T', init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
+        sound_channels: [{ name: 'kick.wav', notes: [{ x: 1, y: 0, l: 0, c: false }] }],
+        free_zone_channels: [{ name: 'zone-root.wav', notes: [{ x: 8, y: 0, l: 240 }] }],
+        conditional_blocks: [
+          {
+            y: 960,
+            branches: [
+              {
+                when: 'MISS>=1',
+                sound_channels: [{ name: 'hard.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }],
+                free_zone_channels: [{ name: 'zone-branch.wav', notes: [{ x: 8, y: 960, l: 240 }] }],
+              },
+              { default: true },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(Object.values(json.resources.wav).sort()).toEqual([
+      'hard.wav',
+      'kick.wav',
+      'zone-branch.wav',
+      'zone-root.wav',
+    ]);
+    expect(json.bmson.conditional!.wavKeys.map((key) => json.resources.wav[key])).toEqual([
+      'hard.wav',
+      'zone-branch.wav',
+    ]);
+  });
+
   test('reads blocks with a pulse and branches that hold a condition or default', () => {
     expect(
       readBmsonConditionalBlocks({

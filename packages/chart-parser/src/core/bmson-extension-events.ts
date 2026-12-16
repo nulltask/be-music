@@ -10,6 +10,8 @@ import { createBmsonValueKeyTable, encodeBmsonKey } from './bmson-keys.ts';
  * - `potion_notes` → potions `F` / `G`, the recovery kept exactly on `event.bmson.recovery`
  * - `dummy_notes` → dummy taps `H` / `I`, or with `l > 0` a dummy long note's start and end on `J` / `K`
  * - `dummy_mine_notes` → `L` / `M`; `dummy_potion_notes` → `N` / `O`
+ * - `free_zone_channels` → FREE ZONE start and end objects on `SG` (beside the 1P scratch) / `SI` (2P), and the
+ *   channel's `name` as a BGM object at each zone's start (marked `freeZoneSound`)
  *
  * The fields stay in the document's unknown fields too, which is how the bmson writer puts them back; none of these
  * channels is one the writer reads.
@@ -41,25 +43,45 @@ export function countBmsonExtensionValues(document: unknown): number[] {
   ];
 }
 
-/** The lanes the potion and dummy fields use, in the shape the bmson lane map numbers lanes from. */
+/** The lanes the potion, dummy and FREE ZONE fields use, in the shape the bmson lane map numbers lanes from. */
 export function listBmsonExtensionLaneNotes(
   document: unknown,
 ): Array<{ name: string; notes: Array<{ x: number; y: number }> }> {
   const fields = isRecord(document) ? document : {};
-  return ['potion_notes', 'dummy_notes', 'dummy_mine_notes', 'dummy_potion_notes'].map((field) => ({
-    name: '',
-    notes: readLaneNotes(fields[field]).map(({ x, y }) => ({ x, y })),
-  }));
+  return [
+    ...['potion_notes', 'dummy_notes', 'dummy_mine_notes', 'dummy_potion_notes'].map((field) => ({
+      name: '',
+      notes: readLaneNotes(fields[field]).map(({ x, y }) => ({ x, y })),
+    })),
+    ...readFreeZoneChannels(fields.free_zone_channels).map((channel) => ({
+      name: '',
+      notes: channel.notes.map(({ x, y }) => ({ x, y })),
+    })),
+  ];
+}
+
+/** How many WAV slots the FREE ZONE fields need: one for each `free_zone_channels` entry that names a sound. */
+export function countBmsonFreeZoneSounds(document: unknown): number {
+  const fields = isRecord(document) ? document : {};
+  return readFreeZoneChannels(fields.free_zone_channels).filter((channel) => channel.name !== undefined).length;
 }
 
 /** Adds the events and definitions the KaleidBeat fields of a bmson document stand for. */
 export function pushBmsonExtensionEvents(
   json: BeMusicJSON,
   document: unknown,
-  options: { keyBase: 36 | 62; laneMap: ReadonlyMap<number, string>; positionResolver: PositionResolver },
+  options: {
+    keyBase: 36 | 62;
+    laneMap: ReadonlyMap<number, string>;
+    positionResolver: PositionResolver;
+    /** Pulses per beat: a FREE ZONE without `l` is one beat long. */
+    resolution: number;
+    /** The first WAV slot free for the FREE ZONE sounds (`countBmsonFreeZoneSounds` of them). */
+    firstWAVIndex: number;
+  },
 ): void {
   if (!isRecord(document)) return;
-  const { keyBase, laneMap, positionResolver } = options;
+  const { keyBase, laneMap, positionResolver, resolution } = options;
   const push = (y: number, channel: string, value: string, bmson?: BeMusicEvent['bmson']): void => {
     const { measure, position } = positionResolver(y);
     json.events.push({ measure, position, channel, value, ...(bmson ? { bmson } : {}) });
@@ -135,6 +157,47 @@ export function pushBmsonExtensionEvents(
       if (channel !== undefined) push(note.y, channel, dummyValue);
     }
   }
+
+  // A zone is a start and an end object in a row on `SG` / `SI`, so zones that overlap or touch on one side are merged
+  // first: paired up as they were, their objects would pair across the zones.
+  const zonesByChannel = new Map<string, Array<{ start: number; end: number; soundKey: string | undefined }>>();
+  let wavIndex = options.firstWAVIndex;
+  for (const freeZone of readFreeZoneChannels(document.free_zone_channels)) {
+    let soundKey: string | undefined;
+    if (freeZone.name !== undefined) {
+      soundKey = encodeBmsonKey(wavIndex, keyBase)!;
+      wavIndex += 1;
+      json.resources.wav[soundKey] = freeZone.name;
+    }
+    for (const note of freeZone.notes) {
+      const lane = laneMap.get(note.x);
+      const channel = lane === '16' ? 'SG' : lane === '26' ? 'SI' : undefined;
+      if (channel === undefined) continue;
+      const length = readPositive(note.raw.l) ?? resolution;
+      let zones = zonesByChannel.get(channel);
+      if (zones === undefined) zonesByChannel.set(channel, (zones = []));
+      zones.push({ start: note.y, end: note.y + length, soundKey });
+    }
+  }
+  for (const [channel, zones] of zonesByChannel) {
+    zones.sort((a, b) => a.start - b.start);
+    let merged: { start: number; end: number } | undefined;
+    const flush = (): void => {
+      if (merged === undefined) return;
+      push(merged.start, channel, dummyValue);
+      push(merged.end, channel, dummyValue);
+    };
+    for (const zone of zones) {
+      if (zone.soundKey !== undefined) push(zone.start, '01', zone.soundKey, { freeZoneSound: true });
+      if (merged !== undefined && zone.start <= merged.end) {
+        merged.end = Math.max(merged.end, zone.end);
+        continue;
+      }
+      flush();
+      merged = { start: zone.start, end: zone.end };
+    }
+    flush();
+  }
 }
 
 /**
@@ -175,6 +238,14 @@ function lastPerPulse<Value>(events: ReadonlyArray<PulseValue<Value>>): Array<Pu
 }
 
 /** Notes with a lane `x` (1 or more) and a pulse `y`, each with the entry it was read from. */
+function readFreeZoneChannels(input: unknown): Array<{ name: string | undefined; notes: LaneNote[] }> {
+  if (!Array.isArray(input)) return [];
+  return input.filter(isRecord).map((channel) => ({
+    name: typeof channel.name === 'string' && channel.name !== '' ? channel.name : undefined,
+    notes: readLaneNotes(channel.notes),
+  }));
+}
+
 function readLaneNotes(input: unknown): LaneNote[] {
   if (!Array.isArray(input)) return [];
   const notes: LaneNote[] = [];

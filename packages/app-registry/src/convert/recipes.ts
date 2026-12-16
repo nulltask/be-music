@@ -108,15 +108,18 @@ export const SOUND_FONT_TOOLCHAIN = `${FFMPEG_TOOLCHAIN}; node v26.13.1; spessas
  * A SoundFont a `.bmd` chart names, for the browser profile (section 5.3): rewritten as an SFe bank whose samples are
  * Ogg Vorbis at quality 5, the way Be-Music's default font is built (`@be-music/audio-synth/ffmpeg`,
  * docs/adr/0057-bmd-synthesis.md). A sample already compressed is not encoded again, and the bank's INFO chunk stays.
- * The download profile keeps the font as it was uploaded: whether KaleidBeat reads an SFe bank is not known. It runs
- * in the video Container, as a font may be far larger than a keysound and holds the Container for minutes.
+ * When the scan listed what the charts play on the font (`ScanChart.soundFontNotes`), the presets, zones and samples
+ * none of them plays are removed first (`keep: 'chart-notes'`), and the conversion is recorded under the font and those
+ * notes (`soundFontConversionKey`). The download profile keeps the font as it was uploaded: whether KaleidBeat reads
+ * an SFe bank is not known. It runs in the video Container, as a font may be far larger than a keysound and holds the
+ * Container for minutes. `soundfont-sfe-vorbis-1` kept every font whole.
  */
 export const SOUND_FONT_SFE_RECIPE: ConversionRecipe = {
-  recipeId: 'soundfont-sfe-vorbis-1',
+  recipeId: 'soundfont-sfe-vorbis-2',
   toolchain: SOUND_FONT_TOOLCHAIN,
   outputExtension: 'sfe',
   mediaType: 'application/octet-stream',
-  parameters: { container: 'sfe', codec: 'libvorbis', quality: 5 },
+  parameters: { container: 'sfe', codec: 'libvorbis', quality: 5, keep: 'chart-notes' },
 };
 
 /** Recipes the video Container runs detached (`video-commands.ts`) and the keysound Container refuses. */

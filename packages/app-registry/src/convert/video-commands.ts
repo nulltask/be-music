@@ -27,13 +27,23 @@ export interface VideoWorkPaths {
   progress: string;
   /** The source's duration as FFmpeg printed it (`HH:MM:SS.ss`); empty when it could not tell. */
   duration: string;
+  /** The sounds a trimmed SoundFont keeps playing, a `.bmd` sound definition a line. */
+  keep: string;
 }
 
-/** The files of one conversion. Refuses a hash or an extension that is not one, as they become path segments. */
-export function videoWorkPaths(recipe: ConversionRecipe, sourceSha256: string, inputExtension: string): VideoWorkPaths {
-  if (!SHA256.test(sourceSha256)) throw new Error('The source hash is not valid.');
+/**
+ * The files of one conversion, named by the source's SHA-256 or by the conversion key that stands for it
+ * (`VideoConversionRequest.conversionKey`). Refuses a hash or an extension that is not one, as they become path
+ * segments.
+ */
+export function videoWorkPaths(
+  recipe: ConversionRecipe,
+  conversionKey: string,
+  inputExtension: string,
+): VideoWorkPaths {
+  if (!SHA256.test(conversionKey)) throw new Error('The source hash is not valid.');
   if (!SAFE_EXTENSION.test(inputExtension)) throw new Error('The input extension is not valid.');
-  const directory = `/tmp/video-${recipe.recipeId}-${sourceSha256}`;
+  const directory = `/tmp/video-${recipe.recipeId}-${conversionKey}`;
   return {
     directory,
     input: `${directory}/in.${inputExtension}`,
@@ -43,6 +53,7 @@ export function videoWorkPaths(recipe: ConversionRecipe, sourceSha256: string, i
     log: `${directory}/log`,
     progress: `${directory}/progress`,
     duration: `${directory}/duration`,
+    keep: `${directory}/keep.txt`,
   };
 }
 
@@ -82,6 +93,11 @@ export function parseVideoSize(text: string): { width: number; height: number } 
 /** Writes standard input to the conversion's input file, in a directory made for it. */
 export function videoReceiveCommand(paths: Pick<VideoWorkPaths, 'directory' | 'input'>): string[] {
   return ['sh', '-c', 'mkdir -p "$1" && cat > "$2"', 'sh', paths.directory, paths.input];
+}
+
+/** Writes standard input to the list of sounds a trimmed SoundFont keeps, once the input is received. */
+export function soundFontKeepCommand(paths: Pick<VideoWorkPaths, 'keep'>): string[] {
+  return ['sh', '-c', 'cat > "$1"', 'sh', paths.keep];
 }
 
 /**
@@ -126,10 +142,11 @@ export const SOUND_FONT_COMMAND_PATH = '/usr/local/lib/be-music/compress-soundfo
 
 /**
  * Starts the SoundFont recipe in the background and returns at once, as `videoStartCommand` starts FFmpeg: Node runs
- * the bundled `container/compress-soundfont.ts`, which starts an FFmpeg process for each sample. It is stopped after
- * `timeoutSeconds`. It writes no progress, so a running font shows none.
+ * the bundled `container/compress-soundfont.ts`, which starts an FFmpeg process for each sample. With `trim` it keeps
+ * only the sounds in the keep file (`soundFontKeepCommand`). It is stopped after `timeoutSeconds`. It writes no
+ * progress, so a running font shows none.
  */
-export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: number): string[] {
+export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: number, trim = false): string[] {
   const recipe = SOUND_FONT_SFE_RECIPE;
   const script =
     'exit_file="$1"; log_file="$2"; : > "$3"; shift 3; ' +
@@ -150,17 +167,22 @@ export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: num
     paths.input,
     paths.output,
     String(recipe.parameters['quality']),
+    ...(trim ? [paths.keep] : []),
   ];
 }
 
-/** The command that starts `recipe` on the files of `paths`: the SoundFont command for its recipe, FFmpeg otherwise. */
+/**
+ * The command that starts `recipe` on the files of `paths`: the SoundFont command for its recipe, trimmed with `trim`,
+ * FFmpeg otherwise.
+ */
 export function detachedStartCommand(
   recipe: ConversionRecipe,
   paths: VideoWorkPaths,
   timeoutSeconds: number,
+  trim = false,
 ): string[] {
   return recipe.recipeId === SOUND_FONT_SFE_RECIPE.recipeId
-    ? soundFontStartCommand(paths, timeoutSeconds)
+    ? soundFontStartCommand(paths, timeoutSeconds, trim)
     : videoStartCommand(recipe, paths, timeoutSeconds);
 }
 

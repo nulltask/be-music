@@ -1,3 +1,4 @@
+import { createEmptyJSON } from '@be-music/chart-source';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
@@ -138,6 +139,8 @@ test('marks the BGA missing when the chart names one but none of its files loads
   const bgaContext = () =>
     ({
       ...context({}),
+      resolvedChart: createEmptyJSON(),
+      source: { files: new Map() },
       hasBGA: true,
       bgaMissing: false,
       bgaTimeline: { base: [], layer: [], poor: [] },
@@ -157,4 +160,25 @@ test('marks the BGA missing when the chart names one but none of its files loads
   const loaded = bgaContext();
   await prepareBGA(loaded);
   expect(loaded.bgaMissing).toBe(false);
+});
+
+test('sets the BGA overflow the chart declares once the BGA has loaded', async () => {
+  const chart = createEmptyJSON();
+  chart.bms.bgaOverflow = 'Y';
+  const ctx = {
+    ...context({}),
+    resolvedChart: chart,
+    source: { files: new Map() },
+    hasBGA: true,
+    bgaMissing: false,
+    bgaOverflow: undefined,
+    bgaTimeline: { base: [], layer: [], poor: [] },
+    bgaTextures: new Map(),
+    bgaLayerTextures: new Map(),
+    bgaVideos: new Map(),
+    bgaSubRegionOrigins: new Map(),
+    preparePixiUpload: async () => undefined,
+  } as unknown as PlayMediaContext;
+  await prepareBGA(ctx);
+  expect(ctx.bgaOverflow).toEqual({ up: true, baseWidth: 256, baseHeight: 256 });
 });
