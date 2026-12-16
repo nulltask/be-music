@@ -1386,6 +1386,21 @@ describe('parser', () => {
     expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(3);
   });
 
+  test('bmson: KaleidBeat reads ln_type and t 4 as HLN', () => {
+    const json = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, ln_type: 4 },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 0, l: 240, t: 4 }] }],
+      }),
+    );
+    expect(json.bmson.info.lnType).toBe(4);
+    expect(json.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
+    const reparsed = parseChart(JSON.stringify(json), 'json');
+    expect(reparsed.bmson.info.lnType).toBe(4);
+    expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
+  });
+
   test('bmson: mine_channels become mines and key_channels become invisible notes through the mode_hint lane map', async () => {
     const json = await parseChartFile(resolve(rootDir, 'test/fixtures/bmson-mine-key-channels.bmson'));
 

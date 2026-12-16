@@ -7,6 +7,7 @@ import {
   countScoredNotes,
   createBPMTimeline,
   getPlayModeLayouts,
+  parseBMDSoundDefinition,
   resolveChart,
   resolveBmsWAVResources,
   resolveChartAssetKey,
@@ -56,7 +57,8 @@ export interface ScanIssue {
     | 'unsupported-chart-format'
     | 'missing-title'
     | 'missing-audio'
-    | 'missing-image';
+    | 'missing-image'
+    | 'missing-soundfont';
   path: string;
   message: string;
 }
@@ -87,6 +89,11 @@ export interface ScanChart {
   assetRefs: string[];
   previewPath?: string;
   bannerPath?: string;
+  /**
+   * The SoundFont file a `.bmd` chart's `#SOUNDFONT` names, which its synthesizer sounds are rendered with; it is in
+   * `assetRefs` too. Absent when the chart defines no synthesizer sound, names no font, or names one the draft lacks.
+   */
+  soundFontPath?: string;
   /** Sound references that resolved to no file. */
   missingAudio: string[];
   /** Image and BGA references that resolved to no file; a chart without any is fine. */
@@ -162,7 +169,8 @@ export function caseInsensitiveLookup(paths: Iterable<string>): ChartAssetLookup
 export function parseChartBytes(format: ChartFormat, bytes: Uint8Array): { chart: BeMusicJSON; encoding: string } {
   if (format === 'bmson') return { chart: parseBmson(decodeUTF8Text(bytes)), encoding: 'utf-8' };
   if (format === 'n2s') return { chart: parseN2SBytes(bytes), encoding: 'n2s' };
-  return { chart: parseBMSBytes(bytes), encoding: decodeBMSText(bytes).encoding };
+  // A `.bmd` reads its object IDs in base 62 and its `#WAVxx` as synthesizer definitions, as the player reads it.
+  return { chart: parseBMSBytes(bytes, { bmd: format === 'bmd' }), encoding: decodeBMSText(bytes).encoding };
 }
 
 /** The play mode layout ID (`PlayModeLayoutId`) of a chart: `'9'` splits into PMS and BME by extension. */
@@ -209,8 +217,11 @@ interface ChartAssets {
   assetRefs: string[];
   previewPath?: string;
   bannerPath?: string;
+  soundFontPath?: string;
   missingAudio: string[];
   missingImages: string[];
+  /** The `#SOUNDFONT` a `.bmd` chart names when no file of the draft is it. */
+  missingSoundFont?: string;
 }
 
 /**
@@ -225,7 +236,13 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const missingImages = new Set<string>();
   const pathPrefix = chart.bms.pathWAV;
   const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
+  let synthesized = false;
   for (const sample of Object.values(resolveBmsWAVResources(chart))) {
+    // A `.bmd` `#WAVxx` that defines a synthesizer sound names no file: the player renders it (`planBMDSynthesis`).
+    if (chart.bms.bmd === true && parseBMDSoundDefinition(sample) !== undefined) {
+      synthesized = true;
+      continue;
+    }
     const key = resolveChartAudioKey(path, sample, lookup, audioOptions);
     if (key === undefined) missingAudio.add(sample);
     else assetRefs.add(key);
@@ -249,12 +266,19 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
       if (image === banner) bannerPath = key;
     }
   }
+  // The player looks for the font in the chart's folder and falls back to its default one, so a missing font leaves
+  // the chart playable.
+  const soundFont = synthesized ? chart.bms.soundFont?.trim() : undefined;
+  const soundFontPath = soundFont ? resolveChartAssetKey(path, soundFont, lookup) : undefined;
+  if (soundFontPath !== undefined) assetRefs.add(soundFontPath);
   return {
     ...(previewPath === undefined ? {} : { previewPath }),
     ...(bannerPath === undefined ? {} : { bannerPath }),
+    ...(soundFontPath === undefined ? {} : { soundFontPath }),
     assetRefs: [...assetRefs],
     missingAudio: [...missingAudio],
     missingImages: [...missingImages],
+    ...(soundFont && soundFontPath === undefined ? { missingSoundFont: soundFont } : {}),
   };
 }
 
@@ -302,6 +326,15 @@ function analyzeChart(
       message: `${assets.missingImages.length} image(s) resolve to no file: ${assets.missingImages.slice(0, 5).join(', ')}`,
     });
   }
+  if (assets.missingSoundFont !== undefined) {
+    issues.push({
+      severity: 'warning',
+      code: 'missing-soundfont',
+      path: file.path,
+      message: `The SoundFont resolves to no file, so the player's default one is used: ${assets.missingSoundFont}`,
+    });
+  }
+  const { missingSoundFont: _missingSoundFont, ...chartAssets } = assets;
   return {
     path: file.path,
     format,
@@ -324,7 +357,7 @@ function analyzeChart(
     ...(stats === undefined ? {} : { stats }),
     features,
     requiredCapabilities: capabilities,
-    ...assets,
+    ...chartAssets,
     resolutionComplete: assets.missingAudio.length === 0,
   };
 }

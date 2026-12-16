@@ -51,9 +51,13 @@ describe('KaleidBeat #OPTION words', () => {
       displayInvisible: false,
       strictMine: true,
     });
+    // The bmson parser keeps a chart's `info.options` as one declaration; other formats declare none.
     const bmson = chart('CONSTANT');
     bmson.sourceFormat = 'bmson';
-    expect(resolveOptionWordFlags(bmson).constant).toBe(false);
+    expect(resolveOptionWordFlags(bmson).constant).toBe(true);
+    const lrx = chart('CONSTANT');
+    lrx.sourceFormat = 'lrx';
+    expect(resolveOptionWordFlags(lrx).constant).toBe(false);
   });
 
   test('STRICTMINE is a gameplay option of the chart and leaves the nanasigroove ones alone', () => {

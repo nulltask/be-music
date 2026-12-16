@@ -8,6 +8,7 @@ import {
   WEB_PNG_RECIPE,
   WEB_WEBP_RECIPE,
   WEB_VP9_RECIPE,
+  SOUND_FONT_SFE_RECIPE,
   type ConversionRecipe,
 } from '../convert/recipes.ts';
 import { bmpBitsPerPixel, soundDurationMs } from '../convert/source-probe.ts';
@@ -249,23 +250,27 @@ export async function startWebConversions(
  * The profiles of a prepared draft, in the order a player tries them (section 4.5):
  *
  * - `native-web-opus`, the browser profile, when a file was converted for it: the sounds as Ogg Opus, the images as
- *   lossless WebP and the videos as WebM. It needs `audio-opus` when it holds an Opus sound.
+ *   lossless WebP, the videos as WebM and the SoundFonts as SFe banks of Ogg Vorbis samples. It needs `audio-opus`
+ *   when it holds an Opus sound.
  * - `native-web`, the download profile, when a file was converted for it or when the originals may not be downloaded:
  *   the sounds as Ogg Vorbis and the images as PNG, which LR2, beatoraja and browsers read, and the videos as they
- *   were uploaded, which LR2 and beatoraja play and no browser plays in every format. It needs `audio-ogg-vorbis`
+ *   were uploaded, which LR2 and beatoraja play and no browser plays in every format. The SoundFonts stay as they
+ *   were uploaded too, as whether KaleidBeat reads an SFe bank is not known. It needs `audio-ogg-vorbis`
  *   when it holds a Vorbis sound. With nothing converted it passes the originals through.
  * - `native-original`, when the originals may be downloaded: every file as it was uploaded.
  *
  * A browser that does not decode Ogg Opus takes the download profile. A converted video needs no capability: a
- * browser that does not play WebM transcodes it as it would the original.
+ * browser that does not play WebM transcodes it as it would the original. Nor does a SoundFont: the synthesizer
+ * decodes its Vorbis samples itself.
  */
-/** The ID of the browser profile, the one that delivers the converted videos. */
+/** The ID of the browser profile, the one that delivers the converted videos and the compressed SoundFonts. */
 export const BROWSER_PROFILE_ID = 'native-web-opus';
 
 export function planWebProfiles(
   rights: Pick<Rights, 'originalDownload'>,
   converted: Partial<Pick<WebConversions, 'sounds' | 'images' | 'vorbisSounds' | 'pngImages'>> | undefined,
   convertedVideos?: ReadonlyMap<string, DeliveredFile>,
+  convertedSoundFonts?: ReadonlyMap<string, DeliveredFile>,
 ): ProfilePlan[] {
   const none = new Map<string, DeliveredFile>();
   const sounds = converted?.sounds ?? none;
@@ -273,13 +278,21 @@ export function planWebProfiles(
   const vorbis = converted?.vorbisSounds ?? none;
   const png = converted?.pngImages ?? none;
   const videos = convertedVideos ?? none;
-  const browser = new Map([...sounds, ...images, ...videos]);
+  const soundFonts = convertedSoundFonts ?? none;
+  const browser = new Map([...sounds, ...images, ...videos, ...soundFonts]);
   const download = new Map([...vorbis, ...png]);
   if (browser.size === 0 && download.size === 0) return [defaultProfilePlan(rights)];
   const plans: ProfilePlan[] = [];
   if (browser.size > 0) {
     // The recipe of the files it has most of names the profile's conversion; the others are its parameters.
-    const main = sounds.size > 0 ? WEB_OPUS_RECIPE : images.size > 0 ? WEB_WEBP_RECIPE : WEB_VP9_RECIPE;
+    const main =
+      sounds.size > 0
+        ? WEB_OPUS_RECIPE
+        : images.size > 0
+          ? WEB_WEBP_RECIPE
+          : videos.size > 0
+            ? WEB_VP9_RECIPE
+            : SOUND_FONT_SFE_RECIPE;
     plans.push({
       id: BROWSER_PROFILE_ID,
       kind: 'optimized',
@@ -291,6 +304,9 @@ export function planWebProfiles(
           ...main.parameters,
           ...(images.size === 0 || main === WEB_WEBP_RECIPE ? {} : { imageRecipe: WEB_WEBP_RECIPE.recipeId }),
           ...(videos.size === 0 || main === WEB_VP9_RECIPE ? {} : { videoRecipe: WEB_VP9_RECIPE.recipeId }),
+          ...(soundFonts.size === 0 || main === SOUND_FONT_SFE_RECIPE
+            ? {}
+            : { soundFontRecipe: SOUND_FONT_SFE_RECIPE.recipeId }),
         },
       },
       converted: browser,

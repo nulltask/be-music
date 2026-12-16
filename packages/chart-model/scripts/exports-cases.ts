@@ -946,7 +946,7 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   });
   define('chart-model.isHeldLongNote', {
     run: () => {
-      chartAPI.isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true });
+      chartAPI.isHeldLongNote({ kind: 'ln', endBeat: 4, judgedZone: true });
     },
   });
   const assetFiles = new Map(

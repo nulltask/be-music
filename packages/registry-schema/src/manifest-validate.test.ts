@@ -32,6 +32,12 @@ describe('validateBMSReleaseManifest', () => {
     expect(result.ok && 'futureField' in result.manifest).toBe(false);
   });
 
+  it('accepts the KaleidBeat chart formats', () => {
+    for (const format of ['bmc', 'bmd'] as const) {
+      expect(issuesOf(edit((m) => (m.charts[0]!.format = format)))).toEqual([]);
+    }
+  });
+
   it('refuses another major version before reading the rest', () => {
     expect(validateBMSReleaseManifest({ schemaVersion: '2.0.0' })).toEqual({
       ok: false,

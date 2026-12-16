@@ -86,7 +86,11 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   // BPM / STOP slot when re-emitted as bmson.
   const idBase = resolveBMSBase(json);
 
-  // BMS objects bmson has no field for, counted for `onDiagnostic`.
+  // BMS objects bmson has no field for, counted for `onDiagnostic`. A bmson chart's `SP` / `A0` objects come from
+  // KaleidBeat's `speed_events` / `judge_rank_events`, which go back out with the document's unknown fields.
+  const rootFields = json.sourceFormat === 'bmson' ? json.bmson.extraFields : undefined;
+  const keepsSpeedEvents = rootFields?.speed_events !== undefined;
+  const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
   let speedObjects = 0;
   let exRankObjects = 0;
   // BMS BPM and STOP objects the player plays as LR2 does but bmson cannot hold (`collectTempoChanges`,
@@ -98,8 +102,8 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
     if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') {
-      if (channel === 'SP') speedObjects += 1;
-      else if (channel === 'A0') exRankObjects += 1;
+      if (channel === 'SP' && !keepsSpeedEvents) speedObjects += 1;
+      else if (channel === 'A0' && !keepsJudgeRankEvents) exRankObjects += 1;
       continue;
     }
 
@@ -174,7 +178,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
       const continuation = event.bmson?.c === true;
       // beatoraja bmson extension — per-note long-note type rides along only on actual long notes.
       const longNoteType =
-        length > 0 && (event.bmson?.t === 1 || event.bmson?.t === 2 || event.bmson?.t === 3)
+        length > 0 && typeof event.bmson?.t === 'number' && BMSON_LONG_NOTE_TYPES.has(event.bmson.t)
           ? event.bmson.t
           : undefined;
 
@@ -380,7 +384,7 @@ function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number
   if (typeof info.judgeRank === 'number') {
     output.judge_rank = info.judgeRank;
   }
-  if (info.lnType === 1 || info.lnType === 2 || info.lnType === 3) {
+  if (typeof info.lnType === 'number' && BMSON_LONG_NOTE_TYPES.has(info.lnType)) {
     output.ln_type = info.lnType;
   }
   if (typeof info.total === 'number') {
@@ -913,7 +917,7 @@ function laneExtensionChannelToPlayableChannel(channel: string): string | undefi
 
 /** BMS mines explode with `#WAV00`; their object value is the damage. */
 export const BMS_MINE_SAMPLE_KEY = '00';
-export const BMSON_LONG_NOTE_TYPES: ReadonlySet<number> = new Set([1, 2, 3]);
+export const BMSON_LONG_NOTE_TYPES: ReadonlySet<number> = new Set([1, 2, 3, 4]);
 
 interface BMSLongNotesForBmsonOutput {
   /** Start event → beat of its end. */
@@ -951,7 +955,7 @@ function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent,
 }
 
 /**
- * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN.
+ * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN.
  */
 function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
   const authored = json.bmson.info.lnType;
@@ -959,6 +963,6 @@ function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
     return authored;
   }
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
-  const lnMode = effective === 2 || effective === 3 ? effective : json.bms.lnMode;
+  const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;
   return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
 }

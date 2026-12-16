@@ -29,6 +29,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 - [x] ルート: `bpm_events`
 - [x] ルート: `stop_events`
 - [x] ルート: `scroll_events`（beatoraja 拡張）を BMS の `#SCROLL`（チャンネル `SC`）として読む
+- [x] ルート: KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes` を、対応する BMS のチャンネルとして読む
 - [x] ルート: `bga`
 - [x] beatoraja の `bga_sequence` とイベントの `id_set` / `condition` / `interval` をパース・複製・Be-Music JSON・bmson 出力で保持
 - [x] シーケンス／条件付きイベントの選択を engine の判定につなぎ、AUTO／リプレイの seek で復元する
@@ -40,7 +41,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 - [x] `info` 拡張項目: `mode_hint`（独立した `generic-Nkeys` キーボード、1〜70 個の通常キーを含む）
 - [x] `info` 拡張項目: `judge_rank`
 - [x] `info` 拡張項目: `total`
-- [x] beatoraja 拡張 `info.ln_type` と note 単位 `t`（1: LN / 2: CN / 3: HCN）を IR に保持し、プレイヤーの LN モード解決と chart-writer 出力に使用
+- [x] beatoraja 拡張 `info.ln_type` と note 単位 `t`（1: LN / 2: CN / 3: HCN、KaleidBeat の 4: HLN）を IR に保持し、プレイヤーの LN モード解決と chart-writer 出力に使用
 - [x] `info` 拡張項目: `back_image`
 - [x] `info` 拡張項目: `eyecatch_image`
 - [x] `info` 拡張項目: `banner_image`
@@ -144,13 +145,13 @@ beatoraja の `up` 拡張は LN 終端キー音を表します。演奏レーン
 
 ## 実装が読み込むフィールド (parser)
 
-- ルート: `version`, `lines`, `resolution`(互換), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja 拡張), `bpm_events`, `stop_events`, `bga`
+- ルート: `version`, `lines`, `resolution`(互換), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja 拡張), `bpm_events`, `stop_events`, `bga`、KaleidBeat の `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
 - `scroll_events[]`: `y`, `rate`
-- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)
+- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)、KaleidBeat の `difficulty`, `comment`, `midi_file`, `chara_file`, `loading_image`, `ready_image`, `decide_music`, `playstop_music`, `result_music`, `result_clear_music`, `result_fail_music`, `result_first_music`, `song_sound_mode`, `options`, `enable_constant`, `enable_forecast`, `display_invisible`, `target_hash`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
 - `sound_channels[].notes[]`: `x`, `y`, `l`, `c`, `t`, `up` (beatoraja extensions)
 - `key_channels[].notes[]`: `x`, `y`
 - `mine_channels[].notes[]`: `x`, `y`, `damage`
-- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`
+- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`、KaleidBeat の `poor_mode`
 
 ## bmson -> BMS/bmson 中間表現 (`@be-music/chart-source`) 変換
 
@@ -188,7 +189,7 @@ flowchart TD
 - サウンドチャンネルごとに最低 2 文字の WAV キーを割り当てる。番号はチャンネル順（`sound_channels`、`key_channels`、`mine_channels`）に `01` から
 - `notes[].y` を分数位置へ変換してイベント化
 - `notes[].l/c` は `events[].bmson.l/c` として保持
-- `notes[].t`（1 = LN、2 = CN、3 = HCN）はロングノート（`l > 0`）のとき `events[].bmson.t` として保持し、`info.ln_type` は `bmson.info.lnType` に保持
+- `notes[].t`（1 = LN、2 = CN、3 = HCN、4 = HLN）はロングノート（`l > 0`）のとき `events[].bmson.t` として保持し、`info.ln_type` は `bmson.info.lnType` に保持
 - `lines` が存在する場合、`lines` 区間を小節として `measure` と `position` を算出
 - `notes[].x` は `info.mode_hint` に従って次の順で BMS チャンネルへ写像
   1. `mode_hint` が空または未指定なら `beat-7k`（bmson 1.0.0 の既定値）として扱う
@@ -219,6 +220,7 @@ flowchart TD
 - `bpm_events` の元配列は `preservation.bmson.bpmEvents` に保持
 - `stop_events` の元配列は `preservation.bmson.stopEvents` に保持
 - beatoraja 拡張の `scroll_events` は `bms.scroll`（`#SCROLLxx` の表。異なる `rate` ごとに 1 キー）+ チャンネル `SC` へ変換し、BMS の SCROLL の仕組み（スクロールのタイムライン、レーン上の距離、緑数字）でそのまま再生する。速度は `#SCROLL` と同じく次のスクロールイベントまで続く。同じ `y` に複数あれば、beatoraja と同じくリストの最後のものが勝つ。有限の `rate` は 0 や負の値も含めて保持し、`y` か `rate` が有限数でない要素は読み飛ばす。元配列は `preservation.bmson.scrollEvents` に保持する（ない場合は省く）
+- KaleidBeat の BMS チャンネル用フィールドは、そのチャンネルのオブジェクトにする。`text_events` は `99` と `resources.text`、`judge_rank_events` は `A0` と `bms.exRank`、`speed_events` は `SP` と `bms.speed`（同じ `y` に複数あればリストの最後のものが勝つ）、`potion_notes` は `Fx` / `Gx`（正確な `recovery` を `event.bmson.recovery` に持つ）、`dummy_notes` は `Hx` / `Ix`、`l > 0` なら `Jx` / `Kx` の始点と終点（`t` は始点に持つ）、`dummy_mine_notes` は `Lx` / `Mx`、`dummy_potion_notes` は `Nx` / `Ox`。レーンはノーツと同じレーン対応で決める。元配列はルートの未知フィールドに残り、bmson の書き出しで戻る。書き出しはこれらのチャンネルを読まず、欠落も報告しない
 - beatoraja の bmson デコーダーは、後のオブジェクトのために作るタイムラインのスクロールを現在の速度ではなく 1.0 にする（`BMSONDecoder.getTimeLine`、L588-606）。そのため beatoraja では、次のスクロールイベントより前の次のノートで速度が 1.0 に戻ることがある。Be-Music は BMS 譜面と拡張の意図に合わせ、次のスクロールイベントまで速度を保つ。確認したギミック譜面（safe_state）では、2 つの解釈で描画に違いはなかった
 - `sound_channels` の元配列は `preservation.bmson.soundChannels` に保持
 - beatoraja 拡張は jbms-parser（beatoraja）と同じく読む。どちらも `sound_channels` と同じ `mode_hint` lane map を通り、`x` に対応するレーンがないノートは捨てる。WAV は `sound_channels` の後に `key_channels`、`mine_channels` の順で登録する
@@ -246,7 +248,7 @@ flowchart TD
 - `SC` オブジェクトとその `#SCROLLxx` の速度から `scroll_events` を生成する（譜面にない場合は省く）。BMS から bmson へ変換しても、beatoraja で SCROLL のギミックが残る
 - `events[].bmson.l/c` を `sound_channels.notes[].l/c` へ反映 (未指定時は `l=0`, `c=false`)
 - BMS のロングノート（`#LNOBJ` のペア、または `5x` / `6x` のロングノート。`#LNTYPE 1` / `2`、`#LNTYPE` 省略時は Type 1）は、演奏レーン上の 1 つのノートとして終端までの `l` 付きで出力し、終端オブジェクト（と `#LNTYPE 2` の継続）はノートとして出力しない。終端のない `5x` / `6x` の始点はそのレーンの通常ノートのまま
-- ロングノートの `events[].bmson.t` を `notes[].t` へ、`bmson.info.lnType`（なければ BMS の `#LNMODE` `1`〜`3`。LN / CN / HCN の番号は同じ）を `info.ln_type` へ反映
+- ロングノートの `events[].bmson.t` を `notes[].t` へ、`bmson.info.lnType`（なければ BMS の `#LNMODE` `1`〜`4`。LN / CN / HCN / HLN の番号は同じ）を `info.ln_type` へ反映
 - 地雷（`Dx` / `Ex`）は `events[].bmson.damage` を `damage` として保ったまま（ない場合、BMS / JSON の地雷はオブジェクト値を base36 で読んだ値。値が大文字 base36 のダメージでなければ出力せず、どちらでも既定の `4` になる） `mine_channels` へ出力。BMS の地雷はすべて `#WAV00` で爆発するため、その名前の 1 チャンネルにまとめる（`#WAV00` がなければ名前は空）。bmson の地雷はそれぞれのサンプルを保つ。不可視オブジェクト（`3x` / `4x`）は WAV キーごとにまとめて `key_channels` へ出力。どちらの配列も各ノートを載っているレーンの `x` で出力し、該当オブジェクトがなければ出力しない
 - 地雷や不可視オブジェクトを含む譜面は、保持配列がそれらを持たないため常に正規化出力を使う
 - `preservation.bmson.bpmEvents` / `stopEvents` / `scrollEvents` / `soundChannels` が現在の IR と整合する場合は、それらの配列構造を優先して再出力
@@ -264,6 +266,7 @@ flowchart TD
 | `judge_rank`         | 正の値なら同じ値の `#DEFEXRANK`（単位が同じで `100` = NORMAL）。`#RANK` は出力しない                                                                                                                                                                                                                       |
 | `total`              | 出力しない。bmson の `total` はプレイヤー既定 TOTAL（ノーツ数とプレイヤーに依存）に対する百分率で、正確な絶対値の `#TOTAL` はないため。BMS の既定値が適用され、これは bmson の既定値 `100` の意味と同じ                                                                                                    |
 | `scroll_events`      | `#SCROLLxx`（異なる速度ごとに 1 つ）と `SC` オブジェクト                                                                                                                                                                                                                                                   |
+| KaleidBeat の拡張    | `text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_*` は `#TEXTxx` と `99`、`#EXRANKxx` と `A0`、`#SPEEDxx` と `SP`、`F`〜`O` のオブジェクトになる（ポーションの値は回復量を丸めた base36）                                                                                        |
 | `c`、`up`            | 失われる: BMS にはサンプルの分割や LN 終端音がない                                                                                                                                                                                                                                                         |
 
 逆方向（BMS → bmson）は上の一覧のとおりです。ロングノートは `l` に、`#LNMODE` は `info.ln_type` に、地雷の base36 値は `damage` になり、`#TOTAL` は出力しません。BMS → bmson → BMS と変換した譜面は、ロングノート（`#LNTYPE 1` のペアとして）と地雷のダメージを保ちます。

@@ -67,6 +67,7 @@ The spec defines `l` (L630-631: `l > 0` is a long note ending at `y + l`) and `c
 - beatoraja: `ln_type` 1–3 sets the chart's LN / CN / HCN; `t` overrides it per note; `up` gives the LN end its own sound [V] ([BMSONDecoder L114-116, L213-296][j-bmson-ln]).
 - Be-Music: `t` > `ln_type` > LN, then the ruleset maps that request as for BMS `#LNMODE` ([§2.5](./format-compat-bms.md#25-long-notes), [`resolved-notes.ts`][bm-resolved-notes]). `up` is read as the long note's end sound. `c` follows the spec, including "any `false` on the pulse restarts" ([`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`).
 - Bemuse ignores `ln_type`; Qwilight plays 2 and 3 as CN-like [V].
+- KaleidBeat adds `4`, an HLN, to `ln_type` and `t` [C]. Be-Music reads it as BMS `#LNMODE 4` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#hln)).
 
 ### 3.5 Mines and hidden notes
 
@@ -76,6 +77,8 @@ The spec has no mines. beatoraja defines two extension arrays [V] ([Bmson.java][
 - `key_channels`: hidden (invisible) notes, not mines.
 
 Be-Music reads them as beatoraja does: `mine_channels` become mines (`D` / `E` channels) keeping `damage`, with zero damage when it is missing, and `key_channels` become invisible notes (`3x` / `4x`) ([`bmson-document.ts`][bm-bmson-document], [`note-rules.ts`][bm-note-rules]). Unlike beatoraja, Be-Music keeps a mine inside a long note or on a position that already has a note, as LR2 keeps such BMS mines ([§2.6](./format-compat-bms.md#26-mines), [`resolved-notes.ts`][bm-resolved-notes]). Qwilight reads `mine_channels` as traps [V].
+
+KaleidBeat adds `potion_notes`, which restore the gauge, and `dummy_notes`, `dummy_mine_notes` and `dummy_potion_notes`, which are drawn and never judged [C]. Be-Music reads them as the BMS potion and dummy channels ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmson)).
 
 ### 3.6 `judge_rank`
 

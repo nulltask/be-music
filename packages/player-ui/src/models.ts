@@ -4,6 +4,7 @@ import type {
   BeMusicDOMGameplayFrame,
   BeMusicGameplayRuntime,
   BeMusicLaneFrame,
+  BeMusicFreeZone,
   BeMusicLongNote,
   BeMusicMeasureLine,
   BeMusicInvisibleNote,
@@ -68,6 +69,8 @@ export interface BeMusicLanesData {
 export interface BeMusicNotesData {
   readonly notes: readonly BeMusicNote[];
   readonly longNotes: readonly BeMusicLongNote[];
+  /** FREE ZONEs, drawn under the notes. */
+  readonly freeZones?: readonly BeMusicFreeZone[];
   readonly mines: readonly BeMusicMine[];
   /** Notes that only sound, while the player shows them. */
   readonly invisibleNotes?: readonly BeMusicInvisibleNote[];

@@ -11,7 +11,7 @@ export interface JudgedZoneChart {
 }
 
 /**
- * Builds the judged FREE ZONEs (KaleidBeat's `SF`-`SI` objects) of a prepared chart from its notes as they are now, so
+ * Builds the judged FREE ZONEs (BM98's `17` / `27` objects and KaleidBeat's `SF`-`SI` objects) of a prepared chart from its notes as they are now, so
  * it runs again after anything that moves notes between lanes (a lane option, DP FLIP).
  *
  * Each zone drawn on a FREE ZONE column becomes one note of `scorableNotes`: a silent note of the scratch lane beside

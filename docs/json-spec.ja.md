@@ -440,7 +440,7 @@ interface BeMusicEvent {
 ```mermaid
 flowchart LR
   subgraph in["読み込み"]
-    bmsIn[".bms / .bme / .bml / .pms"]
+    bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
     bmsonIn[".bmson"]
     jsonIn[".json"]
   end

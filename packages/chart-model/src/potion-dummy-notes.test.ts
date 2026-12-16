@@ -67,9 +67,13 @@ describe('KaleidBeat potion notes', () => {
     ]);
   });
 
-  test('a bmson chart has none', () => {
-    const json = chart([event(1, 'F3', '0A'), event(1, 'H1')]);
+  test('a bmson chart reads them too, its exact recovery winning over the value; an LRX chart has none', () => {
+    const potion = { ...event(1, 'F3', '03'), bmson: { recovery: 2.5 } };
+    const json = chart([potion, event(1, 'H1')]);
     json.sourceFormat = 'bmson';
+    expect(resolveChart(json).potions.map((note) => [note.channel, note.recovery])).toEqual([['13', 2.5]]);
+    expect(resolveChart(json).dummyNotes.map((note) => [note.kind, note.channel])).toEqual([['tap', '11']]);
+    json.sourceFormat = 'lrx';
     expect(resolveChart(json).potions).toEqual([]);
     expect(resolveChart(json).dummyNotes).toEqual([]);
   });
@@ -112,6 +116,16 @@ describe('KaleidBeat dummy notes', () => {
       ['ln', '22', 4, 16, 3],
       // Nothing ends the third object.
       ['tap', '11', 12, undefined, undefined],
+    ]);
+  });
+
+  test("a bmson dummy long note's own type wins over the chart's", () => {
+    const json = chart([{ ...event(1, 'J1'), bmson: { t: 4 } }, event(2, 'J1'), event(1, 'J2'), event(2, 'J2')]);
+    json.sourceFormat = 'bmson';
+    json.bmson.info.lnType = 2;
+    expect(resolveChart(json).dummyNotes.map((note) => [note.channel, note.lnMode])).toEqual([
+      ['11', 4],
+      ['12', 2],
     ]);
   });
 

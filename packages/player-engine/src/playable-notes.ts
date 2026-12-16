@@ -1,6 +1,7 @@
 import {
   resolveChart,
   type ChartPlayVariant,
+  type JudgedZoneRule,
   type LongNoteMode,
   type ResolvedChainSound,
   type ResolvedNote,
@@ -34,6 +35,8 @@ export interface TimedPlayableNote {
   dummy?: true;
   /** The note is a judged FREE ZONE drawn on its column (`ResolvedNote.judgedZone`); {@link zone} is what is judged. */
   judgedZone?: true;
+  /** Which objects placed a judged FREE ZONE drawn on its column (`ResolvedNote.zoneRule`). */
+  zoneRule?: JudgedZoneRule;
   /** The note was resolved inside a judged FREE ZONE (`ResolvedNote.zoneInner`). */
   zoneInner?: true;
   /**
@@ -180,6 +183,7 @@ export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
   );
   // Only the notes of a chart with judged FREE ZONEs carry these keys.
   if (note.judgedZone === true) timed.judgedZone = true;
+  if (note.zoneRule !== undefined) timed.zoneRule = note.zoneRule;
   if (note.zoneInner === true) timed.zoneInner = true;
   return timed;
 }

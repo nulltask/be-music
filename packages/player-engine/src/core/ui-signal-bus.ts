@@ -87,6 +87,8 @@ export interface PlayerUIFrameNote {
   seconds: number;
   judged: boolean;
   mine?: boolean;
+  /** A KaleidBeat potion, drawn with the mines (`mine` is set too). */
+  potion?: boolean;
   invisible?: boolean;
   /**
    * Long-note mode for the note's pair: `1` = LN (legacy long note), `2` = CN (charge note),
