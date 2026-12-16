@@ -242,5 +242,9 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (typeof raw.damage === 'number' && Number.isFinite(raw.damage) && raw.damage >= 0) {
     extension.damage = raw.damage;
   }
+  // KaleidBeat's potion recovery, from bmson `potion_notes[].recovery`.
+  if (typeof raw.recovery === 'number' && Number.isFinite(raw.recovery) && raw.recovery > 0) {
+    extension.recovery = raw.recovery;
+  }
   return Object.keys(extension).length > 0 ? extension : undefined;
 }

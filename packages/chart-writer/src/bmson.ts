@@ -86,7 +86,11 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   // BPM / STOP slot when re-emitted as bmson.
   const idBase = resolveBMSBase(json);
 
-  // BMS objects bmson has no field for, counted for `onDiagnostic`.
+  // BMS objects bmson has no field for, counted for `onDiagnostic`. A bmson chart's `SP` / `A0` objects come from
+  // KaleidBeat's `speed_events` / `judge_rank_events`, which go back out with the document's unknown fields.
+  const rootFields = json.sourceFormat === 'bmson' ? json.bmson.extraFields : undefined;
+  const keepsSpeedEvents = rootFields?.speed_events !== undefined;
+  const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
   let speedObjects = 0;
   let exRankObjects = 0;
   // BMS BPM and STOP objects the player plays as LR2 does but bmson cannot hold (`collectTempoChanges`,
@@ -98,8 +102,8 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
     if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') {
-      if (channel === 'SP') speedObjects += 1;
-      else if (channel === 'A0') exRankObjects += 1;
+      if (channel === 'SP' && !keepsSpeedEvents) speedObjects += 1;
+      else if (channel === 'A0' && !keepsJudgeRankEvents) exRankObjects += 1;
       continue;
     }
 
