@@ -26,7 +26,7 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ`                                                                           | CN、HCN、HLN 用の `#LNOBJ`。                                                 | 対応。このオブジェクトで終わるロングノートは、`#LNMODE` の値にかかわらずモード 2、3、4 になる。各ヘッダーが指す ID は 1 つで、後の行が前の行を置き換える。複数のヘッダーが同じ ID を指すときは、`#HLNOBJ`、`#HCNOBJ`、`#CNOBJ`、`#LNOBJ` の順に優先する。すべての行を `bms.cnObjs` / `hcnObjs` / `hlnObjs` に保持する。 |
 | `#LNMODE 4`                                                                                              | HLN。終点を判定しない HCN。                                                  | 対応。[HLN](#hln) を参照。                                                                                                                                                                                                                                                                                              |
 | `#OPTION <語> ...`                                                                                       | `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。                   | 対応。[`#OPTION` の語](#option-の語)を参照。                                                                                                                                                                                                                                                                            |
-| `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。再生するのは最初の `#DEFAULT` ブロックだけで、譜面には `unsupported-conditional` の診断が付く。パーサは全分岐を印付きで残せる（[`#CONDITIONAL`](#conditional)）。                                                                                                                 |
+| `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。Be-Music Play とターミナル版はプレイ中に分岐を選ぶ（[`#CONDITIONAL`](#conditional)）。分岐を残さずに解決すると最初の `#DEFAULT` ブロックだけを再生し、`unsupported-conditional` の診断が付く。                                                                                    |
 | `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | プレイスキンの STAGEFILE の位置に表示する。[ロード画像](#ロード画像)を参照。                                                                                                                                                                                                                                            |
 | `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
@@ -217,7 +217,8 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
 - Be-Music はブロックを、その時刻の 0.5 秒前に、その時点の値で評価します。採った分岐のノーツとキー音を、判定や発音が始まる前に用意するためです。ブロックの時刻以降は、採った分岐のノーツが `#DEFAULT` のノーツに置き換わります。それより前は `#DEFAULT` をプレイし、ほかの分岐はプレイしません。**[I]**
 - `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
-- リプレイには各ブロックが採った分岐を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
+- リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
+- Be-Music Play とターミナル版は分岐をプレイします。プレイ画面にはプレイ中の分岐のノーツだけを描き、リプレイのゴーストにはそのリプレイが採った分岐のノーツを描きます。Be-Music Play は、選んでいる判定ルールセットでの譜面のベスト記録から `LAMP` を渡します。ターミナル版は記録を持たないので、`LAMP` は 0 です。**[I]**
 
 ## `#OPTION` の語
 
@@ -320,7 +321,6 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 ## 未解決の点
 
 - KaleidBeat は `#4K` / `#6K` をキーモードの指定として読みます。Be-Music は、これらを未知のヘッダーとして保持します。
-- `#CONDITIONAL` には、判定コアとリプレイがプレイ中の条件を扱う必要があります。
 - `#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - ビブラートのカーブ（`M`）はレンダリングしません。選曲画面のプレビューは合成の音を鳴らしません。
