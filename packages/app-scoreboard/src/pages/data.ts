@@ -40,6 +40,8 @@ export interface RecentScore {
   playedRuleset: PlayedRulesetId;
   /** The lane arrangement (`RANDOM`, ...), `OFF` for none; null or `-` when unknown. */
   laneOption: string | null;
+  /** Whether the chart is a KaleidBeat `.bmd` file. */
+  bmd: boolean;
   assisted: boolean;
   exScore: number;
   noteCount: number;
@@ -128,6 +130,7 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
       difficulty: chart.difficulty,
       playedRuleset: score.playedRuleset,
       laneOption: score.laneOption,
+      bmd: score.bmd,
       assisted: score.assisted,
       exScore: scoreResult.exScore,
       noteCount: scoreResult.noteCount,
