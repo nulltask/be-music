@@ -87,13 +87,7 @@ export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBM
   const chorus = controllers[CC_CHORUS_SEND] ?? 0;
   const effects = reverb > 0 || chorus > 0;
 
-  const synth = new SpessaSynthProcessor(sampleRate, {
-    effectsEnabled: effects,
-    eventsEnabled: false,
-    maxBufferSize: BLOCK_FRAMES,
-  });
-  // The processor is left to the garbage collector: destroying it would destroy the shared sound bank with it.
-  synth.soundBankManager.addSoundBank(synthesizerBankOf(options.soundBank), 'main');
+  const synth = processorFor(options.soundBank, sampleRate, effects);
   const channel = selectBMDInstrument(synth, definition);
   const send = (controller: number, value: number): void =>
     synth.controllerChange(channel, controller as MIDIController, value);
@@ -163,6 +157,34 @@ export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBM
     if (frames - releasedAt >= maxTailFrames) break;
   }
   return joinBlocks(blocks, sampleRate);
+}
+
+/**
+ * The processors renders reuse, by font and then by sample rate and effects: building one sets up its effects and its
+ * voices, which takes longer than rendering a short sound. A processor is left to the garbage collector with its font:
+ * destroying it would destroy the shared sound bank with it.
+ */
+const PROCESSORS = new WeakMap<SoundBank, Map<string, SpessaSynthProcessor>>();
+
+/** A processor for the font, rate and effects, reset to the state a new one starts in. */
+function processorFor(soundBank: SoundBank, sampleRate: number, effects: boolean): SpessaSynthProcessor {
+  let byKind = PROCESSORS.get(soundBank);
+  if (byKind === undefined) PROCESSORS.set(soundBank, (byKind = new Map()));
+  const key = `${sampleRate}:${effects}`;
+  let synth = byKind.get(key);
+  if (synth === undefined) {
+    synth = new SpessaSynthProcessor(sampleRate, {
+      effectsEnabled: effects,
+      eventsEnabled: false,
+      maxBufferSize: BLOCK_FRAMES,
+    });
+    synth.soundBankManager.addSoundBank(synthesizerBankOf(soundBank), 'main');
+    byKind.set(key, synth);
+  } else {
+    synth.stopAll(true);
+    synth.reset();
+  }
+  return synth;
 }
 
 /**
