@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveBMSControlFlow } from './index.ts';
+import { parseChart } from '../index.ts';
+import { resolveBMSControlFlow, resolveBMSControlFlowWithDraws } from './index.ts';
 import { parseBMS } from './parser.ts';
 
 const CHART = [
@@ -79,5 +80,61 @@ describe('#CONDITIONAL', () => {
       ].join('\n'),
     );
     expect(resolveBMSControlFlow(json, { random: () => 0 }).metadata.title).toBe('default');
+  });
+
+  test('with every branch kept, tags each branch line and lists the blocks', () => {
+    const resolved = resolveBMSControlFlowWithDraws(parseBMS(CHART), [], { conditionalBranches: true });
+    expect(resolved.bms.conditionalBlocks).toEqual([
+      { measure: 1.5, branches: [{ when: 'MISS>=100' }, { when: 'GAUGE<30' }, { default: true }] },
+    ]);
+    expect(resolved.events.map((event) => [event.measure, event.value, event.position, event.conditional])).toEqual([
+      [1, '01', [0, 1], undefined],
+      // The line before the first branch belongs to no branch and is not played.
+      [2, '02', [0, 2], { block: 0, branch: 0 }],
+      [2, '03', [0, 1], { block: 0, branch: 1 }],
+      [2, '04', [0, 1], { block: 0, branch: 2 }],
+      [2, '02', [1, 2], { block: 0, branch: 0 }],
+      [3, '05', [0, 1], undefined],
+    ]);
+    expect(resolved.diagnostics ?? []).toEqual([]);
+    const reparsed = parseChart(JSON.stringify(resolved), 'json');
+    expect(reparsed.bms.conditionalBlocks).toEqual(resolved.bms.conditionalBlocks);
+    expect(reparsed.events).toEqual(resolved.events);
+  });
+
+  test('a block is reached only where the frames around it are active; an inner block only in a default branch', () => {
+    const chart = [
+      '#RANDOM 2',
+      '#IF 2',
+      '#CONDITIONAL 1',
+      '#DEFAULT',
+      '#00111:01',
+      '#ENDCONDITIONAL',
+      '#ENDIF',
+      '#ENDRANDOM',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>0',
+      '#CONDITIONAL 2.5',
+      '#DEFAULT',
+      '#00211:02',
+      '#ENDCONDITIONAL',
+      '#DEFAULT',
+      '#CONDITIONAL x',
+      '#WHEN AUTO==1',
+      '#00311:03',
+      '#ENDCONDITIONAL',
+      '#ENDCONDITIONAL',
+    ].join('\n');
+    const draw = (value: number) => [{ command: 'RANDOM' as const, range: 2, value }];
+    const blocks = (value: number) =>
+      resolveBMSControlFlowWithDraws(parseBMS(chart), draw(value), { conditionalBranches: true });
+    expect(blocks(1).bms.conditionalBlocks).toEqual([
+      { measure: 2, branches: [{ when: 'COMBO>0' }, { default: true }] },
+      { measure: 0, branches: [{ when: 'AUTO==1' }] },
+    ]);
+    expect(blocks(1).events.map((event) => [event.value, event.conditional])).toEqual([
+      ['03', { block: 1, branch: 0 }],
+    ]);
+    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 0]);
   });
 });

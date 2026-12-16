@@ -115,6 +115,24 @@ export interface BeMusicEvent {
   bmson?: BmsonEventExtensions;
   /** LRX note values (sound parameters, long-note length, chain notes); only on events of an LRX chart. */
   lrx?: LRXEventExtensions;
+  /**
+   * The KaleidBeat `#CONDITIONAL` branch an object belongs to: `block` indexes `bms.conditionalBlocks`, `branch` that
+   * block's `branches`. Only set on a chart resolved with every branch kept.
+   */
+  conditional?: BeMusicConditionalTag;
+}
+
+export interface BeMusicConditionalTag {
+  block: number;
+  branch: number;
+}
+
+/** A KaleidBeat `#CONDITIONAL` block of a resolved chart, in file order. */
+export interface BMSConditionalBlock {
+  /** Where the block is evaluated, in measures: the integer part is the measure, the fraction the position in it. */
+  measure: number;
+  /** `#WHEN` / `#ELSEWHEN` branches carry their condition as written; the `#DEFAULT` branch carries `default`. */
+  branches: Array<{ when?: string; default?: true }>;
 }
 
 export interface BmsonInfoExtensions extends BmsonExtraFields {
@@ -347,6 +365,8 @@ export type BMSSourceLineEntry = BMSControlFlowEntry;
 
 export interface BMSExtensions {
   controlFlow: BMSControlFlowEntry[];
+  /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
+  conditionalBlocks?: BMSConditionalBlock[];
   preview?: string;
   lnType?: number;
   lnMode?: number;
@@ -642,6 +662,14 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
     bms: {
       ...json.bms,
       controlFlow,
+      ...(json.bms.conditionalBlocks !== undefined
+        ? {
+            conditionalBlocks: json.bms.conditionalBlocks.map((block) => ({
+              measure: block.measure,
+              branches: block.branches.map((branch) => ({ ...branch })),
+            })),
+          }
+        : {}),
       ...(json.bms.cnObjs !== undefined ? { cnObjs: [...json.bms.cnObjs] } : {}),
       ...(json.bms.hcnObjs !== undefined ? { hcnObjs: [...json.bms.hcnObjs] } : {}),
       ...(json.bms.hlnObjs !== undefined ? { hlnObjs: [...json.bms.hlnObjs] } : {}),
@@ -942,6 +970,7 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
   if (event.bmson) cloned.bmson = { ...event.bmson, ...copyExtras(event.bmson) };
   if (event.lrx !== undefined) cloned.lrx = { ...event.lrx };
+  if (event.conditional !== undefined) cloned.conditional = { ...event.conditional };
   return cloned;
 }
 

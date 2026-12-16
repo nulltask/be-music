@@ -724,6 +724,50 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.drawRandomOutcomes(fixtures.controlFlowJSON, () => 0.25);
     },
   });
+  define('chart-model.collectConditionalBranches', {
+    run: (fixtures) => {
+      chartAPI.collectConditionalBranches(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
+    },
+  });
+  const conditionalState = {
+    SCORE: 1200,
+    RATE: 80,
+    COMBO: 50,
+    MAXCOMBO: 300,
+    PGREAT: 500,
+    GREAT: 200,
+    GOOD: 30,
+    BAD: 5,
+    POOR: 10,
+    MISS: 15,
+    GAUGE: 72,
+    LAMP: 5,
+    AUTO: 0,
+  };
+  const conditionalBlock = {
+    measure: 65.5,
+    branches: [{ when: 'MISS>=100' }, { when: 'GAUGE<30' }, { default: true as const }],
+  };
+  define('chart-model.parseConditionalCondition', {
+    run: () => {
+      chartAPI.parseConditionalCondition('MISS>=100');
+    },
+  });
+  define('chart-model.evaluateConditionalCondition', {
+    run: () => {
+      chartAPI.evaluateConditionalCondition({ variable: 'GAUGE', operator: '<', value: 30 }, conditionalState);
+    },
+  });
+  define('chart-model.selectConditionalBranch', {
+    run: () => {
+      chartAPI.selectConditionalBranch(conditionalBlock, conditionalState);
+    },
+  });
+  define('chart-model.findConditionalDefaultBranch', {
+    run: () => {
+      chartAPI.findConditionalDefaultBranch(conditionalBlock);
+    },
+  });
   define('chart-model.evaluateControlFlow', {
     run: (fixtures) => {
       chartAPI.evaluateControlFlow(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
