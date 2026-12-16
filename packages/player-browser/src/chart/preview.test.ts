@@ -321,6 +321,7 @@ describe('ChartPreviewEngine', () => {
           .map((trigger: TimedSampleTrigger) => [trigger.event, synthesized]),
       ),
       byDefinition: new Map(),
+      voiceByEvent: new Map(),
     }));
     const { audioContext, output, sources } = makePreviewAudioMocks();
     const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });

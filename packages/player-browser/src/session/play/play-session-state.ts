@@ -356,6 +356,8 @@ export class PlaySessionState extends PlayPresentation {
    * (`chart/bmd-synthesis.ts`), rendered while the samples decode. `undefined` for any other chart.
    */
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot. */
+  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
    * The engine's judgment counts and scores, as the readouts show them: under LR2 the POOR counter folds the empty POORs

@@ -972,6 +972,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isBMDSoundTempoDependent({ drum: false, bank: 0, program: 0, note: 60, gate: 48 });
     },
   });
+  define('chart-model.bmdGateMilliseconds', {
+    run: () => {
+      chartAPI.bmdGateMilliseconds((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)).timing, 4, 48);
+    },
+  });
+  define('chart-model.bmdVoiceKey', {
+    run: () => {
+      chartAPI.bmdVoiceKey('01', 500);
+    },
+  });
   define('chart-model.planBMDSynthesis', {
     run: () => {
       chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
