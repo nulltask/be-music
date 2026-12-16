@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
-import { DEFAULT_LANDMINE_DAMAGE, resolveChartLongNoteMode, resolveLandmineDamage } from './index.ts';
+import { parseBMS } from '@be-music/chart-parser/core';
+import {
+  DEFAULT_LANDMINE_DAMAGE,
+  resolveChart,
+  resolveChartLongNoteMode,
+  resolveLandmineDamage,
+  resolveLandmineDamageBase,
+} from './index.ts';
 
 describe('note rules', () => {
   test('resolveChartLongNoteMode reads #LNMODE and bmson ln_type, defaulting to LN', () => {
@@ -21,6 +28,27 @@ describe('note rules', () => {
     expect(resolveLandmineDamage({ value: '00' })).toBe(DEFAULT_LANDMINE_DAMAGE);
     // Base 62 lowercase IDs are not a damage encoding.
     expect(resolveLandmineDamage({ value: 'az' }, 62)).toBe(DEFAULT_LANDMINE_DAMAGE);
+  });
+
+  test('resolveLandmineDamage reads a value in base 62, case kept, when asked to', () => {
+    expect(resolveLandmineDamage({ value: '0A' }, 62, 'bms', 62)).toBe(10);
+    expect(resolveLandmineDamage({ value: '10' }, 62, 'bms', 62)).toBe(62);
+    expect(resolveLandmineDamage({ value: 'az' }, 62, 'bms', 62)).toBe(36 * 62 + 61);
+    expect(resolveLandmineDamage({ value: '00' }, 62, 'bms', 62)).toBe(DEFAULT_LANDMINE_DAMAGE);
+    expect(resolveLandmineDamage({ value: '0A' }, 62, 'bmson', 62)).toBe(0);
+  });
+
+  test('resolveLandmineDamageBase is 62 for a .bmd chart only', () => {
+    expect(resolveLandmineDamageBase(parseBMS('#00111:01', { bmd: true }))).toBe(62);
+    expect(resolveLandmineDamageBase(parseBMS('#BASE 62\n#00111:01'))).toBe(36);
+    expect(resolveLandmineDamageBase(createEmptyJSON('bms'))).toBe(36);
+  });
+
+  test("a .bmd chart's mines deal their damage read in base 62; a #BASE 62 chart's in base 36", () => {
+    const damages = (text: string, bmd: boolean) =>
+      resolveChart(parseBMS(text, { bmd })).mines.map((note) => note.damage);
+    expect(damages('#001D1:10', true)).toEqual([62]);
+    expect(damages('#BASE 62\n#001D1:10', false)).toEqual([36]);
   });
 
   test('resolveLandmineDamage prefers bmson damage and never reads a bmson WAV slot as damage', () => {

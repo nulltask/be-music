@@ -425,4 +425,40 @@ describe('test/fixtures corpus', () => {
     expect(kicks).toHaveLength(16);
     expect(kicks.every((trigger) => trigger.channel === '01')).toBe(true);
   });
+
+  test('bolero.bmd plays the full score, with the modulation the score asks for', async () => {
+    const json = await parseChartFile(fixture('bolero.bmd'));
+
+    expect(json.bms.bmd).toBe(true);
+    // A count-in and the 340 bars of the score, every one in 3/4.
+    expect(json.measures.length).toBe(341);
+    expect(json.measures.every((measure) => measure.length === 0.75)).toBe(true);
+
+    const resolved = resolveChart(json);
+    const plan = planBMDSynthesis(resolved)!;
+    expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
+    expect(plan.soundFont).toBeUndefined();
+
+    const definitions = plan.renders.map((render) => render.definition);
+    // The trombone slides of the coda bend up into their notes, the last one a tritone.
+    const slides = definitions.filter((definition) => definition.pitchBend !== undefined);
+    expect(slides.length).toBeGreaterThan(0);
+    expect(
+      slides.every((definition) => definition.pitchBend![0]![1] < 0 && definition.pitchBend!.at(-1)![1] === 0),
+    ).toBe(true);
+    expect(slides.some((definition) => definition.pitchBend![0]![1] === -600)).toBe(true);
+    // The crescendo before the return to C rises on the volume curve.
+    expect(definitions.some((definition) => definition.expression?.at(-1)?.[1] === 127)).toBe(true);
+    // Every section keeps its seat on the stage.
+    expect(definitions.every((definition) => typeof definition.pan === 'number')).toBe(true);
+    // Vibrato, and reverb and chorus sends.
+    const controllers = new Set(definitions.flatMap((definition) => Object.keys(definition.controllers ?? {})));
+    expect([...controllers].sort()).toEqual(['1', '91', '93']);
+    // The unrendered vibrato curve is left out.
+    expect(definitions.every((definition) => definition.modulation === undefined)).toBe(true);
+
+    // The melody plays on the seven keys; the rest of the orchestra plays as BGM.
+    const lanes = new Set(resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01').map((t) => t.channel));
+    expect([...lanes].sort()).toEqual(['11', '12', '13', '14', '15', '18', '19']);
+  });
 });

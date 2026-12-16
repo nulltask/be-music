@@ -110,6 +110,15 @@ describe('replay recorder', () => {
     expect(mineNote?.damage).toBe(resolveLandmineGaugeEffect({ value: '0A' }).damage);
   });
 
+  test("records a .bmd chart's mine damage read in base 62", () => {
+    const json = makeJSON();
+    json.bms.bmd = true;
+    json.bms.base = 62;
+    const chart = { ...makeChartData(), landmineNotes: [landmine('14', 0.75, '1a')] };
+    const replay = createReplayRecorder(makeRecorderOptions({ json, chart })).finalize({ summary: makeSummary() });
+    expect(replay.chart.notes.find((note) => note.type === 'mine')?.damage).toBe(62 + 36);
+  });
+
   test('stamps the engine version and keeps the host-declared recorder fields', () => {
     const bare = createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() });
     expect(bare.recorder).toEqual({ engine: packageJSON.version });
@@ -148,6 +157,15 @@ describe('replay recorder', () => {
       }),
     ).finalize({ summary: makeSummary() });
     expect(replay.recorder?.engine).toBe(packageJSON.version);
+  });
+
+  test('marks a .bmd chart, and no other', () => {
+    const json = makeJSON();
+    json.bms.bmd = true;
+    const bmd = createReplayRecorder(makeRecorderOptions({ json })).finalize({ summary: makeSummary() });
+    expect(bmd.chart.bmd).toBe(true);
+    const bms = createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() });
+    expect(bms.chart).not.toHaveProperty('bmd');
   });
 
   test('records an LRX chart as LRX, not as BMS', () => {
