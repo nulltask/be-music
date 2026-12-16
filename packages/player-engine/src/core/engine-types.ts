@@ -337,6 +337,11 @@ export interface PlayerPlayRuntime {
    */
   holdAfterChart?: { signal: AbortSignal; onSettled?: () => void };
   audioBaseDir?: string;
+  /**
+   * A SoundFont file for the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the chart's own `#SOUNDFONT`
+   * is not in its folder. Read by an audio session that reads files; without it such a session uses its default font.
+   */
+  soundFontPath?: string;
   onLoadProgress?: (progress: PlayerLoadProgress) => void;
   onLoadComplete?: () => void;
   onHighSpeedChange?: (highSpeed: number) => void;

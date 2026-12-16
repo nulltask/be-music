@@ -28,4 +28,12 @@ URL から archive を読み込むこともできます。`?music=<zip の URL>&
 pnpm --filter @be-music/app-play run cf:r2:push
 ```
 
+KaleidBeat の `.bmd` 譜面用の既定の SoundFont も同じバケットにあります。バケットに現行のビルドがないときは、デプロイのワークフローがビルドしてアップロードします。手で行うには、`ffmpeg` に `PATH` を通したうえで次を実行します。
+
+```bash
+pnpm --filter @be-music/app-play run cf:r2:push:soundfont
+```
+
+ビルドは元のリリースを Be-Music のキャッシュフォルダに保存するので（`BE_MUSIC_SOUNDFONT_SOURCE_DIR` で変更可）、作者のリポジトリからのダウンロードは 1 回で済みます。
+
 `build:cf` は Worker 向けに player を build し、ffmpeg core を Static Assets から外します。

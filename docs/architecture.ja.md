@@ -174,7 +174,7 @@ flowchart TD
 
 対応するオプションがないリプレイのフィールド：`play.mode`（判定ストラテジー）、`play.randomLane` と `play.dpFlip`（ホストのレーンオプション。`preparedChart` で適用し、`recordReplay` で宣言します）、`play.native`、`play.aborted` / `play.abortedAtUs`（結果）。
 
-音声実装はホストが提供します。`@be-music/player-node-audio` が Node セッション、`audio-sample` によるサンプルのデコード、`node-web-audio-api` による PCM 出力を所有します。エンジンは `AudioSession` 契約を持ち、自身の解決済み譜面をファクトリーへ渡します。未指定なら無音再生です。ターミナルは Node アダプター、ブラウザーは Web Audio アダプターを設定し、デバッグ用のサンプル長読み込みも注入します（[ADR 0011](./adr/0011-host-provided-audio.ja.md)）。
+音声実装はホストが提供します。`@be-music/player-node-audio` が Node セッション、`audio-sample` によるサンプルのデコード、`node-web-audio-api` による PCM 出力を所有します。KaleidBeat の `.bmd` 譜面に書かれたシンセサイザーの音は、ランタイムに依存しない `audio-synth` がプレイ前に PCM へレンダリングします。Node では `audio-sample` が、ブラウザ版ではプレイヤー自身がこれを呼びます（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。エンジンは `AudioSession` 契約を持ち、自身の解決済み譜面をファクトリーへ渡します。未指定なら無音再生です。ターミナルは Node アダプター、ブラウザーは Web Audio アダプターを設定し、デバッグ用のサンプル長読み込みも注入します（[ADR 0011](./adr/0011-host-provided-audio.ja.md)）。
 
 ## 目指す構造
 
@@ -223,6 +223,8 @@ flowchart TD
   hostApi --> player
   engine --> nodeaudio --> tui
   d --> sample["audio-sample"] --> nodeaudio
+  d --> synth["audio-synth"] --> sample
+  synth --> sessions
   sample --> renderer["chart-audio-renderer"] --> tui
   rules --> lb
   avatar["service-avatar"] --> lb

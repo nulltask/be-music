@@ -206,6 +206,9 @@ importers:
       '@be-music/audio-sample':
         specifier: workspace:*
         version: link:packages/audio-sample
+      '@be-music/audio-synth':
+        specifier: workspace:*
+        version: link:packages/audio-synth
       '@be-music/chart-audio-renderer':
         specifier: workspace:*
         version: link:packages/chart-audio-renderer
@@ -624,6 +627,9 @@ importers:
 
   packages/audio-sample:
     dependencies:
+      '@be-music/audio-synth':
+        specifier: workspace:*
+        version: link:../audio-synth
       '@be-music/chart-model':
         specifier: workspace:*
         version: link:../chart-model
@@ -642,6 +648,15 @@ importers:
       ogg-opus-decoder:
         specifier: ^1.7.5
         version: 1.7.5
+
+  packages/audio-synth:
+    dependencies:
+      '@be-music/chart-model':
+        specifier: workspace:*
+        version: link:../chart-model
+      spessasynth_core:
+        specifier: 4.4.16
+        version: 4.4.16
 
   packages/chart-audio-renderer:
     dependencies:
@@ -726,6 +741,9 @@ importers:
 
   packages/player-browser:
     dependencies:
+      '@be-music/audio-synth':
+        specifier: workspace:*
+        version: link:../audio-synth
       '@be-music/chart-model':
         specifier: workspace:*
         version: link:../chart-model
@@ -4350,6 +4368,9 @@ packages:
     resolution: {integrity: sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==}
     engines: {node: '>=0.10.0'}
 
+  spessasynth_core@4.4.16:
+    resolution: {integrity: sha512-2/wq9pcn5ER2/wQxVThX6ARBjL3saMR5SSSD5pGyf5huU/ywbqTRpMWTpNgAtnLtR81OebBQRmInHQZWU2dsSg==}
+
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
@@ -4359,6 +4380,10 @@ packages:
 
   sql.js@1.13.0:
     resolution: {integrity: sha512-RJbVP1HRDlUUXahJ7VMTcu9Rm1Nzw+EBpoPr94vnbD4LwR715F3CcxE2G2k45PewcaZ57pjetYa+LoSJLAASgA==}
+
+  stb-vorbis@0.0.8:
+    resolution: {integrity: sha512-Ie2aMUt/su9FkfDefNy0Zmbx1U3/UO8MQU0vpdPfrymgGL4DaWXt17aT6KX7ZjrpLHicij4x+e3pTtGQEP3duw==}
+    engines: {node: '>=18'}
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
@@ -7190,11 +7215,18 @@ snapshots:
 
   source-map@0.6.1: {}
 
+  spessasynth_core@4.4.16:
+    dependencies:
+      fflate: 0.8.3
+      stb-vorbis: 0.0.8
+
   split2@4.2.0: {}
 
   sprintf-js@1.1.3: {}
 
   sql.js@1.13.0: {}
+
+  stb-vorbis@0.0.8: {}
 
   std-env@4.3.0: {}
 

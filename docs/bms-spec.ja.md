@@ -328,8 +328,8 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 
 KaleidBeat は BMS に独自の命令を加え（`.bmc` ファイル）、音を合成する譜面のための方言（`.bmd`）も定めています。Be-Music はどちらも読み、すべての命令を `bms` に保持して書き戻します。
 
-- プレイに反映するもの: `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ`、`#LNMODE 4`（HLN）。ポーションノート（`Fx` / `Gx`）。ダミーのオブジェクト（`Hx`〜`Ox`）。`ST` の小節線。FREE ZONE のオブジェクト `SF`〜`SI`。`#OPTION` の語 `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。
-- 保持するだけで実行しないもの: `#CONDITIONAL` ブロック（再生するのは最初の `#DEFAULT` ブロックだけ）、譜面が用意するロード画像とシステム音、`#SONGSOUNDMODE`、`#BGAOVERFLOW`、`#TARGETHASH`、`#SOUNDFONT`、`.bmd` の音の定義。
+- プレイに反映するもの: `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ`、`#LNMODE 4`（HLN）。ポーションノート（`Fx` / `Gx`）。ダミーのオブジェクト（`Hx`〜`Ox`）。`ST` の小節線。FREE ZONE のオブジェクト `SF`〜`SI`。`#OPTION` の語 `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。`.bmd` の音の定義（譜面の `#SOUNDFONT` か既定の SoundFont で合成）。
+- 保持するだけで実行しないもの: `#CONDITIONAL` ブロック（再生するのは最初の `#DEFAULT` ブロックだけ）、譜面が用意するロード画像とシステム音、`#SONGSOUNDMODE`、`#BGAOVERFLOW`、`#TARGETHASH`。
 
 命令ごとの出典、Be-Music が選んだ挙動、未解決の点は [KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)にまとめています。
 

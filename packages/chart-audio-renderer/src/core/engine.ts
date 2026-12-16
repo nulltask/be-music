@@ -16,7 +16,7 @@ let nodeFSPromisesPromise: Promise<NodeFSPromises> | undefined;
 let nodePathPromise: Promise<NodePath> | undefined;
 const loadNodeFSPromises = (): Promise<NodeFSPromises> => (nodeFSPromisesPromise ??= import('node:fs/promises'));
 const loadNodePath = (): Promise<NodePath> => (nodePathPromise ??= import('node:path'));
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   readSampleFrame,
   resolveSampleVoiceEnvelope,
@@ -31,6 +31,7 @@ import { detectAudioFormat, encodeAIFF16, encodeWAV16 } from './file-codec.ts';
 import {
   createSampleLoader,
   measurePeak,
+  synthesizeChartBMDSounds,
   type RenderSampleLoadProgress,
   type RenderResult,
   type StereoSample,
@@ -47,6 +48,13 @@ export interface RenderOptions {
   resolveTriggerGain?: (trigger: TimedSampleTrigger) => number;
   onSampleLoadProgress?: (progress: RenderSampleLoadProgress) => void;
   inferBmsLNTypeWhenMissing?: boolean;
+  /**
+   * A SoundFont file for the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the chart's own `#SOUNDFONT`
+   * is not in its folder. Without it the default font is fetched once and cached (`synthesizeChartBMDSounds`).
+   */
+  soundFontPath?: string;
+  /** Told when a `.bmd` chart's SoundFont cannot be used. */
+  onWarning?: (message: string) => void;
 }
 
 /** A BMS dynamic volume change from the resolved chart (`ResolvedChart.volumeChanges`). */
@@ -138,9 +146,18 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
           firesBeforeTempoReversal(reversal, trigger.seconds, trigger.channel),
         );
 
+  const synthesized = await synthesizeChartBMDSounds(resolved, {
+    sampleRate,
+    baseDir,
+    soundFontPath: options.soundFontPath,
+    signal,
+    onWarning: options.onWarning,
+  });
+
   const { scheduled, maxFrame } = await scheduleSampleRenders({
     json,
     triggers,
+    synthesized,
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -186,6 +203,8 @@ function splitDynamicVolumeChangesByBus(changes: ReadonlyArray<DynamicVolumeChan
 async function scheduleSampleRenders(params: {
   json: BeMusicJSON;
   triggers: ReadonlyArray<TimedSampleTrigger>;
+  /** The sound of each object of a `.bmd` chart that plays a synthesizer definition. */
+  synthesized?: ReadonlyMap<BeMusicEvent, StereoSample>;
   sampleRate: number;
   tailSeconds: number;
   startSeconds: number;
@@ -199,6 +218,7 @@ async function scheduleSampleRenders(params: {
   const {
     json,
     triggers,
+    synthesized,
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -233,7 +253,10 @@ async function scheduleSampleRenders(params: {
   });
   for (const trigger of triggers) {
     throwIfAborted(signal);
-    const sample = await loadSample(trigger.sampleKey, trigger.samplePath, playbackModifiers.get(trigger.sampleKey));
+    // A synthesized sound is already what the object plays: `#WAVCMD` and `#EXWAV` tweak files, not definitions.
+    const sample =
+      synthesized?.get(trigger.event) ??
+      (await loadSample(trigger.sampleKey, trigger.samplePath, playbackModifiers.get(trigger.sampleKey)));
     const frameWindow = resolveScheduledSampleFrameWindow(trigger, sampleRate, sample);
     if (!frameWindow) {
       continue;

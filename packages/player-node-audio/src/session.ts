@@ -24,7 +24,7 @@ import {
   type SampleSliceEnvelope,
 } from '@be-music/shared-utils/core';
 import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
-import { type RenderResult, renderSingleSample } from '@be-music/audio-sample';
+import { measurePeak, type RenderResult, renderSingleSample, synthesizeChartBMDSounds } from '@be-music/audio-sample';
 import { createNodeAudioSink, type AudioSink } from './audio-sink.ts';
 import type { AudioSession, CreateAudioSessionContext, PlayerOptions } from '@be-music/player-engine';
 
@@ -141,6 +141,13 @@ export async function createNodeAudioSession({
     },
     chartWAVGain,
     options.signal,
+  );
+  const synthesizedByEvent = await synthesizeEventSamples(
+    resolved,
+    options,
+    runtimeSampleRate,
+    chartWAVGain,
+    writeOutput,
   );
   // Cache the chart's object-ID radix so the per-event runtime lookup below uses the same case-sensitivity as the keys
   // in `samplesByKey` (which were extracted from `json.resources.wav` and therefore mirror the chart's authored case).
@@ -279,7 +286,9 @@ export async function createNodeAudioSession({
         return;
       }
       const normalized = normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
-      const sample = samplesByKey.get(normalized);
+      // An object of a `.bmd` chart that plays a synthesizer definition has a sound of its own: the same slot is a
+      // different sound at each BPM it is played at.
+      const sample = synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized);
       if (!sample) {
         return;
       }
@@ -873,6 +882,46 @@ async function buildRuntimeSampleMap(
   }
 
   return sampleMap;
+}
+
+/**
+ * The rendered sound of each object of a KaleidBeat `.bmd` chart that plays a synthesizer definition, at the chart's
+ * `#VOLWAV` gain; `undefined` for any other chart, and when no SoundFont can be loaded.
+ */
+async function synthesizeEventSamples(
+  resolved: ResolvedChart,
+  options: PlayerOptions,
+  sampleRate: number,
+  gain: number,
+  writeOutput: (text: string) => void,
+): Promise<Map<BeMusicEvent, RenderResult> | undefined> {
+  const sounds = await synthesizeChartBMDSounds(resolved, {
+    sampleRate,
+    baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+    soundFontPath: options.soundFontPath,
+    signal: options.signal,
+    onWarning: (message) => writeOutput(`${message}\n`),
+  });
+  if (sounds === undefined) return undefined;
+  const results = new Map<object, RenderResult>();
+  const byEvent = new Map<BeMusicEvent, RenderResult>();
+  for (const [event, sound] of sounds) {
+    let result = results.get(sound);
+    if (result === undefined) {
+      const left = gain === 1 ? sound.left : sound.left.map((value) => value * gain);
+      const right = gain === 1 ? sound.right : sound.right.map((value) => value * gain);
+      result = {
+        sampleRate,
+        left,
+        right,
+        durationSeconds: left.length / sampleRate,
+        peak: measurePeak(left, right),
+      };
+      results.set(sound, result);
+    }
+    byEvent.set(event, result);
+  }
+  return byEvent;
 }
 
 function buildEventPlaybackMap(resolved: ResolvedChart): Map<BeMusicEvent, PlayableNotePlayback> {

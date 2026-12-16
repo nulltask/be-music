@@ -244,3 +244,11 @@ export function measurePeak(left: Float32Array, right: Float32Array): number {
   }
   return peak;
 }
+
+export { resolveBeMusicCacheDir } from './cache-dir.ts';
+export {
+  loadDefaultSoundFontBytes,
+  synthesizeChartBMDSounds,
+  type LoadDefaultSoundFontOptions,
+  type SynthesizeChartBMDSoundsOptions,
+} from './bmd-synthesis.ts';

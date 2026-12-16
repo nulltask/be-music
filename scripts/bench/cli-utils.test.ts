@@ -42,6 +42,7 @@ function createSnapshot(overrides: Partial<ExportsBenchmarkSnapshot> = {}): Expo
       'chart-writer': [],
       'chart-editor': [],
       'audio-sample': [],
+      'audio-synth': [],
       'service-avatar': [],
       'registry-schema': [],
       'chart-audio-renderer': [],

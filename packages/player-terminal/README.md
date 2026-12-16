@@ -43,6 +43,7 @@ See the [Terminal player implementation notes](../../docs/player-tui.md) and the
 - Optional BMS `#LNTYPE` auto-detection when omitted (`--ln-type-auto` / `--no-ln-type-auto`)
 - Optional pre-playback audio rendering (`--render-audio`) and per-bus volume tuning (`--volume`, `--bgm-volume`, `--key-volume`)
 - Output dynamics tuning with compressor/limiter switches and threshold/release controls
+- Synthesized sounds of KaleidBeat `.bmd` charts (`--soundfont`; see [`@be-music/audio-sample`](../audio-sample/README.md#synthesized-sounds-of-bmd-charts))
 - Structured log output (`~/.be-music/logs/player.ndjson`, overwritten with `--log-file`)
 - Node worker split for gameplay, TUI rendering, and video BGA decoding
 - `bms-replay` CLI that re-derives LR2 / beatoraja / That-Which-Must-Not-Be-Named results from a recorded replay (see [Replay specification](../../docs/replay.md))
@@ -78,6 +79,9 @@ pnpm run player chart.bms --show-invisible-notes
 
 # Render BGA / STAGEFILE / BANNER images with the Kitty graphics protocol
 pnpm run player chart.bms --kitty-graphics
+
+# SoundFont for a KaleidBeat .bmd chart that names none (default: GeneralUser GS, downloaded on first use)
+pnpm run player chart.bmd --soundfont ./font.sf2
 
 # Override the structured log output path
 pnpm run player chart.bms --log-file /tmp/be-music.ndjson

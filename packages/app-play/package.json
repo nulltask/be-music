@@ -16,6 +16,12 @@
     "cf:r2:create": "pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play && pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play-preview",
     "cf:r2:push": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force",
     "cf:r2:push:preview": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force --preview",
+    "cf:r2:push:soundfont": "node scripts/sync-soundfont.ts --force",
+    "cf:r2:push:soundfont:preview": "node scripts/sync-soundfont.ts --force --preview",
+    "cf:r2:sync:soundfont": "node scripts/sync-soundfont.ts",
+    "cf:r2:sync:soundfont:preview": "node scripts/sync-soundfont.ts --preview",
+    "cf:r2:check:soundfont": "node scripts/sync-soundfont.ts --check",
+    "cf:r2:check:soundfont:preview": "node scripts/sync-soundfont.ts --check --preview",
     "clean": "rimraf dist node_modules/.vite",
     "build:icons": "node scripts/build-icons.ts",
     "bench": "node --conditions=source scripts/bench.ts"

@@ -34,6 +34,17 @@ Chart preview and gameplay use Web Audio.
 - **Options → Audio → Output buffer (next play)** (`PlaySessionOptions.audioOutputBuffer`) picks the buffer the play's own context renders through. **Standard** (the default) asks for `latencyHint: 'interactive'`. **Small** asks for `latencyHint: 0`, the smallest buffer the browser offers. In Chromium on macOS that halves the buffer from 256 to 128 frames: `baseLatency` drops from 5.8 to 2.9 ms, `outputLatency` from 24 to 16 ms, and the measured output latency from about 24 to about 18.5 ms. Hints from 3 ms up keep the 256-frame buffer. With less in reserve, a busy moment can underrun. In a one-minute stress chart (about 100 overlapping two-second samples, low-latency compressors on), neither buffer underran while the chart sounded, but the small one underran once or twice, for 3–11 ms, while the play loaded or handed over to the result screen. The audio service's system context keeps `interactive`, so the select screen and the result screen do not take that risk. Verified only in Chromium on macOS; other browsers may offer no smaller buffer, and then both settings behave the same.
 - beatoraja theme audio uses the same browser bundle lookup for Lua `main_state.audio_play` / `audio_loop` calls, select BGM, navigation system sounds, decide BGM, and result jingles.
 
+### Synthesized sounds of `.bmd` charts
+
+A KaleidBeat `.bmd` chart may define its sounds as synthesizer notes instead of audio files ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmd-synthesis)). A play renders them once its samples are decoded (`chart/bmd-synthesis.ts`) and plays each as an `AudioBuffer`, through the same bus as a sample.
+
+- **Font.** The file the chart's `#SOUNDFONT` names, read from the chart's folder or archive. Otherwise the default font, fetched from the player's own origin at `/soundfont/`; the service worker keeps it ([Installing the player](./player-browser.md#installing-the-player)). When neither loads, the play goes on without those sounds and logs a warning.
+- **Code.** `@be-music/audio-synth` and its synthesizer load on the first play that needs them, so no other play downloads them.
+- **Rendering.** It runs on the main thread in slices of 12 ms while the loading screen shows. The renders of the chart played last are kept, so a retry does not render again.
+- **Tempo.** With **Keep pitch**, a sound with a gate or a curve is rendered at the play's tempo instead of being stretched. With **Pitch follows tempo (LR2)** it is rendered at the chart's BPM and played at the play's rate, as a sample is.
+- **Loudness normalization** measures them with the samples.
+- The select screen's preview of a chart without a preview file does not render them.
+
 ### Loudness normalization
 
 **Options → Audio → Loudness normalization (next play)** (`PlaySessionOptions.loudnessNormalization`, off by default) plays each chart at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping the mix's true peak at −3 dBTP or lower and boosting by +12 dB at most. While the play loads, Be-Music renders the mix offline through the play's own audio path and measures it with its own BS.1770 meter. It keeps each chart's measurement, and the chart starts at the gain once it is settled. **Loudness offset (dB)** moves the target by −12 to +12 dB.

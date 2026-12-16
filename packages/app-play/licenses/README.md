@@ -14,3 +14,5 @@ package with `/` replaced by `__` (`@ffmpeg/core` → `@ffmpeg__core.txt`).
 | `signalsmith-stretch`            | [Signalsmith-Audio/signalsmith-stretch `LICENSE.txt`](https://github.com/Signalsmith-Audio/signalsmith-stretch/blob/main/LICENSE.txt) |
 
 When a package starts shipping its own `LICENSE`, that file is used and the copy here can go.
+
+The list also shows what the player uses that is not an npm package: the default SoundFont of KaleidBeat `.bmd` charts, GeneralUser GS, with the license text in [`packages/audio-synth/licenses/GeneralUser-GS.txt`](../../audio-synth/licenses/GeneralUser-GS.txt) (`assets` in `vite.config.ts`).

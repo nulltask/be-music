@@ -6,6 +6,9 @@
 // when the Acknowledgements tab opens. The dev server has no bundle, so it walks the runtime dependencies instead.
 //
 // A package that publishes no LICENSE file gets the upstream text kept in `licenses/` (see its README).
+//
+// Something the player uses that is not an npm package (the default SoundFont, which it downloads when a chart needs
+// it) is listed as an asset, with the license file the repository keeps for it.
 
 import { createRequire } from 'node:module';
 import { readFile, realpath } from 'node:fs/promises';
@@ -33,6 +36,12 @@ export interface ExtraPackage {
   name: string;
   /** The `package.json` of a package that has it as a dependency, which it is resolved from. */
   from: string;
+}
+
+/** Something the player uses that is not an npm package, listed with the license file the repository keeps for it. */
+export interface AssetAcknowledgement extends Omit<Acknowledgement, 'licenseText'> {
+  /** The file that holds the asset's license text. */
+  licenseFile: string;
 }
 
 const VIRTUAL_ID = 'virtual:acknowledgements';
@@ -154,6 +163,13 @@ export async function readAcknowledgement(pkgDir: string, overridesDir: string):
   };
 }
 
+/** Reads one asset's entry: the fields given for it and the text of its license file. */
+export async function readAssetAcknowledgement(asset: AssetAcknowledgement): Promise<Acknowledgement> {
+  const { licenseFile, ...entry } = asset;
+  const licenseText = await readFile(licenseFile, 'utf8').then(clampLicenseText, () => undefined);
+  return { ...entry, ...(licenseText ? { licenseText: licenseText.replace(/\r\n/gu, '\n') } : {}) };
+}
+
 /**
  * The directory of `name` as installed for the package at `fromDir`: Node's `node_modules` walk, which also finds
  * packages whose `exports` hide `./package.json`.
@@ -224,8 +240,18 @@ export function acknowledgementsPlugins(options: {
   extraPackages: readonly ExtraPackage[];
   /** The stand-in license texts. */
   overridesDir: string;
+  /** What the player uses that is not an npm package. */
+  assets?: readonly AssetAcknowledgement[];
 }): { main: Plugin; worker: () => Plugin } {
   const workerRoots = new Set<string>();
+  /** The list of the packages in `dirs` and of the assets, as the file's text. */
+  const listJSON = async (dirs: Set<string>): Promise<string> =>
+    JSON.stringify(
+      sortAcknowledgements([
+        ...(await readAcknowledgements(dirs, options.overridesDir)),
+        ...(await Promise.all((options.assets ?? []).map(readAssetAcknowledgement))),
+      ]),
+    );
   const extraDirs = async (): Promise<string[]> =>
     (
       await Promise.all(options.extraPackages.map((extra) => resolvePackageDir(extra.name, dirname(extra.from))))
@@ -257,7 +283,7 @@ export function acknowledgementsPlugins(options: {
         server.middlewares.use(`/${ACKNOWLEDGEMENTS_FILE}`, (_req, res, next) => {
           list ??= (async () => {
             const dirs = new Set([...(await walkDependencies(options.roots)), ...(await extraDirs())]);
-            return JSON.stringify(await readAcknowledgements(dirs, options.overridesDir));
+            return listJSON(dirs);
           })();
           list.then(
             (json) => {
@@ -278,7 +304,7 @@ export function acknowledgementsPlugins(options: {
         this.emitFile({
           type: 'asset',
           fileName: ACKNOWLEDGEMENTS_FILE,
-          source: JSON.stringify(await readAcknowledgements(new Set(resolved), options.overridesDir)),
+          source: await listJSON(new Set(resolved)),
         });
       },
     },

@@ -14,7 +14,6 @@ const japanese: Record<ChartDiagnostic['code'], string> = {
   'invalid-option': '無効な譜面オプションです。',
   'unsupported-lane-type': '未対応のレーン構成です。',
   'unsupported-channel': '未対応のチャンネルです。',
-  'unsupported-sound-definition': '音源定義 (.bmd) のシンセ音は再生されません。',
   'unsupported-conditional': '条件分岐 (#CONDITIONAL) は #DEFAULT の内容で再生します。',
 };
 

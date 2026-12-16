@@ -9,6 +9,7 @@ interface CLIArgs {
   normalize?: boolean;
   tailSeconds?: number;
   baseDir?: string;
+  soundFont?: string;
 }
 
 export async function main(): Promise<void> {
@@ -32,6 +33,10 @@ export async function main(): Promise<void> {
     normalize: args.normalize,
     tailSeconds: args.tailSeconds,
     baseDir: args.baseDir ? resolveCLIPath(args.baseDir) : undefined,
+    soundFontPath: args.soundFont ? resolveCLIPath(args.soundFont) : undefined,
+    onWarning: (message) => {
+      process.stderr.write(`${message}\n`);
+    },
   });
 
   process.stdout.write(
@@ -65,6 +70,11 @@ function parseArgs(rawArgs: string[]): CLIArgs {
       index += 1;
       continue;
     }
+    if (token === '--soundfont') {
+      args.soundFont = rawArgs[index + 1];
+      index += 1;
+      continue;
+    }
     if (token === '--no-normalize') {
       args.normalize = false;
       continue;
@@ -84,7 +94,7 @@ function parseArgs(rawArgs: string[]): CLIArgs {
 function printUsage(): void {
   process.stdout.write(
     [
-      'Usage: bms-audio-render <input.(bms|bmson|json)> <output.(wav|aiff)> [options]',
+      'Usage: bms-audio-render <input.(bms|bmd|bmson|json)> <output.(wav|aiff)> [options]',
       '',
       'Essential options:',
       '  --sample-rate, -r <hz>   Output sample rate (default: 44100)',
@@ -92,6 +102,7 @@ function printUsage(): void {
       '',
       'Advanced options:',
       '  --base-dir <path>         Base directory to resolve audio samples',
+      '  --soundfont <path>        SoundFont for a .bmd chart that brings none (default: fetched once and cached)',
       '  --normalize               Enable peak normalization (default)',
       '  --no-normalize            Disable normalization',
     ].join('\n') + '\n',
