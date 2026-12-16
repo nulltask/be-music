@@ -5,7 +5,7 @@
  * source's SHA-256, so a call after a restart of the job finds the conversion it started.
  */
 
-import { conversionArgs, type ConversionRecipe } from './recipes.ts';
+import { conversionArgs, SOUND_FONT_SFE_RECIPE, type ConversionRecipe } from './recipes.ts';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SAFE_EXTENSION = /^[a-z0-9]{1,8}$/;
@@ -119,6 +119,49 @@ export function videoStartCommand(recipe: ConversionRecipe, paths: VideoWorkPath
     String(VIDEO_PROGRESS_PERIOD_SECONDS),
     ...conversionArgs(recipe, paths.input, paths.output),
   ];
+}
+
+/** Where the image keeps the SoundFont command (`container/Dockerfile`). */
+export const SOUND_FONT_COMMAND_PATH = '/usr/local/lib/be-music/compress-soundfont.mjs';
+
+/**
+ * Starts the SoundFont recipe in the background and returns at once, as `videoStartCommand` starts FFmpeg: Node runs
+ * the bundled `container/compress-soundfont.ts`, which starts an FFmpeg process for each sample. It is stopped after
+ * `timeoutSeconds`. It writes no progress, so a running font shows none.
+ */
+export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: number): string[] {
+  const recipe = SOUND_FONT_SFE_RECIPE;
+  const script =
+    'exit_file="$1"; log_file="$2"; : > "$3"; shift 3; ' +
+    '( "$@" > /dev/null 2> "$log_file"; echo $? > "$exit_file.tmp"; mv "$exit_file.tmp" "$exit_file" ) ' +
+    '< /dev/null > /dev/null 2>&1 &';
+  return [
+    'sh',
+    '-c',
+    script,
+    'sh',
+    paths.exit,
+    paths.log,
+    paths.started,
+    'timeout',
+    String(timeoutSeconds),
+    'node',
+    SOUND_FONT_COMMAND_PATH,
+    paths.input,
+    paths.output,
+    String(recipe.parameters['quality']),
+  ];
+}
+
+/** The command that starts `recipe` on the files of `paths`: the SoundFont command for its recipe, FFmpeg otherwise. */
+export function detachedStartCommand(
+  recipe: ConversionRecipe,
+  paths: VideoWorkPaths,
+  timeoutSeconds: number,
+): string[] {
+  return recipe.recipeId === SOUND_FONT_SFE_RECIPE.recipeId
+    ? soundFontStartCommand(paths, timeoutSeconds)
+    : videoStartCommand(recipe, paths, timeoutSeconds);
 }
 
 /**

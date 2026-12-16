@@ -98,16 +98,50 @@ export const WEB_VP9_RECIPE: ConversionRecipe = {
   parameters: { codec: 'libvpx-vp9', crf: 32, speed: 5 },
 };
 
+/**
+ * What the SoundFont recipe runs on: the image's FFmpeg, and Node running the bundle of `container/compress-soundfont.ts`
+ * with spessasynth_core (`container/Dockerfile`).
+ */
+export const SOUND_FONT_TOOLCHAIN = `${FFMPEG_TOOLCHAIN}; node v26.13.1; spessasynth_core 4.4.16`;
+
+/**
+ * A SoundFont a `.bmd` chart names, for the browser profile (section 5.3): rewritten as an SFe bank whose samples are
+ * Ogg Vorbis at quality 5, the way Be-Music's default font is built (`@be-music/audio-synth/ffmpeg`,
+ * docs/adr/0057-bmd-synthesis.md). A sample already compressed is not encoded again, and the bank's INFO chunk stays.
+ * The download profile keeps the font as it was uploaded: whether KaleidBeat reads an SFe bank is not known. It runs
+ * in the video Container, as a font may be far larger than a keysound and holds the Container for minutes.
+ */
+export const SOUND_FONT_SFE_RECIPE: ConversionRecipe = {
+  recipeId: 'soundfont-sfe-vorbis-1',
+  toolchain: SOUND_FONT_TOOLCHAIN,
+  outputExtension: 'sfe',
+  mediaType: 'application/octet-stream',
+  parameters: { container: 'sfe', codec: 'libvorbis', quality: 5 },
+};
+
+/** Recipes the video Container runs detached (`video-commands.ts`) and the keysound Container refuses. */
+export const DETACHED_RECIPE_IDS: ReadonlySet<string> = new Set([
+  WEB_VP9_RECIPE.recipeId,
+  SOUND_FONT_SFE_RECIPE.recipeId,
+]);
+
 export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
   [BEMUSE_OGG_RECIPE.recipeId]: BEMUSE_OGG_RECIPE,
   [WEB_OPUS_RECIPE.recipeId]: WEB_OPUS_RECIPE,
   [WEB_PNG_RECIPE.recipeId]: WEB_PNG_RECIPE,
   [WEB_WEBP_RECIPE.recipeId]: WEB_WEBP_RECIPE,
   [WEB_VP9_RECIPE.recipeId]: WEB_VP9_RECIPE,
+  [SOUND_FONT_SFE_RECIPE.recipeId]: SOUND_FONT_SFE_RECIPE,
 };
 
 /** The largest input the Container converts in one call: keysounds and images, whose bytes travel over RPC. */
 export const MAX_CONVERSION_INPUT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * The largest SoundFont converted. The Container holds the font, its decoded samples and the bank it writes in memory
+ * (6 GiB on the video instance); a larger font is delivered as it is.
+ */
+export const MAX_SOUND_FONT_INPUT_BYTES = 512 * 1024 * 1024;
 
 /** The largest video converted. It streams from storage into the video Container, whose disk holds it and its result. */
 export const MAX_VIDEO_INPUT_BYTES = 1024 * 1024 * 1024;
