@@ -1,4 +1,5 @@
 import { runBrowserTask, executeBrowserTask } from '@be-music/player-browser/compute';
+import { parseLibraryAddURL } from './services/registry-library.ts';
 
 /**
  * URL-driven auto-load: lets a link pre-load a song and/or skin archive via query parameters, e.g.
@@ -36,6 +37,16 @@ export function parseURLMediaParams(href: string): URLMediaParams {
     skinURL: params.get('skin') ?? undefined,
     releaseURL: params.get('release') ?? undefined,
   };
+}
+
+/**
+ * Whether the start screen opens with the drop card. A link that brings charts of its own skips it, since the card asking
+ * for a folder would only cover them: a Registry play link (`?release=`), a Registry add link (`/library/add`) and a
+ * chart archive (`?music=`). A skin archive alone (`?skin=`) brings no charts and keeps the card.
+ */
+export function opensDropPromptAtLaunch(href: string): boolean {
+  const media = parseURLMediaParams(href);
+  return media.releaseURL === undefined && media.musicURL === undefined && parseLibraryAddURL(href) === undefined;
 }
 
 export function resolveURLLoadFetchURL(url: string, baseHref = globalThis.location?.href): string {
