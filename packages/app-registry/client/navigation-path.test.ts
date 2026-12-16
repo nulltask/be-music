@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { isPage, languageOf, navigationPath } from './navigation-path.ts';
+import { headAssetsOf, isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
 
 const HERE = 'https://registry.example/studio/tracks?q=a';
 const link = (url: string, extra: Partial<Parameters<typeof navigationPath>[0]> = {}) =>
@@ -61,5 +61,28 @@ describe('languageOf', () => {
   test('takes nothing from a page that declares no language', () => {
     expect(languageOf('<html><head><meta lang="ja">')).toBeUndefined();
     expect(languageOf('')).toBeUndefined();
+  });
+});
+
+describe('headAssetsOf', () => {
+  const page = (css: string, script = '/assets/client.1.js') =>
+    `<!doctype html><html lang="ja"><head><meta charset="utf-8" /><title>a</title>` +
+    `<link rel="stylesheet" href="${css}" /><!--lit--><script src=${script} defer></script></head>` +
+    `<body><link rel="stylesheet" href="/in-body.css" /><script src="/in-body.js"></script></body></html>`;
+
+  test("reads the stylesheets and scripts the page's head loads, in order", () => {
+    expect(headAssetsOf(page('/assets/service.a.css'))).toEqual(['/assets/service.a.css', '/assets/client.1.js']);
+    expect(headAssetsOf("<head><link href='/x.css' rel='stylesheet'><link rel=icon href=/i.png></head>")).toEqual([
+      '/x.css',
+    ]);
+    expect(headAssetsOf('<p>no head</p>')).toEqual([]);
+  });
+
+  test('tells a page whose stylesheet or script changed since the page in view loaded', () => {
+    expect(sameHeadAssets(page('/assets/service.a.css'), page('/assets/service.a.css'))).toBe(true);
+    expect(sameHeadAssets(page('/assets/service.b.css'), page('/assets/service.a.css'))).toBe(false);
+    expect(sameHeadAssets(page('/assets/service.a.css', '/assets/client.2.js'), page('/assets/service.a.css'))).toBe(
+      false,
+    );
   });
 });

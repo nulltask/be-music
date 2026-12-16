@@ -41,3 +41,23 @@ export const isPage = (contentType: string | null) => /^text\/html(?:\s*;|$)/i.t
 export function languageOf(page: string): string | undefined {
   return /<html\b[^>]*?\blang=["']?([A-Za-z-]+)/i.exec(page)?.[1];
 }
+
+/**
+ * The stylesheets and scripts a page's `<head>` loads, in order. A body swap keeps the head of the page in view, so a
+ * page whose assets differ (a deploy since this page loaded) loads the plain way instead of being styled by the old CSS.
+ */
+export function headAssetsOf(page: string): string[] {
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(page)?.[1] ?? '';
+  const assets: string[] = [];
+  for (const [tag] of head.matchAll(/<(?:link|script)\b[^>]*>/gi)) {
+    const isScript = /^<script/i.test(tag);
+    if (!isScript && !/\brel=["']?stylesheet\b/i.test(tag)) continue;
+    const url = new RegExp(`\\b${isScript ? 'src' : 'href'}=(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+    if (url !== null) assets.push(url[1] ?? url[2] ?? url[3]!);
+  }
+  return assets;
+}
+
+/** Whether a page swapped in loads the same stylesheets and scripts as the page in view. */
+export const sameHeadAssets = (page: string, current: string) =>
+  headAssetsOf(page).join('\n') === headAssetsOf(current).join('\n');
