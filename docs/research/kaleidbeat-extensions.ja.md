@@ -30,7 +30,7 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | プレイスキンの STAGEFILE の位置に表示する。[ロード画像](#ロード画像)を参照。                                                                                                                                                                                                                                            |
 | `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
-| `#BGAOVERFLOW`                                                                                           | BGA を枠の外まで描く。                                                       | 保持する（`bgaOverflow`）。BGA は枠内に描く。                                                                                                                                                                                                                                                                           |
+| `#BGAOVERFLOW`                                                                                           | BGA を枠の外まで描く。                                                       | 対応。[BGA のはみ出し](#bga-のはみ出し)を参照。`bgaOverflow` に保持する。                                                                                                                                                                                                                                               |
 | `#TARGETHASH`                                                                                            | 差分の対象になる譜面の SHA-256。                                             | 保持する（`targetHash`）。使わない。                                                                                                                                                                                                                                                                                    |
 | `#4K`、`#6K`                                                                                             | 皿なしの 4 鍵・6 鍵の譜面（Qwilight）。                                      | 保持して（`keyMode`）書き戻す。レーンモードは、使っているレーンで決まる。[キーモードとフットペダル](#キーモードとフットペダル)を参照。                                                                                                                                                                                  |
 | `#SOUNDFONT`、合成の定義を書いた `#WAVxx`（`.bmd`）                                                      | SoundFont と、合成する音の定義。                                             | 対応。[`.bmd` の合成](#bmd-の合成)を参照。ヘッダーは `soundFont` に、`#WAVxx` の文字列はサンプルのパスとして保持する。                                                                                                                                                                                                  |
@@ -70,13 +70,13 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ヘッダーと同じく保持する。使わない。                                                                                                                                                   |
 | `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                               |
 | `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 文書に保持するだけ。Be-Music は `#DISPLAYBPM` も読まない。                                                                                                                             |
-| `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 文書に保持するだけ。                                                                                                                                                                   |
+| `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 基準サイズと `center` も含めて `#BGAOVERFLOW` として読む。[BGA のはみ出し](#bga-のはみ出し)を参照。                                                                                    |
 | `text_events`                                                                                                                                   | `99`、`#TEXTxx`                     | 対応。`y` から[譜面のテキスト](../bms-spec.ja.md#譜面テキストのモデル)を出す。`text` が空なら消す。                                                                                    |
 | `judge_rank_events`                                                                                                                             | `A0`、`#EXRANKxx`                   | 対応。`y` で判定ランクを変える。値は `info.judge_rank` と同じ尺度（NORMAL = 100）。正でない `judge_rank` は無視する。                                                                  |
 | `speed_events`                                                                                                                                  | `SP`、`#SPEEDxx`                    | 対応。`#SPEEDxx` のキーフレームとして読む。`0` と負の倍率も使える。                                                                                                                    |
 | `potion_notes`                                                                                                                                  | `Fx` / `Gx`                         | 対応。ノーツと同じレーン対応で、レーン `x` の[ポーションノート](#ポーションノート)になる。`recovery` は小数も含めて書かれたとおりに使う。正の `recovery` がない項目は無視する。        |
 | `dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`                                                                                         | `Hx`〜`Ox`                          | 対応。[ダミーノート](#ダミーノート)になる。`dummy_notes` で `l` が 0 より大きい項目はその長さのダミー LN で、見た目はその項目の `t`（1〜4）、なければ `info.ln_type` に従う。          |
-| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 文書に保持するだけ。bmson のレーン対応には FREE ZONE のレーンがない。                                                                                                                  |
+| `free_zone_channels`                                                                                                                            | `SF`〜`SI`                          | 対応。皿レーン `x`（8、2P 側は 16）のゾーンは `y` から `y + l`（`l` がなければ 1 拍）までの `SG` / `SI` のゾーンで、`name` の音はゾーンの開始で鳴る。[FREE ZONE](#free-zone) を参照。  |
 
 同じパルスに `text_events`、`judge_rank_events`、`speed_events` が複数あるときは、`scroll_events` と同じく、リストの最後のものが有効です。`conditional_blocks` と `sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
 
@@ -204,6 +204,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 判定しない押下でも、ほかの場所の空押しと同じく、レーンのキー音は鳴らします。**[I]**
 - FREE ZONE の列がないレーンモード（9 KEY、24 / 48 KEY）では、これらのオブジェクトは何も置きません。**[I]**
 - NONSTOP は、ゾーンを除いてコースを結合します。内側のノートはふつうのノートになります。**[I]**
+- bmson の `free_zone_channels`: ゾーンは開始と終了のオブジェクトが続いたものなので、同じ側で重なるゾーンや接するゾーンは 1 つにまとめます。`x` が皿レーンでないエントリは何も置きません。`name` の音は、ゾーンを演奏するかどうかにかかわらず、各ゾーンの開始で BGM オブジェクトとして鳴らします。**[I]**
 
 `17` / `27` も判定されるゾーンです。ゾーンのまとめ方は BM98 のルールに従い、判定は上と同じです（[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）。
 
@@ -215,6 +216,16 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。プレイヤーはまだ分岐を選びません。
+
+## BGA のはみ出し
+
+`#BGAOVERFLOW`（bmson では `bga.overflow`）は、大きな BGA の画像を枠の外へ、画面の上にはみ出させます。
+
+- **宣言**: `0` で無効、`1` で有効、`Y` で有効にして枠の上へのはみ出しも許します。それ以外の値は何も宣言しません。bmson の `bga.overflow` は `true`、`false`、`{ enabled, base_width, base_height, center }` のどれかです。`center` で枠の上へのはみ出しを許し、基準サイズが 256 x 256 のキャンバスに代わります。宣言は推定より優先します。**[C]**
+- **推定**: 宣言がないときは、`#BMP` がすべて `.bmp` ファイルで、256 x 256 の画像とそれより大きい画像の両方があり、曲フォルダ直下で最も古いファイルが 2010 年以前のものなら、BGA をはみ出させます。**[C]** Be-Music がファイルの日時を知るのは、ファイルが日時付き（`File`）で渡されたときだけです。メモリーに読み込み済みのバイト列には日時がありません。日時のわかるファイルがないフォルダは条件を満たさず、日時の欠けたファイルがあっても推定が外れる方向にしか働きません。年の境目は UTC で判定します。**[I]**
+- **配置**: 基準のキャンバスより大きい画像は、BGA の枠が表すキャンバスに対する縮尺を保ちます。左右は枠の中央にそろえ、上端は枠の上端にそろえます。上へのはみ出しを許すときは、枠の中央に上下左右をそろえます。画像を切り取るのは画面の端だけです。キャンバスに収まる画像、`#BGAxx` の部分領域、動画の配置は変わりません。**[I]**
+- **重なり順**: はみ出した BGA は、スキンの装飾より手前、ノーツより奥に描きます。beatoraja のスキンでは、スキンのノーツの位置に入れ、小節線とノーツより奥に置きます。スキンがそれより後に描くもの（レーンカバー、判定、コンボ）は手前に残ります。LR2 と内蔵のスキンでは、スキンのレイヤーより手前、レーン、ノーツ、カバー、オーバーレイより奥に置きます。そのため、スキンのレイヤーに属する LR2 スキンの判定とコンボの画像は BGA の奥になります。**[I]**
+- KaleidBeat は SUD+、HID+、LIFT のカバーを BGA の奥に置き、カバーのあった範囲にはノーツを描きません。Be-Music はカバーを BGA より手前に置いたままにします。
 
 ## キーモードとフットペダル
 
@@ -326,6 +337,5 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 
 - 4KEYS・6KEYS・FOOTPEDAL のプレイモードと、そのスキン種別（22、23、19）には、Be-Music にないレーン配置が要ります。
 - `#CONDITIONAL` には、判定コアとリプレイがプレイ中の条件を扱う必要があります。
-- `#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - 練習用の小節のプレビューは合成の音を鳴らしません。

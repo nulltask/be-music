@@ -1,7 +1,11 @@
-import { buildChartTextTimeline, resolveChart } from '@be-music/chart-model';
+import { buildChartTextTimeline, createChartFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBmson, parseChart } from '../index.ts';
-import { countBmsonExtensionValues, listBmsonExtensionLaneNotes } from './bmson-extension-events.ts';
+import {
+  countBmsonExtensionValues,
+  countBmsonFreeZoneSounds,
+  listBmsonExtensionLaneNotes,
+} from './bmson-extension-events.ts';
 
 function parse(fields: Record<string, unknown>, info: Record<string, unknown> = {}) {
   return parseBmson(
@@ -133,6 +137,82 @@ describe('KaleidBeat bmson event fields', () => {
     expect(resolved.notes).toHaveLength(1);
   });
 
+  test('free_zone_channels become SG / SI zones beside the scratch, with their sound at each start', () => {
+    const json = parse(
+      {
+        free_zone_channels: [
+          {
+            name: 'fz.wav',
+            notes: [
+              { x: 8, y: 960, l: 960 },
+              { x: 16, y: 480 },
+            ],
+          },
+          // No name: no sound. x 1 is no scratch lane, so it places nothing.
+          {
+            notes: [
+              { x: 8, y: 2880, l: 240 },
+              { x: 1, y: 0 },
+            ],
+          },
+        ],
+      },
+      { mode_hint: 'beat-14k' },
+    );
+    expect(json.resources.wav['02']).toBe('fz.wav');
+    expect(eventsOn(json, /^S[FGHI]$/)).toEqual([
+      ['SI', 2, '01', undefined],
+      ['SI', 3, '01', undefined],
+      ['SG', 4, '01', undefined],
+      ['SG', 8, '01', undefined],
+      ['SG', 12, '01', undefined],
+      ['SG', 13, '01', undefined],
+    ]);
+    expect(eventsOn(json, /^01$/).filter(([, , value]) => value === '02')).toEqual([
+      ['01', 2, '02', { freeZoneSound: true }],
+      ['01', 4, '02', { freeZoneSound: true }],
+    ]);
+    const zones = resolveChart(json)
+      .notes.filter((note) => note.judgedZone === true)
+      .map((note) => [note.channel, note.beat, note.endBeat]);
+    expect(zones).toEqual([
+      ['27', 2, 3],
+      ['17', 4, 8],
+      ['17', 12, 13],
+    ]);
+  });
+
+  test('a bmson chart lists its free zones in the fingerprint as SG / SI objects', () => {
+    const notes = createChartFingerprintDocument(
+      parse({ free_zone_channels: [{ name: 'fz.wav', notes: [{ x: 8, y: 960, l: 960 }] }] }),
+      { chartPath: undefined },
+    ).notes;
+    expect(notes.filter((note) => note.lane === 'SG')).toEqual([
+      { m: '1', p: '0', lane: 'SG' },
+      { m: '2', p: '0', lane: 'SG' },
+    ]);
+  });
+
+  test('free zones that overlap or touch on one side are merged into one', () => {
+    const json = parse({
+      free_zone_channels: [
+        {
+          notes: [
+            { x: 8, y: 0, l: 480 },
+            { x: 8, y: 240, l: 480 },
+          ],
+        },
+        {
+          notes: [
+            { x: 8, y: 720, l: 240 },
+            { x: 8, y: 1920, l: 240 },
+          ],
+        },
+      ],
+    });
+    expect(eventsOn(json, /^SG$/).map(([, beat]) => beat)).toEqual([0, 4, 8, 9]);
+  });
+
   test('the fields stay in the unknown fields and survive the IR round trip', () => {
     const fields = {
       text_events: [{ y: 0, text: 'Intro' }],
@@ -170,6 +250,15 @@ describe('countBmsonExtensionValues', () => {
       }),
     ).toEqual([2, 1, 0]);
     expect(countBmsonExtensionValues(null)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('countBmsonFreeZoneSounds', () => {
+  test('counts the free zone channels that name a sound', () => {
+    expect(
+      countBmsonFreeZoneSounds({ free_zone_channels: [{ name: 'a.wav', notes: [] }, { name: '' }, {}, 'x'] }),
+    ).toBe(1);
+    expect(countBmsonFreeZoneSounds(undefined)).toBe(0);
   });
 });
 

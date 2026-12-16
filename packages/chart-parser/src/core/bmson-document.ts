@@ -2,6 +2,7 @@ import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
 import {
   countBmsonExtensionValues,
+  countBmsonFreeZoneSounds,
   listBmsonExtensionLaneNotes,
   pushBmsonExtensionEvents,
 } from './bmson-extension-events.ts';
@@ -190,7 +191,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // BPM / STOP get one key per distinct value (a gimmick chart with thousands of changes usually repeats a handful of
   // values) and every sound / key / mine channel its own WAV slot. A resource that still needs more than the 1,295
   // base-36 keys moves the chart to base-62 keys rather than letting a key wrap round onto an earlier value.
-  const wavSlotCount = soundChannels.length + keyChannels.length + mineChannels.length;
+  const wavSlotCount =
+    soundChannels.length + keyChannels.length + mineChannels.length + countBmsonFreeZoneSounds(document);
   const keyBase = resolveBmsonKeyBase([
     wavSlotCount,
     countDistinctValues(bpmValues),
@@ -365,7 +367,13 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   });
 
   // KaleidBeat's fields for its BMS channels (`text_events`, `potion_notes`, `dummy_notes`, ...).
-  pushBmsonExtensionEvents(json, document, { keyBase, laneMap, positionResolver });
+  pushBmsonExtensionEvents(json, document, {
+    keyBase,
+    laneMap,
+    positionResolver,
+    resolution,
+    firstWAVIndex: soundChannels.length + keyChannels.length + mineChannels.length + 1,
+  });
 
   json.events = sortAndNormalizeEvents(json.events, keyBase, true);
   return json;

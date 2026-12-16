@@ -232,6 +232,7 @@ export function render(ctx: PlayFrameContext, seconds: number, readAudio: (() =>
   const engineFrame = ctx.play.engineFrame;
   const chartPlayfield = resolveChartPlayfieldVisual(engineFrame?.chartOptions, engineFrame?.currentSeconds ?? seconds);
   ctx.bgaLayer.visible = !chartPlayfield.hideBGA;
+  orderBGALayer(ctx.designRoot, ctx.bgaLayer, ctx.skinLayer, ctx.play.bgaOverflow !== undefined);
   if (!chartPlayfield.hideBGA) ctx.perf.time('renderBGA', () => renderBGA(ctx, seconds, bgaCueSeconds));
   ctx.perf.time('renderLanes', () => renderLanes(ctx, designWidth, designHeight));
   ctx.perf.time('renderNotes', () => renderNotes(ctx, seconds, designHeight));
@@ -256,4 +257,16 @@ function stampDesignRect(ctx: PlayFrameContext, size: PlayfieldStage): void {
   ctx.stampedDesignHeight = size.height;
   ctx.designClipMask.clear().rect(0, 0, size.width, size.height).fill(0xffffff);
   ctx.background.clear().rect(0, 0, size.width, size.height).fill(BG);
+}
+
+/**
+ * Puts the BGA under the skin, or over it while the chart's BGA overflows (KaleidBeat's `#BGAOVERFLOW`), so the
+ * overflowing image covers the skin's decorations; the lanes, notes, covers and overlays stay over both.
+ */
+export function orderBGALayer(parent: Container, bgaLayer: Container, skinLayer: Container, overflow: boolean): void {
+  if (bgaLayer.parent !== parent || skinLayer.parent !== parent) return;
+  const bgaIndex = parent.getChildIndex(bgaLayer);
+  const skinIndex = parent.getChildIndex(skinLayer);
+  if (overflow ? bgaIndex > skinIndex : bgaIndex < skinIndex) return;
+  parent.setChildIndex(bgaLayer, skinIndex);
 }
