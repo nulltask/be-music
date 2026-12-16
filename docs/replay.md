@@ -43,7 +43,8 @@ The replay format records the information needed to compute judgments again. Its
    `potion` with its `recovery`; a long note's `lnMode` may be `4`, KaleidBeat's HLN), and the raw `#TOTAL` / `#RANK` /
    `#DEFEXRANK` metadata is preserved so each ruleset can apply its own defaults. `chart.sha256` stamps the
    SHA-256 of the source chart FILE bytes so a log can be matched back to its chart by content, and `chart.md5`
-   the MD5 of the same bytes, the key LR2 and LR2IR use.
+   the MD5 of the same bytes, the key LR2 and LR2IR use. `chart.bmd: true` marks a KaleidBeat `.bmd` chart, so
+   that a display can tell its scores apart; it is omitted for every other chart.
    Two Be-Music Fingerprints (`bmfp0:…`, see [fingerprint-spec.md](./fingerprint-spec.md)) identify the chart by
    what is played rather than by the file bytes, so logs of one chart still match after keysound / BGA / metadata
    edits, re-saves, or a BMS ↔ bmson conversion. `chart.chartFingerprint` covers every `#RANDOM` / `#SWITCH`
