@@ -135,7 +135,7 @@ describe('planWebProfiles', () => {
     const alone = planWebProfiles({ originalDownload: false }, undefined, undefined, soundFonts);
     expect(alone.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
     expect(alone[0]).toMatchObject({
-      conversion: { recipeId: 'soundfont-sfe-vorbis-1', toolchain: SOUND_FONT_SFE_RECIPE.toolchain },
+      conversion: { recipeId: 'soundfont-sfe-vorbis-2', toolchain: SOUND_FONT_SFE_RECIPE.toolchain },
       converted: soundFonts,
     });
     expect(alone[0]!.capabilities).toBeUndefined();
@@ -143,7 +143,7 @@ describe('planWebProfiles', () => {
     const mixed = planWebProfiles({ originalDownload: true }, all, videos, soundFonts);
     expect(mixed[0]!.conversion?.parameters).toMatchObject({
       videoRecipe: 'web-vp9-1',
-      soundFontRecipe: 'soundfont-sfe-vorbis-1',
+      soundFontRecipe: 'soundfont-sfe-vorbis-2',
     });
     expect(mixed[0]!.converted?.get(sha(4))).toEqual(file(14, 'application/octet-stream'));
     expect(mixed[1]!.converted?.has(sha(4))).toBe(false);
