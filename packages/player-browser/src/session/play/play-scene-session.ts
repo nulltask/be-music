@@ -28,6 +28,8 @@ import { canSeekPlay } from './play-seek.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 import { playViewEventFromMoment } from './play-view-events.ts';
 import { changePlayView, updateReplayView } from './play-view-settings.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
+import { playChartLayeredSound } from '../chart-sounds.ts';
 
 /**
  * What a play's frames carry besides the play itself: the chart picked, its course stage and the play options; and the
@@ -47,6 +49,8 @@ export interface PlaySceneFacts {
   readonly playerName?: string;
   readonly audio?: Pick<AudioService, 'stopOwned' | 'playCue'>;
   readonly sounds?: SystemSoundSet;
+  /** The chart's own sounds (KaleidBeat's): its `playStop` plays in place of the theme's, or with it under MIX. */
+  readonly chartSounds?: ChartSystemSoundLoads;
   /**
    * Whether the view drawing the play now shows the play's ghost (`PlaySession.ghost`): a built-in family view does,
    * the LR2 and beatoraja ones have no second field to draw it in. Without it the ghost is not shown.
@@ -67,6 +71,8 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   private playOptions: PlayOptions;
   private enteredAtMs = 0;
   private failureSoundPlayed = false;
+  /** Between `enter` and `exit`: a sound read later than that does not play. */
+  private onStage = false;
 
   public constructor(play: PlaySession, facts: PlaySceneFacts) {
     this.play = play;
@@ -78,8 +84,13 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   public queueEvent(event: PlayMoment): void {
     if (event.kind === 'exit-close' && !this.failureSoundPlayed) {
       this.failureSoundPlayed = true;
-      const sound = this.facts.sounds?.playStop;
-      if (sound !== undefined) void this.facts.audio?.playCue(sound, { owner: this });
+      playChartLayeredSound(
+        (sound) => void this.facts.audio?.playCue(sound, { owner: this }),
+        this.facts.sounds?.playStop,
+        this.facts.chartSounds?.playStop,
+        this.facts.chartSounds?.mix ?? false,
+        () => this.onStage,
+      );
     }
     const mapped = playViewEventFromMoment(event);
     if (mapped !== undefined) this.pending.push(mapped);
@@ -88,6 +99,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   /** The play is on the stage: its own input listens (the scene gave the play its host before the view attached). */
   public enter(nowMs: number): void {
     this.enteredAtMs = nowMs;
+    this.onStage = true;
     const host = this.play.host;
     if (host !== undefined) this.play.attachInput(host);
   }
@@ -97,6 +109,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
    * skin's loops); the engine and the chart's sound run on (a play that ended keeps its tail).
    */
   public exit(): void {
+    this.onStage = false;
     this.play.detachInput();
     this.facts.audio?.stopOwned(this);
   }
