@@ -99,6 +99,8 @@ export interface LoudnessMixInput {
   readonly bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
   /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
   readonly synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
+  /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
+  readonly synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
   /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
   readonly playbackRate: number;
   /** The play tempo: chart seconds per second of output. */
@@ -474,6 +476,7 @@ async function renderLoudnessSegment(
     wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
     ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
     ...(input.synthesizedSamples !== undefined ? { synthesizedSamples: input.synthesizedSamples } : {}),
+    ...(input.synthesizedVoices !== undefined ? { synthesizedVoices: input.synthesizedVoices } : {}),
     playbackRate: input.playbackRate,
     tempo: input.tempo,
     getChartStartContextTime: () => -startSeconds,

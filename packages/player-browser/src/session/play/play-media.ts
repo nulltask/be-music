@@ -98,6 +98,7 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   readonly hasBGA: boolean;
   /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
   bgaMissing: boolean;
@@ -237,10 +238,12 @@ export async function decodePlayAudio(
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
   ctx.synthesizedSamples = undefined;
+  ctx.synthesizedVoices = undefined;
   if (synthesizing !== undefined) {
     const synthesized = await synthesizing;
     if (synthesized !== undefined && !ctx.disposed) {
       ctx.synthesizedSamples = synthesized.byEvent;
+      ctx.synthesizedVoices = synthesized.voiceByEvent;
       // The slot's first sound stands in where a sample is looked up by slot (lengths, the loudness cache's key).
       for (const [definition, buffer] of synthesized.byDefinition) {
         ctx.decodedSamples.set(decodedSampleKey(definition), buffer);
@@ -278,6 +281,7 @@ export async function decodePlayAudio(
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       ...(guideSounds.size > 0 ? { guideSounds } : {}),
       playbackRate: samplePlaybackRate(ctx),

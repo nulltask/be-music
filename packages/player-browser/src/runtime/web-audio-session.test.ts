@@ -705,6 +705,39 @@ describe('createWebAudioSession', () => {
     expect(firstSource.disconnect).toHaveBeenCalled();
   });
 
+  test('cuts a synthesized sound only by a later sound of its voice, not of its whole slot', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    const short = mkEvent('11', '01');
+    const long = mkEvent('12', '01');
+    const shortAgain = mkEvent('13', '01');
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map(),
+      wavCmdVolumeMultipliers: new Map(),
+      synthesizedSamples: new Map([
+        [short, makeMockAudioBuffer(1)],
+        [long, makeMockAudioBuffer(2)],
+        [shortAgain, makeMockAudioBuffer(1)],
+      ]),
+      synthesizedVoices: new Map([
+        [short, '01@500ms'],
+        [long, '01@1000ms'],
+        [shortAgain, '01@500ms'],
+      ]),
+    });
+
+    session.triggerEvent?.(short);
+    session.triggerEvent?.(long);
+    const [first, second] = trackedBufferSources.map((tracked) => tracked.node);
+    // A gate of another length is another voice: both sound.
+    expect(first!.stop).not.toHaveBeenCalled();
+    session.triggerEvent?.(shortAgain);
+    expect(first!.stop).toHaveBeenCalledTimes(1);
+    expect(second!.stop).not.toHaveBeenCalled();
+  });
+
   test('schedules the previous BMS source to stop when a later same-slot BGM cue starts', () => {
     const { audioContext, audioBus, trackedBufferSources } = createMocks();
     const session = createWebAudioSession({

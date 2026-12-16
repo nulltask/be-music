@@ -302,11 +302,13 @@ A curve joins its points with straight lines; it holds the first value before th
 
 ### Length and tempo
 
-- A sound with a gate holds its key for the gate, at the BPM where its object is placed. A later BPM change does not reach a sound that has started.
-- A negative BPM counts by its size, and a BPM of zero gives the gate no length. **[I]**
+- A sound with a gate holds its key from its object to the point the gate's ticks end on the chart's timeline, rounded to the millisecond and at least 1 ms. Where the tempo does not change within the gate, this is the BPM where the object is placed, as the manual says; a BPM change, a STOP or a measure length inside the gate counts too. A sound that has started is not changed by what follows.
+- The gate's curves (pan, pitch bend, volume) are rendered at the BPM that gives the gate that length. **[I]**
+- Without a gate, a negative BPM counts by its size, and a BPM of zero gives the curves' ticks no length. A gate whose end the timeline never reaches has no length. **[I]**
 - A sound without a gate holds its key until the instrument ends by itself, for at most four seconds. **[I]**
 - A gate longer than 60 seconds is cut, and the release after the key is let go is rendered for at most 10 seconds. **[I]**
-- One `#WAVxx` slot with a gate or a curve is a different sound at each BPM it is played at, so Be-Music renders it once for each.
+- One `#WAVxx` slot with a gate is a different sound for each length its gate lasts, so Be-Music renders it once for each. A slot with curves and no gate is rendered once for each BPM it is played at.
+- A later object of a slot cuts the sound of an earlier one only when both gates last as long: the slot and the gate's length make one voice. Objects of one slot whose gates last different times sound together. A sound without a gate cuts per slot, as a sample does.
 - The browser's Tempo option: **Pitch follows tempo (LR2)** plays a rendered sound faster or slower, as it plays a sample. **Keep pitch** renders it at the changed tempo instead of stretching it. **[I]**
 - A NONSTOP FIT stage keeps the chart's own BPM for the render. **[I]**
 

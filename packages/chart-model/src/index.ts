@@ -203,6 +203,8 @@ export {
 export { classifyExtensionChannel, isExtensionChannel, type ExtensionChannel } from './extension-channels.ts';
 export { parseBMDSoundDefinition, type BMDCurvePoint, type BMDSoundDefinition } from './bmd-sound.ts';
 export {
+  bmdGateMilliseconds,
+  bmdVoiceKey,
   isBMDSoundTempoDependent,
   planBMDSynthesis,
   type BMDSoundRender,

@@ -12,13 +12,13 @@ Be-Music read these charts and played them silent. Three players have to sound t
 
 **Render every definition to PCM when the chart loads, and play the result as a sample.**
 
-- `planBMDSynthesis` (`@be-music/chart-model`) lists what a chart needs: one render for each definition and, when the definition has a gate or a curve, for each BPM it is played at. The manual sets a sound's length from the BPM where its object is placed.
+- `planBMDSynthesis` (`@be-music/chart-model`) lists what a chart needs: one render for each definition and, when the definition has a gate, for each length the gate lasts; a definition with curves and no gate gets one for each BPM it is played at. A gate lasts from its object to the point its ticks end on the chart's timeline, which is the BPM where the object is placed, as the manual says, unless the tempo changes within the gate.
 - `renderBMDSound` (`@be-music/audio-synth`) renders one of them to stereo PCM. The package is runtime-neutral, and a render depends only on its arguments.
-- Each player looks an event's rendered sound up before the decoded sample of its `#WAV` slot. Nothing else in the play changes: the judge core, the replay and the fingerprint are the same as for a chart of audio files.
+- Each player looks an event's rendered sound up before the decoded sample of its `#WAV` slot. A retrigger cuts the sound before it in the same voice, the slot and the gate's length (`voiceByEvent`), rather than in the whole slot. Nothing else in the play changes: the judge core, the replay and the fingerprint are the same as for a chart of audio files.
 
 ```mermaid
 flowchart TD
-  chart[".bmd chart"] --> plan["planBMDSynthesis<br/>one render per definition and BPM"]
+  chart[".bmd chart"] --> plan["planBMDSynthesis<br/>one render per definition and gate length"]
   own["#SOUNDFONT file<br/>in the chart folder"] --> bank[Sound bank]
   local["--soundfont<br/>(Node players)"] --> bank
   default["Default font<br/>from R2, cached"] --> bank
@@ -46,7 +46,7 @@ flowchart TD
 
 ## Consequences
 
-- A `.bmd` chart loads slower than its size suggests: each render takes a few milliseconds, and a chart that plays one gated sound under many BPMs renders it once for each.
+- A `.bmd` chart loads slower than its size suggests: each render takes a few milliseconds, and a chart that plays one gated sound under many BPMs renders it once for each length its gate lasts.
 - The first `.bmd` play downloads the font. Without a network and without a cached copy, the synthesized sounds stay silent and the players log a warning.
 - The sound is close to KaleidBeat's, not equal to it: another synthesizer, lossy samples, and an output level the manual does not define.
 - A sound is fixed once rendered. A live tempo change with **Pitch follows tempo** plays it faster or slower, as it does a sample. With **Keep pitch** the browser renders at the changed tempo instead of stretching.

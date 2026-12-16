@@ -915,7 +915,7 @@ export class ChartPreviewEngine {
     const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     const triggers = collectResolvedPreviewTriggers(resolved, this.fallbackDurationSeconds);
     if (triggers.length === 0) return;
-    // A `.bmd` chart's synthesizer sounds, rendered as a play renders them (one per object, at its BPM).
+    // A `.bmd` chart's synthesizer sounds, rendered as a play renders them (one per object, for its gate's length).
     const synthesized = loadBMDSynthSamples({
       audioContext: this.audioContext,
       resolved,
@@ -943,7 +943,11 @@ export class ChartPreviewEngine {
         if (buffer) buffers.set(key, buffer);
       }),
     );
-    const synthByEvent = (await synthesized)?.byEvent;
+    const synthesizedSounds = await synthesized;
+    const synthByEvent = synthesizedSounds?.byEvent;
+    // A synthesized sound cuts the sound before it in its voice (the slot and the gate's length), not in its whole slot.
+    const slotOf = (trigger: TimedSampleTrigger): string =>
+      synthesizedSounds?.voiceByEvent.get(trigger.event) ?? trigger.sampleKey;
     if (this.isStale(sequence)) return;
     const bufferOf = (trigger: TimedSampleTrigger): AudioBuffer | undefined =>
       synthByEvent?.get(trigger.event) ?? buffers.get(trigger.sampleKey);
@@ -970,7 +974,8 @@ export class ChartPreviewEngine {
     const activeBySlot = new Map<string, PreviewSourceHandle>();
     for (const trigger of triggers) {
       if (this.isStale(sequence)) return;
-      const activeSameSlot = activeBySlot.get(trigger.sampleKey);
+      const slot = slotOf(trigger);
+      const activeSameSlot = activeBySlot.get(slot);
       // bmson `c = true` mirrors AUTO PLAY: the event continues the previous instance of this sample slot instead of
       // retriggering a fresh attack.
       if (chart.sourceFormat === 'bmson' && trigger.event.bmson?.c === true && activeSameSlot) {
@@ -992,8 +997,8 @@ export class ChartPreviewEngine {
       const offset = trigger.sampleOffsetSeconds ?? 0;
       const when = startAt + Math.max(0, trigger.seconds - leadOffsetSeconds);
       source.onended = (): void => {
-        if (activeBySlot.get(trigger.sampleKey) === handle) {
-          activeBySlot.delete(trigger.sampleKey);
+        if (activeBySlot.get(slot) === handle) {
+          activeBySlot.delete(slot);
         }
         this.finishSource(handle);
       };
@@ -1008,7 +1013,7 @@ export class ChartPreviewEngine {
         }
         this.fadeOutAtWindowEnd(handle, fadeStartAt, endAt);
         scheduledCount += 1;
-        activeBySlot.set(trigger.sampleKey, handle);
+        activeBySlot.set(slot, handle);
       } catch {
         // `start` rejects on negative offsets / out-of-range values that can sneak in for malformed bmson slice
         // metadata. Keep going — one bad trigger shouldn't mute the rest of the preview.
