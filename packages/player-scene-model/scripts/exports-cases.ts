@@ -705,6 +705,39 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   });
 
   // System sounds
+  define('player-scene-model.resolveChartSystemSoundPaths', {
+    run: () => {
+      sceneModelAPI.resolveChartSystemSoundPaths({
+        decideFile: 'decide.wav',
+        resultClearFile: 'clear.ogg',
+        songSoundMode: 'MIX',
+      });
+    },
+  });
+  define('player-scene-model.hasChartSystemSounds', {
+    run: () => {
+      sceneModelAPI.hasChartSystemSounds({ result: 'result.wav', mix: false });
+    },
+  });
+  define('player-scene-model.resolveChartResultSound', {
+    run: () => {
+      sceneModelAPI.resolveChartResultSound(
+        { clear: 'c.wav', result: 'r.wav', first: '1.wav', mix: false },
+        true,
+        false,
+      );
+    },
+  });
+  define('player-scene-model.replacesThemeSystemSound', {
+    run: () => {
+      sceneModelAPI.replacesThemeSystemSound({ decide: 'decide.wav', mix: false }, 'decide');
+    },
+  });
+  define('player-scene-model.layerChartSystemSound', {
+    run: () => {
+      sceneModelAPI.layerChartSystemSound('theme.wav', 'chart.wav', true);
+    },
+  });
   define('player-scene-model.systemSoundSetFromBeatoraja', {
     run: () => {
       sceneModelAPI.systemSoundSetFromBeatoraja({

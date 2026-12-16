@@ -537,6 +537,8 @@ export class ResultRoute {
       run,
       source: resolveChartSource(this.library.collection, data.chart),
       sounds: resolveResultSoundSet(resultFamily, themeJingles),
+      // The chart's first-play result sound (KaleidBeat's `#RESULTFIRSTFILE`): a recorded play with no record before it.
+      ...(kept !== undefined ? { firstPlay: kept.previous === undefined } : {}),
       audio: this.audio,
       ...resultSceneReplaySlots(replaySlots),
       gaugeGraphs: () => resolveResultGaugeGraphs(data),

@@ -22,6 +22,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import {
   playResultRun,
   resolveResultJingle,
+  resolveChartResultSound,
   resolveResultJingles,
   resolveResultPresentation,
   type GaugeHistorySample,
@@ -39,6 +40,8 @@ import { resolveResultKeyAction } from './result-keys.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS, type ControlButton } from '../controls/control-buttons.ts';
 import { createControlButtonTracker } from '../controls/button-tracker.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
+import { playChartLayeredSound } from '../chart-sounds.ts';
 
 /** How long the result's graphs take to draw once input opens (LR2's default result skin draws for about 3 s). */
 export const RESULT_GRAPH_DRAW_MS = 3000;
@@ -74,6 +77,13 @@ export interface ResultSessionOptions {
   readonly run?: PlayRunKind;
   /** The theme's sounds: the result jingles are read from them. */
   readonly sounds: SystemSoundSet;
+  /**
+   * The chart's own sounds (KaleidBeat's): a single play's result plays the chart's result sound
+   * (`resolveChartResultSound`) in place of the theme's jingle, or with it under MIX. A course run's result does not.
+   */
+  readonly chartSounds?: ChartSystemSoundLoads;
+  /** Whether this is the chart's first play (no record before it), for the chart's first-play result sound. */
+  readonly firstPlay?: boolean;
   readonly audio: ResultAudio;
   /** When the screen takes input and how it leaves, as the view's skin authors it. */
   readonly timing: ResultViewTiming;
@@ -185,8 +195,17 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
     this.updateShownAtMs = undefined;
     this.leaving = undefined;
     this.completed = false;
-    const jingle = this.jingle;
-    if (jingle !== undefined) void this.options.audio.playJingle(jingle, { owner: this });
+    const chartSounds = this.presentation.courseJingles ? undefined : this.options.chartSounds;
+    const entry = nowMs;
+    playChartLayeredSound(
+      (sound) => void this.options.audio.playJingle(sound, { owner: this }),
+      this.jingle,
+      chartSounds === undefined
+        ? undefined
+        : resolveChartResultSound(chartSounds, this.options.result.cleared, this.options.firstPlay === true),
+      chartSounds?.mix ?? false,
+      () => this.entered && this.enteredAtMs === entry,
+    );
   }
 
   /** Stops the screen and its jingle. */

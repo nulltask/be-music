@@ -1,4 +1,11 @@
-import { firstReplaySlot, snapClassicHiSpeed, stepClassicHiSpeed, stepReplaySlot } from '@be-music/player-scene-model';
+import {
+  firstReplaySlot,
+  replacesThemeSystemSound,
+  resolveChartSystemSoundPaths,
+  snapClassicHiSpeed,
+  stepClassicHiSpeed,
+  stepReplaySlot,
+} from '@be-music/player-scene-model';
 /**
  * The select screen's behaviour, whatever family draws it: where the player is in the library, as the browse model of
  * `@be-music/player-scene-model` keeps it (`BrowseState`, changed by `reduceBrowse`, its list derived by `browseEntries`), the
@@ -866,6 +873,12 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     }
     if (!started) return;
     if (cue !== undefined) this.playCue(cue);
+    // A chart's own decide sound (KaleidBeat's `#DECIDEFILE`) plays on the decide screen in place of this one.
+    if (
+      entry.kind === 'chart' &&
+      replacesThemeSystemSound(resolveChartSystemSoundPaths(entry.chart.chart.bms), 'decide')
+    )
+      return;
     const jingle = this.sounds.decideBGM;
     if (jingle !== undefined) void this.options.audio.playJingle(jingle);
   }

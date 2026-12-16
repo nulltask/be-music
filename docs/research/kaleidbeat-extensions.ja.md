@@ -28,8 +28,8 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#OPTION <語> ...`                                                                                       | `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。                   | 対応。[`#OPTION` の語](#option-の語)を参照。                                                                                                                                                                                                                                                                            |
 | `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。再生するのは最初の `#DEFAULT` ブロックだけで、譜面には `unsupported-conditional` の診断が付く。                                                                                                                                                                                   |
 | `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | 保持する（`loadingFile`、`readyFile`）。表示はしない。                                                                                                                                                                                                                                                                  |
-| `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生はしない。                                                                                                                                                                                          |
-| `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 保持する（`songSoundMode`）。使わない。                                                                                                                                                                                                                                                                                 |
+| `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
+| `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
 | `#BGAOVERFLOW`                                                                                           | BGA を枠の外まで描く。                                                       | 保持する（`bgaOverflow`）。BGA は枠内に描く。                                                                                                                                                                                                                                                                           |
 | `#TARGETHASH`                                                                                            | 差分の対象になる譜面の SHA-256。                                             | 保持する（`targetHash`）。使わない。                                                                                                                                                                                                                                                                                    |
 | `#SOUNDFONT`、合成の定義を書いた `#WAVxx`（`.bmd`）                                                      | SoundFont と、合成する音の定義。                                             | 対応。[`.bmd` の合成](#bmd-の合成)を参照。ヘッダーは `soundFont` に、`#WAVxx` の文字列はサンプルのパスとして保持する。                                                                                                                                                                                                  |
@@ -63,8 +63,8 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `info.comment`                                                                                                                                  | `#COMMENT`                          | `#COMMENT` として読む。                                                                                                                                                                |
 | `info.midi_file`、`info.chara_file`                                                                                                             | `#MIDIFILE`、`#CHARFILE`            | ヘッダーとして読む。                                                                                                                                                                   |
 | `info.loading_image`、`info.ready_image`                                                                                                        | `#LOADINGFILE`、`#READYFILE`        | ヘッダーと同じく保持する。表示はしない。                                                                                                                                               |
-| `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく保持する。再生はしない。                                                                                                                                               |
-| `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく保持する。使わない。                                                                                                      |
+| `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく再生する。                                                                                                                                                             |
+| `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく読む。                                                                                                                    |
 | `info.options`、`info.enable_constant`、`info.enable_forecast`、`info.display_invisible`                                                        | `#OPTION`                           | 対応。`options` のうち 1 つの [`#OPTION` の語](#option-の語)だけを書いた文字列と、`true` の真偽値フィールドで 1 つの宣言にする。`774:` など、ほかのものを含む文字列は無視する。**[I]** |
 | `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ヘッダーと同じく保持する。使わない。                                                                                                                                                   |
 | `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                               |
@@ -134,6 +134,25 @@ KaleidBeat のスキンは、ロングノートのモードごとに画像を分
 - どの画像を使うかは、選んだ ruleset でそのノートが実際に動くモードで決めます。LR2 のプレイではすべてのロングノートが LN の画像になり、ヘルチャージノートとして動く HLN は HLN の画像になります。
 - BODY の状態別の画像がないとき、Be-Music は次のモードへフォールバックする前に、同じモードの通常の BODY で描きます。押し直した BODY は押下中の画像へ、ダメージ中の BODY は非押下時の画像へフォールバックします。**[I]**
 - ポーションは `#SRC_POTION`、beatoraja のスキンでは note セットの `potion` の画像で描きます。なければ地雷の画像を色反転して描きます。アルファはそのまま残します。
+
+## 譜面のシステム音
+
+`#DECIDEFILE`、`#PLAYSTOPFILE` とリザルト音のヘッダーは、プレイ前後の画面で鳴らす音を、譜面のフォルダーにあるファイルで指定します。Be-Music はキー音と同じ方法でファイルを探します。譜面の隣、その親フォルダーの順に探し、ほかの音声の拡張子も試します。
+
+| ヘッダー           | 鳴る場面                                        | 代わりにするテーマの音 |
+| ------------------ | ----------------------------------------------- | ---------------------- |
+| `#DECIDEFILE`      | 曲決定画面                                      | 曲決定のジングル       |
+| `#PLAYSTOPFILE`    | プレイが閉店したとき                            | 閉店の音（`playStop`） |
+| `#RESULTFIRSTFILE` | その譜面を初めて遊んだときのリザルト画面        | クリアか失敗のジングル |
+| `#RESULTCLEARFILE` | クリアしたときのリザルト画面                    | クリアのジングル       |
+| `#RESULTFAILFILE`  | 失敗したときのリザルト画面                      | 失敗のジングル         |
+| `#RESULTFILE`      | 上の 3 つのどれにも当たらないときのリザルト画面 | クリアか失敗のジングル |
+
+- `#SONGSOUNDMODE` が既定の `EXCLUSIVE` なら、テーマの音の代わりに譜面の音を鳴らします。`MIX` なら両方を鳴らします。
+- リザルト音は、初回プレイの音、結果に応じた音、`#RESULTFILE` の順に選びます。マニュアルは順序を定めていないので、この順序は Be-Music が決めたものです。**[I]**
+- 初回プレイとは、記録が一つもない譜面を、記録を残すプレイで遊んだときを指します。練習のプレイは数えません。**[I]**
+- コースのリザルトは、譜面の音ではなくコースのジングルを鳴らします。各ステージが閉店したときは、その譜面の `#PLAYSTOPFILE` を鳴らします。**[I]**
+- `EXCLUSIVE` で譜面の音のファイルが読めないときは、テーマの音を鳴らします。ただし、LR2 と内蔵の選曲画面は、譜面のファイルを読む前、曲を決めた時点で曲決定のジングルを鳴らします。そのため、これらの画面では `#DECIDEFILE` のファイルがないと何も鳴りません。**[I]**
 
 ## FREE ZONE
 
@@ -279,6 +298,6 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 
 - KaleidBeat は `#4K` / `#6K` をキーモードの指定として読みます。Be-Music は、これらを未知のヘッダーとして保持します。
 - `#CONDITIONAL` には、判定コアとリプレイがプレイ中の条件を扱う必要があります。
-- 譜面が用意するシステム音とロード画像、`#BGAOVERFLOW` は実装していません。
+- 譜面が用意するロード画像と `#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - ビブラートのカーブ（`M`）はレンダリングしません。選曲画面のプレビューは合成の音を鳴らしません。

@@ -7,6 +7,7 @@ import type { SceneViewTiming } from '../../view/types.ts';
 import type { SessionKeyEvent } from '../session-scene.ts';
 import { DecideSession, resolveDecideKeyAction, type DecideAudio } from './decide-session.ts';
 import { resolveControlActions } from '../controls/control-actions.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 
 const CHART: LibraryChart = {
   id: 'chart',
@@ -46,7 +47,12 @@ function key(key: string, overrides: Partial<SessionKeyEvent> = {}): SessionKeyE
 }
 
 function createSession(
-  options: { timing?: Partial<SceneViewTiming>; sounds?: SystemSoundSet; progress?: () => number | undefined } = {},
+  options: {
+    timing?: Partial<SceneViewTiming>;
+    sounds?: SystemSoundSet;
+    progress?: () => number | undefined;
+    chartSounds?: ChartSystemSoundLoads;
+  } = {},
 ) {
   const audio = createAudio();
   const on = { continue: vi.fn<() => void>(), cancel: vi.fn<() => void>() };
@@ -56,6 +62,7 @@ function createSession(
     audio,
     timing: { inputDelayMs: 0, fadeOutMs: 0, ...options.timing },
     ...(options.progress !== undefined ? { progress: options.progress } : {}),
+    ...(options.chartSounds !== undefined ? { chartSounds: options.chartSounds } : {}),
     on,
   });
   return { session, audio, on };
@@ -223,6 +230,32 @@ describe('DecideSession', () => {
     expect(audio.playJingle).toHaveBeenCalledTimes(2);
     session.dispose();
     expect(audio.stopOwned).toHaveBeenCalledTimes(2);
+  });
+
+  it("plays the chart's decide sound in place of the jingle, or with it under MIX", async () => {
+    const chart = { bytes: new Uint8Array([9]), path: 'kb.wav' };
+    const exclusive = createSession({
+      sounds: { decideBGM: JINGLE },
+      chartSounds: { decide: Promise.resolve(chart), mix: false },
+    });
+    exclusive.session.enter(0);
+    await Promise.resolve();
+    expect(exclusive.audio.playJingle.mock.calls).toEqual([[chart, { owner: exclusive.session }]]);
+
+    const mixed = createSession({
+      sounds: { decideBGM: JINGLE },
+      chartSounds: { decide: Promise.resolve(chart), mix: true },
+    });
+    mixed.session.enter(0);
+    await Promise.resolve();
+    expect(mixed.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([JINGLE, chart]);
+
+    // A sound read after the screen left does not play.
+    const left = createSession({ chartSounds: { decide: Promise.resolve(chart), mix: false } });
+    left.session.enter(0);
+    left.session.exit();
+    await Promise.resolve();
+    expect(left.audio.playJingle).not.toHaveBeenCalled();
   });
 
   it('plays no jingle without one', () => {
