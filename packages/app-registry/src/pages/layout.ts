@@ -23,7 +23,7 @@ import type { PublisherContext } from '../publishers/context.ts';
 import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
-import { entityLabel, type EntityKind } from './entity-icon.ts';
+import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 import { playDialog } from './play-dialog.ts';
@@ -290,6 +290,13 @@ export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): strin
 }
 
 /**
+ * The current link's underline runs under its icon and label at the row's bottom edge. The label carries the visual
+ * weight, so the link sits closer to the icon side than to the label side and the line looks centred under the whole.
+ * The transparent top border keeps the content centred on the row.
+ */
+const UNDERLINED = 'inline-flex items-center gap-1.5 self-stretch whitespace-nowrap border-y-2 border-t-transparent';
+
+/**
  * Keep the category when changing scope, including from a detail or edit page. Studio's own scope link leads to its
  * overview from anywhere inside Studio.
  */
@@ -302,8 +309,10 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
   const authorPath = mine ? STUDIO_PATH : (CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH);
   const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
-      class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 py-2.5 sm:px-2 ${
-        active ? 'border-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'
+      class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1.5 sm:pe-2.5 ${
+        active
+          ? 'border-b-foreground font-semibold'
+          : 'border-b-transparent text-muted-foreground hover:text-foreground'
       }"
       href=${href}
       aria-current=${active ? 'true' : nothing}
@@ -318,18 +327,22 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
     sections.map(
       ([name, href]) =>
         html`<a
-          class="${mobile ? 'hover:bg-muted rounded-md px-2 py-1.5' : 'hover:text-foreground whitespace-nowrap'} ${navLinkClass(name === current)}"
+          class="${
+            mobile
+              ? 'hover:bg-muted rounded-md px-2 py-1.5'
+              : `${UNDERLINED} hover:text-foreground ps-1.5 pe-2.5 ${name === current ? 'border-b-muted-foreground' : 'border-b-transparent'}`
+          } ${navLinkClass(name === current)}"
           href=${href}
           aria-current=${pathname === href ? 'page' : name === current ? 'location' : nothing}
-          >${entityLabel(kinds[name], names[name])}</a
+          >${mobile ? entityLabel(kinds[name], names[name]) : html`${entityIcon(kinds[name])}${names[name]}`}</a
         >`,
     );
   const label = mine ? nav.studio : nav.explore;
   return html`<nav class="flex shrink-0 gap-1 text-sm sm:gap-3" aria-label=${nav.scope} data-registry-scope>
       ${scope(publicPath, nav.explore, 'Search', !mine)} ${scope(authorPath, nav.studio, 'Settings', mine)}
     </nav>
-    <nav class="hidden items-center gap-4 border-l pl-6 text-sm lg:flex" aria-label=${label} data-registry-sections>
-      ${links(false)}
+    <nav class="hidden self-stretch text-sm lg:flex" aria-label=${label} data-registry-sections>
+      <span class="me-4.5 h-5 self-center border-l" aria-hidden="true"></span>${links(false)}
     </nav>
     ${popoverTemplate({
       id: 'registry-navigation',
