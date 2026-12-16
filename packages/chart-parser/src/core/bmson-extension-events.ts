@@ -65,13 +65,15 @@ export function pushBmsonExtensionEvents(
     json.events.push({ measure, position, channel, value, ...(bmson ? { bmson } : {}) });
   };
 
-  // Of several events on one pulse the last one in the list wins, as for `scroll_events`.
+  // Of several events on one pulse the last one in the list wins, as for `scroll_events`. Keys follow the ones a
+  // previous call (the document's own fields, before a `conditional_blocks` branch's) took.
   const texts = lastPerPulse(readPulseValues(document.text_events, 'text', readText));
   const textKeys = new Map<string, string>();
+  const textOffset = Object.keys(json.resources.text).length;
   for (const event of texts) {
     let key = textKeys.get(event.value);
     if (key === undefined) {
-      key = encodeBmsonKey(textKeys.size + 1, keyBase)!;
+      key = encodeBmsonKey(textOffset + textKeys.size + 1, keyBase)!;
       textKeys.set(event.value, key);
       json.resources.text[key] = event.value;
     }
@@ -82,6 +84,7 @@ export function pushBmsonExtensionEvents(
   const judgeRankKeys = createBmsonValueKeyTable(
     judgeRanks.map((event) => event.value),
     keyBase,
+    Object.keys(json.bms.exRank).length,
   );
   for (const [key, value] of Object.entries(judgeRankKeys.table)) json.bms.exRank[key] = String(value);
   judgeRanks.forEach((event, index) => push(event.y, 'A0', judgeRankKeys.keys[index]!));
@@ -90,6 +93,7 @@ export function pushBmsonExtensionEvents(
   const speedKeys = createBmsonValueKeyTable(
     speeds.map((event) => event.value),
     keyBase,
+    Object.keys(json.bms.speed).length,
   );
   Object.assign(json.bms.speed, speedKeys.table);
   speeds.forEach((event, index) => push(event.y, 'SP', speedKeys.keys[index]!));

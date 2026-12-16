@@ -4,6 +4,7 @@ import {
   type ActiveControlFlowEntry,
   type RandomDraws,
 } from '@be-music/chart-model';
+import { expandBmsonConditionalBranches } from './bmson-conditional.ts';
 import {
   cloneJSON,
   type BMSControlFlowCommand,
@@ -52,6 +53,8 @@ export function resolveControlFlow(
   // Evaluated on the copy so the applied events never share `position` / `bmson` objects with `input`. Draws that do
   // not belong to this chart throw here, including for a chart without control flow handed non-empty draws.
   const activeEntries = evaluateControlFlow(json, draws);
+  // A bmson chart's `conditional_blocks` are kept apart from its objects until a player asks for every branch.
+  if (options.conditionalBranches === true) expandBmsonConditionalBranches(json);
   if (json.bms.controlFlow.length === 0) {
     return json;
   }
