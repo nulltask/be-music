@@ -27,7 +27,7 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#LNMODE 4`                                                                                              | HLN。終点を判定しない HCN。                                                  | 対応。[HLN](#hln) を参照。                                                                                                                                                                                                                                                                                              |
 | `#OPTION <語> ...`                                                                                       | `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。                   | 対応。[`#OPTION` の語](#option-の語)を参照。                                                                                                                                                                                                                                                                            |
 | `#CONDITIONAL` … `#ENDCONDITIONAL`（`#WHEN`、`#ELSEWHEN`、`#DEFAULT`）                                   | コンボやゲージなど、プレイ中の値で実行時に選ぶ分岐。                         | `bms.controlFlow` に保持して書き戻す。再生するのは最初の `#DEFAULT` ブロックだけで、譜面には `unsupported-conditional` の診断が付く。                                                                                                                                                                                   |
-| `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | 保持する（`loadingFile`、`readyFile`）。表示はしない。                                                                                                                                                                                                                                                                  |
+| `#LOADINGFILE`、`#READYFILE`                                                                             | ロード中と READY 表示中の画像。                                              | プレイスキンの STAGEFILE の位置に表示する。[ロード画像](#ロード画像)を参照。                                                                                                                                                                                                                                            |
 | `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
 | `#BGAOVERFLOW`                                                                                           | BGA を枠の外まで描く。                                                       | 保持する（`bgaOverflow`）。BGA は枠内に描く。                                                                                                                                                                                                                                                                           |
@@ -62,7 +62,7 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `info.difficulty`                                                                                                                               | `#DIFFICULTY`                       | `1`〜`5`、または大文字小文字を問わない `BEGINNER`、`NORMAL`、`HYPER`、`ANOTHER`、`INSANE`。それ以外は無視して、これまでどおり `chart_name` から難易度を推定する。                      |
 | `info.comment`                                                                                                                                  | `#COMMENT`                          | `#COMMENT` として読む。                                                                                                                                                                |
 | `info.midi_file`、`info.chara_file`                                                                                                             | `#MIDIFILE`、`#CHARFILE`            | ヘッダーとして読む。                                                                                                                                                                   |
-| `info.loading_image`、`info.ready_image`                                                                                                        | `#LOADINGFILE`、`#READYFILE`        | ヘッダーと同じく保持する。表示はしない。                                                                                                                                               |
+| `info.loading_image`、`info.ready_image`                                                                                                        | `#LOADINGFILE`、`#READYFILE`        | ヘッダーと同じく表示する。                                                                                                                                                             |
 | `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく再生する。                                                                                                                                                             |
 | `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく読む。                                                                                                                    |
 | `info.options`、`info.enable_constant`、`info.enable_forecast`、`info.display_invisible`                                                        | `#OPTION`                           | 対応。`options` のうち 1 つの [`#OPTION` の語](#option-の語)だけを書いた文字列と、`true` の真偽値フィールドで 1 つの宣言にする。`774:` など、ほかのものを含む文字列は無視する。**[I]** |
@@ -153,6 +153,16 @@ KaleidBeat のスキンは、ロングノートのモードごとに画像を分
 - 初回プレイとは、記録が一つもない譜面を、記録を残すプレイで遊んだときを指します。練習のプレイは数えません。**[I]**
 - コースのリザルトは、譜面の音ではなくコースのジングルを鳴らします。各ステージが閉店したときは、その譜面の `#PLAYSTOPFILE` を鳴らします。**[I]**
 - `EXCLUSIVE` で譜面の音のファイルが読めないときは、テーマの音を鳴らします。ただし、LR2 と内蔵の選曲画面は、譜面のファイルを読む前、曲を決めた時点で曲決定のジングルを鳴らします。そのため、これらの画面では `#DECIDEFILE` のファイルがないと何も鳴りません。**[I]**
+
+## ロード画像
+
+`#LOADINGFILE` と `#READYFILE` は、譜面の読み込み中と READY 表示中に、プレイ画面の画像を差し替えます。Be-Music は、プレイスキンが譜面の `#STAGEFILE` を描く位置にこれらを描きます。LR2 では特殊画像 `gr=100`、beatoraja では画像 -100 の位置です。
+
+- `#LOADINGFILE` は読み込み中（LR2 の op 80、beatoraja の `NOW_LOADING`）に、`#READYFILE` は READY 以降に表示します。
+- どちらかがない譜面では、その間は `#STAGEFILE` を表示します。**[I]**
+- 表示するのはプレイ画面だけです。曲決定画面とリザルト画面は `#STAGEFILE` のままです。**[I]**
+- STAGEFILE の有無を表すスキンの op（LR2 の op 190 / 191）は `#STAGEFILE` に従います。そのため、`#STAGEFILE` がない譜面でその位置を隠すスキンでは、これらの画像も隠れます。**[I]**
+- GIF は最初のフレームだけを表示します。アニメーションはしません。
 
 ## FREE ZONE
 
@@ -298,6 +308,6 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 
 - KaleidBeat は `#4K` / `#6K` をキーモードの指定として読みます。Be-Music は、これらを未知のヘッダーとして保持します。
 - `#CONDITIONAL` には、判定コアとリプレイがプレイ中の条件を扱う必要があります。
-- 譜面が用意するロード画像と `#BGAOVERFLOW` は実装していません。
+- `#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - ビブラートのカーブ（`M`）はレンダリングしません。選曲画面のプレビューは合成の音を鳴らしません。

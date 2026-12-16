@@ -69,10 +69,13 @@ import {
   resolveLR2MeasureLines,
   resolveLR2NoteCell,
   type LR2PlayElementsContext,
+  LR2_LOADING_FILE_KEY,
+  LR2_READY_FILE_KEY,
 } from './play-elements.ts';
 import { LR2PlayTimers } from './play-timers.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
 import { LR2Turntable } from './play-turntable.ts';
+import { readLoadScreenImagePaths } from '../../chart/load-screen-images.ts';
 
 const log = logger('gameplay');
 
@@ -695,6 +698,10 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     const meta = chartEntry.chart.metadata;
     const candidates: Array<{ key: string; assetPath: string }> = [];
     if (meta.stageFile) candidates.push({ key: LR2_SPECIAL_GRAPHIC.STAGEFILE, assetPath: meta.stageFile });
+    // KaleidBeat's load-screen images, drawn in the stage file's place while the play loads and from READY on.
+    const loadScreens = readLoadScreenImagePaths(chartEntry.chart.bms);
+    if (loadScreens.loadingFile) candidates.push({ key: LR2_LOADING_FILE_KEY, assetPath: loadScreens.loadingFile });
+    if (loadScreens.readyFile) candidates.push({ key: LR2_READY_FILE_KEY, assetPath: loadScreens.readyFile });
     if (this.nonstopBackBMP) {
       // Each stage's own, under a key of its own; `showNonstopBackBMP` shows the shown stage's.
       this.options.nonstop?.stages.forEach((stage, index) => {

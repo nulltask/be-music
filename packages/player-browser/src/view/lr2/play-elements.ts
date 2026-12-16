@@ -11,6 +11,7 @@ import { drawLabel } from '../../stage/draw-label.ts';
 
 import {
   isLR2SpecialGraphic,
+  LR2_SPECIAL_GRAPHIC,
   listLR2LongNoteSourceKinds,
   type LR2NoteSourceKind,
   type LR2BarGraphElement,
@@ -61,6 +62,7 @@ import {
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { LR2PlayTimers } from './play-timers.ts';
 import type { LR2Turntable } from './play-turntable.ts';
+import { resolveLoadScreenImage } from '../../chart/load-screen-images.ts';
 
 /** What the elements read and draw into: the LR2 play view's members of these names. */
 export interface LR2PlayElementsContext {
@@ -409,6 +411,30 @@ function hasSkinnedJudge(skin: LR2Skin, judge: string): boolean {
   return Boolean(skin.judges[kind]?.length || skin.judges2P[kind]?.length);
 }
 
+/** The texture key of KaleidBeat's `#LOADINGFILE` in an LR2 play view. */
+export const LR2_LOADING_FILE_KEY = `${LR2_SPECIAL_GRAPHIC.STAGEFILE}:loading`;
+/** The texture key of KaleidBeat's `#READYFILE` in an LR2 play view. */
+export const LR2_READY_FILE_KEY = `${LR2_SPECIAL_GRAPHIC.STAGEFILE}:ready`;
+
+/**
+ * The texture an image's `path` draws with: the stage file's place takes the chart's load-screen image for the phase
+ * (op 80 while the play loads), when the chart has one.
+ */
+function resolveLR2ImageTextureKey(ctx: LR2PlayElementsContext, path: string): string {
+  if (path !== LR2_SPECIAL_GRAPHIC.STAGEFILE) return path;
+  const textures = ctx.textures;
+  return (
+    resolveLoadScreenImage(
+      {
+        stageFile: path,
+        ...(textures.has(LR2_LOADING_FILE_KEY) ? { loadingFile: LR2_LOADING_FILE_KEY } : {}),
+        ...(textures.has(LR2_READY_FILE_KEY) ? { readyFile: LR2_READY_FILE_KEY } : {}),
+      },
+      isOpActive(ctx, LR2_OP.LOADING) ? 'loading' : 'ready',
+    ) ?? path
+  );
+}
+
 /** One `#SRC_IMAGE` + `#DST_IMAGE` element. */
 function drawImage(ctx: LR2PlayElementsContext, image: LR2ImageElement): void {
   if (!isLR2DestinationVisible(ctx, image.destination)) return;
@@ -416,7 +442,7 @@ function drawImage(ctx: LR2PlayElementsContext, image: LR2ImageElement): void {
   const dst = image.keyframes.length > 1 ? evaluateKeyframes(image.keyframes, elapsed) : image.destination;
   // A DST with w = 0 or h = 0 draws nothing; a negative w / h grows the other way.
   if (dst.w === 0 || dst.h === 0) return;
-  const baseTexture = ctx.textures.get(image.source.imagePath);
+  const baseTexture = ctx.textures.get(resolveLR2ImageTextureKey(ctx, image.source.imagePath));
   if (!baseTexture) return;
   let texture: Texture | undefined;
   if (isLR2SpecialGraphic(image.source.imagePath)) {

@@ -39,6 +39,7 @@ import {
   type BeatorajaChartImages,
 } from '../../skin/beatoraja/chart-images.ts';
 import type { SceneClock } from '../types.ts';
+import type { LoadScreenPhase } from '../../chart/load-screen-images.ts';
 
 export interface BeatorajaStageFitState {
   width: number;
@@ -233,14 +234,17 @@ export class BeatorajaViewChartImages {
   private chara: BeatorajaPomyuChara | undefined;
   private loading: Promise<void> | undefined;
   private disposed = false;
+  /** Where the play is, for KaleidBeat's load-screen images in the stage file's slot (a play only). */
+  private readonly loadScreenPhase: (() => LoadScreenPhase) | undefined;
 
   public constructor(
     chart: Pick<LibraryChart, 'chart' | 'chartPath'> | undefined,
     source: BrowserAssetSource | undefined,
     nonstop?: BeatorajaNonstopBackBMP,
-    options: { readonly pomyuChara?: boolean } = {},
+    options: { readonly pomyuChara?: boolean; readonly loadScreenPhase?: () => LoadScreenPhase } = {},
   ) {
     this.withChara = options.pomyuChara === true && nonstop === undefined;
+    this.loadScreenPhase = options.loadScreenPhase;
     this.chart = chart;
     this.source = source;
     this.nonstop = nonstop?.stages.some((stage) => stage.backBMP !== undefined) === true ? nonstop : undefined;
@@ -261,7 +265,7 @@ export class BeatorajaViewChartImages {
       const { stage } = resolveNonstopSongInfoState(this.nonstop.stages, this.nonstop.currentSeconds(), 0);
       return this.stageBackBMPs?.[stage];
     }
-    return resolveBeatorajaChartImage(this.images, syntheticId);
+    return resolveBeatorajaChartImage(this.images, syntheticId, this.loadScreenPhase?.());
   }
 
   /** Include later NONSTOP stages and character motions that the opening frame doesn't show. */
@@ -269,6 +273,8 @@ export class BeatorajaViewChartImages {
     yield this.images.stageFile;
     yield this.images.backBMP;
     yield this.images.banner;
+    yield this.images.loadingFile;
+    yield this.images.readyFile;
     if (this.stageBackBMPs) yield* this.stageBackBMPs;
     if (this.chara) yield* this.chara.textures.values();
   }
@@ -294,7 +300,7 @@ export class BeatorajaViewChartImages {
     const chart = this.chart;
     const source = this.source;
     const [images, chara, stageBackBMPs] = await Promise.all([
-      loadBeatorajaChartImages(chart, source),
+      loadBeatorajaChartImages(chart, source, { loadScreens: this.loadScreenPhase !== undefined }),
       this.withChara ? loadBeatorajaPomyuChara(chart.chartPath, chart.chart.bms.charFile, source) : undefined,
       this.nonstop === undefined || source === undefined
         ? Promise.resolve(undefined)
@@ -325,7 +331,7 @@ function destroyStageBackBMPs(textures: readonly (Texture | undefined)[] | undef
 }
 
 function destroyChartImages(images: BeatorajaChartImages): void {
-  for (const texture of [images.stageFile, images.backBMP, images.banner]) {
+  for (const texture of [images.stageFile, images.backBMP, images.banner, images.loadingFile, images.readyFile]) {
     if (texture !== undefined) destroyTextureAndRevokeBlobURL(texture, true);
   }
 }
