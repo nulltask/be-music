@@ -4,7 +4,6 @@ import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { judgeWindowLateReachUs } from '../ruleset/judge.ts';
-import { judgedZoneAutoJudge } from '../ruleset/judged-zone.ts';
 import { addHCNPassing, hasHellChargeTicks, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
 import {
   combineLongNoteJudges,
@@ -504,38 +503,30 @@ function startAutoScratchNote(
     });
     return;
   }
-  // A judged FREE ZONE takes the best judgment its rule gives.
-  const zoneJudge = note.zone === undefined ? undefined : judgedZoneAutoJudge(note.zone.rule);
-  applyAutoPerfect(state, note.channel, referenceSeconds, emit, zoneJudge === 1 ? 'GREAT' : 'PERFECT');
+  applyAutoPerfect(state, note.channel, referenceSeconds, emit);
   emit({ kind: 'poor-trace', action: 'clear', seconds: referenceSeconds });
 }
 
-function applyAutoPerfect(
-  state: JudgeCoreState,
-  channel: string,
-  seconds: number,
-  emit: JudgeCoreEffectSink,
-  kind: 'PERFECT' | 'GREAT' = 'PERFECT',
-): void {
+function applyAutoPerfect(state: JudgeCoreState, channel: string, seconds: number, emit: JudgeCoreEffectSink): void {
   if (isJudgingClosed(state)) {
     return;
   }
-  applyJudgeToSummary(state.summary, kind, state.scoreTracker);
-  applyGaugeJudge(state, seconds, kind, emit);
+  applyJudgeToSummary(state.summary, 'PERFECT', state.scoreTracker);
+  applyGaugeJudge(state, seconds, 'PERFECT', emit);
   emit({ kind: 'poor-bga', action: 'clear', seconds });
-  setCombo(state, seconds, state.combo + 1, 'judge', emit, kind, channel);
+  setCombo(state, seconds, state.combo + 1, 'judge', emit, 'PERFECT', channel);
   if (!state.config.omitTraceEffects) {
     emit({
       kind: 'trace',
       name: 'auto-judge',
       seconds,
       fields: [
-        ['result', kind],
+        ['result', 'PERFECT'],
         ['channel', channel],
       ],
     });
   }
-  emit({ kind: 'judge-combo', judge: kind, combo: state.combo, channel });
+  emit({ kind: 'judge-combo', judge: 'PERFECT', combo: state.combo, channel });
 }
 
 function completeAutoScratchLongNote(

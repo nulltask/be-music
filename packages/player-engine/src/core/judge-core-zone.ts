@@ -1,11 +1,6 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
-import {
-  isJudgedZoneOpen,
-  judgedZoneDueUs,
-  recordJudgedZoneHit,
-  resolveJudgedZoneJudge,
-} from '../ruleset/judged-zone.ts';
+import { countsAsZoneHit, isJudgedZoneOpen, judgedZoneDueUs, judgedZoneJudge } from '../ruleset/judged-zone.ts';
 import type { JudgeSelectionCandidate } from '../ruleset/selection.ts';
 import {
   applyResolvedManualJudge,
@@ -19,7 +14,7 @@ import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState, JudgedZoneSt
 import { judgeDeltaUs } from './judge-rules.ts';
 
 /**
- * The judge core's side of a judged FREE ZONE (BM98's `17` / `27` objects and KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
+ * The judge core's side of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
  * press can hit, and the one judgment each zone gets when it ends. The rules themselves are in
  * `ruleset/judged-zone.ts`, shared with the replay simulator.
  */
@@ -42,8 +37,6 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
       pendingInnerDeadlinesUs: [...innerDeadlinesUs],
       pressed: false,
       hits: 0,
-      topHits: 0,
-      broken: false,
       retireCursor: 0,
     });
   }
@@ -104,8 +97,8 @@ export function findOpenJudgedZone(
 }
 
 /**
- * A press hit an inner note: it sounds and leaves the lane, the zone is pressed, and the hit counts towards the zone by
- * its rule (`recordJudgedZoneHit`). Nothing is judged here.
+ * A press hit an inner note: it sounds and leaves the lane, the zone is pressed, and a GOOD or better counts towards
+ * the zone. Nothing is judged here.
  */
 export function hitZoneInnerNote(
   zone: JudgedZoneState,
@@ -114,8 +107,9 @@ export function hitZoneInnerNote(
   nowSec: number,
   emit: JudgeCoreEffectSink,
 ): void {
-  recordJudgedZoneHit(zone, judge);
+  zone.pressed = true;
   zone.pendingInnerDeadlinesUs[zone.inner.indexOf(note)] = Number.NEGATIVE_INFINITY;
+  if (countsAsZoneHit(judge)) zone.hits += 1;
   note.judged = true;
   const channel = note.channel;
   emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
@@ -125,8 +119,8 @@ export function hitZoneInnerNote(
 }
 
 /**
- * Judges a zone that was pressed, when its note falls due, by its rule (`resolveJudgedZoneJudge`). Returns `false` for a
- * zone nobody pressed (or a note that is no zone), which is missed like any note.
+ * Judges a zone that was pressed, when its note falls due: a PGREAT with every inner note hit, a GREAT otherwise.
+ * Returns `false` for a zone nobody pressed (or a note that is no zone), which is missed like any note.
  */
 export function settlePressedJudgedZone(
   state: JudgeCoreState,
@@ -136,12 +130,12 @@ export function settlePressedJudgedZone(
 ): boolean {
   const zone = state.judgedZoneByNote?.get(note);
   if (zone === undefined) return false;
-  const judge = resolveJudgedZoneJudge(note.zone?.rule, zone, zone.inner.length);
+  const judge = judgedZoneJudge(zone.pressed, zone.hits, zone.inner.length);
   if (judge === 4 || !markScorableJudged(state, note)) return false;
   applyResolvedManualJudge(
     state,
     note.channel,
-    { kind: judge === 0 ? 'PERFECT' : judge === 1 ? 'GREAT' : 'GOOD', signedDeltaMs: 0 },
+    { kind: judge === 0 ? 'PERFECT' : 'GREAT', signedDeltaMs: 0 },
     atSeconds,
     emit,
   );

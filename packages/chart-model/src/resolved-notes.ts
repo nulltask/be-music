@@ -45,8 +45,8 @@ export interface ResolvedNote {
    */
   readonly judgedZone?: true;
   /**
-   * On a {@link judgedZone}: `'bm98'` for a zone of BM98's `17` / `27` objects, judged by BM98's rule. Absent for a zone
-   * of KaleidBeat's `SF`-`SI` objects.
+   * On a {@link judgedZone}: `'bm98'` for a zone merged from BM98's `17` / `27` objects. Absent for a zone of
+   * KaleidBeat's `SF`-`SI` objects. Both are judged alike.
    */
   readonly zoneRule?: JudgedZoneRule;
   /**
@@ -130,7 +130,7 @@ export interface JudgedNoteEntry {
   readonly lnMode?: LongNoteMode;
   /** A judged FREE ZONE (see `ResolvedNote.judgedZone`). */
   readonly judgedZone?: true;
-  /** The rule of a judged FREE ZONE (see `ResolvedNote.zoneRule`). */
+  /** Which objects placed a judged FREE ZONE (see `ResolvedNote.zoneRule`). */
   readonly zoneRule?: JudgedZoneRule;
   /** A tap inside a judged FREE ZONE of its lane (see `ResolvedNote.zoneInner`). */
   readonly zoneInner?: true;
@@ -141,7 +141,7 @@ export interface JudgedNoteEntry {
 /** plugout counts and judges an LRX long note's end, which Be-Music calls a CN. */
 const LRX_LONG_NOTE_MODE: LongNoteMode = 2;
 
-/** The rule a judged FREE ZONE is judged by: `'bm98'` for BM98's `17` / `27` objects (KaleidBeat's otherwise). */
+/** Which objects placed a judged FREE ZONE: `'bm98'` for BM98's `17` / `27` objects (KaleidBeat's otherwise). */
 export type JudgedZoneRule = 'bm98';
 
 /** A FREE ZONE object's length, in beats: one beat (40 of BM98's units), whatever the measure length or BPM. */

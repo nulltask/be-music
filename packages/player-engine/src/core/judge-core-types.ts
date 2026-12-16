@@ -215,10 +215,6 @@ export interface JudgedZoneState {
   pressed: boolean;
   /** Inner notes hit GOOD or better. */
   hits: number;
-  /** Inner notes hit PGREAT or GREAT. */
-  topHits: number;
-  /** An inner note was hit below GREAT. */
-  broken: boolean;
   /** Inner notes before this index are off the lane. */
   retireCursor: number;
 }

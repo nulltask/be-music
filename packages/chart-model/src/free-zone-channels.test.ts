@@ -154,7 +154,7 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(isCountedNote({})).toBe(true);
   });
 
-  test('objects on 17 and 27 place zones judged by BM98’s rule, apart from the SF zones', () => {
+  test('objects on 17 and 27 place BM98 zones, apart from the SF zones', () => {
     const json = chart([event(0, '11'), event(1, '17'), event(1, '16', '02'), event(2, 'SF')]);
     const resolved = resolveChart(json);
     const bm98 = resolved.notes.find((note) => note.zoneRule === 'bm98')!;
