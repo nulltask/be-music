@@ -1,5 +1,6 @@
 import {
   backSpinChevron,
+  FREE_ZONE_LOOK,
   hellChargeZigzag,
   layoutTabularRun,
   longNoteCentreLineAlpha,
@@ -191,6 +192,19 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
   for (const line of data.measureLines) {
     ctx.globalAlpha = 0.25 * (line.alpha ?? 1);
     ctx.fillRect(line.x, line.y - 1, line.w, 1);
+  }
+  ctx.globalAlpha = 1;
+  // FREE ZONEs under the notes: a band (`FREE_ZONE_LOOK`), not a long note.
+  ctx.fillStyle = hexColor(FREE_ZONE_LOOK.color);
+  for (const zone of data.freeZones ?? []) {
+    const height = zone.bottom - zone.top;
+    if (height <= 0) continue;
+    const edge = Math.min(FREE_ZONE_LOOK.edgeWidth, height);
+    ctx.globalAlpha = FREE_ZONE_LOOK.fillAlpha * (zone.alpha ?? 1);
+    ctx.fillRect(zone.x, zone.top, zone.w, height);
+    ctx.globalAlpha = FREE_ZONE_LOOK.edgeAlpha * (zone.alpha ?? 1);
+    ctx.fillRect(zone.x, zone.top, zone.w, edge);
+    ctx.fillRect(zone.x, zone.bottom - edge, zone.w, edge);
   }
   ctx.globalAlpha = 1;
   for (const note of data.longNotes) {
