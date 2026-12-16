@@ -30,6 +30,7 @@ function PlayExample(t: Messages) {
     playedRuleset: 'lr2',
     gauge: 'GROOVE',
     laneOption: 'RANDOM',
+    bmd: false,
     assistFlags: [],
     durationMs: 120000,
     verification: 'L4',

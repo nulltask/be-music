@@ -25,6 +25,11 @@ describe('playedFileOf', () => {
     expect(playedFileOf(log({}))).toMatchObject({ fileSha256: null, fileMd5: null });
   });
 
+  test('says whether the chart is a .bmd file', () => {
+    expect(playedFileOf(log({ bmd: true })).bmd).toBe(true);
+    expect(playedFileOf(log({})).bmd).toBe(false);
+  });
+
   test('runs to the last note end or the last input, whichever is later', () => {
     const notes = [
       { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
