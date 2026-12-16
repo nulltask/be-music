@@ -133,6 +133,7 @@ function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms
     areStringMapsEqual(left.exRank, right.exRank) &&
     areStringMapsEqual(left.argb, right.argb) &&
     left.player === right.player &&
+    left.keyMode === right.keyMode &&
     left.pathWAV === right.pathWAV &&
     left.baseBPM === right.baseBPM &&
     areStringArraysEqual(left.stp, right.stp) &&

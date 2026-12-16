@@ -7,11 +7,12 @@ import {
   compressSoundBank,
   soundFontVorbisFFmpegArgs,
   type CompressedSoundBank,
+  type CompressSoundBankOptions,
   type SoundBankSampleEncoder,
 } from './compress.ts';
 import { DEFAULT_SOUND_FONT } from './default-sound-font.ts';
 
-export interface FFmpegSoundBankOptions {
+export interface FFmpegSoundBankOptions extends CompressSoundBankOptions {
   /** The FFmpeg executable; `ffmpeg` on the PATH by default. */
   ffmpeg?: string;
   /** libvorbis quality; the default font's (`DEFAULT_SOUND_FONT.vorbisQuality`) by default. */
@@ -40,5 +41,5 @@ export function compressSoundBankWithFFmpeg(
   bytes: Uint8Array,
   options: FFmpegSoundBankOptions = {},
 ): Promise<CompressedSoundBank> {
-  return compressSoundBank(bytes, ffmpegVorbisSampleEncoder(options));
+  return compressSoundBank(bytes, ffmpegVorbisSampleEncoder(options), options);
 }

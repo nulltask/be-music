@@ -1,4 +1,4 @@
-import { resolveLandmineDamage } from '@be-music/chart-model';
+import { resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
@@ -96,6 +96,8 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   // KaleidBeat's `speed_events` / `judge_rank_events`, which go back out with the document's unknown fields.
   const rootFields = json.sourceFormat === 'bmson' ? json.bmson.extraFields : undefined;
   const keepsSpeedEvents = rootFields?.speed_events !== undefined;
+  // The document's `free_zone_channels` goes back as it was, with the sounds it plays at its zones' starts.
+  const keepsFreeZoneChannels = rootFields?.free_zone_channels !== undefined;
   const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
   let speedObjects = 0;
   let exRankObjects = 0;
@@ -107,6 +109,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
+    if (keepsFreeZoneChannels && event.bmson?.freeZoneSound === true) continue;
     if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') {
       if (channel === 'SP' && !keepsSpeedEvents) speedObjects += 1;
       else if (channel === 'A0' && !keepsJudgeRankEvents) exRankObjects += 1;
@@ -957,7 +960,7 @@ function resolveBMSLongNotesForBmsonOutput(json: BeMusicJSON): BMSLongNotesForBm
  */
 function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent, idBase: 36 | 62): number | undefined {
   if (json.sourceFormat === 'bmson') return event.bmson?.damage;
-  return resolveLandmineDamage(event, idBase, json.sourceFormat);
+  return resolveLandmineDamage(event, idBase, json.sourceFormat, resolveLandmineDamageBase(json));
 }
 
 /**

@@ -9,6 +9,8 @@ export interface PlayInfo {
   assistFlags: string[];
   /** The lane arrangement (`RANDOM`, ...); null or `-` while unknown. */
   laneOption: string | null;
+  /** Whether the chart is a KaleidBeat `.bmd` file. */
+  bmd: boolean;
   durationMs: number | null;
   verification: string;
   /** The replay's `recorder` (application, version, build, engine version, platform). */
@@ -26,6 +28,7 @@ export const PLAY_INFO_COLUMNS = {
   gauge: score.gauge,
   assistFlags: score.assistFlags,
   laneOption: score.laneOption,
+  bmd: score.bmd,
   durationMs: score.durationMs,
   verification: score.verification,
   recordedBy: score.recordedBy,
@@ -46,6 +49,7 @@ export interface RawPlayInfoRow {
   gauge: string;
   assist_flags: string;
   lane_option: string | null;
+  bmd: number;
   duration_ms: number | null;
   verification: string;
   recorded_by: string | null;
@@ -62,6 +66,7 @@ export function rawToPlayInfo(row: RawPlayInfoRow): PlayInfo {
     gauge: row.gauge,
     assistFlags: JSON.parse(row.assist_flags) as string[],
     laneOption: row.lane_option,
+    bmd: Number(row.bmd) === 1,
     durationMs: row.duration_ms === null ? null : Number(row.duration_ms),
     verification: row.verification,
     recordedBy: row.recorded_by === null ? null : (JSON.parse(row.recorded_by) as Record<string, string>),

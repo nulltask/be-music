@@ -2,6 +2,7 @@ import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
 import {
   countBmsonExtensionValues,
+  countBmsonFreeZoneSounds,
   listBmsonExtensionLaneNotes,
   pushBmsonExtensionEvents,
 } from './bmson-extension-events.ts';
@@ -214,8 +215,17 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // BPM / STOP get one key per distinct value (a gimmick chart with thousands of changes usually repeats a handful of
   // values) and every sound / key / mine channel its own WAV slot. A resource that still needs more than the 1,295
   // base-36 keys moves the chart to base-62 keys rather than letting a key wrap round onto an earlier value.
-  const wavSlotCount = [{ sound: soundChannels, key: keyChannels, mine: mineChannels }, ...branchList].reduce(
-    (count, channels) => count + channels.sound.length + channels.key.length + channels.mine.length,
+  // The document's channels and FREE ZONE sounds, then every `conditional_blocks` branch's.
+  const wavSlotCount = [
+    { sound: soundChannels, key: keyChannels, mine: mineChannels, fields: document as unknown },
+    ...branchList,
+  ].reduce(
+    (count, channels) =>
+      count +
+      channels.sound.length +
+      channels.key.length +
+      channels.mine.length +
+      countBmsonFreeZoneSounds(channels.fields),
     0,
   );
   const extensionValueCounts = [document, ...branchList.map((branch) => branch.fields)]
@@ -394,7 +404,14 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   });
 
   // KaleidBeat's fields for its BMS channels (`text_events`, `potion_notes`, `dummy_notes`, ...).
-  pushBmsonExtensionEvents(json, document, { keyBase, laneMap, positionResolver });
+  pushBmsonExtensionEvents(json, document, {
+    keyBase,
+    laneMap,
+    positionResolver,
+    resolution,
+    firstWAVIndex: nextWAVIndex,
+  });
+  nextWAVIndex += countBmsonFreeZoneSounds(document);
 
   if (conditionalBlocks.length > 0) {
     const conditional: BmsonConditionalBranches = {
@@ -418,8 +435,15 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
           }
           pushBmsonExtensionNotes(branch.key, bmsPlayableChannelToInvisibleChannel, false);
           pushBmsonExtensionNotes(branch.mine, bmsPlayableChannelToLandmineChannel, true);
+          pushBmsonExtensionEvents(json, branch.fields, {
+            keyBase,
+            laneMap,
+            positionResolver,
+            resolution,
+            firstWAVIndex: nextWAVIndex,
+          });
+          nextWAVIndex += countBmsonFreeZoneSounds(branch.fields);
           takeWAVKeys(firstWAVIndex);
-          pushBmsonExtensionEvents(json, branch.fields, { keyBase, laneMap, positionResolver });
         }),
       ),
     );

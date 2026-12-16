@@ -99,6 +99,7 @@ export {
   isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type LongNoteMode,
 } from './note-rules.ts';
 
@@ -208,6 +209,13 @@ export {
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
+export {
+  detectBGAOverflow,
+  readBGAOverflowDeclaration,
+  resolveBGAOverflow,
+  type BGAOverflow,
+  type BGAOverflowEvidence,
+} from './bga-overflow.ts';
 export {
   OPTION_WORDS,
   parseOptionWordDeclaration,

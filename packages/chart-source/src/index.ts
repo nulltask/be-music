@@ -103,6 +103,11 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
    * branch, which play like the chart's own until a resolution keeps every branch (`BmsonExtensions.conditional`).
    */
   conditional?: BeMusicConditionalTag;
+  /**
+   * Set on the BGM object a KaleidBeat bmson `free_zone_channels[].name` plays at the start of each of its zones, so the
+   * bmson writer leaves it to the document's `free_zone_channels` rather than writing it as a sound channel's note.
+   */
+  freeZoneSound?: true;
 }
 
 export interface BeMusicEvent {
@@ -477,6 +482,11 @@ export interface BMSExtensions {
   targetHash?: string;
   /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */
   soundFont?: string;
+  /**
+   * `#4K` / `#6K` (Qwilight): the chart is a 4-key or 6-key chart without a scratch, written on the 7-key channels with
+   * the middle keys left out. The lanes in use still decide the lane mode.
+   */
+  keyMode?: 4 | 6;
 }
 
 export interface BMSPreservation {

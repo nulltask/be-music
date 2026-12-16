@@ -262,5 +262,6 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (conditional !== undefined && typeof conditional.block === 'number' && typeof conditional.branch === 'number') {
     extension.conditional = { block: conditional.block, branch: conditional.branch };
   }
+  if (raw.freeZoneSound === true) extension.freeZoneSound = true;
   return Object.keys(extension).length > 0 ? extension : undefined;
 }

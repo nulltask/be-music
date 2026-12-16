@@ -1,6 +1,6 @@
 import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import { createOutputLatencySampler, type OutputLatencySampler } from '../../runtime/output-latency.ts';
-import type { BGAOpacityTimelines } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 /**
  * The state of a play the play session works on, apart from what draws it: the chart and its notes, the audio graph,
  * the engine's handles, the play state (gauge, score, judgements, hi-speed and covers), the lane effects, the BGA's
@@ -339,6 +339,8 @@ export class PlaySessionState extends PlayPresentation {
   wavCmdVolumeMultipliers: Map<string, number> = new Map<string, number>();
   /** `#BGAxx` sub-region slot → its authored `dx dy` on the 256x256 BGA canvas. */
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }> = new Map<string, { x: number; y: number }>();
+  /** KaleidBeat's BGA overflow, set once the BGA has loaded. */
+  bgaOverflow: BGAOverflow | undefined = undefined;
   /**
    * bmson per-event slice playback map. For bmson charts `@be-music/chart-model`'s `createBmsonSamplePlaybackMap`
    * precomputes which portion of each `sound_channels[]` WAV a given note is supposed to play — `offsetSeconds` is the
