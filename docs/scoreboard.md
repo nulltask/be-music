@@ -158,6 +158,10 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   **Failed plays** (the gauge
   emptied) are stored and count as plays. So are **plays given up with ESC** (`play.aborted`): a play quit mid-way is
   ranked as a failed play under every ruleset, whatever its gauge stood at, as LR2 and beatoraja save one.
+- **Plays on a KaleidBeat `.bmd` chart** (`chart.bmd` in the replay) are ranked like any other. KaleidBeat sends none
+  of them to its own ranking; the Scoreboard keeps them and marks them instead: a `.bmd` tag in the lists and a chart
+  format row in the play's details (`score.bmd`). The client reports the mark; the server cannot check it, since the
+  chart fingerprint leaves the keysounds out.
 - **Lamps and BP per ruleset** follow each game: under `lr2` a DEATH clear is a NORMAL clear (LR2body.exe `CheckClear`);
   beatoraja gives HAZARD the FULL COMBO lamp when the gauge determines the lamp. That-Which-Must-Not-Be-Named has no DEATH outside a course: a play is refused, and a replay with a bare DEATH is not re-judged under it. New submissions use the updated beatoraja lamp and previously stored results retain their lamp. Every ruleset counts empty POORs in BP, LR2 included. BP also counts the notes a play never judged because it failed or was given up mid-way, as both games count them.
   The lamp and BP come from the rules every client uses (`resolveRulesetResultLamp` and `resolveRulesetResultMissCount` in `@be-music/player-engine/replay`, `resolveClearLamp` and `resolveMissCount` in `@be-music/player-engine/ruleset`): a full combo needs every note judged GOOD or better, so a chart without notes takes its gauge's lamp. Lamps are stored as their rank (`clearLampRank`): 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 NORMAL, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX.

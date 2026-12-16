@@ -313,7 +313,7 @@ A full example:
 - `lnType`: value of `#LNTYPE`
 - `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN, `4` = KaleidBeat's HLN); only positive values are kept
 - `lnObjs`: Array of `#LNOBJ` declarations in declaration order. Playback uses only the final ID after resolving the selected branches.
-- `bmd`, `cnObjs`, `hcnObjs`, `hlnObjs` and the fields below: the commands only KaleidBeat defines, each omitted when the chart does not use it. `bmd` is `true` for a chart read from the `.bmd` dialect. `cnObjs`, `hcnObjs` and `hlnObjs` are the IDs of `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` in declaration order; the last of each is the one in effect. `loadingFile`, `readyFile`, `decideFile`, `playStopFile`, `resultFile`, `resultClearFile`, `resultFailFile`, `resultFirstFile`, `songSoundMode`, `bgaOverflow`, `targetHash` and `soundFont` hold the value of the header of the same name. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
+- `bmd`, `cnObjs`, `hcnObjs`, `hlnObjs` and the fields below: the commands only KaleidBeat defines, each omitted when the chart does not use it. `bmd` is `true` for a chart read from the `.bmd` dialect. `cnObjs`, `hcnObjs` and `hlnObjs` are the IDs of `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` in declaration order; the last of each is the one in effect. `loadingFile`, `readyFile`, `decideFile`, `playStopFile`, `resultFile`, `resultClearFile`, `resultFailFile`, `resultFirstFile`, `songSoundMode`, `bgaOverflow`, `targetHash` and `soundFont` hold the value of the header of the same name. `keyMode` is Qwilight's `#4K` / `#6K`: `4` or `6`. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
 - `volWAV`: value of `#VOLWAV`
 - `defExRank`: value of `#DEFEXRANK`
 - `exRank`: Map of `#EXRANKxx`
@@ -409,6 +409,7 @@ interface BeMusicEvent {
 `bmson.damage` is used for mines from the beatoraja bmson extension `mine_channels`.
 It stores the authored gauge damage as a non-negative number and is absent on every other event, including the invisible objects read from `key_channels` (beatoraja's hidden notes).
 `bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
+`bmson.freeZoneSound: true` marks the BGM object a KaleidBeat `free_zone_channels` entry's `name` plays at the start of each of its zones. The bmson writer leaves it out while the document keeps its `free_zone_channels`.
 
 Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. `bmson.info.totalUnit` retains the last stage's TOTAL unit (`absolute` or `percent`). These are Be-Music IR fields, not external bmson keys.
 

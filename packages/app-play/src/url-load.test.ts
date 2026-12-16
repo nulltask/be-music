@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseURLMediaParams, resolveURLLoadFetchURL, URL_LOAD_PROXY_PATH } from './url-load.ts';
+import {
+  opensDropPromptAtLaunch,
+  parseURLMediaParams,
+  resolveURLLoadFetchURL,
+  URL_LOAD_PROXY_PATH,
+} from './url-load.ts';
 
 describe('URL media auto-load helpers', () => {
   test('parseURLMediaParams extracts optional music and skin URLs', () => {
@@ -18,6 +23,22 @@ describe('URL media auto-load helpers', () => {
       skinURL: undefined,
       releaseURL: 'https://registry.example/m.json',
     });
+  });
+
+  test('opensDropPromptAtLaunch skips the drop card for links that bring charts', () => {
+    expect(opensDropPromptAtLaunch('http://localhost:5174/')).toBe(true);
+    expect(opensDropPromptAtLaunch('http://localhost:5174/?skin=https%3A%2F%2Fassets.example%2Fskin.zip')).toBe(true);
+    expect(opensDropPromptAtLaunch('http://localhost:5174/?release=https%3A%2F%2Fregistry.example%2Fm.json')).toBe(
+      false,
+    );
+    expect(opensDropPromptAtLaunch('http://localhost:5174/?music=https%3A%2F%2Fassets.example%2Fmusic.zip')).toBe(
+      false,
+    );
+    expect(
+      opensDropPromptAtLaunch('http://localhost:5174/library/add?type=table&id=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'),
+    ).toBe(false);
+    // An add link with an unreadable target opens no dialog, so the card stays.
+    expect(opensDropPromptAtLaunch('http://localhost:5174/library/add?type=table&id=nope')).toBe(true);
   });
 
   test('resolveURLLoadFetchURL routes cross-origin archives through the same-origin proxy', () => {

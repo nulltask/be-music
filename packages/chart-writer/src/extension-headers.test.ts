@@ -90,6 +90,16 @@ describe('stringifyBMS with KaleidBeat extensions', () => {
     expect(areBMSChartsEquivalent(withoutPreservation('#CNOBJ ZY'), withoutPreservation('#TITLE'))).toBe(false);
   });
 
+  test('writes #4K / #6K back from the kept lines and from the field', () => {
+    for (const mode of [4, 6] as const) {
+      const source = [`#${mode}K`, '#WAV01 a.wav', '#00111:01'].join('\n');
+      expect(stringifyBMS(parseBMS(source)).trim().split('\n')).toEqual(source.split('\n'));
+      expect(parseBMS(stringifyBMS(withoutPreservation(source))).bms.keyMode).toBe(mode);
+    }
+    expect(areBMSChartsEquivalent(withoutPreservation('#4K'), withoutPreservation('#6K'))).toBe(false);
+    expect(areBMSChartsEquivalent(withoutPreservation('#4K'), withoutPreservation('#TITLE'))).toBe(false);
+  });
+
   test('a .bmd chart keeps its base-62 ids and sound definitions, and its source lines', () => {
     const source = ['#SOUNDFONT gm.sf2', '#WAV0a P0 N60 V100 G48', '#WAV0A hand.ogg', '#00111:0a0A'].join('\n');
     const json = parseBMS(source, { bmd: true });

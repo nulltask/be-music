@@ -142,6 +142,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     gauge: detail.score.gauge,
     assistFlags: detail.score.assistFlags,
     laneOption: detail.score.laneOption,
+    bmd: detail.score.bmd,
     durationMs: detail.score.durationMs,
     verification: detail.score.verification,
     recordedBy: detail.score.recordedBy,
