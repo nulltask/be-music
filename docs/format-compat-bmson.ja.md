@@ -67,6 +67,7 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 - beatoraja：`ln_type` 1〜3 で譜面の LN / CN / HCN を決め、`t` がノートごとに上書きし、`up` は LN の終点に専用の音を与える [V]（[BMSONDecoder L114-116, L213-296][j-bmson-ln]）。
 - Be-Music：`t` > `ln_type` > LN の順で決め、その要求を BMS の `#LNMODE` と同じくルールセットが解釈する（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[`resolved-notes.ts`][bm-resolved-notes]）。`up` はロングノート終点の音として読む。`c` は仕様どおりで、「同じパルスに 1 つでも `false` があれば鳴らし直す」も含む（[`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`）。
 - Bemuse は `ln_type` を無視し、Qwilight は 2 と 3 を CN 風に遊ぶ [V]。
+- KaleidBeat は `ln_type` と `t` に HLN の `4` を加える [C]。Be-Music は BMS の `#LNMODE 4` として読む（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#hln)）。
 
 ### 3.5 地雷と隠しノート
 

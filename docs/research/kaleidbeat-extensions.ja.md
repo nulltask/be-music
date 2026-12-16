@@ -52,6 +52,27 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `SF` / `SH` | FREE ZONE のノート（1P / 2P）。        | レーンモードに FREE ZONE があるときに対応。[FREE ZONE](#free-zone) を参照。 |
 | `SG` / `SI` | FREE ZONE のロングノート。対で書く。   | 同じ条件で対応。                                                            |
 
+## bmson
+
+KaleidBeat は、BMS の機能を bmson では独自のフィールドで書きます。対応していないプレイヤーは無視します。Be-Music はどのフィールドも文書に保持して書き戻し、次のフィールドは対応する BMS の機能として読みます。
+
+| フィールド                                                                                                                                      | 対応する BMS                        | Be-Music                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `info.ln_type` とノートの `t` の `4`                                                                                                            | `#LNMODE 4`                         | 対応。[HLN](#hln) になる。BMS には `#LNMODE 4` として書き、BMS の `#LNMODE 4` は bmson に `ln_type` 4 として書く。                                                                     |
+| `info.difficulty`                                                                                                                               | `#DIFFICULTY`                       | `1`〜`5`、または大文字小文字を問わない `BEGINNER`、`NORMAL`、`HYPER`、`ANOTHER`、`INSANE`。それ以外は無視して、これまでどおり `chart_name` から難易度を推定する。                      |
+| `info.comment`                                                                                                                                  | `#COMMENT`                          | `#COMMENT` として読む。                                                                                                                                                                |
+| `info.midi_file`、`info.chara_file`                                                                                                             | `#MIDIFILE`、`#CHARFILE`            | ヘッダーとして読む。                                                                                                                                                                   |
+| `info.loading_image`、`info.ready_image`                                                                                                        | `#LOADINGFILE`、`#READYFILE`        | ヘッダーと同じく保持する。表示はしない。                                                                                                                                               |
+| `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく保持する。再生はしない。                                                                                                                                               |
+| `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく保持する。使わない。                                                                                                      |
+| `info.options`、`info.enable_constant`、`info.enable_forecast`、`info.display_invisible`                                                        | `#OPTION`                           | 対応。`options` のうち 1 つの [`#OPTION` の語](#option-の語)だけを書いた文字列と、`true` の真偽値フィールドで 1 つの宣言にする。`774:` など、ほかのものを含む文字列は無視する。**[I]** |
+| `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ヘッダーと同じく保持する。使わない。                                                                                                                                                   |
+| `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                               |
+| `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 文書に保持するだけ。Be-Music は `#DISPLAYBPM` も読まない。                                                                                                                             |
+| `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 文書に保持するだけ。                                                                                                                                                                   |
+
+チャンネル用のフィールド（`text_events`、`judge_rank_events`、`speed_events`、`potion_notes`、`dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes`、`free_zone_channels`）、`conditional_blocks`、`sound_channels` のフィルター名は、文書に保持するだけで、まだ再生しません。
+
 ## HLN
 
 HLN は、判定が 1 回だけで終点の判定がないロングノートです。終点より前に離しても何も失わず、始点の判定がそのまま残ります。HCN と同じく、判定線を通過している間はゲージが動きます。レーンを押している間は増え、押していない間は減ります。一度離したあとは、キーを押している間だけ増えます。`#LNMODE 4` は譜面のすべてのロングノートを HLN にし、`#HLNOBJ` はそのオブジェクトで終わるロングノートを HLN にします。
@@ -220,7 +241,7 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 ## リプレイと Fingerprint
 
 - **リプレイ。** 増えた値は、`lnMode: 4`、`recovery` を持つノート種別 `potion`、`chartPlayOptions.options.strictMine`、判定される FREE ZONE の `freezone` ノートに付く `zone`、その内側のノートに付く `zoneInner` です。ダミーは記録しません。リプレイのバージョンは `0` のままで、プレイオプションのプログラムのバージョンも変えません。`STRICTMINE` を知らないビルドは、この値を記録していないためです。
-- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。これらを使わない譜面の Fingerprint は変わりません。
+- **Fingerprint。** ポーションは `mines` に、負の `damage`（回復量）で並びます。`STRICTMINE` は `playOptions.strictMine` を加えます。`#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` と、bmson の `ln_type` / `t` の 4 によるロングノートのモード 2、3、4 は、ノートの `ln` になります。`SF`〜`SI` のオブジェクトは、チャンネルを `lane` として `notes` に 1 つずつ並びます。ゾーンを終える `#LNOBJ` のオブジェクトには `zoneEnd` が付きます。ダミーと `ST` の小節線は含めません。これらを使わない譜面の Fingerprint は変わりません。
 - **照合。** リプレイの判定されるゾーンは、ドキュメントの `SF`〜`SI` のオブジェクトと比べます。どのゾーンも同じ列のオブジェクトの位置から始まり、どのオブジェクトも記録されたゾーンの中にあることを確かめます。
 - レーンを再配置した譜面でリプレイを見るとき、ダミーは一緒には動きません。
 - 合成はどちらも変えません。リプレイとフィンガープリントは、`#WAVxx` の文字列をファイル名と同じように保持し、レンダリングした音声は持ちません。
