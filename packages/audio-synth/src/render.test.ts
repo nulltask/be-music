@@ -199,6 +199,21 @@ describe('renderBMDSound', () => {
     expect(second.right).toEqual(first.right);
   });
 
+  test('gives a sound rendered after others the samples a font of its own gives', async () => {
+    // A processor is reused across renders: what an earlier sound set (curves, bends, sends, an unfinished tail) is
+    // reset before the next.
+    render('P0 N69 V100 G96 A0=0,96=127 E0=127,96=0 W0=0,96=1200 C91=127,93=127');
+    render('D N38 V127');
+    const reused = render('P0 N69 V100 G48');
+    const own = renderBMDSound(definition('P0 N69 V100 G48'), {
+      soundBank: await loadSoundBank(buildTestSoundFont()),
+      sampleRate: SAMPLE_RATE,
+      bpm: 120,
+    });
+    expect(reused.left).toEqual(own.left);
+    expect(reused.right).toEqual(own.right);
+  });
+
   test('renders at the sample rate asked for', () => {
     const sound = renderBMDSound(definition('P0 N69 V100 G48'), { soundBank, sampleRate: 48000, bpm: 120 });
     expect(sound.sampleRate).toBe(48000);
