@@ -1,0 +1,5 @@
+---
+'@be-music/chart-source': minor
+---
+
+Add `BeMusicEvent.conditional` and `bms.conditionalBlocks` (`BMSConditionalBlock`), which tag the objects of each KaleidBeat `#CONDITIONAL` branch and list the blocks of a chart resolved with every branch kept.
