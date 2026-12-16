@@ -55,5 +55,6 @@ export * from './course-view/course-view.ts';
 export * from './course-view/course-combo.ts';
 
 export * from './system-sounds/system-sounds.ts';
+export * from './system-sounds/chart-sounds.ts';
 
 export * from './replay-slots/replay-slots.ts';
